@@ -170,9 +170,10 @@ export const DECK_PX_PER_HOUR_MAX = 120
 
 /** The intervals a mark can be put at, minutes — each divides a day, so every mark sits on a clock multiple. */
 export const TICK_LADDER_MIN = [15, 30, 60, 180, 360, 720, 1440] as const
-/** A label's width at the strip's 9px type: "08" and ":30". */
+/** The intervals a mark can be LABELLED at — never under an hour (the owner, Nov 2026: no 15m / 30m figures; the lines stay). */
+const LABEL_LADDER_MIN = [60, 180, 360, 720, 1440] as const
+/** A label's width at the strip's 9px type: "08". */
 const HOUR_LABEL_PX = 12
-const MINUTE_LABEL_PX = 15
 /** The clear space kept between two labels — wide, so the hours read as a ruler, not a row of figures. */
 const LABEL_GAP_PX = 28
 /** A minor tick closer than this to the next is noise, and none is drawn. */
@@ -190,15 +191,14 @@ const MINOR_MAX_SPLIT = 4
  */
 export function deckTicks(pxPerHour: number): { majorMin: number; minorMin: number | null } {
   const px = (m: number) => (m / 60) * pxPerHour
-  const majorMin =
-    TICK_LADDER_MIN.find((m) => px(m) >= (m < 60 ? MINUTE_LABEL_PX : HOUR_LABEL_PX) + LABEL_GAP_PX) ?? 1440
+  const majorMin = LABEL_LADDER_MIN.find((m) => px(m) >= HOUR_LABEL_PX + LABEL_GAP_PX) ?? 1440
   const minorMin =
     TICK_LADDER_MIN.find((m) => m < majorMin && majorMin % m === 0 && px(m) >= MINOR_MIN_PX && majorMin / m <= MINOR_MAX_SPLIT) ?? null
   return { majorMin, minorMin }
 }
 
-/** A day label's width ("28 NOV", 9px caps) and the clear space either side. */
-export const DAY_LABEL_PX = 40
+/** A day label's width — "28 Nov 27", the year written outside the current one — and the clear space either side. */
+export const DAY_LABEL_PX = 54
 /** Every how many days a date is written: each day while the days have room, else every second, else weekly. */
 export function dayLabelEvery(pxPerHour: number): 1 | 2 | 7 {
   const day = 24 * pxPerHour

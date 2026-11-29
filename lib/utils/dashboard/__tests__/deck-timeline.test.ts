@@ -187,7 +187,7 @@ describe("neighbourDuty — the < and > buttons", () => {
 
 describe("deckTicks — the marks at every zoom", () => {
   it("labels as often as they stay clear of each other; minor lines inside, or none", () => {
-    expect(deckTicks(120)).toEqual({ majorMin: 30, minorMin: 15 })
+    expect(deckTicks(120)).toEqual({ majorMin: 60, minorMin: 15 })
     expect(deckTicks(72)).toEqual({ majorMin: 60, minorMin: 15 })
     expect(deckTicks(30)).toEqual({ majorMin: 180, minorMin: 60 })
     // A phone's default (390px wide): every third hour, a tick each hour.
@@ -199,8 +199,9 @@ describe("deckTicks — the marks at every zoom", () => {
   it("never two labels closer than their width and a gap", () => {
     for (let px = 2; px <= 120; px += 0.5) {
       const { majorMin, minorMin } = deckTicks(px)
-      const w = majorMin < 60 ? 15 : 12
-      expect((majorMin / 60) * px).toBeGreaterThanOrEqual(w + 28)
+      // Never a figure under the hour (the owner: no 15m / 30m labels); the lines may be.
+      expect(majorMin).toBeGreaterThanOrEqual(60)
+      expect((majorMin / 60) * px).toBeGreaterThanOrEqual(12 + 28)
       if (minorMin) {
         expect(majorMin % minorMin).toBe(0)
         expect((minorMin / 60) * px).toBeGreaterThanOrEqual(12)
