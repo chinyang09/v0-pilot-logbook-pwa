@@ -412,3 +412,70 @@ export function mergeShownOrder<T extends string>(full: readonly T[], shown: rea
   let k = 0
   return full.map((id) => (on.has(id) ? shown[k++] : id))
 }
+
+/**
+ * The deck for a duty that leaves tiles out (a standby: no legs, no OFP, no
+ * sunrise to fly through) — the owner, round 52: "many of the widgets
+ * disappear and it leaves ugly gaps in the grid". Worked out from the pilot's
+ * OWN arrangement, never stored, so the flight duty's deck is untouched:
+ *
+ * 1. a tile that stands in for one left out takes its place where that place
+ *    is the larger (`standIn`: the duty takes the flights' — the standby IS
+ *    the duty), and its own place is freed;
+ * 2. every gap is then filled by the tiles around it GROWING into it — a
+ *    tile takes a whole row or column of free cells along one of its edges,
+ *    again and again, in reading order — so nothing moves away from where the
+ *    pilot put it, it only gets bigger.
+ *
+ * A gap no tile borders along a whole edge stays (it cannot be filled without
+ * moving one); every tile keeps at least the size it had.
+ */
+export function fillLayout<T extends string>(
+  placed: readonly PlacedTile<T>[],
+  shown: readonly T[],
+  columns: number,
+  rows: number,
+  standIn: ReadonlyArray<readonly [hidden: T, by: T]> = [],
+): PlacedTile<T>[] {
+  const byId = new Map(placed.map((p) => [p.id, { ...p }]))
+  for (const [hidden, by] of standIn) {
+    const h = byId.get(hidden)
+    const b = byId.get(by)
+    if (!h || !b || shown.includes(hidden) || !shown.includes(by)) continue
+    if (h.cols * h.rows > b.cols * b.rows) Object.assign(b, { col: h.col, row: h.row, cols: h.cols, rows: h.rows })
+  }
+  const tiles = placed.map((p) => byId.get(p.id)!).filter((p) => shown.includes(p.id) && p.row + p.rows <= rows)
+  tiles.sort((a, b) => a.row - b.row || a.col - b.col)
+  const free = (col: number, row: number) =>
+    col >= 0 && row >= 0 && col < columns && row < rows && !tiles.some((t) => col >= t.col && col < t.col + t.cols && row >= t.row && row < t.row + t.rows)
+  const strip = (t: PlacedTile<T>, dir: "l" | "r" | "u" | "d"): boolean => {
+    if (dir === "l" || dir === "r") {
+      const x = dir === "l" ? t.col - 1 : t.col + t.cols
+      for (let y = t.row; y < t.row + t.rows; y++) if (!free(x, y)) return false
+      return true
+    }
+    const y = dir === "u" ? t.row - 1 : t.row + t.rows
+    for (let x = t.col; x < t.col + t.cols; x++) if (!free(x, y)) return false
+    return true
+  }
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const t of tiles) {
+      // Sideways first: a phone's tiles are short, and a row of free cells
+      // beside a tile reads as the tile's own.
+      for (const dir of ["r", "l", "d", "u"] as const) {
+        while (strip(t, dir)) {
+          if (dir === "l") (t.col--, t.cols++)
+          else if (dir === "r") t.cols++
+          else if (dir === "u") (t.row--, t.rows++)
+          else t.rows++
+          grew = true
+        }
+      }
+    }
+  }
+  const out = tiles.map((t) => ({ ...t }))
+  // Anything below the foot keeps its place.
+  for (const p of placed) if (shown.includes(p.id) && p.row + p.rows > rows) out.push({ ...byId.get(p.id)! })
+  return out
+}

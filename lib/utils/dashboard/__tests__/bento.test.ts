@@ -7,6 +7,7 @@ import {
   clampPos,
   clampSize,
   faceSize,
+  fillLayout,
   faceSizeOn,
   findFreePlace,
   gridKindFor,
@@ -240,5 +241,45 @@ describe("findFreePlace — where an added tile goes", () => {
   it("refuses when no cell is free", () => {
     const full = [...placed, { col: 3, row: 3, cols: 3, rows: 2 }]
     expect(findFreePlace(full, { cols: 3, rows: 2 }, 2, 6, 5)).toBeNull()
+  })
+})
+
+describe("fillLayout — a standby's deck has no gaps (the owner, round 52)", () => {
+  const P = (id: string, col: number, row: number, cols: number, rows: number) => ({ id, col, row, cols, rows })
+  const covered = (tiles: { col: number; row: number; cols: number; rows: number }[], columns: number, rows: number) => {
+    let n = 0
+    for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) if (tiles.some((t) => x >= t.col && x < t.col + t.cols && y >= t.row && y < t.row + t.rows)) n++
+    return n
+  }
+  it("a phone: the duty takes the flights' place, the currency grows into the duty's", () => {
+    const placed = [P("flight", 0, 0, 6, 2), P("duty", 0, 2, 3, 1), P("currency", 3, 2, 3, 1), P("airport", 0, 3, 3, 2), P("limits", 3, 3, 3, 2)]
+    const out = fillLayout(placed, ["duty", "currency", "airport", "limits"], 6, 5, [["flight", "duty"]])
+    const by = Object.fromEntries(out.map((p) => [p.id, p]))
+    expect(by.duty).toMatchObject({ col: 0, row: 0, cols: 6, rows: 2 })
+    expect(by.currency).toMatchObject({ col: 0, row: 2, cols: 6, rows: 1 })
+    expect(by.airport).toMatchObject({ col: 0, row: 3, cols: 3, rows: 2 })
+    expect(covered(out, 6, 5)).toBe(30)
+  })
+  it("the wide grid: the duty spans the top", () => {
+    const placed = [P("flight", 0, 0, 8, 2), P("duty", 8, 0, 4, 2), P("airport", 0, 2, 6, 3), P("currency", 6, 2, 6, 1), P("limits", 6, 3, 6, 2)]
+    const out = fillLayout(placed, ["duty", "airport", "currency", "limits"], 12, 5, [["flight", "duty"]])
+    expect(out.find((p) => p.id === "duty")).toMatchObject({ col: 0, row: 0, cols: 12, rows: 2 })
+    expect(covered(out, 12, 5)).toBe(60)
+  })
+  it("no tile moves away or shrinks; tiles never overlap", () => {
+    const placed = [P("flight", 0, 0, 6, 2), P("sun", 0, 2, 3, 1), P("duty", 3, 2, 3, 1), P("limits", 0, 3, 6, 2)]
+    const out = fillLayout(placed, ["duty", "limits"], 6, 5, [["flight", "duty"]])
+    for (const t of out) {
+      const was = placed.find((p) => p.id === t.id)!
+      expect(t.cols * t.rows).toBeGreaterThanOrEqual(was.cols * was.rows)
+    }
+    expect(covered(out, 6, 5)).toBe(out.reduce((n, t) => n + t.cols * t.rows, 0))
+    expect(covered(out, 6, 5)).toBe(30)
+  })
+  it("the flight duty's deck is left as it is", () => {
+    const placed = [P("flight", 0, 0, 6, 2), P("duty", 0, 2, 3, 1)]
+    const out = fillLayout(placed, ["flight", "duty"], 6, 5, [["flight", "duty"]])
+    expect(out.find((p) => p.id === "flight")).toMatchObject({ col: 0, row: 0, cols: 6 })
+    expect(out.find((p) => p.id === "duty")).toMatchObject({ row: 2 })
   })
 })
