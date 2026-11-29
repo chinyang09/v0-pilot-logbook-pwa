@@ -32,7 +32,7 @@ import {
 } from "@/lib/utils/roster/fdp-calculator"
 import { isLiveFlight } from "@/lib/db/stores/user/flights.store"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
-import { RUNNING_GRACE_MIN } from "@/lib/utils/roster/duty-timeline"
+import { runningUntilMs } from "@/lib/utils/roster/running-duty"
 
 /**
  * Duty periods covering every sector of a day — flown and still-scheduled
@@ -98,21 +98,24 @@ export function upcomingPlannedDuties(
 ): DutyPeriod[] {
   const flown = new Set<string>()
   for (const f of flights) if (isFlownFlight(f)) flown.add(f.id)
+  const reportOf = (dp: DutyPeriod) => Date.parse(`${dp.date}T${dp.reportTime}:00Z`)
+  // Every planned duty's report, in order — the next one bounds a duty still running.
+  const reports = planned.map(reportOf).filter(Number.isFinite).sort((a, b) => a - b)
   const ahead: DutyPeriod[] = []
   for (const dp of planned) {
     if (dp.flightIds.some((id) => flown.has(id))) continue
-    const reportMs = Date.parse(`${dp.date}T${dp.reportTime}:00Z`)
+    const reportMs = reportOf(dp)
     if (!Number.isFinite(reportMs)) continue
-    // Past its planned end it is still the duty IN PROGRESS while it can be —
-    // a delayed last leg is still being flown (the owner, Nov 2026: past the
-    // scheduled IN, or with a scheduled IN corrected to an earlier time, the
-    // duty vanished half an hour later and the timeline moved on to the next
-    // one). Bounded as the dashboard bounds it: the FDP maximum and the
-    // commander's 3 hours (`RUNNING_GRACE_MIN`). Past that, nothing logged
-    // is a gap (`isUnloggedPast`), not a duty.
+    // Past its planned end it is still the duty IN PROGRESS — a delayed last
+    // leg is still being flown, and the clock alone never says it landed (the
+    // owner, Nov 2026: past the scheduled IN the duty vanished and the
+    // timeline moved on; then, bounded at the FDP maximum + 3 hours, it jumped
+    // to the next duty with nothing logged). It runs until the next duty's
+    // report, or a day past the plan (`runningUntilMs`); past that, nothing
+    // logged is a gap (`isUnloggedPast`), not a duty.
     const plannedEndMs = reportMs + dp.dutyMinutes * 60_000
-    const runningUntilMs = reportMs + ((dp.maxFdpMinutes || 0) + RUNNING_GRACE_MIN) * 60_000
-    if (plannedEndMs <= nowMs && !(reportMs <= nowMs && nowMs <= runningUntilMs)) continue
+    const nextReport = reports.find((r) => r > reportMs) ?? null
+    if (plannedEndMs <= nowMs && !(reportMs <= nowMs && nowMs < runningUntilMs(plannedEndMs, nextReport))) continue
     ahead.push({ ...dp, isFuture: true })
   }
   return ahead

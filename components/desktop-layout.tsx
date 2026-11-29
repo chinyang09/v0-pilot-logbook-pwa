@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
+import { OWN_BACK_PATHS, forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -149,7 +149,7 @@ function DeckReturnButton() {
   const router = useRouter()
   const target = useDeckReturn()
   useEffect(() => forgetDeckReturnUnless(pathname), [pathname])
-  if (!target || target !== pathname) return null
+  if (!target || target !== pathname || OWN_BACK_PATHS.has(pathname)) return null
   return (
     <GlassIconButton ariaLabel="Back to Flight Deck" onClick={() => goBackToDeck(router)}>
       <ChevronLeft className="h-5 w-5" />

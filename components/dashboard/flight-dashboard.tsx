@@ -64,6 +64,7 @@ import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
+import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
@@ -421,15 +422,23 @@ export function FlightDashboard({ className }: { className?: string }) {
     const inbound = lookups.lookups?.inboundFlightId && Number.isFinite(arrivalMs) ? { legId: lookups.lookups.inboundFlightId, arrivalMs } : null
     return estimateDutyIn(legs, live, inbound)
   }, [legs, lookupsClose, lookups.lookups])
+  // A leg a live source has down — and the pilot has not logged yet — is
+  // remembered by FLIGHT (`recordLiveLanding`), so it ends its duty on the
+  // timeline and in the duty status whichever duty is chosen. Keyed on the
+  // choice, it flashed: the landing ended the duty, the choice moved on, the
+  // landing went with it and the duty ran on again (the owner's report).
+  React.useEffect(() => {
+    if (!estimate) return
+    legs.forEach((f, i) => {
+      const e = estimate.legs[i]
+      if (!f.inTime && e?.inKind === "actual" && e.inMs !== null && e.inMs <= Date.now()) recordLiveLanding(f.id, e.inMs)
+    })
+  }, [estimate, legs])
+  const landings = useLiveLandings()
   // A duty still being flown past its planned end runs on along the timeline
-  // to now — or to the landing a live source reported — so the pointer
-  // following now stays inside it rather than passing on to the next duty
-  // (`withRunningDuties`). Recomputed by the minute, off the same blocks.
-  const landed = React.useMemo(() => {
-    const id = choice?.period?.id
-    return id && estimate && estimate.kind === "actual" ? new Map([[id, estimate.ms]]) : undefined
-  }, [choice, estimate])
-  const deckBlocks = React.useMemo(() => withRunningDuties(blocks, nowMinute * 60_000, landed), [blocks, nowMinute, landed])
+  // to now — or to its landing — so the pointer following now stays inside it
+  // rather than passing on to the next duty (`withRunningDuties`).
+  const deckBlocks = React.useMemo(() => withRunningDuties(blocks, nowMinute * 60_000, landings), [blocks, nowMinute, landings])
   const info = React.useMemo(
     () =>
       lookupsClose && lookups.legs.length > 0

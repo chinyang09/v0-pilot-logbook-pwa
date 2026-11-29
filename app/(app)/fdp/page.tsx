@@ -19,6 +19,7 @@ import {
 } from "@/types/entities/roster.types"
 import { DutyTimeline, type TimelineScenario } from "@/components/roster/duty-timeline"
 import { buildDutyTimeline, withRunningDuties, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
+import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { useFlights } from "@/hooks/data/use-flights"
 import { useScheduleEntries } from "@/hooks/data/use-schedule"
@@ -93,7 +94,8 @@ export default function FDPPage() {
   // A duty still being flown past its planned end runs on to now, as on the
   // Flight Deck (`withRunningDuties`) — re-read by the minute.
   const nowMinute = Math.floor(useTick(true) / 60_000)
-  const dutyBlocks = useMemo(() => withRunningDuties(baseBlocks, nowMinute * 60_000) as DutyBlock[], [baseBlocks, nowMinute])
+  const landings = useLiveLandings()
+  const dutyBlocks = useMemo(() => withRunningDuties(baseBlocks, nowMinute * 60_000, landings) as DutyBlock[], [baseBlocks, nowMinute, landings])
 
   const { preferences } = usePreferences()
   const activeRule: RegulationType = preferences.dutyTimeDefaults?.regulationType ?? "CAAS"

@@ -1,5 +1,6 @@
 "use client"
 
+import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useMemo } from "react"
 
 import { useFDPData } from "./use-fdp-data"
@@ -65,9 +66,18 @@ export function usePilotStatus(
    * cache; the in-time wraps to the next day when it is earlier than the out
    * time, the same rule the duty windows use.
    */
+  const liveLandings = useLiveLandings()
   const flightArrivals = useMemo(() => {
     const map = new Map<string, number>()
     for (const f of flights) {
+      // Not logged yet, but a live source has it down: that ends the duty
+      // too (`useLiveLandings`), or the duty status ran on while the timeline
+      // had ended it.
+      const live = !f.inTime ? liveLandings.get(f.id) : undefined
+      if (live !== undefined) {
+        map.set(f.id, live)
+        continue
+      }
       if (!f.date || !f.inTime) continue
       const base = Date.parse(`${f.date}T${f.inTime.slice(0, 5)}:00Z`)
       if (!Number.isFinite(base)) continue
@@ -75,7 +85,7 @@ export function usePilotStatus(
       map.set(f.id, wraps ? base + 86_400_000 : base)
     }
     return map
-  }, [flights])
+  }, [flights, liveLandings])
 
   /**
    * Every source of a plan for the day, in one list: the roster's duty periods
@@ -133,8 +143,31 @@ export function usePilotStatus(
   // had it computed before the debrief, so for the rest of the day the panel
   // counted rest from the duty BEFORE — the owner's report, 18 Nov 26, and
   // the FDP page (which reads the duties themselves) disagreed with it.
+  //
+  // A duty still in the logbook as SCHEDULED whose every leg a live source
+  // has down (`useLiveLandings`) is the one rested from: it ended at the last
+  // landing and its debrief half an hour later. Without it the deck read
+  // "Duty complete" over rest counted from the duty BEFORE (90 hours on a
+  // turnaround just flown) until the pilot logged the IN.
+  const restDuties = useMemo(() => {
+    if (liveLandings.size === 0) return allDutyPeriods
+    const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+    let changed = false
+    const out = allDutyPeriods.map((dp) => {
+      if (!dp.isFuture || !dp.flightIds?.length) return dp
+      let last = -Infinity
+      for (const id of dp.flightIds) {
+        const at = liveLandings.get(id)
+        if (at === undefined) return dp
+        last = Math.max(last, at)
+      }
+      changed = true
+      return { ...dp, isFuture: false, partFlown: false, fdpEndTime: hhmm(last), debriefTime: hhmm(last + 30 * 60_000) }
+    })
+    return changed ? out : allDutyPeriods
+  }, [allDutyPeriods, liveLandings])
   const rest = useMemo(() => {
-    const r = calculateRestUntilLegal(allDutyPeriods, new Date(nowMinute * 60_000))
+    const r = calculateRestUntilLegal(restDuties, new Date(nowMinute * 60_000))
     return r
       ? {
           isLegalNow: r.isLegalNow,
@@ -145,7 +178,7 @@ export function usePilotStatus(
           legalAtUtc: r.legalAtUtc,
         }
       : null
-  }, [allDutyPeriods, nowMinute])
+  }, [restDuties, nowMinute])
 
   // The two halves are memoised SEPARATELY. They share only the clock, and
   // the duty half is the expensive one (a pass over every duty window): as one
