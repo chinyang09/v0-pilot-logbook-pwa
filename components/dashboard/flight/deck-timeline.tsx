@@ -23,12 +23,11 @@
  * | < and > | the first duty to report after the POINTER, the last to finish before it (`neighbourDuty`) — in a rest that is the duty either side of it, never one beyond |
  * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px, the pointer's instant held still |
  * | no end | the strip lays out a WINDOW of time round an anchor and moves it on to the pointer whenever the pointer comes to rest near an edge, or a jump lands outside it (`deckWindow`, `needsRecentre`) — it scrolls into the past and the future without end |
- * | marks | a RULER along the strip's foot (`deckTicks`): a tick and a figure each MAJOR interval — 30 minutes to a day, the shortest whose figures keep well apart — a short tick each MINOR one inside it, and only the midnights drawn through the strip, each up to its date ("28 Nov") centred over it |
+ * | marks | full-height lines (`deckTicks`): a firmer one and a figure each MAJOR interval — an hour to a day, the shortest whose figures keep well apart, never a figure under the hour — a faint one each MINOR interval inside it (down to 15 minutes), every midnight bold, a dated one up to its date ("28 Nov", "3 Jan 27" outside this year) |
  *
  * It is one ROW of the deck tall (`height`, the grid's row). The marks are
- * drawn as LINES, each on a whole pixel, and only round what is on screen —
- * a ruler at the foot, not lines through the bars (the owner, Nov 2026: the
- * full-height hour lines read "cluttered"): the repeating
+ * drawn as LINES, each on a whole pixel, and only round what is on screen:
+ * the repeating
  * gradients they were drawn with landed between device pixels at the strip's
  * fractional scale and blurred, and the thin ones vanished (the owner's
  * report, round 50).
@@ -83,9 +82,6 @@ export interface DeckTimelineProps {
 /** The top line (the pointer's label, the days) and the bottom one (the hours), px. */
 const TOP_PX = 18
 const FOOT_PX = 14
-/** The ruler's ticks, px: a major interval's and a minor one's. */
-const RULER_MAJOR_PX = 6
-const RULER_MINOR_PX = 3
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
 const WHEEL_ZOOM = 0.01
 
@@ -116,6 +112,18 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     const d = new Date(ms)
     return zulu ? d.getUTCHours() * 60 + d.getUTCMinutes() : d.getHours() * 60 + d.getMinutes()
   }, [zulu])
+  // A day as the strip writes it: the pilot's day, and its two-digit year
+  // whenever it is not this year's (the owner, Nov 2026: "there is no way to
+  // tell which year it is") — "3 Jan 27", in the dates and the pointer's label.
+  const yearOf = React.useCallback((ms: number) => (zulu ? new Date(ms).getUTCFullYear() : new Date(ms).getFullYear()), [zulu])
+  const thisYear = yearOf(now)
+  const dayY = React.useCallback(
+    (ms: number) => {
+      const y = yearOf(ms)
+      return y === thisYear ? day(ms) : `${day(ms)} ${String(y).slice(-2)}`
+    },
+    [day, yearOf, thisYear],
+  )
   // A day's number on the display clock — so "every second day" is the same days at every scroll.
   const dayNumber = React.useCallback((midnightMs: number) => {
     const d = new Date(midnightMs + 12 * H)
@@ -126,6 +134,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   // tick does not move the strip. It moves on to the pointer (`recentre`).
   const nowDay = Math.floor(now / DAY_MS)
   const [anchorDay, setAnchorDay] = React.useState<number | null>(null)
+  // The instant the drawn stretch is centred on (below, by the marks).
+  const [viewAt, setViewAt] = React.useState<number | null>(null)
   const spanMs = (MAX_INNER_PX / pxH) * H
   const { fromMs, toMs } = React.useMemo(
     () => deckWindow((anchorDay ?? nowDay) * DAY_MS + 12 * H, spanMs, midnight),
@@ -209,6 +219,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     setDeckPointer(null)
     setDeckSettled(null)
     setChosenDuty(null)
+    setViewAt(null)
     recentre(null)
     placeAt(home)
   }, [nowRequest, placeAt, recentre])
@@ -270,16 +281,22 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   /* ── What is drawn ───────────────────────────────────────────────────── */
   // Labels only around what is on screen: re-read when the view has moved on
   // by half a screen.
-  const [view, setView] = React.useState(0)
-  const viewOf = React.useCallback((x: number) => (width ? Math.floor(x / Math.max(1, width / 2)) : 0), [width])
+  // Held as an INSTANT, not a scroll position (the owner, Nov 2026: the strip
+  // flashed on every zoom): a zoom moves every pixel but keeps the pointer's
+  // instant, so a window kept in time is right in the very render the new
+  // scale lands in. Kept in pixels it pointed somewhere else entirely until the
+  // scroll event caught up a frame later, and the frame between drew nothing.
+  const halfScreenMs = width ? (width / 2 / pxH) * H : 0
   const onScrollLabels = React.useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const v = viewOf(el.scrollLeft)
-    setView((cur) => (cur === v ? cur : v))
-  }, [viewOf])
-  const labelFrom = tOf(Math.max(0, (view - 2) * (width / 2)))
-  const labelTo = tOf((view + 4) * (width / 2))
+    const t = tOf(el.scrollLeft)
+    setViewAt((cur) => (cur !== null && Math.abs(t - cur) < halfScreenMs ? cur : t))
+  }, [tOf, halfScreenMs])
+  const viewCentre = viewAt ?? now
+  // A screen and a half either side of the view.
+  const labelFrom = viewCentre - 3 * halfScreenMs
+  const labelTo = viewCentre + 3 * halfScreenMs
   // The two levels of mark at this scale — worked out only when the scale changes.
   const { majorMin, minorMin } = React.useMemo(() => deckTicks(pxH), [pxH])
   const everyDays = React.useMemo(() => dayLabelEvery(pxH), [pxH])
@@ -319,6 +336,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       }
       // Outside the window: there at once, the window round it.
       jumping.current = null
+      setViewAt(t)
       pointerRef.current = t
       setDeckPointer(t)
       setDeckSettled(t)
@@ -413,7 +431,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [])
   // The strip between the top line and the hours; the bars in its middle.
   const stripH = Math.max(28, height - TOP_PX - FOOT_PX)
-  const barH = Math.min(40, Math.max(18, Math.round(stripH * 0.62)))
+  // The bars take most of it (the owner, Nov 2026: "increase height of bars").
+  const barH = Math.min(60, Math.max(22, Math.round(stripH * 0.82)))
 
   return (
     <div className="relative shrink-0 overflow-hidden rounded-2xl border border-border bg-card" style={{ height }} aria-label="Duty timeline">
@@ -435,7 +454,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         aria-valuemin={fromMs}
         aria-valuemax={toMs}
         aria-valuenow={Math.round(pointer ?? now)}
-        aria-valuetext={pointer === null ? "Now" : `${day(pointer)} ${clock(pointer)}`}
+        aria-valuetext={pointer === null ? "Now" : `${dayY(pointer)} ${clock(pointer)}`}
         onKeyDown={(e) => {
           const el = scrollRef.current
           if (!el) return
@@ -454,13 +473,26 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         <div className="relative h-full" style={{ width: inner + 2 * pad }}>
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
-            <DayLabels midnights={days} xOf={xOf} day={day} clock={clock} now={now} />
-            {/* Only the DATED midnights cross the strip, each up to its date:
-                the day is what a glance needs; the hours, and a midnight left
-                undated where the days crowd, are the ruler's. */}
+            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} now={now} />
+            {/* The marks, the strip's full height, each on a whole pixel (the
+                owner, Nov 2026: the long ticks back, the short ruler went): a
+                faint line each minor interval, a firmer one each labelled
+                major, and every midnight a bold one, a dated one reaching up to
+                its date. */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: TOP_PX, height: stripH }}>
-              {days.map((ms) => (
-                <span key={ms} className="absolute -top-1 bottom-0 w-px bg-foreground/45" style={{ left: Math.round(xOf(ms)) }} />
+              {ticks.map((m) => (
+                <span
+                  key={m.ms}
+                  className={cn(
+                    "absolute bottom-0",
+                    m.midnight
+                      ? cn("w-[2px] bg-foreground/55", dated.has(m.ms) ? "-top-1" : "top-0")
+                      : m.major
+                        ? "top-0 w-px bg-foreground/30"
+                        : "top-0 w-px bg-foreground/[0.11]",
+                  )}
+                  style={{ left: Math.round(xOf(m.ms)) - (m.midnight ? 1 : 0) }}
+                />
               ))}
             </div>
             {/* The bars, in the strip's middle. */}
@@ -470,23 +502,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             {now > fromMs && now < toMs && (
               <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: Math.round(xOf(now)) - 1, top: TOP_PX, height: stripH }} />
             )}
-            {/* The RULER along the strip's foot: a hairline, a tick each major
-                interval with its figure under it, a shorter one each minor —
-                each on a whole pixel. The figures are graded: midnight in ink,
-                the six-hourly ones firmer than the rest, so the time is read
-                off the strongest figures first. */}
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 h-px bg-border" style={{ top: TOP_PX + stripH - 1 }} />
-            <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: TOP_PX + stripH - RULER_MAJOR_PX, height: RULER_MAJOR_PX }}>
-              {ticks.map((m) =>
-                dated.has(m.ms) ? null : (
-                  <span
-                    key={m.ms}
-                    className={cn("absolute bottom-0 w-px", m.major ? "bg-foreground/45" : "bg-foreground/25")}
-                    style={{ left: Math.round(xOf(m.ms)), height: m.major ? RULER_MAJOR_PX : RULER_MINOR_PX }}
-                  />
-                ),
-              )}
-            </div>
+            {/* The figures under the majors — never under the hour — graded:
+                midnight in ink, the six-hourly ones firmer than the rest, so
+                the time is read off the strongest figures first. */}
             {majorMin < 1440 && (
               <div className="absolute inset-x-0 h-3 text-[9px] tabular-nums text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
                 {marks.map((m) => (
@@ -494,15 +512,11 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
                     key={m.ms}
                     className={cn(
                       "absolute -translate-x-1/2 whitespace-nowrap",
-                      m.midnight
-                        ? "font-semibold text-foreground"
-                        : m.minute % 360 === 0 && majorMin < 360
-                          ? "font-medium text-foreground/80"
-                          : m.minute % 60 === 0 && majorMin < 60 && "font-medium text-foreground/80",
+                      m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/80",
                     )}
                     style={{ left: Math.round(xOf(m.ms)) }}
                   >
-                    {m.minute % 60 === 0 ? String(m.minute / 60).padStart(2, "0") : `:${String(m.minute % 60).padStart(2, "0")}`}
+                    {String(Math.floor(m.minute / 60)).padStart(2, "0")}
                   </span>
                 ))}
               </div>
@@ -512,10 +526,10 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       </div>
       {/* The pointer: fixed at the centre, the instant under it named above. */}
       <span aria-hidden className="pointer-events-none absolute left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ top: TOP_PX - 2, height: stripH + 4 }} />
-      <PointerLabel clock={clock} day={day} now={now} />
+      <PointerLabel clock={clock} day={dayY} now={now} />
       {/* The duty before and after the chosen one. */}
-      <JumpButton dir={-1} disabled={!prev} onClick={() => step(-1)} top={TOP_PX + stripH / 2} label={prev ? `Previous duty, ${day(prev.startMs)}` : "No earlier duty"} />
-      <JumpButton dir={1} disabled={!next} onClick={() => step(1)} top={TOP_PX + stripH / 2} label={next ? `Next duty, ${day(next.startMs)}` : "No later duty"} />
+      <JumpButton dir={-1} disabled={!prev} onClick={() => step(-1)} top={TOP_PX + stripH / 2} label={prev ? `Previous duty, ${dayY(prev.startMs)}` : "No earlier duty"} />
+      <JumpButton dir={1} disabled={!next} onClick={() => step(1)} top={TOP_PX + stripH / 2} label={next ? `Next duty, ${dayY(next.startMs)}` : "No later duty"} />
     </div>
   )
 }
