@@ -94,30 +94,35 @@ export function limitsTone(rows: readonly LimitAt[]): "fail" | "caution" | null 
   return null
 }
 
-/** How far back and ahead of now the timeline runs, at most. */
-export const DECK_BACK_DAYS = 90
-export const DECK_AHEAD_DAYS = 120
-
 /**
- * The span the timeline draws: the duties within reach, two days either side,
- * now always inside, each end on a midnight of the display clock
- * (`midnight`: the start of the day an instant falls on).
+ * The span the timeline draws: EVERY duty (the owner, round 52: "why does the
+ * timeline only go to 24 Sep and 4 Jan … all the way before and after"), two
+ * days before the first and three after the last, now always inside, each end
+ * on a midnight of the display clock (`midnight`: the start of the day an
+ * instant falls on). Only where that is longer than `maxSpanMs` — a strip so
+ * wide a browser cannot lay it out, decades at the finest zoom — is it cut
+ * to that much round now.
  */
 export function deckRange(
   blocks: readonly Selectable[],
   nowMs: number,
   midnight: (ms: number) => number,
+  maxSpanMs = Infinity,
 ): { fromMs: number; toMs: number } {
-  const lo = nowMs - DECK_BACK_DAYS * DAY
-  const hi = nowMs + DECK_AHEAD_DAYS * DAY
   let first = nowMs
   let last = nowMs
   for (const b of blocks) {
-    if (b.endMs < lo || b.startMs > hi) continue
     first = Math.min(first, b.startMs)
     last = Math.max(last, b.endMs)
   }
-  return { fromMs: midnight(Math.max(lo, first - 2 * DAY)), toMs: midnight(Math.min(hi, last + 3 * DAY)) + DAY }
+  let lo = first - 2 * DAY
+  let hi = last + 3 * DAY
+  if (hi - lo > maxSpanMs) {
+    // Round now, slid to stay inside the duties' span.
+    lo = Math.max(lo, Math.min(nowMs - maxSpanMs / 2, hi - maxSpanMs))
+    hi = Math.min(hi, lo + maxSpanMs)
+  }
+  return { fromMs: midnight(lo), toMs: midnight(hi) + DAY }
 }
 
 /**
