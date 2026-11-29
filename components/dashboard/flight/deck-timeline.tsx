@@ -82,6 +82,8 @@ export interface DeckTimelineProps {
 /** The top line (the pointer's label, the days) and the bottom one (the hours), px. */
 const TOP_PX = 18
 const FOOT_PX = 14
+/** A minor line's spacing at which it starts to fade in — `deckTicks`' threshold; fully drawn at twice it. */
+const MINOR_FADE_FROM_PX = 20
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
 const WHEEL_ZOOM = 0.01
 
@@ -142,7 +144,6 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     [anchorDay, nowDay, spanMs, midnight],
   )
   const recentre = React.useCallback((t: number | null) => setAnchorDay(t === null ? null : Math.floor(t / DAY_MS)), [])
-  // Whole pixels: every line drawn on the strip lands on one.
   const pad = Math.round(width / 2)
   const xOf = React.useCallback((ms: number) => ((ms - fromMs) / H) * pxH, [fromMs, pxH])
   const tOf = React.useCallback((x: number) => fromMs + (x / pxH) * H, [fromMs, pxH])
@@ -311,6 +312,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     [width, fromMs, toMs, labelFrom, labelTo, midnight, minuteOfDay, minorMin, majorMin],
   )
   const marks = React.useMemo(() => ticks.filter((m) => m.major), [ticks])
+  // The minor lines FADE in as their spacing opens past the threshold rather than popping in, so a pinch
+  // across it does not flicker (the owner, Nov 2026: "vibration of ticks when I am zooming").
+  const minorFade = minorMin ? Math.min(1, Math.max(0, ((minorMin / 60) * pxH - MINOR_FADE_FROM_PX) / MINOR_FADE_FROM_PX)) : 0
   // The duties drawn: those round what is on screen, as the marks are — the
   // strip now runs over the whole logbook, and a career's every duty in the
   // DOM is thousands of spans for the few a screen shows.
@@ -474,8 +478,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
             <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} now={now} />
-            {/* The marks, the strip's full height, each on a whole pixel (the
-                owner, Nov 2026: the long ticks back, the short ruler went): a
+            {/* The marks, the strip's full height, each at its exact place —
+                rounded one by one, neighbours' spacing alternated 17/18px as the
+                scale moved, the zoom's "vibration" (the owner, Nov 2026): a
                 faint line each minor interval, a firmer one each labelled
                 major, and every midnight a bold one, a dated one reaching up to
                 its date. */}
@@ -483,15 +488,21 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
               {ticks.map((m) => (
                 <span
                   key={m.ms}
+                  data-tick={m.ms}
                   className={cn(
                     "absolute bottom-0",
-                    m.midnight
+                    // Midnight is bold only where hours are written between them; once
+                    // every mark IS a midnight, a dated one is a firm line and the rest
+                    // majors — a row of bold lines was the clutter (the owner, Nov 2026).
+                    m.midnight && majorMin < 1440
                       ? cn("w-[2px] bg-foreground/55", dated.has(m.ms) ? "-top-1" : "top-0")
+                      : m.midnight && dated.has(m.ms)
+                        ? "-top-1 w-px bg-foreground/45"
                       : m.major
                         ? "top-0 w-px bg-foreground/30"
                         : "top-0 w-px bg-foreground/[0.11]",
                   )}
-                  style={{ left: Math.round(xOf(m.ms)) - (m.midnight ? 1 : 0) }}
+                  style={{ left: xOf(m.ms) - (m.midnight && majorMin < 1440 ? 1 : 0), opacity: m.midnight || m.major ? undefined : minorFade }}
                 />
               ))}
             </div>
@@ -500,7 +511,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
               <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} onPick={go} />
             </div>
             {now > fromMs && now < toMs && (
-              <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: Math.round(xOf(now)) - 1, top: TOP_PX, height: stripH }} />
+              <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: xOf(now) - 1, top: TOP_PX, height: stripH }} />
             )}
             {/* The figures under the majors — never under the hour — graded:
                 midnight in ink, the six-hourly ones firmer than the rest, so
@@ -514,7 +525,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
                       "absolute -translate-x-1/2 whitespace-nowrap",
                       m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/80",
                     )}
-                    style={{ left: Math.round(xOf(m.ms)) }}
+                    style={{ left: xOf(m.ms) }}
                   >
                     {String(Math.floor(m.minute / 60)).padStart(2, "0")}
                   </span>
@@ -578,7 +589,7 @@ function DayLabels({ midnights, xOf, day, clock, now }: { midnights: number[]; x
       {midnights.map((ms) => {
         // The short date — "28 Nov", no weekday — centred on its midnight.
         const text = day(ms + 12 * H).replace(/^\w+,\s*/, "")
-        const x = Math.round(xOf(ms))
+        const x = xOf(ms)
         const half = (text.length * DAY_CHAR_PX) / 2
         if (x + half > centre - clear && x - half < centre + clear) return null
         return (
@@ -644,66 +655,79 @@ const Bars = React.memo(function Bars({
         const selected = b.id === selectedId
         const choosable = selectable.has(b.id)
         const hatched = b.kind !== "flight" || b.code === "SIM" || b.code === "POS"
-        const showMax = b.fdpLimitMs !== null && b.maxFdpMinutes > 0 && b.endMs > now
-        const over = b.limit === "over" && b.fdpLimitMs !== null && b.fdpEndMs > b.fdpLimitMs
+        const fdp = b.kind === "flight" && !hatched && b.fdpEndMs > b.startMs
+        // The maximum continues the FDP's own box to the latest on-blocks it allows — a duty still to fly only.
+        const extends_ = fdp && b.fdpLimitMs !== null && b.maxFdpMinutes > 0 && b.endMs > now && b.fdpLimitMs > b.fdpEndMs
+        const over = fdp && b.limit === "over" && b.fdpLimitMs !== null && b.fdpEndMs > b.fdpLimitMs
         return (
-          <React.Fragment key={b.id}>
+          // ONE group per duty, its rest included (the owner, Nov 2026: "a dulled down color for non focused
+          // flights … when a flight is in focus, the color lights up instead of a highlighted border").
+          <div
+            key={b.id}
+            data-duty={b.id}
+            data-selected={selected || undefined}
+            className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", selected ? "opacity-100" : "opacity-40")}
+          >
             {rest && (
               <>
                 <span
-                  className="absolute inset-y-[33%] rounded-l-[2px] bg-foreground/30"
+                  className="absolute inset-y-[36%] rounded-l-[2px] bg-foreground/30"
                   style={span(rest.startMs, Math.min(rest.minimumEndMs ?? b.startMs, b.startMs))}
                 />
                 {rest.minimumEndMs !== null && b.startMs > rest.minimumEndMs && (
-                  <span className="absolute inset-y-[33%] bg-foreground/12" style={span(rest.minimumEndMs, b.startMs)} />
+                  <span className="absolute inset-y-[36%] bg-foreground/12" style={span(rest.minimumEndMs, b.startMs)} />
                 )}
                 {rest.status === "short" && rest.minimumEndMs !== null && rest.minimumEndMs > b.startMs && (
-                  <span className="absolute inset-y-[25%] bg-destructive" style={span(b.startMs, rest.minimumEndMs)} />
+                  <span className="absolute inset-y-[28%] bg-destructive" style={span(b.startMs, rest.minimumEndMs)} />
                 )}
               </>
             )}
             {after && (
               <>
-                <span className="absolute inset-y-[33%] rounded-l-[2px] bg-foreground/30" style={span(after.startMs, after.minimumEndMs)} />
-                <span className="absolute inset-y-[33%] bg-foreground/12" style={span(after.minimumEndMs, toMs)} />
+                <span className="absolute inset-y-[36%] rounded-l-[2px] bg-foreground/30" style={span(after.startMs, after.minimumEndMs)} />
+                <span className="absolute inset-y-[36%] bg-foreground/12" style={span(after.minimumEndMs, toMs)} />
               </>
             )}
+            {/* The DUTY period, report to off duty: a faint box — what is left of
+                it past the FDP is the post-flight half hour. A non-flight duty is
+                hatched instead. */}
             <span
               onClick={choosable ? () => onPick(b) : undefined}
               className={cn(
+                "pointer-events-auto absolute inset-y-0 rounded-[3px]",
                 choosable && "cursor-pointer",
-                "absolute inset-y-0 rounded-[3px] border",
                 hatched
-                  ? "border-foreground/25 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_16%,transparent)_0_3px,transparent_3px_6px)]"
-                  : "border-foreground/30 bg-muted",
-                // The duty the page is about: ringed, its legs still over it.
-                selected && "outline outline-[1.5px] outline-offset-1 outline-foreground/80",
+                  ? "border border-foreground/30 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_18%,transparent)_0_3px,transparent_3px_6px)]"
+                  : "bg-foreground/[0.07]",
               )}
               style={span(b.startMs, b.endMs)}
             />
-            {b.kind === "flight" && b.fdpEndMs > b.startMs && (
-              <span className="pointer-events-none absolute inset-y-[1px] rounded-[2px] bg-foreground/10" style={span(b.startMs, b.fdpEndMs)} />
+            {/* The FDP, report to the last on-blocks: a solid box … */}
+            {fdp && (
+              <span
+                className={cn("absolute inset-y-0 border border-foreground/50 bg-foreground/[0.14]", extends_ ? "rounded-l-[3px]" : "rounded-[3px]")}
+                style={span(b.startMs, b.fdpEndMs)}
+              />
             )}
+            {/* … carried on, dashed, to its Reg 14 maximum: the same height and
+                the same edges, so the two read as one box — the part used and
+                the part still in hand. */}
+            {extends_ && (
+              <span className="absolute inset-y-0 rounded-r-[3px] border border-l-0 border-dashed border-foreground/50" style={span(b.fdpEndMs, b.fdpLimitMs!)} />
+            )}
+            {/* An FDP past its maximum: the part past it red. */}
+            {over && <span className="absolute inset-y-0 rounded-r-[3px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
+            {/* The flying, inside the FDP: flown in ink, scheduled in the accent. */}
             {b.sectors.map((s) =>
               s.positioning || s.simulator ? null : (
                 <span
                   key={s.id}
-                  className={cn("pointer-events-none absolute inset-y-[18%] rounded-[2px]", s.planned ? "bg-primary" : "bg-foreground/55")}
+                  className={cn("absolute inset-y-[24%] rounded-[2px]", s.planned ? "bg-primary" : "bg-foreground/70")}
                   style={span(s.outMs, s.inMs)}
                 />
               ),
             )}
-            {showMax && (
-              <>
-                <span
-                  className="pointer-events-none absolute -inset-y-[3px] rounded-[4px] border border-dashed border-foreground/55"
-                  style={span(b.startMs, b.fdpLimitMs!)}
-                />
-                <span className="pointer-events-none absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground/70" style={b.fdpLimitMs! < fromMs || b.fdpLimitMs! > toMs ? { display: "none" } : { left: xOf(b.fdpLimitMs!) }} />
-              </>
-            )}
-            {over && <span className="pointer-events-none absolute inset-y-[18%] bg-destructive" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
-          </React.Fragment>
+          </div>
         )
       })}
     </div>
