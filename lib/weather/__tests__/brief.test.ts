@@ -69,6 +69,11 @@ describe("conditions", () => {
   it("CAVOK is clear, and NSW / NSC clear what they name", () => {
     expect(categoryOf(readConditions(["CAVOK"]))).toBe("VFR")
     expect(readConditions(["NSW"]).weather).toEqual([])
+    // No cloud, in the report's own word — the airport tile says it (the owner: a blank corner reassured nobody).
+    expect(metarConditions("METAR WSSS 181430Z 36006KT 9999 NSC 26/25 Q1013")).toMatchObject({ clouds: [], noCloud: "NSC" })
+    expect(metarConditions("METAR VTBS 181430Z 18006KT 9999 NCD 30/22 Q1009").noCloud).toBe("NCD")
+    expect(metarConditions("METAR KSEA 181430Z 18006KT 10SM CLR 10/02 A3001").noCloud).toBe("CLR")
+    expect(metarConditions("METAR WSSS 181430Z 36006KT 9999 FEW016 26/25 Q1013").noCloud).toBeUndefined()
   })
 
   it("names the hazards a briefing would, most serious first", () => {

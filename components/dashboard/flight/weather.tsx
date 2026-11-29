@@ -75,6 +75,10 @@ export function skyOf(c: ReturnType<typeof metarConditions> | null, hazard: stri
   }
   if ((c.visM ?? 9999) < 5000) return { Icon: CloudFog, text: `Vis ${c.visM! >= 1000 ? `${Math.round(c.visM! / 1000)} km` : `${c.visM} m`}`, warn: false }
   if ((c.weather ?? []).some((w) => /RA|DZ|SH/.test(w))) return { Icon: CloudRain, text: "Rain", warn: false }
+  // No cloud to report, said as the METAR says it — NSC, NCD, SKC, CLR: a
+  // blank corner left the pilot to wonder whether the sky had been read at
+  // all (the owner, Nov 2026).
+  if (c.noCloud) return { Icon: Sun, text: c.noCloud, warn: false }
   return null
 }
 

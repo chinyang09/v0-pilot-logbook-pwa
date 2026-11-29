@@ -47,6 +47,7 @@ import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
 import { cn } from "@/lib/utils"
 
 const ICONS: Partial<Record<BriefingSectionKey, React.ComponentType<{ className?: string }>>> = {
@@ -99,10 +100,16 @@ function BriefingPage() {
   }
 
   const pick = useCallback(() => input.current?.click(), [])
+  // The page's own Back is the ONLY one (the shell's stands down here,
+  // `OWN_BACK_PATHS`); sent from the Flight Deck it goes back to the deck.
+  const fromDeck = useDeckReturn() === "/briefing"
   const actions = useMemo(
     () => (
       <>
-        <GlassIconButton ariaLabel="Back" onClick={() => router.back()}>
+        <GlassIconButton
+          ariaLabel={fromDeck ? "Back to Flight Deck" : "Back"}
+          onClick={() => (fromDeck ? goBackToDeck(router) : router.back())}
+        >
           <ChevronLeft />
         </GlassIconButton>
         <GlassIconButton ariaLabel="Import a briefing PDF" disabled={busy} onClick={pick}>
@@ -110,7 +117,7 @@ function BriefingPage() {
         </GlassIconButton>
       </>
     ),
-    [router, busy, pick],
+    [router, busy, pick, fromDeck],
   )
   useRegisterMainActions(actions, true)
 

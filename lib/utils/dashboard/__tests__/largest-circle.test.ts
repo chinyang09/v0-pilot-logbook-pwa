@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest"
 import { largestCircle } from "../largest-circle"
 
 describe("largestCircle", () => {
+  it("keeps off EVERY rectangle, a tie for the centre included (the owner: the ring over the wind)", () => {
+    // The Airport tile at 153×186, its corners (reserved and real) and the 4px gap, as measured.
+    const g = 4
+    const box = (l: number, t: number, w: number, h: number) => ({ left: l - g, top: t - g, right: l + w + g, bottom: t + h + g })
+    const avoid = [box(0, 0, 74, 18), box(71, 0, 82, 28), box(0, 171, 93, 15), box(75, 171, 78, 15), box(0, 0, 49, 18), box(67, 0, 86, 28), box(0, 171, 35, 15), box(91, 171, 62, 15)]
+    const c = largestCircle(153, 186, avoid)!
+    const dist = (q: (typeof avoid)[number]) => Math.hypot(Math.max(q.left - c.x, 0, c.x - q.right), Math.max(q.top - c.y, 0, c.y - q.bottom))
+    for (const q of avoid) expect(dist(q)).toBeGreaterThanOrEqual(c.r - 1e-9)
+  })
+
   it("fills an empty box, centred", () => {
     expect(largestCircle(100, 60, [])).toEqual({ x: 50, y: 30, r: 30 })
   })

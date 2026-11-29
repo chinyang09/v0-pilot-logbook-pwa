@@ -46,7 +46,11 @@ export function largestCircle(width: number, height: number, avoid: readonly Rec
     for (let y = 0; y <= height; y++) {
       let r = Math.min(x, width - x, y, height - y)
       for (const q of avoid) {
-        if (r <= (best?.r ?? 0)) break
+        // Short of what is already found, it cannot win: stop. Not at a TIE —
+        // a tie goes to the circle nearer the centre, so it has to be checked
+        // against every rectangle (stopping there put the ring over the
+        // Airport tile's wind, the owner's screenshot).
+        if (best && r < best.r - 0.01) break
         r = Math.min(r, toRect(x, y, q))
       }
       const off = Math.hypot(x - cx, y - cy)

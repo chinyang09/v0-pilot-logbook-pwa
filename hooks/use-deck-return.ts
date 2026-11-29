@@ -65,6 +65,14 @@ export function goBackToDeck(router: { back: () => void; push: (href: string, op
   else router.push("/", { scroll: false })
 }
 
+/**
+ * Pages that draw a Back of their own in the header (the briefing, which is
+ * also reached from the logbook's swipe). The shell's Back stands down there
+ * and the page's own Back goes to the deck when the deck sent the pilot —
+ * two Backs side by side was the owner's report (Nov 2026).
+ */
+export const OWN_BACK_PATHS: ReadonlySet<string> = new Set(["/briefing"])
+
 /** The path that carries a Back to the Flight Deck, null when none does. */
 export function useDeckReturn(): string | null {
   return useSyncExternalStore(subscribe, () => target, () => null)

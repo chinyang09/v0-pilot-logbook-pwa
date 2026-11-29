@@ -20,6 +20,7 @@
 
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import { hhmmToMinutes } from "@/lib/utils/time"
+import { runningUntilMs } from "@/lib/utils/roster/running-duty"
 
 /**
  * What the dashboard is looking at.
@@ -397,6 +398,24 @@ export function deriveDutyStatus(
   const nowMs = now.getTime()
   const planIndex = indexWindows(scheduleDuties, dutyWindow)
   const recordIndex = indexWindows(dutyPeriods, dutyWindow)
+  // Every duty's start, in order: the first one after a duty's planned end
+  // bounds how long it can still be running (`runningUntilMs`).
+  const starts: number[] = []
+  for (const dp of [...dutyPeriods, ...scheduleDuties]) {
+    const w = dutyWindow(dp)
+    if (w) starts.push(w.startMs)
+  }
+  starts.sort((a, b) => a - b)
+  const firstStartAfter = (t: number): number | null => {
+    let lo = 0
+    let hi = starts.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (starts[mid] <= t) lo = mid + 1
+      else hi = mid
+    }
+    return lo < starts.length ? starts[lo] : null
+  }
 
   /**
    * The PLAN covering a duty period, when the roster has one.
@@ -437,17 +456,19 @@ export function deriveDutyStatus(
    * then the duty is still running, however far past its planned debrief it
    * goes — an unlogged sector is not a finished one.
    */
-  const fdpEndOf = (dp: DutyPeriod, planned: DutyWindow, sectors: number, maxFdpMinutes: number): number => {
+  const fdpEndOf = (dp: DutyPeriod, planned: DutyWindow, sectors: number): number => {
     if (!flightArrivals || !dp.flightIds?.length) return planned.endMs
     // A sector not on blocks keeps the duty running past its planned end — a
     // delayed last leg is still being flown. It used to return the planned
     // end, so at 07:35 with the return leg due in at 06:35 and still airborne
-    // the panel read "Duty complete · Rest until …". Bounded by the most the
-    // FDP could legally run (its maximum and the commander's 3 hours, para
-    // 13), so a sector that is never logged cannot hold a duty open forever.
+    // the panel read "Duty complete · Rest until …"; then it was cut off at the
+    // FDP maximum + 3 hours and the page jumped to the next duty with nothing
+    // logged (the owner, Nov 2026). The clock alone never ends it: the next
+    // duty's report does, or a day past the plan (`runningUntilMs`). A live
+    // landing arrives here as the flight's arrival (`flightArrivals`).
     const stillRunning = () => {
-      const capMs = planned.startMs + ((maxFdpMinutes || 0) + 180) * 60_000
-      return Math.max(planned.endMs, Math.min(nowMs, capMs))
+      const until = runningUntilMs(planned.endMs, firstStartAfter(planned.endMs))
+      return nowMs < until ? Math.max(planned.endMs, nowMs) : planned.endMs
     }
     let latest = -Infinity
     for (const id of dp.flightIds) {
@@ -523,7 +544,7 @@ export function deriveDutyStatus(
       : dp
 
     // The FDP ends at the last on-blocks, not at the debrief.
-    const fdpEnd = fdpEndOf(dp, w, effective.sectorCount || dp.sectorCount, effective.maxFdpMinutes)
+    const fdpEnd = fdpEndOf(dp, w, effective.sectorCount || dp.sectorCount)
     const inProgress: DutyWindow = { startMs: w.startMs, endMs: fdpEnd }
 
     if (nowMs >= inProgress.startMs && nowMs <= inProgress.endMs) {

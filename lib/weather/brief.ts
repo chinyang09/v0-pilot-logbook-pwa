@@ -37,6 +37,8 @@ export interface Conditions {
   visM?: number
   weather?: string[]
   clouds?: Cloud[]
+  /** The report says there is no cloud to report, in its own word: NSC, NCD, SKC or CLR (`clouds` is then []). */
+  noCloud?: "NSC" | "NCD" | "SKC" | "CLR"
 }
 
 export type PeriodKind = "base" | "FM" | "BECMG" | "TEMPO" | "PROB"
@@ -102,6 +104,7 @@ export function readConditions(tokens: readonly string[]): Conditions {
       c.visM = m[1] === "P" ? 9999 : Math.round(miles * 1609)
     } else if (t === "NSC" || t === "SKC" || t === "CLR" || t === "NCD") {
       c.clouds = []
+      c.noCloud = t
     } else if ((m = t.match(CLOUD))) {
       if (m[2] === "///") continue
       ;(c.clouds ??= []).push({
@@ -128,6 +131,7 @@ function overlay(a: Conditions, b: Conditions): Conditions {
     visM: b.visM ?? a.visM,
     weather: b.weather ?? a.weather,
     clouds: b.clouds ?? a.clouds,
+    noCloud: b.clouds !== undefined ? b.noCloud : a.noCloud,
   }
 }
 

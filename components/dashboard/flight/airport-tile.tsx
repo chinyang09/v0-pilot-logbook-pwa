@@ -110,6 +110,13 @@ const RING_MIN = 40
  * (`largestCircle`), re-read whenever the tile or any corner's text changes
  * size. Layout values (`offset*`), never rects: the card's morph scales the
  * tile, and a scaled rect is not where anything is laid out.
+ *
+ * The corners measured are the RESERVED ones (`ReservedCorners`: the widest
+ * each corner's text can be at this size) as well as the real ones, so the
+ * ring has ONE place and size for every airport (the owner, Nov 2026: "the
+ * airport and wind ring … doesn't have a fixed place, it changes airport to
+ * airport") — sized by what the text could be, never by this airport's. A
+ * real corner wider than its reservation still keeps the ring off it.
  */
 function useRingRoom(box: React.RefObject<HTMLDivElement | null>): Circle | null {
   const [room, setRoom] = React.useState<Circle | null>(null)
@@ -173,6 +180,7 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
   const ring = room && room.r * 2 >= RING_MIN ? Math.floor(room.r * 2) : null
   return (
     <div ref={box} className="relative min-h-0 flex-1 text-[12px] leading-tight tabular-nums">
+      <ReservedCorners code={brief.code(icao)} tall={tall} narrow={narrow} />
       {/* Top left: the airport, and the runways in use under it. */}
       <div data-corner className="absolute left-0 top-0 flex flex-col items-start gap-1">
         <p className="flex items-center gap-1 text-[18px] font-bold leading-none tracking-tight text-foreground">
@@ -242,6 +250,57 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The room each corner's text can take at this size, laid out invisibly in
+ * the corners' own type — the code in its widest letters, two runways in use,
+ * the QNH and a gusting wind, the longest sky the tile says ("Ceiling
+ * 100ft"), a temperature below zero — so the ring is placed by the tile's
+ * size alone and no airport's text can reach it (`useRingRoom`).
+ */
+function ReservedCorners({ code, tall, narrow }: { code: string; tall: boolean; narrow: boolean }) {
+  const icon = <span className="inline-block h-3.5 w-3.5 shrink-0" />
+  const runway = (
+    <p className="flex items-center gap-1 leading-none">
+      {icon}
+      <span className="font-semibold">88W</span>
+    </p>
+  )
+  return (
+    <>
+      <div data-corner aria-hidden className="invisible absolute left-0 top-0 flex flex-col items-start gap-1">
+        <p className="flex items-center gap-1 text-[18px] font-bold leading-none tracking-tight">
+          {code.replace(/[A-Z0-9]/gi, "W")}
+          {narrow && icon}
+        </p>
+        {tall && runway}
+        {tall && runway}
+      </div>
+      <div data-corner aria-hidden className="invisible absolute right-0 top-0 flex flex-col items-end gap-1">
+        <p className="leading-none">Q1013</p>
+        {!narrow && <p className="whitespace-nowrap font-semibold leading-none">888° 88kt G88</p>}
+      </div>
+      <div data-corner aria-hidden className="invisible absolute bottom-0 left-0">
+        {narrow ? (
+          <p className="whitespace-nowrap font-semibold leading-none">VRB/88G88</p>
+        ) : (
+          <p className="flex items-center gap-1 whitespace-nowrap font-semibold">
+            {icon}
+            Ceiling 100ft
+          </p>
+        )}
+      </div>
+      {!narrow && (
+        <div data-corner aria-hidden className="invisible absolute bottom-0 right-0">
+          <p className="flex items-center gap-0.5 whitespace-nowrap">
+            {icon}
+            -88°/-88°
+          </p>
+        </div>
+      )}
+    </>
   )
 }
 

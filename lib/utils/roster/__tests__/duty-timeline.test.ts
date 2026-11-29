@@ -3,7 +3,8 @@
  * sectors inside — and the summary of whatever range is in view.
  */
 import { describe, expect, it } from "vitest"
-import { buildDutyTimeline, pointerState, RUNNING_GRACE_MIN, withRunningDuties } from "../duty-timeline"
+import { buildDutyTimeline, pointerState, withRunningDuties } from "../duty-timeline"
+import { RUNNING_BACKSTOP_MIN } from "../running-duty"
 import { SCENARIO_DUTY_PREFIX } from "../fdp-calculator"
 import type { DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -325,15 +326,36 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     expect(d2.restBefore!.startMs).toBe(d1.endMs + 60 * 60_000)
   })
 
-  it("ends at the landing a live source reported", () => {
+  it("ends at the landing a live source reported, by FLIGHT — whatever duty is chosen", () => {
     const landed = at("2026-11-03T09:50:00Z")
-    const [d1] = withRunningDuties(blocks, at("2026-11-03T10:05:00Z"), new Map([["d1", landed]]))
+    const [d1] = withRunningDuties(blocks, at("2026-11-03T10:05:00Z"), new Map([["b", landed]]))
     expect(d1.fdpEndMs).toBe(landed)
+    expect(d1.sectors[1].inMs).toBe(landed)
+    expect(d1.endMs).toBe(landed + 30 * 60_000)
+    expect(d1.running).toBeUndefined()
+    // A landing earlier than the plan ends the duty early too.
+    const early = at("2026-11-03T07:50:00Z")
+    const [e1] = withRunningDuties(blocks, at("2026-11-03T07:55:00Z"), new Map([["b", early]]))
+    expect(e1.fdpEndMs).toBe(early)
+    expect(e1.endMs).toBe(early + 30 * 60_000)
   })
 
-  it("lets go past the FDP maximum and the commander's 3 hours", () => {
-    const cap = blocks[0].startMs + (780 + RUNNING_GRACE_MIN) * 60_000
-    expect(withRunningDuties(blocks, cap + 60_000)).toBe(blocks)
+  it("never lets the clock alone end it — past the FDP maximum and 3 hours it still runs", () => {
+    const late = blocks[0].startMs + (780 + 180 + 60) * 60_000
+    const [d1] = withRunningDuties(blocks, late)
+    expect(d1.fdpEndMs).toBe(late)
+    expect(late).toBeLessThan(d1.endMs)
+  })
+
+  it("lets go at the next duty's report", () => {
+    expect(withRunningDuties(blocks, blocks[1].startMs)).toBe(blocks)
+    expect(withRunningDuties(blocks, blocks[1].startMs - 60_000)[0].running).toBe(true)
+  })
+
+  it("lets go a day past its plan with nothing logged", () => {
+    const alone = [blocks[0]]
+    expect(withRunningDuties(alone, blocks[0].endMs + RUNNING_BACKSTOP_MIN * 60_000)).toBe(alone)
+    expect(withRunningDuties(alone, blocks[0].endMs + (RUNNING_BACKSTOP_MIN - 1) * 60_000)).not.toBe(alone)
   })
 
   it("draws a sector off blocks and past its scheduled IN to now, legs still to follow", () => {

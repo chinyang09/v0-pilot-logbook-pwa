@@ -141,10 +141,12 @@ describe("the dashboard while the last leg is late and not yet on blocks", () =>
     expect(s.active!.sectorCount).toBe(2)
   })
 
-  it("lets go once the FDP could no longer legally run (maximum + the commander's 3 hours)", () => {
-    // Report 23:40Z, maximum 12:15, +3:00 → 14:55Z.
-    expect(status("2026-11-07T14:50:00Z").phase).toBe("on_duty")
-    expect(status("2026-11-07T15:00:00Z").phase).not.toBe("on_duty")
+  it("never lets the clock alone end it — only a day past the plan (the owner: it jumped to the next duty)", () => {
+    // Report 23:40Z, maximum 12:15, +3:00 → 14:55Z: still on duty past it.
+    expect(status("2026-11-07T15:00:00Z").phase).toBe("on_duty")
+    // Planned debrief 07:05Z; a day later the unlogged sector is a gap.
+    expect(status("2026-11-08T07:00:00Z").phase).toBe("on_duty")
+    expect(status("2026-11-08T07:10:00Z").phase).not.toBe("on_duty")
   })
 
   it("ends at the last on-blocks once that sector is logged", () => {

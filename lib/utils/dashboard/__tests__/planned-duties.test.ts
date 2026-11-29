@@ -421,6 +421,12 @@ describe("when the duty stops being ON DUTY", () => {
     const partial = new Map([["s1", Date.parse("2026-08-16T02:36:00Z")]])
     const s = deriveDutyStatus(duties, new Date("2026-08-16T07:17:00Z"), null, partial)
     expect(s.phase).toBe("on_duty")
+    // Past the FDP maximum and the commander's 3 hours too: the clock alone
+    // never ends it (the owner: the page jumped to the next duty).
+    const muchLater = deriveDutyStatus(duties, new Date("2026-08-16T23:00:00Z"), null, partial)
+    expect(muchLater.phase).toBe("on_duty")
+    // A day past the plan with nothing logged it is a gap, not a duty.
+    expect(deriveDutyStatus(duties, new Date("2026-08-17T08:00:00Z"), null, partial).phase).not.toBe("on_duty")
   })
 
   it("carries the next duty's own length and maximum", () => {
@@ -564,7 +570,15 @@ describe("upcomingPlannedDuties — the duties ahead, from the flight rows", () 
     // progress — a delayed sector, or a scheduled IN corrected earlier (the
     // owner: the bar vanished half an hour after it and the timeline moved on).
     expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-14T17:00:00Z"))).toHaveLength(1)
-    // Past its maximum and the commander's 3 hours: a gap, not a duty ahead.
-    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-15T08:00:00Z"))).toEqual([])
+    // The clock alone never ends it (the owner: it jumped to the next duty
+    // once past the maximum, nothing logged): past the FDP maximum and the
+    // commander's 3 hours it is still the duty in progress…
+    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-15T08:00:00Z"))).toHaveLength(1)
+    // …until the next duty reports (a pilot is on one duty at a time)…
+    const nextNoon = flight({ id: "tr150", date: "2026-08-15", flightNumber: "TR150", outTime: "", inTime: "", scheduledOut: "12:00", scheduledIn: "14:00", blockTime: "" })
+    expect(upcomingPlannedDuties([unflownToday, nextNoon], Date.parse("2026-08-15T10:59:00Z")).map((d) => d.date)).toEqual(["2026-08-14", "2026-08-15"])
+    expect(upcomingPlannedDuties([unflownToday, nextNoon], Date.parse("2026-08-15T11:00:00Z")).map((d) => d.date)).toEqual(["2026-08-15"])
+    // …or a day past its plan: a gap in the logbook, not a duty.
+    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-15T17:00:00Z"))).toEqual([])
   })
 })
