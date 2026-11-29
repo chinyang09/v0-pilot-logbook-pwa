@@ -176,10 +176,10 @@ const LABEL_LADDER_MIN = [60, 180, 360, 720, 1440] as const
 const HOUR_LABEL_PX = 12
 /** The clear space kept between two labels — wide, so the hours read as a ruler, not a row of figures. */
 const LABEL_GAP_PX = 28
-/** A minor tick closer than this to the next is noise, and none is drawn. */
-const MINOR_MIN_PX = 12
+/** A minor line closer than this to the next is noise, and none is drawn (the owner, Nov 2026: "still far too many ticks" at 12). */
+const MINOR_MIN_PX = 20
 /** No more than this many minor intervals inside a major one. */
-const MINOR_MAX_SPLIT = 4
+const MINOR_MAX_SPLIT = 3
 
 /**
  * The strip's two levels of mark at a scale (the owner, round 52: "adaptive

@@ -1657,13 +1657,22 @@ work around the scrollable timeline … Limits also changes as we scroll").
 `DeckTimeline` (`flight/deck-timeline.tsx`, model in
 `lib/utils/dashboard/deck-timeline.ts`, tested) is ONE strip over the tiles in
 the duty strip's look — its marks behind the bars; each rest solid to
-its minimum, a short one red; each duty report → off duty with its FDP darker
-and its legs filled (planned in the accent); the Reg 14 maximum dotted on a
-duty still to fly; now — built off the FDP page's own blocks
+its minimum, a short one red; each duty in LAYERS (the owner, Nov 2026: "a
+better rework of duty period, flight duty period, flight sectors and max
+FDP"): the DUTY report → off duty a faint box, the FDP report → last
+on-blocks a solid-edged box over it, the legs filled inside it (planned in the
+accent, flown in ink), and on a duty still to fly the Reg 14 MAXIMUM carrying
+the FDP's box on, DASHED, at the same height and edges to the latest
+on-blocks (the owner: "both to line up nicely"); an FDP past its maximum red
+from it. The chosen duty and its rest are LIT and every other DULLED (opacity
+0.4 — no ring; the owner: "the colour lights up instead of a highlighted
+border"); now — built off the FDP page's own blocks
 (`buildDutyTimeline`), scrolled sideways under a FIXED POINTER at its centre.
 It is ONE GRID ROW tall (round 50: "make the timeline taller"). Its ticks are
-DOM lines on WHOLE pixels (round 50: the repeating gradient that drew them
-had a fractional period and blurred some ticks into soft bands). It ZOOMS
+DOM lines at their EXACT place (round 50: a repeating gradient blurred some
+into soft bands; rounded one by one they stepped 1px the wrong way through a
+zoom — the owner's "vibration"), and a minor line FADES in as its spacing
+opens from 20 to 40px rather than popping in. It ZOOMS
 (round 50: "need to be able to expanded and contract") — a pinch, ctrl-wheel,
 or + / − — between `DECK_PX_PER_HOUR_MIN` 2 and `_MAX` 120 px an hour, holding
 the time under the pointer. It has NO END (the owner, Nov 2026: "an
@@ -1676,7 +1685,8 @@ outside it (there at once, the duty chosen) and on every zoom (the window
 narrows as the scale grows). Its marks are FULL-HEIGHT lines behind the bars
 (a round tried a short ruler at the foot instead, and the owner took the long
 ticks back): a faint one each MINOR interval, a firmer one with a figure under
-it each MAJOR one, every midnight a bold 2px one — a dated midnight reaching
+it each MAJOR one, every midnight a bold 2px one where hours are written
+between them (at a day a major only the dated midnights are firm) — a dated midnight reaching
 up to its SHORT date ("28 Nov", no weekday) centred on it, each day, else
 every second or seventh where the days crowd (`dayLabelEvery`), never under
 the pointer's label (sized off its text). The figures are graded — midnight's
@@ -1686,7 +1696,9 @@ there are none (the dates say it). The intervals ADAPT to the scale
 the shortest of 1h / 3h / 6h / 12h / 1d whose figures keep 28px clear of each
 other — never a figure under the hour (the owner: no 15m / 30m labels) —
 every third hour at a phone's default; the MINOR line the shortest of 15m /
-30m / 1h / 3h / 6h inside it at least 12px apart and at most four to a major.
+30m / 1h / 3h / 6h inside it at least 20px apart and at most three to a major
+(the owner: "still far too many ticks" — none between the three-hourly marks
+at a phone's default).
 Every interval divides a day and marks sit on clock multiples (`clockMarks`),
 so a zoom never shifts where 06:00 falls. A day OUTSIDE THE CURRENT YEAR
 carries its two-digit year — "3 Jan 27" — on the dates and on the pointer's
@@ -6303,7 +6315,7 @@ When making changes, be aware of these high-impact files:
 - Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll itself: the wrapper does, or a tall arrangement squeezes its tiles
 - Do not merge the duty back into the flight tile, or draw a strip inside either again — the page's timeline (`DeckTimeline`) is the ONE picture of the duties; the duty tile is its line and figures, the flight tile its legs with the crew on the right. And draw the timeline's ticks as whole-pixel lines, never a repeating gradient (a fractional period blurs them)
 - Do not let a face truncate its way down to a small tile — give it a smaller variant (fewer figures, one-word captions, a picture in place of words; the short / narrow / roomy rules in `faces.tsx`, `duty-clock.tsx`, `extra-widgets.tsx`) and check it with each tile alone at every size
-- Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them. Do not give it a figure under the hour (its 15m / 30m lines stay unlabelled), drop the year off a day outside the current one, or hold its drawn window as a scroll position (`viewAt` is an instant — in pixels a zoom drew empty frames). And do not give it an end: it is a window that moves on round the pointer (`needsRecentre`), and a span drawn wider than `MAX_INNER_PX` is cut (bars too)
+- Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them. Do not give it a figure under the hour (its 15m / 30m lines stay unlabelled), drop the year off a day outside the current one, round a tick's position, ring the chosen duty (it is lit, the rest dulled), draw the maximum at another height than the FDP's box, or hold its drawn window as a scroll position (`viewAt` is an instant — in pixels a zoom drew empty frames). And do not give it an end: it is a window that moves on round the pointer (`needsRecentre`), and a span drawn wider than `MAX_INNER_PX` is cut (bars too)
 - Do not leave a standby's deck with empty cells, and do not store the standby's layout — `fillLayout` derives it from the pilot's arrangement each time
 - Do not bring back a duty menu, or choose the duty anywhere but the timeline's pointer (`selectAt` → `setChosenDuty`). Do not set React state per scroll frame for it either: the pointer is a store, the duty is set only when it changes, and only the limits tile and the pointer's label read the pointer
 - Do not read the Flight Deck's limits as whole UTC days — they are `limitsAt`, the FDP page's continuous windows at the pointer, so the deck and the FDP chart agree at any instant

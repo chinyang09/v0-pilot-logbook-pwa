@@ -187,14 +187,14 @@ describe("neighbourDuty — the < and > buttons", () => {
 
 describe("deckTicks — the marks at every zoom", () => {
   it("labels as often as they stay clear of each other; minor lines inside, or none", () => {
-    expect(deckTicks(120)).toEqual({ majorMin: 60, minorMin: 15 })
-    expect(deckTicks(72)).toEqual({ majorMin: 60, minorMin: 15 })
+    expect(deckTicks(120)).toEqual({ majorMin: 60, minorMin: 30 })
+    expect(deckTicks(72)).toEqual({ majorMin: 60, minorMin: 30 })
     expect(deckTicks(30)).toEqual({ majorMin: 180, minorMin: 60 })
-    // A phone's default (390px wide): every third hour, a tick each hour.
-    expect(deckTicks(17.7)).toEqual({ majorMin: 180, minorMin: 60 })
+    // A phone's default (390px wide): every third hour, no line between (the owner: fewer ticks).
+    expect(deckTicks(17.7)).toEqual({ majorMin: 180, minorMin: null })
     expect(deckTicks(8)).toEqual({ majorMin: 360, minorMin: 180 })
-    expect(deckTicks(4)).toEqual({ majorMin: 720, minorMin: 180 })
-    expect(deckTicks(2)).toEqual({ majorMin: 1440, minorMin: 360 })
+    expect(deckTicks(4)).toEqual({ majorMin: 720, minorMin: 360 })
+    expect(deckTicks(2)).toEqual({ majorMin: 1440, minorMin: 720 })
   })
   it("never two labels closer than their width and a gap", () => {
     for (let px = 2; px <= 120; px += 0.5) {
@@ -204,7 +204,8 @@ describe("deckTicks — the marks at every zoom", () => {
       expect((majorMin / 60) * px).toBeGreaterThanOrEqual(12 + 28)
       if (minorMin) {
         expect(majorMin % minorMin).toBe(0)
-        expect((minorMin / 60) * px).toBeGreaterThanOrEqual(12)
+        expect((minorMin / 60) * px).toBeGreaterThanOrEqual(20)
+        expect(majorMin / minorMin).toBeLessThanOrEqual(3)
       }
       // Every interval divides a day, so a midnight is always a mark.
       expect(1440 % majorMin).toBe(0)
