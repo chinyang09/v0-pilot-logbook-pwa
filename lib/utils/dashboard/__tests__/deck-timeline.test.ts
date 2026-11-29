@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { clockMarks, dayLabelEvery, deckRange, deckTicks, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
+import { clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -109,31 +109,27 @@ describe("limitsAt — the four limits at the pointer", () => {
   })
 })
 
-describe("deckRange — what the timeline draws", () => {
+describe("deckWindow — the window of time laid out (it slides: the strip has no end)", () => {
   const midnight = (ms: number) => Math.floor(ms / DAY) * DAY
-  it("runs two days before the first duty to three after the last, now inside, on midnights", () => {
-    const now = at("2026-11-04T12:00:00Z")
-    const { fromMs, toMs } = deckRange([a, b, c], now, midnight)
-    expect(fromMs).toBe(at("2026-11-01T00:00:00Z"))
-    expect(toMs).toBe(at("2026-11-11T00:00:00Z"))
+  it("is the span round its anchor, on midnights, the anchor inside", () => {
+    const anchor = at("2026-11-04T12:00:00Z")
+    const { fromMs, toMs } = deckWindow(anchor, 10 * DAY, midnight)
+    expect(fromMs).toBe(at("2026-10-30T00:00:00Z"))
+    expect(toMs).toBe(at("2026-11-10T00:00:00Z"))
   })
-  it("reaches every duty, however far back or ahead (the owner, round 52)", () => {
-    const now = at("2026-11-04T12:00:00Z")
-    const old = { id: "old", startMs: now - 4000 * DAY, endMs: now - 4000 * DAY + 8 * H }
-    const far = { id: "far", startMs: now + 400 * DAY, endMs: now + 400 * DAY + 8 * H }
-    const { fromMs, toMs } = deckRange([old, a, far], now, midnight)
-    expect(fromMs).toBe(midnight(old.startMs - 2 * DAY))
-    expect(toMs).toBe(midnight(far.endMs + 3 * DAY) + DAY)
+  it("reaches any time at all — decades back or ahead — once anchored there", () => {
+    const far = at("1999-03-01T08:00:00Z")
+    const { fromMs, toMs } = deckWindow(far, 30 * DAY, midnight)
+    expect(fromMs).toBeLessThan(far)
+    expect(toMs).toBeGreaterThan(far)
   })
-  it("only a strip too wide to lay out is cut — to that much round now, inside the duties", () => {
-    const now = at("2026-11-04T12:00:00Z")
-    const old = { id: "old", startMs: now - 4000 * DAY, endMs: now - 4000 * DAY + 8 * H }
-    const { fromMs, toMs } = deckRange([old, a], now, midnight, 1000 * DAY)
-    expect(toMs - fromMs).toBeLessThanOrEqual(1002 * DAY)
-    expect(fromMs).toBeLessThan(now)
-    expect(toMs).toBeGreaterThan(now)
-    // The far end is the duties' own (3 days past the last), so the window slides back.
-    expect(toMs).toBe(midnight(now + 3 * DAY) + DAY)
+  it("moves on once the pointer rests in its outer fifth, or outside it", () => {
+    const win = deckWindow(at("2026-11-04T12:00:00Z"), 100 * DAY, midnight)
+    expect(needsRecentre(at("2026-11-04T12:00:00Z"), win)).toBe(false)
+    expect(needsRecentre(win.fromMs + 10 * DAY, win)).toBe(true)
+    expect(needsRecentre(win.toMs - 10 * DAY, win)).toBe(true)
+    expect(needsRecentre(win.toMs + DAY, win, 0)).toBe(true)
+    expect(needsRecentre(win.toMs - DAY, win, 0)).toBe(false)
   })
 })
 
@@ -191,23 +187,23 @@ describe("neighbourDuty — the < and > buttons", () => {
 
 describe("deckTicks — the marks at every zoom", () => {
   it("labels as often as they stay clear of each other; minor lines inside, or none", () => {
-    expect(deckTicks(120)).toEqual({ majorMin: 15, minorMin: null })
-    expect(deckTicks(72)).toEqual({ majorMin: 30, minorMin: 15 })
-    expect(deckTicks(30)).toEqual({ majorMin: 60, minorMin: 30 })
-    // A phone's default (390px wide).
-    expect(deckTicks(17.7)).toEqual({ majorMin: 120, minorMin: 60 })
-    expect(deckTicks(8)).toEqual({ majorMin: 180, minorMin: null })
-    expect(deckTicks(4)).toEqual({ majorMin: 360, minorMin: 180 })
-    expect(deckTicks(2)).toEqual({ majorMin: 720, minorMin: 360 })
+    expect(deckTicks(120)).toEqual({ majorMin: 30, minorMin: 15 })
+    expect(deckTicks(72)).toEqual({ majorMin: 60, minorMin: 15 })
+    expect(deckTicks(30)).toEqual({ majorMin: 180, minorMin: 60 })
+    // A phone's default (390px wide): every third hour, a tick each hour.
+    expect(deckTicks(17.7)).toEqual({ majorMin: 180, minorMin: 60 })
+    expect(deckTicks(8)).toEqual({ majorMin: 360, minorMin: 180 })
+    expect(deckTicks(4)).toEqual({ majorMin: 720, minorMin: 180 })
+    expect(deckTicks(2)).toEqual({ majorMin: 1440, minorMin: 360 })
   })
   it("never two labels closer than their width and a gap", () => {
     for (let px = 2; px <= 120; px += 0.5) {
       const { majorMin, minorMin } = deckTicks(px)
       const w = majorMin < 60 ? 15 : 12
-      expect((majorMin / 60) * px).toBeGreaterThanOrEqual(w + 12)
+      expect((majorMin / 60) * px).toBeGreaterThanOrEqual(w + 28)
       if (minorMin) {
         expect(majorMin % minorMin).toBe(0)
-        expect((minorMin / 60) * px).toBeGreaterThanOrEqual(10)
+        expect((minorMin / 60) * px).toBeGreaterThanOrEqual(12)
       }
       // Every interval divides a day, so a midnight is always a mark.
       expect(1440 % majorMin).toBe(0)

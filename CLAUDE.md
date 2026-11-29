@@ -1666,17 +1666,30 @@ DOM lines on WHOLE pixels (round 50: the repeating gradient that drew them
 had a fractional period and blurred some ticks into soft bands). It ZOOMS
 (round 50: "need to be able to expanded and contract") — a pinch, ctrl-wheel,
 or + / − — between `DECK_PX_PER_HOUR_MIN` 2 and `_MAX` 120 px an hour, holding
-the time under the pointer. Its marks ADAPT to the scale (round 52;
-`deckTicks`, tested at every half-pixel): a labelled MAJOR interval, the
-shortest on the ladder 15m / 30m / 1h / 2h / 3h / 6h / 12h / 1d whose labels
-("08", ":30") keep 12px clear of each other — two labels never overlap — and
-an unlabelled MINOR line inside it, at least 10px apart and at most four to a
-major, dropped first. Every interval divides a day and marks sit on clock
-multiples (`clockMarks`), so a zoom never shifts where 06:00 falls. Every
-MIDNIGHT is a bold 2px line reaching up to its SHORT date ("28 Nov", no
-weekday) CENTRED on it — each day, else every second or seventh where the
-days crowd (`dayLabelEvery`), never under the pointer's label (sized off its
-text). Worked out only when the scale or the view moves. A < and a > at
+the time under the pointer. It has NO END (the owner, Nov 2026: "an
+infinite scroll to past and future"): it lays out a WINDOW of time round an
+anchor day — `MAX_INNER_PX` (12M px) at the scale, eighty years at a phone's
+default and eleven at the finest — and moves the window on to the pointer
+whenever the pointer comes to REST in the outer fifth of it (`deckWindow`,
+`needsRecentre`; at rest, so a fling is never cut short), when a jump lands
+outside it (there at once, the duty chosen) and on every zoom (the window
+narrows as the scale grows). Its marks are a RULER along the strip's foot,
+not lines through the bars (the owner, Nov 2026: the full-height hour lines
+read "cluttered"): a hairline, a 6px tick and a figure each MAJOR interval, a
+3px tick each MINOR one. Only the DATED midnights cross the strip, a 1px line
+up to the SHORT date ("28 Nov", no weekday) centred on it — each day, else
+every second or seventh where the days crowd (`dayLabelEvery`), never under
+the pointer's label (sized off its text); an undated midnight is a ruler
+tick. The figures are graded — midnight's "00" in ink, the six-hourly ones
+firmer than the rest — and at a day a major there are none (the dates say
+it). The intervals ADAPT to the scale (`deckTicks`, tested at every
+half-pixel): the major is the shortest on the ladder 15m / 30m / 1h / 3h /
+6h / 12h / 1d whose figures ("08", ":30") keep 28px clear of each other —
+every third hour at a phone's default — and the minor the shortest inside it
+at least 12px apart and at most four to a major. Every interval divides a day
+and marks sit on clock multiples (`clockMarks`), so a zoom never shifts where
+06:00 falls. Worked out only when the scale or the view moves; every bar is
+cut to what is drawn (a rest of years ran the strip past its window). A < and a > at
 either end JUMP to the first duty to report after the POINTER, or the last
 to finish before it (`neighbourDuty`, PageUp / PageDown too) — never from
 the duty chosen: in a rest that is already the next duty, and > skipped to
@@ -1689,7 +1702,7 @@ steps on from where it is going. Dimmed where there is none:
 | the limits | `limitsAt` — the FDP page's CONTINUOUS windows (`rollingAt`) at the pointer, read per minute it moves through, only the limits tile re-rendering; amber from 80%, red at the limit. The label says the instant once away from now ("Limits · 17 Nov 00:29Z", the day alone in a narrow tile) |
 | now | it follows the clock until scrolled; let go within 10 minutes of now and it snaps home and follows again; the header's Now (a locate icon, shown only away from now) brings it back; leaving and returning to the page resets it. Each Now request is answered ONCE (a ref of the last one handled): the effect re-ran on every change of `placeAt`, i.e. every zoom, so after one visit to another tab each pinch threw the strip back to now (the owner, round 52). A zoom holds the pointer's instant |
 | the stores | `hooks/use-deck-pointer.ts` — `pointer` (every frame), `settled` (after 140ms still), `nowRequest`; `hooks/use-dashboard-duty.ts` — the chosen duty id and what the header needs (`publishDeckDuty`: the duty's day and its briefings) |
-| range | EVERY duty, two days before the first to three after the last (`deckRange`; the owner, round 52: "all the way before and after" — it stopped at 90 days back and 120 ahead), cut round now only where the strip would pass `MAX_INNER_PX` (12M px, the FDP page's; decades at the finest zoom). Marks AND duty bars are drawn only round what is on screen (`shownBlocks`), so a career's duties are not all in the DOM; the day labels give way under the pointer's label (`DayLabels`) |
+| range | none — a window that slides (`deckWindow`, above; round 52 drew every duty and stopped two days past the ends, which the owner then asked to go on without end). Marks AND duty bars are drawn only round what is on screen (`shownBlocks`), so a career's duties are not all in the DOM; the day labels give way under the pointer's label (`DayLabels`) |
 | a tap | on a duty with flying or a standby brings its middle to the pointer |
 
 The header's duty MENU and the tile's strip are gone with it. `brief.duty.index`
@@ -6251,7 +6264,7 @@ When making changes, be aware of these high-impact files:
 - Do not wrap a card's actions in `dismiss` a second time — `render(dismiss)` already did, and `useBackDismiss` ignores a second dismiss, dropping its follow-up (the footer closed and never navigated). And do not shrink a card back onto its tile when it is navigating away: it fades in place
 - Do not leave a label inside a `data-morph-stretch` picture without its `data-anchor` ("center" for one centred on a tick, "end" for one pinned right) — engines spell a computed `translate` differently, and a label scaled about the wrong edge drifts through the morph and snaps when the copy goes
 - Do not put a cabin crew member in a seat, `additionalCrew` or a crew card — they ride on `FlightLog.cabinCrew` for the Flight Deck only; the logbook is the flight crew's
-- Do not draw a time strip's ticks at two heights — `HourLines`: one line an hour, every one the strip's full height, every sixth bold (the owner's reference), the bars over them
+- Do not draw a TILE's time strip's ticks at two heights — `HourLines`: one line an hour, every one the strip's full height, every sixth bold (the owner's reference), the bars over them
 - Do not give a card a header of its own shape — every card is `CardShell`: the title bar, the content, the footer
 - Do not title a card with the tile's eyebrow ("Off Duty", "Next · …") — the bar is the section's name (`WIDGET_TITLE`), the eyebrow sits under it
 - Do not wrap a face in a plain block in Arrange (or anywhere a face is drawn) — the face expects the tile's flex column; the airport station's corners collapsed to nothing in a block ("blank" while sorting)
@@ -6281,7 +6294,7 @@ When making changes, be aware of these high-impact files:
 - Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll itself: the wrapper does, or a tall arrangement squeezes its tiles
 - Do not merge the duty back into the flight tile, or draw a strip inside either again — the page's timeline (`DeckTimeline`) is the ONE picture of the duties; the duty tile is its line and figures, the flight tile its legs with the crew on the right. And draw the timeline's ticks as whole-pixel lines, never a repeating gradient (a fractional period blurs them)
 - Do not let a face truncate its way down to a small tile — give it a smaller variant (fewer figures, one-word captions, a picture in place of words; the short / narrow / roomy rules in `faces.tsx`, `duty-clock.tsx`, `extra-widgets.tsx`) and check it with each tile alone at every size
-- Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them, with midnight always bold and dated
+- Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them. Do not put hour lines back through its bars — the deck timeline's hours are a RULER at its foot, and only a dated midnight crosses the strip — and do not give it an end: it is a window that moves on round the pointer (`needsRecentre`), and a span drawn wider than `MAX_INNER_PX` is cut (bars too)
 - Do not leave a standby's deck with empty cells, and do not store the standby's layout — `fillLayout` derives it from the pilot's arrangement each time
 - Do not bring back a duty menu, or choose the duty anywhere but the timeline's pointer (`selectAt` → `setChosenDuty`). Do not set React state per scroll frame for it either: the pointer is a store, the duty is set only when it changes, and only the limits tile and the pointer's label read the pointer
 - Do not read the Flight Deck's limits as whole UTC days — they are `limitsAt`, the FDP page's continuous windows at the pointer, so the deck and the FDP chart agree at any instant
