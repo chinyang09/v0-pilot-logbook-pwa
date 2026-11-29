@@ -121,52 +121,84 @@ export function deckRange(
 }
 
 /**
- * The hours a label goes on between two instants — every `every` hours of the
+ * The marks on the strip between two instants: every `stepMin` minutes of the
  * display clock, counted from `anchorMs` (one of its midnights, so a
- * half-hour zone's hours fall where its clock says), midnights marked.
+ * half-hour zone's hours fall where its clock says), midnights marked. A mark
+ * is placed only where the clock reads a whole multiple of the step
+ * (`minuteOfDay`), so a zoom never shifts where a mark falls — 06:00 is
+ * always on 06:00.
  */
-export function hourMarks(
+export function clockMarks(
   fromMs: number,
   toMs: number,
   anchorMs: number,
-  hourOf: (ms: number) => number,
-  every = 3,
-): Array<{ ms: number; hour: number; midnight: boolean }> {
-  const out: Array<{ ms: number; hour: number; midnight: boolean }> = []
-  const first = anchorMs + Math.ceil((fromMs - anchorMs) / H) * H
-  for (let ms = first; ms <= toMs; ms += H) {
-    const hour = hourOf(ms)
-    if (hour % every === 0) out.push({ ms, hour, midnight: hour === 0 })
+  minuteOfDay: (ms: number) => number,
+  stepMin: number,
+): Array<{ ms: number; minute: number; midnight: boolean }> {
+  const out: Array<{ ms: number; minute: number; midnight: boolean }> = []
+  const step = stepMin * 60_000
+  const first = anchorMs + Math.ceil((fromMs - anchorMs) / step) * step
+  for (let ms = first; ms <= toMs; ms += step) {
+    const minute = minuteOfDay(ms)
+    if (minute % stepMin === 0) out.push({ ms, minute, midnight: minute === 0 })
   }
   return out
 }
 
 /**
- * The duty before or after the one the page is about (the owner, round 50:
- * "< and > to fast scroll to next duty or previous duty"), among those a
- * pointer can choose, in order of their report. With nothing chosen, the
- * first that starts after `atMs` (next) or ends before it (previous).
+ * The duty before or after the POINTER (the owner, round 52: "rest is not
+ * part of duty … it should jump to immediate available duty"): next is the
+ * first to report after the instant, previous the last to finish before it.
+ * Read from the instant, never from the duty chosen — in a rest the chosen
+ * duty is already the next one, and stepping from it skipped a duty.
  */
-export function neighbourDuty(blocks: readonly Selectable[], selectedId: string | null, atMs: number, dir: -1 | 1): Selectable | null {
-  const sorted = [...blocks].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
-  const i = selectedId ? sorted.findIndex((b) => b.id === selectedId) : -1
-  if (i >= 0) return sorted[i + dir] ?? null
-  if (dir > 0) return sorted.find((b) => b.startMs > atMs) ?? null
-  for (let k = sorted.length - 1; k >= 0; k--) if (sorted[k].endMs < atMs) return sorted[k]
-  return null
+export function neighbourDuty(blocks: readonly Selectable[], atMs: number, dir: -1 | 1): Selectable | null {
+  let best: Selectable | null = null
+  for (const b of blocks) {
+    if (dir > 0) {
+      if (b.startMs > atMs && (!best || b.startMs < best.startMs)) best = b
+    } else if (b.endMs < atMs && (!best || b.endMs > best.endMs)) best = b
+  }
+  return best
 }
 
 /** The fewest and most pixels an hour takes when the timeline is zoomed (the owner: "expanded and contract"). */
 export const DECK_PX_PER_HOUR_MIN = 2
-export const DECK_PX_PER_HOUR_MAX = 72
+export const DECK_PX_PER_HOUR_MAX = 120
+
+/** The intervals a mark can be put at, minutes — each divides a day, so every mark sits on a clock multiple. */
+export const TICK_LADDER_MIN = [15, 30, 60, 120, 180, 360, 720, 1440] as const
+/** A label's width at the strip's 9px type: "08" and ":30". */
+const HOUR_LABEL_PX = 12
+const MINUTE_LABEL_PX = 15
+/** The clear space kept between two labels. */
+const LABEL_GAP_PX = 12
+/** A minor line closer than this to the next is noise, and none is drawn. */
+const MINOR_MIN_PX = 10
+/** No more than this many minor intervals inside a major one. */
+const MINOR_MAX_SPLIT = 4
 
 /**
- * Every how many hours the timeline draws a tick and a label at its scale:
- * a tick an hour while an hour has room for one (a bold one each sixth), the
- * labels as often as they fit beside each other.
+ * The strip's two levels of mark at a scale (the owner, round 52: "adaptive
+ * and reactive … never allow overlapping time labels … minor ticks are
+ * expendable"): the MAJOR interval, labelled, the shortest on the ladder
+ * whose labels keep `LABEL_GAP_PX` clear of each other; the MINOR one, an
+ * unlabelled line, the shortest that divides it at least `MINOR_MIN_PX` apart
+ * — or none. Midnights are marked whatever the scale (both divide a day).
  */
-export function deckSteps(pxPerHour: number): { tick: number; label: number } {
-  const tick = pxPerHour >= 5 ? 1 : pxPerHour >= 1.6 ? 6 : 24
-  const label = pxPerHour >= 28 ? 1 : pxPerHour >= 14 ? 3 : pxPerHour >= 7 ? 6 : pxPerHour >= 3.5 ? 12 : 24
-  return { tick, label }
+export function deckTicks(pxPerHour: number): { majorMin: number; minorMin: number | null } {
+  const px = (m: number) => (m / 60) * pxPerHour
+  const majorMin =
+    TICK_LADDER_MIN.find((m) => px(m) >= (m < 60 ? MINUTE_LABEL_PX : HOUR_LABEL_PX) + LABEL_GAP_PX) ?? 1440
+  const minorMin =
+    TICK_LADDER_MIN.find((m) => m < majorMin && majorMin % m === 0 && px(m) >= MINOR_MIN_PX && majorMin / m <= MINOR_MAX_SPLIT) ?? null
+  return { majorMin, minorMin }
+}
+
+/** A day label's width ("28 NOV", 9px caps) and the clear space either side. */
+export const DAY_LABEL_PX = 40
+/** Every how many days a date is written: each day while the days have room, else every second, else weekly. */
+export function dayLabelEvery(pxPerHour: number): 1 | 2 | 7 {
+  const day = 24 * pxPerHour
+  return day >= DAY_LABEL_PX + LABEL_GAP_PX ? 1 : 2 * day >= DAY_LABEL_PX + LABEL_GAP_PX ? 2 : 7
 }

@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { deckRange, deckSteps, hourMarks, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
+import { clockMarks, dayLabelEvery, deckRange, deckTicks, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -127,44 +127,84 @@ describe("deckRange — what the timeline draws", () => {
   })
 })
 
-describe("hourMarks — the labels under the strip", () => {
+describe("clockMarks — the marks on the strip", () => {
+  const minuteUtc = (ms: number) => new Date(ms).getUTCHours() * 60 + new Date(ms).getUTCMinutes()
   it("every third hour of the display clock, midnights marked", () => {
     const from = at("2026-11-03T22:00:00Z")
-    const marks = hourMarks(from, from + 9 * H, at("2026-11-03T00:00:00Z"), (ms) => new Date(ms).getUTCHours())
-    expect(marks.map((m) => m.hour)).toEqual([0, 3, 6])
+    const marks = clockMarks(from, from + 9 * H, at("2026-11-03T00:00:00Z"), minuteUtc, 180)
+    expect(marks.map((m) => m.minute / 60)).toEqual([0, 3, 6])
     expect(marks[0].midnight).toBe(true)
+  })
+  it("at a quarter of an hour, on the quarters", () => {
+    const from = at("2026-11-03T08:07:00Z")
+    const marks = clockMarks(from, from + H, at("2026-11-03T00:00:00Z"), minuteUtc, 15)
+    expect(marks.map((m) => new Date(m.ms).toISOString().slice(11, 16))).toEqual(["08:15", "08:30", "08:45", "09:00"])
   })
   it("in a half-hour zone the hours fall where its clock says", () => {
     // UTC+5:30: local midnight is 18:30Z the day before.
     const anchor = at("2026-11-02T18:30:00Z")
-    const hourOf = (ms: number) => new Date(ms + 5.5 * H).getUTCHours()
-    const marks = hourMarks(anchor, anchor + 7 * H, anchor, hourOf)
-    expect(marks.map((m) => [new Date(m.ms).toISOString().slice(11, 16), m.hour])).toEqual([
+    const minuteOf = (ms: number) => minuteUtc(ms + 5.5 * H)
+    const marks = clockMarks(anchor, anchor + 7 * H, anchor, minuteOf, 180)
+    expect(marks.map((m) => [new Date(m.ms).toISOString().slice(11, 16), m.minute / 60])).toEqual([
       ["18:30", 0],
       ["21:30", 3],
       ["00:30", 6],
     ])
   })
+  it("a mark stays on its clock time whatever the scale (major ticks are stable)", () => {
+    const anchor = at("2026-11-03T00:00:00Z")
+    const from = at("2026-11-03T05:10:00Z")
+    const coarse = clockMarks(from, from + 12 * H, anchor, minuteUtc, 360).map((m) => m.ms)
+    const fine = new Set(clockMarks(from, from + 12 * H, anchor, minuteUtc, 30).map((m) => m.ms))
+    expect(coarse.every((ms) => fine.has(ms))).toBe(true)
+  })
 })
 
 describe("neighbourDuty — the < and > buttons", () => {
-  it("steps from the chosen duty to the one before or after it", () => {
-    expect(neighbourDuty([c, a, b], "b", 0, 1)?.id).toBe("c")
-    expect(neighbourDuty([c, a, b], "b", 0, -1)?.id).toBe("a")
-    expect(neighbourDuty([a, b, c], "c", 0, 1)).toBeNull()
-    expect(neighbourDuty([a, b, c], "a", 0, -1)).toBeNull()
+  it("from inside a duty, the one before or after it", () => {
+    const inB = at("2026-11-05T03:00:00Z")
+    expect(neighbourDuty([c, a, b], inB, 1)?.id).toBe("c")
+    expect(neighbourDuty([c, a, b], inB, -1)?.id).toBe("a")
   })
-  it("with nothing chosen, from the instant", () => {
-    expect(neighbourDuty([a, b, c], null, at("2026-11-04T00:00:00Z"), 1)?.id).toBe("b")
-    expect(neighbourDuty([a, b, c], null, at("2026-11-04T00:00:00Z"), -1)?.id).toBe("a")
+  it("in a rest, the duty either side of it — never one beyond (the owner, round 52)", () => {
+    // Resting for b: the pointer selects b, and > used to skip to c.
+    const rest = at("2026-11-04T00:00:00Z")
+    expect(selectAt([a, b, c], rest)).toBe("b")
+    expect(neighbourDuty([a, b, c], rest, 1)?.id).toBe("b")
+    expect(neighbourDuty([a, b, c], rest, -1)?.id).toBe("a")
+  })
+  it("none past the ends", () => {
+    expect(neighbourDuty([a, b, c], at("2026-11-07T03:00:00Z"), 1)).toBeNull()
+    expect(neighbourDuty([a, b, c], at("2026-11-03T05:00:00Z"), -1)).toBeNull()
   })
 })
 
-describe("deckSteps — ticks and labels at every zoom", () => {
-  it("a tick an hour while an hour has room, labels as often as they fit", () => {
-    expect(deckSteps(30)).toEqual({ tick: 1, label: 1 })
-    expect(deckSteps(17)).toEqual({ tick: 1, label: 3 })
-    expect(deckSteps(8)).toEqual({ tick: 1, label: 6 })
-    expect(deckSteps(3)).toEqual({ tick: 6, label: 24 })
+describe("deckTicks — the marks at every zoom", () => {
+  it("labels as often as they stay clear of each other; minor lines inside, or none", () => {
+    expect(deckTicks(120)).toEqual({ majorMin: 15, minorMin: null })
+    expect(deckTicks(72)).toEqual({ majorMin: 30, minorMin: 15 })
+    expect(deckTicks(30)).toEqual({ majorMin: 60, minorMin: 30 })
+    // A phone's default (390px wide).
+    expect(deckTicks(17.7)).toEqual({ majorMin: 120, minorMin: 60 })
+    expect(deckTicks(8)).toEqual({ majorMin: 180, minorMin: null })
+    expect(deckTicks(4)).toEqual({ majorMin: 360, minorMin: 180 })
+    expect(deckTicks(2)).toEqual({ majorMin: 720, minorMin: 360 })
+  })
+  it("never two labels closer than their width and a gap", () => {
+    for (let px = 2; px <= 120; px += 0.5) {
+      const { majorMin, minorMin } = deckTicks(px)
+      const w = majorMin < 60 ? 15 : 12
+      expect((majorMin / 60) * px).toBeGreaterThanOrEqual(w + 12)
+      if (minorMin) {
+        expect(majorMin % minorMin).toBe(0)
+        expect((minorMin / 60) * px).toBeGreaterThanOrEqual(10)
+      }
+      // Every interval divides a day, so a midnight is always a mark.
+      expect(1440 % majorMin).toBe(0)
+    }
+  })
+  it("dates each day while the days have room, else every second, else weekly", () => {
+    expect(dayLabelEvery(17)).toBe(1)
+    expect(dayLabelEvery(2)).toBe(2)
   })
 })

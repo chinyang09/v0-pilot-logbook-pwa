@@ -7,8 +7,8 @@
  * timeline we have now. So we can scroll and select a duty. And the widgets
  * all work around the scrollable timeline").
  *
- * One strip across the top of the page, in the duty strip's look — a line an
- * hour behind the bars, every sixth bold; the rest before each duty solid to
+ * One strip across the top of the page, in the duty strip's look — its marks
+ * behind the bars; the rest before each duty solid to
  * where its minimum is met, a shortfall red; each duty from report to off duty
  * with its FDP darker inside it and its legs filled; the Reg 14 maximum a
  * dotted outline on a duty still to fly — scrolled sideways under a FIXED
@@ -20,12 +20,13 @@
  * | the limits | read at the pointer, minute by minute (`useDeckPointer`) |
  * | a tap on a duty | brings it to the pointer |
  * | following now | until it is scrolled; back within ten minutes of now it follows again, and the header's Now brings it home |
- * | < and > | the duty before or after the one chosen (`neighbourDuty`) |
- * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 72px, the pointer's instant held still |
+ * | < and > | the first duty to report after the POINTER, the last to finish before it (`neighbourDuty`) — in a rest that is the duty either side of it, never one beyond |
+ * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px, the pointer's instant held still |
+ * | marks | two levels, chosen by the scale (`deckTicks`): a labelled MAJOR interval from 15 minutes to 12 hours, the shortest whose labels stay clear of each other, and an unlabelled MINOR one inside it, dropped first when they crowd; every midnight bold with its date ("28 Nov") centred over it |
  *
- * It is one ROW of the deck tall (`height`, the grid's row). The hour lines
- * are drawn as LINES, each on a whole pixel — a thin one an hour, a bold one
- * each sixth — and only round what is on screen (`deckSteps`): the repeating
+ * It is one ROW of the deck tall (`height`, the grid's row). The hour marks
+ * are drawn as LINES, each on a whole pixel, and only round what is on
+ * screen: the repeating
  * gradients they were drawn with landed between device pixels at the strip's
  * fractional scale and blurred, and the thin ones vanished (the owner's
  * report, round 50).
@@ -38,9 +39,10 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import {
   DECK_PX_PER_HOUR_MAX,
   DECK_PX_PER_HOUR_MIN,
+  clockMarks,
+  dayLabelEvery,
   deckRange,
-  deckSteps,
-  hourMarks,
+  deckTicks,
   neighbourDuty,
   selectAt,
   type Selectable,
@@ -101,7 +103,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     },
     [zulu],
   )
-  const hourOf = React.useCallback((ms: number) => (zulu ? new Date(ms).getUTCHours() : new Date(ms).getHours()), [zulu])
+  const minuteOfDay = React.useCallback((ms: number) => {
+    const d = new Date(ms)
+    return zulu ? d.getUTCHours() * 60 + d.getUTCMinutes() : d.getHours() * 60 + d.getMinutes()
+  }, [zulu])
+  // A day's number on the display clock — so "every second day" is the same days at every scroll.
+  const dayNumber = React.useCallback((midnightMs: number) => {
+    const d = new Date(midnightMs + 12 * H)
+    return Math.floor((zulu ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / (24 * H))
+  }, [zulu])
   // The range moves on only by the day, so a minute's tick does not move the strip.
   const nowDay = Math.floor(now / (24 * H))
   const { fromMs, toMs } = React.useMemo(
@@ -164,6 +174,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [nowRequest, placeAt])
 
   const idle = React.useRef(0)
+  // A jump still travelling: a second press steps on from where the first is going.
+  const jumping = React.useRef<number | null>(null)
   const raf = React.useRef(0)
   const lastChosen = React.useRef<string | null | undefined>(undefined)
   const onScroll = React.useCallback(() => {
@@ -186,6 +198,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       }
       window.clearTimeout(idle.current)
       idle.current = window.setTimeout(() => {
+        jumping.current = null
         const at = tOf(el.scrollLeft)
         // Come to rest by now: it follows the clock again.
         if (Math.abs(at - nowRef.current) < NOW_SNAP_MS) {
@@ -221,20 +234,35 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [viewOf])
   const labelFrom = tOf(Math.max(0, (view - 2) * (width / 2)))
   const labelTo = tOf((view + 4) * (width / 2))
-  const steps = deckSteps(pxH)
+  // The two levels of mark at this scale — worked out only when the scale changes.
+  const { majorMin, minorMin } = React.useMemo(() => deckTicks(pxH), [pxH])
+  const everyDays = React.useMemo(() => dayLabelEvery(pxH), [pxH])
   const ticks = React.useMemo(
-    () => (width ? hourMarks(Math.max(fromMs, labelFrom), Math.min(toMs, labelTo), midnight(fromMs), hourOf, steps.tick) : []),
-    [width, fromMs, toMs, labelFrom, labelTo, midnight, hourOf, steps.tick],
+    () =>
+      width
+        ? clockMarks(Math.max(fromMs, labelFrom), Math.min(toMs, labelTo), midnight(fromMs), minuteOfDay, minorMin ?? majorMin).map((m) => ({
+            ...m,
+            major: m.minute % majorMin === 0,
+          }))
+        : [],
+    [width, fromMs, toMs, labelFrom, labelTo, midnight, minuteOfDay, minorMin, majorMin],
   )
-  const marks = React.useMemo(() => ticks.filter((m) => m.hour % steps.label === 0 || (steps.label >= 24 && m.midnight)), [ticks, steps.label])
+  const marks = React.useMemo(() => ticks.filter((m) => m.major), [ticks])
+  const days = React.useMemo(
+    () => ticks.filter((m) => m.midnight && dayNumber(m.ms) % everyDays === 0).map((m) => m.ms),
+    [ticks, dayNumber, everyDays],
+  )
 
   const go = React.useCallback((b: Selectable) => placeAt(b.startMs + (b.endMs - b.startMs) / 2, true), [placeAt])
   const step = (dir: -1 | 1) => {
-    const b = neighbourDuty(choosable, selectedId, pointerRef.current ?? nowRef.current, dir)
-    if (b) go(b)
+    const from = jumping.current ?? pointerRef.current ?? nowRef.current
+    const b = neighbourDuty(choosable, from, dir)
+    if (!b) return
+    jumping.current = b.startMs + (b.endMs - b.startMs) / 2
+    go(b)
   }
-  const prev = neighbourDuty(choosable, selectedId, pointer ?? now, -1)
-  const next = neighbourDuty(choosable, selectedId, pointer ?? now, 1)
+  const prev = neighbourDuty(choosable, pointer ?? now, -1)
+  const next = neighbourDuty(choosable, pointer ?? now, 1)
 
   // Zoom about the pointer: the layout effect above puts the pointer's
   // instant back under it at the new scale.
@@ -344,19 +372,21 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         <div className="relative h-full" style={{ width: inner + 2 * pad }}>
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
-            <DayLabels midnights={ticks.filter((m) => m.midnight).map((m) => m.ms)} xOf={xOf} day={day} now={now} />
-            {/* The hour lines, the strip's full height — each on a whole pixel. */}
+            <DayLabels midnights={days} xOf={xOf} day={day} clock={clock} now={now} />
+            {/* The marks, the strip's full height — each on a whole pixel: a
+                faint line each minor interval, a firmer one each labelled
+                major, and every midnight a bold one reaching up to its date. */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: TOP_PX, height: stripH }}>
-              {ticks.map((m) => {
-                const major = m.hour % 6 === 0
-                return (
-                  <span
-                    key={m.ms}
-                    className={cn("absolute inset-y-0", major ? "w-[2px] bg-foreground/45" : "w-px bg-foreground/[0.16]")}
-                    style={{ left: Math.round(xOf(m.ms)) - (major ? 1 : 0) }}
-                  />
-                )
-              })}
+              {ticks.map((m) => (
+                <span
+                  key={m.ms}
+                  className={cn(
+                    "absolute bottom-0",
+                    m.midnight ? "-top-1 w-[2px] bg-foreground/60" : m.major ? "top-0 w-px bg-foreground/35" : "top-0 w-px bg-foreground/[0.13]",
+                  )}
+                  style={{ left: Math.round(xOf(m.ms)) - (m.midnight ? 1 : 0) }}
+                />
+              ))}
             </div>
             {/* The bars, in the strip's middle. */}
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
@@ -367,8 +397,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             )}
             <div className="absolute inset-x-0 h-3 text-[9px] tabular-nums text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
               {marks.map((m) => (
-                <span key={m.ms} className={cn("absolute -translate-x-1/2", m.hour % 6 === 0 && "font-semibold text-foreground/75")} style={{ left: Math.round(xOf(m.ms)) }}>
-                  {String(m.hour).padStart(2, "0")}
+                <span
+                  key={m.ms}
+                  className={cn(
+                    "absolute -translate-x-1/2 whitespace-nowrap",
+                    m.midnight ? "font-semibold text-foreground" : m.minute % 60 === 0 && majorMin < 60 && "font-medium text-foreground/75",
+                  )}
+                  style={{ left: Math.round(xOf(m.ms)) }}
+                >
+                  {m.minute % 60 === 0 ? String(m.minute / 60).padStart(2, "0") : `:${String(m.minute % 60).padStart(2, "0")}`}
                 </span>
               ))}
             </div>
@@ -407,8 +444,10 @@ function JumpButton({ dir, disabled, onClick, top, label }: { dir: -1 | 1; disab
   )
 }
 
-/** Half the pointer label's width, and a gap either side of it. */
-const POINTER_LABEL_HALF_PX = 54
+/** The pointer label's text, and half its width with a gap either side (10px figures, ~6px each). */
+const pointerText = (pointer: number | null, now: number, clock: (ms: number) => string, day: (ms: number) => string) =>
+  `${pointer === null ? "Now" : day(pointer).replace(/^\w+,?\s*/, "")} · ${clock(pointer ?? now)}`
+const pointerHalfPx = (text: string) => text.length * 3 + 10
 /** A 9px uppercase day label's width per character. */
 const DAY_CHAR_PX = 6
 
@@ -418,18 +457,20 @@ const DAY_CHAR_PX = 6
  * letters past the label's edge ("17 Nov · 00:29Z V"). Reads the pointer off
  * the store, so only these few spans re-render as the strip scrolls.
  */
-function DayLabels({ midnights, xOf, day, now }: { midnights: number[]; xOf: (ms: number) => number; day: (ms: number) => string; now: number }) {
+function DayLabels({ midnights, xOf, day, clock, now }: { midnights: number[]; xOf: (ms: number) => number; day: (ms: number) => string; clock: (ms: number) => string; now: number }) {
   const pointer = useDeckPointer()
   const centre = xOf(pointer ?? now)
+  const clear = pointerHalfPx(pointerText(pointer, now, clock, day))
   return (
-    <div className="absolute inset-x-0 top-0.5 h-3 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="absolute inset-x-0 top-0.5 h-3 text-[9px] font-semibold text-muted-foreground">
       {midnights.map((ms) => {
-        const text = day(ms + 12 * H)
-        const left = xOf(ms)
-        const right = left + 4 + text.length * DAY_CHAR_PX
-        if (right > centre - POINTER_LABEL_HALF_PX && left < centre + POINTER_LABEL_HALF_PX) return null
+        // The short date — "28 Nov", no weekday — centred on its midnight.
+        const text = day(ms + 12 * H).replace(/^\w+,\s*/, "")
+        const x = Math.round(xOf(ms))
+        const half = (text.length * DAY_CHAR_PX) / 2
+        if (x + half > centre - clear && x - half < centre + clear) return null
         return (
-          <span key={ms} className="absolute whitespace-nowrap pl-1" style={{ left }} suppressHydrationWarning>
+          <span key={ms} className="absolute -translate-x-1/2 whitespace-nowrap rounded-sm bg-card px-0.5" style={{ left: x }} suppressHydrationWarning>
             {text}
           </span>
         )
@@ -441,13 +482,12 @@ function DayLabels({ midnights, xOf, day, now }: { midnights: number[]; xOf: (ms
 /** The instant under the pointer, read off the store so only this re-renders as the strip scrolls. */
 function PointerLabel({ clock, day, now }: { clock: (ms: number) => string; day: (ms: number) => string; now: number }) {
   const pointer = useDeckPointer()
-  const at = pointer ?? now
   return (
     <span
       className="pointer-events-none absolute left-1/2 top-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-1.5 text-[10px] font-semibold tabular-nums text-foreground"
       suppressHydrationWarning
     >
-      {pointer === null ? "Now" : day(at).replace(/^\w+,?\s*/, "")} · {clock(at)}
+      {pointerText(pointer, now, clock, day)}
     </span>
   )
 }

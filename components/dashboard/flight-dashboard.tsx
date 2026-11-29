@@ -49,7 +49,8 @@ import { estimateDutyIn } from "@/lib/utils/dashboard/estimated-in"
 import { limitDetails } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/utils/dashboard/flight-brief"
-import { briefStations, stationWindows } from "@/lib/weather/brief"
+import { WINDOW_MS, briefStations, stationWindows, type StationWindow } from "@/lib/weather/brief"
+import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { formatDayAt } from "@/lib/utils/date"
@@ -78,11 +79,14 @@ import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents } from "@/lib/util
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { BriefingFace, DaysOffFace, LogbookFace, SunFace, briefingTone, daysOffTone, logbookTone } from "./flight/extra-widgets"
-import { ROW_FLOOR_PX, arrangeTiles, columnsOf, faceSizeOn, gridKindFor, rowHeightFor, rowsOf, type GridKind, type TileSize } from "@/lib/utils/dashboard/bento"
+import { ROW_FLOOR_PX, arrangeTiles, fillLayout, columnsOf, faceSizeOn, gridKindFor, rowHeightFor, rowsOf, type GridKind, type TileSize } from "@/lib/utils/dashboard/bento"
 import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
+
+/** The tiles a standby has nothing for: no legs, no OFP, no sunrise to fly through. */
+const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
 
 /** How far either side of now a duty's gates and aeroplane are worth asking about. */
 const LOOKUP_WINDOW_MS = 18 * 3600_000
@@ -447,7 +451,9 @@ export function FlightDashboard({ className }: { className?: string }) {
     () => currencySummary(currencies, dutyAtMs, currencyAsOfMs),
     [currencies, dutyAtMs, currencyAsOfMs],
   )
-  const stations = React.useMemo(() => dutyStations(legs), [legs])
+  // A standby is kept at home base: its airport is the one a call-out flies
+  // from (the owner, round 52: a standby left the airport tile's cells empty).
+  const stations = React.useMemo(() => (standby ? [DEFAULT_HOME_BASE[0]] : dutyStations(legs)), [standby, legs])
   const airports = useAirportsByIcao(stations)
   // Runways for every airport of the duty — the airport card draws the one in
   // use; kept on the device 30 days, so this is rarely a request.
@@ -463,10 +469,19 @@ export function FlightDashboard({ className }: { className?: string }) {
   const wx = useAirportWeather(stations, isActive && weatherClose)
   // The airport the weather tile shows: where the duty is going next.
   const weatherStation = React.useMemo(() => {
+    if (standby) return stations[0] ?? null
     const next = legs.find((l) => !l.inTime) ?? legs[legs.length - 1]
     return (next?.arrivalIcao || "").toUpperCase() || stations[0] || null
-  }, [legs, stations])
-  const windows = React.useMemo(() => stationWindows(times), [times])
+  }, [standby, legs, stations])
+  // On a standby, its TAF is read over the window a call-out could fly in:
+  // the standby, and an hour past its end.
+  const windows = React.useMemo<StationWindow[]>(
+    () =>
+      standby
+        ? [{ station: stations[0], role: "dep", label: "SBY", atMs: standby.startMs, fromMs: standby.startMs, toMs: standby.endMs + WINDOW_MS }]
+        : stationWindows(times),
+    [standby, stations, times],
+  )
   const stationBriefs = React.useMemo(() => briefStations(stations, windows, wx.weather), [stations, windows, wx.weather])
   const weather: WeatherState = React.useMemo(
     () => ({
@@ -636,21 +651,32 @@ export function FlightDashboard({ className }: { className?: string }) {
   // the page takes the whole width, and the detail panel comes back only
   // for a flight opened from a card.
   const [sheet, setSheet] = React.useState<{ id: WidgetId; anchor: WidgetAnchor; size: TileSize } | null>(null)
-  // On a standby there are no airports to fly to: that tile steps aside and
-  // leaves its cells empty, the others where the pilot put them (the owner,
-  // Nov 2026: "not applicable"; a home screen keeps its places). The
-  // flight & duty tile reads the standby.
+  // A standby has no legs, no OFP and no sunrise to fly through: those tiles
+  // step aside (the airport stays — it reads home base). Their cells are not
+  // left empty (the owner, round 52: "ugly gaps in the grid"): the duty takes
+  // the flights' place and the tiles round a gap grow into it
+  // (`fillLayout`), worked out from the pilot's own arrangement and never
+  // stored. Arranging shows that arrangement as it is.
   const shown = React.useMemo(
-    () => order.filter((id) => enabled.has(id) && !(standby && (id === "airport" || id === "flight"))),
+    () => order.filter((id) => enabled.has(id) && !(standby && STANDBY_HIDDEN.has(id))),
     [order, enabled, standby],
   )
+  const deckPositions = React.useMemo(() => {
+    if (!standby || arranging) return positions
+    const columns = columnsOf(grid)
+    const rows = rowsOf(grid)
+    const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, rows)
+    const out = { ...positions }
+    for (const p of fillLayout(all, shown, columns, rows, [["flight", "duty"]])) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
+    return out
+  }, [standby, arranging, positions, grid, order, enabled, shown])
   // Where each tile sits — a card opens from its tile at that size.
   const placedSizes = React.useMemo(
     () =>
       new Map<WidgetId, TileSize>(
-        arrangeTiles(shown, positions, columnsOf(grid), rowsOf(grid)).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
+        arrangeTiles(shown, deckPositions, columnsOf(grid), rowsOf(grid)).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
       ),
-    [shown, positions, grid, faceSizeOf],
+    [shown, deckPositions, grid, faceSizeOf],
   )
   const nav = useWidgetCtx()
   const open = React.useCallback(
@@ -738,7 +764,7 @@ export function FlightDashboard({ className }: { className?: string }) {
         grid={grid}
         rowPx={rowPx}
         order={shown}
-        positions={positions}
+        positions={deckPositions}
         arranging={arranging}
         label={(id) => WIDGET_TITLE[id]}
         tile={tile}

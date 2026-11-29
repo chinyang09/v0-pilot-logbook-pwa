@@ -1404,8 +1404,8 @@ and the flight tile is the legs with the CREW PANEL down its right
 none narrower still). Titles: "Flight & Crew", "Duty & FDP" (`WIDGET_TITLE`);
 the duty card is `DutyBody` (its line, then `dutyRows`), the flight card the
 legs and the crew (`FlightBody`). Each tile has its own edge: the duty's state
-(`dutyTone`), the flight's late leg. On a standby the flight tile, like the
-airport tile, is not drawn and the duty tile reads the standby.
+(`dutyTone`), the flight's late leg. On a standby the flight tile is not
+drawn, the duty tile reads the standby and the airport tile reads home base.
 
 | Tile | Glance | Its card adds | Footer |
 |---|---|---|---|
@@ -1539,8 +1539,8 @@ by side under it (3 × 1 each), the airport and the limits beside each other
 under those (3 × 2 each); landscape the flight 8 × 2 with the duty 4 × 2
 beside it, the airport 6 × 3, the currency 6 × 1 over the limits 6 × 2; upright
 the same with the airport 6 × 5, the currency 6 × 2 and the limits 6 × 3. On a
-standby the flight and airport tiles are not drawn and leave their cells
-EMPTY.
+standby the flight tile is not drawn, and the tiles round its place grow into
+it (`fillLayout`, below).
 
 **Tiles are ADDED and REMOVED in Arrange** (the owner, round 49: "the ability
 to add and remove widget … more relevant widgets"). Arrange gives each tile a
@@ -1633,12 +1633,21 @@ the weather's own picture (fog, rain, snow, thunder) in amber.
 showing the other widgets that are not applicable"). The default duty is the
 flight duty in progress, else a standby in progress (not called out), else a
 standby before the next flight duty's report, else that duty; the header lists
-standbys too ("SBY", "From …"). With a standby chosen the flight and airport tiles are not
-drawn (`shown`; Arrange still moves it — `mergeShownOrder` keeps a hidden
-tile's place), no lookups are asked, and the duty tile reads the
+standbys too ("SBY", "From …"). With a standby chosen the flight, Sun & Night
+and Briefing tiles are not drawn (`STANDBY_HIDDEN` — no legs, no OFP, no
+sunrise to fly through), no flight lookups are asked, the airport tile reads
+HOME BASE (`DEFAULT_HOME_BASE`, the airport a call-out flies from; its TAF
+lit over the standby and an hour past it, tagged "SBY"), and the duty tile reads the
 standby (`dutyClockView`'s standby branch: On / Next / Later Standby, "Not
 called", its window on the strip filled to now; From / Left / Until), its card
 adding Counts Toward Limits (para 6(7)'s 20%) and the 18-hour cap (6(2)(a)).
+The tiles left out leave NO GAPS (the owner, round 52: "ugly gaps in the
+grid"): `fillLayout` (`bento.ts`, tested) works the standby's deck out of the
+pilot's OWN arrangement, never stored — the duty takes the flights' place
+(the standby IS the duty) and every gap is filled by the tiles round it
+GROWING into it, a whole row or column along an edge at a time; no tile moves
+away or shrinks. Arrange shows the stored arrangement as it is (the empty
+cells included) — it is the flight duty's home screen being arranged.
 
 **The Flight Deck is read along a TIMELINE** (the owner, Nov 2026: "instead
 of timeline being shown on a flight card, and selection of flights turning the
@@ -1647,21 +1656,32 @@ timeline we have now. So we can scroll and select a duty. And the widgets all
 work around the scrollable timeline … Limits also changes as we scroll").
 `DeckTimeline` (`flight/deck-timeline.tsx`, model in
 `lib/utils/dashboard/deck-timeline.ts`, tested) is ONE strip over the tiles in
-the duty strip's look — a line an hour, every sixth bold; each rest solid to
+the duty strip's look — its marks behind the bars; each rest solid to
 its minimum, a short one red; each duty report → off duty with its FDP darker
 and its legs filled (planned in the accent); the Reg 14 maximum dotted on a
 duty still to fly; now — built off the FDP page's own blocks
 (`buildDutyTimeline`), scrolled sideways under a FIXED POINTER at its centre.
 It is ONE GRID ROW tall (round 50: "make the timeline taller"). Its ticks are
-DOM lines on WHOLE pixels — a 1px hairline every hour, a 2px bold one every
-sixth (round 50: the repeating gradient that drew them had a fractional
-period and blurred some ticks into soft bands that meant nothing). It ZOOMS
+DOM lines on WHOLE pixels (round 50: the repeating gradient that drew them
+had a fractional period and blurred some ticks into soft bands). It ZOOMS
 (round 50: "need to be able to expanded and contract") — a pinch, ctrl-wheel,
-or + / − — between `DECK_PX_PER_HOUR_MIN` 2 and `_MAX` 72 px an hour, holding
-the time under the pointer; the tick and label steps follow the scale
-(`deckSteps`: hourly ticks from 5px an hour, labels every 1 / 3 / 6 / 12 /
-24h). A < and a > at either end JUMP to the previous / next duty
-(`neighbourDuty`, PageUp / PageDown too), dimmed where there is none:
+or + / − — between `DECK_PX_PER_HOUR_MIN` 2 and `_MAX` 120 px an hour, holding
+the time under the pointer. Its marks ADAPT to the scale (round 52;
+`deckTicks`, tested at every half-pixel): a labelled MAJOR interval, the
+shortest on the ladder 15m / 30m / 1h / 2h / 3h / 6h / 12h / 1d whose labels
+("08", ":30") keep 12px clear of each other — two labels never overlap — and
+an unlabelled MINOR line inside it, at least 10px apart and at most four to a
+major, dropped first. Every interval divides a day and marks sit on clock
+multiples (`clockMarks`), so a zoom never shifts where 06:00 falls. Every
+MIDNIGHT is a bold 2px line reaching up to its SHORT date ("28 Nov", no
+weekday) CENTRED on it — each day, else every second or seventh where the
+days crowd (`dayLabelEvery`), never under the pointer's label (sized off its
+text). Worked out only when the scale or the view moves. A < and a > at
+either end JUMP to the first duty to report after the POINTER, or the last
+to finish before it (`neighbourDuty`, PageUp / PageDown too) — never from
+the duty chosen: in a rest that is already the next duty, and > skipped to
+the one after it (the owner, round 52); a second press while a jump travels
+steps on from where it is going. Dimmed where there is none:
 
 | | Rule |
 |---|---|
@@ -6261,6 +6281,8 @@ When making changes, be aware of these high-impact files:
 - Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll itself: the wrapper does, or a tall arrangement squeezes its tiles
 - Do not merge the duty back into the flight tile, or draw a strip inside either again — the page's timeline (`DeckTimeline`) is the ONE picture of the duties; the duty tile is its line and figures, the flight tile its legs with the crew on the right. And draw the timeline's ticks as whole-pixel lines, never a repeating gradient (a fractional period blurs them)
 - Do not let a face truncate its way down to a small tile — give it a smaller variant (fewer figures, one-word captions, a picture in place of words; the short / narrow / roomy rules in `faces.tsx`, `duty-clock.tsx`, `extra-widgets.tsx`) and check it with each tile alone at every size
+- Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them, with midnight always bold and dated
+- Do not leave a standby's deck with empty cells, and do not store the standby's layout — `fillLayout` derives it from the pilot's arrangement each time
 - Do not bring back a duty menu, or choose the duty anywhere but the timeline's pointer (`selectAt` → `setChosenDuty`). Do not set React state per scroll frame for it either: the pointer is a store, the duty is set only when it changes, and only the limits tile and the pointer's label read the pointer
 - Do not read the Flight Deck's limits as whole UTC days — they are `limitsAt`, the FDP page's continuous windows at the pointer, so the deck and the FDP chart agree at any instant
 - Do not close and re-grow a card for a flight opened from it — the sheet is `suspended` under the flight and shown again as it was
