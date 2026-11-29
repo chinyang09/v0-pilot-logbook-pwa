@@ -551,7 +551,7 @@ describe("upcomingPlannedDuties — the duties ahead, from the flight rows", () 
     ])
   })
 
-  it("leaves out a part-flown duty — completed in the pipeline instead — and one whose planned end has passed", () => {
+  it("leaves out a part-flown duty — completed in the pipeline instead — and one long past its planned end", () => {
     const morning = Date.parse("2026-08-14T01:00:00Z")
     expect(upcomingPlannedDuties([flown, scheduled], morning)).toEqual([])
     const unflownToday = flight({ id: "tr140", outTime: "", inTime: "", scheduledOut: "14:00", scheduledIn: "16:00", blockTime: "" })
@@ -560,7 +560,11 @@ describe("upcomingPlannedDuties — the duties ahead, from the flight rows", () 
     // the record — the FDP page dropped it and read "Rest" beside a dashboard
     // reading ON DUTY.
     expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-14T13:30:00Z"))).toHaveLength(1)
-    // Past its planned end with nothing logged: a gap, not a duty ahead.
-    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-14T17:00:00Z"))).toEqual([])
+    // Past its planned end with nothing logged it is still the duty in
+    // progress — a delayed sector, or a scheduled IN corrected earlier (the
+    // owner: the bar vanished half an hour after it and the timeline moved on).
+    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-14T17:00:00Z"))).toHaveLength(1)
+    // Past its maximum and the commander's 3 hours: a gap, not a duty ahead.
+    expect(upcomingPlannedDuties([unflownToday], Date.parse("2026-08-15T08:00:00Z"))).toEqual([])
   })
 })

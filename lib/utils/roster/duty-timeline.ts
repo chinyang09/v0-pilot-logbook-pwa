@@ -55,6 +55,8 @@ export interface TimelineSector {
   positioning: boolean
   /** A session in a flight simulation training device — duty, no flight time (para 9). */
   simulator?: boolean
+  /** Off blocks with no IN yet: still being flown (`withRunningDuties`). */
+  airborne?: boolean
 }
 
 export type DutyBlockKind = "flight" | "standby" | "ground"
@@ -115,6 +117,12 @@ export interface DutyBlock {
   showMax: boolean
   /** A duty the Quick Check's scenario added. */
   scenario: boolean
+  /**
+   * Still being flown past its planned end — a sector not on blocks
+   * (`withRunningDuties`): the FDP is drawn to now, or to the landing a live
+   * source has reported.
+   */
+  running?: boolean
   /**
    * The rest before this duty — the regulation's figure where the pipeline
    * computed one (it commences an hour after free of all duties), else the
@@ -241,6 +249,7 @@ function sectorOf(f: FlightLog): TimelineSector | null {
     planned: !(f.outTime && f.inTime),
     positioning: isPositioningEntry(f),
     simulator: isSimulatorEntry(f) || undefined,
+    airborne: (!!f.outTime && !f.inTime) || undefined,
   }
 }
 
@@ -492,6 +501,83 @@ export type PointerState =
   | { kind: "off"; next: DutyBlock | null }
 
 const minutesBetween = (a: number, b: number) => Math.max(0, Math.floor((b - a) / MIN))
+
+/**
+ * The most past its report a duty with a sector not on blocks is still taken
+ * to be RUNNING: its FDP maximum and the commander's 3 hours (para 13) — the
+ * dashboard's own bound (`fdpEndOf`), so a sector never logged cannot hold a
+ * duty open for ever.
+ */
+export const RUNNING_GRACE_MIN = 180
+
+/**
+ * The duties still being FLOWN past their planned end (the owner, Nov 2026:
+ * "it should only move on to next when actual IN is recorded, or there are
+ * other ways to determine that the flight has landed"). A duty whose last
+ * sector has no IN keeps running: its FDP is drawn to `nowMs` (or to the
+ * landing a live source reported, `landedMs`), the sector still airborne to
+ * the same instant and the sign-off half an hour after it — so the pointer
+ * following now stays INSIDE it, and a delayed duty is never passed over for
+ * the next. A sector off blocks with no IN is drawn to now even with legs
+ * still to follow it. Bounded by `RUNNING_GRACE_MIN`. The rest drawn after it starts an
+ * hour after the new sign-off. Returns the same array when nothing runs, so
+ * a memo on it holds.
+ */
+export function withRunningDuties(
+  blocks: readonly DutyBlock[],
+  nowMs: number,
+  landedMs?: ReadonlyMap<string, number>,
+): readonly DutyBlock[] {
+  let out: DutyBlock[] | null = null
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i]
+    if (b.kind !== "flight" || b.isStandby || b.scenario || b.startMs > nowMs) continue
+    const flying = b.sectors.filter((s) => !s.positioning && !s.simulator)
+    if (!flying.some((s) => s.planned)) continue
+    const capMs = b.startMs + ((b.maxFdpMinutes || 0) + RUNNING_GRACE_MIN) * MIN
+    if (nowMs > capMs) continue
+    const runTo = landedMs?.get(b.id) ?? nowMs
+    // A sector off blocks with no IN is still being flown — to now, past its
+    // scheduled IN — whether or not legs follow it.
+    let sectors = b.sectors
+    const stretched = (s: TimelineSector) => s.airborne && s.inMs < runTo
+    if (sectors.some(stretched)) sectors = sectors.map((s) => (stretched(s) ? { ...s, inMs: runTo } : s))
+    // Past the FDP's planned end with a sector not on blocks, the FDP runs on
+    // with it: the last leg still to fly runs to now.
+    let fdpEndMs = b.fdpEndMs
+    if (nowMs > b.fdpEndMs) {
+      fdpEndMs = runTo
+      const last = flying[flying.length - 1]
+      if (last.planned) sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: Math.max(s.inMs, runTo) } : s))
+    }
+    if (sectors === b.sectors && fdpEndMs <= b.fdpEndMs) continue
+    fdpEndMs = Math.max(b.fdpEndMs, fdpEndMs)
+    const endMs = Math.max(b.endMs, fdpEndMs + POST_FLIGHT_CHECK_MIN * MIN)
+    const shift = <R extends { signOffMs: number; startMs: number }>(r: R): R =>
+      r.signOffMs >= endMs ? r : { ...r, signOffMs: endMs, startMs: Math.max(r.startMs, endMs + REST_STARTS_AFTER_DUTY_MIN * MIN) }
+    out ??= blocks.slice()
+    out[i] = {
+      ...b,
+      running: fdpEndMs > b.fdpEndMs || undefined,
+      endMs,
+      fdpEndMs,
+      fdpMinutes: b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN),
+      sectors,
+      restAfter: b.restAfter ? shift(b.restAfter) : null,
+    }
+    // The rest before the next flight duty starts after this one now ends.
+    for (let j = i + 1; j < blocks.length; j++) {
+      const n = out[j]
+      if (n.kind !== "flight") continue
+      if (n.restBefore && n.restBefore.previousId === b.id) {
+        const r = shift(n.restBefore)
+        out[j] = r === n.restBefore ? n : { ...n, restBefore: { ...r, minutes: Math.max(0, Math.round((n.startMs - r.startMs) / MIN)) } }
+      }
+      break
+    }
+  }
+  return out ?? blocks
+}
 
 /** Block time a duty's sectors had flown by `t`. */
 export function flightElapsed(b: DutyBlock, t: number): number {

@@ -61,9 +61,9 @@ import { useTick } from "./flight/instruments"
 import { CurrencyFace, DutyFace, FlightFace, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay, marginText } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
-import { setChosenDuty, useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
-import { requestDeckNow, useDeckSettled } from "@/hooks/use-deck-pointer"
-import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
+import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
+import { useDeckSettled } from "@/hooks/use-deck-pointer"
+import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
@@ -238,14 +238,12 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
 }
 
 export function FlightDashboard({ className }: { className?: string }) {
-  // Which duty the page is about: null is the default (in progress, else
-  // next), chosen in the header. Coming back to the page goes back to it.
   // The duty under the timeline's pointer (null: the default, in progress or
-  // next). Coming back to the page goes back to now.
+  // next). Coming back to the page keeps it, and the timeline where it was
+  // left (the owner, Nov 2026: "it needs to remember last position") —
+  // following now if it was, held where it was scrolled to if not.
   const chosenId = useChosenDuty()
   const isActive = usePageActive("/", () => {
-    setChosenDuty(null)
-    requestDeckNow()
     setArranging(false)
   })
   const pointerMs = useDeckSettled()
@@ -423,6 +421,15 @@ export function FlightDashboard({ className }: { className?: string }) {
     const inbound = lookups.lookups?.inboundFlightId && Number.isFinite(arrivalMs) ? { legId: lookups.lookups.inboundFlightId, arrivalMs } : null
     return estimateDutyIn(legs, live, inbound)
   }, [legs, lookupsClose, lookups.lookups])
+  // A duty still being flown past its planned end runs on along the timeline
+  // to now — or to the landing a live source reported — so the pointer
+  // following now stays inside it rather than passing on to the next duty
+  // (`withRunningDuties`). Recomputed by the minute, off the same blocks.
+  const landed = React.useMemo(() => {
+    const id = choice?.period?.id
+    return id && estimate && estimate.kind === "actual" ? new Map([[id, estimate.ms]]) : undefined
+  }, [choice, estimate])
+  const deckBlocks = React.useMemo(() => withRunningDuties(blocks, nowMinute * 60_000, landed), [blocks, nowMinute, landed])
   const info = React.useMemo(
     () =>
       lookupsClose && lookups.legs.length > 0
@@ -746,7 +753,7 @@ export function FlightDashboard({ className }: { className?: string }) {
     <div ref={gridRef} className={cn("@container flex min-h-0 flex-1 flex-col", className)}>
       {/* The timeline: scrolled, it chooses the duty every tile is about. */}
       <DeckTimeline
-        blocks={blocks}
+        blocks={deckBlocks}
         selectable={selectable}
         selectedId={choice?.period?.id ?? null}
         now={now}
@@ -803,7 +810,11 @@ export function FlightDashboard({ className }: { className?: string }) {
             }
           }}
           onClose={() => setSheet(null)}
-          suspended={behind !== null}
+          // Set aside only once the flight is ON SCREEN: the flight opens in
+          // a transition, and hidden on the tap the card left the bare deck
+          // showing for the frames before the flight arrived (the owner's
+          // "flash", Nov 2026).
+          suspended={behind?.seen === true}
         />
       )}
     </div>
