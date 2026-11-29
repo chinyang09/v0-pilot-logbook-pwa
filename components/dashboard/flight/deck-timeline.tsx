@@ -56,6 +56,8 @@ const MIN = 60_000
 const NOW_SNAP_MS = 10 * MIN
 /** The strip's scale: a phone shows about a day, a wide page a little more of it. */
 const pxPerHourFor = (width: number) => Math.max(14, Math.min(30, width / 22))
+/** The widest strip drawn, px — the FDP page's limit; only decades at the finest zoom reach it. */
+const MAX_INNER_PX = 12_000_000
 
 export interface DeckTimelineProps {
   blocks: readonly DutyBlock[]
@@ -114,9 +116,10 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [zulu])
   // The range moves on only by the day, so a minute's tick does not move the strip.
   const nowDay = Math.floor(now / (24 * H))
+  const maxSpanMs = (MAX_INNER_PX / pxH) * H
   const { fromMs, toMs } = React.useMemo(
-    () => deckRange(blocks, nowDay * 24 * H, midnight),
-    [blocks, nowDay, midnight],
+    () => deckRange(blocks, nowDay * 24 * H, midnight, maxSpanMs),
+    [blocks, nowDay, midnight, maxSpanMs],
   )
   // Whole pixels: every line drawn on the strip lands on one.
   const pad = Math.round(width / 2)
@@ -141,6 +144,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [now])
   // A scroll the page made itself (following the clock, a resize) is not the pilot's.
   const ownScroll = React.useRef<number | null>(null)
+  // The duty last published as chosen (undefined: none yet).
+  const lastChosen = React.useRef<string | null | undefined>(undefined)
   const placeAt = React.useCallback(
     (t: number, smooth = false) => {
       const el = scrollRef.current
@@ -165,19 +170,31 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   React.useLayoutEffect(() => {
     if (pointerRef.current === null && active) placeAt(now)
   }, [now, active, placeAt])
-  // The header's Now: home, smoothly — the scroll's own rest snaps it to now.
+  // The header's Now (and coming back to the page): home, ONCE per request —
+  // smoothly where the strip is on screen (the scroll's own rest snaps it to
+  // now), at once where it is not. It used to answer every request ever made
+  // whenever `placeAt` changed, i.e. on every zoom: after one visit to another
+  // tab, each pinch threw the strip back to now (the owner, round 52).
   const nowRequest = useDeckNowRequest()
-  const firstRequest = React.useRef(nowRequest)
+  const handledRequest = React.useRef(nowRequest)
   React.useEffect(() => {
-    if (nowRequest === firstRequest.current) return
-    placeAt(nowRef.current, true)
+    if (nowRequest === handledRequest.current) return
+    handledRequest.current = nowRequest
+    const el = scrollRef.current
+    if (el && (el.checkVisibility?.() ?? true)) {
+      placeAt(nowRef.current, true)
+      return
+    }
+    lastChosen.current = undefined
+    setDeckPointer(null)
+    setDeckSettled(null)
+    placeAt(nowRef.current)
   }, [nowRequest, placeAt])
 
   const idle = React.useRef(0)
   // A jump still travelling: a second press steps on from where the first is going.
   const jumping = React.useRef<number | null>(null)
   const raf = React.useRef(0)
-  const lastChosen = React.useRef<string | null | undefined>(undefined)
   const onScroll = React.useCallback(() => {
     const el = scrollRef.current
     if (!el) return
@@ -248,6 +265,16 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     [width, fromMs, toMs, labelFrom, labelTo, midnight, minuteOfDay, minorMin, majorMin],
   )
   const marks = React.useMemo(() => ticks.filter((m) => m.major), [ticks])
+  // The duties drawn: those round what is on screen, as the marks are — the
+  // strip now runs over the whole logbook, and a career's every duty in the
+  // DOM is thousands of spans for the few a screen shows.
+  const shownBlocks = React.useMemo(
+    () =>
+      blocks.filter(
+        (b) => (b.restBefore?.startMs ?? b.startMs) <= labelTo && (b.restAfter ? toMs : Math.max(b.endMs, b.fdpLimitMs ?? 0)) >= labelFrom,
+      ),
+    [blocks, labelFrom, labelTo, toMs],
+  )
   const days = React.useMemo(
     () => ticks.filter((m) => m.midnight && dayNumber(m.ms) % everyDays === 0).map((m) => m.ms),
     [ticks, dayNumber, everyDays],
@@ -390,7 +417,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             </div>
             {/* The bars, in the strip's middle. */}
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
-              <Bars blocks={blocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} toMs={toMs} onPick={go} />
+              <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} toMs={toMs} onPick={go} />
             </div>
             {now > fromMs && now < toMs && (
               <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: Math.round(xOf(now)) - 1, top: TOP_PX, height: stripH }} />

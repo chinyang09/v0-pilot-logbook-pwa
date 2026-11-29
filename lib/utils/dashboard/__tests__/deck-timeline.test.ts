@@ -117,13 +117,23 @@ describe("deckRange — what the timeline draws", () => {
     expect(fromMs).toBe(at("2026-11-01T00:00:00Z"))
     expect(toMs).toBe(at("2026-11-11T00:00:00Z"))
   })
-  it("reaches no further than 90 days back and 120 ahead of now", () => {
+  it("reaches every duty, however far back or ahead (the owner, round 52)", () => {
     const now = at("2026-11-04T12:00:00Z")
-    const old = { id: "old", startMs: now - 400 * DAY, endMs: now - 400 * DAY + 8 * H }
+    const old = { id: "old", startMs: now - 4000 * DAY, endMs: now - 4000 * DAY + 8 * H }
     const far = { id: "far", startMs: now + 400 * DAY, endMs: now + 400 * DAY + 8 * H }
     const { fromMs, toMs } = deckRange([old, a, far], now, midnight)
-    expect(fromMs).toBeGreaterThanOrEqual(midnight(now - 90 * DAY))
-    expect(toMs).toBeLessThanOrEqual(midnight(now + 120 * DAY) + DAY)
+    expect(fromMs).toBe(midnight(old.startMs - 2 * DAY))
+    expect(toMs).toBe(midnight(far.endMs + 3 * DAY) + DAY)
+  })
+  it("only a strip too wide to lay out is cut — to that much round now, inside the duties", () => {
+    const now = at("2026-11-04T12:00:00Z")
+    const old = { id: "old", startMs: now - 4000 * DAY, endMs: now - 4000 * DAY + 8 * H }
+    const { fromMs, toMs } = deckRange([old, a], now, midnight, 1000 * DAY)
+    expect(toMs - fromMs).toBeLessThanOrEqual(1002 * DAY)
+    expect(fromMs).toBeLessThan(now)
+    expect(toMs).toBeGreaterThan(now)
+    // The far end is the duties' own (3 days past the last), so the window slides back.
+    expect(toMs).toBe(midnight(now + 3 * DAY) + DAY)
   })
 })
 
