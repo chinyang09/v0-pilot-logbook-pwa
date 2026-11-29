@@ -95,34 +95,31 @@ export function limitsTone(rows: readonly LimitAt[]): "fail" | "caution" | null 
 }
 
 /**
- * The span the timeline draws: EVERY duty (the owner, round 52: "why does the
- * timeline only go to 24 Sep and 4 Jan … all the way before and after"), two
- * days before the first and three after the last, now always inside, each end
- * on a midnight of the display clock (`midnight`: the start of the day an
- * instant falls on). Only where that is longer than `maxSpanMs` — a strip so
- * wide a browser cannot lay it out, decades at the finest zoom — is it cut
- * to that much round now.
+ * The stretch of time the strip lays out — a WINDOW that slides, so the
+ * timeline has no end (the owner, Nov 2026: "an infinite scroll to past and
+ * future. I don't want an end per se"). It is `spanMs` round `anchorMs`, each
+ * end on a midnight of the display clock (`midnight`: the start of the day an
+ * instant falls on); the page moves the anchor to the pointer whenever the
+ * pointer comes to rest near an edge (`needsRecentre`), or a jump lands
+ * outside it. The span is what a browser can lay out at the scale — at the
+ * default scale eighty years, at the finest eleven — so a fling never meets
+ * the edge in practice, and a rest re-centres it before the next one.
  */
-export function deckRange(
-  blocks: readonly Selectable[],
-  nowMs: number,
+export function deckWindow(
+  anchorMs: number,
+  spanMs: number,
   midnight: (ms: number) => number,
-  maxSpanMs = Infinity,
 ): { fromMs: number; toMs: number } {
-  let first = nowMs
-  let last = nowMs
-  for (const b of blocks) {
-    first = Math.min(first, b.startMs)
-    last = Math.max(last, b.endMs)
-  }
-  let lo = first - 2 * DAY
-  let hi = last + 3 * DAY
-  if (hi - lo > maxSpanMs) {
-    // Round now, slid to stay inside the duties' span.
-    lo = Math.max(lo, Math.min(nowMs - maxSpanMs / 2, hi - maxSpanMs))
-    hi = Math.min(hi, lo + maxSpanMs)
-  }
-  return { fromMs: midnight(lo), toMs: midnight(hi) + DAY }
+  return { fromMs: midnight(anchorMs - spanMs / 2), toMs: midnight(anchorMs + spanMs / 2) + DAY }
+}
+
+/** The share of the window at either end where a pointer at rest moves the window on. */
+export const RECENTRE_SHARE = 0.2
+
+/** Is the instant outside the window, or inside the outer `RECENTRE_SHARE` of either end of it? */
+export function needsRecentre(atMs: number, win: { fromMs: number; toMs: number }, share = RECENTRE_SHARE): boolean {
+  const margin = (win.toMs - win.fromMs) * share
+  return atMs < win.fromMs + margin || atMs > win.toMs - margin
 }
 
 /**
@@ -172,14 +169,14 @@ export const DECK_PX_PER_HOUR_MIN = 2
 export const DECK_PX_PER_HOUR_MAX = 120
 
 /** The intervals a mark can be put at, minutes — each divides a day, so every mark sits on a clock multiple. */
-export const TICK_LADDER_MIN = [15, 30, 60, 120, 180, 360, 720, 1440] as const
+export const TICK_LADDER_MIN = [15, 30, 60, 180, 360, 720, 1440] as const
 /** A label's width at the strip's 9px type: "08" and ":30". */
 const HOUR_LABEL_PX = 12
 const MINUTE_LABEL_PX = 15
-/** The clear space kept between two labels. */
-const LABEL_GAP_PX = 12
-/** A minor line closer than this to the next is noise, and none is drawn. */
-const MINOR_MIN_PX = 10
+/** The clear space kept between two labels — wide, so the hours read as a ruler, not a row of figures. */
+const LABEL_GAP_PX = 28
+/** A minor tick closer than this to the next is noise, and none is drawn. */
+const MINOR_MIN_PX = 12
 /** No more than this many minor intervals inside a major one. */
 const MINOR_MAX_SPLIT = 4
 

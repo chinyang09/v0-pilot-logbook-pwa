@@ -22,11 +22,13 @@
  * | following now | until it is scrolled; back within ten minutes of now it follows again, and the header's Now brings it home |
  * | < and > | the first duty to report after the POINTER, the last to finish before it (`neighbourDuty`) — in a rest that is the duty either side of it, never one beyond |
  * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px, the pointer's instant held still |
- * | marks | two levels, chosen by the scale (`deckTicks`): a labelled MAJOR interval from 15 minutes to 12 hours, the shortest whose labels stay clear of each other, and an unlabelled MINOR one inside it, dropped first when they crowd; every midnight bold with its date ("28 Nov") centred over it |
+ * | no end | the strip lays out a WINDOW of time round an anchor and moves it on to the pointer whenever the pointer comes to rest near an edge, or a jump lands outside it (`deckWindow`, `needsRecentre`) — it scrolls into the past and the future without end |
+ * | marks | a RULER along the strip's foot (`deckTicks`): a tick and a figure each MAJOR interval — 30 minutes to a day, the shortest whose figures keep well apart — a short tick each MINOR one inside it, and only the midnights drawn through the strip, each up to its date ("28 Nov") centred over it |
  *
- * It is one ROW of the deck tall (`height`, the grid's row). The hour marks
- * are drawn as LINES, each on a whole pixel, and only round what is on
- * screen: the repeating
+ * It is one ROW of the deck tall (`height`, the grid's row). The marks are
+ * drawn as LINES, each on a whole pixel, and only round what is on screen —
+ * a ruler at the foot, not lines through the bars (the owner, Nov 2026: the
+ * full-height hour lines read "cluttered"): the repeating
  * gradients they were drawn with landed between device pixels at the strip's
  * fractional scale and blurred, and the thin ones vanished (the owner's
  * report, round 50).
@@ -41,8 +43,9 @@ import {
   DECK_PX_PER_HOUR_MIN,
   clockMarks,
   dayLabelEvery,
-  deckRange,
   deckTicks,
+  deckWindow,
+  needsRecentre,
   neighbourDuty,
   selectAt,
   type Selectable,
@@ -52,11 +55,12 @@ import { requestDeckNow, setDeckPointer, setDeckSettled, useDeckNowRequest, useD
 
 const H = 3_600_000
 const MIN = 60_000
+const DAY_MS = 24 * H
 /** How close to now a scroll comes to rest and follows the clock again. */
 const NOW_SNAP_MS = 10 * MIN
 /** The strip's scale: a phone shows about a day, a wide page a little more of it. */
 const pxPerHourFor = (width: number) => Math.max(14, Math.min(30, width / 22))
-/** The widest strip drawn, px — the FDP page's limit; only decades at the finest zoom reach it. */
+/** The widest strip laid out, px — the FDP page's limit: the window's span is this much at the scale. */
 const MAX_INNER_PX = 12_000_000
 
 export interface DeckTimelineProps {
@@ -79,6 +83,9 @@ export interface DeckTimelineProps {
 /** The top line (the pointer's label, the days) and the bottom one (the hours), px. */
 const TOP_PX = 18
 const FOOT_PX = 14
+/** The ruler's ticks, px: a major interval's and a minor one's. */
+const RULER_MAJOR_PX = 6
+const RULER_MINOR_PX = 3
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
 const WHEEL_ZOOM = 0.01
 
@@ -114,13 +121,17 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     const d = new Date(midnightMs + 12 * H)
     return Math.floor((zulu ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / (24 * H))
   }, [zulu])
-  // The range moves on only by the day, so a minute's tick does not move the strip.
-  const nowDay = Math.floor(now / (24 * H))
-  const maxSpanMs = (MAX_INNER_PX / pxH) * H
+  // The window laid out: the span a browser can lay out at this scale, round
+  // an anchor DAY — today's until the window has to move on, so a minute's
+  // tick does not move the strip. It moves on to the pointer (`recentre`).
+  const nowDay = Math.floor(now / DAY_MS)
+  const [anchorDay, setAnchorDay] = React.useState<number | null>(null)
+  const spanMs = (MAX_INNER_PX / pxH) * H
   const { fromMs, toMs } = React.useMemo(
-    () => deckRange(blocks, nowDay * 24 * H, midnight, maxSpanMs),
-    [blocks, nowDay, midnight, maxSpanMs],
+    () => deckWindow((anchorDay ?? nowDay) * DAY_MS + 12 * H, spanMs, midnight),
+    [anchorDay, nowDay, spanMs, midnight],
   )
+  const recentre = React.useCallback((t: number | null) => setAnchorDay(t === null ? null : Math.floor(t / DAY_MS)), [])
   // Whole pixels: every line drawn on the strip lands on one.
   const pad = Math.round(width / 2)
   const xOf = React.useCallback((ms: number) => ((ms - fromMs) / H) * pxH, [fromMs, pxH])
@@ -142,6 +153,11 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   React.useEffect(() => {
     nowRef.current = now
   }, [now])
+  // The window as last laid out, for callbacks that ask whether an instant is in it.
+  const windowRef = React.useRef({ fromMs, toMs })
+  React.useEffect(() => {
+    windowRef.current = { fromMs, toMs }
+  }, [fromMs, toMs])
   // A scroll the page made itself (following the clock, a resize) is not the pilot's.
   const ownScroll = React.useRef<number | null>(null)
   // The duty last published as chosen (undefined: none yet).
@@ -181,15 +197,21 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     if (nowRequest === handledRequest.current) return
     handledRequest.current = nowRequest
     const el = scrollRef.current
-    if (el && (el.checkVisibility?.() ?? true)) {
-      placeAt(nowRef.current, true)
+    const home = nowRef.current
+    if (el && (el.checkVisibility?.() ?? true) && !needsRecentre(home, windowRef.current, 0)) {
+      placeAt(home, true)
       return
     }
+    // Off screen, or so far away now is outside the window laid out: home at
+    // once, the window round it.
     lastChosen.current = undefined
+    pointerRef.current = null
     setDeckPointer(null)
     setDeckSettled(null)
-    placeAt(nowRef.current)
-  }, [nowRequest, placeAt])
+    setChosenDuty(null)
+    recentre(null)
+    placeAt(home)
+  }, [nowRequest, placeAt, recentre])
 
   const idle = React.useRef(0)
   // A jump still travelling: a second press steps on from where the first is going.
@@ -227,9 +249,16 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           return
         }
         setDeckSettled(at)
+        // Near an edge of the window: move it on, round the pointer — the
+        // layout effect puts the pointer's instant back under it. At rest, so
+        // no fling is cut short.
+        if (needsRecentre(at, windowRef.current)) {
+          pointerRef.current = at
+          recentre(at)
+        }
       }, 140)
     })
-  }, [tOf, choosable, placeAt])
+  }, [tOf, choosable, placeAt, recentre])
   React.useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
@@ -279,8 +308,27 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     () => ticks.filter((m) => m.midnight && dayNumber(m.ms) % everyDays === 0).map((m) => m.ms),
     [ticks, dayNumber, everyDays],
   )
+  const dated = React.useMemo(() => new Set(days), [days])
 
-  const go = React.useCallback((b: Selectable) => placeAt(b.startMs + (b.endMs - b.startMs) / 2, true), [placeAt])
+  const go = React.useCallback(
+    (b: Selectable) => {
+      const t = b.startMs + (b.endMs - b.startMs) / 2
+      if (!needsRecentre(t, windowRef.current, 0)) {
+        placeAt(t, true)
+        return
+      }
+      // Outside the window: there at once, the window round it.
+      jumping.current = null
+      pointerRef.current = t
+      setDeckPointer(t)
+      setDeckSettled(t)
+      const id = selectAt(choosable, t)
+      lastChosen.current = id
+      setChosenDuty(id)
+      recentre(t)
+    },
+    [placeAt, choosable, recentre],
+  )
   const step = (dir: -1 | 1) => {
     const from = jumping.current ?? pointerRef.current ?? nowRef.current
     const b = neighbourDuty(choosable, from, dir)
@@ -293,10 +341,16 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
 
   // Zoom about the pointer: the layout effect above puts the pointer's
   // instant back under it at the new scale.
+  // The window narrows as the scale grows: it is re-centred on the pointer so
+  // the pointer stays inside it.
   const zoomBy = React.useCallback(
-    (f: number) => setZoom((z) => Math.min(DECK_PX_PER_HOUR_MAX, Math.max(DECK_PX_PER_HOUR_MIN, (z ?? pxPerHourFor(width || 360)) * f))),
-    [width],
+    (f: number) => {
+      recentre(pointerRef.current)
+      setZoom((z) => Math.min(DECK_PX_PER_HOUR_MAX, Math.max(DECK_PX_PER_HOUR_MIN, (z ?? pxPerHourFor(width || 360)) * f)))
+    },
+    [width, recentre],
   )
+  const recentreRef = React.useRef(recentre)
   const zoomRef = React.useRef(zoom)
   React.useEffect(() => {
     zoomRef.current = zoom
@@ -314,6 +368,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       if (pending === null) return
       const px = pending
       pending = null
+      recentreRef.current(pointerRef.current)
       setZoom(Math.min(DECK_PX_PER_HOUR_MAX, Math.max(DECK_PX_PER_HOUR_MIN, px)))
     }
     const queue = (px: number) => {
@@ -400,42 +455,58 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
             <DayLabels midnights={days} xOf={xOf} day={day} clock={clock} now={now} />
-            {/* The marks, the strip's full height — each on a whole pixel: a
-                faint line each minor interval, a firmer one each labelled
-                major, and every midnight a bold one reaching up to its date. */}
+            {/* Only the DATED midnights cross the strip, each up to its date:
+                the day is what a glance needs; the hours, and a midnight left
+                undated where the days crowd, are the ruler's. */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: TOP_PX, height: stripH }}>
-              {ticks.map((m) => (
-                <span
-                  key={m.ms}
-                  className={cn(
-                    "absolute bottom-0",
-                    m.midnight ? "-top-1 w-[2px] bg-foreground/60" : m.major ? "top-0 w-px bg-foreground/35" : "top-0 w-px bg-foreground/[0.13]",
-                  )}
-                  style={{ left: Math.round(xOf(m.ms)) - (m.midnight ? 1 : 0) }}
-                />
+              {days.map((ms) => (
+                <span key={ms} className="absolute -top-1 bottom-0 w-px bg-foreground/45" style={{ left: Math.round(xOf(ms)) }} />
               ))}
             </div>
             {/* The bars, in the strip's middle. */}
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
-              <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} toMs={toMs} onPick={go} />
+              <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} onPick={go} />
             </div>
             {now > fromMs && now < toMs && (
               <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: Math.round(xOf(now)) - 1, top: TOP_PX, height: stripH }} />
             )}
-            <div className="absolute inset-x-0 h-3 text-[9px] tabular-nums text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
-              {marks.map((m) => (
-                <span
-                  key={m.ms}
-                  className={cn(
-                    "absolute -translate-x-1/2 whitespace-nowrap",
-                    m.midnight ? "font-semibold text-foreground" : m.minute % 60 === 0 && majorMin < 60 && "font-medium text-foreground/75",
-                  )}
-                  style={{ left: Math.round(xOf(m.ms)) }}
-                >
-                  {m.minute % 60 === 0 ? String(m.minute / 60).padStart(2, "0") : `:${String(m.minute % 60).padStart(2, "0")}`}
-                </span>
-              ))}
+            {/* The RULER along the strip's foot: a hairline, a tick each major
+                interval with its figure under it, a shorter one each minor —
+                each on a whole pixel. The figures are graded: midnight in ink,
+                the six-hourly ones firmer than the rest, so the time is read
+                off the strongest figures first. */}
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 h-px bg-border" style={{ top: TOP_PX + stripH - 1 }} />
+            <div aria-hidden className="pointer-events-none absolute inset-x-0" style={{ top: TOP_PX + stripH - RULER_MAJOR_PX, height: RULER_MAJOR_PX }}>
+              {ticks.map((m) =>
+                dated.has(m.ms) ? null : (
+                  <span
+                    key={m.ms}
+                    className={cn("absolute bottom-0 w-px", m.major ? "bg-foreground/45" : "bg-foreground/25")}
+                    style={{ left: Math.round(xOf(m.ms)), height: m.major ? RULER_MAJOR_PX : RULER_MINOR_PX }}
+                  />
+                ),
+              )}
             </div>
+            {majorMin < 1440 && (
+              <div className="absolute inset-x-0 h-3 text-[9px] tabular-nums text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
+                {marks.map((m) => (
+                  <span
+                    key={m.ms}
+                    className={cn(
+                      "absolute -translate-x-1/2 whitespace-nowrap",
+                      m.midnight
+                        ? "font-semibold text-foreground"
+                        : m.minute % 360 === 0 && majorMin < 360
+                          ? "font-medium text-foreground/80"
+                          : m.minute % 60 === 0 && majorMin < 60 && "font-medium text-foreground/80",
+                    )}
+                    style={{ left: Math.round(xOf(m.ms)) }}
+                  >
+                    {m.minute % 60 === 0 ? String(m.minute / 60).padStart(2, "0") : `:${String(m.minute % 60).padStart(2, "0")}`}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -530,6 +601,7 @@ const Bars = React.memo(function Bars({
   now,
   selectedId,
   selectable,
+  fromMs,
   toMs,
   onPick,
 }: {
@@ -538,10 +610,18 @@ const Bars = React.memo(function Bars({
   now: number
   selectedId: string | null
   selectable: ReadonlySet<string>
+  /** What is drawn: every span is cut to it — a rest of years would otherwise run the strip on past its window. */
+  fromMs: number
   toMs: number
   onPick: (b: Selectable) => void
 }) {
-  const span = (a: number, b: number) => ({ left: xOf(a), width: Math.max(1, xOf(Math.max(a, b)) - xOf(a)) })
+  const span = (a: number, b: number): React.CSSProperties => {
+    // Wholly outside what is drawn (a duty shown for the long rest before it): nothing.
+    if (Math.max(a, b) < fromMs || a > toMs) return { display: "none" }
+    const l = Math.max(a, fromMs)
+    const r = Math.min(Math.max(a, b), toMs)
+    return { left: xOf(l), width: Math.max(1, xOf(Math.max(l, r)) - xOf(l)) }
+  }
   return (
     <div aria-hidden className="absolute inset-0">
       {blocks.map((b) => {
@@ -605,7 +685,7 @@ const Bars = React.memo(function Bars({
                   className="pointer-events-none absolute -inset-y-[3px] rounded-[4px] border border-dashed border-foreground/55"
                   style={span(b.startMs, b.fdpLimitMs!)}
                 />
-                <span className="pointer-events-none absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground/70" style={{ left: xOf(b.fdpLimitMs!) }} />
+                <span className="pointer-events-none absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-foreground/70" style={b.fdpLimitMs! < fromMs || b.fdpLimitMs! > toMs ? { display: "none" } : { left: xOf(b.fdpLimitMs!) }} />
               </>
             )}
             {over && <span className="pointer-events-none absolute inset-y-[18%] bg-destructive" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
