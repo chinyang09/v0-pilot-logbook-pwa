@@ -11,6 +11,7 @@
  */
 
 import * as React from "react"
+import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
@@ -231,7 +232,11 @@ export function useWidgetCtx(): WidgetCtx & { prefetchSection: (id: WidgetId) =>
   return React.useMemo(
     () => ({
       openFlight: (id) => setSelectedId(id),
-      go: (href) => router.push(href),
+      go: (href) => {
+        // A Back on the page it leads to: an installed iOS app has none of its own.
+        markDeckReturn(href)
+        router.push(href)
+      },
       // The card's footer link, fetched while the card is read: tapped, the
       // page is already here, so the card fades straight onto it.
       prefetchSection: (id) => {

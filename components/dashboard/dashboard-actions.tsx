@@ -18,6 +18,7 @@ import { AlertsDropdown } from "./alerts-dropdown"
 import { setArranging, useArranging } from "@/hooks/use-dashboard-layout"
 import { useDeckDuty } from "@/hooks/use-dashboard-duty"
 import { requestDeckNow, useDeckDetached } from "@/hooks/use-deck-pointer"
+import { markDeckReturn } from "@/hooks/use-deck-return"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { cn } from "@/lib/utils"
 import { pageOf } from "./flight/pager"
@@ -63,6 +64,7 @@ export function FlightDeckActions() {
     if (!duty || duty.briefings.length === 0) return
     const at = pageOf(`flight:${duty.atMs}`) ?? duty.legNow
     const id = duty.briefings[Math.min(Math.max(0, at), duty.briefings.length - 1)]
+    markDeckReturn("/briefing")
     router.push(id ? `/briefing?id=${encodeURIComponent(id)}` : "/briefing")
   }, [duty, router])
   const hasLegs = !!duty && duty.briefings.some(Boolean)

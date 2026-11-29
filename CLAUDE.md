@@ -1721,10 +1721,11 @@ steps on from where it is going. Dimmed where there is none:
 |---|---|
 | the duty | the one under the pointer, else the NEXT after it (the one the rest is for), the later-starting where two overlap (`selectAt`); past duties too ("Past · …") — `setChosenDuty` is called only when the pointer crosses into another, so the page re-renders per duty, not per frame |
 | the limits | `limitsAt` — the FDP page's CONTINUOUS windows (`rollingAt`) at the pointer, read per minute it moves through, only the limits tile re-rendering; amber from 80%, red at the limit. The label says the instant once away from now ("Limits · 17 Nov 00:29Z", the day alone in a narrow tile) |
-| now | it follows the clock until scrolled; let go within 10 minutes of now and it snaps home and follows again; the header's Now (a locate icon, shown only away from now) brings it back; leaving and returning to the page resets it. Each Now request is answered ONCE (a ref of the last one handled): the effect re-ran on every change of `placeAt`, i.e. every zoom, so after one visit to another tab each pinch threw the strip back to now (the owner, round 52). A zoom holds the pointer's instant |
+| now | it follows the clock until scrolled; let go within 10 minutes of now and it snaps home and follows again; the header's Now (a locate icon, shown only away from now) brings it back. Leaving and returning to the page KEEPS it where it was (the owner, Nov 2026: "it needs to remember last position") — following now if it was, held on the duty scrolled to if not; the page's activation no longer resets the pointer or the chosen duty. Each Now request is answered ONCE (a ref of the last one handled): the effect re-ran on every change of `placeAt`, i.e. every zoom, so after one visit to another tab each pinch threw the strip back to now (the owner, round 52). A zoom holds the pointer's instant |
 | the stores | `hooks/use-deck-pointer.ts` — `pointer` (every frame), `settled` (after 140ms still), `nowRequest`; `hooks/use-dashboard-duty.ts` — the chosen duty id and what the header needs (`publishDeckDuty`: the duty's day and its briefings) |
 | range | none — a window that slides (`deckWindow`, above; round 52 drew every duty and stopped two days past the ends, which the owner then asked to go on without end). Marks AND duty bars are drawn only round what is on screen (`shownBlocks`), so a career's duties are not all in the DOM; the day labels give way under the pointer's label (`DayLabels`) |
 | a tap | on a duty with flying or a standby brings its middle to the pointer |
+| a duty RUNNING late | `withRunningDuties` (`duty-timeline.ts`, tested; the FDP page too): a duty with a sector not on blocks is still being flown — a sector off blocks with no IN is drawn to now past its scheduled IN, and once the planned FDP end has passed the FDP and the sign-off run on to now (or to the landing a live source reported, `estimate.kind === "actual"`), bounded by the FDP maximum + the commander's 3 hours (`RUNNING_GRACE_MIN`). So the pointer following now stays INSIDE the delayed duty and never passes on to the next (the owner, Nov 2026: "it should only move on to next when actual IN is recorded"); the rest after it starts an hour after the new sign-off. Recomputed by the minute; the same array when nothing runs |
 
 The header's duty MENU and the tile's strip are gone with it. `brief.duty.index`
 is now steps from the DEFAULT duty — 0 now/next, > 0 later, < 0 past — and
@@ -1889,7 +1890,21 @@ instead (`header: "label"`), so no name appears twice.
   SAME card a phone does, growing out of it over the page (`WidgetSheet`: a
   tile wider than a card narrows to `CARD_MAX_PX`, centred over the tile).
   The detail panel comes back only for a flight opened from a card (Open
-  TR438) and goes again when it is closed. `w:<id>` (a card in the panel)
+  TR438) and goes again when it is closed. The card is set aside
+  (`suspended`) only once the flight is ON SCREEN (`behind.seen`): the
+  flight opens in a transition, and set aside on the tap the card left the
+  bare deck showing for the frames before it arrived (the owner's "flash";
+  measured, none now).
+- **A page a card leads to has a Back** (`hooks/use-deck-return.ts`; the
+  owner, Nov 2026: only the flight form allowed a return). An installed iOS
+  app has no back gesture or button, so a card's footer (FDP ›, Currencies ›,
+  Summary), a crew member or the Briefing button left the pilot on that page
+  with only the tabs. `ctx.go` and the header's Briefing mark the path
+  (`markDeckReturn`); the shell's main header leads with "Back to Flight
+  Deck" while that page is on screen (`DeckReturnButton`); Back pops the
+  navigation's entry when it is the only one since, else navigates to `/`
+  (`goBackToDeck`) — the deck is kept alive, timeline and all, so it is as it
+  was. Leaving that page any other way forgets it. `w:<id>` (a card in the panel)
   is gone; a remembered one is cleared.
 - **The WIDE grid** — from a grid 760px wide (`WIDE_GRID_MIN_PX`) the bento
   has TWELVE columns (`WIDE_GRID_COLUMNS`) with places of its own
@@ -2065,7 +2080,11 @@ every duty's first hour — the pilot has reported and nothing has landed yet.
 
 **The duties AHEAD join the pipeline from the flight rows**
 (`upcomingPlannedDuties`): every planned duty none of whose sectors has flown
-and whose planned END is still to come, marked `isFuture` — a duty already
+and whose planned END is still to come — or, past it, that is still RUNNING
+(reported, and within its FDP maximum + the commander's 3 hours,
+`RUNNING_GRACE_MIN`: a delayed sector, or a scheduled IN corrected to an
+earlier time, made the duty vanish half an hour after the planned end — the
+owner's report, Nov 2026) — marked `isFuture` — a duty already
 reported for with nothing logged yet is one of them (every duty's first
 hours: with the REPORT as the cut-off, the FDP page dropped the duty in
 progress and read "Rest · Next Duty 24 Nov" beside a dashboard reading ON
@@ -6319,7 +6338,9 @@ When making changes, be aware of these high-impact files:
 - Do not leave a standby's deck with empty cells, and do not store the standby's layout — `fillLayout` derives it from the pilot's arrangement each time
 - Do not bring back a duty menu, or choose the duty anywhere but the timeline's pointer (`selectAt` → `setChosenDuty`). Do not set React state per scroll frame for it either: the pointer is a store, the duty is set only when it changes, and only the limits tile and the pointer's label read the pointer
 - Do not read the Flight Deck's limits as whole UTC days — they are `limitsAt`, the FDP page's continuous windows at the pointer, so the deck and the FDP chart agree at any instant
-- Do not close and re-grow a card for a flight opened from it — the sheet is `suspended` under the flight and shown again as it was
+- Do not close and re-grow a card for a flight opened from it — the sheet is `suspended` under the flight and shown again as it was, and only once the flight is on screen (`behind.seen`), never on the tap
+- Do not reset the Flight Deck's timeline or chosen duty when the page is shown again — it keeps its place. And do not let a duty with a sector not on blocks end at its plan: `upcomingPlannedDuties` keeps it while it can still be running and `withRunningDuties` draws it on to now, or the pointer passes on to the next duty mid-flight
+- Do not navigate from a Flight Deck card without `markDeckReturn` (`ctx.go` does it) — the page it leads to needs the Back an installed iOS app does not have
 - Do not compute an added tile's model (sun, days off, OFP, logbook) when the tile is off, and do not place an added tile by pushing others — `findFreePlace`, else refuse
 - Do not leave a tile with cause for concern on an ordinary edge — `tileTones` gives every tile its amber / red border, and the reason inside it takes the colour (dark cockpit: nothing when all is well)
 - Do not fly a shared element as its element BOX when it is a line of plain text — `runSharedMorph` boxes it to its glyphs (`textBoxIn`) so the tile's and the card's copies coincide through the crossfade, and an INLINE element's copy gets one line exactly its box's height. Measured: every copy lands within 0.05px of its original at both ends, and the pairs coincide mid-flight; before, copies of inline text landed 1–2px off and the swap to the original snapped. A text with a background or border (the crew's initials) still flies as its box

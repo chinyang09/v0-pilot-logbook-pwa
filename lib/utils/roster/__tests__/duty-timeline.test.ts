@@ -3,7 +3,7 @@
  * sectors inside — and the summary of whatever range is in view.
  */
 import { describe, expect, it } from "vitest"
-import { buildDutyTimeline, pointerState } from "../duty-timeline"
+import { buildDutyTimeline, pointerState, RUNNING_GRACE_MIN, withRunningDuties } from "../duty-timeline"
 import { SCENARIO_DUTY_PREFIX } from "../fdp-calculator"
 import type { DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -289,5 +289,66 @@ describe("the rest after the last duty", () => {
     if (s.kind !== "rest") return
     expect(s.block).toBeNull()
     expect(s.minutes).toBe(10 * 60)
+  })
+})
+
+describe("withRunningDuties — a duty flown past its planned end stays the duty (the owner, Nov 2026)", () => {
+  // Report 01:00, the return leg out at 05:30 and due in at 08:00, still airborne.
+  const out = flight({ id: "a" })
+  const late = flight({ id: "b", flightNumber: "TR311", departureIcao: "VTBS", arrivalIcao: "WSSS", outTime: "05:30", inTime: "", scheduledOut: "05:30", scheduledIn: "08:00" })
+  const next = flight({ id: "c", date: "2026-11-04", flightNumber: "TR312", outTime: "", inTime: "", scheduledOut: "02:00", scheduledIn: "04:30" })
+  const byId = new Map([out, late, next].map((f) => [f.id, f]))
+  const blocks = buildDutyTimeline(
+    [
+      duty({ id: "d1", flightIds: ["a", "b"], isFuture: false }),
+      duty({ id: "d2", date: "2026-11-04", flightIds: ["c"], isFuture: true, sectorCount: 1, dutyMinutes: 240, debriefTime: "05:00" }),
+    ],
+    byId,
+  )
+
+  it("leaves the blocks alone while the duty is inside its plan", () => {
+    expect(withRunningDuties(blocks, at("2026-11-03T07:00:00Z"))).toBe(blocks)
+  })
+
+  it("runs the FDP, the airborne sector and the sign-off on to now", () => {
+    const now = at("2026-11-03T09:40:00Z")
+    const [d1, d2] = withRunningDuties(blocks, now)
+    expect(d1.running).toBe(true)
+    expect(d1.fdpEndMs).toBe(now)
+    expect(d1.endMs).toBe(now + 30 * 60_000)
+    expect(d1.sectors[1].inMs).toBe(now)
+    // The pointer following now is inside it, not on to the next duty.
+    expect(now).toBeGreaterThanOrEqual(d1.startMs)
+    expect(now).toBeLessThan(d1.endMs)
+    // The rest before the next duty starts an hour after the new sign-off.
+    expect(d2.restBefore!.signOffMs).toBe(d1.endMs)
+    expect(d2.restBefore!.startMs).toBe(d1.endMs + 60 * 60_000)
+  })
+
+  it("ends at the landing a live source reported", () => {
+    const landed = at("2026-11-03T09:50:00Z")
+    const [d1] = withRunningDuties(blocks, at("2026-11-03T10:05:00Z"), new Map([["d1", landed]]))
+    expect(d1.fdpEndMs).toBe(landed)
+  })
+
+  it("lets go past the FDP maximum and the commander's 3 hours", () => {
+    const cap = blocks[0].startMs + (780 + RUNNING_GRACE_MIN) * 60_000
+    expect(withRunningDuties(blocks, cap + 60_000)).toBe(blocks)
+  })
+
+  it("draws a sector off blocks and past its scheduled IN to now, legs still to follow", () => {
+    const now = at("2026-11-03T05:10:00Z")
+    const firstLate = flight({ id: "a", inTime: "" })
+    const backLater = flight({ id: "b", flightNumber: "TR311", outTime: "", inTime: "", scheduledOut: "06:30", scheduledIn: "09:00" })
+    const bs = buildDutyTimeline([duty({ id: "d1", flightIds: ["a", "b"] })], new Map([firstLate, backLater].map((f) => [f.id, f])))
+    const [d1] = withRunningDuties(bs, now)
+    expect(d1.sectors[0].inMs).toBe(now)
+    expect(d1.sectors[1].inMs).toBe(bs[0].sectors[1].inMs)
+    expect(d1.fdpEndMs).toBe(bs[0].fdpEndMs)
+  })
+
+  it("never runs a duty whose sectors are all on blocks", () => {
+    const flown = buildDutyTimeline([duty({ id: "d1", flightIds: ["a"] })], byId)
+    expect(withRunningDuties(flown, at("2026-11-03T12:00:00Z"))).toBe(flown)
   })
 })

@@ -480,6 +480,23 @@ export function Timeline({
  * spreadsheet rather than of an instrument — and it left no room for the bar to
  * be wide enough to read.
  */
+/**
+ * A figure against its limit — "4:00/13:15" — with the limit set smaller and
+ * muted: the figure is what is read, and at full size the pair was cut off in
+ * a tile half a phone wide ("4:00/13:…", the owner's screenshot, Nov 2026).
+ */
+function FigureOf({ value }: { value: React.ReactNode }) {
+  if (typeof value !== "string") return <>{value}</>
+  const at = value.indexOf("/")
+  if (at <= 0 || at === value.length - 1) return <>{value}</>
+  return (
+    <>
+      {value.slice(0, at)}
+      <span className="text-[11px] font-medium text-muted-foreground">{value.slice(at)}</span>
+    </>
+  )
+}
+
 export function Scale({ slots }: { slots: Slot[] }) {
   return (
     <div className="mt-1.5 flex items-start gap-2">
@@ -500,7 +517,7 @@ export function Scale({ slots }: { slots: Slot[] }) {
             suppressHydrationWarning={slot.live}
             data-morph={`slot-${i}-v`}
           >
-            {slot.value}
+            <FigureOf value={slot.value} />
           </span>
           <span className="block truncate text-[9px] font-medium uppercase leading-tight tracking-wider text-muted-foreground" data-morph={`slot-${i}-l`}>
             {slot.label}

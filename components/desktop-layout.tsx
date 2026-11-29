@@ -1,7 +1,8 @@
 "use client"
 
 import type React from "react"
-import { usePathname, useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -135,6 +136,24 @@ function DetailPanelContent() {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Back to the Flight Deck, on a page one of its cards led to (`useDeckReturn`)
+ * — an installed iOS app has no back of its own. Leads the page's own
+ * actions; leaving the page any other way forgets it.
+ */
+function DeckReturnButton() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const target = useDeckReturn()
+  useEffect(() => forgetDeckReturnUnless(pathname), [pathname])
+  if (!target || target !== pathname) return null
+  return (
+    <GlassIconButton ariaLabel="Back to Flight Deck" onClick={() => goBackToDeck(router)}>
+      <ChevronLeft className="h-5 w-5" />
+    </GlassIconButton>
   )
 }
 
@@ -384,6 +403,7 @@ function AppShellContent({ children }: AppShellProps) {
                 className="flex items-center gap-2 min-w-0 h-full"
                 onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
               >
+                <DeckReturnButton />
                 {mainActions}
               </div>
               <HeaderTitle slot="main" onClick={scrollMainToTop} />
