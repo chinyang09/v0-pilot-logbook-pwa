@@ -40,7 +40,8 @@ describe("closing a flight from its tracked times", () => {
   it("asks for a flight due in, unlogged, inside the page's reach — not before, not past it", () => {
     expect(wantsTrackedTimes(flight(), NOW)).toBe(true)
     expect(wantsTrackedTimes(flight(), Date.parse("2026-11-27T23:00:00Z"))).toBe(false) // still due in at 01:15
-    expect(wantsTrackedTimes(flight(), Date.parse("2026-12-01T03:00:00Z"))).toBe(false) // three days on
+    expect(wantsTrackedTimes(flight(), Date.parse("2026-12-07T03:00:00Z"))).toBe(true) // ten days on: the tracking page's log
+    expect(wantsTrackedTimes(flight(), Date.parse("2026-12-11T03:00:00Z"))).toBe(false) // past both pages' reach
   })
 
   it("never asks for a logged, signed, locked, binned or simulator entry, or one with no number", () => {
@@ -53,7 +54,7 @@ describe("closing a flight from its tracked times", () => {
   })
 
   it("asks on the flight's UTC date and schedule, with its departure and that airport's offset", () => {
-    expect(trackedTimesQuery(flight())).toEqual({ number: "TR561", date: "2026-11-27", out: "21:55", dep: "DVO", tz: 480 })
+    expect(trackedTimesQuery(flight(), "TGW")).toEqual({ number: "TR561", date: "2026-11-27", out: "21:55", dep: "DVO", tz: 480, icao: "TGW" })
     expect(trackedTimesQuery(flight({ departureTimezone: 0 }))?.tz).toBeUndefined()
   })
 
@@ -86,6 +87,15 @@ describe("closing a flight from its tracked times", () => {
     expect(trackedTimesPatch(flight(), { ...arrived, status: "diverted" }, NOW)).toBeNull()
   })
 
+  it("writes a tracking page's estimated OUT / IN marked as estimates, its tracked OFF / ON as tracked", () => {
+    const fromTrack = { ...arrived, out: "2026-11-27T22:13:00.000Z", derived: ["out" as const, "in" as const] }
+    const patch = trackedTimesPatch(flight(), fromTrack, NOW)
+    expect(patch).toMatchObject({ outTime: "22:13", offTime: "22:42", onTime: "01:50", inTime: "01:59" })
+    expect(patch?.trackedTimes?.estimated).toEqual(["outTime", "inTime"])
+    // The pilot's OUT stays; only the IN written is an estimate.
+    expect(trackedTimesPatch(flight({ outTime: "22:30" }), fromTrack, NOW)?.trackedTimes?.estimated).toEqual(["inTime"])
+  })
+
   it("drops an OFF or ON that does not lie between OUT and IN", () => {
     const patch = trackedTimesPatch(flight(), { ...arrived, on: "2026-11-28T03:00:00.000Z" }, NOW)
     expect(patch).toMatchObject({ outTime: "22:30", offTime: "22:42", inTime: "01:59" })
@@ -94,8 +104,13 @@ describe("closing a flight from its tracked times", () => {
 
   it("marks a time as tracked only while it is as written", () => {
     const tracked = { at: NOW, outTime: "22:30", inTime: "01:59" }
-    expect([...trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual(["outTime", "inTime"])
-    expect([...trackedFieldsOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual(["inTime"])
+    expect([...trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual([
+      ["outTime", "tracked"],
+      ["inTime", "tracked"],
+    ])
+    expect([...trackedFieldsOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual([["inTime", "tracked"]])
+    const estimated = { ...tracked, estimated: ["outTime" as const] }
+    expect(trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "01:59", trackedTimes: estimated }).get("outTime")).toBe("estimated")
     expect(trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "", trackedTimes: undefined }).size).toBe(0)
   })
 })

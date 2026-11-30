@@ -54,9 +54,15 @@ export interface FlightTimesRecord {
   status: FlightTimesStatus
   /** "9V-NCB"; "" until the page names it. */
   registration: string
-  /** The arrival gate and baggage belt, "" when not given. */
+  /** The gates at each end and the baggage belt, "" when not given. */
+  departureGate: string
   arrivalGate: string
   baggage: string
+  /**
+   * Which of OUT / IN are ESTIMATES rather than recorded — the tracking
+   * page's gate times (`flightaware.ts`); empty off the flight-status page.
+   */
+  derived: ("out" | "in")[]
 }
 
 const STATUS: Record<string, FlightTimesStatus> = {
@@ -139,8 +145,10 @@ export function parseFlightTimesPage(html: string): FlightTimesPage {
       estimatedIn: utc(schedule.estimatedGateArrivalUTC),
       status: status.diverted === true ? "diverted" : (STATUS[code] ?? "unknown"),
       registration: str(equipment.tailNumber).toUpperCase(),
+      departureGate: str(dep.gate),
       arrivalGate: str(arr.gate),
       baggage: str(arr.baggage),
+      derived: [],
     },
   }
 }
@@ -226,4 +234,36 @@ export function pickFlightTimes(records: FlightTimesRecord[], scheduledOutMs: nu
  */
 export function hasArrived(r: FlightTimesRecord): boolean {
   return r.status === "landed" && !!r.in && !!r.out
+}
+
+/**
+ * The flight-status page's record with the tracking page's laid under it: a
+ * time the first gives is kept, a missing one is taken from the second (and
+ * stays an estimate if it was one there). For a flight the status page saw
+ * leave but has no IN for, or no longer reaches.
+ */
+export function mergeFlightTimes(primary: FlightTimesRecord | null, fallback: FlightTimesRecord | null): FlightTimesRecord | null {
+  if (!primary) return fallback
+  if (!fallback) return primary
+  const derived = new Set(primary.derived)
+  const take = (k: "out" | "in") => {
+    if (primary[k]) return primary[k]
+    if (fallback[k] && fallback.derived.includes(k)) derived.add(k)
+    return fallback[k]
+  }
+  const out = take("out")
+  const inn = take("in")
+  const arrived = hasArrived(primary) || (fallback.status === "landed" && primary.status !== "diverted" && primary.status !== "cancelled")
+  return {
+    ...primary,
+    out,
+    off: primary.off ?? fallback.off,
+    on: primary.on ?? fallback.on,
+    in: inn,
+    status: arrived ? "landed" : primary.status,
+    registration: primary.registration || fallback.registration,
+    departureGate: primary.departureGate || fallback.departureGate,
+    arrivalGate: primary.arrivalGate || fallback.arrivalGate,
+    derived: [...derived],
+  }
 }

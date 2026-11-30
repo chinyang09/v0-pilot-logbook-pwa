@@ -9,7 +9,7 @@
  *   flight/suggest?number=TR288&date=2026-10-30[&out=02:25]   that flight that day
  *   flight/gates?number=TR288&date=2026-10-30[&out=02:25]     its gates, when published
  *   aircraft/whereabouts?reg=9V-NCA[&at=ISO]   where the aeroplane is before `at`
- *   flight/times?number=TR561&date=2026-11-27&out=21:55[&dep=DVO][&tz=480]   its OUT / OFF / ON / IN
+ *   flight/times?number=TR561&date=2026-11-27&out=21:55[&dep=DVO][&tz=480][&icao=TGW]   its OUT / OFF / ON / IN
  *
  * They were `/api/search/aircraft` and `/api/search/airport/candidates`. Under
  * the door they share its sign-in rule and its envelope: 200 `{ ok, data,
@@ -27,7 +27,17 @@ import type { Fr24Flight, Fr24Result } from "@/lib/fr24/types"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestFlight, type FlightGates, type FlightTimesLive } from "./flight-suggest"
 import { fetchChangiFlights, singaporeDate, type ChangiFlight } from "./changi"
-import { candidateLocalDates, fetchFlightTimes, pickFlightTimes, type FlightTimesRecord } from "./flightstats"
+import {
+  candidateLocalDates,
+  fetchFlightTimes,
+  hasArrived,
+  mergeFlightTimes,
+  pickFlightTimes,
+  splitFlightNumber,
+  type FlightTimesRecord,
+} from "./flightstats"
+import { fetchTrackedFlights } from "./flightaware"
+import { offsetHoursFromName, tzOffsetName } from "@/lib/utils/tz-format"
 import { movementOf, pickWhereabouts } from "./aircraft-whereabouts"
 import { aircraftCandidates, airportCandidates } from "./search-candidates"
 import type { LookupRoutes } from "./types"
@@ -161,17 +171,34 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
     changi(row.origin, "departure", row.scheduledDeparture),
     changi(row.destination, "arrival", row.scheduledArrival),
   ])
+  // Away from Singapore, the flight-status page sometimes names a gate the
+  // trackers and the boards do not (the owner, Nov 2026) — asked only then.
+  let statusPagePending: Promise<FlightTimesRecord | null> | null = null
+  const statusPage = () =>
+    (statusPagePending ??= (async () => {
+      const at = row.scheduledDeparture ? Date.parse(row.scheduledDeparture) : NaN
+      if (!Number.isFinite(at) || Math.abs(Date.now() - at) > STATUS_PAGE_REACH_MS) return null
+      const tz = offsetMinutesOf(row.origin?.timezone, at)
+      const pages = await Promise.allSettled(candidateLocalDates(at, tz).map((d) => fetchFlightTimes(list.number, d, STEP_TIMEOUT_MS)))
+      const records = pages.flatMap((p) => (p.status === "fulfilled" && p.value.kind === "found" ? [p.value.record] : []))
+      return pickFlightTimes(records, at, code(row.origin))
+    })().catch(() => null))
+  const isSin = (a: Fr24Flight["origin"]) => a?.iata === "SIN" || a?.icao === "WSSS"
   const answer = async (dep: Fr24Flight | null, arr: Fr24Flight | null, source: FlightGates["source"], from: string) => {
     const [atDep, atArr] = await changiPending
+    const depGate = atDep?.gate || (dep?.origin?.gate ?? "")
+    const arrGate = atArr?.gate || (arr?.destination?.gate ?? "")
+    const fromStatus =
+      (!depGate && !isSin(row.origin)) || (!arrGate && !isSin(row.destination)) ? await statusPage() : null
     const departure = {
       airport: code(row.origin),
-      gate: atDep?.gate || (dep?.origin?.gate ?? ""),
+      gate: depGate || fromStatus?.departureGate || "",
       terminal: atDep?.terminal || (dep?.origin?.terminal ?? ""),
       ...(atDep?.stand ? { stand: atDep.stand } : {}),
     }
     const arrival = {
       airport: code(row.destination),
-      gate: atArr?.gate || (arr?.destination?.gate ?? ""),
+      gate: arrGate || fromStatus?.arrivalGate || "",
       terminal: atArr?.terminal || (arr?.destination?.terminal ?? ""),
       baggage: atArr?.belt || (arr?.destination?.baggage ?? ""),
       ...(atArr?.stand ? { stand: atArr.stand } : {}),
@@ -290,15 +317,34 @@ async function aircraftWhereaboutsRoute(query: Query): Promise<Fr24Result<Lookup
 }
 
 
+/** A zone's offset in minutes at an instant; null when the zone is unknown. */
+function offsetMinutesOf(zone: string | undefined, atMs: number): number | null {
+  if (!zone) return null
+  try {
+    return Math.round(offsetHoursFromName(tzOffsetName(zone, "longOffset", new Date(atMs))) * 60)
+  } catch {
+    return null
+  }
+}
+
+/** How far back the flight-status page reaches (three local dates, measured) — past it, it is not asked. */
+const STATUS_PAGE_REACH_MS = 3.5 * 86_400_000
+
 /**
- * A flight's OUT / OFF / ON / IN as the flight-status page records them
- * (`lib/lookup/flightstats.ts`), for the logbook to close a flight with
- * (`lib/utils/tracked-times.ts`). `date` and `out` are the flight's UTC date
- * and scheduled OUT — what the logbook keys it on — and `tz` the departure's
- * offset in minutes, which names the one local date the page is keyed on;
- * without it the dates either side are asked as well. 404: the page answered
- * and has no such flight that day (or no longer reaches it); 502: it could
- * not be read.
+ * A flight's OUT / OFF / ON / IN, for the logbook to close a flight with
+ * (`lib/utils/tracked-times.ts`). Two pages, by what each knows:
+ *
+ * - the flight-status page (`flightstats.ts`) RECORDS all four, about three
+ *   days back — asked first, within its reach;
+ * - the flight-tracking page (`flightaware.ts`) TRACKS the take-off and the
+ *   landing about twelve days back, its gate times only estimates — asked
+ *   when the first has no IN (or no longer reaches) and `icao` names the
+ *   airline's ICAO designator its callsign is written in.
+ *
+ * Merged so a recorded time always beats an estimate (`mergeFlightTimes`).
+ * `date` and `out` are the flight's UTC date and scheduled OUT, `tz` the
+ * departure's offset in minutes. 404: answered and has no such flight; 502:
+ * could not be read.
  */
 async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["flight/times"]>> {
   const number = (query.number || "").trim()
@@ -309,16 +355,38 @@ async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
   }
   const scheduledOutMs = Date.parse(`${date}T${out}:00Z`)
   const tz = query.tz !== undefined && query.tz !== "" ? Number(query.tz) : null
-  const days = candidateLocalDates(scheduledOutMs, tz)
-  const pages = await Promise.allSettled(days.map((d) => fetchFlightTimes(number, d, STEP_TIMEOUT_MS)))
-  const records: FlightTimesRecord[] = []
   let failure: string | null = null
-  for (const p of pages) {
-    if (p.status === "rejected") failure ??= (p.reason as Error)?.message || "Flight-status page could not be read"
-    else if (p.value.kind === "found") records.push(p.value.record)
+  const sources: string[] = []
+
+  let status: FlightTimesRecord | null = null
+  if (Date.now() - scheduledOutMs <= STATUS_PAGE_REACH_MS) {
+    const pages = await Promise.allSettled(candidateLocalDates(scheduledOutMs, tz).map((d) => fetchFlightTimes(number, d, STEP_TIMEOUT_MS)))
+    const records: FlightTimesRecord[] = []
+    for (const p of pages) {
+      if (p.status === "rejected") failure ??= (p.reason as Error)?.message || "Flight-status page could not be read"
+      else if (p.value.kind === "found") records.push(p.value.record)
+    }
+    status = pickFlightTimes(records, scheduledOutMs, query.dep)
+    if (status) sources.push("status-page")
+    if (status && (hasArrived(status) || status.status === "scheduled" || status.status === "cancelled")) {
+      return { ok: true, status: 200, data: status, source: sources.join("+") }
+    }
   }
-  const found = pickFlightTimes(records, scheduledOutMs, query.dep)
-  if (found) return { ok: true, status: 200, data: found, source: "status-page" }
+
+  let tracked: FlightTimesRecord | null = null
+  const parts = splitFlightNumber(number)
+  const icao = (query.icao || "").toUpperCase()
+  if (parts && /^[A-Z]{3}$/.test(icao)) {
+    try {
+      tracked = pickFlightTimes(await fetchTrackedFlights(`${icao}${parts[1]}`, STEP_TIMEOUT_MS), scheduledOutMs, query.dep)
+      if (tracked) sources.push("track-page")
+    } catch (err) {
+      failure ??= (err as Error)?.message || "Flight-tracking page could not be read"
+    }
+  }
+
+  const found = mergeFlightTimes(status, tracked)
+  if (found) return { ok: true, status: 200, data: found, source: sources.join("+") }
   if (failure !== null) return { ok: false, status: 502, error: failure }
   return { ok: false, status: 404, error: `No times for ${number} on ${date}` }
 }

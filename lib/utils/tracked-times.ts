@@ -19,7 +19,7 @@
  * | written | only when the page says it ARRIVED where this flight was going (`hasArrived`, its departure and arrival match), and only into BLANK times — anything the pilot entered is kept |
  * | the date | a flight with no OUT takes the UTC date of the tracked OUT, the date every import keys a flight on |
  * | sanity | the tracked OUT within the window an actual OUT can lie in (2h before its schedule to 22h after, `flight-day.ts`), IN after OUT, under 20 hours |
- * | marked | `trackedTimes` records what was written and when, so the form can say which times came from tracking; a time the pilot changes no longer matches it |
+ * | marked | `trackedTimes` records what was written and when, and which were ESTIMATES (the tracking page's gate times — its OUT is the take-off less 30 minutes), so the form says "Tracked · check" or "Estimated · check"; a time the pilot changes no longer matches it |
  */
 
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -27,8 +27,11 @@ import { hasArrived, type FlightTimesRecord } from "@/lib/lookup/flightstats"
 import { EARLY_OUT_MIN, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 
-/** How far back the page reaches (measured: three local dates back). */
-export const TRACKED_REACH_MS = 3 * 86_400_000
+/**
+ * How far back a flight is asked about: the tracking page's log reaches about
+ * twelve days (the status page three, `flight/times` asks whichever reaches).
+ */
+export const TRACKED_REACH_MS = 12 * 86_400_000
 /** Not asked before the flight is due in, less this. */
 export const TRACKED_EARLIEST_BEFORE_IN_MS = 30 * 60_000
 const MAX_BLOCK_MS = 20 * 3600_000
@@ -36,13 +39,14 @@ const MAX_BLOCK_MS = 20 * 3600_000
 export type TrackedField = "outTime" | "offTime" | "onTime" | "inTime"
 export const TRACKED_FIELDS: readonly TrackedField[] = ["outTime", "offTime", "onTime", "inTime"]
 
-/** What tracking wrote onto a flight: the times, as written, and when. */
+/** What tracking wrote onto a flight: the times, as written, and when; `estimated` the ones that were estimates. */
 export interface TrackedTimes {
   at: number
   outTime?: string
   offTime?: string
   onTime?: string
   inTime?: string
+  estimated?: TrackedField[]
 }
 
 const blank = (t?: string | null) => !t || !/^\d{1,2}:\d{2}$/.test(t)
@@ -67,13 +71,20 @@ export function wantsTrackedTimes(f: FlightLog, nowMs: number): boolean {
   return nowMs >= due - TRACKED_EARLIEST_BEFORE_IN_MS && nowMs - out <= TRACKED_REACH_MS
 }
 
-/** The question the door is asked for this flight: its UTC date and scheduled OUT, its departure, that airport's offset. */
-export function trackedTimesQuery(f: FlightLog): { number: string; date: string; out: string; dep: string; tz?: number } | null {
+/**
+ * The question the door is asked for this flight: its UTC date and scheduled
+ * OUT, its departure, that airport's offset, and its airline's ICAO
+ * designator (`icao`, the tracking page's callsign) where known.
+ */
+export function trackedTimesQuery(
+  f: FlightLog,
+  icao?: string,
+): { number: string; date: string; out: string; dep: string; tz?: number; icao?: string } | null {
   const out = plannedOutMs(f)
   if (out === null) return null
   const iso = new Date(out).toISOString()
   const tz = Number.isFinite(f.departureTimezone) && f.departureTimezone !== 0 ? Math.round(f.departureTimezone * 60) : undefined
-  return { number: f.flightNumber.trim(), date: iso.slice(0, 10), out: hhmm(iso), dep: f.departureIata || f.departureIcao || "", tz }
+  return { number: f.flightNumber.trim(), date: iso.slice(0, 10), out: hhmm(iso), dep: f.departureIata || f.departureIcao || "", tz, icao: icao || undefined }
 }
 
 const sameEnd = (mine: { iata?: string; icao?: string }, iata: string, icao: string) => {
@@ -106,12 +117,17 @@ export function trackedTimesPatch(f: FlightLog, r: FlightTimesRecord, nowMs: num
   }
   const patch: Partial<FlightLog> = {}
   const tracked: TrackedTimes = { at: nowMs }
+  const estimated = new Set<TrackedField>((f.trackedTimes?.estimated ?? []) as TrackedField[])
+  const estimate: Partial<Record<TrackedField, boolean>> = { outTime: r.derived.includes("out"), inTime: r.derived.includes("in") }
   for (const k of TRACKED_FIELDS) {
     const iso = instants[k]
     if (!iso || !blank(f[k])) continue
     patch[k] = hhmm(iso)
     tracked[k] = hhmm(iso)
+    if (estimate[k]) estimated.add(k)
+    else estimated.delete(k)
   }
+  if (estimated.size) tracked.estimated = TRACKED_FIELDS.filter((k) => estimated.has(k))
   if (!patch.inTime) return null
   // A flight with no OUT is keyed on the UTC date of the one written.
   if (patch.outTime) patch.date = r.out.slice(0, 10)
@@ -120,11 +136,16 @@ export function trackedTimesPatch(f: FlightLog, r: FlightTimesRecord, nowMs: num
   return patch
 }
 
-/** Which of the flight's times still hold what tracking wrote — what the form marks. */
-export function trackedFieldsOf(f: Pick<FlightLog, TrackedField | "trackedTimes">): Set<TrackedField> {
+/**
+ * Which of the flight's times still hold what tracking wrote — what the form
+ * marks — each as "tracked" (recorded by a source) or "estimated".
+ */
+export function trackedFieldsOf(f: Pick<FlightLog, TrackedField | "trackedTimes">): Map<TrackedField, "tracked" | "estimated"> {
   const t = f.trackedTimes
-  const out = new Set<TrackedField>()
+  const out = new Map<TrackedField, "tracked" | "estimated">()
   if (!t) return out
-  for (const k of TRACKED_FIELDS) if (t[k] && t[k] === f[k]) out.add(k)
+  for (const k of TRACKED_FIELDS) {
+    if (t[k] && t[k] === f[k]) out.set(k, t.estimated?.includes(k) ? "estimated" : "tracked")
+  }
   return out
 }

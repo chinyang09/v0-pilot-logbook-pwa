@@ -499,15 +499,16 @@ function TimeRow({
   derivedValue,
   zoneKnown = true,
   openFrame = null,
-  tracked = false,
+  tracked,
 }: {
   label: string;
   /**
    * The time was written by flight tracking once the flight arrived
-   * (`lib/utils/tracked-times.ts`) and the pilot has not changed it: said
-   * under the label, so it is checked against the aircraft's own.
+   * (`lib/utils/tracked-times.ts`) and the pilot has not changed it — as
+   * recorded by a source, or an estimate: said under the label, so it is
+   * checked against the aircraft's own.
    */
-  tracked?: boolean;
+  tracked?: "tracked" | "estimated";
   utcValue: string;
   timezoneOffset: number;
   /**
@@ -567,7 +568,7 @@ function TimeRow({
       {tracked ? (
         <span className="flex flex-col">
           <span className="text-foreground">{label}</span>
-          <span className="text-xs text-muted-foreground">Tracked · check</span>
+          <span className="text-xs text-muted-foreground">{tracked === "estimated" ? "Estimated · check" : "Tracked · check"}</span>
         </span>
       ) : (
         <span className="text-foreground">{label}</span>
@@ -2470,7 +2471,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("outTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "outTime"}
-              tracked={trackedFields.has("outTime")}
+              tracked={trackedFields.get("outTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2486,7 +2487,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("offTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "offTime"}
-              tracked={trackedFields.has("offTime")}
+              tracked={trackedFields.get("offTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2502,7 +2503,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("onTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "onTime"}
-              tracked={trackedFields.has("onTime")}
+              tracked={trackedFields.get("onTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2518,7 +2519,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("inTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "inTime"}
-              tracked={trackedFields.has("inTime")}
+              tracked={trackedFields.get("inTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>

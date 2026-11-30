@@ -261,7 +261,15 @@ export interface FlightLog {
    * equal to its entry here came from tracking (the form says so); one the
    * pilot changed no longer matches. Absent: nothing was tracked.
    */
-  trackedTimes?: { at: number; outTime?: string; offTime?: string; onTime?: string; inTime?: string }
+  trackedTimes?: {
+    at: number
+    outTime?: string
+    offTime?: string
+    onTime?: string
+    inTime?: string
+    /** Which of those were ESTIMATES (a tracking page's gate times), not recorded. */
+    estimated?: ("outTime" | "offTime" | "onTime" | "inTime")[]
+  }
   /**
    * When the user last made a call on this flight's day/night takeoff+landing
    * split, so a re-import doesn't keep raising the same question. Previously

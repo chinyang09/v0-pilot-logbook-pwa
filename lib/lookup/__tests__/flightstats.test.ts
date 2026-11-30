@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   candidateLocalDates,
   fetchFlightTimes,
@@ -40,8 +40,10 @@ describe("the flight-status page", () => {
       estimatedIn: null,
       status: "landed",
       registration: "9V-NCB",
+      departureGate: "",
       arrivalGate: "D40",
       baggage: "17",
+      derived: [],
     })
     expect(hasArrived(found("arrived-tr561-2026-11-28"))).toBe(true)
   })
@@ -124,7 +126,15 @@ describe("the flight-status page", () => {
 })
 
 describe("flight/times", () => {
-  afterEach(() => vi.unstubAllGlobals())
+  // The pages are of 28 Nov; the route asks the status page only within its reach of now.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-11-30T07:00:00Z"))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
 
   const serve = (pages: Record<string, string | null>) =>
     vi.stubGlobal(

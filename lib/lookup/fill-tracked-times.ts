@@ -18,6 +18,8 @@ import { flightInstantMs } from "@/lib/airports/code-changes"
 import { recalculateFlightFields } from "@/lib/utils/flight-calculations"
 import { trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes } from "@/lib/utils/tracked-times"
 import type { FlightLog } from "@/types/entities/flight.types"
+import { loadAirlines, resolveAirline } from "@/lib/airlines/airlines"
+import { splitFlightNumber } from "./flightstats"
 import { lookup } from "./client"
 
 const ASK_EVERY_MS = 5 * 60_000
@@ -55,12 +57,19 @@ async function pass(nowMs: number, force: boolean): Promise<number> {
     .filter((f) => force || (askedAt.get(f.id) ?? -Infinity) < nowMs - ASK_EVERY_MS)
     .slice(0, MAX_PER_PASS)
 
+  // The tracking page knows a flight by its ICAO callsign (TGW561, not TR561).
+  const airlines = due.length ? await loadAirlines().catch(() => []) : []
+  const icaoOf = (number: string) => {
+    const carrier = splitFlightNumber(number)?.[0]
+    return carrier ? resolveAirline(airlines, carrier)?.icao || "" : ""
+  }
+
   let written = 0
   for (const f of due) {
-    const q = trackedTimesQuery(f)
+    const q = trackedTimesQuery(f, icaoOf(f.flightNumber))
     if (!q) continue
     askedAt.set(f.id, nowMs)
-    const answer = await lookup.flightTimes(q.number, q.date, q.out, q.dep, q.tz)
+    const answer = await lookup.flightTimes(q)
     if (!answer.ok) {
       if (answer.status === 404 || answer.status === 400) gaveUpAt.set(f.id, nowMs)
       continue
