@@ -307,14 +307,21 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     byId,
   )
 
-  it("leaves the blocks alone while the duty is inside its plan", () => {
-    expect(withRunningDuties(blocks, at("2026-11-03T07:00:00Z"))).toBe(blocks)
+  it("inside its plan draws it as planned, but marks its end as not known yet", () => {
+    const [d1, d2] = withRunningDuties(blocks, at("2026-11-03T07:00:00Z"))
+    expect(d1.open).toBe(true)
+    expect(d1.endMs).toBe(blocks[0].endMs)
+    expect(d1.running).toBeUndefined()
+    expect(d2).toBe(blocks[1])
+    // Not begun: nothing to say.
+    expect(withRunningDuties(blocks, blocks[0].startMs - 60_000)).toBe(blocks)
   })
 
   it("runs the FDP, the airborne sector and the sign-off on to now", () => {
     const now = at("2026-11-03T09:40:00Z")
     const [d1, d2] = withRunningDuties(blocks, now)
     expect(d1.running).toBe(true)
+    expect(d1.open).toBe(true)
     expect(d1.fdpEndMs).toBe(now)
     expect(d1.endMs).toBe(now + 30 * 60_000)
     expect(d1.sectors[1].inMs).toBe(now)
@@ -333,6 +340,7 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     expect(d1.sectors[1].inMs).toBe(landed)
     expect(d1.endMs).toBe(landed + 30 * 60_000)
     expect(d1.running).toBeUndefined()
+    expect(d1.open).toBeUndefined()
     // A landing earlier than the plan ends the duty early too.
     const early = at("2026-11-03T07:50:00Z")
     const [e1] = withRunningDuties(blocks, at("2026-11-03T07:55:00Z"), new Map([["b", early]]))
@@ -348,7 +356,8 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
   })
 
   it("lets go at the next duty's report", () => {
-    expect(withRunningDuties(blocks, blocks[1].startMs)).toBe(blocks)
+    // The next duty has begun (and is itself open); this one runs no more.
+    expect(withRunningDuties(blocks, blocks[1].startMs)[0]).toBe(blocks[0])
     expect(withRunningDuties(blocks, blocks[1].startMs - 60_000)[0].running).toBe(true)
   })
 

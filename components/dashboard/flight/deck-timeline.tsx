@@ -40,6 +40,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import {
   DECK_PX_PER_HOUR_MAX,
   DECK_PX_PER_HOUR_MIN,
+  choosableOf,
   clockMarks,
   dayLabelEvery,
   deckTicks,
@@ -150,7 +151,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   const inner = xOf(toMs)
 
   const choosable = React.useMemo<Selectable[]>(
-    () => blocks.filter((b) => selectable.has(b.id)).map((b) => ({ id: b.id, startMs: b.startMs, endMs: b.endMs })),
+    () => choosableOf(blocks.filter((b) => selectable.has(b.id))),
     [blocks, selectable],
   )
 
