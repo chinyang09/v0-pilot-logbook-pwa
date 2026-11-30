@@ -177,6 +177,13 @@ export const lookup = {
    */
   flightSuggest: (number: string, date: string, out?: string, signal?: AbortSignal) =>
     lookupGet("flight/suggest", { number, date, out }, signal),
+  /**
+   * A flight's actual OUT / OFF / ON / IN — `date` and `out` its UTC date and
+   * scheduled OUT, `dep` its departure code, `tz` that airport's offset in
+   * minutes. Reaches about three days back.
+   */
+  flightTimes: (number: string, date: string, out: string, dep?: string, tz?: number, signal?: AbortSignal) =>
+    lookupGet("flight/times", { number, date, out, dep, tz }, signal),
   /** That flight's gates, terminals and belt — "" until published. */
   flightGates: (number: string, date: string, out?: string, signal?: AbortSignal) =>
     lookupGet("flight/gates", { number, date, out }, signal),

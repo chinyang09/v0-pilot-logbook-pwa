@@ -11,6 +11,7 @@ import type { Fr24Airport, Fr24Routes } from "@/lib/fr24/types"
 import type { FlightGates, FlightSuggestion } from "./flight-suggest"
 import type { AircraftMovement, AircraftWhereabouts } from "./aircraft-whereabouts"
 import type { AircraftCandidate, AirportCandidate } from "./search-candidates"
+import type { FlightTimesRecord } from "./flightstats"
 
 export type { AircraftCandidate, AirportCandidate, AircraftMovement, AircraftWhereabouts, FlightGates, FlightSuggestion }
 
@@ -40,6 +41,8 @@ export interface LookupRoutes extends Fr24Routes {
   "flight/gates": FlightGates
   /** Where an aeroplane is before a time: its inbound flight (and arrival gate) and the one after. */
   "aircraft/whereabouts": AircraftWhereabouts
+  /** A flight's actual OUT / OFF / ON / IN and its status, once it has flown — the flight-status page. */
+  "flight/times": FlightTimesRecord
 }
 
 export type LookupRoute = keyof LookupRoutes

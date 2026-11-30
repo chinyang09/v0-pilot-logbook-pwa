@@ -42,6 +42,7 @@ export const DOOR_ROUTES: readonly string[] = [...LOOKUP_ROUTES, ...COMPOSITE_RO
  */
 const LIVE_ROUTES: ReadonlySet<string> = new Set([
   "flight/gates",
+  "flight/times",
   "aircraft/whereabouts",
   "airport/schedule",
   "airport/details",

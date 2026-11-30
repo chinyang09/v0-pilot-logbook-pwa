@@ -9,6 +9,7 @@
  *   flight/suggest?number=TR288&date=2026-10-30[&out=02:25]   that flight that day
  *   flight/gates?number=TR288&date=2026-10-30[&out=02:25]     its gates, when published
  *   aircraft/whereabouts?reg=9V-NCA[&at=ISO]   where the aeroplane is before `at`
+ *   flight/times?number=TR561&date=2026-11-27&out=21:55[&dep=DVO][&tz=480]   its OUT / OFF / ON / IN
  *
  * They were `/api/search/aircraft` and `/api/search/airport/candidates`. Under
  * the door they share its sign-in rule and its envelope: 200 `{ ok, data,
@@ -26,6 +27,7 @@ import type { Fr24Flight, Fr24Result } from "@/lib/fr24/types"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestFlight, type FlightGates, type FlightTimesLive } from "./flight-suggest"
 import { fetchChangiFlights, singaporeDate, type ChangiFlight } from "./changi"
+import { candidateLocalDates, fetchFlightTimes, pickFlightTimes, type FlightTimesRecord } from "./flightstats"
 import { movementOf, pickWhereabouts } from "./aircraft-whereabouts"
 import { aircraftCandidates, airportCandidates } from "./search-candidates"
 import type { LookupRoutes } from "./types"
@@ -287,7 +289,47 @@ async function aircraftWhereaboutsRoute(query: Query): Promise<Fr24Result<Lookup
   }
 }
 
-type CompositeRoute = "aircraft/candidates" | "airport/candidates" | "flight/suggest" | "flight/gates" | "aircraft/whereabouts"
+
+/**
+ * A flight's OUT / OFF / ON / IN as the flight-status page records them
+ * (`lib/lookup/flightstats.ts`), for the logbook to close a flight with
+ * (`lib/utils/tracked-times.ts`). `date` and `out` are the flight's UTC date
+ * and scheduled OUT — what the logbook keys it on — and `tz` the departure's
+ * offset in minutes, which names the one local date the page is keyed on;
+ * without it the dates either side are asked as well. 404: the page answered
+ * and has no such flight that day (or no longer reaches it); 502: it could
+ * not be read.
+ */
+async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["flight/times"]>> {
+  const number = (query.number || "").trim()
+  const date = (query.date || "").trim()
+  const out = (query.out || "").trim()
+  if (normalizeFlightNumber(number).length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(out)) {
+    return { ok: false, status: 400, error: "number=, date=YYYY-MM-DD and out=HH:MM are required" }
+  }
+  const scheduledOutMs = Date.parse(`${date}T${out}:00Z`)
+  const tz = query.tz !== undefined && query.tz !== "" ? Number(query.tz) : null
+  const days = candidateLocalDates(scheduledOutMs, tz)
+  const pages = await Promise.allSettled(days.map((d) => fetchFlightTimes(number, d, STEP_TIMEOUT_MS)))
+  const records: FlightTimesRecord[] = []
+  let failure: string | null = null
+  for (const p of pages) {
+    if (p.status === "rejected") failure ??= (p.reason as Error)?.message || "Flight-status page could not be read"
+    else if (p.value.kind === "found") records.push(p.value.record)
+  }
+  const found = pickFlightTimes(records, scheduledOutMs, query.dep)
+  if (found) return { ok: true, status: 200, data: found, source: "status-page" }
+  if (failure !== null) return { ok: false, status: 502, error: failure }
+  return { ok: false, status: 404, error: `No times for ${number} on ${date}` }
+}
+
+type CompositeRoute =
+  | "aircraft/candidates"
+  | "airport/candidates"
+  | "flight/suggest"
+  | "flight/gates"
+  | "aircraft/whereabouts"
+  | "flight/times"
 
 const COMPOSITE_ROUTES: { [R in CompositeRoute]: (query: Query) => Promise<Fr24Result<LookupRoutes[R]>> } = {
   "aircraft/candidates": aircraftCandidatesRoute,
@@ -295,6 +337,7 @@ const COMPOSITE_ROUTES: { [R in CompositeRoute]: (query: Query) => Promise<Fr24R
   "flight/suggest": flightSuggestRoute,
   "flight/gates": flightGatesRoute,
   "aircraft/whereabouts": aircraftWhereaboutsRoute,
+  "flight/times": flightTimesRoute,
 }
 
 export const COMPOSITE_ROUTE_NAMES = Object.keys(COMPOSITE_ROUTES) as CompositeRoute[]
