@@ -60,8 +60,10 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  * 6 adds a flight's `cabinCrew` (the schedule report's cabin crew, for the
  *   Flight Deck; never a seat).
  * 7 adds the settings' `display_runwayLength` (feet or metres; null until chosen).
+ * 8 adds a flight's `trackedTimes` (the OUT / OFF / ON / IN flight tracking
+ *   wrote once the flight arrived; null when nothing was tracked).
  */
-export const SYNC_SCHEMA_VERSION = 7
+export const SYNC_SCHEMA_VERSION = 8
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -254,6 +256,7 @@ const FLIGHT_FIELDS = {
   scheduleReportAt: opt("number"),
   logbookReportAt: opt("number"),
   importSource: opt("string"),
+  trackedTimes: opt("object"),
   toLdgDecidedAt: opt("number"),
   importDecisions: opt("object"),
   entryType: opt("string"),

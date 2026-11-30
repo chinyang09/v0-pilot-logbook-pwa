@@ -65,6 +65,7 @@ import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
+import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
@@ -427,12 +428,16 @@ export function FlightDashboard({ className }: { className?: string }) {
   // timeline and in the duty status whichever duty is chosen. Keyed on the
   // choice, it flashed: the landing ended the duty, the choice moved on, the
   // landing went with it and the duty ran on again (the owner's report).
+  // A new landing also asks for the flight's tracked times at once, so the
+  // leg is LOGGED (`fill-tracked-times.ts`) as soon as its IN is recorded.
   React.useEffect(() => {
     if (!estimate) return
+    let landed = false
     legs.forEach((f, i) => {
       const e = estimate.legs[i]
-      if (!f.inTime && e?.inKind === "actual" && e.inMs !== null && e.inMs <= Date.now()) recordLiveLanding(f.id, e.inMs)
+      if (!f.inTime && e?.inKind === "actual" && e.inMs !== null && e.inMs <= Date.now()) landed = recordLiveLanding(f.id, e.inMs) || landed
     })
+    if (landed) requestTrackedTimes()
   }, [estimate, legs])
   const landings = useLiveLandings()
   // A duty still being flown past its planned end runs on along the timeline

@@ -12,6 +12,7 @@ import {
   repairSimulatorEntries,
 } from "@/lib/db"
 import { applyRecentBriefingAircraft } from "@/lib/briefing/apply-aircraft"
+import { fillTrackedTimes, onTrackedTimesRequest } from "@/lib/lookup/fill-tracked-times"
 import { useAuth } from "@/components/providers/auth-provider"
 
 /** One pass per sign-in or launch; each repair is idempotent and never fatal. */
@@ -46,6 +47,18 @@ async function repairStoredFlights(): Promise<number> {
     console.error("[Sync] flight time repair failed:", error)
   }
   return repaired
+}
+
+/** How often flights waiting for their times are asked about while the app is on screen. */
+const TRACKED_EVERY_MS = 5 * 60_000
+
+/** Close the flights that have arrived without being logged (`fill-tracked-times.ts`). */
+async function closeTrackedFlights(force = false): Promise<void> {
+  const written = await fillTrackedTimes(Date.now(), force)
+  if (written > 0) {
+    console.warn(`[Sync] logged the tracked times of ${written} arrived flights`)
+    await refreshAllData()
+  }
 }
 
 /**
@@ -135,6 +148,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         await repairStoredFlights()
         await refreshAllData()
         void repairAirportCodes()
+        void closeTrackedFlights()
       })()
     } else {
       console.log("[v0] Offline - skipping initial sync, triggers will handle it when online")
@@ -152,6 +166,26 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     })
     return unsubscribe
   }, [])
+
+  // Flights that have arrived without being logged: asked every few minutes
+  // while the app is on screen and online, on coming back to it, and at once
+  // when the Flight Deck sees a leg land. Signed in only — the door needs it.
+  useEffect(() => {
+    if (!userId) return
+    const tick = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void closeTrackedFlights()
+    }
+    const timer = window.setInterval(tick, TRACKED_EVERY_MS)
+    document.addEventListener("visibilitychange", tick)
+    window.addEventListener("online", tick)
+    const off = onTrackedTimesRequest(() => void closeTrackedFlights(true))
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", tick)
+      window.removeEventListener("online", tick)
+      off()
+    }
+  }, [userId])
 
   // On full provider unmount (app teardown), stop the triggers.
   useEffect(() => {
