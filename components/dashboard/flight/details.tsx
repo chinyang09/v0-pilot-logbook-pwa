@@ -300,13 +300,22 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
    */
   const inRows = (fdp: DutyRow[], fdpStartMs: number, schedInMs: number, maxMin: number, latestSlot?: number): DutyRow[] => {
     const latest = maxMin > 0 ? fdpStartMs + maxMin * MIN_MS : null
+    // Once the last leg is on blocks — logged, or a live source has it down —
+    // the IN is THAT time, not the schedule (the owner, Nov 2026: "instead of
+    // showing scheduled in … either actual in or derived in"): "In" logged,
+    // "Live" from a source, "Sch" only while neither knows.
+    const e = duty.estimate
+    const lastLeg = duty.legs[duty.legs.length - 1]
+    const known = e && e.kind === "actual" ? { helper: lastLeg?.inTime ? "In" : "Live", ms: e.ms } : null
+    const inMs = known?.ms ?? schedInMs
     const inRow: DutyRow = {
       label: "IN",
-      value: clock(schedInMs),
-      sub: latest === null ? "Scheduled" : `Scheduled · max ${clock(latest)}`,
-      pairs: [{ helper: "Sch", value: clock(schedInMs) }, ...(latest === null ? [] : [{ helper: "Max", value: clock(latest), slot: latestSlot }])],
+      value: clock(inMs),
+      sub: [known ? (known.helper === "In" ? "Logged" : "Live") : "Scheduled", latest === null ? null : `max ${clock(latest)}`].filter(Boolean).join(" · "),
+      pairs: [{ helper: known?.helper ?? "Sch", value: clock(inMs) }, ...(latest === null ? [] : [{ helper: "Max", value: clock(latest), slot: latestSlot }])],
     }
-    const est = estimateRow(brief, schedInMs, latest)
+    // The estimate row says what the IN row does not: how late, and the room to the latest IN.
+    const est = known ? null : estimateRow(brief, schedInMs, latest)
     return [...fdp, inRow, ...(est ? [est] : [])]
   }
   const fdpRow = (planned: number, max: number, slot?: number): DutyRow => ({

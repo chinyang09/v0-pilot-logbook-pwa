@@ -65,43 +65,49 @@ type FDPResult = typeof EMPTY_RESULT
  * periods → rest → forecast) is expensive, and the dashboard is NOT
  * a keep-alive page — its useMemo dies on every navigation, so without this the
  * whole pipeline re-ran on every dashboard visit (the residual mount hitch).
- * The key is content-derived (counts + max updatedAt + tz map) plus a 5-minute
- * time bucket, because the results are relative to "now" (rolling windows) and
- * must not stay frozen across a long-lived session.
+ *
+ * Keyed on the INPUT ARRAYS THEMSELVES (plus the tz entries and a 5-minute
+ * time bucket, because the results are relative to "now"). SWR hands back the
+ * SAME array while the content is deep-equal and a new one the moment any row
+ * changes, so identity is exactly "did the data change" — and a remount reads
+ * the same cached array, so it is still a hit. The key used to be the row
+ * count and the LARGEST `updatedAt`: a row pulled from another device with an
+ * older clock, or any edit while some row carried a later stamp, left that
+ * key unchanged, and the stale result — a new flight with no duty bar —
+ * stayed until the app was restarted (the owner's report, Nov 2026).
  *
  * The cache lives in this plain module function (not in the hook) so the render
  * path stays pure per the React Compiler rules — the hook's useMemo simply
  * calls a memoized function.
  */
-let fdpCache: { key: string; value: FDPResult } | null = null
+let fdpCache: {
+  flights: unknown
+  scheduleEntries: unknown
+  tzKey: string
+  bucket: number
+  value: FDPResult
+} | null = null
 
 function computeFDPResult(
   flights: Parameters<typeof runFDPPipeline>[0],
   scheduleEntries: Parameters<typeof runFDPPipeline>[1],
   airportTimezones: Map<string, number>,
 ): FDPResult {
-  // Cheap content key: any add/edit/delete changes a count or max updatedAt
-  // (CRUD helpers always bump updatedAt); the tz entries cover late-resolving
-  // airport offsets; the 5-min bucket bounds staleness of the "as of now"
-  // rolling-window math. An O(n) scan of in-memory arrays is ~free next to
-  // the pipeline itself.
-  let maxFlightUpdated = 0
-  for (const f of flights) if (f.updatedAt && f.updatedAt > maxFlightUpdated) maxFlightUpdated = f.updatedAt
-  let maxScheduleUpdated = 0
-  for (const s of scheduleEntries) if (s.updatedAt && s.updatedAt > maxScheduleUpdated) maxScheduleUpdated = s.updatedAt
   const tzKey = [...airportTimezones.entries()].map(([k, v]) => `${k}:${v}`).sort().join(",")
-  const cacheKey = [
-    flights.length, maxFlightUpdated,
-    scheduleEntries.length, maxScheduleUpdated,
-    tzKey,
-    Math.floor(Date.now() / 300_000),
-  ].join("|")
-
-  if (fdpCache?.key === cacheKey) return fdpCache.value
+  const bucket = Math.floor(Date.now() / 300_000)
+  if (
+    fdpCache &&
+    fdpCache.flights === flights &&
+    fdpCache.scheduleEntries === scheduleEntries &&
+    fdpCache.tzKey === tzKey &&
+    fdpCache.bucket === bucket
+  ) {
+    return fdpCache.value
+  }
 
   try {
     const value: FDPResult = runFDPPipeline(flights, scheduleEntries, airportTimezones, Date.now())
-    fdpCache = { key: cacheKey, value }
+    fdpCache = { flights, scheduleEntries, tzKey, bucket, value }
     return value
   } catch (err) {
     console.error("[FDP] Error computing duty data:", err)

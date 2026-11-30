@@ -125,6 +125,14 @@ export interface DutyBlock {
    */
   running?: boolean
   /**
+   * Begun, with a sector not on blocks and no landing reported: its END IS
+   * NOT KNOWN (`withRunningDuties`). The timeline keeps it chosen up to the
+   * next duty's report — the gap after its bar is not yet a rest (the owner,
+   * Nov 2026: "decouple rest from duty … we can only safely go to next flight
+   * with in time logged or … landed and gate in").
+   */
+  open?: boolean
+  /**
    * The rest before this duty — the regulation's figure where the pipeline
    * computed one (it commences an hour after free of all duties), else the
    * plain gap since the last duty ended. Null for the first duty, and for a
@@ -521,8 +529,9 @@ const minutesBetween = (a: number, b: number) => Math.max(0, Math.floor((b - a) 
  *
  * The clock alone never ends a duty (`runningUntilMs`): only the next duty's
  * report, or a day past the plan. The rest drawn after it starts an hour after
- * the new sign-off. Returns the same array when nothing runs, so a memo on it
- * holds.
+ * the new sign-off. A duty begun with no IN and no landing is marked `open`
+ * (its end is not known), inside its plan or past it. Returns the same array
+ * when nothing is in progress, so a memo on it holds.
  */
 export function withRunningDuties(
   blocks: readonly DutyBlock[],
@@ -562,7 +571,13 @@ export function withRunningDuties(
       fdpEndMs = nowMs
       if (last.planned) sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: Math.max(s.inMs, nowMs) } : s))
     }
-    if (sectors === b.sectors && fdpEndMs === b.fdpEndMs) continue
+    if (sectors === b.sectors && fdpEndMs === b.fdpEndMs) {
+      if (lastLanding === undefined) {
+        out ??= blocks.slice()
+        out[i] = { ...b, open: true }
+      }
+      continue
+    }
     const endMs = lastLanding !== undefined ? fdpEndMs + POST_FLIGHT_CHECK_MIN * MIN : Math.max(b.endMs, fdpEndMs + POST_FLIGHT_CHECK_MIN * MIN)
     const shift = <R extends { signOffMs: number; startMs: number }>(r: R): R =>
       r.signOffMs === endMs ? r : { ...r, signOffMs: endMs, startMs: endMs + REST_STARTS_AFTER_DUTY_MIN * MIN }
@@ -570,6 +585,7 @@ export function withRunningDuties(
     out[i] = {
       ...b,
       running: (lastLanding === undefined && fdpEndMs > b.fdpEndMs) || undefined,
+      open: lastLanding === undefined || undefined,
       endMs,
       fdpEndMs,
       fdpMinutes: b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN),

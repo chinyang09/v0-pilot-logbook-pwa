@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -56,6 +56,29 @@ describe("selectAt — the duty the pointer is on", () => {
     const inner = { id: "inner", startMs: at("2026-11-03T03:00:00Z"), endMs: at("2026-11-03T06:00:00Z") }
     expect(selectAt([a, inner], at("2026-11-03T04:00:00Z"))).toBe("inner")
     expect(selectAt([a, inner], at("2026-11-03T07:00:00Z"))).toBe("a")
+  })
+})
+
+describe("choosableOf — a duty whose end is not known keeps the pointer (the owner: decouple rest from duty)", () => {
+  const h = (n: number) => n * 3_600_000
+  const blocks = [
+    { id: "a", startMs: h(0), endMs: h(4), open: true },
+    { id: "b", startMs: h(40), endMs: h(46) },
+  ]
+  it("reaches an OPEN duty to the next one's report, so the gap after its bar still selects it", () => {
+    const c = choosableOf(blocks)
+    expect(c[0].endMs).toBe(h(40))
+    expect(selectAt(c, h(5))).toBe("a")
+    expect(selectAt(c, h(39))).toBe("a")
+    expect(selectAt(c, h(40))).toBe("b")
+  })
+  it("leaves a duty whose end is known alone — the gap after it is the rest FOR the next", () => {
+    const c = choosableOf([{ ...blocks[0], open: undefined }, blocks[1]])
+    expect(c[0].endMs).toBe(h(4))
+    expect(selectAt(c, h(5))).toBe("b")
+  })
+  it("reaches the last open duty to no end", () => {
+    expect(choosableOf([blocks[0]])[0].endMs).toBe(Infinity)
   })
 })
 

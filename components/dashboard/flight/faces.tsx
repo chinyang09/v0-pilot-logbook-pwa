@@ -776,10 +776,31 @@ function timeRow(brief: FlightBrief, i: number, label: "OUT" | "IN", actual: str
       tone: d !== null && d >= DELAY_SAID_MIN ? "caution" : undefined,
     }
   }
-  if (!isHHMM(scheduled)) return { label, value: "—" }
+  // Not in the logbook yet, but a live source has it — off blocks, or down
+  // and at the gate: that time, not the schedule (the owner, Nov 2026:
+  // "either actual in or derived in"), under "Live" with how far it is off.
+  const e = brief.duty.estimate?.legs[i]
+  const liveMs = label === "IN" ? (e?.inKind === "actual" ? e.inMs : null) : e?.outKind === "actual" ? e.outMs : null
   // After the flight: landed by now, and nothing in the logbook (the pilot's
   // last job of the day, the record).
   const gap = label === "IN" && unloggedLeg(brief, i)
+  if (liveMs != null) {
+    const d = offSchedule(f, label, liveMs)
+    const off = offScheduleText(d)
+    return {
+      label,
+      sub: gap ? "Not logged" : undefined,
+      tone: gap || (d !== null && d >= DELAY_SAID_MIN) ? "caution" : undefined,
+      value: (
+        <>
+          <span className="mr-1 text-[11px] font-normal text-muted-foreground">Live</span>
+          {z(new Date(liveMs).toISOString().slice(11, 16))}
+          {off && <span className="ml-1 text-[12px] font-medium">{off}</span>}
+        </>
+      ),
+    }
+  }
+  if (!isHHMM(scheduled)) return { label, value: "—" }
   return {
     label,
     sub: gap ? "Not logged" : undefined,

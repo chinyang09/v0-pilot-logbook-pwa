@@ -9,7 +9,7 @@
  *
  * | | Rule |
  * |---|---|
- * | the duty selected | the one the pointer is INSIDE (the later-starting where two overlap), else the next to start after it — between duties the pilot is resting FOR the next one — else the last |
+ * | the duty selected | the one the pointer is INSIDE (the later-starting where two overlap), else the next to start after it — between duties the pilot is resting FOR the next one — else the last. A duty whose end is not known (begun, no IN, no landing — `open`) reaches to the next duty's report (`choosableOf`): what follows its bar is not a rest yet |
  * | the limits | the four rolling limits at the pointer's instant, CONTINUOUS windows (`rollingAt`, the FDP page's): a duty counts by the part of it inside the window, so the figures roll minute by minute as the timeline is scrolled, and ahead of now they are the roster's forecast |
  * | the range drawn | 90 days back to 120 ahead of now, at most — a career's logbook is not a strip to scroll through |
  */
@@ -25,6 +25,31 @@ export interface Selectable {
   id: string
   startMs: number
   endMs: number
+}
+
+/**
+ * What the pointer can select, from the timeline's blocks in time order. A
+ * block whose end is not KNOWN (`open`: begun, a sector not on blocks, no
+ * landing reported) reaches to the next one's start — the gap after its bar
+ * is not a rest until the IN is logged or a source has it down, so the
+ * pointer there still selects it rather than the duty after (the owner, Nov
+ * 2026: "decouple rest from duty … we can only safely go to next flight with
+ * in time logged or … landed and gate in").
+ */
+export function choosableOf(blocks: readonly (Selectable & { open?: boolean })[]): Selectable[] {
+  const out: Selectable[] = blocks.map((b) => ({ id: b.id, startMs: b.startMs, endMs: b.endMs }))
+  for (let i = 0; i < out.length; i++) {
+    if (!blocks[i].open) continue
+    let next = Infinity
+    for (let j = i + 1; j < out.length; j++) {
+      if (out[j].startMs > out[i].startMs) {
+        next = out[j].startMs
+        break
+      }
+    }
+    out[i].endMs = Math.max(out[i].endMs, next)
+  }
+  return out
 }
 
 /**
