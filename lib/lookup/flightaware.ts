@@ -10,6 +10,7 @@
  * | request | `GET /live/flight/<ICAO callsign>` (`TGW561`; the IATA number is not recognised) — no session |
  * | data | the page's own state in `var trackpollBootstrap = {…}`: the flight on show and its `activityLog` — that number's flights about 12 days back and 2 ahead |
  * | times | Unix seconds: `takeoffTimes` / `landingTimes` `.actual` are TRACKED (they agree with the flight-status page to the minute); the GATE times are not — at these airports the "actual" gate departure is the take-off copied, and the estimated ones are take-off − 30 min and landing + its taxi |
+ * | who may ask | it answered this container and refused Vercel's servers (402, Nov 2026): the door asks it directly first and through the gateway Worker's `/flight/track` on a refusal |
  * | the history pages | `/live/flight/<ident>/history/<UTC date of the schedule>/<scheduled OFF>Z/<dep>/<arr>` reach further back, but answer a script challenge ("Enable JavaScript and cookies") to a client that is not a browser — not used |
  *
  * So OFF and ON are taken as recorded, and OUT / IN only as ESTIMATES
@@ -126,7 +127,12 @@ export function parseTrackPage(html: string): TrackedFlightRecord[] {
   return out
 }
 
-/** Ask the page for an ICAO callsign (`TGW561`). */
+/** The records off the state text the gateway Worker hands back (`/flight/track`). */
+export function parseTrackState(state: string): TrackedFlightRecord[] {
+  return parseTrackPage(`<script>var trackpollBootstrap = ${state};</script>`)
+}
+
+/** Ask the page for an ICAO callsign (`TGW561`). It refuses Vercel's servers (402) — the door then asks the Worker. */
 export async function fetchTrackedFlights(
   callsign: string,
   timeoutMs = 7000,

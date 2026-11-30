@@ -105,6 +105,31 @@ describe("flight/times past the status page's reach", () => {
     })
   })
 
+  it("when the page refuses the server (402), asks it through the gateway Worker", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-11-30T07:00:00Z"))
+    vi.stubEnv("FR24_PROXY_URL", "https://gw.test/")
+    vi.stubEnv("FR24_PROXY_SECRET", "s")
+    const html = page("tgw561-2026-11-30")
+    const state = html.slice(html.indexOf("var trackpollBootstrap = ") + 25, html.indexOf("</script>")).replace(/;\s*$/, "")
+    const urls: string[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        urls.push(url)
+        if (url.startsWith("https://www.flightaware.com")) return new Response("", { status: 402 })
+        return new Response(JSON.stringify({ ok: true, source: "track-page", data: { ident: "TGW561", state } }), {
+          headers: { "content-type": "application/json" },
+        })
+      }),
+    )
+    const answer = await runCompositeRoute("flight/times", { number: "TR561", date: "2026-11-21", out: "21:55", tz: "480", icao: "TGW" })
+    expect(urls[1]).toContain("gw.test/flight/track?ident=TGW561")
+    expect(answer).toMatchObject({ ok: true, data: { off: "2026-11-21T22:42:00.000Z", status: "landed" } })
+    vi.unstubAllEnvs()
+  })
+
   it("without the ICAO designator there is nobody to ask: 404", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-30T07:00:00Z"))

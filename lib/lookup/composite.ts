@@ -36,7 +36,7 @@ import {
   splitFlightNumber,
   type FlightTimesRecord,
 } from "./flightstats"
-import { fetchTrackedFlights } from "./flightaware"
+import { fetchTrackedFlights, parseTrackState, type TrackedFlightRecord } from "./flightaware"
 import { offsetHoursFromName, tzOffsetName } from "@/lib/utils/tz-format"
 import { movementOf, pickWhereabouts } from "./aircraft-whereabouts"
 import { aircraftCandidates, airportCandidates } from "./search-candidates"
@@ -327,6 +327,26 @@ function offsetMinutesOf(zone: string | undefined, atMs: number): number | null 
   }
 }
 
+/**
+ * The tracking page's flights for a callsign: asked directly, and through the
+ * gateway Worker when it refuses (it answers Vercel's servers 402).
+ */
+async function trackedFlights(callsign: string): Promise<{ ok: true; data: TrackedFlightRecord[]; source: string } | { ok: false; error: string }> {
+  try {
+    return { ok: true, data: await fetchTrackedFlights(callsign, STEP_TIMEOUT_MS), source: "track-page" }
+  } catch (direct) {
+    const viaWorker = await callFr24Worker("flight/track", { ident: callsign }, STEP_TIMEOUT_MS)
+    if (viaWorker.ok) {
+      try {
+        return { ok: true, data: parseTrackState(viaWorker.data.state), source: "track-page" }
+      } catch (err) {
+        return { ok: false, error: (err as Error).message }
+      }
+    }
+    return { ok: false, error: `${(direct as Error)?.message || "Flight-tracking page could not be read"}; via the gateway: ${viaWorker.error}` }
+  }
+}
+
 /** How far back the flight-status page reaches (three local dates, measured) — past it, it is not asked. */
 const STATUS_PAGE_REACH_MS = 3.5 * 86_400_000
 
@@ -377,12 +397,11 @@ async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
   const parts = splitFlightNumber(number)
   const icao = (query.icao || "").toUpperCase()
   if (parts && /^[A-Z]{3}$/.test(icao)) {
-    try {
-      tracked = pickFlightTimes(await fetchTrackedFlights(`${icao}${parts[1]}`, STEP_TIMEOUT_MS), scheduledOutMs, query.dep)
-      if (tracked) sources.push("track-page")
-    } catch (err) {
-      failure ??= (err as Error)?.message || "Flight-tracking page could not be read"
-    }
+    const records = await trackedFlights(`${icao}${parts[1]}`)
+    if (records.ok) {
+      tracked = pickFlightTimes(records.data, scheduledOutMs, query.dep)
+      if (tracked) sources.push(records.source)
+    } else failure ??= records.error
   }
 
   const found = mergeFlightTimes(status, tracked)
