@@ -25,12 +25,14 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
-export function recordLiveLanding(flightId: string, ms: number): void {
-  if (!Number.isFinite(ms) || landings.get(flightId) === ms) return
+/** Remember a landing; true when it is new (or moved). */
+export function recordLiveLanding(flightId: string, ms: number): boolean {
+  if (!Number.isFinite(ms) || landings.get(flightId) === ms) return false
   const next = new Map(landings)
   next.set(flightId, ms)
   landings = next
   listeners.forEach((l) => l())
+  return true
 }
 
 const EMPTY: ReadonlyMap<string, number> = new Map()

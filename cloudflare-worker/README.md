@@ -69,6 +69,7 @@ Add `debug=1` to any route to see each upstream attempt.
 | `/search?q=TR600&limit=20` | search, grouped by kind (aircraft, airport, operator, live, schedule) | `v1/search/web/find` |
 | `/flight?number=TR600&page=1&limit=25` | the flights a flight number has operated | `common/v1/flight/list.json?fetchBy=flight` |
 | `/flight/details?id=<fr24 id>` | one live flight, with its trail | `data-live …/clickhandler` |
+| `/flight/track?ident=TGW561` | a flight-tracking page's state for an ICAO callsign, as JSON TEXT (the app parses it — `lib/lookup/flightaware.ts`); its flights about 12 days back, tracked take-off and landing. Asked by the app's door only when the page refuses Vercel's servers (402); cached 5 min, a refusal never | `www.flightaware.com/live/flight/<ident>` |
 | `/live?reg=` / `airline=` / `type=` / `bounds=N,S,W,E` | live positions | `data-cloud …/zones/fcgi/feed.js` |
 | `/airline/fleet?iata=TR` (or `icao=TGW`) | an airline's fleet by type: count, each airframe's registration and model (serial and age are paywalled there, so not read) | `/data/airlines/<iata>-<icao>/fleet` (HTML, `#list-aircraft`); the other code off `_json/airlines.php` |
 | `/airline/routes?iata=TR` | every airport pair it flies | `/data/airlines/…/routes` (HTML, the `arrRoutes` it embeds) |

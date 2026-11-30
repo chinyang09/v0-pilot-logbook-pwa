@@ -107,6 +107,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { trackedFieldsOf } from "@/lib/utils/tracked-times";
 
 const EMPTY_OWNED: LookupOwned = {};
 
@@ -498,8 +499,16 @@ function TimeRow({
   derivedValue,
   zoneKnown = true,
   openFrame = null,
+  tracked,
 }: {
   label: string;
+  /**
+   * The time was written by flight tracking once the flight arrived
+   * (`lib/utils/tracked-times.ts`) and the pilot has not changed it — as
+   * recorded by a source, or an estimate: said under the label, so it is
+   * checked against the aircraft's own.
+   */
+  tracked?: "tracked" | "estimated";
   utcValue: string;
   timezoneOffset: number;
   /**
@@ -556,7 +565,14 @@ function TimeRow({
       className="flex items-center justify-between py-3 px-4 row-divider cursor-pointer"
       onClick={() => onTap("utc")}
     >
-      <span className="text-foreground">{label}</span>
+      {tracked ? (
+        <span className="flex flex-col">
+          <span className="text-foreground">{label}</span>
+          <span className="text-xs text-muted-foreground">{tracked === "estimated" ? "Estimated · check" : "Tracked · check"}</span>
+        </span>
+      ) : (
+        <span className="text-foreground">{label}</span>
+      )}
       {/* The two clocks sit apart, a rule between them: side by side at a
           12px gap they read as one figure and a thumb meant for one landed on
           the other (the owner). */}
@@ -1994,6 +2010,8 @@ function FlightFormImpl({
   const nextStamp = canStampNow
     ? (["outTime", "offTime", "onTime", "inTime"] as const).find((k) => !formData[k]) ?? null
     : null;
+  // The times flight tracking wrote that still stand as written.
+  const trackedFields = trackedFieldsOf(formData as FlightLog);
 
 
   // Additional crew management, by ROW (members are added through the crew
@@ -2453,6 +2471,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("outTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "outTime"}
+              tracked={trackedFields.get("outTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2468,6 +2487,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("offTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "offTime"}
+              tracked={trackedFields.get("offTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2483,6 +2503,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("onTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "onTime"}
+              tracked={trackedFields.get("onTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2498,6 +2519,7 @@ function FlightFormImpl({
               onNow={() => setNowTime("inTime")}
               showNow={canStampNow}
               nextUp={nextStamp === "inTime"}
+              tracked={trackedFields.get("inTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>

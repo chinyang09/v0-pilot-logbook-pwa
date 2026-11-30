@@ -177,6 +177,17 @@ export const lookup = {
    */
   flightSuggest: (number: string, date: string, out?: string, signal?: AbortSignal) =>
     lookupGet("flight/suggest", { number, date, out }, signal),
+  /**
+   * A flight's actual OUT / OFF / ON / IN — `date` and `out` its UTC date and
+   * scheduled OUT, `dep` its departure code, `tz` that airport's offset in
+   * minutes, `icao` its airline's ICAO designator (the tracking page's
+   * callsign). Recorded times about three days back, tracked take-off and
+   * landing (with estimated OUT / IN) about twelve.
+   */
+  flightTimes: (
+    q: { number: string; date: string; out: string; dep?: string; tz?: number; icao?: string },
+    signal?: AbortSignal,
+  ) => lookupGet("flight/times", q, signal),
   /** That flight's gates, terminals and belt — "" until published. */
   flightGates: (number: string, date: string, out?: string, signal?: AbortSignal) =>
     lookupGet("flight/gates", { number, date, out }, signal),

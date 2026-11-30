@@ -118,6 +118,7 @@ const CACHE_TTL = {
   "/aircraft": 86400,
   "/aircraft/flights": 600,
   "/flight": 600,
+  "/flight/track": 300,
   "/search": 3600,
   "/airline/fleet": 86400,
   "/airline/routes": 86400,
@@ -214,6 +215,7 @@ const ROUTES = {
   "/search": handleSearch,
   "/flight": handleFlightHistory,
   "/flight/details": handleFlightDetails,
+  "/flight/track": handleFlightTrack,
   "/live": handleLive,
   "/airline/fleet": handleAirlineFleet,
   "/airline/routes": handleAirlineRoutes,
@@ -233,6 +235,7 @@ const ROUTE_DOCS = {
   "/search?q=TR600&limit=20": "search, grouped by kind",
   "/flight?number=TR600&page=1&limit=25": "flight history for a flight number",
   "/flight/details?id=<fr24 id>": "one live flight",
+  "/flight/track?ident=TGW561": "a flight-tracking page's state for an ICAO callsign (its flights about 12 days back), as JSON text",
   "/live?reg=9V-TNL": "live positions (reg | airline | type | bounds=N,S,W,E)",
   "/airline/fleet?iata=TR": "an airline's fleet by type (iata= or icao=)",
   "/airline/routes?iata=TR": "every airport pair an airline flies",
@@ -445,6 +448,46 @@ async function flightHistory(by, query, url, log) {
       },
     },
   }
+}
+
+/**
+ * A flight-tracking page's own state for an ICAO callsign — the app's door
+ * asks it here when the page refuses Vercel's servers (it answered them 402,
+ * Nov 2026). Only the state script is handed back (~80KB of a ~500KB page),
+ * as TEXT: the app reads it (`lib/lookup/flightaware.ts`), so the Worker
+ * needs no parser of its own and spends no CPU on one.
+ * @type {Handler}
+ */
+async function handleFlightTrack(url, log) {
+  const ident = (url.searchParams.get("ident") || "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+  if (!/^[A-Z]{3}\d{1,4}[A-Z]?$/.test(ident)) return bad("ident= is required (an ICAO callsign, e.g. TGW561)")
+  const target = `https://www.flightaware.com/live/flight/${ident}`
+  const started = Date.now()
+  /** @param {Partial<Attempt>} a */
+  const record = (a) =>
+    log.push({ name: "track-page", url: target, ok: false, status: 0, ms: Date.now() - started, contentType: "", bytes: 0, challenged: false, ...a })
+  /** @type {Response} */
+  let res
+  try {
+    res = await fetch(target, {
+      headers: { accept: "text/html,application/xhtml+xml", "accept-language": "en", "user-agent": BROWSER_HEADERS["user-agent"] },
+    })
+  } catch (err) {
+    record({ error: errorText(err) })
+    return failed(log)
+  }
+  const html = await res.text()
+  const contentType = res.headers.get("content-type") || ""
+  const mark = "var trackpollBootstrap = "
+  const at = res.ok ? html.indexOf(mark) : -1
+  if (at < 0) {
+    record({ status: res.status, contentType, bytes: html.length, challenged: !res.ok, error: res.ok ? "not the tracking page" : `HTTP ${res.status}` })
+    return failed(log)
+  }
+  record({ ok: true, status: res.status, contentType, bytes: html.length })
+  const end = html.indexOf("</script>", at)
+  const state = html.slice(at + mark.length, end < 0 ? undefined : end).trim().replace(/;\s*$/, "")
+  return found({ ident, state }, "track-page")
 }
 
 /** @type {Handler} */

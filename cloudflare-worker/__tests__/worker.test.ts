@@ -476,4 +476,26 @@ describe("routes", () => {
     expect((await call("/raw?url=https://example.com/x", env, h)).status).toBe(400)
     expect((await call("/raw?url=https://api.flightradar24.com/common/v1/x", env, h)).status).toBe(200)
   })
+
+  it("hands back a flight-tracking page's state as text, and a refusal as 502 never cached", async () => {
+    const { readFileSync } = await import("node:fs")
+    const path = await import("node:path")
+    const page = readFileSync(path.join(__dirname, "../../lib/lookup/__tests__/fixtures/flightaware/tgw561-2026-11-30.html"), "utf8")
+    const asked: string[] = []
+    upstream = (url) => {
+      asked.push(url)
+      return new Response(page, { headers: { "content-type": "text/html" } })
+    }
+    const ok = await call("/flight/track?ident=tgw561")
+    expect(ok.status).toBe(200)
+    expect(asked).toEqual(["https://www.flightaware.com/live/flight/TGW561"])
+    expect(ok.body.data.ident).toBe("TGW561")
+    expect(JSON.parse(ok.body.data.state).flights).toBeTruthy()
+
+    upstream = () => new Response("Enable JavaScript and cookies to continue", { status: 403 })
+    const refused = await call("/flight/track?ident=TGW562")
+    expect(refused.status).toBe(502)
+    expect((await call("/flight/track?ident=TGW562")).cache).toBe("MISS")
+    expect((await call("/flight/track?ident=TR561")).status).toBe(400)
+  })
 })
