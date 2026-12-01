@@ -69,6 +69,7 @@ import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
+import { localDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { type WeatherState } from "./flight/weather"
@@ -244,11 +245,15 @@ export function FlightDashboard({ className }: { className?: string }) {
   // next). Coming back to the page keeps it, and the timeline where it was
   // left (the owner, Nov 2026: "it needs to remember last position") —
   // following now if it was, held where it was scrolled to if not.
-  const chosenId = useChosenDuty()
+  // DEFERRED: a scroll across a duty's edge re-renders every tile, and in the
+  // scroll's own frame that was a 67–74ms task at 4× (measured, Dec 2026) —
+  // the strip waited on the tiles. Deferred, the strip moves on and the tiles
+  // follow in a render React can interrupt.
+  const chosenId = React.useDeferredValue(useChosenDuty())
   const isActive = usePageActive("/", () => {
     setArranging(false)
   })
-  const pointerMs = useDeckSettled()
+  const pointerMs = React.useDeferredValue(useDeckSettled())
   const order = useTileOrder()
   // The tiles ON the deck (the pilot adds and removes them in Arrange).
   const enabledList = useEnabledTiles()
@@ -466,11 +471,23 @@ export function FlightDashboard({ className }: { className?: string }) {
     () => (legs.length ? destinationVisits(legs, flights, firstDepart ?? Infinity) : []),
     [legs, flights, firstDepart],
   )
-  // A later duty forecasts the currencies to its report; the next one is today's.
-  const currencyAsOfMs = index !== 0 && dutyAtMs !== null ? dutyAtMs : null
+  // The currencies as they stand on the POINTER's day, as the limits are read
+  // at the pointer (the owner, Dec 2026: scrolled to 19 Dec the tile showed
+  // today's dots — "it should be updating day to day"); following now, today.
+  // A later duty chosen without the pointer there (a jump still travelling)
+  // is forecast to its report. And today is worked out from the clock, not the
+  // figures stored when the currencies were read: the page is kept alive for days.
+  const currencyAsOfMs =
+    pointerMs !== null
+      ? localDayKey(pointerMs) === localDayKey(now)
+        ? null
+        : pointerMs
+      : index !== 0 && dutyAtMs !== null
+        ? dutyAtMs
+        : null
   const currency = React.useMemo(
-    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs),
-    [currencies, dutyAtMs, currencyAsOfMs],
+    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now),
+    [currencies, dutyAtMs, currencyAsOfMs, now],
   )
   // A standby is kept at home base: its airport is the one a call-out flies
   // from (the owner, round 52: a standby left the airport tile's cells empty).

@@ -1039,6 +1039,13 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
       <>
         <WidgetLabel title right={<MoreFlagged rows={all.slice(n)} />}>
           Currency
+          {/* Read on the pointer's day: which day it is, so the figures are not taken for today's. */}
+          {brief.currencyAsOfMs !== brief.now && size.cols >= 1.25 && (
+            <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
+              {" · "}
+              {shortDay(localDayKey(brief.currencyAsOfMs))}
+            </span>
+          )}
         </WidgetLabel>
         <div className="mt-auto flex items-end gap-2">
           {all.slice(0, n).map((r) => (
