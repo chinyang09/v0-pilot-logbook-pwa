@@ -158,22 +158,24 @@ describe("deckWindow — the window of time laid out (it slides: the strip has n
 
 describe("clockMarks — the marks on the strip", () => {
   const minuteUtc = (ms: number) => new Date(ms).getUTCHours() * 60 + new Date(ms).getUTCMinutes()
+  const midnightUtc = (ms: number) => Math.floor(ms / DAY) * DAY
   it("every third hour of the display clock, midnights marked", () => {
     const from = at("2026-11-03T22:00:00Z")
-    const marks = clockMarks(from, from + 9 * H, at("2026-11-03T00:00:00Z"), minuteUtc, 180)
+    const marks = clockMarks(from, from + 9 * H, midnightUtc, minuteUtc, 180)
     expect(marks.map((m) => m.minute / 60)).toEqual([0, 3, 6])
     expect(marks[0].midnight).toBe(true)
   })
   it("at a quarter of an hour, on the quarters", () => {
     const from = at("2026-11-03T08:07:00Z")
-    const marks = clockMarks(from, from + H, at("2026-11-03T00:00:00Z"), minuteUtc, 15)
+    const marks = clockMarks(from, from + H, midnightUtc, minuteUtc, 15)
     expect(marks.map((m) => new Date(m.ms).toISOString().slice(11, 16))).toEqual(["08:15", "08:30", "08:45", "09:00"])
   })
   it("in a half-hour zone the hours fall where its clock says", () => {
     // UTC+5:30: local midnight is 18:30Z the day before.
     const anchor = at("2026-11-02T18:30:00Z")
     const minuteOf = (ms: number) => minuteUtc(ms + 5.5 * H)
-    const marks = clockMarks(anchor, anchor + 7 * H, anchor, minuteOf, 180)
+    const midnightOf = (ms: number) => Math.floor((ms + 5.5 * H) / DAY) * DAY - 5.5 * H
+    const marks = clockMarks(anchor, anchor + 7 * H, midnightOf, minuteOf, 180)
     expect(marks.map((m) => [new Date(m.ms).toISOString().slice(11, 16), m.minute / 60])).toEqual([
       ["18:30", 0],
       ["21:30", 3],
@@ -183,9 +185,46 @@ describe("clockMarks — the marks on the strip", () => {
   it("a mark stays on its clock time whatever the scale (major ticks are stable)", () => {
     const anchor = at("2026-11-03T00:00:00Z")
     const from = at("2026-11-03T05:10:00Z")
-    const coarse = clockMarks(from, from + 12 * H, anchor, minuteUtc, 360).map((m) => m.ms)
-    const fine = new Set(clockMarks(from, from + 12 * H, anchor, minuteUtc, 30).map((m) => m.ms))
+    const coarse = clockMarks(from, from + 12 * H, midnightUtc, minuteUtc, 360).map((m) => m.ms)
+    const fine = new Set(clockMarks(from, from + 12 * H, midnightUtc, minuteUtc, 30).map((m) => m.ms))
     expect(coarse.every((ms) => fine.has(ms))).toBe(true)
+  })
+  // A real zone, as the strip's local clock reads one.
+  const zoneClock = (zone: string) => {
+    const f = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    const parts = (ms: number) => Object.fromEntries(f.formatToParts(ms).map((p) => [p.type, Number(p.value)]))
+    const minuteOf = (ms: number) => {
+      const p = parts(ms)
+      return p.hour * 60 + p.minute
+    }
+    // The day's midnight: back from the instant by its clock reading, then on to the exact minute 0.
+    const midnightOf = (ms: number) => {
+      let m = Math.floor(ms / 60_000) * 60_000 - minuteOf(ms) * 60_000
+      while (minuteOf(m) !== 0) m += minuteOf(m) > 720 ? 60_000 * (1440 - minuteOf(m)) : -60_000 * minuteOf(m)
+      return m
+    }
+    return { minuteOf, midnightOf }
+  }
+  it("on a local clock whose offset was not always today's — Singapore was UTC+7:30 until 1982 (the owner, Dec 2026)", () => {
+    const { minuteOf, midnightOf } = zoneClock("Asia/Singapore")
+    // The window reaches decades back; the marks round today must still fall on the hours.
+    const from = at("2026-11-30T16:00:00Z")
+    const marks = clockMarks(from, from + 24 * H, midnightOf, minuteOf, 180)
+    expect(marks).toHaveLength(9)
+    expect(marks.every((m) => m.minute % 180 === 0)).toBe(true)
+    expect(marks.filter((m) => m.midnight).map((m) => new Date(m.ms).toISOString())).toEqual(["2026-11-30T16:00:00.000Z", "2026-12-01T16:00:00.000Z"])
+    const old = clockMarks(at("1978-06-01T00:00:00Z"), at("1978-06-02T00:00:00Z"), midnightOf, minuteOf, 360)
+    expect(old.length).toBeGreaterThan(0)
+    expect(old.every((m) => m.minute % 360 === 0)).toBe(true)
+  })
+  it("across a summer-time change the marks stay on the clock's hours", () => {
+    const { minuteOf, midnightOf } = zoneClock("Europe/London")
+    // 29 Mar 2026: 01:00 GMT becomes 02:00 BST.
+    const spring = clockMarks(at("2026-03-28T23:30:00Z"), at("2026-03-29T22:30:00Z"), midnightOf, minuteOf, 180)
+    expect(spring.map((m) => m.minute / 60)).toEqual([0, 3, 6, 9, 12, 15, 18, 21])
+    // 25 Oct 2026: 02:00 BST becomes 01:00 GMT.
+    const autumn = clockMarks(at("2026-10-24T22:30:00Z"), at("2026-10-25T23:30:00Z"), midnightOf, minuteOf, 180)
+    expect(autumn.map((m) => m.minute / 60)).toEqual([0, 3, 6, 9, 12, 15, 18, 21])
   })
 })
 
