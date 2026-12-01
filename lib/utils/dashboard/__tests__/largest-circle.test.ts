@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { largestCircle } from "../largest-circle"
+import { centredCircle, largestCircle } from "../largest-circle"
 
 describe("largestCircle", () => {
   it("keeps off EVERY rectangle, a tie for the centre included (the owner: the ring over the wind)", () => {
@@ -45,5 +45,23 @@ describe("largestCircle", () => {
 
   it("answers nothing for an empty box", () => {
     expect(largestCircle(0, 100, [])).toBeNull()
+  })
+})
+
+describe("centredCircle — the Airport tile's ring", () => {
+  it("is centred in the box, as large as the corners' text allows", () => {
+    const c = centredCircle(200, 160, [
+      { left: 0, top: 0, right: 60, bottom: 50 },
+      { left: 150, top: 120, right: 200, bottom: 160 },
+    ])
+    expect(c).toMatchObject({ x: 100, y: 80 })
+    // The nearest corner box: (60, 50) from (100, 80) is 50 away.
+    expect(c!.r).toBeCloseTo(50)
+  })
+  it("never larger than the box's shorter half", () => {
+    expect(centredCircle(300, 100, [])).toEqual({ x: 150, y: 50, r: 50 })
+  })
+  it("null when the text covers the centre", () => {
+    expect(centredCircle(100, 100, [{ left: 0, top: 0, right: 100, bottom: 100 }])).toBeNull()
   })
 })

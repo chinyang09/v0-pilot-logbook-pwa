@@ -7,25 +7,28 @@
  * goes next and swiped between (dots at the foot), drawn as a station:
  *
  * ```
- * WIII                       Q1012
- * ✈↓ 25L      · · ◤ · ·        IFR
- * ✈↑ 25R    ·   ═══▶   ·   220° 15kt G25
+ * WIII                 220° 15kt G25
+ * ✈↓ 25L      · · ◤ · ·
+ * ✈↑ 25R    ·   ═══▶   ·
  *           ·  ═══     ·
  *             · · · · ·
  * ☁ BKN011                 🌡 28°/24°
+ *                               Q1012
  *               ● ○
  * ```
  *
- * The RUNWAY DIAGRAM (`RunwayDiagram`) takes the middle, as large as the
- * tile allows clear of the text (`largestCircle` — the owner: "allow ring to
- * occupy as much space as possible without any text covering it or it
- * covering any text"), and the text sits in the corners: the code and the
- * runways in use top left; the QNH, the category only below VFR (dark
- * cockpit) and the wind top right; the LOW cloud bottom left (a layer at or
- * below 3,000ft — `skyOf`; the owner: a layer at 30,000ft is no concern on
- * the approach); temperature / dew point bottom right. No local time — the
- * card has it. No alert icon: a tile with cause for concern says so with its
- * edge and the reason's colour.
+ * The RUNWAY DIAGRAM (`RunwayDiagram`) takes the CENTRE of the tile (the
+ * owner, Dec 2026: "I would prefer airport circle to be in the center"), as
+ * large as it can be there clear of the text (`centredCircle`), and the text
+ * sits in the corners: the code and the runways in use top left; the wind top
+ * right; the LOW cloud bottom left (a layer at or below 3,500ft — `skyOf`;
+ * the owner: a layer at 30,000ft is no concern on the approach);
+ * temperature / dew point over the QNH bottom right (the owner moved the QNH
+ * there, so the wind takes the top right alone). The runways in use are shown
+ * by the tile's MEASURED height (`RUNWAYS_FROM_PX`), not its rows: a 3 × 2
+ * tile on a phone whose status bar takes its share of the screen is shorter
+ * than the rows promise. No local time — the card has it. No alert icon: a
+ * tile with cause for concern says so with its edge and the reason's colour.
  *
  * The CARD is the same airport, swiped the same way (the page is shared): the
  * airport above (`AirportPanel` — place, time, distance, wind, temperature,
@@ -37,7 +40,7 @@
 import * as React from "react"
 import { PlaneLanding, PlaneTakeoff, Thermometer, Wind } from "lucide-react"
 import { metarConditions, metarReadings, type StationBrief } from "@/lib/weather/brief"
-import { largestCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
+import { centredCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
 import { cn } from "@/lib/utils"
 import { Pager, useRememberedPage } from "./pager"
 import { StationWeather, skyOf, weatherStatus } from "./weather"
@@ -104,11 +107,13 @@ const STATION_COLS = 2.2
 const RING_GAP = 4
 /** Below this the ring says nothing legible and is left out. */
 const RING_MIN = 40
+/** A station this tall, px, has room for the runways in use under its code and a ring between. */
+const RUNWAYS_FROM_PX = 132
 
 /**
- * The largest circle the tile holds clear of the text in its corners
- * (`largestCircle`), re-read whenever the tile or any corner's text changes
- * size. Layout values (`offset*`), never rects: the card's morph scales the
+ * The largest circle CENTRED in the tile clear of the text in its corners
+ * (`centredCircle`), and the tile's height, re-read whenever the tile or any
+ * corner's text changes size. Layout values (`offset*`), never rects: the card's morph scales the
  * tile, and a scaled rect is not where anything is laid out.
  *
  * The corners measured are the RESERVED ones (`ReservedCorners`: the widest
@@ -118,34 +123,44 @@ const RING_MIN = 40
  * airport") — sized by what the text could be, never by this airport's. A
  * real corner wider than its reservation still keeps the ring off it.
  */
-function useRingRoom(box: React.RefObject<HTMLDivElement | null>): Circle | null {
+function useRingRoom(box: React.RefObject<HTMLDivElement | null>, layoutKey: string): { room: Circle | null; height: number } {
   const [room, setRoom] = React.useState<Circle | null>(null)
+  const [height, setHeight] = React.useState(0)
   React.useEffect(() => {
     const el = box.current
     if (!el) return
     const corners = () => [...el.querySelectorAll<HTMLElement>(":scope > [data-corner]")]
+    // Each LINE of a corner is kept clear on its own: a corner is ragged — the
+    // code wide over the narrow runways in use, the temperature wide over the
+    // QNH — and one box round it all kept the centred ring needlessly small.
+    const lines = (c: HTMLElement) => {
+      const kids = [...c.children].filter((k): k is HTMLElement => k instanceof HTMLElement && k.offsetWidth > 0 && k.offsetHeight > 0)
+      return kids.length
+        ? kids.map((k) => ({ left: c.offsetLeft + k.offsetLeft, top: c.offsetTop + k.offsetTop, w: k.offsetWidth, h: k.offsetHeight }))
+        : [{ left: c.offsetLeft, top: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight }]
+    }
     const ro = new ResizeObserver(() => {
       const w = el.offsetWidth
       const h = el.offsetHeight
       if (w === 0 || h === 0) return
+      setHeight(h)
       const avoid = corners()
         .filter((c) => c.offsetWidth > 0 && c.offsetHeight > 0)
-        .map((c) => ({
-          left: c.offsetLeft - RING_GAP,
-          top: c.offsetTop - RING_GAP,
-          right: c.offsetLeft + c.offsetWidth + RING_GAP,
-          bottom: c.offsetTop + c.offsetHeight + RING_GAP,
-        }))
-      const next = largestCircle(w, h, avoid)
+        .flatMap(lines)
+        .map((q) => ({ left: q.left - RING_GAP, top: q.top - RING_GAP, right: q.left + q.w + RING_GAP, bottom: q.top + q.h + RING_GAP }))
+      const next = centredCircle(w, h, avoid)
       setRoom((prev) =>
         prev && next && Math.abs(prev.x - next.x) < 0.5 && Math.abs(prev.y - next.y) < 0.5 && Math.abs(prev.r - next.r) < 0.5 ? prev : next,
       )
     })
     ro.observe(el)
-    for (const c of corners()) ro.observe(c)
+    for (const c of corners()) {
+      ro.observe(c)
+      for (const k of c.children) ro.observe(k)
+    }
     return () => ro.disconnect()
-  }, [box])
-  return room
+  }, [box, layoutKey])
+  return { room, height }
 }
 
 /**
@@ -160,8 +175,15 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
   const r = b.metar ? metarReadings(b.metar.raw) : null
   // The sky's own hazard (TS, FG…) — the wind's is on the dial.
   const sky = skyOf(c, b.metar?.hazards.find((h) => !/KT$/.test(h)))
-  const tall = (size?.rows ?? 1) >= 2
+  const box = React.useRef<HTMLDivElement>(null)
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
+  // A third of a phone's row (two cells): four corners of text do not fit
+  // beside each other. The wind takes the foot (compact, "220/15G25"), the
+  // temperature goes, and a hazard in the sky is its picture beside the code.
+  const narrow = (size?.cols ?? 3) < 1.25
+  // The corners' lines are re-observed when what they say changes shape.
+  const { room, height } = useRingRoom(box, `${narrow}:${rwy.landing?.ident}:${rwy.departing?.ident}:${rwy.favoured?.end.ident}`)
+  const tall = (size?.rows ?? 1) >= 2 || height >= RUNWAYS_FROM_PX
   const wind = windWords(c?.windDir, c?.windKt)
   const temp = r?.tempC !== null && r?.tempC !== undefined ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : null
   const status = brief.weather.failed
@@ -171,12 +193,6 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
       : !b.metar
         ? "No report"
         : null
-  // A third of a phone's row (two cells): four corners of text do not fit
-  // beside each other. The wind takes the foot (compact, "220/15G25"), the
-  // temperature goes, and a hazard in the sky is its picture beside the code.
-  const narrow = (size?.cols ?? 3) < 1.25
-  const box = React.useRef<HTMLDivElement>(null)
-  const room = useRingRoom(box)
   const ring = room && room.r * 2 >= RING_MIN ? Math.floor(room.r * 2) : null
   return (
     <div ref={box} className="relative min-h-0 flex-1 text-[12px] leading-tight tabular-nums">
@@ -189,15 +205,10 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
         </p>
         {tall && <RunwaysInUse rwy={rwy} morph={key} />}
       </div>
-      {/* Top right: QNH and the wind. No flight category anywhere (the owner,
-          Nov 2026: "I don't need any VFR, IFR, MVFR … taggings") — the cloud
-          and the hazards say what matters. */}
+      {/* Top right: the wind. No flight category anywhere (the owner, Nov
+          2026: "I don't need any VFR, IFR, MVFR … taggings") — the cloud and
+          the hazards say what matters. */}
       <div data-corner className="absolute right-0 top-0 flex flex-col items-end gap-1 text-right">
-        {r?.qnhHpa ? (
-          <p className="leading-none text-foreground" data-morph={key("qnh")}>
-            Q{r.qnhHpa}
-          </p>
-        ) : null}
         {wind && !narrow && (
           <p className="whitespace-nowrap font-semibold leading-none text-foreground">
             <span data-morph={key("wind")}>{wind}</span>
@@ -223,14 +234,19 @@ function StationFace({ brief, b, size, lead }: { brief: FlightBrief; b: StationB
           </p>
         ) : null}
       </div>
-      {/* Bottom right: temperature / dew point. */}
-      <div data-corner className="absolute bottom-0 right-0">
+      {/* Bottom right: temperature / dew point over the QNH. */}
+      <div data-corner className="absolute bottom-0 right-0 flex flex-col items-end gap-1 text-right">
         {temp && !status && !narrow && (
-          <p className="flex items-center gap-0.5 whitespace-nowrap text-foreground">
+          <p className="flex items-center gap-0.5 whitespace-nowrap leading-none text-foreground">
             <Thermometer className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span data-morph={key("temp")}>{temp}</span>
           </p>
         )}
+        {r?.qnhHpa && !status ? (
+          <p className="leading-none text-foreground" data-morph={key("qnh")}>
+            Q{r.qnhHpa}
+          </p>
+        ) : null}
       </div>
       {/* The runways and the wind, as large as the corners leave room for. */}
       {room && ring && (
@@ -278,10 +294,11 @@ function ReservedCorners({ code, tall, narrow }: { code: string; tall: boolean; 
         {tall && runway}
         {tall && runway}
       </div>
-      <div data-corner aria-hidden className="invisible absolute right-0 top-0 flex flex-col items-end gap-1">
-        <p className="leading-none">Q1013</p>
-        {!narrow && <p className="whitespace-nowrap font-semibold leading-none">888° 88kt G88</p>}
-      </div>
+      {!narrow && (
+        <div data-corner aria-hidden className="invisible absolute right-0 top-0 flex flex-col items-end gap-1">
+          <p className="whitespace-nowrap font-semibold leading-none">888° 88kt G88</p>
+        </div>
+      )}
       <div data-corner aria-hidden className="invisible absolute bottom-0 left-0">
         {narrow ? (
           <p className="whitespace-nowrap font-semibold leading-none">VRB/88G88</p>
@@ -292,14 +309,15 @@ function ReservedCorners({ code, tall, narrow }: { code: string; tall: boolean; 
           </p>
         )}
       </div>
-      {!narrow && (
-        <div data-corner aria-hidden className="invisible absolute bottom-0 right-0">
-          <p className="flex items-center gap-0.5 whitespace-nowrap">
+      <div data-corner aria-hidden className="invisible absolute bottom-0 right-0 flex flex-col items-end gap-1">
+        {!narrow && (
+          <p className="flex items-center gap-0.5 whitespace-nowrap leading-none">
             {icon}
             -88°/-88°
           </p>
-        </div>
-      )}
+        )}
+        <p className="leading-none">Q1013</p>
+      </div>
     </>
   )
 }

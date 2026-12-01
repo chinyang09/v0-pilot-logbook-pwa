@@ -63,3 +63,19 @@ export function largestCircle(width: number, height: number, avoid: readonly Rec
   }
   return best && best.r > 0 ? best : null
 }
+
+/**
+ * The largest circle CENTRED in the box, clear of the text and inside the
+ * box — the Airport tile's ring (the owner, Dec 2026: "I would prefer
+ * airport circle to be in the center"). `largestCircle` moved the ring to
+ * wherever it could be biggest, which put it off-centre whenever the corners
+ * were uneven.
+ */
+export function centredCircle(width: number, height: number, avoid: readonly Rect[]): Circle | null {
+  if (!(width > 0 && height > 0)) return null
+  const x = width / 2
+  const y = height / 2
+  let r = Math.min(x, y)
+  for (const q of avoid) r = Math.min(r, toRect(x, y, q))
+  return r > 0 ? { x, y, r } : null
+}
