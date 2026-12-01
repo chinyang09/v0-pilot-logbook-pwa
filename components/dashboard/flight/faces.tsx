@@ -1033,7 +1033,9 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
   // ONE short row has no room for the dots (seven deep): the closest
   // currencies as figures over their names — one in a third of the row, two
   // in half, three across it — the figure in its state's colour.
-  if (!fill && size.rows < 0.75 && all.length > 0) {
+  // Two square cells on a phone read 0.75 rows: the dots (seven deep) do not
+  // fit them, and the figures do.
+  if (!fill && size.rows < 1 && all.length > 0) {
     const n = size.cols >= 2.5 ? 3 : size.cols >= 1.25 ? 2 : 1
     return (
       <>
@@ -1190,7 +1192,8 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
   const wide = (size?.cols ?? 3) >= FACE_WIDE_COLS
   // ONE short row: a phone's width holds the four in pairs; narrower, the
   // two that lead (in concern first, else the regulation's first two).
-  const short = !fill && (size?.rows ?? 1) < 0.75
+  // Two square cells (0.75 rows) hold two bars, not four.
+  const short = !fill && (size?.rows ?? 1) < 1
   const pairs = wide || (short && !narrow && (size?.cols ?? 3) >= 2.5)
   const shown = short && !pairs ? limits.slice(0, 2) : limits
   return (

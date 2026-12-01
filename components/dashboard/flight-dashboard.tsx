@@ -82,7 +82,7 @@ import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents } from "@/lib/util
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { BriefingFace, DaysOffFace, LogbookFace, SunFace, briefingTone, daysOffTone, logbookTone } from "./flight/extra-widgets"
-import { ROW_FLOOR_PX, arrangeTiles, fillLayout, columnsOf, faceSizeOn, gridKindFor, rowHeightFor, rowsOf, type GridKind, type TileSize } from "@/lib/utils/dashboard/bento"
+import { arrangeTiles, fillLayout, columnsOf, faceSizeOn, deckMetrics, rowsOf, type DeckMetrics, type TileSize } from "@/lib/utils/dashboard/bento"
 import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -259,12 +259,12 @@ export function FlightDashboard({ className }: { className?: string }) {
   const enabledList = useEnabledTiles()
   const enabled = React.useMemo(() => new Set(enabledList), [enabledList])
   // The deck's box decides the grid — six columns or twelve, held landscape
-  // or upright (`gridKindFor`) — and its ROW height: the box's height shared
-  // out among the grid's rows and the timeline's (`rowHeightFor`), so a
-  // tile's rows are a fixed size, not its content's, and the timeline is one. Read in a ResizeObserver; the
-  // first answer is rendered before the frame paints (flushSync), so a
-  // desktop never shows the phone's grid.
-  const [gridBox, setGridBox] = React.useState<{ grid: GridKind; px: number; rowPx: number }>({ grid: "narrow", px: 0, rowPx: 0 })
+  // or upright — its SQUARE cell (a column's width, and so a row's height),
+  // the timeline's height and how many rows of tiles fit under it
+  // (`deckMetrics`). Read in a ResizeObserver; the first answer is rendered
+  // before the frame paints (flushSync), so a desktop never shows the
+  // phone's grid.
+  const [gridBox, setGridBox] = React.useState<DeckMetrics>(() => deckMetrics(0, 0))
   const roRef = React.useRef<ResizeObserver | null>(null)
   const gridRef = React.useCallback((el: HTMLDivElement | null) => {
     roRef.current?.disconnect()
@@ -273,18 +273,18 @@ export function FlightDashboard({ className }: { className?: string }) {
     const ro = new ResizeObserver(([entry]) => {
       const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
       const h = Math.round(entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
-      const grid = gridKindFor(px, h)
-      const rowPx = rowHeightFor(grid, h)
+      const m = deckMetrics(px, h)
       flushSync(() =>
-        setGridBox((b) => (b.grid === grid && Math.abs(b.px - px) < 1 && Math.abs(b.rowPx - rowPx) < 1 ? b : { grid, px, rowPx })),
+        setGridBox((b) => (b.grid === m.grid && Math.abs(b.widthPx - m.widthPx) < 1 && b.rows === m.rows && b.timelinePx === m.timelinePx ? b : m)),
       )
     })
     ro.observe(el)
     roRef.current = ro
   }, [])
-  const { grid, px: gridPx, rowPx } = gridBox
-  // Where an added tile looks for room: the grid on screen.
-  React.useEffect(() => setCurrentGrid(grid), [grid])
+  const { grid, widthPx: gridPx, cellPx: rowPx, rows: screenRows, timelinePx } = gridBox
+  // Where an added tile looks for room, and what a size's minimum is read against: the grid on screen.
+  React.useEffect(() => setCurrentGrid(grid, gridPx > 0 ? rowPx : undefined, gridPx > 0 ? screenRows : undefined), [grid, gridPx, rowPx, screenRows])
+  const gridRows = gridPx > 0 ? screenRows : rowsOf(grid)
   const positions = useTilePositions(grid)
   const faceSizeOf = React.useCallback((size: TileSize) => faceSizeOn(size, grid, gridPx, rowPx), [grid, gridPx, rowPx])
   // A tile with room under its face says the next facts its card holds, as
@@ -702,19 +702,19 @@ export function FlightDashboard({ className }: { className?: string }) {
   const deckPositions = React.useMemo(() => {
     if (!standby || arranging) return positions
     const columns = columnsOf(grid)
-    const rows = rowsOf(grid)
+    const rows = gridRows
     const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, rows)
     const out = { ...positions }
     for (const p of fillLayout(all, shown, columns, rows, [["flight", "duty"]])) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
     return out
-  }, [standby, arranging, positions, grid, order, enabled, shown])
+  }, [standby, arranging, positions, grid, gridRows, order, enabled, shown])
   // Where each tile sits — a card opens from its tile at that size.
   const placedSizes = React.useMemo(
     () =>
       new Map<WidgetId, TileSize>(
-        arrangeTiles(shown, deckPositions, columnsOf(grid), rowsOf(grid)).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
+        arrangeTiles(shown, deckPositions, columnsOf(grid), gridRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
       ),
-    [shown, deckPositions, grid, faceSizeOf],
+    [shown, deckPositions, grid, gridRows, faceSizeOf],
   )
   const nav = useWidgetCtx()
   const open = React.useCallback(
@@ -792,7 +792,7 @@ export function FlightDashboard({ className }: { className?: string }) {
         clock={brief.clock}
         day={brief.day}
         active={isActive}
-        height={Math.max(ROW_FLOOR_PX, rowPx)}
+        height={timelinePx || 112}
       />
       <div className="h-2 shrink-0" />
       {/* Scrolls only as a LAST RESORT: every tile fits a phone held upright
@@ -801,6 +801,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       <BentoGrid
         grid={grid}
         rowPx={rowPx}
+        rows={gridRows}
         order={shown}
         positions={deckPositions}
         arranging={arranging}

@@ -29,8 +29,8 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { animate, motion, useMotionValue } from "framer-motion"
 import { Minus } from "lucide-react"
-import { GRID_GAP_PX, ROW_FLOOR_PX, arrangeTiles, clampPos, columnsOf, placeTileOnScreen, resizeFrom, rowsOf, rowsUsed, sizeLabel, type GridKind, type TilePos, type TileSize } from "@/lib/utils/dashboard/bento"
-import { DASHBOARD_TILES, minColsOf, removeTile, setArranging, setTilePositions, type DashboardTile } from "@/hooks/use-dashboard-layout"
+import { GRID_GAP_PX, arrangeTiles, clampPos, columnsOf, placeTileOnScreen, resizeFrom, rowsUsed, sizeLabel, type GridKind, type TilePos, type TileSize } from "@/lib/utils/dashboard/bento"
+import { DASHBOARD_TILES, minColsOf, minRowsOf, removeTile, setArranging, setTilePositions, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
 
@@ -78,6 +78,8 @@ interface Resize {
   colPitch: number
   rowPitch: number
   grid: GridKind
+  /** The screen's rows when the resize began. */
+  rows: number
 }
 
 /** A move in progress: the layout it began on, the grid's box and pitch, and the cell last aimed at. */
@@ -94,6 +96,7 @@ export function BentoGrid({
   grid,
   gridRef,
   rowPx,
+  rows: screenRows,
   order,
   positions,
   arranging,
@@ -105,8 +108,10 @@ export function BentoGrid({
   grid: GridKind
   /** The box the tiles have — the page measures it to choose `grid` and the row height. */
   gridRef?: React.Ref<HTMLDivElement>
-  /** A row's height, px (`rowHeightFor`): a fixed share of the box, never the content's. */
+  /** A row's height, px: the cell's side — a column's width, so cells are square (`deckMetrics`). */
   rowPx: number
+  /** The rows of cells the screen holds under the timeline (`deckMetrics`): its foot, for a move or a resize. */
+  rows: number
   /** The tiles on show (a standby's airport is not). */
   order: DashboardTile[]
   /** Each tile's place on `grid`. */
@@ -119,8 +124,8 @@ export function BentoGrid({
   face: (id: DashboardTile, size: TileSize) => React.ReactNode
 }) {
   const columns = columnsOf(grid)
-  const gridRows = rowsOf(grid)
-  const row = Math.max(ROW_FLOOR_PX, rowPx)
+  const gridRows = screenRows
+  const row = rowPx
   const placedList = React.useMemo(() => arrangeTiles(order, positions, columns, gridRows), [order, positions, columns, gridRows])
   const placed = React.useMemo(() => {
     const reading = [...placedList].sort((a, b) => a.row - b.row || a.col - b.col)
@@ -161,12 +166,12 @@ export function BentoGrid({
       const raw = horizontal ? (e.clientX - resize.x0) / resize.colPitch : (e.clientY - resize.y0) / resize.rowPitch
       const out = resize.edge === "l" || resize.edge === "t" ? -raw : raw
       const cols = columnsOf(resize.grid)
-      const want = resizeFrom(resize.start, resize.edge, Math.round(out), minColsOf(resize.id, resize.grid), cols, rowsOf(resize.grid))
+      const want = resizeFrom(resize.start, resize.edge, Math.round(out), minColsOf(resize.id, resize.grid), cols, resize.rows, minRowsOf(resize.id, resize.grid))
       const key = `${want.col},${want.row},${want.cols},${want.rows}`
       if (key === last) return
       last = key
       // No room for what it would push: the tile keeps the last size that had.
-      const next = placeTileOnScreen(orderRef.current, resize.base, resize.id, want, cols, rowsOf(resize.grid), minColsOf(resize.id, resize.grid))
+      const next = placeTileOnScreen(orderRef.current, resize.base, resize.id, want, cols, resize.rows, minColsOf(resize.id, resize.grid), minRowsOf(resize.id, resize.grid))
       if (!next) return
       setTilePositions(next, resize.grid)
       haptic("tick")
@@ -190,7 +195,7 @@ export function BentoGrid({
     const base = layoutRef.current()
     const { colPitch, rowPitch } = pitchOf(gridEl)
     setActive(id)
-    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid })
+    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid, rows: gridRows })
     haptic("tick")
   }
 
@@ -236,7 +241,7 @@ export function BentoGrid({
       if (key === m.at) return
       m.at = key
       // No room on the screen for what it would push: its slot stays where it last could go.
-      const next = placeTileOnScreen(orderRef.current, m.base, dragId, want, columns, gridRows, minColsOf(dragId, grid))
+      const next = placeTileOnScreen(orderRef.current, m.base, dragId, want, columns, gridRows, minColsOf(dragId, grid), minRowsOf(dragId, grid))
       if (!next) return
       setTilePositions(next, grid)
       haptic("tick")
@@ -317,20 +322,19 @@ export function BentoGrid({
     // Shift + arrows: the right and bottom edges; arrows alone: a cell.
     const want = e.shiftKey
       ? d[0]
-        ? resizeFrom(p, "r", d[0], minColsOf(id, grid), columns, gridRows)
-        : resizeFrom(p, "b", d[1], minColsOf(id, grid), columns, gridRows)
+        ? resizeFrom(p, "r", d[0], minColsOf(id, grid), columns, gridRows, minRowsOf(id, grid))
+        : resizeFrom(p, "b", d[1], minColsOf(id, grid), columns, gridRows, minRowsOf(id, grid))
       : clampPos({ ...p, col: p.col + d[0], row: p.row + d[1] }, 1, columns, gridRows)
-    const next = placeTileOnScreen(order, base, id, want, columns, gridRows, minColsOf(id, grid))
+    const next = placeTileOnScreen(order, base, id, want, columns, gridRows, minColsOf(id, grid), minRowsOf(id, grid))
     if (next) setTilePositions(next, grid)
   }
 
   return (
     <>
-      {/* The SCROLLER is a wrapper, not the grid, and it is the BOX the page
-          measures: its height is shared out among the grid's rows
-          (`rowHeightFor`), so every row is one fixed height and a tile's rows
-          are what the pilot chose. Too short for its rows (a phone on its
-          side), the rows keep their floor and only the wrapper scrolls. */}
+      {/* The SCROLLER is a wrapper, not the grid: every row is one square
+          cell tall (`deckMetrics`), so a tile's rows are what the pilot chose
+          and N × N is square. A layout taller than the screen (a phone on its
+          side, a stored one from a taller screen) scrolls the wrapper. */}
       <div
         ref={gridRef}
         className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide", arranging && "-m-4 p-4")}

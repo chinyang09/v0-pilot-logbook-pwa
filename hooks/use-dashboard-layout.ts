@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { arrangeTiles, clampPos, columnsOf, findFreePlace, rowsOf, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
+import { DESIGN_CELL_PX, arrangeTiles, cellsFor, clampPos, columnsOf, findFreePlace, rowsOf, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
 
 /**
  * The flight dashboard's TILES in the pilot's own order, and whether they are
@@ -111,53 +111,53 @@ const DEFAULT_ORDER: DashboardTile[] = [...DASHBOARD_TILES]
 /* ── Places ─────────────────────────────────────────────────────────────── */
 
 /**
- * Each tile's PLACE by default on a phone's home screen — six columns by FIVE
- * rows under the timeline, which takes the sixth (the owner, round 50: "including
- * the timeline it will be total of 6 rows"): the flights across the top two
- * rows, the duty beside the currency, the airport station beside the limits.
+ * Each tile's PLACE by default on a phone's home screen — six columns of
+ * SQUARE cells, eight rows of them under the timeline at the least (a Pixel 10
+ * has ten): the flights across the top three rows, the duty beside the
+ * currency (2 rows each), the airport station beside the limits, each 3 × 3 —
+ * a square.
  */
 export const DEFAULT_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 6, rows: 2 },
-  duty: { col: 0, row: 2, cols: 3, rows: 1 },
-  currency: { col: 3, row: 2, cols: 3, rows: 1 },
-  airport: { col: 0, row: 3, cols: 3, rows: 2 },
-  limits: { col: 3, row: 3, cols: 3, rows: 2 },
+  flight: { col: 0, row: 0, cols: 6, rows: 3 },
+  duty: { col: 0, row: 3, cols: 3, rows: 2 },
+  currency: { col: 3, row: 3, cols: 3, rows: 2 },
+  airport: { col: 0, row: 5, cols: 3, rows: 3 },
+  limits: { col: 3, row: 5, cols: 3, rows: 3 },
   // The tiles a pilot adds: their SIZE when added (`addTile` finds the place).
-  sun: { col: 0, row: 5, cols: 3, rows: 1 },
-  daysOff: { col: 3, row: 5, cols: 3, rows: 1 },
-  briefing: { col: 0, row: 6, cols: 6, rows: 1 },
-  logbook: { col: 0, row: 7, cols: 3, rows: 1 },
+  sun: { col: 0, row: 8, cols: 3, rows: 2 },
+  daysOff: { col: 3, row: 8, cols: 3, rows: 2 },
+  briefing: { col: 0, row: 10, cols: 6, rows: 2 },
+  logbook: { col: 0, row: 12, cols: 3, rows: 2 },
 }
 
 /**
- * The WIDE grid's (twelve columns by five rows under the timeline — a desktop,
- * an iPad on its side): the flights and the duty across the top, the airport
- * (its airports side by side) on the left, the currency over the limits on
- * the right.
+ * The WIDE grid's (twelve columns of ~90px cells, six rows under the timeline
+ * — an iPad on its side, a desktop): the flights and the duty across the top,
+ * the airport on the left, the currency and the limits squares on the right.
  */
 export const DEFAULT_WIDE_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 8, rows: 2 },
-  duty: { col: 8, row: 0, cols: 4, rows: 2 },
-  airport: { col: 0, row: 2, cols: 6, rows: 3 },
-  currency: { col: 6, row: 2, cols: 6, rows: 1 },
-  limits: { col: 6, row: 3, cols: 6, rows: 2 },
-  sun: { col: 0, row: 5, cols: 4, rows: 2 },
-  daysOff: { col: 4, row: 5, cols: 4, rows: 2 },
-  briefing: { col: 0, row: 7, cols: 8, rows: 2 },
-  logbook: { col: 8, row: 5, cols: 4, rows: 2 },
+  flight: { col: 0, row: 0, cols: 8, rows: 3 },
+  duty: { col: 8, row: 0, cols: 4, rows: 3 },
+  airport: { col: 0, row: 3, cols: 6, rows: 3 },
+  currency: { col: 6, row: 3, cols: 3, rows: 3 },
+  limits: { col: 9, row: 3, cols: 3, rows: 3 },
+  sun: { col: 0, row: 6, cols: 4, rows: 2 },
+  daysOff: { col: 4, row: 6, cols: 4, rows: 2 },
+  briefing: { col: 0, row: 8, cols: 8, rows: 2 },
+  logbook: { col: 8, row: 6, cols: 4, rows: 2 },
 }
 
-/** An iPad held upright: twelve columns by SEVEN rows under the timeline — the same tiles, taller. */
+/** An iPad held upright: twelve columns of ~60px cells, eleven rows at the least — the same tiles, taller; the airport a 6 × 6 square. */
 export const DEFAULT_TALL_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 8, rows: 2 },
-  duty: { col: 8, row: 0, cols: 4, rows: 2 },
-  airport: { col: 0, row: 2, cols: 6, rows: 5 },
-  currency: { col: 6, row: 2, cols: 6, rows: 2 },
-  limits: { col: 6, row: 4, cols: 6, rows: 3 },
-  sun: { col: 0, row: 7, cols: 6, rows: 2 },
-  daysOff: { col: 6, row: 7, cols: 6, rows: 2 },
-  briefing: { col: 0, row: 9, cols: 12, rows: 2 },
-  logbook: { col: 0, row: 11, cols: 6, rows: 2 },
+  flight: { col: 0, row: 0, cols: 8, rows: 5 },
+  duty: { col: 8, row: 0, cols: 4, rows: 5 },
+  airport: { col: 0, row: 5, cols: 6, rows: 6 },
+  currency: { col: 6, row: 5, cols: 6, rows: 3 },
+  limits: { col: 6, row: 8, cols: 6, rows: 3 },
+  sun: { col: 0, row: 11, cols: 6, rows: 3 },
+  daysOff: { col: 6, row: 11, cols: 6, rows: 3 },
+  briefing: { col: 0, row: 14, cols: 12, rows: 3 },
+  logbook: { col: 0, row: 17, cols: 6, rows: 3 },
 }
 
 const DEFAULTS: Record<GridKind, Record<DashboardTile, TilePos>> = {
@@ -166,43 +166,62 @@ const DEFAULTS: Record<GridKind, Record<DashboardTile, TilePos>> = {
   tall: DEFAULT_TALL_TILE_POSITIONS,
 }
 
-/** The fewest columns a tile can take: the flights need half a phone's row for a route. */
-export const TILE_MIN_COLS: Record<DashboardTile, number> = {
-  flight: 3,
-  duty: 2,
-  airport: 2,
-  currency: 2,
-  limits: 2,
-  sun: 2,
-  daysOff: 2,
-  briefing: 3,
-  logbook: 2,
+/**
+ * The SMALLEST a tile can be, px wide × tall — what its face needs to say
+ * anything useful (the owner, Dec 2026: with square cells "a 1x1 now would
+ * likely not have enough space for information"). In px, not cells, so it is
+ * the same tile on a phone's 58px cells and an iPad's 90px ones
+ * (`minSizeOf`): on every phone from 360px wide a tile is 2 × 2 at the least
+ * (3 × 2 the flights, for a route and its times), on an iPad on its side one
+ * of its ~90px cells is tall enough for a face's one-row variant (84px, the
+ * old grid's row floor) but two are needed across.
+ */
+export const TILE_MIN_PX: Record<DashboardTile, readonly [number, number]> = {
+  flight: [160, 84],
+  duty: [104, 84],
+  airport: [104, 84],
+  currency: [104, 84],
+  limits: [104, 84],
+  sun: [104, 84],
+  daysOff: [104, 84],
+  briefing: [160, 84],
+  logbook: [104, 84],
 }
 
-/** The same on the wide grid: a column there is about the narrow grid's at 760px, more beyond it. */
-const TILE_MIN_COLS_WIDE: Record<DashboardTile, number> = {
-  flight: 4,
-  duty: 3,
-  airport: 3,
-  currency: 3,
-  limits: 3,
-  sun: 3,
-  daysOff: 3,
-  briefing: 4,
-  logbook: 3,
+/** The screen each grid was last measured at: its cell and its rows (`setCurrentGrid`). */
+const measured: Record<GridKind, { cellPx: number; rows: number } | null> = { narrow: null, wide: null, tall: null }
+
+/** A cell on `grid`, px — as measured, else a typical one. */
+export function cellPxOf(grid: GridKind): number {
+  return measured[grid]?.cellPx ?? DESIGN_CELL_PX[grid]
+}
+
+/** The rows of tiles the screen holds on `grid` — as measured, else the rows the defaults are laid out for. */
+export function screenRowsOf(grid: GridKind): number {
+  return measured[grid]?.rows ?? rowsOf(grid)
+}
+
+/** The fewest cells a tile takes each way on `grid` (`TILE_MIN_PX` at its cell). */
+export function minSizeOf(id: DashboardTile, grid: GridKind, cellPx = cellPxOf(grid)): { cols: number; rows: number } {
+  const [w, h] = TILE_MIN_PX[id]
+  return { cols: Math.min(columnsOf(grid), cellsFor(w, cellPx)), rows: cellsFor(h, cellPx) }
 }
 
 export function minColsOf(id: DashboardTile, grid: GridKind): number {
-  return (grid === "narrow" ? TILE_MIN_COLS : TILE_MIN_COLS_WIDE)[id]
+  return minSizeOf(id, grid).cols
 }
 
-// v7: five rows under the timeline, and the duty a tile of its own again —
-// a v6 layout (six rows, the duty inside the flights tile) is not carried
+export function minRowsOf(id: DashboardTile, grid: GridKind): number {
+  return minSizeOf(id, grid).rows
+}
+
+// v8: SQUARE cells — a row is a column's width, so a v7 place (five rows of
+// ~110px under the timeline) means a different size; it is not carried
 // across: the defaults stand, the tiles the pilot added placed after them.
 const KEYS: Record<GridKind, string> = {
-  narrow: "ooo:dashboard-places:v7",
-  wide: "ooo:dashboard-places-wide:v7",
-  tall: "ooo:dashboard-places-tall:v7",
+  narrow: "ooo:dashboard-places:v8",
+  wide: "ooo:dashboard-places-wide:v8",
+  tall: "ooo:dashboard-places-tall:v8",
 }
 
 /**
@@ -215,10 +234,10 @@ export function normaliseTilePositions(stored: unknown, grid: GridKind = "narrow
   if (stored && typeof stored === "object") {
     for (const id of DASHBOARD_TILES) {
       const v = (stored as Record<string, unknown>)[id]
-      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), columnsOf(grid), rowsOf(grid), true)
+      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), columnsOf(grid), screenRowsOf(grid), true, minRowsOf(id, grid))
     }
   }
-  const placed = arrangeTiles(shown, out, columnsOf(grid), rowsOf(grid))
+  const placed = arrangeTiles(shown, out, columnsOf(grid), screenRowsOf(grid))
   for (const p of placed) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
   return out
 }
@@ -231,12 +250,12 @@ export function normaliseTilePositions(stored: unknown, grid: GridKind = "narrow
 export function defaultPositions(grid: GridKind, shown: readonly DashboardTile[]): Record<DashboardTile, TilePos> {
   const out = { ...DEFAULTS[grid] }
   const columns = columnsOf(grid)
-  const rows = rowsOf(grid)
+  const rows = screenRowsOf(grid)
   const placed: TilePos[] = shown.filter((id) => DEFAULT_ENABLED.includes(id)).map((id) => out[id])
   for (const id of shown) {
     if (DEFAULT_ENABLED.includes(id)) continue
     const d = out[id]
-    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), columns, rows)
+    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), columns, rows, minRowsOf(id, grid))
     if (at) out[id] = at
     placed.push(out[id])
   }
@@ -357,8 +376,10 @@ export function useEnabledTiles(): readonly DashboardTile[] {
 
 /** The grid the deck is drawn on now — where an added tile looks for room. */
 let currentGrid: GridKind = "narrow"
-export function setCurrentGrid(grid: GridKind): void {
+/** The grid on screen, and its cell and rows as measured — what a size's minimum and the screen's foot are read against. */
+export function setCurrentGrid(grid: GridKind, cellPx?: number, rows?: number): void {
   currentGrid = grid
+  if (cellPx && rows) measured[grid] = { cellPx, rows }
 }
 
 /**
@@ -372,10 +393,10 @@ export function addTile(id: DashboardTile, grid: GridKind = currentGrid): boolea
   hydratePositions()
   if (enabled.includes(id)) return true
   const columns = columnsOf(grid)
-  const rows = rowsOf(grid)
+  const rows = screenRowsOf(grid)
   const placed = arrangeTiles(enabled, positions[grid], columns, rows)
   const want = DEFAULTS[grid][id]
-  const place = findFreePlace(placed, { cols: want.cols, rows: want.rows }, minColsOf(id, grid), columns, rows)
+  const place = findFreePlace(placed, { cols: want.cols, rows: want.rows }, minColsOf(id, grid), columns, rows, minRowsOf(id, grid))
   if (!place) return false
   enabled = [...enabled, id]
   saveEnabled()
