@@ -258,11 +258,13 @@ function CardShell({
   title,
   header,
   body,
+  foot,
   footer,
 }: {
   title?: string
   header: React.ReactNode | null
   body: React.ReactNode | null
+  foot?: React.ReactNode
   footer?: React.ReactNode
 }) {
   // The title bar and the footer STAY; only what is between them scrolls
@@ -279,6 +281,7 @@ function CardShell({
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>
+      {foot && <div className="flex shrink-0 justify-center py-2">{foot}</div>}
       {footer && <div className="shrink-0">{footer}</div>}
     </CardShellContext.Provider>
   )
@@ -299,6 +302,8 @@ export interface SheetContent {
   header: React.ReactNode | null
   body: React.ReactNode | null
   actions: WidgetAction[]
+  /** What stays at the card's foot over the footer line, not scrolled (the flights card's dots). */
+  foot?: React.ReactNode
 }
 
 /**
@@ -495,6 +500,7 @@ export function WidgetSheet({
         title={title}
         header={content.header}
         body={content.body}
+        foot={content.foot}
         // A footer action that leads somewhere is already wrapped to
         // close the card first (`render`'s dismiss) — closing it again
         // here swallowed the navigation (the owner's report).

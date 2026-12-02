@@ -46,6 +46,33 @@ export function useRememberedPage(key: string, start: number, count: number): [n
 }
 
 /**
+ * A pager's dots on their own — for a place apart from the pages (the
+ * flights card's foot, the owner, Dec 2026: "pagination dot should be at
+ * bottom of widget and card"). The dots themselves fly, not their row: a
+ * full-width row centres them at the tile's width and at the card's, and its
+ * copies crossfaded between two places.
+ */
+export function PagerDots({ count, page, morph, tone }: { count: number; page: number; morph?: string; tone?: (page: number) => boolean }) {
+  if (count < 2) return null
+  return (
+    <span aria-hidden className="flex gap-1" data-morph={morph ? `${morph}-dots` : undefined}>
+      {Array.from({ length: count }, (_, i) => {
+        const amber = tone?.(i)
+        return (
+          <span
+            key={i}
+            className={cn(
+              "h-1.5 w-1.5 rounded-full transition-colors",
+              amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
+            )}
+          />
+        )
+      })}
+    </span>
+  )
+}
+
+/**
  * Pages a tile can be SWIPED between (the owner: "allow the airport widget to
  * be swipable"), with a dot for each under them. A swipe is pointer events on
  * a transformed track, not a scroller — the tile is a button, and a scroller
@@ -153,25 +180,7 @@ export function Pager({
     ro.observe(el)
     return () => ro.disconnect()
   }, [fill, count, page])
-  const dotsOf = () => (
-        // The dots themselves fly, not the row: a full-width row centres
-        // them at the tile's width and at the card's, and its copies
-        // crossfaded between two places.
-        <span aria-hidden className="flex gap-1" data-morph={morph ? `${morph}-dots` : undefined}>
-          {Array.from({ length: count }, (_, i) => {
-            const amber = dotTone && Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean)
-            return (
-              <span
-                key={i}
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full transition-colors",
-                  amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
-                )}
-              />
-            )
-          })}
-        </span>
-  )
+  const dotsOf = () => <PagerDots count={count} page={page} morph={morph} tone={dotTone ? (i) => Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean) : undefined} />
   const footRow = (dotsNode: React.ReactNode) => {
     const right = fill && foot ? foot(Math.min(items - 1, page * per)) : null
     if (!right) return dotsNode
@@ -183,6 +192,7 @@ export function Pager({
       </div>
     )
   }
+  const footInPages = fill && !!foot && count >= 2 && !below
   if (count < 2)
     return fill ? (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -269,12 +279,21 @@ export function Pager({
           {Array.from({ length: count }, (_, i) => (
             <div key={i} className={cn("w-full shrink-0", fill && "flex flex-col", bleed && "px-2")} aria-hidden={i !== page || undefined}>
               {pageOf(i)}
+              {/* The page's own foot (the airport's QNH) swipes WITH it, in
+                  the dots' row; the dots stay put over it (the owner, Dec
+                  2026: "qnh also swipe together with widget page. But
+                  pagination dot stays"). */}
+              {footInPages && <div className="flex h-3 shrink-0 items-center justify-end pt-1.5 box-content">{foot!(Math.min(items - 1, i * per))}</div>}
             </div>
           ))}
         </div>
       </div>
       {below}
-      {fill && foot ? footRow(dots ? dotsOf() : null) : (
+      {footInPages ? (
+        <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex h-3 items-center justify-center", !dots && "hidden")}>
+          {dotsOf()}
+        </div>
+      ) : fill && foot ? footRow(dots ? dotsOf() : null) : (
         <div aria-hidden className={cn("flex justify-center", fill ? "pt-1.5" : "mt-1.5", !dots && "hidden")}>
           {dotsOf()}
         </div>
