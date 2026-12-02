@@ -311,7 +311,10 @@ export function LogbookFace({ brief, size }: { brief: FlightBrief; size: { cols:
         right={m.unlogged.length > 0 ? <span className="text-[10px] font-semibold text-status-warning">{m.unlogged.length} not logged</span> : undefined}
       >
         Logbook
-        <span className="font-medium normal-case tracking-normal"> · {monthName(m.month)}</span>
+        <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
+          {" · "}
+          {m.uptoDay ? `to ${formatDay(m.uptoDay, { weekday: false, year: false })}` : monthName(m.month)}
+        </span>
       </WidgetLabel>
       <div className="flex min-h-0 flex-1 flex-col gap-1.5">
         <p className="flex items-baseline gap-1.5">
@@ -352,7 +355,7 @@ export function LogbookBody({ brief, openFlight }: { brief: FlightBrief; openFli
     <div className="space-y-2">
       <CardTable
         rows={[
-          { label: "Block", value: formatDutyClock(m.blockMinutes), sub: monthName(m.month) },
+          { label: "Block", value: formatDutyClock(m.blockMinutes), sub: m.uptoDay ? `${monthName(m.month)} to ${formatDay(m.uptoDay, { weekday: false, year: false })}` : monthName(m.month) },
           { label: "Sectors", value: String(m.sectors) },
           { label: "Landings", value: String(m.landings) },
           { label: "Night", value: formatDutyClock(m.nightMinutes) },

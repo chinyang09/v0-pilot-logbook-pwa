@@ -103,8 +103,19 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
           ) : null
         }
       : undefined
+  // …and the WIND on its left (the owner, Dec 2026: the ring "as big as
+  // possible"): out of the corners, the ring takes what they gave up. A
+  // narrow tile keeps it in its corner — the dots' row has no room for both.
+  const footLeft =
+    per === 1 && (size?.cols ?? 3) >= 1.25
+      ? (i: number) => {
+          const b = stations[i]
+          const c = b?.metar && !brief.weather.failed ? metarConditions(b.metar.raw) : null
+          return c ? <WindCompact c={c} morph={i === page ? `ap-wind-${b.station}` : undefined} /> : null
+        }
+      : undefined
   return (
-    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot}>
+    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft}>
       {(i) => (
         <StationFace
           brief={brief}
@@ -112,6 +123,7 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
           size={per > 1 ? { cols: (size?.cols ?? 0) / per, rows: size?.rows ?? 1 } : size}
           lead={i >= first && i < first + per}
           qnhInCorner={per > 1}
+          windInFoot={!!footLeft}
         />
       )}
     </Pager>
@@ -122,7 +134,7 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
 const STATION_COLS = 2.2
 
 /** The text is kept this far from the ring. */
-const RING_GAP = 3
+const RING_GAP = 2
 /** Below this the ring says nothing legible and is left out. */
 const RING_MIN = 40
 /** A station this tall, px, has room for the runways in use under its code and a ring between. */
@@ -192,6 +204,7 @@ function StationFace({
   size,
   lead,
   qnhInCorner,
+  windInFoot,
 }: {
   brief: FlightBrief
   b: StationBrief
@@ -199,6 +212,8 @@ function StationFace({
   lead: boolean
   /** The QNH under the temperature — a wide tile's stations side by side; one at a time it is in the dots' row. */
   qnhInCorner: boolean
+  /** The wind in the dots' row (`footLeft`) — the corners then hold one short line each. */
+  windInFoot: boolean
 }) {
   const icao = b.station
   const key = (k: string) => (lead ? `ap-${k}-${icao}` : undefined)
@@ -227,7 +242,43 @@ function StationFace({
   const ring = room && room.r * 2 >= RING_MIN ? Math.floor(room.r * 2) : null
   return (
     <div ref={box} className="relative min-h-0 flex-1 text-[12px] leading-tight tabular-nums">
-      <ReservedCorners code={brief.code(icao)} tall={tall} narrow={narrow} qnh={qnhInCorner} />
+      <ReservedCorners code={brief.code(icao)} tall={tall} narrow={narrow} qnh={qnhInCorner} footed={windInFoot} />
+      {windInFoot ? (
+        <>
+          {/* The wind and the QNH are in the dots' row; each corner holds ONE
+              short thing, hugging its corner, so the centred ring can be as
+              large as the tile (the owner, Dec 2026). Top left the airport,
+              top right the temperature, bottom left the low cloud, bottom
+              right the runways in use. */}
+          <div data-corner className="absolute left-0 top-0">
+            <p className="text-[15px] font-bold leading-none tracking-tight text-foreground">
+              <span data-morph={key("code")}>{brief.code(icao)}</span>
+            </p>
+          </div>
+          <div data-corner className="absolute right-0 top-0 text-right">
+            {temp && !status && (
+              <p className="whitespace-nowrap text-[11px] leading-none text-foreground" aria-label={`Temperature ${temp}`}>
+                <span data-morph={key("temp")}>{temp}</span>
+              </p>
+            )}
+          </div>
+          <div data-corner className="absolute bottom-0 left-0">
+            {status ? (
+              <p className="leading-none text-muted-foreground">{status}</p>
+            ) : sky ? (
+              <p className={cn("flex items-center gap-0.5 whitespace-nowrap text-[11px] leading-none", sky.warn ? "font-semibold text-status-warning" : "text-foreground")}>
+                <sky.Icon className={cn("h-3 w-3 shrink-0", !sky.warn && "text-muted-foreground")} aria-hidden />
+                {sky.text}
+              </p>
+            ) : null}
+          </div>
+          <div data-corner className="absolute bottom-0 right-0 flex flex-col items-end gap-0.5 text-[11px]">
+            {tall && <RunwaysInUse rwy={rwy} morph={key} small />}
+          </div>
+        </>
+      ) : (
+        <>
+
       {/* Top left: the airport, and the runways in use under it. */}
       <div data-corner className="absolute left-0 top-0 flex flex-col items-start gap-1">
         <p className="flex items-center gap-1 text-[18px] font-bold leading-none tracking-tight text-foreground">
@@ -283,6 +334,8 @@ function StationFace({
           </p>
         ) : null}
       </div>
+        </>
+      )}
       {/* The runways and the wind, as large as the corners leave room for. */}
       {room && ring && (
         <div className="absolute" style={{ left: room.x - ring / 2, top: room.y - ring / 2 }}>
@@ -311,14 +364,52 @@ function StationFace({
  * 100ft"), a temperature below zero — so the ring is placed by the tile's
  * size alone and no airport's text can reach it (`useRingRoom`).
  */
-function ReservedCorners({ code, tall, narrow, qnh }: { code: string; tall: boolean; narrow: boolean; qnh: boolean }) {
+/**
+ * The code as the reservation measures it: a wide but real one ("WMKK"), not
+ * every letter a W — "WWWW" reserved more than any airport's code takes and
+ * kept the ring smaller than it had to be (the owner, Dec 2026: "as big as
+ * possible"). A code wider still keeps the ring off it (`useRingRoom`).
+ */
+const reservedCode = (code: string) => "WMKKW".slice(0, Math.max(3, Math.min(5, code.length)))
+
+function ReservedCorners({ code, tall, narrow, qnh, footed }: { code: string; tall: boolean; narrow: boolean; qnh: boolean; footed: boolean }) {
   const icon = <span className="inline-block h-3.5 w-3.5 shrink-0" />
+  const small = <span className="inline-block h-3 w-3 shrink-0" />
   const runway = (
     <p className="flex items-center gap-0.5 leading-none">
       <span className="inline-block h-3 w-3 shrink-0" />
       <span className="font-semibold">88W</span>
     </p>
   )
+  const runwaySmall = (
+    <p className="flex items-center gap-0.5 leading-none">
+      <span className="inline-block h-2.5 w-2.5 shrink-0" />
+      <span className="font-semibold">88W</span>
+    </p>
+  )
+  if (footed)
+    return (
+      <>
+        <div data-corner aria-hidden className="invisible absolute left-0 top-0">
+          <p className="text-[15px] font-bold leading-none tracking-tight">{reservedCode(code)}</p>
+        </div>
+        <div data-corner aria-hidden className="invisible absolute right-0 top-0">
+          <p className="whitespace-nowrap text-[11px] leading-none">88°/88°</p>
+        </div>
+        <div data-corner aria-hidden className="invisible absolute bottom-0 left-0">
+          <p className="flex items-center gap-0.5 whitespace-nowrap text-[11px] font-semibold leading-none">
+            {small}
+            BKN008
+          </p>
+        </div>
+        {tall && (
+          <div data-corner aria-hidden className="invisible absolute bottom-0 right-0 flex flex-col items-end gap-0.5 text-[11px]">
+            {runwaySmall}
+            {runwaySmall}
+          </div>
+        )}
+      </>
+    )
   return (
     <>
       <div data-corner aria-hidden className="invisible absolute left-0 top-0 flex flex-col items-start gap-1">
@@ -361,12 +452,24 @@ function ReservedCorners({ code, tall, narrow, qnh }: { code: string; tall: bool
   )
 }
 
+/** The wind in the dots' row: "250/15" and an amber "G25" — direction and speed, the dial draws where it comes from. */
+function WindCompact({ c, morph }: { c: ReturnType<typeof metarConditions>; morph?: string }) {
+  if (c.windKt === null || c.windKt === undefined) return null
+  const dir = c.windDir === null || c.windDir === undefined ? "VRB" : String(c.windDir).padStart(3, "0")
+  return (
+    <span className="whitespace-nowrap text-[12px] font-semibold leading-none tabular-nums text-foreground" aria-label={windWords(c.windDir, c.windKt) ?? undefined}>
+      <span data-morph={morph}>{`${dir}/${c.windKt}`}</span>
+      {c.gustKt ? <span className="text-status-warning">G{c.gustKt}</span> : null}
+    </span>
+  )
+}
+
 /** "✈↓ 20C" over "✈↑ 20R" — the runways the traffic is using; "≋ 02C" by the wind when it has said nothing. A tailwind is amber. */
-function RunwaysInUse({ rwy, morph }: { rwy: AirportRunwayState; morph: (k: string) => string | undefined }) {
+function RunwaysInUse({ rwy, morph, small = false }: { rwy: AirportRunwayState; morph: (k: string) => string | undefined; small?: boolean }) {
   const tail = (w: { headKt: number } | null | undefined) => !!w && w.headKt < 0
   const item = (Icon: typeof Wind, ident: string, k: string, warn: boolean, label: string) => (
     <p className={cn("flex items-center gap-0.5 leading-none", warn ? "text-status-warning" : "text-foreground")}>
-      <Icon className={cn("h-3 w-3 shrink-0", !warn && "text-muted-foreground")} aria-label={label} />
+      <Icon className={cn(small ? "h-2.5 w-2.5" : "h-3 w-3", "shrink-0", !warn && "text-muted-foreground")} aria-label={label} />
       <span className="font-semibold" data-morph={morph(k)}>
         {ident}
       </span>

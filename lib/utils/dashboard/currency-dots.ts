@@ -52,7 +52,12 @@ export interface DotLayout {
   days: number
   /** Today's row: Monday 0 … Sunday 6. The first column's earlier rows are empty. */
   offset: number
-  /** Columns (weeks). */
+  /**
+   * Columns (weeks) — the MOST the look-ahead can take whatever day it starts
+   * on (`weeksFor`), so the grid keeps its size as the timeline's pointer
+   * moves the start: from a Sunday 91 days took 14 columns, from a Monday 13,
+   * and the dots and everything round them changed size (the owner, Dec 2026).
+   */
   weeks: number
   /** The first of each month in range: its column, and the month's short name. */
   months: Array<{ week: number; label: string }>
@@ -60,10 +65,16 @@ export interface DotLayout {
 
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
+/** The columns a look-ahead can need at most: started on a Sunday, through its longest span (a leap year's 366 days). */
+export function weeksFor(ahead: LookAhead): number {
+  const most = ahead === "90d" ? 91 : ahead === "6m" ? 184 : 366
+  return Math.ceil((6 + most) / 7)
+}
+
 export function dotLayout(today: string, ahead: LookAhead): DotLayout {
   const days = lookAheadDays(today, ahead)
   const offset = (new Date(toUtc(today)).getUTCDay() + 6) % 7
-  const weeks = Math.ceil((offset + days) / 7)
+  const weeks = weeksFor(ahead)
   const months: DotLayout["months"] = []
   for (let i = 0; i < days; i++) {
     const ymd = addDays(today, i)
@@ -80,7 +91,6 @@ export function dotAt(layout: DotLayout, ymd: string): { week: number; row: numb
   return { week: Math.floor(n / 7), row: n % 7, index }
 }
 
-/** The device's calendar day at `ms`, as a key. */
 /**
  * The day an instant falls on as the pilot reads the clock — UTC under Zulu,
  * the device's zone otherwise — "YYYY-MM-DD". The timeline's labels and the
@@ -97,6 +107,7 @@ export function dayNoon(key: string, zulu: boolean): number {
   return zulu ? Date.UTC(y, m - 1, d, 12) : new Date(y, m - 1, d, 12).getTime()
 }
 
+/** The device's calendar day at `ms`, as a key. */
 export function localDayKey(ms: number): string {
   const d = new Date(ms)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`

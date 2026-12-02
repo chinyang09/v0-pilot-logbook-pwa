@@ -117,3 +117,26 @@ describe("logbookMonth — the duty's month", () => {
     expect(DAY).toBe(86_400_000)
   })
 })
+
+describe("logbookMonth — to the timeline's pointer", () => {
+  const f = (o: Partial<FlightLog>) =>
+    ({ id: o.id ?? "x", date: "2026-11-05", flightNumber: "TR1", outTime: "01:00", inTime: "03:00", blockTime: "2:00", nightTime: "0:00", dayLandings: 1, nightLandings: 0, entryType: "flight", isSimulator: false, scheduledOut: "01:00", scheduledIn: "03:00", ...o }) as FlightLog
+  const flights = [
+    f({ id: "a", date: "2026-11-05" }),
+    f({ id: "b", date: "2026-11-10", blockTime: "3:00" }),
+    f({ id: "c", date: "2026-11-25", outTime: "", inTime: "", blockTime: "0:00" }),
+    f({ id: "d", date: "2026-11-28", outTime: "", inTime: "", blockTime: "0:00" }),
+  ]
+  it("counts what was logged up to the pointer's day", () => {
+    const m = logbookMonth(flights, at("2026-11-07T12:00:00Z"), "2026-11-20", "2026-11-07")
+    expect(m.sectors).toBe(1)
+    expect(m.blockMinutes).toBe(120)
+    // From a day in the past, everything still ahead of today is rostered.
+    expect(m.rostered).toBe(2)
+  })
+  it("ahead of today, what is rostered is what comes after the pointer", () => {
+    const m = logbookMonth(flights, at("2026-11-26T12:00:00Z"), "2026-11-20", "2026-11-26")
+    expect(m.sectors).toBe(2)
+    expect(m.rostered).toBe(1)
+  })
+})

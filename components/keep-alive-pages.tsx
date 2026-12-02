@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, memo, Suspense, lazy, Component, type ReactNode, type ErrorInfo } from "react"
+import { useState, useEffect, useLayoutEffect, useRef, memo, Suspense, lazy, Component, type ReactNode, type ErrorInfo } from "react"
 import { usePathname } from "next/navigation"
 import { ActiveRouteProvider, KeepAlivePageScope } from "@/hooks/use-page-active"
 import { PageLoading } from "@/components/ui/page-loading"
@@ -179,6 +179,11 @@ function routeKeyFromPathname(pathname: string | null): string {
  * and breaking virtualizer measurements. visibility:hidden keeps elements
  * in the layout tree, preserving scroll positions and container dimensions.
  */
+/** What decides the colours on screen: the mode on <html> and the applied palette. */
+function themeSignature(): string {
+  return `${document.documentElement.className}|${document.getElementById("oooi-palette")?.textContent ?? ""}`
+}
+
 export function KeepAlivePages({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   const routeKey = routeKeyFromPathname(pathname)
@@ -249,6 +254,30 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
         el.style.width = `${size.width}px`
         el.style.height = `${size.height}px`
       }
+    })
+  }, [routeKey])
+
+  // A page hidden while the THEME changed comes back with no transitions for
+  // its first frames. Its subtree was skipped while hidden (content-visibility),
+  // so its styles are only brought up to date as it is shown — and every
+  // element with a colour transition then animated from the old theme to the
+  // new one: the Flight Deck's tiles and dots faded across after a theme change
+  // in Settings (the owner's "flash", Dec 2026). A layout effect, so the
+  // attribute is in the same style pass as the reveal; only after a theme
+  // change, so an ordinary tab switch pays nothing.
+  const themeSeenRef = useRef(new Map<string, string>())
+  useLayoutEffect(() => {
+    const sig = themeSignature()
+    pageElsRef.current.forEach((el, key) => {
+      if (key !== routeKey) {
+        if (!themeSeenRef.current.has(key)) themeSeenRef.current.set(key, sig)
+        return
+      }
+      const seen = themeSeenRef.current.get(key)
+      themeSeenRef.current.delete(key)
+      if (seen === undefined || seen === sig) return
+      el.setAttribute("data-theme-settle", "")
+      requestAnimationFrame(() => requestAnimationFrame(() => el.removeAttribute("data-theme-settle")))
     })
   }, [routeKey])
 
