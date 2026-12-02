@@ -39,6 +39,14 @@ pnpm install      # Install dependencies (MUST use pnpm, not npm)
 
 **Important:** This project uses **pnpm** as its package manager. Vercel deploys with `frozen-lockfile`, so the `pnpm-lock.yaml` must stay in sync with `package.json`. **Never use `npm install`** to add dependencies — always use `pnpm add <package>` (or `pnpm add -D <package>` for dev deps). Using npm will only update `package-lock.json` and the Vercel build will fail.
 
+### Pull requests — always
+
+**Every push to a working branch gets a pull request** (the owner, Dec 2026:
+"can we always do a pull request"). After pushing, open one against `main`
+if the branch has none open, or let the push update the open one; a branch
+whose PR has merged gets a NEW one for the commits since. The owner does not
+need to ask each time — this line is the standing request.
+
 ### Testing
 
 **Vitest** is configured (`vitest.config.ts`, devDependency) and the suite must
