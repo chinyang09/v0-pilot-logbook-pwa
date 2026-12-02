@@ -48,7 +48,10 @@ interface Line {
 export function RunwayDiagram({ geometry, fallback, landing, departing, favoured, windDir, windKt, gust, size, morph, className }: Props) {
   const c = size / 2
   const ringR = c - 3
-  const inner = ringR - Math.max(9, size * 0.12)
+  // The wind's wedge is small (the owner, Dec 2026: "reduce the size of the
+  // wind indicator so the runway can be a little bigger"): the runways take
+  // the room inside it.
+  const inner = ringR - Math.max(5, size * 0.065)
   const at = (deg: number, r: number) => {
     const rad = (deg * Math.PI) / 180
     return [c + r * Math.sin(rad), c - r * Math.cos(rad)] as const
@@ -70,7 +73,7 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
     // Scaled by the farthest end from the middle, so the layout fits a circle.
     const span = Math.max(0.4, ...xy.flatMap((p) => p.pts.map(([x, y]) => Math.hypot(x, y))))
     // Room left inside the ring for the approach and departure arrows.
-    const s = (inner * 0.72) / span
+    const s = (inner * 0.76) / span
     return xy.map((p) => ({
       ends: p.ends,
       a: [c + p.pts[0][0] * s, c - p.pts[0][1] * s] as const,
@@ -112,9 +115,9 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
   const wedge =
     windDir !== null && windDir !== undefined && windKt
       ? (() => {
-          const [ox1, oy1] = at(windDir - 14, ringR + 1)
-          const [ox2, oy2] = at(windDir + 14, ringR + 1)
-          const [ix, iy] = at(windDir, ringR - Math.max(8, size * 0.11))
+          const [ox1, oy1] = at(windDir - 10, ringR + 1)
+          const [ox2, oy2] = at(windDir + 10, ringR + 1)
+          const [ix, iy] = at(windDir, ringR - Math.max(5, size * 0.07))
           return `M ${ox1} ${oy1} A ${ringR + 1} ${ringR + 1} 0 0 1 ${ox2} ${oy2} L ${ix} ${iy} Z`
         })()
       : null

@@ -7,7 +7,7 @@
 import type { AircraftName } from "@/hooks/data/use-aircraft-records"
 import type { LimitDetail } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightLog } from "@/types/entities/flight.types"
-import type { DutyPeriod, RestPeriodInfo } from "@/types/entities/roster.types"
+import type { CurrencyWithStatus, DutyPeriod, RestPeriodInfo } from "@/types/entities/roster.types"
 import type { Airport } from "@/types/entities/airport.types"
 import type { DisplayPreferences } from "@/types/db/stores.types"
 import type { PilotStatus } from "@/lib/utils/dashboard/pilot-status"
@@ -91,6 +91,12 @@ export interface FlightBrief {
   }
   /** The timeline's pointer once it has come to rest; null while it follows now. */
   pointerMs: number | null
+  /**
+   * What the tiles read on the POINTER's day are worked out from (`briefAtDay`):
+   * the currencies and the logbook, and the clock the day is read on. Kept on
+   * the model so only those two tiles re-render as the pointer crosses a day.
+   */
+  sources?: { currencies: readonly CurrencyWithStatus[]; flights: readonly FlightLog[]; zulu: boolean }
   /** How much later the chosen duty can run inside every limit — FDP and the rolling windows. */
   margin: DelayMargin | null
   /** The first day 90-day recency is NOT met, YYYY-MM-DD (null when it is not met now). */

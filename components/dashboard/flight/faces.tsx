@@ -12,7 +12,7 @@ import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
 import { limitOrder } from "@/lib/utils/dashboard/limit-detail"
 import { limitsAt, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
-import { useDeckPointer } from "@/hooks/use-deck-pointer"
+import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
@@ -336,12 +336,133 @@ function GateChip({ gate, from, asked, side }: { gate?: string; from?: string; a
 }
 
 /**
+ * One end of a leg's time as the ticket shows it: what the time IS
+ * ("STD" the schedule, "OUT" / "IN" recorded, "LIVE" a source's actual) and
+ * how late against the schedule — amber from 10 minutes; an arrival an hour
+ * overdue with no IN is "Not logged".
+ */
+export interface LegEndTime {
+  label: string
+  time: string
+  late?: string
+  tone?: "caution"
+}
+
+export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): LegEndTime | null {
+  const f = brief.duty.legs[i]
+  if (!f) return null
+  const t = brief.duty.times[i]
+  const sep = brief.display?.clockSeparator
+  const z = (hhmm: string) => `${formatClockDisplay(hhmm, sep)}Z`
+  const e = brief.duty.estimate?.legs[i]
+  const which = end === "dep" ? "OUT" : "IN"
+  const lateOf = (d: number | null): Pick<LegEndTime, "late" | "tone"> => {
+    const text = offScheduleText(d).replace(/[()]/g, "")
+    return text ? { late: text, tone: d !== null && d >= DELAY_SAID_MIN ? "caution" : undefined } : {}
+  }
+  const recorded = end === "dep" ? f.outTime : f.inTime
+  if (isHHMM(recorded)) return { label: which, time: z(recorded), ...lateOf(offSchedule(f, which, end === "dep" ? (t?.departMs ?? null) : (t?.arriveMs ?? null))) }
+  const liveMs = end === "dep" ? (e?.outKind === "actual" ? e.outMs : null) : e?.inKind === "actual" ? e.inMs : null
+  if (liveMs != null) return { label: "Live", time: z(new Date(liveMs).toISOString().slice(11, 16)), ...lateOf(offSchedule(f, which, liveMs)) }
+  const scheduled = end === "dep" ? f.scheduledOut : f.scheduledIn
+  const ms = end === "dep" ? t?.departMs : t?.arriveMs
+  const time = isHHMM(scheduled) ? z(scheduled) : ms != null ? brief.clock(ms) : null
+  if (!time) return null
+  const label = end === "dep" ? "STD" : "STA"
+  if (end === "arr" && unloggedLeg(brief, i)) return { label, time, late: "Not logged", tone: "caution" }
+  const delay = end === "dep" ? legDelay(brief, i) : null
+  return delay !== null ? { label, time, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time }
+}
+
+/** "STD 15:12Z +0:40" — the label small, the time, how late beside it. */
+function EndTime({ t, align, morph }: { t: LegEndTime | null; align: "left" | "right"; morph: string }) {
+  if (!t) return <span />
+  return (
+    <span className={cn("flex min-w-0 items-baseline gap-1 whitespace-nowrap", align === "right" && "justify-end")} suppressHydrationWarning>
+      <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{t.label}</span>
+      <span className="font-semibold text-foreground" data-morph={morph}>
+        {t.time}
+      </span>
+      {t.late && <span className={cn("text-[11px]", t.tone === "caution" ? "font-semibold text-status-warning" : "text-muted-foreground")}>{t.late}</span>}
+    </span>
+  )
+}
+
+/**
+ * The leg as a TICKET (the owner, Dec 2026: the tile is taller now — "relook
+ * at display of information to declutter + display important info"): each
+ * end under its own airport — the code large, the city under it, then its
+ * time and its gate — joined by a line with the aeroplane on it, rather than
+ * a route and a line of times to be matched up by eye.
+ *
+ * ```
+ * WIII [B4] ──✈── [–] WSSS
+ * Jakarta          Singapore
+ * STD 15:12Z    STA 17:12Z
+ * ```
+ */
+function LegTicket({ brief, i, gates: showGates = true }: { brief: FlightBrief; i: number; gates?: boolean }) {
+  const { duty, code } = brief
+  const f = duty.legs[i]
+  const gates = duty.info?.legGates[i]
+  const asked = !!duty.lookups
+  const city = (icao: string) => brief.airports.get(icao)?.city || ""
+  const from = city(f.departureIcao)
+  const to = city(f.arrivalIcao)
+  // The block under the aeroplane: as flown, else as scheduled.
+  const t = duty.times[i]
+  const block = t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs ? formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000)) : ""
+  return (
+    <div className="flex min-w-0 flex-col">
+      <p className="flex min-w-0 items-center gap-1.5 text-[19px] font-bold leading-tight tracking-tight text-foreground @[15rem]:text-[21px]">
+        <span className="shrink-0" data-morph={`fl-dep-${i}`}>
+          {code(f.departureIcao, f.departureIata)}
+        </span>
+        {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" />}
+        <span aria-hidden className="relative mx-0.5 flex h-3 min-w-4 flex-1 items-center">
+          <span className="h-px w-full bg-border" />
+          <Plane className="absolute left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 fill-muted-foreground text-muted-foreground" />
+        </span>
+        <span className="sr-only">to</span>
+        {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" />}
+        <span className="shrink-0" data-morph={`fl-arr-${i}`}>
+          {code(f.arrivalIcao, f.arrivalIata)}
+        </span>
+      </p>
+      {(from || to || block) && (
+        <p className="flex min-w-0 items-baseline gap-2 text-[10px] leading-tight text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate">{from}</span>
+          {block && (
+            <span className="shrink-0 tabular-nums" aria-label={`Block ${block}`} suppressHydrationWarning>
+              {block}
+            </span>
+          )}
+          <span className="min-w-0 flex-1 truncate text-right">{to}</span>
+        </p>
+      )}
+      <p className="mt-1 flex min-w-0 items-baseline justify-between gap-2 text-[12px] leading-tight tabular-nums">
+        <EndTime t={legEndTime(brief, i, "dep")} align="left" morph={`fl-std-${i}`} />
+        <EndTime t={legEndTime(brief, i, "arr")} align="right" morph={`fl-sta-${i}`} />
+      </p>
+    </div>
+  )
+}
+
+/** "Turn 1:06 · at WIII" — the ground time before leg `i`, amber when short; null on the first leg. */
+export function turnText(brief: FlightBrief, i: number): { text: string; short: boolean } | null {
+  const min = turnBefore(brief, i)
+  const prev = brief.duty.legs[i - 1]
+  if (min === null || !prev) return null
+  return { text: `Turn ${formatDutyClock(Math.max(0, min))} at ${brief.code(prev.arrivalIcao, prev.arrivalIata)}`, short: min < MIN_TURN_MIN }
+}
+
+/**
  * One leg as the flights tile has it (the owner, Nov 2026: "show aircraft in
  * use, gate, essentially flight info"): the route large; the flight number
  * and its times; the AEROPLANE (registration and type) and the GATE on a line
  * of their own; then the inbound's landing, or the flight after ours.
  */
-function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, compactLine = false }: { brief: FlightBrief; i: number; more?: boolean; lines?: 1 | 2 | 3; gates?: boolean; compactLine?: boolean }) {
+function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, compactLine = false, ticket = false }: { brief: FlightBrief; i: number; more?: boolean; lines?: 1 | 2 | 3; gates?: boolean; compactLine?: boolean; ticket?: boolean }) {
   const { duty, clock, code } = brief
   const f = duty.legs[i]
   const t = duty.times[i]
@@ -354,19 +475,61 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   // placeholder while a gate is still to be published — once the duty is
   // close enough for one to be asked.
   const asked = !!duty.lookups
+  const moreRows = more && (
+    <TileRows
+      rows={legRows(brief, i)
+        .filter((r) => !r.morph)
+        .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
+    />
+  )
+  if (ticket) {
+    // The line under it: the inbound's landing or the flight after ours, else
+    // the turn before this leg — the time on the ground, said once.
+    const turn = turnText(brief, i)
+    const next = line?.text ? (compactLine ? compactLegLine(line.text, showGates) : line.text) : (turn?.text ?? "")
+    const warn = line ? line.late : turn?.short
+    // The ticket with the flight and its aeroplane under it; the line about
+    // the turn at the page's foot, over the dots.
+    return (
+      <>
+        <LegTicket brief={brief} i={i} gates={showGates} />
+        <p className="mt-1.5 flex min-w-0 items-baseline text-[12px] leading-tight tabular-nums">
+          <span className="shrink-0 font-semibold text-foreground" data-morph={`fl-num-${i}`}>
+            {f.flightNumber || "Flight"}
+          </span>
+          <span className="min-w-0 truncate text-muted-foreground">
+            {"\u00a0·\u00a0"}
+            <span data-morph={`fl-ac-${i}`}>
+              <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || "Aircraft TBA"}</span>
+              {reg && type && ` ${type}`}
+              {expected && " · expected"}
+            </span>
+          </span>
+        </p>
+        <p
+          className={cn("mt-auto truncate pt-1 text-[11px] leading-tight", warn ? "font-semibold text-status-warning" : "text-muted-foreground")}
+          suppressHydrationWarning
+          data-morph={`fl-next-${i}`}
+        >
+          {next || "\u00a0"}
+        </p>
+        {moreRows}
+      </>
+    )
+  }
   return (
     <>
       <p className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight tracking-tight text-foreground @[15rem]:text-[21px]">
         {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" />}
-        <span className="min-w-0 truncate" data-morph={`fl-route-${i}`}>
-          {code(f.departureIcao, f.departureIata)} – {code(f.arrivalIcao, f.arrivalIata)}
+        <span className="min-w-0 truncate">
+          <span data-morph={`fl-dep-${i}`}>{code(f.departureIcao, f.departureIata)}</span> – <span data-morph={`fl-arr-${i}`}>{code(f.arrivalIcao, f.arrivalIata)}</span>
         </span>
         {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" />}
       </p>
       {/* The delay keeps its place when the line is short of room: the times give way first. */}
       <p className="mt-0.5 flex min-w-0 items-baseline text-[12px] leading-tight tabular-nums text-foreground">
-        <span className="min-w-0 truncate" suppressHydrationWarning data-morph={`fl-num-${i}`}>
-          <span className="font-semibold">{f.flightNumber || "Flight"}</span>
+        <span className="min-w-0 truncate" suppressHydrationWarning>
+          <span className="font-semibold" data-morph={`fl-num-${i}`}>{f.flightNumber || "Flight"}</span>
           {scheduleRange(brief, i)}
         </span>
         <LegChip brief={brief} i={i} />
@@ -388,13 +551,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
         </p>
       )}
       {/* A tall wide tile: the leg's own rows the face has not said. */}
-      {more && (
-        <TileRows
-          rows={legRows(brief, i)
-            .filter((r) => !r.morph)
-            .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
-        />
-      )}
+      {moreRows}
     </>
   )
 }
@@ -534,7 +691,7 @@ export function FlightFace({
             // The dots at the tile's FOOT whatever the leg says (the owner, Dec
             // 2026: "pagination dot should be at bottom of widget and card").
             <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
-              {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} />}
+              {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} ticket={fit.ticket} />}
             </Pager>
           )}
         </div>
@@ -561,20 +718,25 @@ export interface FlightFaceFit {
   wide: boolean
   /** The gates beside the route: only where the route keeps its room (half a phone's row and wider has none to spare). */
   gates: boolean
+  /** Tall enough for the leg as a ticket (`LegTicket`): each end under its airport. */
+  ticket: boolean
 }
 
 export function flightFaceSize(size: TileSize, inCard = false, fill = false): FlightFaceFit {
-  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewMax: 0, dots: true, wide: false, gates: true }
+  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewMax: 0, dots: true, wide: false, gates: true, ticket: true }
   const short = size.rows < 0.75
   const low = size.rows < 1.1
+  // Three square cells tall on the narrowest phone read as one old row (164px): room for the ticket.
+  const ticket = size.rows >= 1 && size.cols >= 2
   return {
-    eyebrow: !low || fill,
+    eyebrow: !low || fill || ticket,
     lines: short ? 1 : low ? 2 : 3,
     crew: size.cols >= 2.5 ? (short ? "initials" : "names") : size.cols >= 2 ? "initials" : null,
     crewMax: short ? 2 : 3,
     dots: !short,
     wide: size.cols >= FACE_WIDE_COLS,
     gates: size.cols >= 2.5,
+    ticket,
   }
 }
 
@@ -696,23 +858,15 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       tone: turnMin < MIN_TURN_MIN ? "caution" : undefined,
     })
   }
-  // The gate number alone (the owner, Nov 2026: "remove all terminal … gate
-  // number is good enough"); a stand only where no gate is published.
-  const gateOf = (x: { gate: string; stand?: string } | undefined) => (x?.gate ? `Gate ${x.gate}` : x?.stand ? `Stand ${x.stand}` : "")
-  // Where the leg's own gate is not published, the one across a short turn
-  // (`acrossTurns`), said as expected.
+  // The gates and the times are the ticket's, beside their airports
+  // (`LegTicket`) — said once. A row is left only for what a chip cannot say:
+  // a STAND where no gate is published, and why a gate is EXPECTED (the one
+  // across a short turn, `acrossTurns`).
   const turn = duty.info?.legGates[i]
-  const dep = gateOf(gates?.departure)
-  if (dep) rows.push({ label: "Departure", value: dep })
-  else if (turn?.depFrom && turn.dep) rows.push({ label: "Departure", value: `Gate ${turn.dep}`, sub: `Expected · ${turn.depFrom} arrives there` })
-  // OUT and IN, ONE row each (the owner, Nov 2026: estimates "not very useful
-  // during flight. And confusing"): the schedule until the time is recorded,
-  // then the recorded time with how early or late it was beside it.
-  rows.push(timeRow(brief, i, "OUT", f.outTime, f.scheduledOut, t?.departMs ?? null))
-  rows.push(timeRow(brief, i, "IN", f.inTime, f.scheduledIn, f.inTime ? (t?.arriveMs ?? null) : null))
-  const arr = gateOf(gates?.arrival)
-  if (arr) rows.push({ label: "Arrival", value: arr })
-  else if (turn?.arrFrom && turn.arr) rows.push({ label: "Arrival", value: `Gate ${turn.arr}`, sub: `Expected · ${turn.arrFrom} leaves from it` })
+  if (!gates?.departure.gate && gates?.departure.stand) rows.push({ label: "Departure", value: `Stand ${gates.departure.stand}` })
+  else if (!gates?.departure.gate && turn?.depFrom && turn.dep) rows.push({ label: "Departure", value: `Gate ${turn.dep}`, sub: `Expected · ${turn.depFrom} arrives there` })
+  if (!gates?.arrival.gate && gates?.arrival.stand) rows.push({ label: "Arrival", value: `Stand ${gates.arrival.stand}` })
+  else if (!gates?.arrival.gate && turn?.arrFrom && turn.arr) rows.push({ label: "Arrival", value: `Gate ${turn.arr}`, sub: `Expected · ${turn.arrFrom} leaves from it` })
   return rows
 }
 
@@ -759,75 +913,15 @@ export function offScheduleText(min: number | null): string {
   return min > 0 ? `(+${formatDutyClock(min)})` : `(−${formatDutyClock(-min)})`
 }
 
-/** One end of a leg: "23:55Z Sch" until recorded, then "00:28Z (+0:33)" — amber only from 10 minutes late. */
-function timeRow(brief: FlightBrief, i: number, label: "OUT" | "IN", actual: string | undefined, scheduled: string | undefined, actualMs: number | null): CardRow {
-  const f = brief.duty.legs[i]
-  const sep = brief.display?.clockSeparator
-  const z = (hhmm: string) => `${formatClockDisplay(hhmm, sep)}Z`
-  if (isHHMM(actual)) {
-    const d = offSchedule(f, label, actualMs)
-    const off = offScheduleText(d)
-    return {
-      label,
-      value: (
-        <>
-          {z(actual)}
-          {off && <span className="ml-1 text-[12px] font-medium">{off}</span>}
-        </>
-      ),
-      tone: d !== null && d >= DELAY_SAID_MIN ? "caution" : undefined,
-    }
-  }
-  // Not in the logbook yet, but a live source has it — off blocks, or down
-  // and at the gate: that time, not the schedule (the owner, Nov 2026:
-  // "either actual in or derived in"), under "Live" with how far it is off.
-  const e = brief.duty.estimate?.legs[i]
-  const liveMs = label === "IN" ? (e?.inKind === "actual" ? e.inMs : null) : e?.outKind === "actual" ? e.outMs : null
-  // After the flight: landed by now, and nothing in the logbook (the pilot's
-  // last job of the day, the record).
-  const gap = label === "IN" && unloggedLeg(brief, i)
-  if (liveMs != null) {
-    const d = offSchedule(f, label, liveMs)
-    const off = offScheduleText(d)
-    return {
-      label,
-      sub: gap ? "Not logged" : undefined,
-      tone: gap || (d !== null && d >= DELAY_SAID_MIN) ? "caution" : undefined,
-      value: (
-        <>
-          <span className="mr-1 text-[11px] font-normal text-muted-foreground">Live</span>
-          {z(new Date(liveMs).toISOString().slice(11, 16))}
-          {off && <span className="ml-1 text-[12px] font-medium">{off}</span>}
-        </>
-      ),
-    }
-  }
-  if (!isHHMM(scheduled)) return { label, value: "—" }
-  return {
-    label,
-    sub: gap ? "Not logged" : undefined,
-    tone: gap ? "caution" : undefined,
-    value: (
-      <>
-        <span className="mr-1 text-[11px] font-normal text-muted-foreground">Sch</span>
-        {z(scheduled)}
-      </>
-    ),
-  }
-}
-
 function CardLeg({ brief, i }: { brief: FlightBrief; i: number }) {
   const { duty, code } = brief
   const f = duty.legs[i]
   const rows = legRows(brief, i)
   return (
     <>
-      <p className="truncate text-[21px] font-bold leading-tight tracking-tight text-foreground" data-morph={`fl-route-${i}`}>
-        {code(f.departureIcao, f.departureIata)} – {code(f.arrivalIcao, f.arrivalIata)}
-      </p>
-      <p className="mt-0.5 truncate text-[12px] leading-tight tabular-nums text-foreground" suppressHydrationWarning data-morph={`fl-num-${i}`}>
-        <span className="font-semibold">{f.flightNumber || "Flight"}</span>
-        {scheduleRange(brief, i)}
+      <LegTicket brief={brief} i={i} />
+      <p className="mt-1.5 truncate text-[12px] font-semibold leading-tight text-foreground" data-morph={`fl-num-${i}`}>
+        {f.flightNumber || "Flight"}
       </p>
       <div className="mt-1.5">
         <CardTable rows={rows} />
@@ -1185,7 +1279,8 @@ export function marginTone(minutes: number): string {
  * pointer moves through, and only this tile re-renders for it.
  */
 export function useLimitsAtPointer(brief: FlightBrief): { rows: LimitAt[]; atMs: number | null } {
-  const pointer = useDeckPointer()
+  // To the minute: a scroll crossing no minute re-renders nothing here.
+  const pointer = useDeckPointerMinute()
   const minute = Math.floor((pointer ?? brief.now) / 60_000)
   const rows = React.useMemo(() => limitsAt(brief.rolling, minute * 60_000), [brief.rolling, minute])
   return { rows, atMs: pointer }
