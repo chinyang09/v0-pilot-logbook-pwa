@@ -81,6 +81,22 @@ export function dotAt(layout: DotLayout, ymd: string): { week: number; row: numb
 }
 
 /** The device's calendar day at `ms`, as a key. */
+/**
+ * The day an instant falls on as the pilot reads the clock — UTC under Zulu,
+ * the device's zone otherwise — "YYYY-MM-DD". The timeline's labels and the
+ * limits tile write days this way, so the currency tile does too.
+ */
+export function displayDayKey(ms: number, zulu: boolean): string {
+  if (!zulu) return localDayKey(ms)
+  return new Date(ms).toISOString().slice(0, 10)
+}
+
+/** Noon of a "YYYY-MM-DD" on that clock — an instant safely inside the day, whichever zone reads it next. */
+export function dayNoon(key: string, zulu: boolean): number {
+  const [y, m, d] = key.split("-").map(Number)
+  return zulu ? Date.UTC(y, m - 1, d, 12) : new Date(y, m - 1, d, 12).getTime()
+}
+
 export function localDayKey(ms: number): string {
   const d = new Date(ms)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`

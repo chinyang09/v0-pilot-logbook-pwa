@@ -62,14 +62,14 @@ import { CurrencyFace, DutyFace, FlightFace, LimitsFace, currencyRows, destinati
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
-import { useDeckSettled } from "@/hooks/use-deck-pointer"
+import { useDeckPointerKey, useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
-import { localDayKey } from "@/lib/utils/dashboard/currency-dots"
+import { dayNoon, displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { type WeatherState } from "./flight/weather"
@@ -245,15 +245,18 @@ export function FlightDashboard({ className }: { className?: string }) {
   // next). Coming back to the page keeps it, and the timeline where it was
   // left (the owner, Nov 2026: "it needs to remember last position") —
   // following now if it was, held where it was scrolled to if not.
-  // DEFERRED: a scroll across a duty's edge re-renders every tile, and in the
-  // scroll's own frame that was a 67–74ms task at 4× (measured, Dec 2026) —
-  // the strip waited on the tiles. Deferred, the strip moves on and the tiles
-  // follow in a render React can interrupt.
-  const chosenId = React.useDeferredValue(useChosenDuty())
+  // NOT deferred (the owner, Dec 2026: "currently when scrolling it doesn't
+  // change until after scrolling stops"): a deferred render was restarted by
+  // every frame of the scroll — the timeline reads the pointer store, and a
+  // store that moves under a concurrent render throws it away — so the tiles
+  // waited for the scroll to stop. The duty changes only as the pointer
+  // crosses into another, so it is one render per duty crossed.
+  const chosenId = useChosenDuty()
   const isActive = usePageActive("/", () => {
     setArranging(false)
   })
-  const pointerMs = React.useDeferredValue(useDeckSettled())
+  // The tiles' EDGES are judged where the pointer comes to rest.
+  const pointerMs = useDeckSettled()
   const order = useTileOrder()
   // The tiles ON the deck (the pilot adds and removes them in Arrange).
   const enabledList = useEnabledTiles()
@@ -477,11 +480,18 @@ export function FlightDashboard({ className }: { className?: string }) {
   // A later duty chosen without the pointer there (a jump still travelling)
   // is forecast to its report. And today is worked out from the clock, not the
   // figures stored when the currencies were read: the page is kept alive for days.
+  // The pointer's DAY, live as it scrolls — one render per day crossed — on
+  // the clock the pilot reads (UTC under Zulu), so the currency tile's day is
+  // the limits tile's (the owner, Dec 2026: limits at 18 Dec, currencies at 19).
+  const zulu = display?.useZuluTime !== false
+  const dayKeyOf = React.useCallback((ms: number) => displayDayKey(ms, zulu), [zulu])
+  const pointerDay = useDeckPointerKey(dayKeyOf)
+  const todayKey = dayKeyOf(now)
   const currencyAsOfMs =
-    pointerMs !== null
-      ? localDayKey(pointerMs) === localDayKey(now)
+    pointerDay !== null
+      ? pointerDay === todayKey
         ? null
-        : pointerMs
+        : dayNoon(pointerDay, zulu)
       : index !== 0 && dutyAtMs !== null
         ? dutyAtMs
         : null
@@ -644,6 +654,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       extras,
       recencyLapseIso: recency.lapseIso,
       currencyAsOfMs: currencyAsOfMs ?? now,
+      currencyDay: currencyAsOfMs === null ? todayKey : dayKeyOf(currencyAsOfMs),
       crew,
       legCrew,
       currency,
@@ -663,7 +674,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       day: (ms: number) =>
         formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, margin, limitDetail, recency.lapseIso, currencyAsOfMs, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, margin, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

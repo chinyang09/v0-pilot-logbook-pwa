@@ -28,7 +28,7 @@ import type { LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
 import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, marginText, useLimitsAtPointer, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
-import { dotAt, dotLayout, localDayKey } from "@/lib/utils/dashboard/currency-dots"
+import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody } from "./airport-tile"
 import type { FlightBrief } from "./model"
 import { pageOf } from "./pager"
@@ -410,7 +410,9 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
  */
 export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: number | null): DutyRow | null {
   const e = brief.duty.estimate
-  if (!e) return null
+  // Only the schedule, nothing heard from a source: the IN row already says
+  // it — a row reading "As scheduled" was clutter (the owner, Dec 2026).
+  if (!e || (e.kind === "scheduled" && !brief.duty.lookups)) return null
   const late = e.delayMin ?? Math.round((e.ms - schedInMs) / MIN_MS)
   const room = latestMs === null ? null : Math.round((latestMs - e.ms) / MIN_MS)
   const delay =
@@ -526,7 +528,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
   const selected = React.useContext(SheetClosingContext) ? null : chosen
   const toggle = (key: string) => setSelected((s) => (s === key ? null : key))
   // The day the dots start: a later duty's, as the rows are forecast to it.
-  const today = localDayKey(brief.currencyAsOfMs)
+  const today = brief.currencyDay
   const dated = React.useMemo(() => {
     const layout = dotLayout(today, "1y")
     return currenciesBySoonest(currencyRows(brief)).filter((r) => r.ymd !== null && dotAt(layout, r.ymd) !== null)

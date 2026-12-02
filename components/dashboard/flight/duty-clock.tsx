@@ -2,19 +2,23 @@
 
 /**
  * The DUTY & FDP tile (the owner, Dec 2026: "duty start, plan and max FDP,
- * plan and max IN" — the timeline over the page draws the duty). The state,
- * one line, and the figures as a small table, each against its maximum:
+ * plan and max IN"; then "too cluttered … for quick glance attention", and
+ * "all widgets take alignment from the timeline"). Read at the TIMELINE's
+ * POINTER, to the minute, as it scrolls: the state there, ONE line in large
+ * type, and two figures at the foot — the FDP and the IN, each over its
+ * maximum.
  *
- * | | State | Line | Figures |
- * |---|---|---|---|
- * | on duty | On Duty | "2:35 FDP left" (a live delay into the maximum first) | Start · FDP plan / max · IN / latest |
- * | off duty, a duty ahead | Off Duty | "Legal from …", "Rest short by …" | the next duty's Start · FDP · IN |
- * | a duty chosen on the timeline | Flown / Planned · its day | how far inside its maximum it runs, or the rest short | Start · FDP · IN — flown for a past one |
- * | a standby | On / Next SBY | "Not called", the rest before it | From · Left / Length · Until |
- * | off duty, nothing ahead | Off Duty | "Legal now" | Rest · Legal |
+ * | the pointer is | State | Line |
+ * |---|---|---|
+ * | before the duty (in the rest) | Off Duty | "Next duty in 5:20" — the rest short, or a live delay into the maximum, instead |
+ * | inside its FDP | On Duty | "2:35 FDP left" at that instant; on duty now, a live delay or an exceeded FDP first |
+ * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
+ * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
+ * | nothing ahead | Off Duty | the rest to legal |
  *
- * The card reads the same numbers (`dutyCore`) and the figures fly into its
- * rows. Dark cockpit: nominal is ink; an FDP past its maximum is red.
+ * A duty on another day than today names it, muted at the right. The card
+ * reads the same numbers (`dutyCore`) and the figures fly into its rows.
+ * Dark cockpit: nominal is ink; an FDP past its maximum is red.
  */
 
 import { cn } from "@/lib/utils"
@@ -22,6 +26,7 @@ import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import * as React from "react"
 import { DutyBand, RAMP, TONE, type Ramp } from "./instruments"
+import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { FlightBrief } from "./model"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
 
@@ -66,6 +71,8 @@ interface DutyClockView {
   state: string
   stateTone: "current" | "warning" | "action_required" | "getting_started"
   headline: string
+  /** The duty's day, where it is not today's ("3 Dec"). */
+  when?: string
   figures: DutyFigure[]
   tone: RequirementState | null
 }
@@ -182,41 +189,44 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
   return null
 }
 
-/**
- * What the tile says (the owner, Dec 2026: "past duty title doesn't make
- * sense … the report date and time not that important … duty start, plan and
- * max FDP, plan and max IN"): the state, ONE line — the rest before the
- * duty, the FDP left, how far inside its maximum a chosen duty runs — then
- * the figures. Null where the duty band says it better (nothing known).
- */
-export function dutyClockView(brief: FlightBrief): DutyClockView | null {
-  const { status, duty, now, clock, day } = brief
-  const { phase, active, next, rest, standby } = status.duty
-  const stateTone = status.dutyState
-  const dayOf = (ms: number) => shortDayOf(day(ms))
+/** "5:20" under 100 hours, "4d 3h" from there — a countdown's length. */
+const spanText = (minutes: number) => formatRestSpan(Math.max(0, Math.round(minutes)))
 
-  /* A STANDBY, in progress or ahead: its window — no FDP (para 14 never
-     applied to it), the rest before it where it has one. */
+/**
+ * What the tile says at instant `at` (the timeline's pointer; null: now). See
+ * the table at the top. Null where the duty band says it better (nothing known).
+ */
+export function dutyClockView(brief: FlightBrief, at: number | null = null): DutyClockView | null {
+  const { status, duty, now, clock, day } = brief
+  const { phase, active, rest } = status.duty
+  const stateTone = status.dutyState
+  const t = at ?? now
+  const following = at === null
+  const dayOf = (ms: number) => shortDayOf(day(ms))
+  const whenOf = (ms: number) => (dayOf(ms) === dayOf(now) ? undefined : dayOf(ms))
+
+  /* A STANDBY: its window — no FDP (para 14 never applied to it). */
   if (duty.standby) {
     const sb = duty.standby
     const len = Math.round((sb.endMs - sb.startMs) / MIN)
     const r = duty.period?.restBefore ?? null
-    const short = !sb.current && r ? !r.compliant : false
-    const left = Math.max(0, Math.round((sb.endMs - now) / MIN))
+    const before = t < sb.startMs
+    const inside = !before && t < sb.endMs
+    const short = before && r ? !r.compliant : false
     return {
-      state: sb.current ? `On ${sb.code}` : duty.index === 0 ? `Next ${sb.code}` : `${sb.code} · ${dayOf(sb.startMs)}`,
+      state: inside ? `On ${sb.code}` : before ? "Off Duty" : `${sb.code} Done`,
       stateTone: short ? "action_required" : "current",
       headline: short
         ? `Rest short by ${formatDutyClock(r!.requiredRestMinutes - r!.restMinutes)}`
-        : sb.current
-          ? "Not called"
-          : r
-            ? `Rest ${formatRestSpan(r.restMinutes)} before it`
+        : before
+          ? `${sb.code} in ${spanText((sb.startMs - t) / MIN)}`
+          : inside
+            ? "Not called"
             : `${formatDutyClock(len)} standby`,
+      when: whenOf(sb.startMs),
       figures: [
-        { key: "from", label: "From", value: clock(sb.startMs), morph: "duty-from" },
-        sb.current
-          ? { key: "left", label: "Left", value: formatDutyClock(left), live: true, morph: "duty-left" }
+        inside
+          ? { key: "left", label: "Left", value: formatDutyClock(Math.round((sb.endMs - t) / MIN)), live: true, morph: "duty-left" }
           : { key: "length", label: "Length", value: formatDutyClock(len), morph: "duty-left" },
         { key: "until", label: "Until", value: clock(sb.endMs), morph: "duty-until" },
       ],
@@ -225,60 +235,74 @@ export function dutyClockView(brief: FlightBrief): DutyClockView | null {
   }
 
   const core = dutyCore(brief)
+  const toneNow = stateTone === "action_required" ? "fail" : stateTone === "warning" ? "caution" : null
 
-  /* A later duty, or one already flown, chosen on the timeline: what it
-     was (or will be) — flown or planned, on its day — and how far inside
-     its maximum it ran. */
-  if (duty.index !== 0 && duty.period && core) {
-    const r = duty.period.restBefore
-    const short = r ? !r.compliant : false
+  if (core) {
+    const figures = coreFigures(brief, core)
+    const over = core.maxMin > 0 && core.fdpMin > core.maxMin
+    const late = following && duty.index === 0 && core.latestMs !== null ? estimateConcern(brief, core.latestMs) : null
+    const when = whenOf(core.startMs)
+
+    /* On duty NOW, following the clock: the FDP left — a live delay into the
+       maximum, or an FDP already past it, first. */
+    if (following && duty.index === 0 && phase === "on_duty" && active) {
+      const left = active.maxFdpMinutes - active.fdpElapsedMinutes
+      return {
+        state: "On Duty",
+        stateTone: late && stateTone === "current" ? (late.tone === "fail" ? "action_required" : "warning") : stateTone,
+        headline:
+          late && stateTone === "current"
+            ? late.headline
+            : active.exceeded
+              ? status.dutyAction.headline
+              : `${formatDutyClock(Math.max(0, left))} FDP left`,
+        figures,
+        tone: toneNow ?? late?.tone ?? null,
+      }
+    }
+
+    /* Before it: in the rest — how long until it, unless the rest is short. */
+    if (t < core.startMs) {
+      const r = duty.index !== 0 ? duty.period?.restBefore : null
+      const short = r ? !r.compliant : duty.index === 0 && stateTone === "action_required"
+      const shortLine = r && !r.compliant ? `Rest short by ${formatDutyClock(r.requiredRestMinutes - r.restMinutes)}` : status.dutyAction.headline
+      return {
+        state: following && phase === "post_duty" ? "Duty Complete" : "Off Duty",
+        stateTone: short ? "action_required" : late ? (late.tone === "fail" ? "action_required" : "warning") : "current",
+        headline: short ? shortLine : late ? late.headline : `Next duty in ${spanText((core.startMs - t) / MIN)}`,
+        when,
+        figures,
+        tone: short || over ? "fail" : (late?.tone ?? (duty.index === 0 ? toneNow : null)),
+      }
+    }
+
+    /* Inside its FDP, at the pointer: what is left of the maximum then. */
+    if (t < core.inMs && core.maxMin > 0) {
+      const left = core.maxMin - Math.round((t - core.fdpStartMs) / MIN)
+      return {
+        state: "On Duty",
+        stateTone: left < 0 ? "action_required" : "current",
+        headline: left < 0 ? `${formatDutyClock(-left)} over max FDP` : `${formatDutyClock(left)} FDP left`,
+        when,
+        figures,
+        tone: over ? "fail" : null,
+      }
+    }
+
+    /* Past its last on-blocks: how it ran against its maximum. */
     const margin = marginHeadline(core)
     return {
-      state: `${duty.index < 0 ? "Flown" : "Planned"} · ${dayOf(core.startMs)}`,
-      stateTone: short || margin?.over ? "action_required" : "current",
-      headline: short ? `Rest short by ${formatDutyClock(r!.requiredRestMinutes - r!.restMinutes)}` : (margin?.headline ?? "No FDP limit"),
-      figures: coreFigures(brief, core),
-      tone: short || margin?.over ? "fail" : null,
-    }
-  }
-
-  const tone = stateTone === "action_required" ? "fail" : stateTone === "warning" ? "caution" : null
-  /* On duty: the FDP left, against the maximum. */
-  if (phase === "on_duty" && active && core) {
-    const left = active.maxFdpMinutes - active.fdpElapsedMinutes
-    const late = core.latestMs !== null ? estimateConcern(brief, core.latestMs) : null
-    return {
-      state: "On Duty",
-      stateTone: late && stateTone === "current" ? (late.tone === "fail" ? "action_required" : "warning") : stateTone,
-      headline:
-        late && stateTone === "current"
-          ? late.headline
-          : active.exceeded
-            ? status.dutyAction.headline
-            : `${formatDutyClock(Math.max(0, left))} FDP left`,
-      figures: coreFigures(brief, core),
-      tone: tone ?? late?.tone ?? null,
-    }
-  }
-
-  if (standby) return null
-
-  /* Off duty, the next duty ahead: the rest before it is the line. */
-  if (next && core) {
-    const over = core.maxMin > 0 && core.fdpMin > core.maxMin
-    const late = core.latestMs !== null && duty.index === 0 ? estimateConcern(brief, core.latestMs) : null
-    const quiet = stateTone === "current" && !over
-    return {
-      state: phase === "post_duty" ? "Duty Complete" : "Off Duty",
-      stateTone: late && quiet ? (late.tone === "fail" ? "action_required" : "warning") : stateTone,
-      headline: late && quiet ? late.headline : status.dutyAction.headline,
-      figures: coreFigures(brief, core),
-      tone: tone ?? (over ? "fail" : null) ?? late?.tone ?? null,
+      state: "Duty Complete",
+      stateTone: margin?.over ? "action_required" : "current",
+      headline: margin?.headline ?? "No FDP limit",
+      when,
+      figures,
+      tone: margin?.over ? "fail" : null,
     }
   }
 
   /* Off duty, nothing ahead: the rest to legal. */
-  if (rest) {
+  if (rest && !status.duty.standby) {
     const legal = Date.parse(rest.legalAtUtc)
     return {
       state: phase === "post_duty" ? "Duty Complete" : "Off Duty",
@@ -288,112 +312,100 @@ export function dutyClockView(brief: FlightBrief): DutyClockView | null {
         { key: "rest", label: "Rest", value: formatRestSpan(rest.elapsedMinutes), max: `min ${restMinimumText(rest)}`, live: true, morph: "duty-rest" },
         ...(rest.isLegalNow || !Number.isFinite(legal) ? [] : [{ key: "legal", label: "Legal", value: clock(legal), morph: "duty-legal" }]),
       ],
-      tone,
+      tone: toneNow,
     }
   }
   return null
 }
 
 /**
- * The figures as a small table: what each is on the left, the value, and its
- * maximum on the right — "FDP 9:40 max 12:15". A tile narrower than half a
- * phone's row puts the maximum under its own line where it would be cut, and
- * leaves the start out; one short row keeps the FDP alone.
+ * The figures at the tile's foot, side by side — the FDP and the IN, each
+ * with its maximum under it in small type ("max 12:15"). The duty's start is
+ * the card's (the owner: "report date and time not that important"). Narrower
+ * than half a phone's row they stack, the maximum beside each; one short row
+ * keeps the FDP alone. Narrow, the maxima are the card's.
  */
 function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: number; rows: number }) {
   const narrow = cols < 1.25
-  let shown = figures
-  if (narrow) {
-    // Each maximum on a short row of its own under its figure: beside it the
-    // pair ran past a 2 × 2 tile on a 360px phone.
-    shown = figures.flatMap((f): DutyFigure[] => {
-      if (f.key === "start") return []
-      if (f.max && (f.key === "fdp" || f.key === "in"))
-        return [
-          { ...f, max: undefined },
-          { key: `${f.key}-max`, label: "Max", value: f.max, morph: f.maxMorph ?? "", tone: f.tone },
-        ]
-      return [f]
-    })
-  }
-  // A narrow tile one cell short of square holds three of them: the latest IN
-  // gives way (the card has it) — four ran past a 2 × 2 tile on a 360px phone.
-  if (narrow && rows < 1) shown = shown.filter((f) => f.key !== "in-max")
-  if (rows < 0.75) shown = shown.filter((f) => f.key === "fdp" || f.key === "fdp-max" || f.key === "from" || f.key === "left" || f.key === "rest").slice(0, narrow ? 2 : 1)
-  // The maximum's column is headed in the Start row's empty cell — no height
-  // of its own; a lone FDP row (one short row) says "Max" inline where it fits.
-  const header = !narrow && shown.length > 1 && !shown[0].max && shown.some((f) => f.max)
-  const word = !header && cols >= 2
-  return (
-    // A tile with room keeps the maximum beside its figure, not at the far edge.
-    <dl className={cn("mt-1 grid items-baseline gap-x-2", narrow ? "grid-cols-[auto_1fr]" : "grid-cols-[auto_1fr_auto]", cols >= 2.5 && "w-fit gap-x-5")}>
-      {shown.map((f) => (
-        <React.Fragment key={f.key}>
-          <dt className={cn("text-[9px] font-medium uppercase tracking-wider text-muted-foreground", narrow ? "leading-[13px]" : "leading-[15px]")}>{f.label}</dt>
-          <dd
-            className={cn("min-w-0 truncate font-semibold tabular-nums", narrow ? "text-[12px] leading-[13px]" : "text-[13px] leading-[15px]", f.tone ? RAMP[f.tone].text : "text-foreground", !narrow && !f.max && !(header && f === shown[0]) && "col-span-2")}
-            suppressHydrationWarning={f.live}
-          >
-            <span data-morph={f.morph || undefined}>{f.value}</span>
-            {narrow && f.max && <span className="text-[11px] font-medium text-muted-foreground"> {f.max}</span>}
-          </dd>
-          {header && f === shown[0] && (
-            <dd aria-hidden className="text-right text-[9px] font-medium uppercase leading-[15px] tracking-wider text-muted-foreground">
-              Max
+  let shown = figures.filter((f) => f.key !== "start" && f.key !== "from")
+  if (rows < 0.75) shown = shown.slice(0, 1)
+  else if (narrow && rows < 1) shown = shown.slice(0, 2)
+  if (narrow)
+    return (
+      <dl className="mt-auto grid grid-cols-[auto_1fr] items-baseline gap-x-2 pt-1">
+        {shown.map((f) => (
+          <React.Fragment key={f.key}>
+            <dt className="text-[9px] font-medium uppercase leading-[14px] tracking-wider text-muted-foreground">{f.label}</dt>
+            <dd className={cn("min-w-0 truncate text-[12px] font-semibold leading-[14px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
+              <span data-morph={f.morph || undefined}>{f.value}</span>
             </dd>
-          )}
-          {!narrow && f.max && (
-            <dd className="whitespace-nowrap text-right text-[12px] font-medium leading-[15px] tabular-nums text-foreground" suppressHydrationWarning>
-              {word && !f.max.startsWith("min") && <span className="mr-1 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">Max</span>}
+          </React.Fragment>
+        ))}
+      </dl>
+    )
+  return (
+    <dl className={cn("mt-auto grid auto-cols-fr grid-flow-col gap-x-3 pt-1", cols >= 2.5 && "w-fit gap-x-8")}>
+      {shown.map((f) => (
+        <div key={f.key} className="min-w-0">
+          <dt className="text-[9px] font-medium uppercase leading-[12px] tracking-wider text-muted-foreground">{f.label}</dt>
+          <dd className={cn("truncate text-[15px] font-semibold leading-[18px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
+            <span data-morph={f.morph || undefined}>{f.value}</span>
+          </dd>
+          {f.max && rows >= 0.75 && (
+            <dd className="truncate text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
+              {f.max.startsWith("min") ? "" : "max "}
               <span data-morph={f.maxMorph}>{f.max}</span>
             </dd>
           )}
-        </React.Fragment>
+        </div>
       ))}
     </dl>
   )
 }
 
 /**
- * The tile: the state, its line, and the figures (the timeline over the page
- * draws the strip). It fits its SIZE (a face's — columns in thirds of a
- * phone's row, rows in the old grid's): narrower than half a phone's row the
- * maximum goes under or beside its figure, one short row keeps the FDP.
+ * The tile: the state, its line, and the figures — read at the timeline's
+ * pointer to the minute (`useDeckPointerMinute`), so it changes AS the strip
+ * scrolls, not once it stops. It fits its SIZE (columns in thirds of a
+ * phone's row, rows in the old grid's).
  */
 export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBrief; inCard?: boolean; size?: { cols: number; rows: number } }) {
-  const view = dutyClockView(brief)
+  const at = useDeckPointerMinute()
+  const view = dutyClockView(brief, at)
   if (!view) return <DutyBand status={brief.status} now={brief.now} display={brief.display} />
   const t = TONE[view.stateTone]
   const lit = view.stateTone === "action_required" ? "text-destructive" : view.stateTone === "warning" ? "text-status-warning" : "text-foreground"
   const cols = inCard ? 3 : (size?.cols ?? 3)
   const rows = inCard ? 2 : (size?.rows ?? 1)
-  const fatigue = circadianWords(brief)
+  const fatigue = cols >= 1.25 ? circadianWords(brief) : []
+  // The day and the load only where the state keeps its words beside them.
+  const aside = cols >= 1.25 ? [view.when, ...fatigue].filter(Boolean).join(" · ") : ""
   return (
-    <section aria-label="Duty and FDP">
+    <section aria-label="Duty and FDP" className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-w-0 items-baseline gap-2">
         <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[10px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
           {view.state}
         </p>
-        {/* What the duty asks of the body: an early start, a late finish, the
-            WOCL — a fact to plan sleep by, not a fault, so muted. */}
-        {fatigue.length > 0 && cols >= 1.25 && (
-          <span className="ml-auto shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground" data-morph="duty-circadian">
-            {fatigue.join(" · ")}
+        {/* Its day where it is not today's, and what the duty asks of the
+            body — an early start, a late finish, the WOCL: facts to plan by,
+            not faults, so muted. */}
+        {aside && (
+          <span className="ml-auto shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground" data-morph="duty-circadian" suppressHydrationWarning>
+            {aside}
           </span>
         )}
       </div>
-      {/* The reason, in its colour (dark cockpit: ink when all is well). */}
+      {/* The one thing to read, large, in its colour (dark cockpit: ink when all is well). */}
       <p
         className={cn(
-          "truncate font-semibold tracking-tight",
-          cols < 2.5 ? "mt-0.5 text-[15px] leading-[1.15]" : "mt-0.5 text-[18px] leading-[1.15]",
-          cols < 1.25 && "text-[13px]",
+          "mt-0.5 truncate font-semibold leading-[1.15] tracking-tight",
+          cols < 1.25 ? "text-[14px]" : cols < 2.5 ? "text-[17px]" : "text-[20px]",
           lit,
         )}
         suppressHydrationWarning
         data-morph="duty-headline"
       >
-        {cols < 2.5 ? compactHeadline(view.headline) : view.headline}
+        {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : view.headline}
       </p>
       {/* In the card the figures are rows of its table, and fly there. */}
       {!inCard && view.figures.length > 0 && <DutyFigures figures={view.figures} cols={cols} rows={rows} />}
