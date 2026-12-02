@@ -62,14 +62,15 @@ import { CurrencyFace, DutyFace, FlightFace, LimitsFace, currencyRows, destinati
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
-import { useDeckPointerKey, useDeckSettled } from "@/hooks/use-deck-pointer"
+import { useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
-import { dayNoon, displayDayKey } from "@/lib/utils/dashboard/currency-dots"
+import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
+import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { type WeatherState } from "./flight/weather"
@@ -240,8 +241,25 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
   }
 }
 
-/** An instant's UTC day — a stable key for the pointer store. */
-const utcDayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+/** The tiles read on the POINTER's day (`AT_POINTER_DAY`) — the only ones that re-render as it crosses one. */
+const AT_POINTER_DAY: ReadonlySet<WidgetId> = new Set<WidgetId>(["currency", "logbook"])
+
+/**
+ * The currency or the logbook tile, as at the pointer's day — its face and
+ * its edge — re-rendered as the pointer crosses a day, and nothing else on
+ * the deck with it (`useBriefAtPointerDay`).
+ */
+function PointerDayTile({ id, brief, size, fill, hidden, onOpen }: { id: WidgetId; brief: FlightBrief; size: TileSize; fill: boolean; hidden: boolean; onOpen: React.ComponentProps<typeof Widget>["onOpen"] }) {
+  const b = useBriefAtPointerDay(brief)
+  const { cols, rows } = size
+  const face = React.useMemo(() => faceOf(id, b, { cols, rows }, false, fill), [id, b, cols, rows, fill])
+  const tone = id === "currency" ? worstOf(currencyRows(b).map((r) => r.state)) : logbookTone(b)
+  return (
+    <Widget id={id} label={WIDGET_TITLE[id]} hidden={hidden} onOpen={onOpen} tone={tone} className="flex-1">
+      {face}
+    </Widget>
+  )
+}
 
 export function FlightDashboard({ className }: { className?: string }) {
   // The duty under the timeline's pointer (null: the default, in progress or
@@ -486,18 +504,12 @@ export function FlightDashboard({ className }: { className?: string }) {
   // The pointer's DAY, live as it scrolls — one render per day crossed — on
   // the clock the pilot reads (UTC under Zulu), so the currency tile's day is
   // the limits tile's (the owner, Dec 2026: limits at 18 Dec, currencies at 19).
+  // That is done in the two tiles alone (`briefAtDay`, `AtPointerDay`): read
+  // here, every tile on the deck re-rendered at each midnight a scroll crossed.
   const zulu = display?.useZuluTime !== false
   const dayKeyOf = React.useCallback((ms: number) => displayDayKey(ms, zulu), [zulu])
-  const pointerDay = useDeckPointerKey(dayKeyOf)
   const todayKey = dayKeyOf(now)
-  const currencyAsOfMs =
-    pointerDay !== null
-      ? pointerDay === todayKey
-        ? null
-        : dayNoon(pointerDay, zulu)
-      : index !== 0 && dutyAtMs !== null
-        ? dutyAtMs
-        : null
+  const currencyAsOfMs = index !== 0 && dutyAtMs !== null ? dutyAtMs : null
   const currency = React.useMemo(
     () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now),
     [currencies, dutyAtMs, currencyAsOfMs, now],
@@ -608,15 +620,12 @@ export function FlightDashboard({ className }: { className?: string }) {
       return r?.data ? ofpBrief(r.data) : null
     })
   }, [legs, planRecords])
-  // The logbook as at the timeline's pointer, by its UTC day (a flight is
-  // keyed on one) — live as it scrolls, one render per day crossed.
-  const pointerUtcDay = useDeckPointerKey(utcDayOf)
+  // The logbook as at the duty; at the timeline's pointer in its own tile (`briefAtDay`).
   const logbook = React.useMemo(() => {
     const today = new Date().toISOString().slice(0, 10)
-    if (pointerUtcDay !== null && pointerUtcDay !== today) return logbookMonth(flights, Date.parse(`${pointerUtcDay}T12:00:00Z`), today, pointerUtcDay)
     return logbookMonth(flights, dutyAtMs ?? now, today)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty or the pointer; "today" with dayKey
-  }, [flights, dutyAtMs, dayKey, pointerUtcDay])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty; "today" with dayKey
+  }, [flights, dutyAtMs, dayKey])
   const extras = React.useMemo(() => ({ sun, daysOff, ofp, logbook }), [sun, daysOff, ofp, logbook])
 
   /* ── Formatting ──────────────────────────────────────────────────────── */
@@ -659,6 +668,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       rolling,
       pointerMs,
       extras,
+      sources: { currencies, flights, zulu },
       recencyLapseIso: recency.lapseIso,
       currencyAsOfMs: currencyAsOfMs ?? now,
       currencyDay: currencyAsOfMs === null ? todayKey : dayKeyOf(currencyAsOfMs),
@@ -681,7 +691,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       day: (ms: number) =>
         formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, margin, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, margin, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the
@@ -786,7 +796,14 @@ export function FlightDashboard({ className }: { className?: string }) {
   // "instead of just an alert icon, the border … amber or red"), and its
   // reason in the same colour inside it.
   const tint = tileTones(brief)
-  const tile = (id: WidgetId, size: TileSize) => (
+  // An open card of a tile read on the pointer's day is read on it too —
+  // where the pointer came to rest (a card is opened from a still strip).
+  const sheetBrief =
+    sheet && AT_POINTER_DAY.has(sheet.id) && pointerMs !== null ? briefAtDay(brief, displayDayKey(pointerMs, zulu), utcDayOf(pointerMs)) : brief
+  const tile = (id: WidgetId, size: TileSize) =>
+    AT_POINTER_DAY.has(id) ? (
+      <PointerDayTile id={id} brief={brief} size={faceSizeOf(size)} fill={fillsRoom(faceSizeOf(size))} hidden={sheet?.id === id} onOpen={open} />
+    ) : (
     <Widget
       id={id}
       label={WIDGET_TITLE[id]}
@@ -832,7 +849,7 @@ export function FlightDashboard({ className }: { className?: string }) {
         <WidgetSheet
           anchor={sheet.anchor}
           title={WIDGET_TITLE[sheet.id]}
-          face={faceFor(sheet.id, sheet.size)}
+          face={sheetBrief === brief ? faceFor(sheet.id, sheet.size) : faceOf(sheet.id, sheetBrief, sheet.size, false, fillsRoom(sheet.size))}
           // The tile opens straight down only where its face IS the card's
           // header: a full-width, one-row tile whose face does not change in
           // the card (the flights face drops its crew panel there; the
@@ -841,7 +858,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           // shell for all five), never the tile's face as it stands — so each
           // crossfades, and what the two share flies.
           seamless={false}
-          tone={tint[sheet.id] ?? null}
+          tone={sheetBrief === brief ? (tint[sheet.id] ?? null) : sheet.id === "currency" ? worstOf(currencyRows(sheetBrief).map((r) => r.state)) : logbookTone(sheetBrief)}
           // Anything in the card that goes somewhere closes it first.
           render={(dismiss) => {
             const sheetCtx = {
@@ -852,9 +869,9 @@ export function FlightDashboard({ className }: { className?: string }) {
               },
               go: (href: string) => dismiss(() => nav.go(href)),
             }
-            const { body, actions, header, foot } = widgetContent(sheet.id, brief, sheetCtx)
+            const { body, actions, header, foot } = widgetContent(sheet.id, sheetBrief, sheetCtx)
             return {
-              header: header === "face" ? faceOf(sheet.id, brief, CARD_SIZE, true) : null,
+              header: header === "face" ? faceOf(sheet.id, sheetBrief, CARD_SIZE, true) : null,
               body,
               actions,
               foot,

@@ -17,11 +17,11 @@
  * | | |
  * |---|---|
  * | the duty the page is about | the one under the pointer, else the next after it (`selectAt`) — published as it changes (`setChosenDuty`), so the page re-renders only when the pointer crosses into another duty |
- * | the limits | read at the pointer, minute by minute (`useDeckPointer`) |
+ * | the limits | read at the pointer, minute by minute (`useDeckPointerMinute`) — the strip itself never re-renders for the pointer |
  * | a tap | brings the instant tapped to the pointer — on a duty, in a rest, anywhere |
  * | following now | until it is scrolled; back within ten minutes of now it follows again, and the header's Now brings it home |
  * | < and > | the first duty to report after the POINTER, the last to finish before it (`neighbourDuty`) — in a rest that is the duty either side of it, never one beyond |
- * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px, the pointer's instant held still |
+ * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px; a pinch holds the time under the FINGERS, a wheel under the cursor (so a pinch pans too), as the FDP chart does; the keys hold the pointer's |
  * | no end | the strip lays out a WINDOW of time round an anchor and moves it on to the pointer whenever the pointer comes to rest near an edge, or a jump lands outside it (`deckWindow`, `needsRecentre`) — it scrolls into the past and the future without end |
  * | marks | full-height lines (`deckTicks`): a firmer one and a figure each MAJOR interval — an hour to a day, the shortest whose figures keep well apart, never a figure under the hour — a faint one each MINOR interval inside it (down to 15 minutes), every midnight bold, a dated one up to its date ("28 Nov", "3 Jan 27" outside this year) |
  *
@@ -51,7 +51,7 @@ import {
   type Selectable,
 } from "@/lib/utils/dashboard/deck-timeline"
 import { setChosenDuty } from "@/hooks/use-dashboard-duty"
-import { requestDeckNow, setDeckPointer, setDeckSettled, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
+import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
 
 const H = 3_600_000
 const MIN = 60_000
@@ -156,11 +156,18 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   )
 
   /* ── The pointer ─────────────────────────────────────────────────────── */
-  const pointer = useDeckPointer()
-  const pointerRef = React.useRef(pointer)
+  // Read, never subscribed to: the strip itself does not re-render for the
+  // pointer — only the few small parts that show it do (`PointerLabel`,
+  // `DayLabels`, `NowLine`, `JumpButtons`). It re-rendered its every mark and
+  // bar on each frame of a scroll, as the FDP chart never did.
+  const pointerRef = React.useRef<number | null>(getDeckPointer())
+  // The day and clock as the strip writes them, for the scroll's own handler.
+  const dayRef = React.useRef(dayY)
+  const clockRef = React.useRef(clock)
   React.useEffect(() => {
-    pointerRef.current = pointer
-  }, [pointer])
+    dayRef.current = dayY
+    clockRef.current = clock
+  }, [dayY, clock])
   const nowRef = React.useRef(now)
   React.useEffect(() => {
     nowRef.current = now
@@ -206,11 +213,41 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     [width, inner, xOf, setResidual],
   )
 
-  // Where it starts, and where it stays through a resize or new data: the
-  // pointer's instant (now while it follows the clock).
+  // A zoom holds an instant still WHERE IT IS — the fingers' midpoint, the
+  // wheel's cursor (px from the strip's left) — as the FDP page's chart does:
+  // the time under the fingers stays under them, so a pinch also pans. The
+  // pointer then reads whatever has come under it.
+  const anchorRef = React.useRef<{ ms: number; x: number } | null>(null)
+  const placeAnchor = React.useCallback(
+    (ms: number, x: number) => {
+      const el = scrollRef.current
+      if (!el || !width) return
+      const left = Math.max(0, Math.min(inner, xOf(ms) - (x - pad)))
+      el.scrollLeft = left
+      ownScroll.current = el.scrollLeft
+      setResidual(left - el.scrollLeft)
+      const t = tOf(left)
+      pointerRef.current = t
+      setDeckPointer(t)
+      const id = selectAt(choosable, t)
+      if (id !== lastChosen.current) {
+        lastChosen.current = id
+        setChosenDuty(id)
+      }
+    },
+    [width, inner, xOf, tOf, pad, setResidual, choosable],
+  )
+  // Where it starts, and where it stays through a zoom, a resize or new data:
+  // the instant a zoom holds, else the pointer's (now while it follows the clock).
+  const placeAnchorRef = React.useRef(placeAnchor)
   React.useLayoutEffect(() => {
-    placeAt(pointerRef.current ?? nowRef.current)
-  }, [placeAt])
+    placeAnchorRef.current = placeAnchor
+  }, [placeAnchor])
+  React.useLayoutEffect(() => {
+    const a = anchorRef.current
+    if (a) placeAnchor(a.ms, a.x)
+    else placeAt(pointerRef.current ?? nowRef.current)
+  }, [placeAt, placeAnchor])
   // Following the clock: a minute's tick moves the strip under the pointer.
   React.useLayoutEffect(() => {
     if (pointerRef.current === null && active) placeAt(now)
@@ -259,7 +296,10 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     raf.current = requestAnimationFrame(() => {
       raf.current = 0
       const t = tOf(atPointer(el))
+      pointerRef.current = t
       setDeckPointer(t)
+      el.setAttribute("aria-valuenow", String(Math.round(t)))
+      el.setAttribute("aria-valuetext", `${dayRef.current(t)} ${clockRef.current(t)}`)
       const id = selectAt(choosable, t)
       if (id !== lastChosen.current) {
         lastChosen.current = id
@@ -272,6 +312,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         // Come to rest by now: it follows the clock again.
         if (Math.abs(at - nowRef.current) < NOW_SNAP_MS) {
           lastChosen.current = undefined
+          pointerRef.current = null
+          el.setAttribute("aria-valuetext", "Now")
           setDeckPointer(null)
           setDeckSettled(null)
           setChosenDuty(null)
@@ -376,8 +418,6 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     jumping.current = b.startMs + (b.endMs - b.startMs) / 2
     go(b)
   }
-  const prev = neighbourDuty(choosable, pointer ?? now, -1)
-  const next = neighbourDuty(choosable, pointer ?? now, 1)
 
   // Zoom about the pointer: the layout effect above puts the pointer's
   // instant back under it at the new scale.
@@ -390,49 +430,74 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     },
     [width, recentre],
   )
-  const recentreRef = React.useRef(recentre)
-  const zoomRef = React.useRef(zoom)
-  React.useEffect(() => {
-    zoomRef.current = zoom
-  }, [zoom])
-  // A pinch (two fingers) and a trackpad's (ctrl-wheel): native listeners, so
-  // the touchmove can stop the browser's own handling of the gesture.
+  // What the gesture's native handlers read as it stands (they are bound once).
+  const latest = React.useRef({ tOf, pad, recentre, zoom, width })
+  React.useLayoutEffect(() => {
+    latest.current = { tOf, pad, recentre, zoom, width }
+  })
+  // A pinch (two fingers) and a trackpad's (ctrl-wheel), as the FDP page's
+  // chart has them: the instant under the fingers (the cursor) stays under
+  // them, so moving them pans while they spread. Native listeners, so the
+  // touchmove can stop the browser's own handling of a two-finger gesture.
   React.useEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    let pinch: { spread: number; px: number } | null = null
+    let pinch: { spread: number; px: number; ms: number } | null = null
+    let wheel: { ms: number; x: number; at: number } | null = null
+    let wheelEnd = 0
+    let left = 0
     let raf = 0
-    let pending: number | null = null
+    let pending: { px: number; ms: number; x: number } | null = null
+    const clampPx = (px: number) => Math.min(DECK_PX_PER_HOUR_MAX, Math.max(DECK_PX_PER_HOUR_MIN, px))
     const flush = () => {
       raf = 0
-      if (pending === null) return
-      const px = pending
+      if (!pending) return
+      const { px, ms, x } = pending
       pending = null
-      recentreRef.current(pointerRef.current)
-      setZoom(Math.min(DECK_PX_PER_HOUR_MAX, Math.max(DECK_PX_PER_HOUR_MIN, px)))
+      anchorRef.current = { ms, x }
+      latest.current.recentre(ms)
+      // The same scale: the anchor still moves (a pan) — placed at once.
+      if (Math.abs(px - current()) < 1e-6) placeAnchorRef.current(ms, x)
+      else setZoom(px)
     }
-    const queue = (px: number) => {
-      pending = px
+    const queue = (p: { px: number; ms: number; x: number }) => {
+      pending = p
       if (!raf) raf = requestAnimationFrame(flush)
     }
+    const current = () => latest.current.zoom ?? pxPerHourFor(latest.current.width || el.clientWidth || 360)
+    const msAt = (x: number) => latest.current.tOf(el.scrollLeft + residual.current + x - latest.current.pad)
     const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
-    const current = () => zoomRef.current ?? pxPerHourFor(el.clientWidth || 360)
+    const midX = (t: TouchList) => (t[0].clientX + t[1].clientX) / 2 - left
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length === 2) pinch = { spread: spread(e.touches), px: current() }
+      if (e.touches.length !== 2) return
+      left = el.getBoundingClientRect().left
+      pinch = { spread: spread(e.touches), px: current(), ms: msAt(midX(e.touches)) }
     }
     const onMove = (e: TouchEvent) => {
       if (e.touches.length !== 2 || !pinch) return
       e.preventDefault()
       const d = spread(e.touches)
-      if (d > 0 && pinch.spread > 0) queue((pinch.px * d) / pinch.spread)
+      if (d > 0 && pinch.spread > 0) queue({ px: clampPx((pinch.px * d) / pinch.spread), ms: pinch.ms, x: midX(e.touches) })
     }
     const onEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) pinch = null
+      if (e.touches.length < 2 && pinch) {
+        pinch = null
+        anchorRef.current = null
+      }
     }
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return
       e.preventDefault()
-      queue((pending ?? current()) * Math.exp(-e.deltaY * WHEEL_ZOOM))
+      const now = performance.now()
+      left = el.getBoundingClientRect().left
+      const x = e.clientX - left
+      // One gesture holds one instant, however many events it takes.
+      wheel = wheel && now - wheel.at < 250 ? { ...wheel, at: now } : { ms: msAt(x), x, at: now }
+      queue({ px: clampPx((pending?.px ?? current()) * Math.exp(-e.deltaY * WHEEL_ZOOM)), ms: wheel.ms, x: wheel.x })
+      window.clearTimeout(wheelEnd)
+      wheelEnd = window.setTimeout(() => {
+        anchorRef.current = null
+      }, 260)
     }
     const onGesture = (e: Event) => e.preventDefault()
     el.addEventListener("touchstart", onStart, { passive: true })
@@ -443,6 +508,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     el.addEventListener("gesturestart", onGesture)
     return () => {
       cancelAnimationFrame(raf)
+      window.clearTimeout(wheelEnd)
       el.removeEventListener("touchstart", onStart)
       el.removeEventListener("touchmove", onMove)
       el.removeEventListener("touchend", onEnd)
@@ -451,6 +517,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       el.removeEventListener("gesturestart", onGesture)
     }
   }, [])
+  // The pointer as of this render (the scroll keeps the slider's value current between renders).
+  const shownPointer = getDeckPointer()
   // The strip between the top line and the hours; the bars in its middle.
   const stripH = Math.max(28, height - TOP_PX - FOOT_PX)
   // The bars take most of it (the owner, Nov 2026: "increase height of bars").
@@ -464,8 +532,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           onScroll()
           onScrollLabels()
         }}
-        className="h-full overflow-x-auto overflow-y-hidden overscroll-contain scrollbar-hide [mask-image:linear-gradient(90deg,transparent,black_28px,black_calc(100%-28px),transparent)]"
-        style={{ touchAction: "pan-x" }}
+        className="h-full overflow-x-auto overflow-y-hidden overscroll-contain scrollbar-hide"
+        // The FDP chart's: a vertical swipe still moves the page.
+        style={{ touchAction: "pan-x pan-y" }}
         // A mouse wheel turns the strip as a trackpad's sideways swipe does.
         onWheel={(e) => {
           if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current?.scrollBy({ left: e.deltaY })
@@ -475,8 +544,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         aria-label="Scroll to choose a duty"
         aria-valuemin={fromMs}
         aria-valuemax={toMs}
-        aria-valuenow={Math.round(pointer ?? now)}
-        aria-valuetext={pointer === null ? "Now" : `${dayY(pointer)} ${clock(pointer)}`}
+        // Kept up to date by the scroll itself (`onScroll`), so the strip does not re-render for them.
+        aria-valuenow={Math.round(shownPointer ?? now)}
+        aria-valuetext={shownPointer === null ? "Now" : `${dayY(shownPointer)} ${clock(shownPointer)}`}
         onKeyDown={(e) => {
           const el = scrollRef.current
           if (!el) return
@@ -556,9 +626,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
               <span aria-hidden className="pointer-events-none absolute" style={{ left: xOf(now), top: TOP_PX - 3, height: stripH + 3 }}>
                 <span className="absolute bottom-0 top-[3px] -translate-x-1/2 w-0.5 rounded-full bg-foreground" />
                 {/* The dot only where the pointer is away from it — under the pointer it peeked out round the caret. */}
-                {pointer !== null && Math.abs(((pointer - now) / H) * pxH) > 6 && (
-                  <span className="absolute top-0 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-foreground" />
-                )}
+                <NowDot now={now} pxH={pxH} />
               </span>
             )}
             {/* The figures under the majors — never under the hour — graded:
@@ -583,6 +651,10 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           </div>
         </div>
       </div>
+      {/* The strip fades into its edges: painted over it, not a mask on the
+          scroller, which is re-composited with every frame it scrolls. */}
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-card to-transparent" />
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-card to-transparent" />
       {/* The pointer: fixed at the centre, the instant under it named above. */}
       {/* At `pad` exactly — the content's own origin — not at 50% of a box
           whose half may be half a pixel away from it. */}
@@ -593,9 +665,28 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       </span>
       <PointerLabel clock={clock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
-      <JumpButton dir={-1} disabled={!prev} onClick={() => step(-1)} top={TOP_PX + stripH / 2} label={prev ? `Previous duty, ${dayY(prev.startMs)}` : "No earlier duty"} />
-      <JumpButton dir={1} disabled={!next} onClick={() => step(1)} top={TOP_PX + stripH / 2} label={next ? `Next duty, ${dayY(next.startMs)}` : "No later duty"} />
+      <JumpButtons choosable={choosable} now={now} day={dayY} onStep={step} top={TOP_PX + stripH / 2} />
     </div>
+  )
+}
+
+/** NOW's dot, where the pointer is away from it — reads the pointer, so the strip does not. */
+function NowDot({ now, pxH }: { now: number; pxH: number }) {
+  const pointer = useDeckPointer()
+  if (pointer === null || Math.abs(((pointer - now) / H) * pxH) <= 6) return null
+  return <span className="absolute top-0 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-foreground" />
+}
+
+/** The < and >, dimmed where there is no duty that way from the pointer — read here, so the strip does not re-render for it. */
+function JumpButtons({ choosable, now, day, onStep, top }: { choosable: Selectable[]; now: number; day: (ms: number) => string; onStep: (dir: -1 | 1) => void; top: number }) {
+  const pointer = useDeckPointer()
+  const prev = neighbourDuty(choosable, pointer ?? now, -1)
+  const next = neighbourDuty(choosable, pointer ?? now, 1)
+  return (
+    <>
+      <JumpButton dir={-1} disabled={!prev} onClick={() => onStep(-1)} top={top} label={prev ? `Previous duty, ${day(prev.startMs)}` : "No earlier duty"} />
+      <JumpButton dir={1} disabled={!next} onClick={() => onStep(1)} top={top} label={next ? `Next duty, ${day(next.startMs)}` : "No later duty"} />
+    </>
   )
 }
 
@@ -747,7 +838,7 @@ const Bars = React.memo(function Bars({
                 hatched instead. */}
             <span
               className={cn(
-                "absolute inset-y-0 rounded-[5px]",
+                "absolute inset-y-0 rounded-[7px]",
                 hatched
                   ? "border border-foreground/25 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_16%,transparent)_0_2px,transparent_2px_6px)]"
                   : undefined,
@@ -755,27 +846,30 @@ const Bars = React.memo(function Bars({
               // Opaque — the grid's lines stop at the box rather than running through it.
               style={hatched ? span(b.startMs, b.endMs) : { ...span(b.startMs, b.endMs), background: DUTY_FILL }}
             />
-            {/* The FDP, report to the last on-blocks: a solid box … */}
+            {/* On a duty still to fly, the Reg 14 MAXIMUM: the FDP's whole
+                allowance, report to the latest on-blocks, a dashed box the FDP
+                sits inside — both start at the report, so they share one
+                rounded start, and the FDP ends in a rounded end of its own
+                inside it (the owner, Dec 2026: the FDP's end was a straight
+                line where the dashed part joined it). */}
+            {extends_ && (
+              <span className="absolute inset-y-0 rounded-[7px] border border-dashed border-foreground/30" style={span(b.startMs, b.fdpLimitMs!)} />
+            )}
+            {/* The FDP, report to the last on-blocks: a solid box. */}
             {fdp && (
               <span
-                className={cn("absolute inset-y-0 border border-foreground/30", extends_ ? "rounded-l-[5px]" : "rounded-[5px]")}
+                className="absolute inset-y-0 rounded-[7px] border border-foreground/25"
                 style={{ ...span(b.startMs, b.fdpEndMs), background: FDP_FILL }}
               />
             )}
-            {/* … carried on, dashed, to its Reg 14 maximum: the same height and
-                the same edges, so the two read as one box — the part used and
-                the part still in hand. */}
-            {extends_ && (
-              <span className="absolute inset-y-0 rounded-r-[5px] border border-l-0 border-dashed border-foreground/30" style={span(b.fdpEndMs, b.fdpLimitMs!)} />
-            )}
-            {/* An FDP past its maximum: the part past it red. */}
-            {over && <span className="absolute inset-y-0 rounded-r-[5px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
+            {/* An FDP past its maximum: the part past it red, to the FDP's own rounded end. */}
+            {over && <span className="absolute inset-y-0 rounded-r-[7px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
             {/* The flying, inside the FDP: flown in ink, scheduled in the accent. */}
             {b.sectors.map((s) =>
               s.positioning || s.simulator ? null : (
                 <span
                   key={s.id}
-                  className={cn("absolute inset-y-[22%] rounded-[3px]", s.planned ? "bg-primary" : "bg-foreground/75")}
+                  className={cn("absolute inset-y-[25%] rounded-[4px]", s.planned ? "bg-primary" : "bg-foreground/75")}
                   style={span(s.outMs, s.inMs)}
                 />
               ),

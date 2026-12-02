@@ -245,24 +245,19 @@ function StationFace({
       <ReservedCorners code={brief.code(icao)} tall={tall} narrow={narrow} qnh={qnhInCorner} footed={windInFoot} />
       {windInFoot ? (
         <>
-          {/* The wind and the QNH are in the dots' row; each corner holds ONE
-              short thing, hugging its corner, so the centred ring can be as
-              large as the tile (the owner, Dec 2026). Top left the airport,
-              top right the temperature, bottom left the low cloud, bottom
-              right the runways in use. */}
+          {/* The wind and the QNH are in the dots' row, and each corner sits
+              with what it goes with (the owner, Dec 2026: "wind to go along
+              with runway in use … temperature to go along with QNH, and cloud
+              by itself"): top left the airport, top right the low cloud alone,
+              bottom left the runways in use over the wind, bottom right the
+              temperature over the QNH. One short line a corner, hugging it,
+              so the centred ring can be as large as the tile. */}
           <div data-corner className="absolute left-0 top-0">
             <p className="text-[15px] font-bold leading-none tracking-tight text-foreground">
               <span data-morph={key("code")}>{brief.code(icao)}</span>
             </p>
           </div>
           <div data-corner className="absolute right-0 top-0 text-right">
-            {temp && !status && (
-              <p className="whitespace-nowrap text-[11px] leading-none text-foreground" aria-label={`Temperature ${temp}`}>
-                <span data-morph={key("temp")}>{temp}</span>
-              </p>
-            )}
-          </div>
-          <div data-corner className="absolute bottom-0 left-0">
             {status ? (
               <p className="leading-none text-muted-foreground">{status}</p>
             ) : sky ? (
@@ -272,8 +267,15 @@ function StationFace({
               </p>
             ) : null}
           </div>
-          <div data-corner className="absolute bottom-0 right-0 flex flex-col items-end gap-0.5 text-[11px]">
+          <div data-corner className="absolute bottom-0 left-0 flex flex-col items-start gap-0.5 text-[11px]">
             {tall && <RunwaysInUse rwy={rwy} morph={key} small />}
+          </div>
+          <div data-corner className="absolute bottom-0 right-0 text-right">
+            {temp && !status && (
+              <p className="whitespace-nowrap text-[11px] leading-none text-foreground" aria-label={`Temperature ${temp}`}>
+                <span data-morph={key("temp")}>{temp}</span>
+              </p>
+            )}
           </div>
         </>
       ) : (
@@ -394,20 +396,20 @@ function ReservedCorners({ code, tall, narrow, qnh, footed }: { code: string; ta
           <p className="text-[15px] font-bold leading-none tracking-tight">{reservedCode(code)}</p>
         </div>
         <div data-corner aria-hidden className="invisible absolute right-0 top-0">
-          <p className="whitespace-nowrap text-[11px] leading-none">88°/88°</p>
-        </div>
-        <div data-corner aria-hidden className="invisible absolute bottom-0 left-0">
           <p className="flex items-center gap-0.5 whitespace-nowrap text-[11px] font-semibold leading-none">
             {small}
             BKN008
           </p>
         </div>
         {tall && (
-          <div data-corner aria-hidden className="invisible absolute bottom-0 right-0 flex flex-col items-end gap-0.5 text-[11px]">
+          <div data-corner aria-hidden className="invisible absolute bottom-0 left-0 flex flex-col items-start gap-0.5 text-[11px]">
             {runwaySmall}
             {runwaySmall}
           </div>
         )}
+        <div data-corner aria-hidden className="invisible absolute bottom-0 right-0">
+          <p className="whitespace-nowrap text-[11px] leading-none">88°/88°</p>
+        </div>
       </>
     )
   return (

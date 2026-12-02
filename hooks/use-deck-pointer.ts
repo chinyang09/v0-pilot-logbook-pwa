@@ -48,6 +48,11 @@ export function requestDeckNow(): void {
   emit()
 }
 
+/** The pointer as it stands, outside React (a gesture's handlers read it without re-rendering for it). */
+export function getDeckPointer(): number | null {
+  return pointer
+}
+
 /** The instant under the pointer, or null while it follows now — changes every frame of a scroll. */
 export function useDeckPointer(): number | null {
   return useSyncExternalStore(subscribe, () => pointer, () => null)
