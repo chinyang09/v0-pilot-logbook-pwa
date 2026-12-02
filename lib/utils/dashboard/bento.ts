@@ -42,19 +42,23 @@ export function columnsOf(grid: GridKind): number {
 }
 
 /**
- * The ROWS a screen gives its tiles (the owner, Nov 2026: "need a more
- * definitive way … on phone max of 4 rows, but on ipad portrait vs landscape
- * is different"). A row is a FIXED share of the height the Flight Deck has
- * — never as tall as its content — so a tile one row tall and one two rows
- * tall are always visibly different, and the default layout fills one screen.
- * The TIMELINE over the tiles takes one more row of the same height (the
- * owner, round 50: "including the timeline it will be total of 6 rows").
+ * SQUARE CELLS (the owner, Dec 2026: "rows and columns should be of same
+ * size. So that we can make square widgets … a 3x3 doesn't make a square it
+ * makes it very confusing"). A row is as tall as a column is wide, so a tile
+ * N × N is square on every screen. Rows used to be a share of the height —
+ * five under the timeline on a phone — which made a phone's row ~1.8 columns
+ * tall.
+ *
+ * So the COLUMNS fix the cell and the screen's height decides how many ROWS
+ * it has (`deckMetrics`): a Pixel 10 has ten, an iPad on its side six. The
+ * defaults are laid out for `GRID_ROWS` — the fewest each kind of screen has
+ * in practice — and a shorter screen scrolls the grid rather than squeezing
+ * it. The TIMELINE over the tiles takes one cell's height where a cell is tall
+ * enough for it, else two (`timelineRowsFor`), so it stays on the grid's lines.
  */
-export const GRID_ROWS: Record<GridKind, number> = { narrow: 5, wide: 5, tall: 7 }
+export const GRID_ROWS: Record<GridKind, number> = { narrow: 8, wide: 6, tall: 11 }
 
-/** Rows the timeline takes over the tiles. */
-export const TIMELINE_ROWS = 1
-
+/** The rows the defaults are laid out for on `grid` (the screen's own count is `deckMetrics`'). */
 export function rowsOf(grid: GridKind): number {
   return GRID_ROWS[grid]
 }
@@ -65,18 +69,56 @@ export function gridKindFor(widthPx: number, heightPx = 0): GridKind {
   return heightPx > widthPx ? "tall" : "wide"
 }
 
-/** The least a row is, px: on a screen too short for its rows (a phone on its side) the tiles scroll rather than squash. */
-export const ROW_FLOOR_PX = 84
+/** A cell's side, px, on a grid `widthPx` wide: a column's width — and so a row's height. */
+export function cellPxFor(grid: GridKind, widthPx: number): number {
+  const columns = columnsOf(grid)
+  return Math.max(1, (widthPx - GRID_GAP_PX * (columns - 1)) / columns)
+}
+
+/** The least height the timeline is drawn at, px: a cell this tall holds it alone. */
+export const TIMELINE_MIN_PX = 84
+
+/** The cells the timeline takes: one where a cell is tall enough for it, two where not (a phone's ~58px cells). */
+export function timelineRowsFor(cellPx: number): 1 | 2 {
+  return cellPx >= TIMELINE_MIN_PX ? 1 : 2
+}
+
+/** The fewest rows a screen is given: a phone on its side scrolls them. */
+const MIN_SCREEN_ROWS = 4
+
+export interface DeckMetrics {
+  grid: GridKind
+  /** The grid's width, px. */
+  widthPx: number
+  /** A cell's side, px — a column's width and a row's height. */
+  cellPx: number
+  /** The rows of cells under the timeline that fit the screen. */
+  rows: number
+  /** The timeline's height, px: `timelineRowsFor` cells and the gap between. */
+  timelinePx: number
+}
 
 /**
- * A row's height in a box `heightPx` tall — the WHOLE Flight Deck, the
- * timeline's row included: the box shared out among the tiles' rows, the
- * timeline's and their gaps.
+ * The deck in a box `widthPx` × `heightPx` (the whole Flight Deck, the
+ * timeline included): its grid, its square cell, the timeline's height and
+ * the rows of tiles that fit under it — the gap between the two is one of the
+ * grid's gaps.
  */
-export function rowHeightFor(grid: GridKind, heightPx: number): number {
-  const rows = rowsOf(grid) + TIMELINE_ROWS
-  if (!(heightPx > 0)) return ROW_FLOOR_PX
-  return Math.max(ROW_FLOOR_PX, Math.floor((heightPx - GRID_GAP_PX * (rows - 1)) / rows))
+export function deckMetrics(widthPx: number, heightPx: number): DeckMetrics {
+  const grid = gridKindFor(widthPx, heightPx)
+  const cellPx = cellPxFor(grid, widthPx)
+  const t = timelineRowsFor(cellPx)
+  const timelinePx = Math.round(t * cellPx + (t - 1) * GRID_GAP_PX)
+  const rows = heightPx > 0 ? Math.max(MIN_SCREEN_ROWS, Math.floor((heightPx - timelinePx) / (cellPx + GRID_GAP_PX))) : rowsOf(grid)
+  return { grid, widthPx, cellPx, rows, timelinePx }
+}
+
+/** A typical cell on each grid, px — what a size is read against before the screen has been measured. */
+export const DESIGN_CELL_PX: Record<GridKind, number> = { narrow: 58, wide: 88, tall: 59 }
+
+/** The cells `px` takes on a grid of `cellPx` cells (gaps included between them). */
+export function cellsFor(px: number, cellPx: number): number {
+  return Math.max(1, Math.ceil((px + GRID_GAP_PX) / (cellPx + GRID_GAP_PX)))
 }
 
 export interface TileSize {
@@ -133,7 +175,9 @@ const PHONE_THIRD_PX = (366 + GRID_GAP_PX) / 3
  */
 export function faceSizeOn(size: TileSize, grid: GridKind, gridPx: number, rowPx = 0): TileSize {
   // Rows as a face reads them: its real height in the old grid's rows.
-  const rows = rowPx > 0 ? Math.max(0.5, Math.round(((size.rows * rowPx + size.rows * GRID_GAP_PX) / FACE_ROW_PX) * 2) / 2) : size.rows / 2
+  // In quarters: square cells are a finer step than the old rows (a phone's
+  // 2, 3 and 4 cells read 0.75, 1.25 and 1.5), and halves made 2 and 3 alike.
+  const rows = rowPx > 0 ? Math.max(0.5, Math.round(((size.rows * rowPx + size.rows * GRID_GAP_PX) / FACE_ROW_PX) * 4) / 4) : size.rows / 2
   if (grid === "narrow" || !(gridPx > 0)) return { cols: size.cols / 2, rows }
   const columns = WIDE_GRID_COLUMNS
   const col = (gridPx - GRID_GAP_PX * (columns - 1)) / columns
@@ -165,9 +209,9 @@ export interface TilePos {
  * than the grid, wholly on it — or, `below`, allowed under its foot, where a
  * push with no room on the screen sends a tile (a stored layout keeps it there).
  */
-export function clampPos(pos: Partial<TilePos> | undefined, minCols = 1, columns = GRID_COLUMNS, rows = MAX_ROWS_SPAN, below = false): TilePos {
+export function clampPos(pos: Partial<TilePos> | undefined, minCols = 1, columns = GRID_COLUMNS, rows = MAX_ROWS_SPAN, below = false, minRows = 1): TilePos {
   const cols = clamp(pos?.cols ?? columns, Math.min(minCols, columns), columns)
-  const height = clamp(pos?.rows ?? 1, 1, rows)
+  const height = clamp(pos?.rows ?? 1, Math.min(minRows, rows), Math.max(rows, below ? Math.round(pos?.rows ?? 1) : rows))
   return {
     cols,
     rows: height,
@@ -189,6 +233,7 @@ export function findFreePlace(
   minCols: number,
   columns = GRID_COLUMNS,
   rows = MAX_ROWS_SPAN,
+  minRows = 1,
 ): TilePos | null {
   const busy = (c: number, r: number) => placed.some((p) => c >= p.col && c < p.col + p.cols && r >= p.row && r < p.row + p.rows)
   const fits = (col: number, row: number, cols: number, h: number) => {
@@ -197,7 +242,7 @@ export function findFreePlace(
     return true
   }
   for (let cols = Math.min(size.cols, columns); cols >= Math.min(minCols, columns); cols--) {
-    for (let h = Math.min(size.rows, rows); h >= 1; h--) {
+    for (let h = Math.min(size.rows, rows); h >= Math.min(minRows, rows); h--) {
       for (let row = 0; row < rows; row++)
         for (let col = 0; col < columns; col++) if (fits(col, row, cols, h)) return { col, row, cols, rows: h }
     }
@@ -326,8 +371,9 @@ export function placeTile<T extends string>(
   columns = GRID_COLUMNS,
   rows = MAX_ROWS_SPAN,
   minCols = 1,
+  minRows = 1,
 ): Record<T, TilePos> {
-  const next = { ...positions, [id]: clampPos(want, minCols, columns, rows) } as Record<T, TilePos>
+  const next = { ...positions, [id]: clampPos(want, minCols, columns, rows, false, minRows) } as Record<T, TilePos>
   const pushed = pushTilesDown(ids, next, id, columns, rows)
   if (rowsUsed(ids.map((k) => pushed[k]), rows) <= rows) return { ...positions, ...pushed }
   const out = { ...positions }
@@ -349,8 +395,9 @@ export function placeTileOnScreen<T extends string>(
   columns = GRID_COLUMNS,
   rows = MAX_ROWS_SPAN,
   minCols = 1,
+  minRows = 1,
 ): Record<T, TilePos> | null {
-  const next = placeTile(ids, positions, id, want, columns, rows, minCols)
+  const next = placeTile(ids, positions, id, want, columns, rows, minCols, minRows)
   const before = rowsUsed(arrangeTiles(ids, positions, columns, rows), rows)
   const after = rowsUsed(ids.map((k) => next[k]), rows)
   return after > rows && after > before ? null : next
@@ -361,10 +408,10 @@ export function placeTileOnScreen<T extends string>(
  * right and bottom edges move the far side; the left and top move the near
  * side and keep the far one where it was.
  */
-export function resizeFrom(start: TilePos, edge: "l" | "r" | "t" | "b", d: number, minCols: number, columns: number, rows: number): TilePos {
+export function resizeFrom(start: TilePos, edge: "l" | "r" | "t" | "b", d: number, minCols: number, columns: number, rows: number, minRows = 1): TilePos {
   const p = { ...start }
   if (edge === "r") p.cols = Math.min(columns - p.col, Math.max(minCols, start.cols + d))
-  if (edge === "b") p.rows = Math.min(rows - p.row, Math.max(1, start.rows + d))
+  if (edge === "b") p.rows = Math.max(Math.min(minRows, start.rows), Math.min(rows - p.row, Math.max(minRows, start.rows + d)))
   if (edge === "l") {
     const right = start.col + start.cols
     p.col = Math.max(0, Math.min(right - minCols, start.col - d))
@@ -372,7 +419,7 @@ export function resizeFrom(start: TilePos, edge: "l" | "r" | "t" | "b", d: numbe
   }
   if (edge === "t") {
     const bottom = start.row + start.rows
-    p.row = Math.max(0, Math.min(bottom - 1, start.row - d))
+    p.row = Math.max(0, Math.min(bottom - minRows, start.row - d))
     p.rows = bottom - p.row
   }
   return p

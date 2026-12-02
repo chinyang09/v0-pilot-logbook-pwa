@@ -69,6 +69,7 @@ import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
+import { localDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { type WeatherState } from "./flight/weather"
@@ -81,7 +82,7 @@ import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents } from "@/lib/util
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { BriefingFace, DaysOffFace, LogbookFace, SunFace, briefingTone, daysOffTone, logbookTone } from "./flight/extra-widgets"
-import { ROW_FLOOR_PX, arrangeTiles, fillLayout, columnsOf, faceSizeOn, gridKindFor, rowHeightFor, rowsOf, type GridKind, type TileSize } from "@/lib/utils/dashboard/bento"
+import { arrangeTiles, fillLayout, columnsOf, faceSizeOn, deckMetrics, rowsOf, type DeckMetrics, type TileSize } from "@/lib/utils/dashboard/bento"
 import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -244,22 +245,26 @@ export function FlightDashboard({ className }: { className?: string }) {
   // next). Coming back to the page keeps it, and the timeline where it was
   // left (the owner, Nov 2026: "it needs to remember last position") —
   // following now if it was, held where it was scrolled to if not.
-  const chosenId = useChosenDuty()
+  // DEFERRED: a scroll across a duty's edge re-renders every tile, and in the
+  // scroll's own frame that was a 67–74ms task at 4× (measured, Dec 2026) —
+  // the strip waited on the tiles. Deferred, the strip moves on and the tiles
+  // follow in a render React can interrupt.
+  const chosenId = React.useDeferredValue(useChosenDuty())
   const isActive = usePageActive("/", () => {
     setArranging(false)
   })
-  const pointerMs = useDeckSettled()
+  const pointerMs = React.useDeferredValue(useDeckSettled())
   const order = useTileOrder()
   // The tiles ON the deck (the pilot adds and removes them in Arrange).
   const enabledList = useEnabledTiles()
   const enabled = React.useMemo(() => new Set(enabledList), [enabledList])
   // The deck's box decides the grid — six columns or twelve, held landscape
-  // or upright (`gridKindFor`) — and its ROW height: the box's height shared
-  // out among the grid's rows and the timeline's (`rowHeightFor`), so a
-  // tile's rows are a fixed size, not its content's, and the timeline is one. Read in a ResizeObserver; the
-  // first answer is rendered before the frame paints (flushSync), so a
-  // desktop never shows the phone's grid.
-  const [gridBox, setGridBox] = React.useState<{ grid: GridKind; px: number; rowPx: number }>({ grid: "narrow", px: 0, rowPx: 0 })
+  // or upright — its SQUARE cell (a column's width, and so a row's height),
+  // the timeline's height and how many rows of tiles fit under it
+  // (`deckMetrics`). Read in a ResizeObserver; the first answer is rendered
+  // before the frame paints (flushSync), so a desktop never shows the
+  // phone's grid.
+  const [gridBox, setGridBox] = React.useState<DeckMetrics>(() => deckMetrics(0, 0))
   const roRef = React.useRef<ResizeObserver | null>(null)
   const gridRef = React.useCallback((el: HTMLDivElement | null) => {
     roRef.current?.disconnect()
@@ -268,18 +273,18 @@ export function FlightDashboard({ className }: { className?: string }) {
     const ro = new ResizeObserver(([entry]) => {
       const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
       const h = Math.round(entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
-      const grid = gridKindFor(px, h)
-      const rowPx = rowHeightFor(grid, h)
+      const m = deckMetrics(px, h)
       flushSync(() =>
-        setGridBox((b) => (b.grid === grid && Math.abs(b.px - px) < 1 && Math.abs(b.rowPx - rowPx) < 1 ? b : { grid, px, rowPx })),
+        setGridBox((b) => (b.grid === m.grid && Math.abs(b.widthPx - m.widthPx) < 1 && b.rows === m.rows && b.timelinePx === m.timelinePx ? b : m)),
       )
     })
     ro.observe(el)
     roRef.current = ro
   }, [])
-  const { grid, px: gridPx, rowPx } = gridBox
-  // Where an added tile looks for room: the grid on screen.
-  React.useEffect(() => setCurrentGrid(grid), [grid])
+  const { grid, widthPx: gridPx, cellPx: rowPx, rows: screenRows, timelinePx } = gridBox
+  // Where an added tile looks for room, and what a size's minimum is read against: the grid on screen.
+  React.useEffect(() => setCurrentGrid(grid, gridPx > 0 ? rowPx : undefined, gridPx > 0 ? screenRows : undefined), [grid, gridPx, rowPx, screenRows])
+  const gridRows = gridPx > 0 ? screenRows : rowsOf(grid)
   const positions = useTilePositions(grid)
   const faceSizeOf = React.useCallback((size: TileSize) => faceSizeOn(size, grid, gridPx, rowPx), [grid, gridPx, rowPx])
   // A tile with room under its face says the next facts its card holds, as
@@ -466,11 +471,23 @@ export function FlightDashboard({ className }: { className?: string }) {
     () => (legs.length ? destinationVisits(legs, flights, firstDepart ?? Infinity) : []),
     [legs, flights, firstDepart],
   )
-  // A later duty forecasts the currencies to its report; the next one is today's.
-  const currencyAsOfMs = index !== 0 && dutyAtMs !== null ? dutyAtMs : null
+  // The currencies as they stand on the POINTER's day, as the limits are read
+  // at the pointer (the owner, Dec 2026: scrolled to 19 Dec the tile showed
+  // today's dots — "it should be updating day to day"); following now, today.
+  // A later duty chosen without the pointer there (a jump still travelling)
+  // is forecast to its report. And today is worked out from the clock, not the
+  // figures stored when the currencies were read: the page is kept alive for days.
+  const currencyAsOfMs =
+    pointerMs !== null
+      ? localDayKey(pointerMs) === localDayKey(now)
+        ? null
+        : pointerMs
+      : index !== 0 && dutyAtMs !== null
+        ? dutyAtMs
+        : null
   const currency = React.useMemo(
-    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs),
-    [currencies, dutyAtMs, currencyAsOfMs],
+    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now),
+    [currencies, dutyAtMs, currencyAsOfMs, now],
   )
   // A standby is kept at home base: its airport is the one a call-out flies
   // from (the owner, round 52: a standby left the airport tile's cells empty).
@@ -685,19 +702,19 @@ export function FlightDashboard({ className }: { className?: string }) {
   const deckPositions = React.useMemo(() => {
     if (!standby || arranging) return positions
     const columns = columnsOf(grid)
-    const rows = rowsOf(grid)
+    const rows = gridRows
     const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, rows)
     const out = { ...positions }
     for (const p of fillLayout(all, shown, columns, rows, [["flight", "duty"]])) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
     return out
-  }, [standby, arranging, positions, grid, order, enabled, shown])
+  }, [standby, arranging, positions, grid, gridRows, order, enabled, shown])
   // Where each tile sits — a card opens from its tile at that size.
   const placedSizes = React.useMemo(
     () =>
       new Map<WidgetId, TileSize>(
-        arrangeTiles(shown, deckPositions, columnsOf(grid), rowsOf(grid)).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
+        arrangeTiles(shown, deckPositions, columnsOf(grid), gridRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
       ),
-    [shown, deckPositions, grid, faceSizeOf],
+    [shown, deckPositions, grid, gridRows, faceSizeOf],
   )
   const nav = useWidgetCtx()
   const open = React.useCallback(
@@ -775,7 +792,7 @@ export function FlightDashboard({ className }: { className?: string }) {
         clock={brief.clock}
         day={brief.day}
         active={isActive}
-        height={Math.max(ROW_FLOOR_PX, rowPx)}
+        height={timelinePx || 112}
       />
       <div className="h-2 shrink-0" />
       {/* Scrolls only as a LAST RESORT: every tile fits a phone held upright
@@ -784,6 +801,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       <BentoGrid
         grid={grid}
         rowPx={rowPx}
+        rows={gridRows}
         order={shown}
         positions={deckPositions}
         arranging={arranging}

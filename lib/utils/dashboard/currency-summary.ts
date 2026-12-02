@@ -80,15 +80,25 @@ export function currencySummary(
   currencies: readonly CurrencyWithStatus[],
   dutyAtMs: number | null,
   asOfMs: number | null = null,
+  /**
+   * TODAY, as the page's clock has it. The stored `daysRemaining` / `status`
+   * are worked out when the currencies were READ, and the Flight Deck is kept
+   * alive for days: given, today's figure and state are worked out again from
+   * the expiry date, so the tile moves on at midnight (the owner, Dec 2026:
+   * "it should be updating day to day").
+   */
+  todayMs: number | null = null,
 ): CurrencySummary {
   const lines = [...currencies]
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate) || a.code.localeCompare(b.code))
     .map((c): CurrencyLine => {
       const lapse = lapseOf(c.expiryDate)
-      const now = stateOf(c)
+      const today = todayMs === null ? null : daysLeftAt(c.expiryDate, todayMs)
+      const now: RequirementState =
+        today === null ? stateOf(c) : today < 0 ? "fail" : today <= c.warningDays ? "caution" : "ok"
       const lapsesBeforeDuty = now !== "fail" && dutyAtMs !== null && lapse !== null && lapse <= dutyAtMs
       const ahead = asOfMs === null ? null : daysLeftAt(c.expiryDate, asOfMs)
-      const days = ahead ?? c.daysRemaining
+      const days = ahead ?? today ?? c.daysRemaining
       // Forecast, a document that has gone by then is still renewable today: a
       // caution ("before duty"), not the red of one already expired.
       const state: RequirementState =

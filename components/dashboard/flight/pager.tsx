@@ -65,7 +65,15 @@ export function Pager({
   below,
   bleed = false,
   dots = true,
+  foot,
 }: {
+  /**
+   * What sits IN the dots' row, beside them, for the item on show (the
+   * airport tile's QNH — the owner, Dec 2026: "QNH to sit inline with the dot
+   * pagination", which gives its ring the corner it held). With one item there
+   * are no dots, and the row is drawn for it alone. Only with `fill`.
+   */
+  foot?: (item: number) => React.ReactNode
   /** Draw the dots — a tile one short row tall has no room for them (a swipe still pages). */
   dots?: boolean
   /**
@@ -145,11 +153,42 @@ export function Pager({
     ro.observe(el)
     return () => ro.disconnect()
   }, [fill, count, page])
+  const dotsOf = () => (
+        // The dots themselves fly, not the row: a full-width row centres
+        // them at the tile's width and at the card's, and its copies
+        // crossfaded between two places.
+        <span aria-hidden className="flex gap-1" data-morph={morph ? `${morph}-dots` : undefined}>
+          {Array.from({ length: count }, (_, i) => {
+            const amber = dotTone && Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean)
+            return (
+              <span
+                key={i}
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full transition-colors",
+                  amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
+                )}
+              />
+            )
+          })}
+        </span>
+  )
+  const footRow = (dotsNode: React.ReactNode) => {
+    const right = fill && foot ? foot(Math.min(items - 1, page * per)) : null
+    if (!right) return dotsNode
+    return (
+      <div className={cn("grid grid-cols-[1fr_auto_1fr] items-end", fill ? "pt-1.5" : "mt-1.5")}>
+        <span />
+        <span className="flex h-3 items-center justify-center">{dotsNode}</span>
+        <span className="flex min-w-0 justify-end">{right}</span>
+      </div>
+    )
+  }
   if (count < 2)
     return fill ? (
       <div className="flex min-h-0 flex-1 flex-col">
         {pageOf(0)}
         {below}
+        {foot && footRow(null)}
       </div>
     ) : (
       <>
@@ -235,25 +274,11 @@ export function Pager({
         </div>
       </div>
       {below}
-      <div aria-hidden className={cn("flex justify-center", fill ? "pt-1.5" : "mt-1.5", !dots && "hidden")}>
-        {/* The dots themselves fly, not the row: a full-width row centres
-            them at the tile's width and at the card's, and its copies
-            crossfaded between two places. */}
-        <span className="flex gap-1" data-morph={morph ? `${morph}-dots` : undefined}>
-          {Array.from({ length: count }, (_, i) => {
-            const amber = dotTone && Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean)
-            return (
-              <span
-                key={i}
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full transition-colors",
-                  amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
-                )}
-              />
-            )
-          })}
-        </span>
-      </div>
+      {fill && foot ? footRow(dots ? dotsOf() : null) : (
+        <div aria-hidden className={cn("flex justify-center", fill ? "pt-1.5" : "mt-1.5", !dots && "hidden")}>
+          {dotsOf()}
+        </div>
+      )}
     </div>
   )
 }

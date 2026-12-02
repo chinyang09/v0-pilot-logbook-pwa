@@ -305,7 +305,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   const ticks = React.useMemo(
     () =>
       width
-        ? clockMarks(Math.max(fromMs, labelFrom), Math.min(toMs, labelTo), midnight(fromMs), minuteOfDay, minorMin ?? majorMin).map((m) => ({
+        ? clockMarks(Math.max(fromMs, labelFrom), Math.min(toMs, labelTo), midnight, minuteOfDay, minorMin ?? majorMin).map((m) => ({
             ...m,
             major: m.minute % majorMin === 0,
           }))

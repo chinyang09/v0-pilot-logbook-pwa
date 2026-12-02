@@ -149,25 +149,53 @@ export function needsRecentre(atMs: number, win: { fromMs: number; toMs: number 
 
 /**
  * The marks on the strip between two instants: every `stepMin` minutes of the
- * display clock, counted from `anchorMs` (one of its midnights, so a
- * half-hour zone's hours fall where its clock says), midnights marked. A mark
- * is placed only where the clock reads a whole multiple of the step
- * (`minuteOfDay`), so a zoom never shifts where a mark falls — 06:00 is
- * always on 06:00.
+ * display clock, midnights marked. A mark is placed only where the clock reads
+ * a whole multiple of the step (`minuteOfDay`), so a zoom never shifts where a
+ * mark falls — 06:00 is always on 06:00.
+ *
+ * Each DAY is counted from its OWN midnight (`midnight`: the start of the day
+ * an instant falls on), never from one far-off anchor: a zone's offset is not
+ * fixed for all time. The window reaches decades back, and Singapore was
+ * UTC+7:30 until 1982 — counted from that midnight every mark of today fell on
+ * :30, none passed the multiple, and the local-time strip drew no marks at all
+ * once zoomed out (the owner, Dec 2026: "switching display option to local
+ * time breaks timeline interval"). A clock change inside a day (summer time)
+ * is caught the same way: the count re-aligns to the next whole multiple.
  */
 export function clockMarks(
   fromMs: number,
   toMs: number,
-  anchorMs: number,
+  midnight: (ms: number) => number,
   minuteOfDay: (ms: number) => number,
   stepMin: number,
 ): Array<{ ms: number; minute: number; midnight: boolean }> {
   const out: Array<{ ms: number; minute: number; midnight: boolean }> = []
+  if (!(toMs >= fromMs) || !(stepMin > 0)) return out
   const step = stepMin * 60_000
-  const first = anchorMs + Math.ceil((fromMs - anchorMs) / step) * step
-  for (let ms = first; ms <= toMs; ms += step) {
-    const minute = minuteOfDay(ms)
-    if (minute % stepMin === 0) out.push({ ms, minute, midnight: minute === 0 })
+  for (let day = midnight(fromMs); day <= toMs; ) {
+    // The next day's midnight: 26 hours on always lands inside the next day
+    // (a day is 23 to 25 hours).
+    const next = midnight(day + 26 * 3_600_000)
+    if (!(next > day)) break
+    let prev = -Infinity
+    for (let ms = day; ms < next; ) {
+      let minute = minuteOfDay(ms)
+      const off = minute % stepMin
+      if (off !== 0) {
+        // The clock jumped since the last mark: back to the multiple it now
+        // reads past (the clocks went forward), else on to the next one.
+        const down = ms - off * 60_000
+        if (down > prev && minuteOfDay(down) % stepMin === 0) ms = down
+        else ms += (stepMin - off) * 60_000
+        if (ms >= next) break
+        minute = minuteOfDay(ms)
+        if (minute % stepMin !== 0) break
+      }
+      if (ms >= fromMs && ms <= toMs) out.push({ ms, minute, midnight: minute === 0 })
+      prev = ms
+      ms += step
+    }
+    day = next
   }
   return out
 }
