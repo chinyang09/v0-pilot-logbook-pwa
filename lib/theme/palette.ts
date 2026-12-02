@@ -57,7 +57,7 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
     id: "graphite",
     name: "Graphite",
     description: "Neutral greys, a calm blue accent",
-    seed: { accentHue: 252, accentChroma: 0.13, groundHue: 260, groundTint: 0.2, depth: "deep" },
+    seed: { accentHue: 258, accentChroma: 0.13, groundHue: 260, groundTint: 0.2, depth: "deep" },
   },
   {
     id: "horizon",
@@ -315,7 +315,11 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     h: seed.accentHue,
   })
   const primary = ensureContrast(
-    { l: dark ? 0.74 : 0.52, c: seed.accentChroma, h: seed.accentHue },
+    // On a light ground the accent is LOW (it must read as text on white),
+    // and at the seed's chroma a low blue read as black beside the ink (the
+    // owner, Dec 2026: "I can't really tell some of the colors from black") —
+    // so it is given more colour there, as far as the gamut allows.
+    { l: dark ? 0.74 : 0.52, c: dark ? seed.accentChroma : Math.min(0.22, seed.accentChroma * 1.6), h: seed.accentHue },
     [card, background, popover, control, accentTint],
     4.5,
     dark ? 1 : -1

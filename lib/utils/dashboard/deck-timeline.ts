@@ -10,11 +10,11 @@
  * | | Rule |
  * |---|---|
  * | the duty selected | the one the pointer is INSIDE (the later-starting where two overlap), else the next to start after it — between duties the pilot is resting FOR the next one — else the last. A duty whose end is not known (begun, no IN, no landing — `open`) reaches to the next duty's report (`choosableOf`): what follows its bar is not a rest yet |
- * | the limits | the four rolling limits at the pointer's instant, CONTINUOUS windows (`rollingAt`, the FDP page's): a duty counts by the part of it inside the window, so the figures roll minute by minute as the timeline is scrolled, and ahead of now they are the roster's forecast |
+ * | the limits | the four rolling limits at the pointer's instant, the REGULATION's whole UTC days counted up to it (`rollingDaysAt`): a duty counts by the part of it done, so the figures climb minute by minute as the timeline is scrolled, and the oldest day's hours are freed at 00:00Z when it leaves the window — a limit the continuous window would show exceeded, that the day rule has already freed, is not (the owner, Dec 2026). Ahead of now they are the roster's forecast |
  * | the range drawn | 90 days back to 120 ahead of now, at most — a career's logbook is not a strip to scroll through |
  */
 
-import { rollingAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import { rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { DEFAULT_FTL_LIMITS, type FTLLimits } from "@/types/entities/roster.types"
 
@@ -97,7 +97,7 @@ const KIND: Record<LimitId, RollingKind> = {
 export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitAt[] {
   return LIMIT_WINDOWS.map((w) => {
     const limitMinutes = Math.round(w.limitHours(limits) * 60)
-    const usedMinutes = Math.round(rollingAt(index, KIND[w.id], t))
+    const usedMinutes = Math.round(rollingDaysAt(index, KIND[w.id], t))
     const fraction = limitMinutes > 0 ? usedMinutes / limitMinutes : 0
     return {
       id: w.id,

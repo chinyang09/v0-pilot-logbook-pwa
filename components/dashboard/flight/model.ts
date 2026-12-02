@@ -100,6 +100,8 @@ export interface FlightBrief {
    * forecast to it, as every other tile is), else now.
    */
   currencyAsOfMs: number
+  /** That day, "YYYY-MM-DD", on the clock the pilot reads — the limits tile's day. */
+  currencyDay: string
   crew: CrewMate[]
   /** Each leg's own crew, in the order flown — the flights tile shows the leg on its page. */
   legCrew: CrewMate[][]

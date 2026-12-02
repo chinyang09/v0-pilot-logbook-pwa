@@ -36,9 +36,9 @@
   --card-foreground: oklch(0.22 0.001 260);
   --popover: oklch(0.995 0.001 260);
   --popover-foreground: oklch(0.22 0.001 260);
-  --primary: oklch(0.49 0.13 252);
-  --primary-foreground: oklch(0.985 0.004 252);
-  --ring: oklch(0.49 0.13 252);
+  --primary: oklch(0.49 0.183 258);
+  --primary-foreground: oklch(0.985 0.004 258);
+  --ring: oklch(0.49 0.183 258);
   --secondary: oklch(0.945 0.002 260);
   --secondary-foreground: oklch(0.32 0.001 260);
   --muted: oklch(0.945 0.002 260);
@@ -47,15 +47,15 @@
   --accent-foreground: oklch(0.32 0.001 260);
   --border: oklch(0.885 0.002 260);
   --input: oklch(0.945 0.002 260);
-  --chart-1: oklch(0.49 0.13 252);
+  --chart-1: oklch(0.49 0.183 258);
   --sidebar: oklch(0.982 0.002 260);
   --sidebar-foreground: oklch(0.22 0.001 260);
-  --sidebar-primary: oklch(0.49 0.13 252);
-  --sidebar-primary-foreground: oklch(0.985 0.004 252);
+  --sidebar-primary: oklch(0.49 0.183 258);
+  --sidebar-primary-foreground: oklch(0.985 0.004 258);
   --sidebar-accent: oklch(0.945 0.002 260);
   --sidebar-accent-foreground: oklch(0.22 0.001 260);
   --sidebar-border: oklch(0.885 0.002 260);
-  --sidebar-ring: oklch(0.49 0.13 252);
+  --sidebar-ring: oklch(0.49 0.183 258);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.985 0.002 260);
   /* Red TEXT is not red FILL: text has to clear 4.5:1 on a card and on the
@@ -63,7 +63,7 @@
      also be. `text-destructive` reads this. */
   --destructive-text: oklch(0.5 0.2 25);
   /* The pending/amber mark as a FILL under white text (the sync badge). */
-  --status-pending-fill: oklch(0.5 0.12 80);
+  --status-pending-fill: oklch(0.54 0.135 65);
   --chart-2: oklch(0.5 0.12 150);
   --chart-3: oklch(0.52 0.1 210);
   --chart-4: oklch(0.62 0.12 85);
@@ -71,14 +71,18 @@
 
   /* Status colors for sync */
   --status-synced: oklch(0.5 0.15 150);
-  --status-pending: oklch(0.56 0.14 85);
+  --status-pending: oklch(0.54 0.135 65);
   --status-offline: oklch(0.47 0.16 25);
 
   /* Semantic status palette — use these (never raw green-500/yellow-500/red-500,
      which aren't contrast-tuned for the light theme) */
   --status-valid: oklch(0.5 0.15 150);
-  --status-warning: oklch(0.5 0.13 85);
-  --status-critical: oklch(0.58 0.16 58);
+  /* Amber at hue 85 dark enough for text on white was olive — it read as
+     black beside the ink (the owner, Dec 2026). An ochre at 65 clears 4.5:1
+     on white and on a caution tint and still reads as amber; critical moves
+     to an orange between it and the error red. */
+  --status-warning: oklch(0.54 0.135 65);
+  --status-critical: oklch(0.55 0.17 40);
   --status-error: oklch(0.54 0.2 25);
   --status-info: oklch(0.5 0.1 230);
 }
@@ -94,9 +98,9 @@
   --card-foreground: oklch(0.9 0.003 260);
   --popover: oklch(0.195 0.007 260);
   --popover-foreground: oklch(0.9 0.003 260);
-  --primary: oklch(0.74 0.13 252);
-  --primary-foreground: oklch(0.16 0.04 252);
-  --ring: oklch(0.74 0.13 252);
+  --primary: oklch(0.74 0.13 258);
+  --primary-foreground: oklch(0.16 0.04 258);
+  --ring: oklch(0.74 0.13 258);
   --secondary: oklch(0.23 0.007 260);
   --secondary-foreground: oklch(0.82 0.003 260);
   --muted: oklch(0.23 0.007 260);
@@ -105,15 +109,15 @@
   --accent-foreground: oklch(0.9 0.003 260);
   --border: oklch(0.27 0.007 260);
   --input: oklch(0.23 0.007 260);
-  --chart-1: oklch(0.74 0.13 252);
+  --chart-1: oklch(0.74 0.13 258);
   --sidebar: oklch(0.15 0.006 260);
   --sidebar-foreground: oklch(0.9 0.003 260);
-  --sidebar-primary: oklch(0.74 0.13 252);
-  --sidebar-primary-foreground: oklch(0.16 0.04 252);
+  --sidebar-primary: oklch(0.74 0.13 258);
+  --sidebar-primary-foreground: oklch(0.16 0.04 258);
   --sidebar-accent: oklch(0.23 0.007 260);
   --sidebar-accent-foreground: oklch(0.9 0.003 260);
   --sidebar-border: oklch(0.27 0.007 260);
-  --sidebar-ring: oklch(0.74 0.13 252);
+  --sidebar-ring: oklch(0.74 0.13 258);
   /* A red FILL dark enough to carry its light label (5.8:1); red TEXT is the
      lighter `--destructive-text` below. At 0.6 the "Sign Out of All Devices"
      label read 3.4:1. */

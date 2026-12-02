@@ -26,7 +26,7 @@ import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
 import { PILOT_ROLES, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { FlightLog, PilotRole } from "@/types/entities/flight.types"
-import { addDays, localDayKey, lookAheadFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
+import { addDays, lookAheadFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
 import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
@@ -62,7 +62,7 @@ export function DutyFace({ brief, inCard = false, size }: { brief: FlightBrief; 
         aria-hidden
         className={cn("pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b to-transparent", TONE[brief.status.dutyState].glow)}
       />
-      <div className="relative">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <DutyClockFace brief={brief} inCard={inCard} size={size} />
       </div>
     </>
@@ -1057,7 +1057,7 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
           {brief.currencyAsOfMs !== brief.now && size.cols >= 1.25 && (
             <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
               {" · "}
-              {shortDay(localDayKey(brief.currencyAsOfMs))}
+              {shortDay(brief.currencyDay)}
             </span>
           )}
         </WidgetLabel>
@@ -1090,7 +1090,7 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
         {!third && (
           <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
             {" · "}
-            {brief.currencyAsOfMs !== brief.now ? `at ${shortDay(localDayKey(brief.currencyAsOfMs))}` : AHEAD_SHORT[ahead]}
+            {brief.currencyAsOfMs !== brief.now ? `at ${shortDay(brief.currencyDay)}` : AHEAD_SHORT[ahead]}
           </span>
         )}
       </WidgetLabel>
@@ -1103,7 +1103,7 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
           // holds (`TileRows`).
           <div className={cn("flex min-h-0 min-w-0 flex-1", wide ? "gap-4" : "flex-col")}>
             <div data-morph="cur-dots" className={cn("min-w-0", wide && "flex-[3]")}>
-              <CurrencyDots today={localDayKey(brief.currencyAsOfMs)} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} />
+              <CurrencyDots today={brief.currencyDay} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} />
             </div>
             <div className={cn("flex min-h-0 min-w-0 flex-col", wide ? "-mt-2 flex-[2]" : "flex-1")}>
               <TileRows
@@ -1123,7 +1123,7 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
         ) : (
         <div>
           <div data-morph="cur-dots">
-            <CurrencyDots today={localDayKey(brief.currencyAsOfMs)} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} className="mb-1" />
+            <CurrencyDots today={brief.currencyDay} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} className="mb-1" />
           </div>
           <ul className="space-y-1">
             {all.slice(0, lines).map((r) => {
@@ -1207,21 +1207,62 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
   // Two square cells (0.75 rows) hold two bars, not four.
   const short = !fill && (size?.rows ?? 1) < 1
   const pairs = wide || (short && !narrow && (size?.cols ?? 3) >= 2.5)
-  const shown = short && !pairs ? limits.slice(0, 2) : limits
+  // A figure is what is LEFT — never the limit, which read as "90" for an
+  // allowance of 90 hours (the owner, Dec 2026); the word goes only where
+  // there is no room for it at all.
+  const tiny = (size?.cols ?? 3) < 1.25
+  const label = (
+    <WidgetLabel title>
+      Limits
+      {/* Scrolled away from now: the instant they are read at. */}
+      {/* A narrow tile has room for the day alone. */}
+      {atMs !== null && (
+        <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
+          {" · "}
+          {brief.day(atMs).replace(/^\w+,?\s*/, "")}
+          {!narrow && ` ${brief.clock(atMs)}`}
+        </span>
+      )}
+    </WidgetLabel>
+  )
+  // Too small for four bars (one short row, short of a phone's width): the
+  // MOST RESTRICTIVE limit alone — the fewest hours left of the four (the
+  // owner, Dec 2026: two bars "don't tell the full story"), large.
+  if (short && !pairs) {
+    const r = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes)[0]
+    if (r) {
+      const tone = r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon
+      return (
+        <>
+          {label}
+          <div className="flex min-h-0 flex-1 flex-col justify-end">
+            <p className="flex items-baseline gap-1 leading-none tabular-nums">
+              <span className={cn("text-[22px] font-semibold tracking-tight", tone)} data-morph={`lim-left-${r.id}`}>
+                {hoursLeftOf(r.remainingMinutes)}h
+              </span>
+              <span className={cn("text-[11px] font-medium", r.state === "ok" ? "text-muted-foreground" : tone)}>
+                {r.state === "fail" ? "at limit" : "left"}
+              </span>
+            </p>
+            <p className="mt-1 truncate text-[10px] text-muted-foreground" data-morph={`lim-name-${r.id}`}>
+              {r.label}
+              {!tiny && ` · of ${Math.round(r.limitMinutes / 60)}h`}
+            </p>
+            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" data-morph={`lim-bar-${r.id}`} data-morph-stretch>
+              <span
+                className={cn("block h-full rounded-full", r.state === "ok" ? "bg-muted-foreground" : REQ_TONE[r.state].fill)}
+                style={{ width: `${Math.min(100, Math.max(0, r.fraction * 100))}%` }}
+              />
+            </span>
+          </div>
+        </>
+      )
+    }
+  }
+  const shown = limits
   return (
     <>
-      <WidgetLabel title>
-        Limits
-        {/* Scrolled away from now: the instant they are read at. */}
-        {/* A narrow tile has room for the day alone. */}
-        {atMs !== null && (
-          <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
-            {" · "}
-            {brief.day(atMs).replace(/^\w+,?\s*/, "")}
-            {!narrow && ` ${brief.clock(atMs)}`}
-          </span>
-        )}
-      </WidgetLabel>
+      {label}
       {/* The rows share the tile's height, so a tall tile has no empty foot. */}
       {/* Filling the page's height, the rows under it take the room (`TileRows`). */}
       <ul className={cn(pairs ? "grid grid-cols-2 gap-x-5 gap-y-2" : fill ? "flex flex-col gap-2" : "flex min-h-0 flex-1 flex-col justify-around gap-1.5")}>
@@ -1240,7 +1281,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
                 </span>
                 <span className="shrink-0 tabular-nums" data-morph={`lim-left-${r.id}`}>
                   <span className={cn("font-semibold", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)}>{left}h</span>
-                  {!narrow && !(pairs && !wide) && <span className={r.state === "ok" ? "text-muted-foreground" : REQ_TONE[r.state].icon}>{word}</span>}
+                  {!tiny && <span className={r.state === "ok" ? "text-muted-foreground" : REQ_TONE[r.state].icon}>{word}</span>}
                   {wide && <span className="text-muted-foreground"> · {Math.floor(r.usedMinutes / 60)} / {Math.round(r.limitMinutes / 60)}h</span>}
                 </span>
               </span>

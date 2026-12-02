@@ -172,6 +172,22 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   }, [fromMs, toMs])
   // A scroll the page made itself (following the clock, a resize) is not the pilot's.
   const ownScroll = React.useRef<number | null>(null)
+  // The part of a placement the scroll offset could not take. An engine keeps
+  // `scrollLeft` to whole (or device) pixels, so placing an instant left it up
+  // to half a pixel off the pointer, a different amount at every step of a
+  // zoom — the bars shook about the pointer and the now line sat a pixel
+  // beside it (the owner, Dec 2026). The content is moved by that remainder
+  // (a transform), and every reading of the pointer adds it back, so the
+  // instant placed is EXACTLY under the pointer.
+  const residual = React.useRef(0)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const setResidual = React.useCallback((r: number) => {
+    residual.current = r
+    const c = contentRef.current
+    if (c) c.style.transform = r ? `translate3d(${-r}px,0,0)` : ""
+  }, [])
+  // The content coordinate under the pointer.
+  const atPointer = React.useCallback((el: HTMLElement) => el.scrollLeft + residual.current, [])
   // The duty last published as chosen (undefined: none yet).
   const lastChosen = React.useRef<string | null | undefined>(undefined)
   const placeAt = React.useCallback(
@@ -180,13 +196,14 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       if (!el || !width) return
       const left = Math.max(0, Math.min(inner, xOf(t)))
       if (smooth) {
-        el.scrollTo({ left, behavior: "smooth" })
+        el.scrollTo({ left: left - residual.current, behavior: "smooth" })
         return
       }
-      ownScroll.current = left
       el.scrollLeft = left
+      ownScroll.current = el.scrollLeft
+      setResidual(left - el.scrollLeft)
     },
-    [width, inner, xOf],
+    [width, inner, xOf, setResidual],
   )
 
   // Where it starts, and where it stays through a resize or new data: the
@@ -241,7 +258,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     if (raf.current) return
     raf.current = requestAnimationFrame(() => {
       raf.current = 0
-      const t = tOf(el.scrollLeft)
+      const t = tOf(atPointer(el))
       setDeckPointer(t)
       const id = selectAt(choosable, t)
       if (id !== lastChosen.current) {
@@ -251,7 +268,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       window.clearTimeout(idle.current)
       idle.current = window.setTimeout(() => {
         jumping.current = null
-        const at = tOf(el.scrollLeft)
+        const at = tOf(atPointer(el))
         // Come to rest by now: it follows the clock again.
         if (Math.abs(at - nowRef.current) < NOW_SNAP_MS) {
           lastChosen.current = undefined
@@ -271,7 +288,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         }
       }, 140)
     })
-  }, [tOf, choosable, placeAt, recentre])
+  }, [tOf, atPointer, choosable, placeAt, recentre])
   React.useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
@@ -292,9 +309,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   const onScrollLabels = React.useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    const t = tOf(el.scrollLeft)
+    const t = tOf(atPointer(el))
     setViewAt((cur) => (cur !== null && Math.abs(t - cur) < halfScreenMs ? cur : t))
-  }, [tOf, halfScreenMs])
+  }, [tOf, atPointer, halfScreenMs])
   const viewCentre = viewAt ?? now
   // A screen and a half either side of the view.
   const labelFrom = viewCentre - 3 * halfScreenMs
@@ -476,6 +493,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         }}
       >
         <div
+          ref={contentRef}
           className="relative h-full cursor-pointer"
           style={{ width: inner + 2 * pad }}
           // A tap brings the instant tapped to the pointer (the owner, Dec 2026:
@@ -490,6 +508,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
             <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} now={now} />
+            {/* What is past is faintly shaded, so the strip reads which side
+                of now it is on without hunting for the line. */}
+            {now > fromMs && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute bg-foreground/[0.035]"
+                style={{ top: TOP_PX, height: stripH, left: xOf(Math.max(fromMs, labelFrom)), width: Math.max(0, xOf(Math.min(now, toMs)) - xOf(Math.max(fromMs, labelFrom))) }}
+              />
+            )}
             {/* The marks, the strip's full height, each at its exact place —
                 rounded one by one, neighbours' spacing alternated 17/18px as the
                 scale moved, the zoom's "vibration" (the owner, Nov 2026): a
@@ -522,8 +549,17 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
               <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} />
             </div>
+            {/* NOW: a line in ink with a dot at its head, centred on its
+                instant exactly as the pointer is on its own — following the
+                clock, the pointer covers it to the pixel. */}
             {now > fromMs && now < toMs && (
-              <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: xOf(now) - 1, top: TOP_PX, height: stripH }} />
+              <span aria-hidden className="pointer-events-none absolute" style={{ left: xOf(now), top: TOP_PX - 3, height: stripH + 3 }}>
+                <span className="absolute bottom-0 top-[3px] -translate-x-1/2 w-0.5 rounded-full bg-foreground" />
+                {/* The dot only where the pointer is away from it — under the pointer it peeked out round the caret. */}
+                {pointer !== null && Math.abs(((pointer - now) / H) * pxH) > 6 && (
+                  <span className="absolute top-0 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-foreground" />
+                )}
+              </span>
             )}
             {/* The figures under the majors — never under the hour — graded:
                 midnight in ink, the six-hourly ones firmer than the rest, so
@@ -548,8 +584,14 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         </div>
       </div>
       {/* The pointer: fixed at the centre, the instant under it named above. */}
-      <span aria-hidden className="pointer-events-none absolute left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ top: TOP_PX - 2, height: stripH + 4 }} />
-      <PointerLabel clock={clock} day={dayY} now={now} />
+      {/* At `pad` exactly — the content's own origin — not at 50% of a box
+          whose half may be half a pixel away from it. */}
+      <span aria-hidden className="pointer-events-none absolute" style={{ left: pad, top: TOP_PX - 2, height: stripH + 4 }}>
+        <span className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]" />
+        {/* A caret under its label: the instant read is the one it points at. */}
+        <span className="absolute -top-px h-0 w-0 -translate-x-1/2 border-x-[4px] border-t-[4px] border-x-transparent border-t-primary" />
+      </span>
+      <PointerLabel clock={clock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
       <JumpButton dir={-1} disabled={!prev} onClick={() => step(-1)} top={TOP_PX + stripH / 2} label={prev ? `Previous duty, ${dayY(prev.startMs)}` : "No earlier duty"} />
       <JumpButton dir={1} disabled={!next} onClick={() => step(1)} top={TOP_PX + stripH / 2} label={next ? `Next duty, ${dayY(next.startMs)}` : "No later duty"} />
@@ -615,11 +657,12 @@ function DayLabels({ midnights, xOf, day, clock, now }: { midnights: number[]; x
 }
 
 /** The instant under the pointer, read off the store so only this re-renders as the strip scrolls. */
-function PointerLabel({ clock, day, now }: { clock: (ms: number) => string; day: (ms: number) => string; now: number }) {
+function PointerLabel({ clock, day, now, left }: { clock: (ms: number) => string; day: (ms: number) => string; now: number; left: number }) {
   const pointer = useDeckPointer()
   return (
     <span
-      className="pointer-events-none absolute left-1/2 top-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-1.5 text-[10px] font-semibold tabular-nums text-foreground"
+      style={{ left }}
+      className="pointer-events-none absolute top-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-1.5 text-[10px] font-semibold tabular-nums text-foreground"
       suppressHydrationWarning
     >
       {pointerText(pointer, now, clock, day)}

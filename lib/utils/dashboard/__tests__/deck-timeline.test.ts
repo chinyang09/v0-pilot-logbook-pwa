@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest"
 import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
-import { createRollingIndex, rollingAt } from "@/lib/utils/roster/rolling-at"
+import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 
 const H = 3_600_000
@@ -90,10 +90,11 @@ describe("limitsAt — the four limits at the pointer", () => {
   ]
   const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
 
-  it("reads the continuous windows the FDP page reads", () => {
+  it("reads the regulation's whole days — at a midnight the continuous window's figure", () => {
     const t = at("2026-11-04T00:00:00Z")
     const rows = limitsAt(index, t)
     expect(rows.map((r) => r.id)).toEqual(["duty-14", "duty-28", "flight-28", "flight-365"])
+    expect(rows[0].usedMinutes).toBe(Math.round(rollingDaysAt(index, "duty14", t)))
     expect(rows[0].usedMinutes).toBe(Math.round(rollingAt(index, "duty14", t)))
     expect(rows[0].usedMinutes).toBe(1200)
     expect(rows[2].usedMinutes).toBe(840)
@@ -114,6 +115,21 @@ describe("limitsAt — the four limits at the pointer", () => {
     expect(rows[0].usedMinutes).toBe(600)
     // 28 days: all three.
     expect(rows[1].usedMinutes).toBe(1800)
+  })
+
+  it("frees the oldest day's hours at 00:00Z, not 24 hours later — an 'exceedance' the day rule has freed is none", () => {
+    // Nine 10-hour duties ending 22:00Z each day 1–9 Nov, then one on 15 Nov.
+    const late = Array.from({ length: 9 }, (_, i) =>
+      duty({ id: `l${i}`, date: `2026-11-${String(i + 1).padStart(2, "0")}`, reportTime: "12:00", dutyMinutes: 600, flightMinutes: 0 }),
+    )
+    late.push(duty({ id: "l15", date: "2026-11-15", reportTime: "00:00", dutyMinutes: 600, flightMinutes: 0 }))
+    const idx = createRollingIndex(buildDutyTimeline(late, new Map()))
+    const t = at("2026-11-15T10:00:00Z")
+    // The continuous 14 × 24h reaches back to 1 Nov 10:00Z and still holds all of 1 Nov's duty: 100h, over.
+    expect(Math.round(rollingAt(idx, "duty14", t))).toBe(6000)
+    // The regulation's 14 days end on 15 Nov and start on 2 Nov: 1 Nov's 10h are freed — 90h, at the limit, not over.
+    expect(limitsAt(idx, t)[0].usedMinutes).toBe(5400)
+    expect(Math.round(rollingDaysAt(idx, "duty14", t))).toBeLessThanOrEqual(Math.round(rollingAt(idx, "duty14", t)))
   })
 
   it("is amber from 80% and red at the limit — dark cockpit otherwise", () => {

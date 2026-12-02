@@ -74,10 +74,9 @@ export function doneAt(block: DutyBlock, measure: "duty" | "flight", t: number):
   return (block.countedDutyMinutes * (t - block.startMs)) / (block.endMs - block.startMs)
 }
 
-/** The rolling total at `t`, in minutes (fractional — round for display). */
-export function rollingAt(index: RollingIndex, kind: RollingKind, t: number): number {
-  const { days, measure } = ROLLING_WINDOWS[kind]
-  const a = t - days * DAY
+/** What the duties did in (a, t], minutes (fractional) — a duty straddling either end counted by its part inside. */
+export function doneBetween(index: RollingIndex, measure: "duty" | "flight", a: number, t: number): number {
+  if (t <= a) return 0
   const { blocks, ends, maxLen } = index
   const prefix = measure === "duty" ? index.dutyPrefix : index.flightPrefix
   const i0 = endedBy(ends, a)
@@ -95,6 +94,26 @@ export function rollingAt(index: RollingIndex, kind: RollingKind, t: number): nu
     total += doneAt(b, measure, t) - (b.startMs < a ? doneAt(b, measure, a) : 0)
   }
   return Math.max(0, total)
+}
+
+/** The rolling total at `t`, in minutes (fractional — round for display). */
+export function rollingAt(index: RollingIndex, kind: RollingKind, t: number): number {
+  const { days, measure } = ROLLING_WINDOWS[kind]
+  return doneBetween(index, measure, t - days * DAY, t)
+}
+
+/**
+ * The REGULATION's figure at `t`: the `days` whole UTC days ending on `t`'s
+ * day, counted up to `t` — so an hour of the oldest day is FREED at 00:00Z
+ * when its day leaves the window, not 24 hours later as the continuous window
+ * has it (the owner, Dec 2026: a limit that "exceeds" but is clear once the
+ * old hours free up is not an exceedance). Never above `rollingAt`; at the end
+ * of a day the two are the same.
+ */
+export function rollingDaysAt(index: RollingIndex, kind: RollingKind, t: number): number {
+  const { days, measure } = ROLLING_WINDOWS[kind]
+  const dayStart = Math.floor(t / DAY) * DAY
+  return doneBetween(index, measure, dayStart - (days - 1) * DAY, t)
 }
 
 export interface RollingPoint {

@@ -66,3 +66,25 @@ export function useDeckDetached(): boolean {
 export function useDeckNowRequest(): number {
   return useSyncExternalStore(subscribe, () => nowRequest, () => 0)
 }
+
+/**
+ * The pointer read through `key` (a stable function): the caller re-renders
+ * only when the KEY changes — the minute, the day — not on every frame of a
+ * scroll, yet in the scroll itself, not once it has come to rest (the owner,
+ * Dec 2026: "calculation realtime … it doesn't change until after scrolling
+ * stops"). `null` while the pointer follows now.
+ */
+export function useDeckPointerKey<K extends string | number>(key: (ms: number) => K): K | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => (pointer === null ? null : key(pointer)),
+    () => null,
+  )
+}
+
+const minuteOf = (ms: number) => Math.floor(ms / 60_000) * 60_000
+
+/** The pointer to the minute (null: now) — for a face that reads the instant, re-rendered once a minute crossed. */
+export function useDeckPointerMinute(): number | null {
+  return useDeckPointerKey(minuteOf)
+}
