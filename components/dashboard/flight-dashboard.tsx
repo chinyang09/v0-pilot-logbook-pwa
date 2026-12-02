@@ -183,7 +183,7 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
             <TileRows
               stacked
               rows={dutyRows(brief)
-                .filter((r) => r.slot === undefined && !r.cardOnly)
+                .filter((r) => !r.morph && !r.pairs && !r.cardOnly)
                 .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))}
             />
           )}
@@ -834,11 +834,12 @@ export function FlightDashboard({ className }: { className?: string }) {
               },
               go: (href: string) => dismiss(() => nav.go(href)),
             }
-            const { body, actions, header } = widgetContent(sheet.id, brief, sheetCtx)
+            const { body, actions, header, foot } = widgetContent(sheet.id, brief, sheetCtx)
             return {
               header: header === "face" ? faceOf(sheet.id, brief, CARD_SIZE, true) : null,
               body,
               actions,
+              foot,
             }
           }}
           onClose={() => setSheet(null)}

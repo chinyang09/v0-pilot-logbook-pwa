@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyWindow, formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
-import { circadianWords } from "./duty-clock"
+import { circadianWords, dutyCore, type DutyCore } from "./duty-clock"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import { cn } from "@/lib/utils"
 import { formatDay } from "@/lib/utils/date"
@@ -26,7 +26,7 @@ import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { limitOrder, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import type { LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, marginText, useLimitsAtPointer, shortDay, shortName } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, marginText, useLimitsAtPointer, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout, localDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody } from "./airport-tile"
@@ -131,6 +131,8 @@ export function widgetContent(
    * so the card does not say each name twice.
    */
   header: "face" | "label"
+  /** Held at the card's foot, not scrolled (the flights card's dots). */
+  foot?: React.ReactNode
 } {
   const fdp: WidgetAction = { id: "fdp", label: "FDP", run: () => ctx.go(WIDGET_HREF.duty!) }
   switch (id) {
@@ -143,6 +145,8 @@ export function widgetContent(
       return {
         header: "label",
         body: <FlightBody brief={brief} ctx={ctx} />,
+        // The legs' dots at the card's foot, as the tile has them at its own.
+        foot: legs.length > 1 ? <FlightCardDots brief={brief} /> : undefined,
         // Each leg opens from its own row; what to DO is ask again, and read
         // the briefing of the leg the tile is on.
         actions: [
@@ -255,11 +259,11 @@ interface DutyRow {
   /** A smaller line under the value (the rest's minimum, the day). */
   sub?: string
   tone?: "fail" | "caution"
-  /** The face's figure this row's value is — it flies there from the tile (`slot-<n>-v`). */
-  slot?: number
-  /** Several values on one row, each under a small helper ("Sch", "Max") —
+  /** The face's figure this row's value is — it flies there from the tile. */
+  morph?: string
+  /** Several values on one row, each under a small helper ("Plan", "Max") —
    *  the card draws these; `value` / `sub` say the same for a plain row. */
-  pairs?: { helper: string; value: string; slot?: number }[]
+  pairs?: { helper: string; value: string; morph?: string }[]
   /** Said in the card only — context, not a glance (the last duty: the owner,
    *  round 51: "show last duty in expanded. Not that important in widget"). */
   cardOnly?: boolean
@@ -289,41 +293,40 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
 function dutyRowsOf(brief: FlightBrief): DutyRow[] {
   const { status, duty, clock, day } = brief
   const { phase, active, next, lastDuty, rest } = status.duty
-  const lastArrive = duty.times.reduce<number | null>((m, t) => (t.arriveMs !== null && (m === null || t.arriveMs > m) ? t.arriveMs : m), null)
   const span = (min: number) => formatDutyClock(Math.max(0, Math.round(min)))
   /**
-   * The FDP row(s) the caller hands in, then ONE "IN" row — the scheduled IN
-   * and the latest IN the maximum allows, side by side under "Sch" and "Max"
-   * (the owner, Nov 2026: the separate Scheduled IN / Latest IN rows, and the
-   * commander's discretion rows under them, took too much room and attention
-   * for every day) — then the ESTIMATED IN against it.
+   * The duty's start, its FDP and its IN — each against its maximum, side by
+   * side under small helpers ("Plan", "Max"), the numbers the tile's figures
+   * are (`dutyCore`), which fly into them — then, while the duty is still to
+   * finish, the ESTIMATED IN against the latest. The commander's discretion
+   * is the FDP page's (the owner: too much room and attention for every day).
    */
-  const inRows = (fdp: DutyRow[], fdpStartMs: number, schedInMs: number, maxMin: number, latestSlot?: number): DutyRow[] => {
-    const latest = maxMin > 0 ? fdpStartMs + maxMin * MIN_MS : null
-    // Once the last leg is on blocks — logged, or a live source has it down —
-    // the IN is THAT time, not the schedule (the owner, Nov 2026: "instead of
-    // showing scheduled in … either actual in or derived in"): "In" logged,
-    // "Live" from a source, "Sch" only while neither knows.
-    const e = duty.estimate
-    const lastLeg = duty.legs[duty.legs.length - 1]
-    const known = e && e.kind === "actual" ? { helper: lastLeg?.inTime ? "In" : "Live", ms: e.ms } : null
-    const inMs = known?.ms ?? schedInMs
-    const inRow: DutyRow = {
-      label: "IN",
-      value: clock(inMs),
-      sub: [known ? (known.helper === "In" ? "Logged" : "Live") : "Scheduled", latest === null ? null : `max ${clock(latest)}`].filter(Boolean).join(" · "),
-      pairs: [{ helper: known?.helper ?? "Sch", value: clock(inMs) }, ...(latest === null ? [] : [{ helper: "Max", value: clock(latest), slot: latestSlot }])],
-    }
-    // The estimate row says what the IN row does not: how late, and the room to the latest IN.
-    const est = known ? null : estimateRow(brief, schedInMs, latest)
-    return [...fdp, inRow, ...(est ? [est] : [])]
+  const coreRows = (c: DutyCore, extra: DutyRow[] = []): DutyRow[] => {
+    const over = c.maxMin > 0 && c.fdpMin > c.maxMin
+    const est = c.inHelper === "Sch" ? estimateRow(brief, c.schedInMs, c.latestMs) : null
+    return [
+      { label: "Duty Start", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start" },
+      {
+        label: "FDP",
+        value: `${formatDutyClock(c.fdpMin)}${c.maxMin > 0 ? ` / ${formatDutyClock(c.maxMin)}` : ""}`,
+        tone: over ? "fail" : undefined,
+        pairs: [{ helper: c.fdpHelper, value: formatDutyClock(c.fdpMin), morph: "duty-fdp" }, ...(c.maxMin > 0 ? [{ helper: "Max", value: formatDutyClock(c.maxMin), morph: "duty-fdp-max" }] : [])],
+      },
+      ...extra,
+      {
+        label: "IN",
+        value: clock(c.inMs),
+        tone: over ? "fail" : undefined,
+        pairs: [{ helper: c.inHelper, value: clock(c.inMs), morph: "duty-in" }, ...(c.latestMs !== null ? [{ helper: "Max", value: clock(c.latestMs), morph: "duty-in-max" }] : [])],
+      },
+      ...(est ? [est] : []),
+    ]
   }
-  const fdpRow = (planned: number, max: number, slot?: number): DutyRow => ({
-    label: "FDP",
-    value: planned > 0 ? `${formatDutyClock(planned)}${max > 0 ? ` / ${formatDutyClock(max)}` : ""}` : "—",
-    sub: "Scheduled / max",
-    tone: max > 0 && planned > max ? "fail" : undefined,
-    slot,
+  const restRow = (r: { restMinutes: number; requiredRestMinutes: number; compliant: boolean }): DutyRow => ({
+    label: "Rest",
+    value: formatRestSpan(r.restMinutes),
+    sub: `Min ${formatDutyClock(r.requiredRestMinutes)}`,
+    tone: r.compliant ? undefined : "fail",
   })
   const last: DutyRow[] = lastDuty
     ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Off ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true }]
@@ -339,61 +342,43 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const counted = dp?.countedDutyMinutes ?? (dp?.standbyKind === "airport" ? 0 : Math.round(len * 0.2))
     return [
       ...(sb.current ? [] : last),
-      ...(!sb.current && r
-        ? [{ label: "Rest", value: formatRestSpan(r.restMinutes), sub: `Min ${formatDutyClock(r.requiredRestMinutes)}`, tone: r.compliant ? undefined : ("fail" as const) }]
-        : []),
-      { label: "From", value: clock(sb.startMs), sub: day(sb.startMs), slot: 0 },
+      ...(!sb.current && r ? [restRow(r)] : []),
+      { label: "From", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from" },
       sb.current
-        ? { label: "Left", value: span((sb.endMs - brief.now) / MIN_MS), sub: "Not called", slot: 1 }
-        : { label: "Length", value: span(len), slot: 1 },
-      { label: "Until", value: clock(sb.endMs), sub: day(sb.endMs), slot: 2 },
+        ? { label: "Left", value: span((sb.endMs - brief.now) / MIN_MS), sub: "Not called", morph: "duty-left" }
+        : { label: "Length", value: span(len), morph: "duty-left" },
+      { label: "Until", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until" },
       { label: "Counts Toward Limits", value: span(counted), sub: dp?.standbyKind === "airport" ? "Airport standby · para 6(3)" : "20% of home standby · para 6(7)" },
       { label: "Standby Cap", value: "18:00", sub: "Para 6(2)(a)" },
     ]
   }
 
+  const core = dutyCore(brief)
+
   /* A later duty, or one already flown, chosen on the timeline. */
   if (duty.index !== 0 && duty.period) {
-    const dp = duty.period
-    const w = dutyWindow(dp)
-    if (!w) return []
-    const planned = fdpMinutesOf(dp)
-    const r = dp.restBefore
-    const schedIn = w.startMs + planned * MIN_MS
-    return [
-      ...(r
-        ? [{ label: "Rest", value: formatRestSpan(r.restMinutes), sub: `Min ${formatDutyClock(r.requiredRestMinutes)}`, tone: r.compliant ? undefined : ("fail" as const), slot: 0 }]
-        : []),
-      { label: "Report", value: clock(w.startMs), sub: day(w.startMs), slot: 1 },
-      ...inRows([fdpRow(planned, dp.maxFdpMinutes, 2)], w.startMs, schedIn, dp.maxFdpMinutes),
-    ]
+    if (!core) return []
+    const r = duty.period.restBefore
+    return [...(r ? [restRow(r)] : []), ...coreRows(core)]
   }
 
-  /* On duty: the report as it was, the FDP so far. */
+  /* On duty: the FDP left, then the IN. */
   if (phase === "on_duty" && active) {
-    if (active.maxFdpMinutes <= 0) return []
-    const fdpOpen = active.startMs - (active.fdpElapsedMinutes - active.elapsedMinutes) * MIN_MS
+    if (!core) return []
     const left = active.maxFdpMinutes - active.fdpElapsedMinutes
-    const schedIn = lastArrive ?? active.endMs
-    return [
-      { label: "Report", value: clock(active.startMs), sub: day(active.startMs) },
-      ...inRows(
-        [
-          { label: "FDP", value: `${formatDutyClock(active.fdpElapsedMinutes)} / ${formatDutyClock(active.maxFdpMinutes)}`, sub: "So far / max", tone: active.exceeded ? "fail" : undefined, slot: 1 },
-          { label: active.exceeded ? "FDP Over" : "FDP Left", value: span(Math.abs(left)), tone: active.exceeded ? "fail" : undefined, slot: 0 },
-        ],
-        fdpOpen,
-        schedIn,
-        active.maxFdpMinutes,
-        2,
-      ),
-    ]
+    return coreRows(core, [
+      {
+        label: active.exceeded ? "FDP Over" : "FDP Left",
+        value: span(Math.abs(left)),
+        sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`,
+        tone: active.exceeded ? "fail" : undefined,
+      },
+    ])
   }
 
   /* Off duty, the next duty ahead: its rest worked back from its report. */
   if (next && next.restRequiredMinutes > 0) {
     const short = next.legalAtReport === false
-    const schedIn = next.reportMs + next.plannedFdpMinutes * MIN_MS
     return [
       ...last,
       {
@@ -401,12 +386,8 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         value: formatRestSpan(next.restAvailableMinutes),
         sub: `To report · min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
         tone: short ? "fail" : undefined,
-        slot: 0,
       },
-      { label: "Report", value: clock(next.reportMs), sub: day(next.reportMs), slot: 1 },
-      ...(next.plannedFdpMinutes > 0
-        ? inRows([fdpRow(next.plannedFdpMinutes, next.maxFdpMinutes, 2)], next.reportMs, schedIn, next.maxFdpMinutes)
-        : [fdpRow(0, next.maxFdpMinutes, 2)]),
+      ...(core ? coreRows(core) : [{ label: "Duty Start", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start" }]),
     ]
   }
 
@@ -415,8 +396,8 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const legal = Date.parse(rest.legalAtUtc)
     return [
       ...last,
-      { label: "Rest", value: formatRestSpan(rest.elapsedMinutes), sub: "So far", slot: 0 },
-      ...(rest.isLegalNow || !Number.isFinite(legal) ? [] : [{ label: "Legal From", value: clock(legal), slot: 1 }]),
+      { label: "Rest", value: formatRestSpan(rest.elapsedMinutes), sub: "So far", morph: "duty-rest" },
+      ...(rest.isLegalNow || !Number.isFinite(legal) ? [] : [{ label: "Legal From", value: clock(legal), morph: "duty-legal" }]),
     ]
   }
   return last
@@ -463,7 +444,7 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
                   {r.pairs.map((p) => (
                     <span key={p.helper} className="inline-flex items-baseline gap-1">
                       <span className="text-[11px] font-normal text-muted-foreground">{p.helper}</span>
-                      <span suppressHydrationWarning data-morph={p.slot !== undefined ? `slot-${p.slot}-v` : undefined}>
+                      <span suppressHydrationWarning data-morph={p.morph}>
                         {p.value}
                       </span>
                     </span>
@@ -471,7 +452,7 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
                 </span>
               ),
             }
-          : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.slot !== undefined ? `slot-${r.slot}-v` : undefined },
+          : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.morph },
       )}
     />
   )

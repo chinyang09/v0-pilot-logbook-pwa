@@ -30,7 +30,7 @@ import { addDays, localDayKey, lookAheadFor, type LookAhead } from "@/lib/utils/
 import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
-import { Pager, useRememberedPage } from "./pager"
+import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
@@ -87,9 +87,9 @@ export function chainOf(brief: FlightBrief): { legs: SectorLeg[]; route?: string
   return { legs: [], route: status.duty.next?.route }
 }
 
-/** "Now", "Next", "Later" — which duty the card is about. */
+/** "Now", "Next", "Later", "Flown" — which duty the card is about (a past one is said as what it was, not "Past"). */
 export function dutyWord(brief: FlightBrief): string {
-  return brief.duty.current ? "Now" : brief.duty.index === 0 ? "Next" : brief.duty.index < 0 ? "Past" : "Later"
+  return brief.duty.current ? "Now" : brief.duty.index === 0 ? "Next" : brief.duty.index < 0 ? "Flown" : "Later"
 }
 
 
@@ -465,7 +465,7 @@ function CrewPanel({ brief, crew, names, max }: { brief: FlightBrief; crew: Crew
 /**
  * FLIGHT & CREW — the chosen duty's legs (the owner, round 50: the duty is a
  * tile of its own again, and the crew back on the right). Its eyebrow (Now /
- * Next / Later / Past · the day, "Leg 1/2"), then a leg a page — route with
+ * Next / Later / Flown · the day, "Leg 1/2"), then a leg a page — route with
  * its gates, number and times, the aeroplane, the inbound or the flight after
  * — and the leg's flight crew on a panel at the right (`CrewPanel`).
  *
@@ -531,7 +531,9 @@ export function FlightFace({
               {stops.join(stops.length > 2 ? "–" : " – ") || "—"}
             </p>
           ) : (
-            <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill={fill} dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
+            // The dots at the tile's FOOT whatever the leg says (the owner, Dec
+            // 2026: "pagination dot should be at bottom of widget and card").
+            <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
               {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} />}
             </Pager>
           )}
@@ -886,6 +888,8 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
           morph="fl"
           dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}
           below={<OpenFlight brief={brief} i={page} openFlight={openFlight} />}
+          // The dots are at the card's foot (`FlightCardDots`), as the tile's are at its own.
+          dots={false}
         >
           {(i) => <CardLeg brief={brief} i={i} />}
         </Pager>
@@ -893,6 +897,14 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
       {dutyNode}
     </div>
   )
+}
+
+/** The flights card's dots, held at its foot under whatever it scrolls — the leg on show, as the tile is swiped. */
+export function FlightCardDots({ brief }: { brief: FlightBrief }) {
+  const { duty } = brief
+  const count = duty.legs.length
+  const [page] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
+  return <PagerDots count={count} page={page} morph="fl" tone={(i) => legLate(brief, i)} />
 }
 
 /* ── Destinations ────────────────────────────────────────────────────────── */

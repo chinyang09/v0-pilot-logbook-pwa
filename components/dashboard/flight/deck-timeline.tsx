@@ -18,7 +18,7 @@
  * |---|---|
  * | the duty the page is about | the one under the pointer, else the next after it (`selectAt`) — published as it changes (`setChosenDuty`), so the page re-renders only when the pointer crosses into another duty |
  * | the limits | read at the pointer, minute by minute (`useDeckPointer`) |
- * | a tap on a duty | brings it to the pointer |
+ * | a tap | brings the instant tapped to the pointer — on a duty, in a rest, anywhere |
  * | following now | until it is scrolled; back within ten minutes of now it follows again, and the header's Now brings it home |
  * | < and > | the first duty to report after the POINTER, the last to finish before it (`neighbourDuty`) — in a rest that is the duty either side of it, never one beyond |
  * | zoom | a pinch, ctrl-wheel or − / + keys — an hour from 2px to 120px, the pointer's instant held still |
@@ -475,7 +475,18 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           e.preventDefault()
         }}
       >
-        <div className="relative h-full" style={{ width: inner + 2 * pad }}>
+        <div
+          className="relative h-full cursor-pointer"
+          style={{ width: inner + 2 * pad }}
+          // A tap brings the instant tapped to the pointer (the owner, Dec 2026:
+          // "tapping on timeline should scroll to that position") — on a duty,
+          // in a rest, anywhere. A swipe never clicks.
+          onClick={(e) => {
+            const x = e.clientX - e.currentTarget.getBoundingClientRect().left - pad
+            const t = Math.max(fromMs, Math.min(toMs, fromMs + (x / pxH) * H))
+            placeAt(t, true)
+          }}
+        >
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
             <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} now={now} />
@@ -509,7 +520,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             </div>
             {/* The bars, in the strip's middle. */}
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
-              <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} selectable={selectable} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} onPick={go} />
+              <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} />
             </div>
             {now > fromMs && now < toMs && (
               <span className="pointer-events-none absolute w-0.5 rounded-full bg-foreground" style={{ left: xOf(now) - 1, top: TOP_PX, height: stripH }} />
@@ -626,20 +637,16 @@ const Bars = React.memo(function Bars({
   xOf,
   now,
   selectedId,
-  selectable,
   fromMs,
   toMs,
-  onPick,
 }: {
   blocks: readonly DutyBlock[]
   xOf: (ms: number) => number
   now: number
   selectedId: string | null
-  selectable: ReadonlySet<string>
   /** What is drawn: every span is cut to it — a rest of years would otherwise run the strip on past its window. */
   fromMs: number
   toMs: number
-  onPick: (b: Selectable) => void
 }) {
   const span = (a: number, b: number): React.CSSProperties => {
     // Wholly outside what is drawn (a duty shown for the long rest before it): nothing.
@@ -654,7 +661,6 @@ const Bars = React.memo(function Bars({
         const rest = b.restBefore
         const after = b.restAfter
         const selected = b.id === selectedId
-        const choosable = selectable.has(b.id)
         const hatched = b.kind !== "flight" || b.code === "SIM" || b.code === "POS"
         const fdp = b.kind === "flight" && !hatched && b.fdpEndMs > b.startMs
         // The maximum continues the FDP's own box to the latest on-blocks it allows — a duty still to fly only.
@@ -693,10 +699,8 @@ const Bars = React.memo(function Bars({
                 it past the FDP is the post-flight half hour. A non-flight duty is
                 hatched instead. */}
             <span
-              onClick={choosable ? () => onPick(b) : undefined}
               className={cn(
-                "pointer-events-auto absolute inset-y-0 rounded-[3px]",
-                choosable && "cursor-pointer",
+                "absolute inset-y-0 rounded-[3px]",
                 hatched
                   ? "border border-foreground/30 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_18%,transparent)_0_3px,transparent_3px_6px)]"
                   : "bg-foreground/[0.07]",
