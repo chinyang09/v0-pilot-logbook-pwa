@@ -670,6 +670,10 @@ function PointerLabel({ clock, day, now, left }: { clock: (ms: number) => string
   )
 }
 
+/** The duty and its FDP as solid tones of the card (not washes over it), so the marks behind stop at their edges. */
+const DUTY_FILL = "color-mix(in oklch, var(--foreground) 6%, var(--card))"
+const FDP_FILL = "color-mix(in oklch, var(--foreground) 12%, var(--card))"
+
 /**
  * Every duty and the rest before it, in the strip's look. Memoised: the
  * labels re-render as the view moves; the bars only when the duties, the
@@ -716,26 +720,26 @@ const Bars = React.memo(function Bars({
             key={b.id}
             data-duty={b.id}
             data-selected={selected || undefined}
-            className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", selected ? "opacity-100" : "opacity-40")}
+            className={cn("pointer-events-none absolute inset-0 transition-opacity duration-200", selected ? "opacity-100" : "opacity-35")}
           >
             {rest && (
               <>
                 <span
-                  className="absolute inset-y-[36%] rounded-l-[2px] bg-foreground/30"
+                  className="absolute inset-y-[45%] rounded-l-full bg-foreground/35"
                   style={span(rest.startMs, Math.min(rest.minimumEndMs ?? b.startMs, b.startMs))}
                 />
                 {rest.minimumEndMs !== null && b.startMs > rest.minimumEndMs && (
-                  <span className="absolute inset-y-[36%] bg-foreground/12" style={span(rest.minimumEndMs, b.startMs)} />
+                  <span className="absolute inset-y-[45%] bg-foreground/[0.13]" style={span(rest.minimumEndMs, b.startMs)} />
                 )}
                 {rest.status === "short" && rest.minimumEndMs !== null && rest.minimumEndMs > b.startMs && (
-                  <span className="absolute inset-y-[28%] bg-destructive" style={span(b.startMs, rest.minimumEndMs)} />
+                  <span className="absolute inset-y-[40%] rounded-full bg-destructive" style={span(b.startMs, rest.minimumEndMs)} />
                 )}
               </>
             )}
             {after && (
               <>
-                <span className="absolute inset-y-[36%] rounded-l-[2px] bg-foreground/30" style={span(after.startMs, after.minimumEndMs)} />
-                <span className="absolute inset-y-[36%] bg-foreground/12" style={span(after.minimumEndMs, toMs)} />
+                <span className="absolute inset-y-[45%] rounded-l-full bg-foreground/35" style={span(after.startMs, after.minimumEndMs)} />
+                <span className="absolute inset-y-[45%] bg-foreground/[0.13]" style={span(after.minimumEndMs, toMs)} />
               </>
             )}
             {/* The DUTY period, report to off duty: a faint box — what is left of
@@ -743,34 +747,35 @@ const Bars = React.memo(function Bars({
                 hatched instead. */}
             <span
               className={cn(
-                "absolute inset-y-0 rounded-[3px]",
+                "absolute inset-y-0 rounded-[5px]",
                 hatched
-                  ? "border border-foreground/30 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_18%,transparent)_0_3px,transparent_3px_6px)]"
-                  : "bg-foreground/[0.07]",
+                  ? "border border-foreground/25 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_16%,transparent)_0_2px,transparent_2px_6px)]"
+                  : undefined,
               )}
-              style={span(b.startMs, b.endMs)}
+              // Opaque — the grid's lines stop at the box rather than running through it.
+              style={hatched ? span(b.startMs, b.endMs) : { ...span(b.startMs, b.endMs), background: DUTY_FILL }}
             />
             {/* The FDP, report to the last on-blocks: a solid box … */}
             {fdp && (
               <span
-                className={cn("absolute inset-y-0 border border-foreground/50 bg-foreground/[0.14]", extends_ ? "rounded-l-[3px]" : "rounded-[3px]")}
-                style={span(b.startMs, b.fdpEndMs)}
+                className={cn("absolute inset-y-0 border border-foreground/30", extends_ ? "rounded-l-[5px]" : "rounded-[5px]")}
+                style={{ ...span(b.startMs, b.fdpEndMs), background: FDP_FILL }}
               />
             )}
             {/* … carried on, dashed, to its Reg 14 maximum: the same height and
                 the same edges, so the two read as one box — the part used and
                 the part still in hand. */}
             {extends_ && (
-              <span className="absolute inset-y-0 rounded-r-[3px] border border-l-0 border-dashed border-foreground/50" style={span(b.fdpEndMs, b.fdpLimitMs!)} />
+              <span className="absolute inset-y-0 rounded-r-[5px] border border-l-0 border-dashed border-foreground/30" style={span(b.fdpEndMs, b.fdpLimitMs!)} />
             )}
             {/* An FDP past its maximum: the part past it red. */}
-            {over && <span className="absolute inset-y-0 rounded-r-[3px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
+            {over && <span className="absolute inset-y-0 rounded-r-[5px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
             {/* The flying, inside the FDP: flown in ink, scheduled in the accent. */}
             {b.sectors.map((s) =>
               s.positioning || s.simulator ? null : (
                 <span
                   key={s.id}
-                  className={cn("absolute inset-y-[24%] rounded-[2px]", s.planned ? "bg-primary" : "bg-foreground/70")}
+                  className={cn("absolute inset-y-[22%] rounded-[3px]", s.planned ? "bg-primary" : "bg-foreground/75")}
                   style={span(s.outMs, s.inMs)}
                 />
               ),

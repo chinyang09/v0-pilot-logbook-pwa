@@ -211,6 +211,8 @@ export function tonnes(kg: number | null): string {
 export interface LogbookMonth {
   /** "2026-11". */
   month: string
+  /** The day it is counted to (the timeline's pointer), when it is not today. */
+  uptoDay?: string
   blockMinutes: number
   nightMinutes: number
   sectors: number
@@ -221,21 +223,30 @@ export interface LogbookMonth {
   unlogged: Array<{ id: string; flight: string; date: string }>
 }
 
-/** The month of `atMs` (UTC) in the logbook, and what is still to log (`todayUtc`, "YYYY-MM-DD"). */
-export function logbookMonth(flights: readonly FlightLog[], atMs: number, todayUtc: string): LogbookMonth {
+/**
+ * The month of `atMs` (UTC) in the logbook, and what is still to log
+ * (`todayUtc`, "YYYY-MM-DD"). With `uptoDay` — the timeline's pointer's UTC
+ * day (the owner, Dec 2026: the logbook tile follows the timeline as the other
+ * tiles do) — the month is counted TO that day: what was logged on or before
+ * it, and what is rostered after it.
+ */
+export function logbookMonth(flights: readonly FlightLog[], atMs: number, todayUtc: string, uptoDay?: string): LogbookMonth {
   const month = new Date(atMs).toISOString().slice(0, 7)
-  const out: LogbookMonth = { month, blockMinutes: 0, nightMinutes: 0, sectors: 0, landings: 0, rostered: 0, unlogged: [] }
+  const out: LogbookMonth = { month, uptoDay, blockMinutes: 0, nightMinutes: 0, sectors: 0, landings: 0, rostered: 0, unlogged: [] }
   const from = new Date(Date.parse(`${todayUtc}T00:00:00Z`) - 90 * DAY).toISOString().slice(0, 10)
+  // Still to fly: from today, or past the pointer when it looks ahead.
+  const aheadFrom = uptoDay && uptoDay > todayUtc ? uptoDay : todayUtc
   for (const f of flights) {
     if (!f.date || f.deletedAt) continue
     if (f.date >= from && isUnloggedPast(f, todayUtc)) out.unlogged.push({ id: f.id, flight: f.flightNumber || "", date: f.date })
     if (!f.date.startsWith(month) || !isOperatedFlight(f)) continue
     if (f.outTime && f.inTime) {
+      if (uptoDay && f.date > uptoDay) continue
       out.sectors++
       out.blockMinutes += hhmmToMinutes(f.blockTime || "0:00")
       out.nightMinutes += hhmmToMinutes(f.nightTime || "0:00")
       out.landings += (f.dayLandings || 0) + (f.nightLandings || 0)
-    } else if (f.date >= todayUtc) out.rostered++
+    } else if (f.date >= aheadFrom) out.rostered++
   }
   out.unlogged.sort((a, b) => a.date.localeCompare(b.date))
   return out

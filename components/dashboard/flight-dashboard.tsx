@@ -240,6 +240,9 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
   }
 }
 
+/** An instant's UTC day — a stable key for the pointer store. */
+const utcDayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
 export function FlightDashboard({ className }: { className?: string }) {
   // The duty under the timeline's pointer (null: the default, in progress or
   // next). Coming back to the page keeps it, and the timeline where it was
@@ -605,11 +608,15 @@ export function FlightDashboard({ className }: { className?: string }) {
       return r?.data ? ofpBrief(r.data) : null
     })
   }, [legs, planRecords])
-  const logbook = React.useMemo(
-    () => logbookMonth(flights, dutyAtMs ?? now, new Date().toISOString().slice(0, 10)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty; "today" with dayKey
-    [flights, dutyAtMs, dayKey],
-  )
+  // The logbook as at the timeline's pointer, by its UTC day (a flight is
+  // keyed on one) — live as it scrolls, one render per day crossed.
+  const pointerUtcDay = useDeckPointerKey(utcDayOf)
+  const logbook = React.useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    if (pointerUtcDay !== null && pointerUtcDay !== today) return logbookMonth(flights, Date.parse(`${pointerUtcDay}T12:00:00Z`), today, pointerUtcDay)
+    return logbookMonth(flights, dutyAtMs ?? now, today)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty or the pointer; "today" with dayKey
+  }, [flights, dutyAtMs, dayKey, pointerUtcDay])
   const extras = React.useMemo(() => ({ sun, daysOff, ofp, logbook }), [sun, daysOff, ofp, logbook])
 
   /* ── Formatting ──────────────────────────────────────────────────────── */

@@ -93,7 +93,10 @@ export function Pager({
   bleed = false,
   dots = true,
   foot,
+  footLeft,
 }: {
+  /** What sits in the dots' row LEFT of them, as `foot` sits right (the airport tile's wind). Only with `foot` and `fill`. */
+  footLeft?: (item: number) => React.ReactNode
   /**
    * What sits IN the dots' row, beside them, for the item on show (the
    * airport tile's QNH — the owner, Dec 2026: "QNH to sit inline with the dot
@@ -183,10 +186,11 @@ export function Pager({
   const dotsOf = () => <PagerDots count={count} page={page} morph={morph} tone={dotTone ? (i) => Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean) : undefined} />
   const footRow = (dotsNode: React.ReactNode) => {
     const right = fill && foot ? foot(Math.min(items - 1, page * per)) : null
-    if (!right) return dotsNode
+    const left = fill && footLeft ? footLeft(Math.min(items - 1, page * per)) : null
+    if (!right && !left) return dotsNode
     return (
       <div className={cn("grid grid-cols-[1fr_auto_1fr] items-end", fill ? "pt-1.5" : "mt-1.5")}>
-        <span />
+        <span className="flex min-w-0 justify-start">{left}</span>
         <span className="flex h-3 items-center justify-center">{dotsNode}</span>
         <span className="flex min-w-0 justify-end">{right}</span>
       </div>
@@ -283,7 +287,12 @@ export function Pager({
                   the dots' row; the dots stay put over it (the owner, Dec
                   2026: "qnh also swipe together with widget page. But
                   pagination dot stays"). */}
-              {footInPages && <div className="flex h-3 shrink-0 items-center justify-end pt-1.5 box-content">{foot!(Math.min(items - 1, i * per))}</div>}
+              {footInPages && (
+                <div className="flex h-3 shrink-0 items-center justify-between gap-2 pt-1.5 box-content">
+                  <span className="flex min-w-0">{footLeft?.(Math.min(items - 1, i * per))}</span>
+                  <span className="flex min-w-0 justify-end">{foot!(Math.min(items - 1, i * per))}</span>
+                </div>
+              )}
             </div>
           ))}
         </div>

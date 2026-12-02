@@ -1980,3 +1980,14 @@ textarea:focus-within {
 }
 .currency-sweep { opacity: 0.35; animation: currency-sweep 0.7s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .currency-sweep { animation: none; } }
+
+/* A kept-alive page shown again after a THEME change takes its new colours at
+   once: its styles were not kept up to date while it was hidden (it is
+   skipped), and every colour transition in it ran from the old theme to the
+   new one — the Flight Deck's "flash" (the owner, Dec 2026). Set for the
+   reveal's first frames only (`KeepAlivePages`). */
+[data-theme-settle] *,
+[data-theme-settle] *::before,
+[data-theme-settle] *::after {
+  transition: none !important;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { addMonths, daysBetween, dotAt, dotLayout, lookAheadDays, lookAheadFor } from "../currency-dots"
+import { addDays, addMonths, daysBetween, dotAt, dotLayout, lookAheadDays, lookAheadFor } from "../currency-dots"
 
 describe("the currency dot calendar", () => {
   it("looks 90 days, six months or a year ahead by the tile's width", () => {
@@ -24,8 +24,21 @@ describe("the currency dot calendar", () => {
     expect(dotAt(l, "2026-11-23")).toEqual({ week: 1, row: 0, index: 3 }) // the Monday after
     expect(dotAt(l, "2027-02-18")?.index).toBe(90)
     expect(dotAt(l, "2027-02-19")).toBeNull()
-    // A year ahead is 52 weeks and a bit.
-    expect(dotLayout("2026-11-20", "1y").weeks).toBe(53)
+    // A year ahead takes up to 54 columns — the most it can need, so the grid
+    // keeps its size whichever day the timeline's pointer starts it on.
+    expect(dotLayout("2026-11-20", "1y").weeks).toBe(54)
+  })
+
+  it("keeps the same number of columns whatever day it starts on", () => {
+    for (const ahead of ["90d", "6m", "1y"] as const) {
+      const widths = new Set(Array.from({ length: 400 }, (_, i) => dotLayout(addDays("2026-01-01", i), ahead).weeks))
+      expect(widths.size).toBe(1)
+      // …and every day it draws fits in them.
+      for (let i = 0; i < 400; i += 13) {
+        const l = dotLayout(addDays("2026-01-01", i), ahead)
+        expect(Math.ceil((l.offset + l.days) / 7)).toBeLessThanOrEqual(l.weeks)
+      }
+    }
   })
 
   it("puts a day already gone on today, and names each month where it starts", () => {
