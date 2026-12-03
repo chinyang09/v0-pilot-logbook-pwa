@@ -83,6 +83,9 @@ describe("ofpBrief — a leg's OFP in a line, off a REAL package", () => {
     const o = ofpBrief(b)
     expect(o).toMatchObject({ flight: "TR438", cruise: "FL290", tripTime: "1:07", blockKg: 6125 })
     expect(o.notams).toBeGreaterThan(0)
+    // Inside its maximum by more than 1%: neither amber nor red.
+    expect(o.towTight).toBe(false)
+    expect(o.towOver).toBe(false)
     expect(tonnes(o.blockKg)).toBe("6.1t")
     expect(tonnes(null)).toBe("—")
   })

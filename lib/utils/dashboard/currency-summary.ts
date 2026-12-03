@@ -99,12 +99,14 @@ export function currencySummary(
       const lapsesBeforeDuty = now !== "fail" && dutyAtMs !== null && lapse !== null && lapse <= dutyAtMs
       const ahead = asOfMs === null ? null : daysLeftAt(c.expiryDate, asOfMs)
       const days = ahead ?? today ?? c.daysRemaining
-      // Forecast, a document that has gone by then is still renewable today: a
-      // caution ("before duty"), not the red of one already expired.
+      // Forecast, a document that has GONE by that day reads "Expired", and
+      // an expiry is red wherever it is said (the owner, Dec 2026: "warning
+      // be in amber but expired should be in red"). Still valid then but
+      // inside its warning window, or lapsing before the duty, is amber.
       const state: RequirementState =
         ahead === null
           ? lapsesBeforeDuty && now === "ok" ? "caution" : now
-          : now === "fail"
+          : now === "fail" || ahead < 0
             ? "fail"
             : lapsesBeforeDuty || ahead <= c.warningDays
               ? "caution"

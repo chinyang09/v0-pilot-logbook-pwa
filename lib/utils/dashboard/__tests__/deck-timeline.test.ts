@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -336,5 +336,38 @@ describe("jumpTargetOf — where < / > put the pointer", () => {
     const at = jumpTargetOf({ ...blocks[1], fdpEndMs: 19.5 * H }, 30 * H)
     expect(neighbourDuty(blocks, at, -1)?.id).toBe("a")
     expect(neighbourDuty(blocks, jumpTargetOf(blocks[0], 30 * H), 1)?.id).toBe("b")
+  })
+})
+
+describe("limitSpark — a limit's hours left over its window", () => {
+  const periods = [
+    duty({ id: "d1", date: "2026-11-01", dutyMinutes: 600, flightMinutes: 420 }),
+    duty({ id: "d2", date: "2026-11-03", dutyMinutes: 600, flightMinutes: 420 }),
+  ]
+  const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
+
+  it("reads hours LEFT at whole-hour steps — the same line anywhere inside a step", () => {
+    const step = sparkStep("duty-14")
+    expect(step % 3_600_000).toBe(0)
+    const base = Math.floor(at("2026-11-05T00:00:00Z") / step) * step
+    const a = limitSpark(index, "duty-14", base)
+    const b = limitSpark(index, "duty-14", base + step - 60_000)
+    expect(a.points).toEqual(b.points)
+    for (const p of a.points) {
+      expect(p.t % step).toBe(0)
+      expect(p.left).toBeCloseTo(90 * 60 - rollingDaysAt(index, "duty14", p.t))
+    }
+    expect(a.limitMinutes).toBe(90 * 60)
+  })
+
+  it("covers the limit's window behind the instant and a little ahead", () => {
+    const step = sparkStep("duty-14")
+    const t = Math.floor(at("2026-11-05T00:00:00Z") / step) * step
+    const s = limitSpark(index, "duty-14", t)
+    expect(s.fromMs).toBeLessThanOrEqual(t - 14 * DAY)
+    expect(s.toMs).toBeGreaterThan(t)
+    // Before any duty every hour is left; after both, 20h are used.
+    expect(s.points[0].left).toBe(90 * 60)
+    expect(s.points.find((p) => p.t === t)?.left).toBe(90 * 60 - 1200)
   })
 })

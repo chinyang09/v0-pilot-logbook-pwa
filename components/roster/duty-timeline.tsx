@@ -870,17 +870,27 @@ export function DutyTimeline({
                 {/* Each document's lapse — 00:00 SGT after its last valid day. */}
                 {lapses
                   .filter((l) => l.lapseMs > drawFrom && l.lapseMs < drawTo)
-                  .map((l) => (
-                    <div
-                      key={l.id}
-                      className="pointer-events-none absolute bottom-0 border-l-2 border-status-warning/70"
-                      style={{ left: xOf(l.lapseMs), top: AXIS_H }}
-                    >
-                      <span className="absolute left-1 top-4 max-w-28 truncate rounded bg-status-warning/90 px-1 text-[9px] font-semibold uppercase leading-[12px] text-background">
-                        {l.name} exp
-                      </span>
-                    </div>
-                  ))}
+                  .map((l) => {
+                    // A lapse still ahead is a warning (amber); one already
+                    // passed is an expired document (red).
+                    const gone = l.lapseMs <= nowMs
+                    return (
+                      <div
+                        key={l.id}
+                        className={cn("pointer-events-none absolute bottom-0 border-l-2", gone ? "border-destructive/70" : "border-status-warning/70")}
+                        style={{ left: xOf(l.lapseMs), top: AXIS_H }}
+                      >
+                        <span
+                          className={cn(
+                            "absolute left-1 top-4 max-w-28 truncate rounded px-1 text-[9px] font-semibold uppercase leading-[12px]",
+                            gone ? "bg-destructive/90 text-white" : "bg-status-warning/90 text-background",
+                          )}
+                        >
+                          {l.name} exp
+                        </span>
+                      </div>
+                    )
+                  })}
 
                 {/* Now — between what has happened and what is scheduled. */}
                 {nowMs > drawFrom && nowMs < drawTo && (

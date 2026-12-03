@@ -75,6 +75,8 @@ export interface DeckTimelineProps {
   /** A point in time as the app writes one, and a day. */
   clock: (ms: number) => string
   day: (ms: number) => string
+  /** The OTHER clock at an instant — home base (SGT) beside Zulu, Zulu beside local — for the pointer's label. */
+  otherClock?: (ms: number) => string
   /** The page is on screen: the timeline follows the clock only then. */
   active: boolean
   /** Its height, px — one row of the deck's grid. */
@@ -82,14 +84,14 @@ export interface DeckTimelineProps {
 }
 
 /** The top line (the pointer's label, the days) and the bottom one (the hours), px. */
-const TOP_PX = 18
-const FOOT_PX = 14
+const TOP_PX = 22
+const FOOT_PX = 16
 /** A minor line's spacing at which it starts to fade in — `deckTicks`' threshold; fully drawn at twice it. */
 const MINOR_FADE_FROM_PX = 20
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
 const WHEEL_ZOOM = 0.01
 
-export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, active, height }: DeckTimelineProps) {
+export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, active, height }: DeckTimelineProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(0)
   React.useLayoutEffect(() => {
@@ -599,7 +601,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         >
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
-            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} now={now} />
+            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} otherClock={otherClock} now={now} />
             {/* What is past is faintly shaded, so the strip reads which side
                 of now it is on without hunting for the line. */}
             {now > fromMs && (
@@ -655,13 +657,13 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
                 midnight in ink, the six-hourly ones firmer than the rest, so
                 the time is read off the strongest figures first. */}
             {majorMin < 1440 && (
-              <div className="absolute inset-x-0 h-3 text-[9px] tabular-nums text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
+              <div className="absolute inset-x-0 h-3.5 text-[10.5px] leading-[14px] tabular-nums tracking-wide text-muted-foreground/80" style={{ top: TOP_PX + stripH + 1 }}>
                 {marks.map((m) => (
                   <span
                     key={m.ms}
                     className={cn(
                       "absolute -translate-x-1/2 whitespace-nowrap",
-                      m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/80",
+                      m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/75",
                     )}
                     style={{ left: xOf(m.ms) }}
                   >
@@ -685,7 +687,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         {/* A caret under its label: the instant read is the one it points at. */}
         <span className="absolute -top-px h-0 w-0 -translate-x-1/2 border-x-[4px] border-t-[4px] border-x-transparent border-t-primary" />
       </span>
-      <PointerLabel clock={clock} day={dayY} now={now} left={pad} />
+      <PointerLabel clock={clock} otherClock={otherClock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
       <JumpButtons choosable={choosable} now={now} day={dayY} onStep={step} top={TOP_PX + stripH / 2} />
     </div>
@@ -734,12 +736,23 @@ function JumpButton({ dir, disabled, onClick, top, label }: { dir: -1 | 1; disab
   )
 }
 
-/** The pointer label's text, and half its width with a gap either side (10px figures, ~6px each). */
-const pointerText = (pointer: number | null, now: number, clock: (ms: number) => string, day: (ms: number) => string) =>
-  `${pointer === null ? "Now" : day(pointer).replace(/^\w+,?\s*/, "")} · ${clock(pointer ?? now)}`
-const pointerHalfPx = (text: string) => text.length * 3 + 10
-/** A 9px uppercase day label's width per character. */
-const DAY_CHAR_PX = 6
+/**
+ * The pointer label's three parts — the day, the time, the other clock — and
+ * half its width with a gap either side (12px figures ~6.6px each, the parts'
+ * gaps included), so a day label never runs in under it.
+ */
+const pointerParts = (pointer: number | null, now: number, clock: (ms: number) => string, day: (ms: number) => string, otherClock?: (ms: number) => string) => {
+  const at = pointer ?? now
+  return {
+    day: pointer === null ? "Now" : day(pointer).replace(/^\w+,?\s*/, ""),
+    time: clock(at),
+    other: otherClock ? otherClock(at) : "",
+  }
+}
+const pointerHalfPx = (p: { day: string; time: string; other: string }) =>
+  ((p.day.length + p.time.length + p.other.length) * 6.6 + (p.other ? 26 : 14) + 20) / 2 + 8
+/** A 10px uppercase, tracked day label's width per character. */
+const DAY_CHAR_PX = 7.2
 
 /**
  * The days at their midnights — but none UNDER the pointer's label, which
@@ -747,12 +760,26 @@ const DAY_CHAR_PX = 6
  * letters past the label's edge ("17 Nov · 00:29Z V"). Reads the pointer off
  * the store, so only these few spans re-render as the strip scrolls.
  */
-function DayLabels({ midnights, xOf, day, clock, now }: { midnights: number[]; xOf: (ms: number) => number; day: (ms: number) => string; clock: (ms: number) => string; now: number }) {
+function DayLabels({
+  midnights,
+  xOf,
+  day,
+  clock,
+  otherClock,
+  now,
+}: {
+  midnights: number[]
+  xOf: (ms: number) => number
+  day: (ms: number) => string
+  clock: (ms: number) => string
+  otherClock?: (ms: number) => string
+  now: number
+}) {
   const pointer = useDeckPointer()
   const centre = xOf(pointer ?? now)
-  const clear = pointerHalfPx(pointerText(pointer, now, clock, day))
+  const clear = pointerHalfPx(pointerParts(pointer, now, clock, day, otherClock))
   return (
-    <div className="absolute inset-x-0 top-0.5 h-3 text-[9px] font-semibold text-muted-foreground">
+    <div className="absolute inset-x-0 top-1 h-4 text-[10px] font-medium uppercase leading-4 tracking-[0.08em] text-muted-foreground">
       {midnights.map((ms) => {
         // The short date — "28 Nov", no weekday — centred on its midnight.
         const text = day(ms + 12 * H).replace(/^\w+,\s*/, "")
@@ -770,15 +797,38 @@ function DayLabels({ midnights, xOf, day, clock, now }: { midnights: number[]; x
 }
 
 /** The instant under the pointer, read off the store so only this re-renders as the strip scrolls. */
-function PointerLabel({ clock, day, now, left }: { clock: (ms: number) => string; day: (ms: number) => string; now: number; left: number }) {
+function PointerLabel({
+  clock,
+  otherClock,
+  day,
+  now,
+  left,
+}: {
+  clock: (ms: number) => string
+  otherClock?: (ms: number) => string
+  day: (ms: number) => string
+  now: number
+  left: number
+}) {
   const pointer = useDeckPointer()
+  const p = pointerParts(pointer, now, clock, day, otherClock)
+  // The day quiet, the time the one thing in ink, the other clock quiet
+  // after a hairline — one line the eye reads time-first (the owner, Dec
+  // 2026: "date and time to be more obvious", with the base time beside it).
   return (
     <span
       style={{ left }}
-      className="pointer-events-none absolute top-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-card px-1.5 text-[10px] font-semibold tabular-nums text-foreground"
+      className="pointer-events-none absolute top-0 flex h-[19px] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-2 text-[12px] leading-none tabular-nums"
       suppressHydrationWarning
     >
-      {pointerText(pointer, now, clock, day)}
+      <span className={cn("font-medium text-muted-foreground", pointer === null && "text-primary")}>{p.day}</span>
+      <span className="font-semibold tracking-tight text-foreground">{p.time}</span>
+      {p.other && (
+        <>
+          <span aria-hidden className="h-2.5 w-px bg-border" />
+          <span className="font-medium text-muted-foreground">{p.other}</span>
+        </>
+      )}
     </span>
   )
 }

@@ -112,6 +112,60 @@ export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEF
   })
 }
 
+/** A limit's SPARKLINE: its hours LEFT through its own window up to the pointer, and a little way on. */
+export interface LimitSpark {
+  /** Instants and minutes LEFT (the limit less what is used then), oldest first. */
+  points: { t: number; left: number }[]
+  fromMs: number
+  toMs: number
+  limitMinutes: number
+}
+
+/** How many steps a sparkline is drawn in — a line, not a chart. */
+export const SPARK_STEPS = 48
+
+/** The span a limit's sparkline looks back (its own window) and ahead (a quarter of it, at least two days). */
+function sparkSpan(id: LimitId): { back: number; ahead: number } {
+  const w = LIMIT_WINDOWS.find((x) => x.id === id)!
+  const back = w.days * DAY
+  return { back, ahead: Math.max(2 * DAY, back / 4) }
+}
+
+/** A sparkline's step — a whole number of hours, so the grid sits on the clock. */
+export function sparkStep(id: LimitId, steps = SPARK_STEPS): number {
+  const { back, ahead } = sparkSpan(id)
+  return Math.max(H, Math.round((back + ahead) / steps / H) * H)
+}
+
+/**
+ * The sparkline of one limit (the owner, Dec 2026: "a modern sparkline with
+ * limit line. Tracking hours left"): the hours LEFT read the regulation's way
+ * (`rollingDaysAt`, as the figure beside it) at evenly spaced instants from
+ * one whole window before `atMs` to a quarter of a window after it (at least
+ * two days) — where it has been and where the roster takes it. The instants
+ * sit on clock multiples of the step (`sparkStep`), so the line is the SAME
+ * for every `atMs` inside one step: a scroll rebuilds it a step at a time,
+ * not every minute. The caller lays the instant itself onto it.
+ */
+export function limitSpark(
+  index: RollingIndex,
+  id: LimitId,
+  atMs: number,
+  limits: FTLLimits = DEFAULT_FTL_LIMITS,
+  steps = SPARK_STEPS,
+): LimitSpark {
+  const w = LIMIT_WINDOWS.find((x) => x.id === id)!
+  const limitMinutes = Math.round(w.limitHours(limits) * 60)
+  const { back, ahead } = sparkSpan(id)
+  const step = sparkStep(id, steps)
+  const at = Math.floor(atMs / step) * step
+  const first = at - Math.ceil(back / step) * step
+  const last = at + Math.ceil(ahead / step) * step + step
+  const points: { t: number; left: number }[] = []
+  for (let t = first; t <= last; t += step) points.push({ t, left: limitMinutes - rollingDaysAt(index, KIND[id], t) })
+  return { points, fromMs: first, toMs: last, limitMinutes }
+}
+
 /** The worst of the limits — the limits tile's edge. */
 export function limitsTone(rows: readonly LimitAt[]): "fail" | "caution" | null {
   if (rows.some((r) => r.state === "fail")) return "fail"

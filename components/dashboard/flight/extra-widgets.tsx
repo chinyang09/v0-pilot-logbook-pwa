@@ -112,7 +112,8 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
 export function daysOffTone(brief: FlightBrief): "fail" | "caution" | null {
   const d = brief.extras.daysOff
   if (!d) return null
-  if (d.findings.some((f) => f.severity === "violation")) return "fail"
+  // Past the seventh date worked is para 5(4)(a) exceeded (red); the seventh itself, the last allowed (amber).
+  if (d.findings.some((f) => f.severity === "violation") || (d.runDay !== null && d.runDay > 7)) return "fail"
   if (d.findings.length || (d.runDay !== null && d.runDay >= 7)) return "caution"
   return null
 }
@@ -214,7 +215,9 @@ export function DaysOffBody({ brief }: { brief: FlightBrief }) {
 
 /* ── Briefing ────────────────────────────────────────────────────────────── */
 
-export function briefingTone(brief: FlightBrief): "caution" | null {
+/** Over its maximum is an exceedance (red); within 1% of it, a warning (amber). */
+export function briefingTone(brief: FlightBrief): "fail" | "caution" | null {
+  if (brief.extras.ofp.some((o) => o?.towOver)) return "fail"
   return brief.extras.ofp.some((o) => o?.towTight) ? "caution" : null
 }
 
@@ -236,7 +239,11 @@ export function BriefingFace({ brief }: { brief: FlightBrief }) {
                   <span className="min-w-0 truncate text-muted-foreground">
                     <span className="text-foreground">{o.cruise ?? "—"}</span> · {o.tripTime || "—"} · <span className="text-foreground">{tonnes(o.blockKg)}</span>
                     {o.alternate && <> · {brief.code(o.alternate)}</>}
-                    {o.towTight && <span className="font-semibold text-status-warning"> · TOW</span>}
+                    {o.towOver ? (
+                      <span className="font-semibold text-destructive"> · TOW</span>
+                    ) : (
+                      o.towTight && <span className="font-semibold text-status-warning"> · TOW</span>
+                    )}
                   </span>
                 ) : (
                   <span className="truncate text-muted-foreground">No briefing</span>
@@ -276,7 +283,7 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
                     label: "TOW",
                     value: `${tonnes(o.tow.planned)} / ${tonnes(o.tow.max)}`,
                     sub: "Planned / max",
-                    tone: o.towTight ? "caution" : undefined,
+                    tone: o.towOver ? "fail" : o.towTight ? "caution" : undefined,
                   },
                   { label: "NOTAMs", value: String(o.notams) },
                 ]}

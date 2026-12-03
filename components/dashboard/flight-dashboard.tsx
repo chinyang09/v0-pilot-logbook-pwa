@@ -629,6 +629,15 @@ export function FlightDashboard({ className }: { className?: string }) {
 
   /* ── Formatting ──────────────────────────────────────────────────────── */
   const zone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+  // The timeline pointer's second clock (the owner, Dec 2026: "include local
+  // base time"): home base beside Zulu, Zulu beside local — the FDP page's rule.
+  const otherClock = React.useCallback(
+    (ms: number) =>
+      display?.useZuluTime !== false
+        ? `${formatInstant(ms, { ...display, useZuluTime: false }, "Asia/Singapore")} SGT`
+        : formatInstant(ms, { ...display, useZuluTime: true }),
+    [display],
+  )
   const pref = display?.airportIdentifier
   const iataOf = React.useMemo(() => {
     const m = new Map<string, string>()
@@ -825,6 +834,7 @@ export function FlightDashboard({ className }: { className?: string }) {
         zulu={display?.useZuluTime !== false}
         clock={brief.clock}
         day={brief.day}
+        otherClock={otherClock}
         active={isActive}
         height={timelinePx || 112}
       />
