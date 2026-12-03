@@ -24,7 +24,8 @@ import { REQ_TONE } from "./instruments"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { limitOrder, type LimitId } from "@/lib/utils/dashboard/limit-detail"
-import type { LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { LIMIT_CAUTION_SHARE, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { LimitSpark } from "./limit-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
 import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, marginText, useLimitsAtPointer, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
@@ -650,7 +651,8 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   const used = req?.usedMinutes ?? d.usedMinutes
   const tone = state === "fail" ? "fail" : state === "caution" ? "caution" : undefined
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-  const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * 0.1 ? "caution" : undefined)
+  // Amber where the tile turns amber (80% used), red at none left.
+  const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * (1 - LIMIT_CAUTION_SHARE) ? "caution" : undefined)
   const margin = brief.margin?.each.find((e) => e.limit === d.label)
   // The SAME four rows for every limit, "—" where one has nothing to say: a
   // limit with fewer rows changed the card's height under the tabs, and the
@@ -701,6 +703,18 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         <p className="mt-1 text-[11px] text-muted-foreground" suppressHydrationWarning>
           {limitSpan(used)} used · {d.days === 365 ? "12 months" : `${d.days} × 24h`} to {atMs === null ? "now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`}
         </p>
+        {/* Its hours left through the window and on into the roster, to the limit line. */}
+        {req && (
+          <LimitSpark
+            index={brief.rolling}
+            limit={req}
+            atMs={Math.floor((atMs ?? brief.now) / 60_000) * 60_000}
+            nowMs={brief.now}
+            height={48}
+            className="mt-3"
+            morph={`lim-bar-${d.id}`}
+          />
+        )}
       </div>
       <div className="mt-2">
         <CardTable rows={rows} />

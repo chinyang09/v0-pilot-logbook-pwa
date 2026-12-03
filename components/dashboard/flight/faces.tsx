@@ -14,6 +14,7 @@ import { limitOrder } from "@/lib/utils/dashboard/limit-detail"
 import { limitsAt, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
+import { LimitSpark } from "./limit-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
 import { DutyClockFace, dutyClockView } from "./duty-clock"
@@ -1077,8 +1078,16 @@ export function currencyRows(brief: FlightBrief): CurrencyRow[] {
       const beforeDuty =
         r.id === "recency" && r.state !== "fail" && brief.duty.atMs !== null && Number.isFinite(lapseMs) && lapseMs <= brief.duty.atMs
       const ahead = r.id === "recency" && r.state !== "fail" ? daysAt : null
+      // Lapsed by that day is red, as a lapse today is; inside its last
+      // fortnight, or lapsing before the duty, amber.
       const state: Requirement["state"] =
-        beforeDuty || (ahead !== null && ahead <= RECENCY_CAUTION_DAYS) ? "caution" : ahead !== null ? "ok" : r.state
+        ahead !== null && ahead < 0
+          ? "fail"
+          : beforeDuty || (ahead !== null && ahead <= RECENCY_CAUTION_DAYS)
+            ? "caution"
+            : ahead !== null
+              ? "ok"
+              : r.state
       const value = ahead === null ? r.value : ahead < 0 ? "Lapsed" : `${ahead}d`
       return {
         key: r.id,
@@ -1293,6 +1302,8 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
   // In concern first, else the regulation's order (`limitOrder`).
   const { rows, atMs } = useLimitsAtPointer(brief)
   const limits = limitOrder(rows, (id) => rows.find((r) => r.id === id)?.state)
+  // The instant the figures are read at, to the minute — where each sparkline's dot sits.
+  const readAt = Math.floor((atMs ?? brief.now) / 60_000) * 60_000
   // A third of the row: the figure alone ("81h").
   const narrow = (size?.cols ?? 3) < 2
   // WIDE: two columns, each with what is used against its limit.
@@ -1343,18 +1354,15 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
               {r.label}
               {!tiny && ` · of ${Math.round(r.limitMinutes / 60)}h`}
             </p>
-            <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" data-morph={`lim-bar-${r.id}`} data-morph-stretch>
-              <span
-                className={cn("block h-full rounded-full", r.state === "ok" ? "bg-muted-foreground" : REQ_TONE[r.state].fill)}
-                style={{ width: `${Math.min(100, Math.max(0, r.fraction * 100))}%` }}
-              />
-            </span>
+            <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} height={18} className="mt-1.5" morph={`lim-bar-${r.id}`} />
           </div>
         </>
       )
     }
   }
   const shown = limits
+  // The line takes what the tile can give it: four to a phone's 3 × 3, more where it is tall.
+  const sparkHeight = pairs ? 12 : fill ? 20 : (size?.rows ?? 1) >= 1.5 ? 18 : 14
   return (
     <>
       {label}
@@ -1362,10 +1370,8 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
       {/* Filling the page's height, the rows under it take the room (`TileRows`). */}
       <ul className={cn(pairs ? "grid grid-cols-2 gap-x-5 gap-y-2" : fill ? "flex flex-col gap-2" : "flex min-h-0 flex-1 flex-col justify-around gap-1.5")}>
         {shown.map((r) => {
-          // What is LEFT is the question ("how much more"); the bar shows what is used.
+          // What is LEFT is the question ("how much more"), and the sparkline tracks it.
           const left = hoursLeftOf(r.remainingMinutes)
-          const fraction = Math.min(1, Math.max(0, r.fraction))
-          const fill = r.state === "ok" ? "bg-muted-foreground" : REQ_TONE[r.state].fill
           // Dark cockpit: "left" while there is room; plain words when there is not.
           const word = r.state === "fail" ? " at limit" : r.state === "caution" ? " near limit" : " left"
           return (
@@ -1380,9 +1386,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
                   {wide && <span className="text-muted-foreground"> · {Math.floor(r.usedMinutes / 60)} / {Math.round(r.limitMinutes / 60)}h</span>}
                 </span>
               </span>
-              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted" data-morph={`lim-bar-${r.id}`} data-morph-stretch>
-                <span className={cn("block h-full rounded-full", fill)} style={{ width: `${fraction * 100}%` }} />
-              </span>
+              <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} height={sparkHeight} className="mt-1" morph={`lim-bar-${r.id}`} />
             </li>
           )
         })}

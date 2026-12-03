@@ -178,8 +178,10 @@ export interface OfpBrief {
   blockKg: number | null
   alternate: string
   tow: { planned: number | null; max: number | null }
-  /** Take-off weight within 1% of its maximum: worth a look. */
+  /** Take-off weight within 1% of its maximum: worth a look (amber). */
   towTight: boolean
+  /** Take-off weight OVER its maximum: an exceedance (red). */
+  towOver: boolean
   notams: number
 }
 
@@ -196,7 +198,8 @@ export function ofpBrief(b: Briefing): OfpBrief {
     blockKg: j.initB.block,
     alternate: j.initA.altn,
     tow: { planned, max },
-    towTight: planned !== null && max !== null && max > 0 && planned >= max * 0.99,
+    towTight: planned !== null && max !== null && max > 0 && planned >= max * 0.99 && planned <= max,
+    towOver: planned !== null && max !== null && max > 0 && planned > max,
     notams: b.notams?.items?.filter((n) => !n.duplicate).length ?? 0,
   }
 }

@@ -79,11 +79,11 @@ describe("currencySummary — forecast to a later duty", () => {
     expect(f.attention[0]).toMatchObject({ figure: "21d", state: "caution", daysRemaining: 21 })
   })
 
-  it("reads the duty's SINGAPORE day, and a document gone by then is a caution, not expired", () => {
+  it("reads the duty's SINGAPORE day, and a document gone by then is expired (red)", () => {
     const dg = doc({ id: "dg", code: "DG", description: "DG", expiryDate: "2026-12-09", daysRemaining: 16 })
     // 9 Dec 17:00Z is 10 Dec 01:00 SGT — the day after its last valid day.
     const at = Date.UTC(2026, 11, 9, 17, 0)
-    expect(currencySummary([dg], at, at).attention[0]).toMatchObject({ figure: "Expired", state: "caution", lapsesBeforeDuty: true })
+    expect(currencySummary([dg], at, at).attention[0]).toMatchObject({ figure: "Expired", state: "fail", lapsesBeforeDuty: true })
     // 9 Dec 15:00Z is still 9 Dec in Singapore: its last day.
     const last = Date.UTC(2026, 11, 9, 15, 0)
     expect(currencySummary([dg], last, last).attention[0]).toMatchObject({ figure: "Today", state: "caution" })
