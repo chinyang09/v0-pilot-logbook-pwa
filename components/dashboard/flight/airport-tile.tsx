@@ -547,7 +547,7 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
   if (stations.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No duty ahead</p>
   return (
     <div>
-      <Pager count={stations.length} page={page} onPage={setPage} morph="ap" bleed>
+      <Pager count={stations.length} page={page} onPage={setPage} morph="ap">
         {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} openFlight={openFlight} />}
       </Pager>
       <EnRoute brief={brief} />

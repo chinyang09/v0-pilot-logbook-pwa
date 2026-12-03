@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -292,5 +292,49 @@ describe("deckTicks — the marks at every zoom", () => {
   it("dates each day while the days have room, else every second, else weekly", () => {
     expect(dayLabelEvery(17)).toBe(1)
     expect(dayLabelEvery(2)).toBe(2)
+  })
+})
+
+describe("jumpTargetOf — where < / > put the pointer", () => {
+  const H = 3_600_000
+  const duty = { startMs: 10 * H, endMs: 20 * H, fdpEndMs: 19.5 * H }
+
+  it("a duty still to come or in progress: its report", () => {
+    expect(jumpTargetOf(duty, 5 * H)).toBe(10 * H + 1_000)
+    expect(jumpTargetOf(duty, 15 * H)).toBe(10 * H + 1_000)
+  })
+
+  it("a duty already over: the end of its FDP, the last on-blocks", () => {
+    expect(jumpTargetOf(duty, 30 * H)).toBe(19.5 * H)
+  })
+
+  it("an open duty (a sector not on blocks) is not over, whatever the clock", () => {
+    expect(jumpTargetOf({ ...duty, open: true }, 30 * H)).toBe(10 * H + 1_000)
+  })
+
+  it("a duty with no FDP of its own stays a minute inside its end, so the pointer still selects it", () => {
+    const sby = { startMs: 10 * H, endMs: 20 * H, fdpEndMs: 20 * H }
+    const t = jumpTargetOf(sby, 30 * H)
+    expect(t).toBe(20 * H - 60_000)
+    expect(selectAt([{ id: "s", startMs: 10 * H, endMs: 20 * H }], t)).toBe("s")
+  })
+
+  it("past an OPEN duty that reaches to its report, the jump still selects the duty it was sent to", () => {
+    const open = choosableOf([
+      { id: "a", startMs: 0, endMs: 5 * H, open: true },
+      { id: "b", startMs: 10 * H, endMs: 20 * H },
+    ])
+    expect(selectAt(open, jumpTargetOf({ startMs: 10 * H, endMs: 20 * H }, 0))).toBe("b")
+    expect(selectAt(open, 10 * H - 30_000)).toBe("a")
+  })
+
+  it("stepping on from a jump target reaches the duty either side", () => {
+    const blocks = [
+      { id: "a", startMs: 0, endMs: 5 * H },
+      { id: "b", startMs: 10 * H, endMs: 20 * H },
+    ]
+    const at = jumpTargetOf({ ...blocks[1], fdpEndMs: 19.5 * H }, 30 * H)
+    expect(neighbourDuty(blocks, at, -1)?.id).toBe("a")
+    expect(neighbourDuty(blocks, jumpTargetOf(blocks[0], 30 * H), 1)?.id).toBe("b")
   })
 })
