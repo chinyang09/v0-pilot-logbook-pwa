@@ -53,7 +53,7 @@ import { WINDOW_MS, briefStations, stationWindows, type StationWindow } from "@/
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatInstant } from "@/lib/utils/tz-format"
-import { formatDayAt } from "@/lib/utils/date"
+import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
 import { getAirportByIcao, getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress } from "@/lib/db/stores/reference/airports.store"
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
@@ -483,11 +483,11 @@ export function FlightDashboard({ className }: { className?: string }) {
 
   /* ── Crew and destinations ───────────────────────────────────────────── */
   const crew = React.useMemo(
-    () => crewOnDuty(legs, flights, personnel ?? [], dayKey),
+    () => crewOnDuty(legs, flights, personnel ?? [], utcDayOfKey(dayKey)),
     [legs, flights, personnel, dayKey],
   )
   const legCrew = React.useMemo(
-    () => legs.map((l) => crewOnDuty([l], flights, personnel ?? [], dayKey)),
+    () => legs.map((l) => crewOnDuty([l], flights, personnel ?? [], utcDayOfKey(dayKey))),
     [legs, flights, personnel, dayKey],
   )
   const firstDepart = times[0]?.departMs ?? dutyAtMs
@@ -622,9 +622,8 @@ export function FlightDashboard({ className }: { className?: string }) {
   }, [legs, planRecords])
   // The logbook as at the duty; at the timeline's pointer in its own tile (`briefAtDay`).
   const logbook = React.useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    return logbookMonth(flights, dutyAtMs ?? now, today)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty; "today" with dayKey
+    return logbookMonth(flights, dutyAtMs ?? now, utcDayOfKey(dayKey))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the month moves with the duty, not each minute of `now`
   }, [flights, dutyAtMs, dayKey])
   const extras = React.useMemo(() => ({ sun, daysOff, ofp, logbook }), [sun, daysOff, ofp, logbook])
 

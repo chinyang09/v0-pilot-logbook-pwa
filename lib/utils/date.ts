@@ -148,6 +148,25 @@ export function formatYMDMedium(ymd: string): string {
 }
 
 /**
+ * `useDayKey()`'s key at an instant: "YYYY-MM-DD|YYYY-MM-DD", the device's
+ * local date then the UTC date, ZERO-PADDED. Every reader compares the halves
+ * as strings against a stored "YYYY-MM-DD", so an unpadded "2026-12-3" sorted
+ * after "2026-12-22": for the first nine days of every month the 10th–29th
+ * read as past, and the logbook called a whole roster "not logged".
+ */
+export function dayKeyOfDate(now: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0")
+  const local = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
+  const utc = `${now.getUTCFullYear()}-${p(now.getUTCMonth() + 1)}-${p(now.getUTCDate())}`
+  return `${local}|${utc}`
+}
+
+/** The UTC "YYYY-MM-DD" half of a `useDayKey()` key ("" before it is known). */
+export function utcDayOfKey(dayKey: string): string {
+  return dayKey.split("|")[1] ?? ""
+}
+
+/**
  * Is a stored "YYYY-MM-DD" (UTC) date today, or a day either side of it?
  *
  * `dayKey` is `useDayKey()`'s "local|utc" key, so a caller re-renders when the

@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import { useFlights } from "./use-flights"
 import { usePersonnel } from "./use-crew"
 import { useDayKey } from "@/hooks/use-day-key"
+import { utcDayOfKey } from "@/lib/utils/date"
 import { crewFlyingHistory, type CrewHistory } from "@/lib/utils/crew-history"
 
 const NONE = new Map<string, CrewHistory>()
@@ -17,11 +18,9 @@ export function useCrewHistory(): Map<string, CrewHistory> {
   const { flights } = useFlights()
   const { personnel } = usePersonnel()
   const dayKey = useDayKey()
-  const today = dayKey.split("|")[1] || ""
+  const today = utcDayOfKey(dayKey)
   return useMemo(() => {
     if (!today || flights.length === 0 || personnel.length === 0) return NONE
-    const [y, m, d] = today.split("-").map(Number)
-    const iso = new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10)
-    return crewFlyingHistory(flights, personnel, iso)
+    return crewFlyingHistory(flights, personnel, today)
   }, [flights, personnel, today])
 }

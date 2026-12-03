@@ -1,6 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+import { dayKeyOfDate } from "@/lib/utils/date"
 
 /**
  * A key that changes when the DATE changes — local or UTC, whichever turns
@@ -19,9 +20,7 @@ import { useSyncExternalStore } from "react"
  */
 
 function currentKey(now = new Date()): string {
-  const local = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
-  const utc = `${now.getUTCFullYear()}-${now.getUTCMonth() + 1}-${now.getUTCDate()}`
-  return `${local}|${utc}`
+  return dayKeyOfDate(now)
 }
 
 function msToNextBoundary(now = new Date()): number {

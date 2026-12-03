@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { formatRestSpan } from "../dashboard/duty-status"
-import { formatDay, formatDayAt, formatDayParts, formatStamp, formatYMDMedium, formatYMDShort, formatDayRange, isWithinADayOfToday } from "../date"
+import { formatDay, formatDayAt, formatDayParts, formatStamp, formatYMDMedium, formatYMDShort, formatDayRange, isWithinADayOfToday, dayKeyOfDate, utcDayOfKey } from "../date"
+import { isUnloggedPast } from "../logbook-now"
 
 describe("the app's day: Ddd, d Mmm yy", () => {
   it("writes a stored date with weekday, unpadded day, month and two-digit year", () => {
@@ -60,7 +61,7 @@ describe("formatDayRange", () => {
 })
 
 describe("isWithinADayOfToday — what NOW is offered on", () => {
-  // useDayKey()'s shape: "local|utc", months and days unpadded.
+  // useDayKey()'s shape: "local|utc", zero-padded.
   const key = "2026-11-10|2026-11-10"
 
   it("is true today and a day either side (UTC)", () => {
@@ -76,13 +77,37 @@ describe("isWithinADayOfToday — what NOW is offered on", () => {
   })
 
   it("reads the UTC half of the key across a month end", () => {
-    expect(isWithinADayOfToday("2026-11-30", "2026-12-1|2026-12-1")).toBe(true)
-    expect(isWithinADayOfToday("2026-11-29", "2026-12-1|2026-12-1")).toBe(false)
+    expect(isWithinADayOfToday("2026-11-30", "2026-12-01|2026-12-01")).toBe(true)
+    expect(isWithinADayOfToday("2026-11-29", "2026-12-01|2026-12-01")).toBe(false)
   })
 
   it("keeps the offer when the date or the key cannot be read", () => {
     expect(isWithinADayOfToday("", key)).toBe(true)
     expect(isWithinADayOfToday(undefined, key)).toBe(true)
     expect(isWithinADayOfToday("2025-06-21", "")).toBe(true)
+  })
+})
+
+describe("useDayKey's key — compared as a stored YYYY-MM-DD", () => {
+  it("is zero-padded on both halves", () => {
+    const at = new Date(Date.UTC(2026, 11, 3, 4, 0))
+    expect(utcDayOfKey(dayKeyOfDate(at))).toBe("2026-12-03")
+    expect(dayKeyOfDate(at)).toMatch(/^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it("on 3 Dec a flight on 22–29 Dec is still ahead, not 'not logged' (the owner's logbook)", () => {
+    const today = utcDayOfKey(dayKeyOfDate(new Date(Date.UTC(2026, 11, 3, 4, 0))))
+    for (const date of ["2026-12-10", "2026-12-19", "2026-12-22", "2026-12-29"]) {
+      expect(isUnloggedPast({ date, outTime: "", inTime: "", scheduledOut: "02:00", scheduledIn: "04:00" }, today)).toBe(false)
+    }
+    expect(isUnloggedPast({ date: "2026-12-02", outTime: "", inTime: "", scheduledOut: "02:00", scheduledIn: "04:00" }, today)).toBe(true)
+  })
+
+  it("an overnight sector written H:MM keeps until its arrival day is over", () => {
+    expect(isUnloggedPast({ date: "2026-12-02", outTime: "", inTime: "", scheduledOut: "23:40", scheduledIn: "9:05" }, "2026-12-03")).toBe(false)
+  })
+
+  it("before the key is known nothing is called past", () => {
+    expect(utcDayOfKey("")).toBe("")
   })
 })
