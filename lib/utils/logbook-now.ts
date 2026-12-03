@@ -1,4 +1,5 @@
 import { isFlownFlight } from "./flight-calculations"
+import { hhmmToMinutes } from "./time"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /**
@@ -53,7 +54,8 @@ export function isUnloggedPast(
   if (flight.entryType === "simulator" || flight.isSimulator) return false
   if (isFlownFlight(flight)) return false
   let arrival = flight.date
-  if (flight.scheduledOut && flight.scheduledIn && flight.scheduledIn < flight.scheduledOut) {
+  // By the clock, not the string: "9:05" sorts after "23:40".
+  if (flight.scheduledOut && flight.scheduledIn && hhmmToMinutes(flight.scheduledIn) < hhmmToMinutes(flight.scheduledOut)) {
     const [y, m, d] = flight.date.split("-").map(Number)
     arrival = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
   }

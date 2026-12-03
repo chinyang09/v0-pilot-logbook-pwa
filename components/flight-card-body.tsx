@@ -20,7 +20,7 @@ import type { DisplayPreferences } from "@/types/db/stores.types";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
 import { getDepartureDisplay, getArrivalDisplay } from "@/lib/utils/airport-display";
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
-import { parseYMDLocal as parseDateLocal } from "@/lib/utils/date";
+import { parseYMDLocal as parseDateLocal, utcDayOfKey } from "@/lib/utils/date";
 import { entryDuration, isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { isUnloggedPast } from "@/lib/utils/logbook-now";
 import { useDayKey } from "@/hooks/use-day-key";
@@ -136,7 +136,7 @@ export function FlightCardBody({
   // says, not what the logbook is missing.
   const dayKey = useDayKey();
   const unlogged =
-    showStatusIcons && !diffs && isScheduled && isUnloggedPast(flight, dayKey.split("|")[1] ?? "");
+    showStatusIcons && !diffs && isScheduled && isUnloggedPast(flight, utcDayOfKey(dayKey));
   const planned = isScheduled && !unlogged;
 
   // A scheduled-time change is drawn in the slot only while the slot SHOWS

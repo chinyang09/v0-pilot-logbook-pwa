@@ -2694,6 +2694,11 @@ Three places where the app knew the answer and still made the pilot find it:
   opens the flight. An unflown sector counts toward nothing, so a missing one
   quietly understates recency and the limits — it drew in the accent, as if
   still ahead. Simulators are never flagged (a session may record no times).
+  "Today" is the UTC half of `useDayKey()`'s key (`utcDayOfKey`), and the key
+  is ZERO-PADDED (`dayKeyOfDate`): it was "2026-12-3", which sorts after
+  "2026-12-22", so on the 1st–9th of every month the whole roster from the
+  10th to the 29th read "not logged" (the owner, 3 Dec 26) — and the crew
+  history dropped those flights from "next together".
 
 **Decluttered in the same pass:** a comparison card no longer explains itself
 in a sentence under every row ("Your entry is on record…") — the held side is
@@ -6727,6 +6732,7 @@ When making changes, be aware of these high-impact files:
 - Do not go back to `@gutenye/ocr-node` / `ocr-browser` — their plumbing recognised the keypad, pulled in 10MB of opencv.js for the browser, and had no way to stop early. The models are the same; `lib/ocr/engine/core.ts` is the plumbing, once for both runtimes
 - Do not load a cross-origin resource without CORS (`crossOrigin="anonymous"`, or a CORP header from its server) — every response carries `Cross-Origin-Embedder-Policy: require-corp` so the OCR engine can run multi-threaded, and a no-cors cross-origin image, script or iframe is now BLOCKED, not merely opaque. Do not drop the COOP/COEP headers to get one working, and do not switch to `credentialless` (Safari lacks it, so the platforms would diverge)
 - Do not call `skipWaiting()` on install or reload on every `controllerchange` — a new worker waits for the user's "Update"; and do not put `/_next/static` back in the trimmed dynamic cache
+- Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"
 - Do not read "today" in a memo keyed only on data — a dashboard left open overnight froze its recency and its period. Depend on `useDayKey()`
 - Do not let recency read as met on or after its lapse date, whatever the counts say, and do not count a flight exactly 90 days back — `lapseIso` is the first day NOT current
 - Do not parse a date-only string with `new Date("YYYY-MM-DD")` for a LOCAL comparison — it is UTC midnight, the previous day west of UTC. Build it from its parts
