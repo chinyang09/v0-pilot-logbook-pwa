@@ -47,6 +47,7 @@ import {
   deckWindow,
   needsRecentre,
   neighbourDuty,
+  jumpTargetOf,
   selectAt,
   type Selectable,
 } from "@/lib/utils/dashboard/deck-timeline"
@@ -307,8 +308,23 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       }
       window.clearTimeout(idle.current)
       idle.current = window.setTimeout(() => {
+        // A jump's smooth scroll stops on a whole pixel — up to half a minute
+        // short of the report at a fine scale, which read 01:59 for a 02:00
+        // report and left the duty before it chosen. It lands on its target.
+        const target = jumping.current
         jumping.current = null
-        const at = tOf(atPointer(el))
+        let at = tOf(atPointer(el))
+        if (target !== null && Math.abs(at - target) < (2 / pxH) * H + MIN) {
+          placeAt(target)
+          at = target
+          pointerRef.current = at
+          setDeckPointer(at)
+          const id = selectAt(choosable, at)
+          if (id !== lastChosen.current) {
+            lastChosen.current = id
+            setChosenDuty(id)
+          }
+        }
         // Come to rest by now: it follows the clock again.
         if (Math.abs(at - nowRef.current) < NOW_SNAP_MS) {
           lastChosen.current = undefined
@@ -330,7 +346,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         }
       }, 140)
     })
-  }, [tOf, atPointer, choosable, placeAt, recentre])
+  }, [tOf, atPointer, choosable, placeAt, recentre, pxH])
   React.useEffect(
     () => () => {
       cancelAnimationFrame(raf.current)
@@ -391,9 +407,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   )
   const dated = React.useMemo(() => new Set(days), [days])
 
+  const blockById = React.useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks])
+  // A duty's report, or the end of its FDP once it is over (`jumpTargetOf`).
+  const targetOf = React.useCallback(
+    (b: Selectable) => jumpTargetOf(blockById.get(b.id) ?? b, nowRef.current),
+    [blockById],
+  )
   const go = React.useCallback(
     (b: Selectable) => {
-      const t = b.startMs + (b.endMs - b.startMs) / 2
+      const t = targetOf(b)
       if (!needsRecentre(t, windowRef.current, 0)) {
         placeAt(t, true)
         return
@@ -409,13 +431,13 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       setChosenDuty(id)
       recentre(t)
     },
-    [placeAt, choosable, recentre],
+    [placeAt, choosable, recentre, targetOf],
   )
   const step = (dir: -1 | 1) => {
     const from = jumping.current ?? pointerRef.current ?? nowRef.current
     const b = neighbourDuty(choosable, from, dir)
     if (!b) return
-    jumping.current = b.startMs + (b.endMs - b.startMs) / 2
+    jumping.current = targetOf(b)
     go(b)
   }
 
@@ -761,9 +783,15 @@ function PointerLabel({ clock, day, now, left }: { clock: (ms: number) => string
   )
 }
 
-/** The duty and its FDP as solid tones of the card (not washes over it), so the marks behind stop at their edges. */
-const DUTY_FILL = "color-mix(in oklch, var(--foreground) 6%, var(--card))"
-const FDP_FILL = "color-mix(in oklch, var(--foreground) 12%, var(--card))"
+/**
+ * The duty and its FDP as solid tones of the card (not washes over it), so
+ * the marks behind stop at their edges. The duty's own tone is a clear step
+ * off the strip, with a hairline of its own: at 6% the part of it past the
+ * FDP — the post-flight half hour — all but vanished on a dark card (the
+ * owner, Dec 2026). The FDP is the same step again inside it.
+ */
+const DUTY_FILL = "color-mix(in oklch, var(--foreground) 13%, var(--card))"
+const FDP_FILL = "color-mix(in oklch, var(--foreground) 24%, var(--card))"
 
 /**
  * Every duty and the rest before it, in the strip's look. Memoised: the
@@ -839,6 +867,7 @@ const Bars = React.memo(function Bars({
             <span
               className={cn(
                 "absolute inset-y-0 rounded-[7px]",
+                !hatched && "border border-foreground/20",
                 hatched
                   ? "border border-foreground/25 bg-[repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_16%,transparent)_0_2px,transparent_2px_6px)]"
                   : undefined,
@@ -858,7 +887,7 @@ const Bars = React.memo(function Bars({
             {/* The FDP, report to the last on-blocks: a solid box. */}
             {fdp && (
               <span
-                className="absolute inset-y-0 rounded-[7px] border border-foreground/25"
+                className="absolute inset-y-0 rounded-[7px] border border-foreground/30"
                 style={{ ...span(b.startMs, b.fdpEndMs), background: FDP_FILL }}
               />
             )}

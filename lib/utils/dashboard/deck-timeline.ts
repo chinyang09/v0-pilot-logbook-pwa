@@ -217,6 +217,27 @@ export function neighbourDuty(blocks: readonly Selectable[], atMs: number, dir: 
   return best
 }
 
+/**
+ * Where a jump to a duty (< / >) puts the pointer (the owner, Dec 2026: "move
+ * to start of flight duty instead of middle … for completed duty, it can move
+ * to the end"): its REPORT for a duty still to come or in progress — what a
+ * pilot looks ahead to — and the end of its FDP, its last on-blocks, for one
+ * already over, where the duty tile reads how it ran against its maximum.
+ * Kept inside the duty — a second past the report (an open duty before it
+ * reaches TO the report, and at the instant itself the two touch), a minute
+ * short of the end (a non-flight duty's FDP is none, and its end is the next
+ * duty's ground) — so the pointer selects the duty it was sent to.
+ */
+export function jumpTargetOf(
+  b: { startMs: number; endMs: number; fdpEndMs?: number; open?: boolean },
+  nowMs: number,
+): number {
+  const done = !b.open && b.endMs <= nowMs
+  if (!done) return b.startMs + 1_000
+  const end = b.fdpEndMs !== undefined && b.fdpEndMs > b.startMs ? b.fdpEndMs : b.endMs
+  return Math.max(b.startMs, Math.min(end, b.endMs - 60_000))
+}
+
 /** The fewest and most pixels an hour takes when the timeline is zoomed (the owner: "expanded and contract"). */
 export const DECK_PX_PER_HOUR_MIN = 2
 export const DECK_PX_PER_HOUR_MAX = 120

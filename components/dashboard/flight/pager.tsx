@@ -73,6 +73,19 @@ export function PagerDots({ count, page, morph, tone }: { count: number; page: n
 }
 
 /**
+ * The window runs to the tile's (or the card's) own edge — it reaches across
+ * the 12px padding round the content, and every page carries that padding
+ * back as its own gutter. A swiped page then travels ACROSS the padding to
+ * the border, as a native pager does, rather than vanishing UNDER it at the
+ * content's edge (the owner, Dec 2026); and what a page draws a little
+ * outside its text (the airport card's lit TAF periods) stays on that page.
+ * Beside the flights tile's crew panel the right edge is the gap before the
+ * panel's divider, which is the same 12px.
+ */
+const EDGE_BLEED = "-mx-3"
+const EDGE_PAD = "px-3"
+
+/**
  * Pages a tile can be SWIPED between (the owner: "allow the airport widget to
  * be swipable"), with a dot for each under them. A swipe is pointer events on
  * a transformed track, not a scroller — the tile is a button, and a scroller
@@ -90,7 +103,6 @@ export function Pager({
   perPage = 1,
   dotTone,
   below,
-  bleed = false,
   dots = true,
   foot,
   footLeft,
@@ -106,13 +118,6 @@ export function Pager({
   foot?: (item: number) => React.ReactNode
   /** Draw the dots — a tile one short row tall has no room for them (a swipe still pages). */
   dots?: boolean
-  /**
-   * The window reaches 8px past the content on each side and every page
-   * carries its own 8px gutter, so what a page draws a little OUTSIDE its
-   * text (the airport card's lit TAF periods) stays on that page — it was
-   * clipped on one side and showed on the next page on the other.
-   */
-  bleed?: boolean
   /** What sits under the pages and over the dots, not swiped (the flights card's duty and its Open). */
   below?: React.ReactNode
   /**
@@ -189,7 +194,7 @@ export function Pager({
     const left = fill && footLeft ? footLeft(Math.min(items - 1, page * per)) : null
     if (!right && !left) return dotsNode
     return (
-      <div className={cn("grid grid-cols-[1fr_auto_1fr] items-end", fill ? "pt-1.5" : "mt-1.5")}>
+      <div className={cn("grid grid-cols-[1fr_auto_1fr] items-end", EDGE_PAD, fill ? "pt-1.5" : "mt-1.5")}>
         <span className="flex min-w-0 justify-start">{left}</span>
         <span className="flex h-3 items-center justify-center">{dotsNode}</span>
         <span className="flex min-w-0 justify-end">{right}</span>
@@ -220,7 +225,7 @@ export function Pager({
   }
   return (
     <div
-      className={cn("relative overflow-hidden", fill && "flex min-h-0 flex-1 flex-col", bleed && "-mx-2")}
+      className={cn("relative overflow-hidden", fill && "flex min-h-0 flex-1 flex-col", EDGE_BLEED)}
       data-pager
       style={{ touchAction: "pan-y" }}
       onPointerDown={(e) => {
@@ -281,7 +286,7 @@ export function Pager({
           style={{ transform: `translateX(${-page * 100}%)` }}
         >
           {Array.from({ length: count }, (_, i) => (
-            <div key={i} className={cn("w-full shrink-0", fill && "flex flex-col", bleed && "px-2")} aria-hidden={i !== page || undefined}>
+            <div key={i} className={cn("w-full shrink-0", fill && "flex flex-col", EDGE_PAD)} aria-hidden={i !== page || undefined}>
               {pageOf(i)}
               {/* The page's own foot (the airport's QNH) swipes WITH it, in
                   the dots' row; the dots stay put over it (the owner, Dec
@@ -297,7 +302,7 @@ export function Pager({
           ))}
         </div>
       </div>
-      {below}
+      {below && <div className={EDGE_PAD}>{below}</div>}
       {footInPages ? (
         <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex h-3 items-center justify-center", !dots && "hidden")}>
           {dotsOf()}
