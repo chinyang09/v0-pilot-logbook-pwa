@@ -60,6 +60,13 @@ describe("limitDetails", () => {
     const again = limitDetails(past, all, asOf, past[3])
     expect(again.every((x) => x.next === null)).toBe(true)
   })
+
+  it("says what the chosen duty adds, counted yet or not (the tile's +)", () => {
+    expect(by["duty-14"].addsMinutes).toBe(420)
+    const again = limitDetails(past, all, asOf, past[3])
+    expect(again.find((x) => x.id === "duty-14")?.addsMinutes).toBe(past[3].countedDutyMinutes ?? past[3].dutyMinutes)
+    expect(limitDetails(past, all, asOf, null).every((x) => x.addsMinutes === null)).toBe(true)
+  })
 })
 
 describe("limitOrder (the Flight Deck's order)", () => {
