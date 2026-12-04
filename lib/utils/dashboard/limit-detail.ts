@@ -23,6 +23,8 @@ const utcDay = (ms: number) => Math.floor(ms / DAY) * DAY
 interface Window {
   id: LimitId
   label: string
+  /** The limits tile's "ticker" (the owner, Dec 2026: "Duty 14d / Flt 12m"). */
+  short: string
   days: number
   field: "duty" | "flight"
   limitHours: (l: FTLLimits) => number
@@ -30,10 +32,10 @@ interface Window {
 
 /** The four windows, in the regulation's pairs (Reg 12, Reg 107). */
 export const LIMIT_WINDOWS: Window[] = [
-  { id: "duty-14", label: "Duty 14d", days: 14, field: "duty", limitHours: (l) => l.maxDuty14Days },
-  { id: "duty-28", label: "Duty 28d", days: 28, field: "duty", limitHours: (l) => l.maxDuty28Days },
-  { id: "flight-28", label: "Flight 28d", days: 28, field: "flight", limitHours: (l) => l.maxFlight28Days },
-  { id: "flight-365", label: "Flight 12m", days: 365, field: "flight", limitHours: (l) => l.maxFlight365Days },
+  { id: "duty-14", label: "Duty 14d", short: "Duty 14d", days: 14, field: "duty", limitHours: (l) => l.maxDuty14Days },
+  { id: "duty-28", label: "Duty 28d", short: "Duty 28d", days: 28, field: "duty", limitHours: (l) => l.maxDuty28Days },
+  { id: "flight-28", label: "Flight 28d", short: "Flt 28d", days: 28, field: "flight", limitHours: (l) => l.maxFlight28Days },
+  { id: "flight-365", label: "Flight 12m", short: "Flt 12m", days: 365, field: "flight", limitHours: (l) => l.maxFlight365Days },
 ]
 
 /** A duty's minutes as a window of that kind counts them. */
@@ -69,6 +71,12 @@ export interface LimitDetail {
   rollOff: { atMs: number; date: string; minutes: number } | null
   /** The chosen duty, not yet counted: what it adds, and what it leaves in the window that holds it. */
   next: { minutes: number; leavesMinutes: number } | null
+  /**
+   * What the CHOSEN duty adds to this window, counted yet or not (the limits
+   * tile's "+10:20" — the owner, Dec 2026: "the '+' will be how much added to
+   * the limit count"); a standby its 20%. Null with no duty chosen.
+   */
+  addsMinutes: number | null
   /** The tightest this window gets over the roster ahead (from tomorrow): what is left, and on which day. */
   tightestAhead: { leftMinutes: number; date: string } | null
 }
@@ -145,6 +153,7 @@ export function limitDetails(
       contributors,
       rollOff,
       next: nextImpact,
+      addsMinutes: next ? countedMinutes(next, w.field) : null,
       tightestAhead,
     }
   })

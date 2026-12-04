@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -339,14 +339,14 @@ describe("jumpTargetOf — where < / > put the pointer", () => {
   })
 })
 
-describe("limitSpark — a limit's hours left over its window", () => {
+describe("limitSpark — a limit's hours used over its window", () => {
   const periods = [
     duty({ id: "d1", date: "2026-11-01", dutyMinutes: 600, flightMinutes: 420 }),
     duty({ id: "d2", date: "2026-11-03", dutyMinutes: 600, flightMinutes: 420 }),
   ]
   const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
 
-  it("reads hours LEFT at whole-hour steps — the same line anywhere inside a step", () => {
+  it("reads hours USED at whole-hour steps — the same line anywhere inside a step", () => {
     const step = sparkStep("duty-14")
     expect(step % 3_600_000).toBe(0)
     const base = Math.floor(at("2026-11-05T00:00:00Z") / step) * step
@@ -355,7 +355,7 @@ describe("limitSpark — a limit's hours left over its window", () => {
     expect(a.points).toEqual(b.points)
     for (const p of a.points) {
       expect(p.t % step).toBe(0)
-      expect(p.left).toBeCloseTo(90 * 60 - rollingDaysAt(index, "duty14", p.t))
+      expect(p.used).toBeCloseTo(rollingDaysAt(index, "duty14", p.t))
     }
     expect(a.limitMinutes).toBe(90 * 60)
   })
@@ -366,8 +366,26 @@ describe("limitSpark — a limit's hours left over its window", () => {
     const s = limitSpark(index, "duty-14", t)
     expect(s.fromMs).toBeLessThanOrEqual(t - 14 * DAY)
     expect(s.toMs).toBeGreaterThan(t)
-    // Before any duty every hour is left; after both, 20h are used.
-    expect(s.points[0].left).toBe(90 * 60)
-    expect(s.points.find((p) => p.t === t)?.left).toBe(90 * 60 - 1200)
+    // Before any duty nothing is used; after both, 20h.
+    expect(s.points[0].used).toBe(0)
+    expect(s.points.find((p) => p.t === t)?.used).toBe(1200)
+  })
+})
+
+describe("limitTicks — where the limits card writes its dates", () => {
+  it("each Monday for a window of weeks", () => {
+    const ticks = limitTicks("duty-14", at("2026-11-01T05:00:00Z"), at("2026-11-30T00:00:00Z"))
+    expect(ticks.map((t) => new Date(t).toISOString().slice(0, 10))).toEqual(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"])
+    for (const t of ticks) expect(new Date(t).getUTCDay()).toBe(1)
+  })
+
+  it("the first of every third month for a year", () => {
+    const ticks = limitTicks("flight-365", at("2025-11-20T00:00:00Z"), at("2026-12-20T00:00:00Z"))
+    expect(ticks.map((t) => new Date(t).toISOString().slice(0, 10))).toEqual(["2026-01-01", "2026-04-01", "2026-07-01", "2026-10-01"])
+  })
+
+  it("a start on a quarter's first day counts it", () => {
+    const ticks = limitTicks("flight-365", at("2026-01-01T00:00:00Z"), at("2026-04-02T00:00:00Z"))
+    expect(ticks.map((t) => new Date(t).toISOString().slice(0, 10))).toEqual(["2026-01-01", "2026-04-01"])
   })
 })

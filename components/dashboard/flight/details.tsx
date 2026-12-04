@@ -23,11 +23,11 @@ import { formatDay } from "@/lib/utils/date"
 import { REQ_TONE } from "./instruments"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
-import { limitOrder, type LimitId } from "@/lib/utils/dashboard/limit-detail"
-import { LIMIT_CAUTION_SHARE, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
+import { LIMIT_CAUTION_SHARE, limitTicks, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { LimitSpark } from "./limit-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, marginText, useLimitsAtPointer, shortDay, shortName } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, marginText, useLimitPage, useLimitsAtPointer, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody } from "./airport-tile"
@@ -204,7 +204,7 @@ export function widgetContent(
         actions: [{ id: "cur", label: "Currencies", run: () => ctx.go(WIDGET_HREF.currency!) }],
       }
     case "limits":
-      return { header: "face", body: <LimitsBody brief={brief} />, actions: [fdp] }
+      return { header: "label", body: <LimitsBody brief={brief} />, actions: [fdp] }
     case "sun":
       return { header: "label", body: <SunBody brief={brief} />, actions: [] }
     case "daysOff":
@@ -615,49 +615,55 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
   )
 }
 
-/** A span of the limits card: "50:12" under 100 hours, "983h" past it. */
-const limitSpan = (min: number) => (Math.abs(min) >= 100 * 60 ? `${Math.trunc(min / 60)}h` : formatDutyClock(Math.max(0, Math.round(min))))
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+/** A date on the card's axis (UTC, as the windows are): "16 Nov" weekly, "Apr" quarterly — "Jan 27" at a year's turn. */
+function tickLabelOf(days: number) {
+  return (t: number) => {
+    const d = new Date(t)
+    if (days <= 60) return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+    return d.getUTCMonth() === 0 ? `Jan ${String(d.getUTCFullYear()).slice(2)}` : MONTHS[d.getUTCMonth()]
+  }
+}
 
 /**
- * The limits card (the owner, Nov 2026: a pilot opening it wants "how much
- * headroom do I have left, what is pushing me against a limit, and what could
- * trip me up next"). One limit at a time — the tightest when it opens, the
- * others a tap away — read as:
+ * The limits card, after a stock app's chart card (the owner, Dec 2026: "we
+ * need to rework on limits card as well, look at these widgets/cards for
+ * inspiration"). One limit at a time — the one the tile is swiped to, the
+ * others a tab away (the stock card's period pills):
  *
  * | | |
  * |---|---|
- * | headroom | left of the limit, large; used, and the basis (logged duties, whole UTC days to today) |
- * | Frees Up | the next day to roll out of the window, and what it takes with it |
- * | Next Duty | what the chosen duty adds, and what it leaves (the roster before it counted) |
- * | Tightest Ahead | the least the window holds over the roster ahead, and when |
- * | If This Duty Runs Late | how much later the chosen duty can run inside this window |
- * | Counted | the duties filling the window, the largest first |
+ * | the hero | the ticker and its window; the hours used, large, over "/90"; what is LEFT in its state's colour and "+" what the chosen duty adds |
+ * | beside it | After This Duty (what it leaves, the roster before it counted) and If It Runs Late — the stock card's Buy / Sell |
+ * | the chart | the hours used through the window, toward the limit line at the top, its dates under it (`limitTicks`) |
+ * | the table | Frees Up and Tightest Ahead — the SAME rows for every limit, "—" where one has nothing to say, so the card keeps its height under the tabs |
  *
- * All of it off `limitDetails` — the same sum the tile's bars read.
+ * All of it off `limitDetails` and `limitsAt` — the sums the tile reads.
  */
 function LimitsBody({ brief }: { brief: FlightBrief }) {
   const details = brief.limits
   // The figures as the tile reads them, at the timeline's pointer.
   const { rows: atPointer, atMs } = useLimitsAtPointer(brief)
   const reqs = React.useMemo(() => new Map<string, LimitAt>(atPointer.map((r) => [r.id, r])), [atPointer])
-  // Opens on the limit the tile leads with: one in concern, else the first.
-  const ordered = React.useMemo(() => limitOrder(details, (id) => reqs.get(id)?.state), [details, reqs])
-  const [chosen, setChosen] = React.useState<LimitId | null>(null)
-  const d = details.find((x) => x.id === (chosen ?? ordered[0]?.id)) ?? null
-  if (!d) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
-  const req = reqs.get(d.id)
-  const state = req?.state ?? "ok"
-  const remaining = req?.remainingMinutes ?? d.remainingMinutes
-  const used = req?.usedMinutes ?? d.usedMinutes
-  const tone = state === "fail" ? "fail" : state === "caution" ? "caution" : undefined
+  // The page the tile is on — a tab here swipes the tile too.
+  const [page, setPage] = useLimitPage(brief, atPointer)
+  const d = details.find((x) => x.id === LIMIT_WINDOWS[page]?.id) ?? details[0] ?? null
+  const req = d ? reqs.get(d.id) : undefined
+  if (!d || !req) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
+  const state = req.state
+  const toneText = state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground"
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   // Amber where the tile turns amber (80% used), red at none left.
   const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * (1 - LIMIT_CAUTION_SHARE) ? "caution" : undefined)
+  const toneClass = (t: "fail" | "caution" | undefined) => (t === "fail" ? "text-destructive" : t === "caution" ? "text-status-warning" : "text-foreground")
   const margin = brief.margin?.each.find((e) => e.limit === d.label)
-  // The SAME four rows for every limit, "—" where one has nothing to say: a
-  // limit with fewer rows changed the card's height under the tabs, and the
-  // card moved on every tap (the owner's "flashes when tapped").
+  const adds = d.addsMinutes != null && d.addsMinutes > 0 ? `+${limitSpan(d.addsMinutes)}` : null
   const NONE = "—"
+  // What the window holds once the chosen duty is in it — the roster before it
+  // counted; a duty already counted (in progress, flown) leaves what is left now.
+  const leaves = d.next?.leavesMinutes ?? (d.addsMinutes != null ? d.remainingMinutes : null)
+  const after = leaves != null ? toneOf(leaves) : undefined
+  const late = margin ? (margin.minutes <= 0 ? "fail" : margin.minutes < 60 ? "caution" : undefined) : undefined
   const rows: CardRow[] = [
     d.rollOff
       ? {
@@ -666,56 +672,68 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
           sub: `${formatDay(ymd(d.rollOff.atMs), { weekday: false, year: d.days > 60 })} · ${formatDay(d.rollOff.date, { weekday: false, year: d.days > 60 })} rolls out`,
         }
       : { label: "Frees Up", value: NONE },
-    d.next && brief.duty.atMs !== null
-      ? {
-          label: "Next Duty",
-          value: `${limitSpan(d.next.leavesMinutes)} left`,
-          sub: `Adds ${limitSpan(d.next.minutes)} · ${shortDay(ymd(brief.duty.atMs))}`,
-          tone: toneOf(d.next.leavesMinutes),
-        }
-      : { label: "Next Duty", value: NONE },
     d.tightestAhead
-      ? { label: "Tightest Ahead", value: `${limitSpan(d.tightestAhead.leftMinutes)} left`, sub: `${shortDay(d.tightestAhead.date)} · rostered`, tone: toneOf(d.tightestAhead.leftMinutes) }
+      ? { label: "Tightest Ahead", value: leftText(d.tightestAhead.leftMinutes), sub: `${shortDay(d.tightestAhead.date)} · rostered`, tone: toneOf(d.tightestAhead.leftMinutes) }
       : { label: "Tightest Ahead", value: NONE },
-    margin
-      ? { label: "If This Duty Runs Late", value: `+${marginText(margin.minutes)}`, tone: margin.minutes <= 0 ? "fail" : margin.minutes < 60 ? "caution" : undefined }
-      : { label: "If This Duty Runs Late", value: NONE },
   ]
   const breach = limitsOf(brief).find((r) => r.id === d.id)?.detail?.some((x) => x.label === "Forecast")
+  const sideRow = (label: string, value: string, tone?: "fail" | "caution", sub?: string) => (
+    <div className="text-right leading-tight">
+      <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+      <p className={cn("text-[14px] font-semibold tabular-nums", value === NONE ? "text-muted-foreground" : toneClass(tone))}>{value}</p>
+      {sub && <p className="text-[10px] text-muted-foreground tabular-nums">{sub}</p>}
+    </div>
+  )
   return (
     <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-semibold leading-tight" data-morph={`lim-name-${d.id}`}>
+            {req.short}
+          </p>
+          <p className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+            {d.days === 365 ? "12 months" : `${d.days} days`} to {atMs === null ? "now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`}
+          </p>
+          <p className="mt-2 flex items-baseline leading-none tabular-nums" data-morph={`lim-used-${d.id}`}>
+            <span className="text-[34px] font-semibold tracking-tight">{limitSpan(req.usedMinutes)}</span>
+            <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(d.limitMinutes / 60)}</span>
+          </p>
+          <p className="mt-1.5 flex items-baseline gap-2 tabular-nums">
+            <span className={cn("text-[13px] font-semibold", toneText)} data-morph={`lim-left-${d.id}`}>
+              {leftText(req.remainingMinutes)}
+            </span>
+            {adds && (
+              <span className="text-[12px] font-medium text-muted-foreground" data-morph={`lim-add-${d.id}`}>
+                {adds} this duty
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col gap-2 pt-0.5">
+          {sideRow("After This Duty", leaves != null ? leftText(leaves) : NONE, after, leaves != null && brief.duty.atMs !== null ? shortDay(ymd(brief.duty.atMs)) : undefined)}
+          {sideRow("If It Runs Late", margin ? `+${marginText(margin.minutes)}` : NONE, late)}
+        </div>
+      </div>
+      {/* Its hours used through the window and on into the roster, toward the limit. */}
+      <LimitSpark
+        index={brief.rolling}
+        limit={req}
+        atMs={Math.floor((atMs ?? brief.now) / 60_000) * 60_000}
+        nowMs={brief.now}
+        height={128}
+        className="mt-4"
+        morph={`lim-bar-${d.id}`}
+        ticks={(from, to) => limitTicks(d.id, from, to)}
+        tickLabel={tickLabelOf(d.days)}
+        limitLabel={`${Math.round(d.limitMinutes / 60)}h`}
+      />
       <SegmentedTabs
-        tabs={details.map((x) => ({ value: x.id, label: x.label }))}
+        tabs={LIMIT_WINDOWS.map((w) => ({ value: w.id, label: w.short }))}
         value={d.id}
-        onChange={(v) => setChosen(v)}
-        className="w-full"
+        onChange={(v) => setPage(Math.max(0, LIMIT_WINDOWS.findIndex((w) => w.id === v)))}
+        className="mt-3 w-full"
         dense
       />
-      <div className="mt-3">
-        <p className="flex items-baseline gap-2">
-          <span
-            className={cn("text-[26px] font-semibold leading-none tabular-nums", tone === "fail" ? "text-destructive" : tone === "caution" ? "text-status-warning" : "text-foreground")}
-          >
-            {limitSpan(remaining)}
-          </span>
-          <span className="text-[13px] text-muted-foreground">left of {limitSpan(d.limitMinutes)}</span>
-        </p>
-        <p className="mt-1 text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {limitSpan(used)} used · {d.days === 365 ? "12 months" : `${d.days} × 24h`} to {atMs === null ? "now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`}
-        </p>
-        {/* Its hours left through the window and on into the roster, to the limit line. */}
-        {req && (
-          <LimitSpark
-            index={brief.rolling}
-            limit={req}
-            atMs={Math.floor((atMs ?? brief.now) / 60_000) * 60_000}
-            nowMs={brief.now}
-            height={48}
-            className="mt-3"
-            morph={`lim-bar-${d.id}`}
-          />
-        )}
-      </div>
       <div className="mt-2">
         <CardTable rows={rows} />
       </div>

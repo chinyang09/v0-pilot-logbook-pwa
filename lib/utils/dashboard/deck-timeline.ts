@@ -74,6 +74,8 @@ export function selectAt(blocks: readonly Selectable[], t: number): string | nul
 export interface LimitAt {
   id: LimitId
   label: string
+  /** The tile's ticker: "Duty 14d", "Flt 12m". */
+  short: string
   days: number
   limitMinutes: number
   usedMinutes: number
@@ -102,6 +104,7 @@ export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEF
     return {
       id: w.id,
       label: w.label,
+      short: w.short,
       days: w.days,
       limitMinutes,
       usedMinutes,
@@ -112,10 +115,10 @@ export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEF
   })
 }
 
-/** A limit's SPARKLINE: its hours LEFT through its own window up to the pointer, and a little way on. */
+/** A limit's SPARKLINE: its hours USED through its own window up to the pointer, and a little way on. */
 export interface LimitSpark {
-  /** Instants and minutes LEFT (the limit less what is used then), oldest first. */
-  points: { t: number; left: number }[]
+  /** Instants and minutes USED then, oldest first. */
+  points: { t: number; used: number }[]
   fromMs: number
   toMs: number
   limitMinutes: number
@@ -139,7 +142,8 @@ export function sparkStep(id: LimitId, steps = SPARK_STEPS): number {
 
 /**
  * The sparkline of one limit (the owner, Dec 2026: "a modern sparkline with
- * limit line. Tracking hours left"): the hours LEFT read the regulation's way
+ * limit line", then "flip our widget … I want it as a top limit"): the hours
+ * USED read the regulation's way
  * (`rollingDaysAt`, as the figure beside it) at evenly spaced instants from
  * one whole window before `atMs` to a quarter of a window after it (at least
  * two days) — where it has been and where the roster takes it. The instants
@@ -161,9 +165,40 @@ export function limitSpark(
   const at = Math.floor(atMs / step) * step
   const first = at - Math.ceil(back / step) * step
   const last = at + Math.ceil(ahead / step) * step + step
-  const points: { t: number; left: number }[] = []
-  for (let t = first; t <= last; t += step) points.push({ t, left: limitMinutes - rollingDaysAt(index, KIND[id], t) })
+  const points: { t: number; used: number }[] = []
+  for (let t = first; t <= last; t += step) points.push({ t, used: rollingDaysAt(index, KIND[id], t) })
   return { points, fromMs: first, toMs: last, limitMinutes }
+}
+
+/**
+ * Where the limits card's chart writes its dates (`fromMs`–`toMs`, UTC): each
+ * Monday for a window of weeks, the first of every third month for a year —
+ * five or so, the Boeing chart's years (the owner's reference, Dec 2026).
+ */
+export function limitTicks(id: LimitId, fromMs: number, toMs: number): number[] {
+  const w = LIMIT_WINDOWS.find((x) => x.id === id)!
+  const out: number[] = []
+  if (w.days <= 60) {
+    // The first Monday 00:00Z on or after the start (1 Jan 1970 was a Thursday).
+    const day0 = Math.ceil(fromMs / DAY) * DAY
+    const dow = (Math.floor(day0 / DAY) + 3) % 7 // 0 = Monday
+    for (let t = day0 + ((7 - dow) % 7) * DAY; t <= toMs; t += 7 * DAY) out.push(t)
+    return out
+  }
+  const d = new Date(fromMs)
+  let y = d.getUTCFullYear()
+  let m = Math.ceil((d.getUTCMonth() + (d.getUTCDate() > 1 || d.getUTCHours() > 0 ? 1 : 0)) / 3) * 3
+  for (;;) {
+    if (m >= 12) {
+      y += Math.floor(m / 12)
+      m %= 12
+    }
+    const t = Date.UTC(y, m, 1)
+    if (t > toMs) break
+    if (t >= fromMs) out.push(t)
+    m += 3
+  }
+  return out
 }
 
 /** The worst of the limits — the limits tile's edge. */
