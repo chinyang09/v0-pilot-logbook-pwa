@@ -14,7 +14,7 @@
  * | the range drawn | 90 days back to 120 ahead of now, at most — a career's logbook is not a strip to scroll through |
  */
 
-import { rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import { doneBetween, ROLLING_WINDOWS, rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { DEFAULT_FTL_LIMITS, type FTLLimits } from "@/types/entities/roster.types"
 
@@ -93,6 +93,65 @@ const KIND: Record<LimitId, RollingKind> = {
   "duty-28": "duty28",
   "flight-28": "flight28",
   "flight-365": "flight365",
+}
+
+/** A limit's hours used at `t`, the regulation's way (the limits card's chart, read where it is tapped). */
+export function limitUsedAt(index: RollingIndex, id: LimitId, t: number): number {
+  return rollingDaysAt(index, KIND[id], t)
+}
+
+/** The next change in a limit's hours after an instant. */
+export interface LimitChange {
+  /** 00:00Z of the UTC day it happens on. */
+  dayMs: number
+  /** Whether it is the rest of the instant's own day (a duty still adding to it). */
+  today: boolean
+  /** Minutes the day ADDS — the duties on it, logged or rostered. */
+  added: number
+  /** Minutes the day TAKES AWAY — the oldest day leaving the window at its 00:00Z. */
+  removed: number
+}
+
+/**
+ * The NEXT CHANGE in a limit's hours after `t` (the owner, Dec 2026: "the +5:40
+ * is misleading … that is not the 'next' change in hours. There is also a
+ * possible reduction … it could be a situation where there is a -5:10 with a
+ * +4:50 on the same day"). The window is whole UTC days ending on the day read
+ * (`rollingDaysAt`), so its total moves in two ways only: a duty adds to it
+ * as it is flown, and at each 00:00Z the oldest day leaves it. First what is
+ * still to be added on `t`'s own day; else the first day ahead, within
+ * `horizonDays`, that adds or takes anything away — both said, so a day that
+ * drops one duty and adds another reads "−5:10 +4:50". Null when nothing
+ * moves within the horizon.
+ */
+export function nextLimitChange(index: RollingIndex, id: LimitId, t: number, horizonDays = 60): LimitChange | null {
+  const { days, measure } = ROLLING_WINDOWS[KIND[id]]
+  const dayStart = Math.floor(t / DAY) * DAY
+  const rest = Math.round(doneBetween(index, measure, t, dayStart + DAY))
+  if (rest > 0) return { dayMs: dayStart, today: true, added: rest, removed: 0 }
+  for (let d = dayStart + DAY; d <= dayStart + horizonDays * DAY; d += DAY) {
+    const added = Math.round(doneBetween(index, measure, d, d + DAY))
+    const removed = Math.round(doneBetween(index, measure, d - days * DAY, d - (days - 1) * DAY))
+    if (added > 0 || removed > 0) return { dayMs: d, today: false, added, removed }
+  }
+  return null
+}
+
+/**
+ * The limit the Flight Deck's tile shows: the TIGHTEST at the instant — one
+ * in concern first (red, then amber, the fuller first), else the fewest hours
+ * left (the owner, Dec 2026: "just 1 chart … showing the tightest limit based
+ * on timeline. Others can be accessed through card").
+ */
+export function tightestLimit(rows: readonly LimitAt[]): LimitAt | null {
+  const rank = { fail: 0, caution: 1, ok: 2 } as const
+  return (
+    [...rows].sort((a, b) => {
+      if (rank[a.state] !== rank[b.state]) return rank[a.state] - rank[b.state]
+      if (a.state !== "ok") return b.fraction - a.fraction
+      return a.remainingMinutes - b.remainingMinutes
+    })[0] ?? null
+  )
 }
 
 /** The four rolling limits at `t`, in the regulation's order. */

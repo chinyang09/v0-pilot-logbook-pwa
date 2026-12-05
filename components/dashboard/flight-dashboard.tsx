@@ -209,7 +209,7 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
                 .map((e) => ({
                   key: e.limit,
                   label: e.limit,
-                  value: `+${marginText(e.minutes)}`,
+                  value: e.minutes <= 0 ? "None" : `${marginText(e.minutes)} spare`,
                   tone: e.minutes <= 0 ? "fail" : e.minutes < 60 ? "caution" : undefined,
                 }))}
             />
@@ -224,7 +224,7 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
                   key: l.id,
                   label: l.label,
                   sub: formatDayAt(l.rollOff!.atMs, "UTC", { weekday: false, year: l.days > 60 }),
-                  value: `+${marginText(l.rollOff!.minutes)}`,
+                  value: `−${marginText(l.rollOff!.minutes)}`,
                 }))}
             />
           )}

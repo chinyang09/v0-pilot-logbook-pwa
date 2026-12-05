@@ -23,11 +23,11 @@ import { formatDay } from "@/lib/utils/date"
 import { REQ_TONE } from "./instruments"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
-import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
-import { LIMIT_CAUTION_SHARE, limitTicks, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
+import { LIMIT_CAUTION_SHARE, limitTicks, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { LimitSpark } from "./limit-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, marginText, useLimitPage, useLimitsAtPointer, shortDay, shortName } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, marginText, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody } from "./airport-tile"
@@ -626,64 +626,63 @@ function tickLabelOf(days: number) {
 }
 
 /**
- * The limits card, after a stock app's chart card (the owner, Dec 2026: "we
- * need to rework on limits card as well, look at these widgets/cards for
- * inspiration"). One limit at a time — the one the tile is swiped to, the
- * others a tab away (the stock card's period pills):
+ * The limits card, after a stock app's chart card (the owner, Dec 2026). One
+ * limit at a time — the tile's (the tightest at the pointer), the others a tab
+ * away (the stock card's period pills). Every figure that MOVES the hours is
+ * signed the one way: "+" adds hours, "−" takes them away (the owner: "we go
+ * with + as adding to hours, - as hours reducing").
  *
  * | | |
  * |---|---|
- * | the hero | the ticker and its window; the hours used, large, over "/90"; what is LEFT in its state's colour and "+" what the chosen duty adds |
- * | beside it | After This Duty (what it leaves, the roster before it counted) and If It Runs Late — the stock card's Buy / Sell |
- * | the chart | the hours used through the window, toward the limit line at the top, its dates under it (`limitTicks`) |
- * | the table | Frees Up and Tightest Ahead — the SAME rows for every limit, "—" where one has nothing to say, so the card keeps its height under the tabs |
+ * | the hero | the ticker and its window; on the right, Tightest Ahead — the least left on a rostered day within 60 days (the owner: "it'll give sensing of how close the closest will be") |
+ * | the readout | the hours used, large, over "/90", what is left, and when — PINNED over the chart: a finger on the chart rolls it to the instant under it, with a needle dropped to the line (after a scrub graph; the owner: "tap on the chart to have a sensing of the hours and value"). A tap on the readout returns it to the pointer |
+ * | the chart | the hours used through the window toward the limit line near the top, its dates under it (`limitTicks`) |
+ * | the table | the SAME three rows for every limit — Next Change ("−5:10 +4:50", when), This Duty ("+6:30", what it leaves), If It Runs Late (the time to spare) — "—" where one has nothing to say, so the card keeps its height under the tabs |
  *
- * All of it off `limitDetails` and `limitsAt` — the sums the tile reads.
+ * All of it off `limitDetails`, `limitsAt` and the rolling index — the sums the tile reads.
  */
 function LimitsBody({ brief }: { brief: FlightBrief }) {
   const details = brief.limits
   // The figures as the tile reads them, at the timeline's pointer.
   const { rows: atPointer, atMs } = useLimitsAtPointer(brief)
+  const readAt = Math.floor((atMs ?? brief.now) / 60_000) * 60_000
   const reqs = React.useMemo(() => new Map<string, LimitAt>(atPointer.map((r) => [r.id, r])), [atPointer])
-  // The page the tile is on — a tab here swipes the tile too.
-  const [page, setPage] = useLimitPage(brief, atPointer)
-  const d = details.find((x) => x.id === LIMIT_WINDOWS[page]?.id) ?? details[0] ?? null
+  // Opens on the tile's limit; a tab changes it here only.
+  const [chosen, setChosen] = React.useState<LimitId | null>(null)
+  const id = chosen ?? tightestLimit(atPointer)?.id ?? details[0]?.id
+  const d = details.find((x) => x.id === id) ?? null
   const req = d ? reqs.get(d.id) : undefined
+  const change = React.useMemo(() => (d ? nextLimitChange(brief.rolling, d.id, readAt) : null), [brief.rolling, d, readAt])
   if (!d || !req) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
-  const state = req.state
-  const toneText = state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground"
-  const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   // Amber where the tile turns amber (80% used), red at none left.
   const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * (1 - LIMIT_CAUTION_SHARE) ? "caution" : undefined)
   const toneClass = (t: "fail" | "caution" | undefined) => (t === "fail" ? "text-destructive" : t === "caution" ? "text-status-warning" : "text-foreground")
   const margin = brief.margin?.each.find((e) => e.limit === d.label)
-  const adds = d.addsMinutes != null && d.addsMinutes > 0 ? `+${limitSpan(d.addsMinutes)}` : null
   const NONE = "—"
   // What the window holds once the chosen duty is in it — the roster before it
   // counted; a duty already counted (in progress, flown) leaves what is left now.
   const leaves = d.next?.leavesMinutes ?? (d.addsMinutes != null ? d.remainingMinutes : null)
-  const after = leaves != null ? toneOf(leaves) : undefined
-  const late = margin ? (margin.minutes <= 0 ? "fail" : margin.minutes < 60 ? "caution" : undefined) : undefined
+  const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   const rows: CardRow[] = [
-    d.rollOff
+    change
+      ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${d.id}` }
+      : { label: "Next Change", value: NONE },
+    d.addsMinutes != null && d.addsMinutes > 0
       ? {
-          label: "Frees Up",
-          value: `+${limitSpan(d.rollOff.minutes)}`,
-          sub: `${formatDay(ymd(d.rollOff.atMs), { weekday: false, year: d.days > 60 })} · ${formatDay(d.rollOff.date, { weekday: false, year: d.days > 60 })} rolls out`,
+          label: "This Duty",
+          value: `+${limitSpan(d.addsMinutes)}`,
+          sub: [brief.duty.atMs !== null ? shortDay(ymd(brief.duty.atMs)) : null, leaves != null ? leftText(leaves) : null].filter(Boolean).join(" · "),
+          tone: leaves != null ? toneOf(leaves) : undefined,
         }
-      : { label: "Frees Up", value: NONE },
-    d.tightestAhead
-      ? { label: "Tightest Ahead", value: leftText(d.tightestAhead.leftMinutes), sub: `${shortDay(d.tightestAhead.date)} · rostered`, tone: toneOf(d.tightestAhead.leftMinutes) }
-      : { label: "Tightest Ahead", value: NONE },
+      : { label: "This Duty", value: NONE },
+    margin
+      ? { label: "If It Runs Late", value: margin.minutes <= 0 ? "None to spare" : `${marginText(margin.minutes)} to spare`, tone: margin.minutes <= 0 ? "fail" : margin.minutes < 60 ? "caution" : undefined }
+      : { label: "If It Runs Late", value: NONE },
   ]
   const breach = limitsOf(brief).find((r) => r.id === d.id)?.detail?.some((x) => x.label === "Forecast")
-  const sideRow = (label: string, value: string, tone?: "fail" | "caution", sub?: string) => (
-    <div className="text-right leading-tight">
-      <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-      <p className={cn("text-[14px] font-semibold tabular-nums", value === NONE ? "text-muted-foreground" : toneClass(tone))}>{value}</p>
-      {sub && <p className="text-[10px] text-muted-foreground tabular-nums">{sub}</p>}
-    </div>
-  )
+  const tight = d.tightestAhead
+  const tightTone = tight ? toneOf(tight.leftMinutes) : undefined
+  const pointerWhen = atMs === null ? "Now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`
   return (
     <div>
       <div className="flex items-start justify-between gap-3">
@@ -691,46 +690,51 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
           <p className="truncate text-[15px] font-semibold leading-tight" data-morph={`lim-name-${d.id}`}>
             {req.short}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
-            {d.days === 365 ? "12 months" : `${d.days} days`} to {atMs === null ? "now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`}
-          </p>
-          <p className="mt-2 flex items-baseline leading-none tabular-nums" data-morph={`lim-used-${d.id}`}>
-            <span className="text-[34px] font-semibold tracking-tight">{limitSpan(req.usedMinutes)}</span>
-            <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(d.limitMinutes / 60)}</span>
-          </p>
-          <p className="mt-1.5 flex items-baseline gap-2 tabular-nums">
-            <span className={cn("text-[13px] font-semibold", toneText)} data-morph={`lim-left-${d.id}`}>
-              {leftText(req.remainingMinutes)}
-            </span>
-            {adds && (
-              <span className="text-[12px] font-medium text-muted-foreground" data-morph={`lim-add-${d.id}`}>
-                {adds} this duty
-              </span>
-            )}
-          </p>
+          <p className="truncate text-[11px] text-muted-foreground">{d.days === 365 ? "12 months" : `${d.days} days`}, whole UTC days</p>
         </div>
-        <div className="flex shrink-0 flex-col gap-2 pt-0.5">
-          {sideRow("After This Duty", leaves != null ? leftText(leaves) : NONE, after, leaves != null && brief.duty.atMs !== null ? shortDay(ymd(brief.duty.atMs)) : undefined)}
-          {sideRow("If It Runs Late", margin ? `+${marginText(margin.minutes)}` : NONE, late)}
+        <div className="shrink-0 text-right leading-tight">
+          <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Tightest Ahead</p>
+          <p className={cn("text-[14px] font-semibold tabular-nums", tight ? toneClass(tightTone) : "text-muted-foreground")}>{tight ? leftText(tight.leftMinutes) : NONE}</p>
+          {tight && <p className="text-[10px] text-muted-foreground tabular-nums">{shortDay(tight.date)} · rostered</p>}
         </div>
       </div>
-      {/* Its hours used through the window and on into the roster, toward the limit. */}
+      {/* The readout, pinned; a finger on the chart rolls it. Keyed on the limit so a tab clears the scrub. */}
       <LimitSpark
+        key={d.id}
         index={brief.rolling}
         limit={req}
-        atMs={Math.floor((atMs ?? brief.now) / 60_000) * 60_000}
+        atMs={readAt}
         nowMs={brief.now}
-        height={128}
-        className="mt-4"
+        height={136}
+        className="mt-3"
         morph={`lim-bar-${d.id}`}
         ticks={(from, to) => limitTicks(d.id, from, to)}
         tickLabel={tickLabelOf(d.days)}
         limitLabel={`${Math.round(d.limitMinutes / 60)}h`}
+        readout={(t, used) => {
+          const left = d.limitMinutes - used
+          return (
+            <span className="flex items-end justify-between gap-3">
+              <span className="flex items-baseline leading-none tabular-nums" data-morph={t === null ? `lim-used-${d.id}` : undefined}>
+                <span className="text-[34px] font-semibold tracking-tight">{limitSpan(used)}</span>
+                <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(d.limitMinutes / 60)}</span>
+              </span>
+              <span className="shrink-0 pb-0.5 text-right leading-tight">
+                <span className={cn("block text-[13px] font-semibold tabular-nums", toneClass(toneOf(left)))} data-morph={t === null ? `lim-left-${d.id}` : undefined}>
+                  {leftText(left)}
+                </span>
+                <span className="block text-[11px] text-muted-foreground tabular-nums" suppressHydrationWarning>
+                  {t === null ? `${pointerWhen} · tap the chart` : `${brief.day(t).replace(/^\w+,?\s*/, "")} ${brief.clock(t)} · tap to return`}
+                </span>
+              </span>
+            </span>
+          )
+        }}
       />
       <SegmentedTabs
         tabs={LIMIT_WINDOWS.map((w) => ({ value: w.id, label: w.short }))}
         value={d.id}
-        onChange={(v) => setPage(Math.max(0, LIMIT_WINDOWS.findIndex((w) => w.id === v)))}
+        onChange={(v) => setChosen(v as LimitId)}
         className="mt-3 w-full"
         dense
       />

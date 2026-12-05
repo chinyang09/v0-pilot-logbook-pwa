@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -387,5 +387,46 @@ describe("limitTicks — where the limits card writes its dates", () => {
   it("a start on a quarter's first day counts it", () => {
     const ticks = limitTicks("flight-365", at("2026-01-01T00:00:00Z"), at("2026-04-02T00:00:00Z"))
     expect(ticks.map((t) => new Date(t).toISOString().slice(0, 10))).toEqual(["2026-01-01", "2026-04-01"])
+  })
+})
+
+describe("nextLimitChange — the next move in a limit's hours", () => {
+  // 1 Nov 01:00–11:00 (10h), 3 Nov 01:00–11:00 (10h), 15 Nov 01:00–06:00 (5h).
+  const periods = [
+    duty({ id: "d1", date: "2026-11-01", reportTime: "01:00", debriefTime: "11:00", dutyMinutes: 600 }),
+    duty({ id: "d2", date: "2026-11-03", reportTime: "01:00", debriefTime: "11:00", dutyMinutes: 600 }),
+    duty({ id: "d3", date: "2026-11-15", reportTime: "01:00", debriefTime: "06:00", dutyMinutes: 300 }),
+  ]
+  const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
+
+  it("is what is still to be added on the instant's own day", () => {
+    const c = nextLimitChange(index, "duty-14", at("2026-11-03T05:00:00Z"))
+    expect(c).toMatchObject({ dayMs: at("2026-11-03T00:00:00Z"), today: true, added: 360, removed: 0 })
+  })
+
+  it("is the first day ahead that adds or drops — a day leaving the window is a reduction", () => {
+    // 1 Nov leaves the 14-day window at 00:00Z on 15 Nov, the day d3 adds 5h.
+    const c = nextLimitChange(index, "duty-14", at("2026-11-04T00:00:00Z"))
+    expect(c).toMatchObject({ dayMs: at("2026-11-15T00:00:00Z"), today: false, added: 300, removed: 600 })
+  })
+
+  it("is a reduction alone when nothing is rostered that day", () => {
+    const c = nextLimitChange(index, "duty-14", at("2026-11-15T12:00:00Z"))
+    expect(c).toMatchObject({ dayMs: at("2026-11-17T00:00:00Z"), added: 0, removed: 600 })
+  })
+
+  it("is null when nothing moves within the horizon", () => {
+    expect(nextLimitChange(index, "duty-14", at("2027-02-01T00:00:00Z"))).toBeNull()
+  })
+})
+
+describe("tightestLimit — the one the tile shows", () => {
+  const row = (id: string, state: "ok" | "caution" | "fail", fraction: number, remainingMinutes: number) =>
+    ({ id, label: id, short: id, days: 14, limitMinutes: 0, usedMinutes: 0, remainingMinutes, fraction, state }) as never
+  it("leads with one in concern, the fuller first", () => {
+    expect(tightestLimit([row("a", "ok", 0.1, 100), row("b", "caution", 0.82, 500), row("c", "caution", 0.9, 900)])).toMatchObject({ id: "c" })
+  })
+  it("else the fewest hours left", () => {
+    expect(tightestLimit([row("a", "ok", 0.7, 30_000), row("b", "ok", 0.4, 3_000)])).toMatchObject({ id: "b" })
   })
 })
