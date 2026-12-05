@@ -272,20 +272,14 @@ function CardShell({
   body,
   foot,
   footer,
-  dock,
   onCollapse,
-  swap = false,
 }: {
   title?: string
   header: React.ReactNode | null
   body: React.ReactNode | null
   foot?: React.ReactNode
   footer?: React.ReactNode
-  /** The other widgets, to switch to — a card in the grid's place. */
-  dock?: React.ReactNode
   onCollapse?: () => void
-  /** Switched to from the dock: the content fades in. */
-  swap?: boolean
 }) {
   // The title bar and the footer STAY; only what is between them scrolls
   // (the owner, Nov 2026: "card header and footer should not scroll together
@@ -297,11 +291,7 @@ function CardShell({
           <CardTitle title={title} flush onCollapse={onCollapse} />
         </div>
       )}
-      {dock && <div className="shrink-0">{dock}</div>}
-      <div
-        key={swap ? title : undefined}
-        className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3", swap && "card-swap")}
-      >
+      <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>
@@ -360,8 +350,6 @@ export function WidgetSheet({
   onClose,
   suspended = false,
   region = null,
-  dock,
-  onStep,
 }: {
   anchor: WidgetAnchor
   title: string
@@ -390,10 +378,6 @@ export function WidgetSheet({
    * its pointer.
    */
   region?: WidgetAnchor | null
-  /** The other widgets as a row to switch to, under the title bar (a region card). */
-  dock?: React.ReactNode
-  /** The arrow keys: the widget before or after, in a region card. */
-  onStep?: (dir: 1 | -1) => void
 }) {
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
@@ -484,29 +468,14 @@ export function WidgetSheet({
     setMenuOpen(true)
     return () => setMenuOpen(false)
   }, [suspended, inRegion])
-  const stepRef = React.useRef(onStep)
-  React.useEffect(() => {
-    stepRef.current = onStep
-  }, [onStep])
   React.useEffect(() => {
     if (suspended) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestClose()
-      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && stepRef.current && !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey) {
-        const t = e.target as HTMLElement | null
-        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("[role=slider],[role=tablist],[data-rwp]"))) return
-        e.preventDefault()
-        stepRef.current(e.key === "ArrowRight" ? 1 : -1)
-      }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [requestClose, suspended])
-  // A switch from the dock swaps the card's content in a fade — never on the
-  // first open, which the shared morph owns.
-  const [firstTitle] = React.useState(title)
-  const swapped = title !== firstTitle
-
   // Shared elements fly between the tile's face and the card, on the open and
   // on a close back onto the tile (`runSharedMorph`).
   const faceRef = React.useRef<HTMLDivElement>(null)
@@ -553,8 +522,6 @@ export function WidgetSheet({
   const shell = React.useMemo(
     () => (
       <CardShell
-        swap={swapped}
-        dock={dock}
         onCollapse={inRegion ? collapse : undefined}
         title={title}
         header={content.header}
@@ -566,7 +533,7 @@ export function WidgetSheet({
         footer={<WidgetFooter actions={content.actions} run={(a) => a.run()} />}
       />
     ),
-    [title, content, swapped, dock, inRegion, collapse],
+    [title, content, inRegion, collapse],
   )
   if (typeof document === "undefined") return null
 

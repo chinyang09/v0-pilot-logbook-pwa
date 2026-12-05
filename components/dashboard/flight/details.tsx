@@ -634,8 +634,8 @@ function tickLabelOf(days: number) {
  *
  * | | |
  * |---|---|
- * | the hero | "Closest Limit" and the one binding at the pointer; on the right, Tightest Ahead — the closest any limit comes on a rostered day within 60 days |
- * | the readout | PINNED over the chart: which limit binds, its hours used over "/90" and what is left, and the four limits' figures side by side, the binding one in ink — at the pointer, or at the instant under a finger on the chart (a scrub; a tap on the readout returns it) |
+ * | the hero | "Closest Limit" and the one binding at the pointer (fewest hours left); on the right, Tightest Ahead — the fewest hours any limit has left on a rostered day within 60 days |
+ * | the readout | PINNED over the chart: which limit binds, its hours used over "/90" and what is left, and the four limits' HOURS LEFT side by side, the binding one in ink — at the pointer, or at the instant under a finger on the chart (a scrub; a tap on the readout returns it) |
  * | the chart | the combined line (`HeadroomSpark`): how close the closest limit is at each instant, the band under it naming which one, its dates under that |
  * | the tabs | one limit at a time (opening on the binding one): its own chart, small, and the SAME two rows for every limit — Next Change ("−5:10 +4:50", when) and This Duty ("+6:30", what it leaves) — so the card keeps its height |
  *
@@ -682,11 +682,11 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
       : { label: "This Duty", value: NONE },
   ]
   const breach = limitsOf(brief).find((r) => r.id === d.id)?.detail?.some((x) => x.label === "Forecast")
-  // The closest ANY limit comes ahead, by the share of its own limit.
+  // The closest ANY limit comes ahead, in HOURS left (the owner: not by share).
   const ahead = details
     .filter((x) => x.tightestAhead && x.limitMinutes > 0)
     .map((x) => ({ x, share: 1 - x.tightestAhead!.leftMinutes / x.limitMinutes }))
-    .sort((p, q) => q.share - p.share)[0]
+    .sort((p, q) => p.x.tightestAhead!.leftMinutes - q.x.tightestAhead!.leftMinutes)[0]
   const tight = ahead?.x.tightestAhead ?? null
   const tightTone = tight && ahead ? (tight.leftMinutes <= 0 ? "fail" : ahead.share >= LIMIT_CAUTION_SHARE ? "caution" : undefined) : undefined
   const binding = tightestLimit(atPointer)
@@ -744,13 +744,13 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
                   </span>
                 </span>
               </span>
-              {/* All four at the instant — the binding one in ink, a concern in its colour. */}
+              {/* All four at the instant, in HOURS LEFT — the binding one in ink, a concern in its colour. */}
               <span className="mt-1.5 grid grid-cols-4 gap-1 text-[10px] leading-tight tabular-nums">
                 {all.map((r) => (
                   <span key={r.id} className="min-w-0">
                     <span className={cn("block truncate", r.id === b.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
                     <span className={cn("block truncate font-medium", r.state === "fail" ? "text-destructive" : r.state === "caution" ? "text-status-warning" : r.id === b.id ? "text-foreground" : "text-muted-foreground")}>
-                      {Math.round(r.limitMinutes > 0 ? (r.usedMinutes / r.limitMinutes) * 100 : 0)}%
+                      {r.remainingMinutes < 0 ? `${limitSpan(-r.remainingMinutes)} over` : limitSpan(r.remainingMinutes)}
                     </span>
                   </span>
                 ))}

@@ -138,22 +138,15 @@ export function nextLimitChange(index: RollingIndex, id: LimitId, t: number, hor
 }
 
 /**
- * The limit the Flight Deck's tile shows: the TIGHTEST at the instant — one
- * in concern first (red, then amber), the fuller first — the fullest share of
- * its limit, the window the combined chart names as binding (the owner, Dec
- * 2026: "1 chart tells the full story, with indication of which one is the
- * limiting one").
+ * The limit the Flight Deck's tile shows: the one with the FEWEST HOURS LEFT
+ * at the instant — the window the combined chart names as binding (the owner,
+ * Dec 2026: "limits not by % but by absolute numbers … 12mth is 1000hrs while
+ * 14days is 90hrs. By % would give a wrong indication of how much closer we
+ * are to the limits"). A limit already exceeded has hours below zero, so it
+ * leads by the same rule.
  */
 export function tightestLimit(rows: readonly LimitAt[]): LimitAt | null {
-  const rank = { fail: 0, caution: 1, ok: 2 } as const
-  return (
-    [...rows].sort((a, b) => {
-      if (rank[a.state] !== rank[b.state]) return rank[a.state] - rank[b.state]
-      // The fuller first, in concern or not — the window the combined chart
-      // names as binding (`headroomAt`), so the tile's ticker and its line agree.
-      return b.fraction - a.fraction
-    })[0] ?? null
-  )
+  return [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes)[0] ?? null
 }
 
 /** The four rolling limits at `t`, in the regulation's order. */
@@ -236,14 +229,18 @@ export function limitSpark(
  * one chart to another, we track them in one new chart, so it can at all
  * times [show] how much allowance we have to limits … 1 chart tells the full
  * story, with indication of which one is the limiting one"). At each instant
- * the share of its limit the FULLEST window has used — the one closest to its
- * limit, whichever that is — so the line climbs to the limit line (1.0) as
- * any of the four nears its own, and never jumps when the binding one changes
- * (at a change two windows are level, by definition). `binding` names it.
+ * the HOURS LEFT of the window with the fewest left — in hours, not as a
+ * share: 10% of 1000h is 100h, 10% of 90h is 9h, and a share called those
+ * equally close (the owner). The line never jumps when the binding window
+ * changes (at a change two windows have the same hours left, by definition),
+ * and it can never read more than the smallest limit (90h). `binding` names
+ * the window; `share` is how full that window is, for its state's colour.
  */
 export interface HeadroomPoint {
   t: number
-  /** Used ÷ limit of the fullest window: 1 is at a limit. */
+  /** Minutes left in the window with the fewest left; below 0 past a limit. */
+  left: number
+  /** Used ÷ limit of that window, for its state (amber from 80%, red at 1). */
   share: number
   binding: LimitId
 }
@@ -260,16 +257,22 @@ export const HEADROOM_AHEAD_MS = 14 * DAY
 /** Its step: three hours — a duty's climb shows; the line is the same for every instant inside one step. */
 export const HEADROOM_STEP_MS = 3 * H
 
-/** The fullest of the four limits at `t`. */
+/** The smallest of the four limits, in minutes — the most the combined line can read. */
+export function headroomCeiling(limits: FTLLimits = DEFAULT_FTL_LIMITS): number {
+  return Math.min(...LIMIT_WINDOWS.map((w) => w.limitHours(limits) * 60).filter((m) => m > 0))
+}
+
+/** The window with the fewest hours left at `t`. */
 export function headroomAt(index: RollingIndex, t: number, limits: FTLLimits = DEFAULT_FTL_LIMITS): HeadroomPoint {
-  let best: HeadroomPoint = { t, share: -1, binding: "duty-14" }
+  let best: HeadroomPoint | null = null
   for (const w of LIMIT_WINDOWS) {
     const limit = w.limitHours(limits) * 60
     if (limit <= 0) continue
-    const share = rollingDaysAt(index, KIND[w.id], t) / limit
-    if (share > best.share) best = { t, share, binding: w.id }
+    const used = rollingDaysAt(index, KIND[w.id], t)
+    const left = limit - used
+    if (!best || left < best.left) best = { t, left, share: used / limit, binding: w.id }
   }
-  return best.share < 0 ? { t, share: 0, binding: "duty-14" } : best
+  return best ?? { t, left: 0, share: 0, binding: "duty-14" }
 }
 
 /** The combined line round `atMs`, on a clock-fixed grid (`HEADROOM_STEP_MS`). */

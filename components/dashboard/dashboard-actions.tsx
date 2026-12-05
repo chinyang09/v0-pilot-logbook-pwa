@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Calendar, Check, LocateFixed, Plus, SlidersHorizontal } from "lucide-react"
+import { Calendar, Check, Plus, SlidersHorizontal } from "lucide-react"
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "framer-motion"
 import { DASHBOARD_TILES, addTile, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
@@ -16,7 +16,6 @@ import {
 } from "@/hooks/use-dashboard-period"
 import { AlertsDropdown } from "./alerts-dropdown"
 import { setArranging, useArranging } from "@/hooks/use-dashboard-layout"
-import { requestDeckNow, useDeckDetached } from "@/hooks/use-deck-pointer"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { cn } from "@/lib/utils"
 
@@ -43,12 +42,9 @@ const MENU_BUTTON = cn(
  * deck on mobile I do not want the action buttons area. I would prefer to have
  * the full usable space above"). What the header carried floats over the foot
  * of the grid instead, where the undo toast sits, and only when it has
- * something to do:
- *
- * | | |
- * |---|---|
- * | Return to Now | only while the timeline has been scrolled away from now — a chip like the undo toast's, but in the accent ("a more prominent" one, the owner): back home, following the clock |
- * | Add Widget · Done | only while arranging — a long press on a tile enters Arrange |
+ * something to do: Add Widget · Done, only while arranging (a long press on a
+ * tile enters Arrange). Return to Now is a chip in the TIMELINE itself
+ * (`NowChip`): floated here it hid the tiles and an open card (the owner).
  *
  * The briefing button went with the header: a leg's briefing is reached from
  * the Flight & Crew card and the Briefing tile. Portalled to `<body>` (a fixed
@@ -56,7 +52,6 @@ const MENU_BUTTON = cn(
  * to the screen), and drawn only while the deck is the page on screen.
  */
 export function DeckChips({ active }: { active: boolean }) {
-  const detached = useDeckDetached()
   const arranging = useArranging()
   const [mounted, setMounted] = React.useState(false)
   React.useEffect(() => {
@@ -64,28 +59,12 @@ export function DeckChips({ active }: { active: boolean }) {
     return () => cancelAnimationFrame(id)
   }, [])
   if (!mounted || !active) return null
-  const showNow = detached && !arranging
   return createPortal(
     <div
       className="pointer-events-none fixed inset-x-0 z-[94] flex justify-center gap-2 px-panel"
       style={{ bottom: "calc(var(--chrome-bottom) + 0.5rem)" }}
     >
       <AnimatePresence>
-        {showNow && (
-          <motion.button
-            key="now"
-            type="button"
-            onClick={requestDeckNow}
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg transition-[filter] active:brightness-95"
-          >
-            <LocateFixed className="h-[18px] w-[18px]" />
-            Return to Now
-          </motion.button>
-        )}
         {arranging && (
           <motion.div
             key="arrange"

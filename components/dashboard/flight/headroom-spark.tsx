@@ -8,14 +8,14 @@
  *
  * | | |
  * |---|---|
- * | the line | at each instant the share of its limit the FULLEST window has used (`headroomAt`) — climbing to the limit line as ANY of the four nears its own; solid to now, dashed faint where the roster takes it, a soft wash under it |
- * | the limit line | a dashed rule near the top: 100% of whichever limit binds |
+ * | the line | at each instant the HOURS LEFT in the window with the fewest left (`headroomAt`) — in hours, not a share (the owner: 10% of 1000h is not 10% of 90h) — climbing to the limit line as it runs out; solid to now, dashed faint where the roster takes it, a soft wash under it. Its foot is the smallest limit (90h), the most it can read |
+ * | the limit line | a dashed rule near the top: no hours left in whichever limit binds |
  * | the band | under the chart, the stretches each limit is the binding one, named where there is room ("Duty 14d"); the stretch the pointer is in lit |
  * | the dot | the pointer's instant, on the line |
  * | the card | its dates under it, and a SCRUB: a finger drops a needle to the line and a readout pinned above says when, which limit binds and how much is left (`readout`) |
  *
- * Dark cockpit: the line is ink while there is room, amber from 80% of the
- * binding limit, red at it. The line is drawn in a stretched viewBox with a
+ * Dark cockpit: the line is ink while there is room, amber once the binding
+ * limit is 80% used, red at it. The line is drawn in a stretched viewBox with a
  * non-scaling stroke; the dots are HTML circles laid over it.
  */
 
@@ -26,6 +26,7 @@ import {
   LIMIT_CAUTION_SHARE,
   bindingRuns,
   headroomAt,
+  headroomCeiling,
   headroomSeries,
   type HeadroomPoint,
 } from "@/lib/utils/dashboard/deck-timeline"
@@ -94,15 +95,16 @@ export function HeadroomSpark({
   const runs = React.useMemo(() => bindingRuns(series.points), [series])
   const span = toMs - fromMs || 1
   const x = (t: number) => ((t - fromMs) / span) * 100
-  const scale = 1 / (1 - LIMIT_AT - FOOT)
-  const y = (share: number) => Math.max(0, 100 * (1 - FOOT - Math.max(0, share) / scale))
-  const path = (pts: HeadroomPoint[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(2)} ${y(p.share).toFixed(2)}`).join(" ")
+  // Hours left, the limit (none left) at the top and the smallest limit at the foot.
+  const ceiling = headroomCeiling()
+  const y = (left: number) => Math.max(0, 100 * (LIMIT_AT + (Math.min(ceiling, left) / ceiling) * (1 - LIMIT_AT - FOOT)))
+  const path = (pts: HeadroomPoint[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(2)} ${y(p.left).toFixed(2)}`).join(" ")
   const split = Math.max(fromMs, Math.min(toMs, nowMs))
   const past = points.filter((p) => p.t <= split)
   const future = points.filter((p) => p.t >= split)
   if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
   const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
-  const limitY = y(1)
+  const limitY = y(0)
   const state = stateOfShare(here.share)
   const tickTimes = ticks?.(fromMs, toMs) ?? []
   const timeAt = (clientX: number) => {
@@ -192,14 +194,14 @@ export function HeadroomSpark({
         </svg>
         <span
           className={cn("absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card", scrub !== null && "opacity-40")}
-          style={{ left: `${x(atMs)}%`, top: `${y(here.share)}%` }}
+          style={{ left: `${x(atMs)}%`, top: `${y(here.left)}%` }}
         />
         {scrub !== null && (
           <>
             <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/45" style={{ left: `${x(scrub)}%` }} />
             <span
               className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
-              style={{ left: `${x(scrub)}%`, top: `${y(scrubPoint.share)}%` }}
+              style={{ left: `${x(scrub)}%`, top: `${y(scrubPoint.left)}%` }}
             />
           </>
         )}

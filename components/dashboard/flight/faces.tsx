@@ -1359,13 +1359,14 @@ export function ChangeFigures({ change, className }: { change: LimitChange; clas
  * The limits tile: ALL FOUR limits as ONE chart (the owner, Dec 2026:
  * "instead of jumping from one chart to another, we track them in one new
  * chart … so user doesn't have to worry about 4 charts"). The line is how
- * close the CLOSEST limit is at each instant (`headroomAt` — the fullest
- * window's share of its own limit), so it never jumps when another window
- * takes over; the band under it names the binding one (`bindingRuns`).
+ * close the CLOSEST limit is at each instant IN HOURS (`headroomAt` — the
+ * fewest hours left of the four; "not by %", the owner: 10% of 1000h is not
+ * 10% of 90h), so it never jumps when another window takes over; the band
+ * under it names the binding one (`bindingRuns`).
  *
  * | | |
  * |---|---|
- * | top left | the BINDING limit at the pointer ("Duty 14d" — `tightestLimit`, the fullest), the instant read under it ("Now", or the pointer's) |
+ * | top left | the BINDING limit at the pointer ("Duty 14d" — `tightestLimit`, the fewest hours left), the instant read under it ("Now", or the pointer's) |
  * | top right | what that limit has LEFT, in its state's colour |
  * | middle | the combined line toward the limit line near the top, the band naming which limit binds (`HeadroomSpark`) |
  * | bottom left | that limit's NEXT CHANGE: when, and "−5:10 +4:50" (`nextLimitChange`) |
@@ -1423,14 +1424,13 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
 
 /**
  * Under a TALL limits tile, every limit at the pointer — what each has left,
- * the binding one first (it replaced "If This Duty Runs Late", which the owner
+ * fewest hours first (it replaced "If This Duty Runs Late", which the owner
  * found of little value: the combined chart already says how close the day
  * runs to each).
  */
 export function LimitsEach({ brief, narrow = false }: { brief: FlightBrief; narrow?: boolean }) {
   const { rows } = useLimitsAtPointer(brief)
-  const binding = tightestLimit(rows)
-  const ordered = binding ? [binding, ...rows.filter((r) => r.id !== binding.id)] : rows
+  const ordered = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes)
   return (
     <TileRows
       caption={narrow ? "Each" : "Each Limit"}

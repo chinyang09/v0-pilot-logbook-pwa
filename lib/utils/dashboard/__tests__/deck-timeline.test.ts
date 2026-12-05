@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomCeiling, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -423,11 +423,13 @@ describe("nextLimitChange — the next move in a limit's hours", () => {
 describe("tightestLimit — the one the tile shows", () => {
   const row = (id: string, state: "ok" | "caution" | "fail", fraction: number, remainingMinutes: number) =>
     ({ id, label: id, short: id, days: 14, limitMinutes: 0, usedMinutes: 0, remainingMinutes, fraction, state }) as never
-  it("leads with one in concern, the fuller first", () => {
-    expect(tightestLimit([row("a", "ok", 0.1, 100), row("b", "caution", 0.82, 500), row("c", "caution", 0.9, 900)])).toMatchObject({ id: "c" })
+  it("is the one with the fewest HOURS left, not the fullest share", () => {
+    // A year 85% full (150h left) is further from its limit than 14 days at
+    // two thirds of 90h (30h left) — by share it read the other way round.
+    expect(tightestLimit([row("12m", "caution", 0.85, 9_000), row("14d", "ok", 0.67, 1_800)])).toMatchObject({ id: "14d" })
   })
-  it("else the fullest — the one the combined chart names", () => {
-    expect(tightestLimit([row("a", "ok", 0.7, 30_000), row("b", "ok", 0.4, 3_000)])).toMatchObject({ id: "a" })
+  it("an exceeded limit leads (its hours left are below zero)", () => {
+    expect(tightestLimit([row("a", "ok", 0.5, 2_700), row("b", "fail", 1.01, -600)])).toMatchObject({ id: "b" })
   })
 })
 
@@ -439,16 +441,18 @@ describe("headroom — all four limits in one line", () => {
   )
   const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
 
-  it("is the fullest window's share of its limit, and names it", () => {
+  it("is the hours left in the window with the fewest, and names it", () => {
     const p = headroomAt(index, at("2026-11-09T12:00:00Z"))
     expect(p.binding).toBe("duty-14")
-    expect(p.share).toBeCloseTo(5400 / 5400, 5)
+    expect(p.left).toBeCloseTo(0, 5)
+    expect(p.share).toBeCloseTo(1, 5)
   })
 
-  it("is the max of the four at every instant — never below any one of them", () => {
+  it("is the min of the four at every instant — never more left than any one of them", () => {
     const t = at("2026-11-05T06:00:00Z")
     const p = headroomAt(index, t)
-    for (const l of limitsAt(index, t)) expect(p.share).toBeGreaterThanOrEqual(l.usedMinutes / l.limitMinutes - 1e-9)
+    for (const l of limitsAt(index, t)) expect(p.left).toBeLessThanOrEqual(l.limitMinutes - l.usedMinutes + 1)
+    expect(p.left).toBeLessThanOrEqual(headroomCeiling())
   })
 
   it("is the same line for every instant inside one step, and its runs cover it", () => {
