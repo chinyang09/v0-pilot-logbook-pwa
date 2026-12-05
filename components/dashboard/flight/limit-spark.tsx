@@ -14,7 +14,7 @@
  * | under it | a soft wash of its colour, fading to nothing at the foot |
  * | the limit line | a dashed rule near the top: the limit the line climbs toward |
  * | the dot | the pointer's instant, on the line |
- * | the card's extras | faint lines at `ticks` with their dates under the chart, and the limit's figure at the line's end |
+ * | the card's extras | faint lines at `ticks` with their dates under the chart, the limit's figure at the line's end, and a SCRUB: a finger on the chart drops a needle to the line there, and a readout pinned above the chart says when and how much (`readout`) |
  *
  * Dark cockpit: the line is ink while there is room, amber near the limit,
  * red at it — the same state as the figure beside it. The line is drawn in a
@@ -26,7 +26,8 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { limitSpark, sparkStep, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { limitSpark, limitUsedAt, sparkStep, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { haptic } from "@/lib/utils/haptics"
 import type { RollingIndex } from "@/lib/utils/roster/rolling-at"
 
 const TONE: Record<LimitAt["state"], string> = {
@@ -35,8 +36,12 @@ const TONE: Record<LimitAt["state"], string> = {
   fail: "text-destructive",
 }
 
-/** Where the limit line sits, as a share of the chart's height from the top. */
-const LIMIT_AT = 0.12
+/**
+ * Where the limit line sits, as a share of the chart's height from the top —
+ * near the top, so the chart has the height (the owner, Dec 2026: "the limits
+ * line can be higher up the widget, I want to see more of the chart").
+ */
+const LIMIT_AT = 0.05
 /** The foot's room, so the stroke is not clipped. */
 const FOOT = 0.03
 
@@ -51,6 +56,7 @@ export function LimitSpark({
   ticks,
   tickLabel,
   limitLabel,
+  readout,
 }: {
   index: RollingIndex
   limit: LimitAt
@@ -67,6 +73,13 @@ export function LimitSpark({
   tickLabel?: (t: number) => string
   /** The limit's figure at the line's right end ("90h"). */
   limitLabel?: string
+  /**
+   * The card's SCRUB (the owner, Dec 2026: "tap on the chart to have a sensing
+   * of the hours and value"; after a scrub graph's pinned readout): a pinned
+   * line over the chart, always drawn so the card never moves — `t` null is
+   * the instant read (the pointer), else where the finger is or last was.
+   */
+  readout?: (t: number | null, used: number) => React.ReactNode
 }) {
   const id = React.useId().replace(/:/g, "")
   // The grid is fixed to the clock, so the line is rebuilt only when the
@@ -77,6 +90,9 @@ export function LimitSpark({
   const spark = React.useMemo(() => limitSpark(index, limit.id, bucket * step), [index, limit.id, bucket, step])
   const { fromMs, toMs, limitMinutes } = spark
   const used = limit.usedMinutes
+  const [scrub, setScrub] = React.useState<number | null>(null)
+  const boxRef = React.useRef<HTMLSpanElement>(null)
+  const dragRef = React.useRef<{ id: number; day: number } | null>(null)
   const points = React.useMemo(() => {
     const out = spark.points.filter((p) => p.t !== atMs)
     const i = out.findIndex((p) => p.t > atMs)
@@ -99,8 +115,53 @@ export function LimitSpark({
   const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
   const limitY = y(limitMinutes)
   const tickTimes = ticks?.(fromMs, toMs) ?? []
+  // The instant under a finger, to the quarter hour, inside the chart's span.
+  const timeAt = (clientX: number) => {
+    const r = boxRef.current?.getBoundingClientRect()
+    if (!r || r.width <= 0) return null
+    const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width))
+    return Math.round((fromMs + f * span) / 900_000) * 900_000
+  }
+  const scrubUsed = scrub !== null ? limitUsedAt(index, limit.id, scrub) : used
+  const onScrub = readout
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          const t = timeAt(e.clientX)
+          if (t === null) return
+          dragRef.current = { id: e.pointerId, day: Math.floor(t / 86_400_000) }
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          setScrub(t)
+        },
+        onPointerMove: (e: React.PointerEvent) => {
+          const d = dragRef.current
+          if (!d || d.id !== e.pointerId) return
+          const t = timeAt(e.clientX)
+          if (t === null) return
+          // A tick each day the needle crosses — the ratchet a scrub graph gives.
+          const day = Math.floor(t / 86_400_000)
+          if (day !== d.day) {
+            d.day = day
+            haptic("tick")
+          }
+          setScrub(t)
+        },
+        onPointerUp: () => {
+          dragRef.current = null
+        },
+        onPointerCancel: () => {
+          dragRef.current = null
+        },
+      }
+    : undefined
   const chart = (
-    <span className={cn("relative block w-full", height == null && "min-h-0 flex-1")} style={height != null ? { height } : undefined} data-morph={morph} data-morph-stretch={morph ? "" : undefined}>
+    <span
+      ref={boxRef}
+      className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none")}
+      style={height != null ? { height } : undefined}
+      data-morph={morph}
+      data-morph-stretch={morph ? "" : undefined}
+      {...onScrub}
+    >
       <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
@@ -141,13 +202,28 @@ export function LimitSpark({
       </svg>
       {/* The pointer's instant, on the line. */}
       <span
-        className="absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
+        className={cn("absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card", scrub !== null && "opacity-40")}
         style={{ left: `${x(atMs)}%`, top: `${y(used)}%` }}
       />
+      {/* The scrub's needle, dropped to the line where the finger is. */}
+      {scrub !== null && (
+        <>
+          <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/45" style={{ left: `${x(scrub)}%` }} />
+          <span
+            className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
+            style={{ left: `${x(scrub)}%`, top: `${y(scrubUsed)}%` }}
+          />
+        </>
+      )}
     </span>
   )
   return (
-    <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", TONE[limit.state], className)} aria-hidden>
+    <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", TONE[limit.state], className)} aria-hidden={readout ? undefined : true}>
+      {readout && (
+        <span className="mb-1.5 block text-foreground" onClick={() => setScrub(null)}>
+          {readout(scrub, scrubUsed)}
+        </span>
+      )}
       <span className={cn("relative flex w-full flex-col", height == null && "min-h-0 flex-1")}>
         {chart}
         {limitLabel && (

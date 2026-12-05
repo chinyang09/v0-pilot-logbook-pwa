@@ -9,9 +9,8 @@
 
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
-import { formatDay } from "@/lib/utils/date"
-import { limitOrder } from "@/lib/utils/dashboard/limit-detail"
-import { limitsAt, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
 import { LimitSpark } from "./limit-spark"
@@ -1303,171 +1302,98 @@ export const leftText = (remaining: number) => (remaining < 0 ? `${limitSpan(-re
 
 const LIMIT_TONE: Record<LimitAt["state"], string> = { ok: "text-foreground", caution: "text-status-warning", fail: "text-destructive" }
 
-/** The regulation's order, which the pages keep (`LIMIT_ORDER`). */
-const pageIndexOf = (id: string) => Math.max(0, LIMIT_ORDER.indexOf(id))
-
 /**
- * The page the limits tile and card are on — shared, so the card opens on the
- * limit the tile shows and a tab in the card swipes the tile. It starts on the
- * limit in most concern (`limitOrder`), else Duty 14d.
+ * A limit's NEXT CHANGE as signed figures — "+" adds hours, "−" takes them
+ * away (the owner, Dec 2026: "we go with + as adding to hours, - as hours
+ * reducing"): "−5:10 +4:50" for a day that drops one duty and adds another.
  */
-export function useLimitPage(brief: FlightBrief, rows: readonly LimitAt[]): [number, (i: number) => void] {
-  const lead = limitOrder(rows, (id) => rows.find((r) => r.id === id)?.state)[0]
-  return useRememberedPage("lim", lead ? pageIndexOf(lead.id) : 0, LIMIT_ORDER.length)
+export function changeParts(c: LimitChange): { sign: "+" | "−"; minutes: number }[] {
+  const out: { sign: "+" | "−"; minutes: number }[] = []
+  if (c.removed > 0) out.push({ sign: "−", minutes: c.removed })
+  if (c.added > 0) out.push({ sign: "+", minutes: c.added })
+  return out
+}
+
+/** "Today", else the day it happens ("6 Dec", "6 Dec 27" past this year) — UTC, the window's own clock. */
+export function changeDay(c: LimitChange, nowMs: number): string {
+  if (c.today) return "Today"
+  return formatDayAt(c.dayMs, "UTC", { weekday: false, year: new Date(c.dayMs).getUTCFullYear() !== new Date(nowMs).getUTCFullYear() })
+}
+
+export function ChangeFigures({ change, className }: { change: LimitChange; className?: string }) {
+  return (
+    <span className={cn("whitespace-nowrap tabular-nums", className)}>
+      {changeParts(change).map((p, i) => (
+        <span key={p.sign} className={cn(i > 0 && "ml-1.5", p.sign === "+" ? "text-foreground" : "text-muted-foreground")}>
+          {p.sign}
+          {limitSpan(p.minutes)}
+        </span>
+      ))}
+    </span>
+  )
 }
 
 /**
- * The four rolling limits as STOCK WIDGETS (the owner, Dec 2026, after a
- * stock app's widgets: "Instead of ticker it is e.g. Duty 14d / Flt 12m",
- * "Large text is the cumulative hours, e.g. 35:25. With a much smaller '/90'",
- * "Top right instead of percentages, it'll be 'how much left' while the '+'
- * will be how much added to the limit count"). One limit a page, swiped, in
- * the regulation's order, opening on the one in concern:
+ * The limits tile, after a stock app's widget, ONE chart (the owner, Dec 2026:
+ * "Just 1 chart will do showing the tightest limit based on timeline. Others
+ * can be accessed through card"): the TIGHTEST limit at the timeline's pointer
+ * (`tightestLimit` — in concern first, else the fewest hours left), so the
+ * ticker changes as the pointer scrolls into a window that binds.
  *
  * | | |
  * |---|---|
  * | top left | the ticker ("Duty 14d"), the instant read under it ("Now", or the pointer's) |
- * | top right | what is LEFT, in its state's colour; "+10:20" under it — what the chosen duty adds |
- * | middle | the hours used through the window, climbing toward the limit line at the top (`LimitSpark`) |
- * | foot | the hours used, large, over a small "/90" |
- *
- * A tile as tall as a face row and a half lists all four instead (the stock
- * app's list widget): ticker and "+", a small sparkline where there is room,
- * "35:25/90" and what is left. Read at the timeline's pointer (`limitsAt`).
+ * | top right | what is LEFT, in its state's colour |
+ * | middle | the hours used, climbing toward the limit line near the top (`LimitSpark`) |
+ * | bottom left | the NEXT CHANGE: when, and "−5:10 +4:50" (`nextLimitChange`) |
+ * | bottom right | the hours used, large, over a small "/90" (the owner: "hours/limits be in the right") |
  */
 export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; size?: TileSize; fill?: boolean }) {
   const { rows, atMs } = useLimitsAtPointer(brief)
-  const [page, setPage] = useLimitPage(brief, rows)
-  // The instant the figures are read at, to the minute — where each sparkline's dot sits.
+  // The instant the figures are read at, to the minute — where the sparkline's dot sits.
   const readAt = Math.floor((atMs ?? brief.now) / 60_000) * 60_000
+  const r = tightestLimit(rows)
+  const change = React.useMemo(() => (r ? nextLimitChange(brief.rolling, r.id, readAt) : null), [brief.rolling, r, readAt])
+  if (!r) return <p className="text-[12px] text-muted-foreground">Nothing logged yet</p>
   const cols = size?.cols ?? 1.5
-  const tall = (size?.rows ?? 1.25) >= 1.5
   const short = !fill && (size?.rows ?? 1.25) < 1
   const narrow = cols < 1.25
-  const wide = cols >= FACE_WIDE_COLS
-  const roomy = cols >= 2.5
-  const byId = new Map<string, LimitAt>(rows.map((r) => [r.id, r]))
-  const pages = LIMIT_ORDER.map((id) => byId.get(id)).filter((r): r is LimitAt => !!r)
-  const addsOf = (id: string) => {
-    const m = brief.limits.find((d) => d.id === id)?.addsMinutes
-    return m != null && m > 0 ? `+${limitSpan(m)}` : null
-  }
+  const tone = LIMIT_TONE[r.state]
   const when = atMs === null ? "Now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")}${narrow ? "" : ` ${brief.clock(atMs)}`}`
-  if (!pages.length) return <p className="text-[12px] text-muted-foreground">Nothing logged yet</p>
-
-  // THE LIST — a tile tall enough for four (the stock app's list widget).
-  if (tall || fill) {
-    return (
-      // Filling the page's height (the wide grid), the rows under it take the room (`TileRows`).
-      <ul className={cn("flex flex-col divide-y divide-border/60", !fill && "min-h-0 flex-1 justify-around")}>
-        {pages.map((r) => {
-          const adds = addsOf(r.id)
-          return (
-            <li key={r.id} className={cn("flex items-center gap-2 py-1.5 first:pt-0 last:pb-0", !fill && "min-h-0 flex-1 py-1")}>
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
-                  {r.short}
-                </span>
-                <span className="block truncate text-[10px] text-muted-foreground tabular-nums" data-morph={`lim-add-${r.id}`}>
-                  {adds ?? (r.days === 365 ? "12 months" : `${r.days} days`)}
-                </span>
-              </span>
-              {roomy && (
-                <span className="flex h-7 w-[34%] shrink-0 flex-col">
-                  <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} morph={`lim-bar-${r.id}`} />
-                </span>
-              )}
-              <span className="shrink-0 text-right leading-tight tabular-nums">
-                <span className="block text-[13px] font-semibold" data-morph={`lim-used-${r.id}`}>
-                  {limitSpan(r.usedMinutes)}
-                  <span className="text-[10px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
-                </span>
-                <span className={cn("block text-[10px] font-medium", r.state === "ok" ? "text-muted-foreground" : LIMIT_TONE[r.state])} data-morph={`lim-left-${r.id}`}>
-                  {leftText(r.remainingMinutes)}
-                </span>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    )
-  }
-
-  // A PAGE a limit — the stock widget.
-  const pageOf = (r: LimitAt) => {
-    const adds = addsOf(r.id)
-    const tone = LIMIT_TONE[r.state]
-    const used = (
-      <p className="flex items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
-        <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[26px]")}>{limitSpan(r.usedMinutes)}</span>
-        <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
-      </p>
-    )
-    const left = (
-      <span className={cn("block whitespace-nowrap text-[12px] font-semibold tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
-        {leftText(r.remainingMinutes)}
-      </span>
-    )
-    const add = adds && (
-      <span className="block text-[10px] font-medium text-muted-foreground tabular-nums" data-morph={`lim-add-${r.id}`}>
-        {adds}
-      </span>
-    )
-    const ticker = (
-      <span className="min-w-0 leading-tight">
-        <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
-          {r.short}
-        </span>
-        <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
-          {when}
-        </span>
-      </span>
-    )
-    const chart = <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} morph={`lim-bar-${r.id}`} />
-    // ONE short row and wide enough: the figure and what is left beside the ticker, the line under (a stock app's wide widget).
-    if (short && roomy) {
-      return (
-        <div className="flex h-full min-h-0 flex-col">
-          <div className="flex items-start justify-between gap-2">
-            {ticker}
-            <span className="shrink-0 text-right">
-              {used}
-              <span className="mt-0.5 flex justify-end gap-1.5">{left}{add}</span>
-            </span>
-          </div>
-          <div className="mt-1 flex min-h-0 flex-1 flex-col">{chart}</div>
-        </div>
-      )
-    }
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="flex items-start justify-between gap-2">
-          {ticker}
-          {!narrow && (
-            <span className="shrink-0 text-right leading-tight">
-              {left}
-              {add}
-            </span>
-          )}
-        </div>
-        <div className="my-1 flex min-h-0 flex-1 flex-col">{chart}</div>
-        {used}
-        {narrow && <span className="mt-0.5">{left}</span>}
-      </div>
-    )
-  }
   return (
-    <Pager
-      count={pages.length}
-      page={Math.min(page, pages.length - 1)}
-      onPage={setPage}
-      fill
-      morph="lim"
-      perPage={wide ? 2 : 1}
-      dots={!short}
-      dotTone={(i) => (pages[i] && pages[i].state !== "ok" ? "caution" : undefined)}
-    >
-      {(i) => pageOf(pages[i])}
-    </Pager>
+    <div className={cn("flex flex-col", !fill && "min-h-0 flex-1")}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0 leading-tight">
+          <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
+            {r.short}
+          </span>
+          <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
+            {when}
+          </span>
+        </span>
+        <span className={cn("shrink-0 whitespace-nowrap text-[12px] font-semibold leading-tight tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
+          {leftText(r.remainingMinutes)}
+        </span>
+      </div>
+      <div className={cn("my-1 flex flex-col", fill ? "h-20" : "min-h-0 flex-1")}>
+        <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} morph={`lim-bar-${r.id}`} />
+      </div>
+      <div className="flex items-end justify-between gap-2">
+        {change && !narrow ? (
+          <span className="min-w-0 leading-tight" data-morph={`lim-change-${r.id}`}>
+            <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
+              {changeDay(change, brief.now)}
+            </span>
+            <ChangeFigures change={change} className="block text-[11px] font-medium" />
+          </span>
+        ) : (
+          <span />
+        )}
+        <p className="flex shrink-0 items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
+          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[26px]")}>{limitSpan(r.usedMinutes)}</span>
+          <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
+        </p>
+      </div>
+    </div>
   )
 }
