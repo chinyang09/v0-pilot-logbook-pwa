@@ -787,20 +787,6 @@ export function FlightDashboard({ className }: { className?: string }) {
     const hit = placedFaces.get(id)
     return hit && hit.key === `${size.cols}x${size.rows}:${fill}` ? hit.face : faceOf(id, brief, size, false, fill)
   }
-  // Another widget from the dock (or the arrow keys): the card stays where it
-  // is and its content changes; it goes back into THAT widget's tile.
-  const switchTo = React.useCallback(
-    (id: WidgetId) => {
-      const r = deckRef.current?.querySelector(`[data-widget="${id}"]`)?.getBoundingClientRect()
-      setSheet((s) =>
-        s && s.id !== id
-          ? { ...s, id, size: placedSizes.get(id) ?? CARD_SIZE, anchor: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : s.anchor }
-          : s,
-      )
-      nav.prefetchSection(id)
-    },
-    [placedSizes, nav],
-  )
   const sheetOpen = sheet !== null
   React.useEffect(() => {
     if (!sheetOpen) return
@@ -904,11 +890,6 @@ export function FlightDashboard({ className }: { className?: string }) {
           }}
           onClose={() => setSheet(null)}
           region={sheet.region}
-          dock={<CardDock ids={shown} current={sheet.id} tint={tint} onPick={switchTo} />}
-          onStep={(dir) => {
-            const i = shown.indexOf(sheet.id)
-            if (i >= 0 && shown.length > 1) switchTo(shown[(i + dir + shown.length) % shown.length])
-          }}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's
@@ -920,61 +901,3 @@ export function FlightDashboard({ className }: { className?: string }) {
   )
 }
 
-/**
- * The other widgets, under a region card's title bar: a tap switches the card
- * to that widget without collapsing it (the owner, Dec 2026: "card can be
- * collapsed anytime, and another widget can be expanded"). One row that
- * scrolls sideways; the one open lit, a tile with cause for concern marked
- * with its colour (dark cockpit: nothing for one that is fine).
- */
-function CardDock({
-  ids,
-  current,
-  tint,
-  onPick,
-}: {
-  ids: readonly WidgetId[]
-  current: WidgetId
-  tint: Partial<Record<WidgetId, "fail" | "caution" | "ok" | "unknown" | null>>
-  onPick: (id: WidgetId) => void
-}) {
-  const rowRef = React.useRef<HTMLDivElement>(null)
-  // The open one kept in view as it changes.
-  React.useEffect(() => {
-    // By hand: `scrollIntoView` also scrolls the card's clipped ancestors.
-    const row = rowRef.current
-    const el = row?.querySelector<HTMLElement>(`[data-dock="${current}"]`)
-    if (!row || !el) return
-    const l = el.offsetLeft - 12
-    const r = el.offsetLeft + el.offsetWidth + 12 - row.clientWidth
-    if (row.scrollLeft > l) row.scrollLeft = l
-    else if (row.scrollLeft < r) row.scrollLeft = r
-  }, [current])
-  if (ids.length < 2) return null
-  return (
-    <div ref={rowRef} className="relative flex gap-1.5 overflow-x-auto overscroll-contain scrollbar-hide border-b border-border/70 px-3 py-2" aria-label="Widgets">
-      {ids.map((id) => {
-        const on = id === current
-        const t = tint[id]
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={on}
-            data-dock={id}
-            onClick={() => onPick(id)}
-            className={cn(
-              "control-surface flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium",
-              on ? "control-surface-primary" : "text-muted-foreground",
-            )}
-          >
-            {(t === "fail" || t === "caution") && (
-              <span aria-hidden className={cn("size-1.5 rounded-full", t === "fail" ? "bg-destructive" : "bg-status-warning")} />
-            )}
-            {WIDGET_TITLE[id]}
-          </button>
-        )
-      })}
-    </div>
-  )
-}

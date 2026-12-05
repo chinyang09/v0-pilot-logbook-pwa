@@ -53,7 +53,7 @@ import {
   type Selectable,
 } from "@/lib/utils/dashboard/deck-timeline"
 import { setChosenDuty } from "@/hooks/use-dashboard-duty"
-import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
+import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckDetached, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
 
 const H = 3_600_000
 const MIN = 60_000
@@ -602,7 +602,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         >
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
-            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} otherClock={otherClock} now={now} />
+            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} otherClock={otherClock} now={now} half={pad} />
             {/* What is past is faintly shaded, so the strip reads which side
                 of now it is on without hunting for the line. */}
             {now > fromMs && (
@@ -644,15 +644,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
               <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} />
             </div>
-            {/* NOW: a line in ink with a dot at its head, centred on its
-                instant exactly as the pointer is on its own — following the
-                clock, the pointer covers it to the pixel. */}
+            {/* NOW: a DOT on the hours' line, at its instant (the owner, Dec
+                2026: "instead of a line, just a dot at the bottom where the
+                hours are"), ringed in the card so the marks behind it stop. */}
             {now > fromMs && now < toMs && (
-              <span aria-hidden className="pointer-events-none absolute" style={{ left: xOf(now), top: TOP_PX - 3, height: stripH + 3 }}>
-                <span className="absolute bottom-0 top-[3px] -translate-x-1/2 w-0.5 rounded-full bg-foreground" />
-                {/* The dot only where the pointer is away from it — under the pointer it peeked out round the caret. */}
-                <NowDot now={now} pxH={pxH} />
-              </span>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute z-[1] size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
+                style={{ left: xOf(now), top: TOP_PX + stripH - 3 }}
+              />
             )}
             {/* The figures under the majors — never under the hour — graded:
                 midnight in ink, the six-hourly ones firmer than the rest, so
@@ -683,23 +683,49 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       {/* The pointer: fixed at the centre, the instant under it named above. */}
       {/* At `pad` exactly — the content's own origin — not at 50% of a box
           whose half may be half a pixel away from it. */}
-      <span aria-hidden className="pointer-events-none absolute" style={{ left: pad, top: TOP_PX - 2, height: stripH + 4 }}>
-        <span className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]" />
-        {/* A caret under its label: the instant read is the one it points at. */}
-        <span className="absolute -top-px h-0 w-0 -translate-x-1/2 border-x-[4px] border-t-[4px] border-x-transparent border-t-primary" />
-      </span>
+      {/* Over the BARS only, no cap (the owner, Dec 2026: the strip does not
+          read to the minute, so a line its full height said no more). */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]"
+        style={{ left: pad, top: TOP_PX + Math.round((stripH - barH) / 2) - 3, height: barH + 6 }}
+      />
       <PointerLabel clock={clock} otherClock={otherClock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
       <JumpButtons choosable={choosable} now={now} day={dayY} onStep={step} top={TOP_PX + stripH / 2} />
+      {/* Back to now, in the strip itself on now's side — over the tiles and
+          an open card, the chip it was hid them (the owner, Dec 2026). */}
+      <NowChip now={now} />
     </div>
   )
 }
 
-/** NOW's dot, where the pointer is away from it — reads the pointer, so the strip does not. */
-function NowDot({ now, pxH }: { now: number; pxH: number }) {
+/**
+ * "Now" at the top corner of the strip on the side now lies, while the pointer
+ * is away from it — a tap brings it back and it follows the clock again.
+ * Reads the pointer, so the strip does not.
+ */
+function NowChip({ now }: { now: number }) {
   const pointer = useDeckPointer()
-  if (pointer === null || Math.abs(((pointer - now) / H) * pxH) <= 6) return null
-  return <span className="absolute top-0 h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-foreground" />
+  const detached = useDeckDetached()
+  if (!detached || pointer === null) return null
+  const ahead = now > pointer
+  const Icon = ahead ? ChevronRight : ChevronLeft
+  return (
+    <button
+      type="button"
+      onClick={requestDeckNow}
+      aria-label="Return to now"
+      className={cn(
+        "absolute top-0 z-[2] flex h-[19px] items-center gap-0.5 rounded-full bg-primary text-[11px] font-semibold leading-none text-primary-foreground",
+        "after:absolute after:-inset-2 after:content-['']",
+        ahead ? "right-1.5 pl-2 pr-1" : "left-1.5 flex-row-reverse pl-1 pr-2",
+      )}
+    >
+      Now
+      <Icon className="h-3 w-3" aria-hidden />
+    </button>
+  )
 }
 
 /** The < and >, dimmed where there is no duty that way from the pointer — read here, so the strip does not re-render for it. */
@@ -752,6 +778,8 @@ const pointerParts = (pointer: number | null, now: number, clock: (ms: number) =
 }
 const pointerHalfPx = (p: { day: string; time: string; other: string }) =>
   ((p.day.length + p.time.length + p.other.length) * 6.6 + (p.other ? 26 : 14) + 20) / 2 + 8
+/** The room the Now chip takes from its edge, a gap included. */
+const NOW_CHIP_PX = 68
 /** A 10px uppercase, tracked day label's width per character. */
 const DAY_CHAR_PX = 7.2
 
@@ -768,6 +796,7 @@ function DayLabels({
   clock,
   otherClock,
   now,
+  half,
 }: {
   midnights: number[]
   xOf: (ms: number) => number
@@ -775,18 +804,24 @@ function DayLabels({
   clock: (ms: number) => string
   otherClock?: (ms: number) => string
   now: number
+  /** Half the strip's width: the pointer's distance from either edge. */
+  half: number
 }) {
   const pointer = useDeckPointer()
+  const detached = useDeckDetached()
   const centre = xOf(pointer ?? now)
   const clear = pointerHalfPx(pointerParts(pointer, now, clock, day, otherClock))
+  // Nor under the Now chip, in the corner on now's side while it is up.
+  const chip = detached && pointer !== null ? (now > pointer ? { from: centre + half - NOW_CHIP_PX, to: Infinity } : { from: -Infinity, to: centre - half + NOW_CHIP_PX }) : null
   return (
     <div className="absolute inset-x-0 top-1 h-4 text-[10px] font-medium uppercase leading-4 tracking-[0.08em] text-muted-foreground">
       {midnights.map((ms) => {
         // The short date — "28 Nov", no weekday — centred on its midnight.
         const text = day(ms + 12 * H).replace(/^\w+,\s*/, "")
         const x = xOf(ms)
-        const half = (text.length * DAY_CHAR_PX) / 2
-        if (x + half > centre - clear && x - half < centre + clear) return null
+        const w = (text.length * DAY_CHAR_PX) / 2
+        if (x + w > centre - clear && x - w < centre + clear) return null
+        if (chip && x + w > chip.from && x - w < chip.to) return null
         return (
           <span key={ms} className="absolute -translate-x-1/2 whitespace-nowrap rounded-sm bg-card px-0.5" style={{ left: x }} suppressHydrationWarning>
             {text}
@@ -828,7 +863,7 @@ function PointerLabel({
       className="pointer-events-none absolute top-0 flex h-[19px] -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-card px-2 text-[12px] leading-none tabular-nums"
       suppressHydrationWarning
     >
-      <span className={cn("font-medium text-muted-foreground", pointer === null && "text-primary")}>{p.day}</span>
+      <RollingText text={p.day} direction={dir.d} className={cn("font-medium text-muted-foreground", pointer === null && "text-primary")} />
       <RollingText text={p.time} direction={dir.d} className="font-semibold tracking-tight text-foreground" />
       {p.other && (
         <>
