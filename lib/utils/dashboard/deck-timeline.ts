@@ -139,17 +139,19 @@ export function nextLimitChange(index: RollingIndex, id: LimitId, t: number, hor
 
 /**
  * The limit the Flight Deck's tile shows: the TIGHTEST at the instant — one
- * in concern first (red, then amber, the fuller first), else the fewest hours
- * left (the owner, Dec 2026: "just 1 chart … showing the tightest limit based
- * on timeline. Others can be accessed through card").
+ * in concern first (red, then amber), the fuller first — the fullest share of
+ * its limit, the window the combined chart names as binding (the owner, Dec
+ * 2026: "1 chart tells the full story, with indication of which one is the
+ * limiting one").
  */
 export function tightestLimit(rows: readonly LimitAt[]): LimitAt | null {
   const rank = { fail: 0, caution: 1, ok: 2 } as const
   return (
     [...rows].sort((a, b) => {
       if (rank[a.state] !== rank[b.state]) return rank[a.state] - rank[b.state]
-      if (a.state !== "ok") return b.fraction - a.fraction
-      return a.remainingMinutes - b.remainingMinutes
+      // The fuller first, in concern or not — the window the combined chart
+      // names as binding (`headroomAt`), so the tile's ticker and its line agree.
+      return b.fraction - a.fraction
     })[0] ?? null
   )
 }
@@ -227,6 +229,71 @@ export function limitSpark(
   const points: { t: number; used: number }[] = []
   for (let t = first; t <= last; t += step) points.push({ t, used: rollingDaysAt(index, KIND[id], t) })
   return { points, fromMs: first, toMs: last, limitMinutes }
+}
+
+/**
+ * ALL FOUR LIMITS IN ONE LINE (the owner, Dec 2026: "instead of jumping from
+ * one chart to another, we track them in one new chart, so it can at all
+ * times [show] how much allowance we have to limits … 1 chart tells the full
+ * story, with indication of which one is the limiting one"). At each instant
+ * the share of its limit the FULLEST window has used — the one closest to its
+ * limit, whichever that is — so the line climbs to the limit line (1.0) as
+ * any of the four nears its own, and never jumps when the binding one changes
+ * (at a change two windows are level, by definition). `binding` names it.
+ */
+export interface HeadroomPoint {
+  t: number
+  /** Used ÷ limit of the fullest window: 1 is at a limit. */
+  share: number
+  binding: LimitId
+}
+
+export interface Headroom {
+  points: HeadroomPoint[]
+  fromMs: number
+  toMs: number
+}
+
+/** The combined chart's span: three weeks back, two ahead (where the roster takes it). */
+export const HEADROOM_BACK_MS = 21 * DAY
+export const HEADROOM_AHEAD_MS = 14 * DAY
+/** Its step: three hours — a duty's climb shows; the line is the same for every instant inside one step. */
+export const HEADROOM_STEP_MS = 3 * H
+
+/** The fullest of the four limits at `t`. */
+export function headroomAt(index: RollingIndex, t: number, limits: FTLLimits = DEFAULT_FTL_LIMITS): HeadroomPoint {
+  let best: HeadroomPoint = { t, share: -1, binding: "duty-14" }
+  for (const w of LIMIT_WINDOWS) {
+    const limit = w.limitHours(limits) * 60
+    if (limit <= 0) continue
+    const share = rollingDaysAt(index, KIND[w.id], t) / limit
+    if (share > best.share) best = { t, share, binding: w.id }
+  }
+  return best.share < 0 ? { t, share: 0, binding: "duty-14" } : best
+}
+
+/** The combined line round `atMs`, on a clock-fixed grid (`HEADROOM_STEP_MS`). */
+export function headroomSeries(index: RollingIndex, atMs: number, limits: FTLLimits = DEFAULT_FTL_LIMITS): Headroom {
+  const step = HEADROOM_STEP_MS
+  const at = Math.floor(atMs / step) * step
+  const first = at - Math.ceil(HEADROOM_BACK_MS / step) * step
+  const last = at + Math.ceil(HEADROOM_AHEAD_MS / step) * step + step
+  const points: HeadroomPoint[] = []
+  for (let t = first; t <= last; t += step) points.push(headroomAt(index, t, limits))
+  return { points, fromMs: first, toMs: last }
+}
+
+/** The stretches of the line each limit binds — the band under the chart. */
+export function bindingRuns(points: readonly HeadroomPoint[]): { binding: LimitId; fromMs: number; toMs: number }[] {
+  const out: { binding: LimitId; fromMs: number; toMs: number }[] = []
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]
+    const end = points[i + 1]?.t ?? p.t
+    const last = out[out.length - 1]
+    if (last && last.binding === p.binding) last.toMs = end
+    else out.push({ binding: p.binding, fromMs: p.t, toMs: end })
+  }
+  return out
 }
 
 /**

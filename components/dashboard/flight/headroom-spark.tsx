@@ -1,0 +1,245 @@
+"use client"
+
+/**
+ * ALL FOUR rolling limits as ONE chart (the owner, Dec 2026: "instead of
+ * jumping from one chart to another, we track them in one new chart … 1
+ * chart tells the full story, with indication of which one is the limiting
+ * one").
+ *
+ * | | |
+ * |---|---|
+ * | the line | at each instant the share of its limit the FULLEST window has used (`headroomAt`) — climbing to the limit line as ANY of the four nears its own; solid to now, dashed faint where the roster takes it, a soft wash under it |
+ * | the limit line | a dashed rule near the top: 100% of whichever limit binds |
+ * | the band | under the chart, the stretches each limit is the binding one, named where there is room ("Duty 14d"); the stretch the pointer is in lit |
+ * | the dot | the pointer's instant, on the line |
+ * | the card | its dates under it, and a SCRUB: a finger drops a needle to the line and a readout pinned above says when, which limit binds and how much is left (`readout`) |
+ *
+ * Dark cockpit: the line is ink while there is room, amber from 80% of the
+ * binding limit, red at it. The line is drawn in a stretched viewBox with a
+ * non-scaling stroke; the dots are HTML circles laid over it.
+ */
+
+import * as React from "react"
+import { cn } from "@/lib/utils"
+import {
+  HEADROOM_STEP_MS,
+  LIMIT_CAUTION_SHARE,
+  bindingRuns,
+  headroomAt,
+  headroomSeries,
+  type HeadroomPoint,
+} from "@/lib/utils/dashboard/deck-timeline"
+import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
+import { haptic } from "@/lib/utils/haptics"
+import type { RollingIndex } from "@/lib/utils/roster/rolling-at"
+
+/** The limit line's place from the top — near it, so the chart has the height. */
+const LIMIT_AT = 0.06
+const FOOT = 0.03
+
+const SHORT: Record<LimitId, string> = Object.fromEntries(LIMIT_WINDOWS.map((w) => [w.id, w.short])) as Record<LimitId, string>
+
+export type HeadroomState = "ok" | "caution" | "fail"
+export const stateOfShare = (share: number): HeadroomState => (share >= 1 ? "fail" : share >= LIMIT_CAUTION_SHARE ? "caution" : "ok")
+
+const TONE: Record<HeadroomState, string> = {
+  ok: "text-foreground",
+  caution: "text-status-warning",
+  fail: "text-destructive",
+}
+
+export function HeadroomSpark({
+  index,
+  atMs,
+  nowMs,
+  height,
+  className,
+  morph,
+  band = true,
+  ticks,
+  tickLabel,
+  readout,
+}: {
+  index: RollingIndex
+  /** The instant read — the timeline's pointer, else now. */
+  atMs: number
+  nowMs: number
+  /** The chart's height in px; without it the chart fills its box. */
+  height?: number
+  className?: string
+  /** The shared-morph key, so the tile's chart flies into the card's. */
+  morph?: string
+  /** The band naming the binding limit under the chart. */
+  band?: boolean
+  ticks?: (fromMs: number, toMs: number) => number[]
+  tickLabel?: (t: number) => string
+  /** The card's scrub readout — `t` null is the instant read (the pointer). */
+  readout?: (t: number | null, p: HeadroomPoint) => React.ReactNode
+}) {
+  const id = React.useId().replace(/:/g, "")
+  // Rebuilt a step at a time, not every minute of a scroll (the grid is fixed to the clock).
+  const bucket = Math.floor(atMs / HEADROOM_STEP_MS)
+  const series = React.useMemo(() => headroomSeries(index, bucket * HEADROOM_STEP_MS), [index, bucket])
+  const here = React.useMemo(() => headroomAt(index, atMs), [index, atMs])
+  const [scrub, setScrub] = React.useState<number | null>(null)
+  const boxRef = React.useRef<HTMLSpanElement>(null)
+  const dragRef = React.useRef<{ id: number; day: number } | null>(null)
+  const { fromMs, toMs } = series
+  const points = React.useMemo(() => {
+    const out = series.points.filter((p) => p.t !== atMs)
+    const i = out.findIndex((p) => p.t > atMs)
+    out.splice(i < 0 ? out.length : i, 0, here)
+    return out
+  }, [series, atMs, here])
+  const runs = React.useMemo(() => bindingRuns(series.points), [series])
+  const span = toMs - fromMs || 1
+  const x = (t: number) => ((t - fromMs) / span) * 100
+  const scale = 1 / (1 - LIMIT_AT - FOOT)
+  const y = (share: number) => Math.max(0, 100 * (1 - FOOT - Math.max(0, share) / scale))
+  const path = (pts: HeadroomPoint[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(2)} ${y(p.share).toFixed(2)}`).join(" ")
+  const split = Math.max(fromMs, Math.min(toMs, nowMs))
+  const past = points.filter((p) => p.t <= split)
+  const future = points.filter((p) => p.t >= split)
+  if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
+  const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
+  const limitY = y(1)
+  const state = stateOfShare(here.share)
+  const tickTimes = ticks?.(fromMs, toMs) ?? []
+  const timeAt = (clientX: number) => {
+    const r = boxRef.current?.getBoundingClientRect()
+    if (!r || r.width <= 0) return null
+    const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width))
+    return Math.round((fromMs + f * span) / 900_000) * 900_000
+  }
+  const scrubPoint = scrub !== null ? headroomAt(index, scrub) : here
+  const onScrub = readout
+    ? {
+        onPointerDown: (e: React.PointerEvent) => {
+          const t = timeAt(e.clientX)
+          if (t === null) return
+          dragRef.current = { id: e.pointerId, day: Math.floor(t / 86_400_000) }
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          setScrub(t)
+        },
+        onPointerMove: (e: React.PointerEvent) => {
+          const d = dragRef.current
+          if (!d || d.id !== e.pointerId) return
+          const t = timeAt(e.clientX)
+          if (t === null) return
+          const day = Math.floor(t / 86_400_000)
+          if (day !== d.day) {
+            d.day = day
+            haptic("tick")
+          }
+          setScrub(t)
+        },
+        onPointerUp: () => {
+          dragRef.current = null
+        },
+        onPointerCancel: () => {
+          dragRef.current = null
+        },
+      }
+    : undefined
+  if (points.length < 2) return null
+  const at = scrub ?? atMs
+  return (
+    <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", TONE[state], className)} aria-hidden={readout ? undefined : true}>
+      {readout && (
+        <span className="mb-1.5 block text-foreground" onClick={() => setScrub(null)}>
+          {readout(scrub, scrubPoint)}
+        </span>
+      )}
+      <span
+        ref={boxRef}
+        className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none")}
+        style={height != null ? { height } : undefined}
+        data-morph={morph}
+        data-morph-stretch={morph ? "" : undefined}
+        {...onScrub}
+      >
+        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id={`hr-${id}`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity={state === "ok" ? 0.2 : 0.28} />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {tickTimes.map((t) => (
+            <line key={t} x1={x(t)} x2={x(t)} y1="0" y2="100" className="stroke-foreground/10" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          ))}
+          {/* Where the binding limit changes, a faint rule: the line goes on, another window now leads. */}
+          {runs.slice(1).map((r) => (
+            <line key={r.fromMs} x1={x(r.fromMs)} x2={x(r.fromMs)} y1={limitY} y2="100" className="stroke-foreground/15" strokeWidth="1" strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />
+          ))}
+          <line
+            x1="0"
+            x2="100"
+            y1={limitY}
+            y2={limitY}
+            className={state === "ok" ? "stroke-muted-foreground/55" : "stroke-current opacity-70"}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+            vectorEffect="non-scaling-stroke"
+          />
+          {area && <path d={area} fill={`url(#hr-${id})`} />}
+          {past.length > 1 && (
+            <path d={path(past)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+          )}
+          {future.length > 1 && (
+            <path d={path(future)} fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="2 2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          )}
+        </svg>
+        <span
+          className={cn("absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card", scrub !== null && "opacity-40")}
+          style={{ left: `${x(atMs)}%`, top: `${y(here.share)}%` }}
+        />
+        {scrub !== null && (
+          <>
+            <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/45" style={{ left: `${x(scrub)}%` }} />
+            <span
+              className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
+              style={{ left: `${x(scrub)}%`, top: `${y(scrubPoint.share)}%` }}
+            />
+          </>
+        )}
+      </span>
+      {/* Which limit binds, stretch by stretch — the one at the pointer lit. */}
+      {band && (
+        <span className="relative mt-1 block h-3.5 w-full overflow-hidden rounded-[4px]">
+          {runs.map((r, i) => {
+            const l = x(r.fromMs)
+            const w = x(r.toMs) - l
+            const lit = at >= r.fromMs && at < r.toMs
+            return (
+              <span
+                key={r.fromMs}
+                className={cn(
+                  "absolute inset-y-0 flex items-center justify-center overflow-hidden text-[9px] font-semibold leading-none",
+                  lit ? "bg-foreground/[0.16] text-foreground" : i % 2 ? "bg-foreground/[0.05] text-muted-foreground" : "bg-foreground/[0.09] text-muted-foreground",
+                  i > 0 && "border-l border-card",
+                )}
+                style={{ left: `${l}%`, width: `${w}%` }}
+              >
+                {w >= 18 ? SHORT[r.binding] : w >= 9 ? SHORT[r.binding].replace(/^(\w)\w*\s/, "$1") : ""}
+              </span>
+            )
+          })}
+        </span>
+      )}
+      {tickLabel && tickTimes.length > 0 && (
+        <span className="relative mt-1 block h-3.5 w-full text-[10px] text-muted-foreground tabular-nums">
+          {tickTimes.map((t) => {
+            const left = x(t)
+            if (left < 4 || left > 96) return null
+            return (
+              <span key={t} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${left}%` }}>
+                {tickLabel(t)}
+              </span>
+            )
+          })}
+        </span>
+      )}
+    </span>
+  )
+}

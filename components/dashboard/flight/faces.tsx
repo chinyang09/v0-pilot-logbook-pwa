@@ -13,11 +13,13 @@ import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
-import { LimitSpark } from "./limit-spark"
+import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
 import { DutyClockFace, dutyClockView } from "./duty-clock"
 import { WidgetLabel } from "./widget"
+import { useSeenGates } from "@/hooks/use-gate-changes"
+import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
 import { metarConditions } from "@/lib/weather/brief"
 import { favouredRunway, runwayEndsFrom, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { FlightBrief } from "./model"
@@ -311,8 +313,41 @@ export function legLate(brief: FlightBrief, i: number): boolean {
  * it is taken across a short turn (`acrossTurns` — the other leg's gate,
  * expected, not published); or a dashed placeholder while it is awaited.
  */
-function GateChip({ gate, from, asked, side }: { gate?: string; from?: string; asked: boolean; side: "Departure" | "Arrival" }) {
+function GateChip({
+  gate,
+  from,
+  asked,
+  side,
+  legId,
+  now = 0,
+}: {
+  gate?: string
+  from?: string
+  asked: boolean
+  side: "Departure" | "Arrival"
+  /** The leg, so a gate that CHANGED can say what it was (`gateWas`). */
+  legId?: string
+  /** The page's minute clock (`brief.now`) — a change is shown for hours, not forever. */
+  now?: number
+}) {
+  const seen = useSeenGates()
+  // A published gate that replaced another: it lifts on a plate with the
+  // gate it replaced struck through beside it (the owner, Dec 2026, after a
+  // boarding-pass experiment) — "B14 ~~B12~~", never a quiet swap.
+  const was = gate && !from && legId ? gateWas(seen, gateKey(legId, side === "Departure" ? "dep" : "arr"), gate, now) : null
   if (!gate && !asked) return null
+  if (gate && was) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1" aria-label={`${side} gate ${gate}, changed from ${was}`}>
+        <span aria-hidden className="text-[10px] font-medium leading-none tracking-normal text-muted-foreground line-through decoration-[1.5px]">
+          {was}
+        </span>
+        <span aria-hidden className="gate-plate rounded-md bg-status-warning px-1.5 py-0.5 text-[11px] font-bold leading-none tracking-normal text-background shadow-sm">
+          {gate}
+        </span>
+      </span>
+    )
+  }
   return gate ? (
     <span
       className={cn(
@@ -418,13 +453,13 @@ function LegTicket({ brief, i, gates: showGates = true }: { brief: FlightBrief; 
         <span className="shrink-0" data-morph={`fl-dep-${i}`}>
           {code(f.departureIcao, f.departureIata)}
         </span>
-        {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" />}
+        {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" legId={f.id} now={brief.now} />}
         <span aria-hidden className="relative mx-0.5 flex h-3 min-w-4 flex-1 items-center">
           <span className="h-px w-full bg-border" />
           <Plane className="absolute left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 fill-muted-foreground text-muted-foreground" />
         </span>
         <span className="sr-only">to</span>
-        {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" />}
+        {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" legId={f.id} now={brief.now} />}
         <span className="shrink-0" data-morph={`fl-arr-${i}`}>
           {code(f.arrivalIcao, f.arrivalIata)}
         </span>
@@ -520,11 +555,11 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   return (
     <>
       <p className="flex min-w-0 items-center gap-1.5 text-[17px] font-bold leading-tight tracking-tight text-foreground @[15rem]:text-[21px]">
-        {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" />}
+        {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" legId={f.id} now={brief.now} />}
         <span className="min-w-0 truncate">
           <span data-morph={`fl-dep-${i}`}>{code(f.departureIcao, f.departureIata)}</span> – <span data-morph={`fl-arr-${i}`}>{code(f.arrivalIcao, f.arrivalIata)}</span>
         </span>
-        {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" />}
+        {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" legId={f.id} now={brief.now} />}
       </p>
       {/* The delay keeps its place when the line is short of room: the times give way first. */}
       <p className="mt-0.5 flex min-w-0 items-baseline text-[12px] leading-tight tabular-nums text-foreground">
@@ -1260,19 +1295,6 @@ export function limitsOf(brief: FlightBrief): Requirement[] {
 }
 
 /**
- * How much later the chosen duty can run inside every limit — the FDP's and
- * every rolling window's — as a figure; amber under an hour, red at none.
- */
-export function marginText(minutes: number): string {
-  // A day and more is said in hours: "+69h", not "+69:21".
-  return minutes >= 24 * 60 ? `${Math.floor(minutes / 60)}h` : formatDutyClock(minutes)
-}
-
-export function marginTone(minutes: number): string {
-  return minutes <= 0 ? "text-destructive" : minutes < 60 ? "text-status-warning" : "text-foreground"
-}
-
-/**
  * The four rolling limits as bars with the hours LEFT (the owner, Nov 2026:
  * the limits tile tracks the four limits; the FDP is the duty tile's) — the
  * TIGHTEST FIRST (the least headroom for its size leads; the owner: "show
@@ -1334,19 +1356,20 @@ export function ChangeFigures({ change, className }: { change: LimitChange; clas
 }
 
 /**
- * The limits tile, after a stock app's widget, ONE chart (the owner, Dec 2026:
- * "Just 1 chart will do showing the tightest limit based on timeline. Others
- * can be accessed through card"): the TIGHTEST limit at the timeline's pointer
- * (`tightestLimit` — in concern first, else the fewest hours left), so the
- * ticker changes as the pointer scrolls into a window that binds.
+ * The limits tile: ALL FOUR limits as ONE chart (the owner, Dec 2026:
+ * "instead of jumping from one chart to another, we track them in one new
+ * chart … so user doesn't have to worry about 4 charts"). The line is how
+ * close the CLOSEST limit is at each instant (`headroomAt` — the fullest
+ * window's share of its own limit), so it never jumps when another window
+ * takes over; the band under it names the binding one (`bindingRuns`).
  *
  * | | |
  * |---|---|
- * | top left | the ticker ("Duty 14d"), the instant read under it ("Now", or the pointer's) |
- * | top right | what is LEFT, in its state's colour |
- * | middle | the hours used, climbing toward the limit line near the top (`LimitSpark`) |
- * | bottom left | the NEXT CHANGE: when, and "−5:10 +4:50" (`nextLimitChange`) |
- * | bottom right | the hours used, large, over a small "/90" (the owner: "hours/limits be in the right") |
+ * | top left | the BINDING limit at the pointer ("Duty 14d" — `tightestLimit`, the fullest), the instant read under it ("Now", or the pointer's) |
+ * | top right | what that limit has LEFT, in its state's colour |
+ * | middle | the combined line toward the limit line near the top, the band naming which limit binds (`HeadroomSpark`) |
+ * | bottom left | that limit's NEXT CHANGE: when, and "−5:10 +4:50" (`nextLimitChange`) |
+ * | bottom right | its hours used, large, over a small "/90" |
  */
 export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; size?: TileSize; fill?: boolean }) {
   const { rows, atMs } = useLimitsAtPointer(brief)
@@ -1376,7 +1399,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
         </span>
       </div>
       <div className={cn("my-1 flex flex-col", fill ? "h-20" : "min-h-0 flex-1")}>
-        <LimitSpark index={brief.rolling} limit={r} atMs={readAt} nowMs={brief.now} morph={`lim-bar-${r.id}`} />
+        <HeadroomSpark index={brief.rolling} atMs={readAt} nowMs={brief.now} morph="lim-headroom" band={!short} />
       </div>
       <div className="flex items-end justify-between gap-2">
         {change && !narrow ? (
@@ -1395,5 +1418,29 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
         </p>
       </div>
     </div>
+  )
+}
+
+/**
+ * Under a TALL limits tile, every limit at the pointer — what each has left,
+ * the binding one first (it replaced "If This Duty Runs Late", which the owner
+ * found of little value: the combined chart already says how close the day
+ * runs to each).
+ */
+export function LimitsEach({ brief, narrow = false }: { brief: FlightBrief; narrow?: boolean }) {
+  const { rows } = useLimitsAtPointer(brief)
+  const binding = tightestLimit(rows)
+  const ordered = binding ? [binding, ...rows.filter((r) => r.id !== binding.id)] : rows
+  return (
+    <TileRows
+      caption={narrow ? "Each" : "Each Limit"}
+      rows={ordered.map((r) => ({
+        key: r.id,
+        label: r.short,
+        sub: narrow ? undefined : `${limitSpan(r.usedMinutes)}/${Math.round(r.limitMinutes / 60)}`,
+        value: leftText(r.remainingMinutes),
+        tone: r.state === "ok" ? undefined : r.state,
+      }))}
+    />
   )
 }

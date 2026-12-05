@@ -8,7 +8,7 @@ import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-deskto
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
-import { setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setPanelDualMonth, useIsHeaderless, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -174,6 +174,8 @@ function AppShellContent({ children }: AppShellProps) {
   const canPushSidebar = useDesktopPill()
   const { isOpen: sidebarOpen } = useSidebar()
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
+  // The Flight Deck on a phone has no header band at all (`useHeaderless`).
+  const headerless = useIsHeaderless() && !isDesktop
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
   const mainFullWidth = useIsMainPanelFullWidth()
@@ -370,7 +372,8 @@ function AppShellContent({ children }: AppShellProps) {
             // `pt-chrome-bar` extends the treatment up over the status bar, so
             // content fades out beneath it instead of stopping at a hard edge.
             "absolute top-0 left-0 right-0 z-[99] flex pt-chrome-bar",
-            showMobileOverlay && "hidden md:flex"
+            showMobileOverlay && "hidden md:flex",
+            headerless && !showMobileOverlay && "hidden"
           )}
           // While the sidebar is up as an OVERLAY (below 1120px), the header is
           // under its backdrop as far as the pilot is concerned: a tap there

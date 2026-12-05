@@ -32,7 +32,7 @@ import { setMenuOpen } from "@/lib/utils/menu-lock"
 import { runSharedMorph } from "./shared-morph"
 import { beginArrangeFrom } from "./bento"
 import { setArranging, type DashboardTile } from "@/hooks/use-dashboard-layout"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Minimize2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
@@ -61,6 +61,8 @@ const MARGIN = 12
 const LONG_PRESS_MS = 450
 /** The widest a lifted card goes — a tablet in a phone-sized window stays a card. */
 const CARD_MAX_PX = 480
+/** A card in the grid's place on a wide grid keeps a readable width, over its tile. */
+const REGION_MAX_PX = 720
 
 /** A flagged card's edge: its section's worst state, so the card says it at a glance. */
 const TONE_BORDER = {
@@ -205,12 +207,22 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
 }
 
 /** The bar every card opens with — the section's name (`WIDGET_TITLE`). */
-function CardTitle({ title, flush = false }: { title: string; flush?: boolean }) {
+function CardTitle({ title, flush = false, onCollapse }: { title: string; flush?: boolean; onCollapse?: () => void }) {
   return (
-    <div className={cn(CARD_TITLE_BAR, flush && "mb-0")}>
-      <h2 className="truncate text-[15px] font-semibold leading-tight tracking-tight text-foreground">
+    <div className={cn(CARD_TITLE_BAR, flush && "mb-0", onCollapse && "flex items-center gap-2 pb-1.5")}>
+      <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight tracking-tight text-foreground">
         <span data-morph="label">{title}</span>
       </h2>
+      {onCollapse && (
+        <button
+          type="button"
+          onClick={onCollapse}
+          aria-label={`Collapse ${title}`}
+          className="-my-1 -mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 active:bg-muted/60"
+        >
+          <Minimize2 className="h-4 w-4" />
+        </button>
+      )}
     </div>
   )
 }
@@ -260,12 +272,20 @@ function CardShell({
   body,
   foot,
   footer,
+  dock,
+  onCollapse,
+  swap = false,
 }: {
   title?: string
   header: React.ReactNode | null
   body: React.ReactNode | null
   foot?: React.ReactNode
   footer?: React.ReactNode
+  /** The other widgets, to switch to — a card in the grid's place. */
+  dock?: React.ReactNode
+  onCollapse?: () => void
+  /** Switched to from the dock: the content fades in. */
+  swap?: boolean
 }) {
   // The title bar and the footer STAY; only what is between them scrolls
   // (the owner, Nov 2026: "card header and footer should not scroll together
@@ -274,10 +294,14 @@ function CardShell({
     <CardShellContext.Provider value>
       {title && (
         <div className="shrink-0 px-3 pt-3">
-          <CardTitle title={title} flush />
+          <CardTitle title={title} flush onCollapse={onCollapse} />
         </div>
       )}
-      <div className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3")}>
+      {dock && <div className="shrink-0">{dock}</div>}
+      <div
+        key={swap ? title : undefined}
+        className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3", swap && "card-swap")}
+      >
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>
@@ -335,6 +359,9 @@ export function WidgetSheet({
   render,
   onClose,
   suspended = false,
+  region = null,
+  dock,
+  onStep,
 }: {
   anchor: WidgetAnchor
   title: string
@@ -355,6 +382,18 @@ export function WidgetSheet({
    * the flight's, so Back closes the flight and then the card.
    */
   suspended?: boolean
+  /**
+   * The GRID's box: the card takes the grid's place instead of floating over
+   * the page (the owner, Dec 2026: "the card takes over the space of the grid.
+   * And the timeline is still accessible"). No scrim over the timeline, no
+   * focus trap — the timeline above keeps scrolling and every tile reads at
+   * its pointer.
+   */
+  region?: WidgetAnchor | null
+  /** The other widgets as a row to switch to, under the title bar (a region card). */
+  dock?: React.ReactNode
+  /** The arrow keys: the widget before or after, in a region card. */
+  onStep?: (dir: 1 | -1) => void
 }) {
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
@@ -363,7 +402,7 @@ export function WidgetSheet({
 
   const dialogRef = React.useRef<HTMLDivElement>(null)
   // Focus goes in once the card has grown (`OPEN`), not in the middle of it.
-  useDialogFocus(dialogRef, !suspended, undefined, OPEN.duration * 1000 + 60)
+  useDialogFocus(dialogRef, !suspended && !region, undefined, OPEN.duration * 1000 + 60)
   const scrimPressRef = React.useRef(false)
 
   const cardRef = React.useRef<HTMLDivElement>(null)
@@ -438,19 +477,35 @@ export function WidgetSheet({
 
   // The rows under the card take no taps — released while a flight is up
   // over it: its form is made of swipe rows too.
+  // A region card leaves the timeline in reach: nothing under it is locked.
+  const inRegion = region !== null
   React.useEffect(() => {
-    if (suspended) return
+    if (suspended || inRegion) return
     setMenuOpen(true)
     return () => setMenuOpen(false)
-  }, [suspended])
+  }, [suspended, inRegion])
+  const stepRef = React.useRef(onStep)
+  React.useEffect(() => {
+    stepRef.current = onStep
+  }, [onStep])
   React.useEffect(() => {
     if (suspended) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestClose()
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && stepRef.current && !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        const t = e.target as HTMLElement | null
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest("[role=slider],[role=tablist],[data-rwp]"))) return
+        e.preventDefault()
+        stepRef.current(e.key === "ArrowRight" ? 1 : -1)
+      }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [requestClose, suspended])
+  // A switch from the dock swaps the card's content in a fade — never on the
+  // first open, which the shared morph owns.
+  const [firstTitle] = React.useState(title)
+  const swapped = title !== firstTitle
 
   // Shared elements fly between the tile's face and the card, on the open and
   // on a close back onto the tile (`runSharedMorph`).
@@ -494,9 +549,13 @@ export function WidgetSheet({
   // card — that second pass of the whole body was most of a card's open at 4×
   // (Nov 2026). A context (`SheetClosingContext`) carries what the body needs.
   const content = React.useMemo(() => render(dismissCard), [render, dismissCard])
+  const collapse = React.useCallback(() => requestClose(), [requestClose])
   const shell = React.useMemo(
     () => (
       <CardShell
+        swap={swapped}
+        dock={dock}
+        onCollapse={inRegion ? collapse : undefined}
         title={title}
         header={content.header}
         body={content.body}
@@ -507,7 +566,7 @@ export function WidgetSheet({
         footer={<WidgetFooter actions={content.actions} run={(a) => a.run()} />}
       />
     ),
-    [title, content],
+    [title, content, swapped, dock, inRegion, collapse],
   )
   if (typeof document === "undefined") return null
 
@@ -515,6 +574,17 @@ export function WidgetSheet({
   const open = measured && !closing
   const vw = window.innerWidth
   const vh = window.innerHeight
+  // In the grid's place: as tall as the grid, as wide (up to a readable
+  // width, over its tile, inside the grid).
+  const regionWidth = region ? Math.min(region.width, REGION_MAX_PX) : 0
+  const regionRest = region
+    ? {
+        left: Math.min(region.left + region.width - regionWidth, Math.max(region.left, anchor.left + anchor.width / 2 - regionWidth / 2)),
+        top: region.top,
+        width: regionWidth,
+        height: region.height,
+      }
+    : null
   // A full-width tile keeps its width; a narrow one opens to the width a
   // full-width tile has — and so does one WIDER than a card (a desktop's
   // full-width page), which narrows to it, centred.
@@ -529,7 +599,7 @@ export function WidgetSheet({
   // re-centred on every change of height — the limits card moved under the
   // finger on each tab (the owner's "flashes when tapped").
   const pinned = Math.max(MARGIN + 12, (vh - Math.min((firstHeight ?? anchor.height) + 2, maxCard)) / 2)
-  const rest = {
+  const floating = {
     // Over its tile, kept on screen: a phone's tile opens across the screen,
     // a desktop's over itself rather than across the page from it.
     left: wide ? anchor.left : Math.min(vw - MARGIN - width, Math.max(MARGIN, anchor.left + anchor.width / 2 - width / 2)),
@@ -537,6 +607,7 @@ export function WidgetSheet({
     width,
     height: restH,
   }
+  const rest = regionRest ?? floating
   const onTile = { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height }
   const crossfade = !(seamless && wide)
   const t = closing ? CLOSE : OPEN
@@ -545,11 +616,18 @@ export function WidgetSheet({
   return createPortal(
     // Leaving, it takes no taps: the page it led to is already under it.
     <div
-      className={cn("fixed inset-0 z-[210]", (leaving || suspended) && "pointer-events-none", suspended && "invisible")}
+      className={cn("fixed inset-0", inRegion ? "pointer-events-none z-[90]" : "z-[210]", (leaving || suspended) && "pointer-events-none", suspended && "invisible")}
       inert={suspended || undefined}
     >
       <motion.div
-        className={cn("absolute inset-0", SCRIM)}
+        className={cn(
+          "absolute",
+          // In the grid's place: a veil over the GRID only — the tiles a
+          // capped card leaves beside it step back; the timeline stays lit.
+          inRegion ? "bg-background/75" : cn("inset-0", SCRIM),
+          inRegion && !leaving && "pointer-events-auto",
+        )}
+        style={region ? { left: region.left, top: region.top, width: region.width, height: region.height } : undefined}
         initial={{ opacity: 0 }}
         animate={{ opacity: open || (leaving && !arrived) ? 1 : 0 }}
         transition={{ duration: closing ? 0.24 : 0.26, ease: EASE }}
@@ -561,7 +639,13 @@ export function WidgetSheet({
           scrimPressRef.current = false
         }}
       />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={title} className="pointer-events-none absolute inset-0">
+      <div
+        ref={dialogRef}
+        role={inRegion ? "region" : "dialog"}
+        aria-modal={inRegion ? undefined : "true"}
+        aria-label={title}
+        className="pointer-events-none absolute inset-0"
+      >
         {/* The surface: the tile's card, growing to the card's box. */}
         <motion.div
           className={cn(
@@ -604,7 +688,7 @@ export function WidgetSheet({
           <motion.div
             ref={cardRef}
             className="absolute left-0 top-0 flex flex-col overflow-hidden"
-            style={{ width: width - 2, maxHeight: maxCard - 2 }}
+            style={regionRest ? { width: regionRest.width - 2, height: regionRest.height - 2 } : { width: width - 2, maxHeight: maxCard - 2 }}
             initial={{ opacity: crossfade ? 0 : 1 }}
             animate={{ opacity: crossfade ? (open || leaving ? 1 : 0) : 1 }}
             transition={open ? { duration: 0.2, delay: 0.06, ease: EASE } : { duration: 0.12, ease: EASE }}

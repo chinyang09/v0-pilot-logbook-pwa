@@ -19,7 +19,6 @@ import type { CurrencySummary } from "@/lib/utils/dashboard/currency-summary"
 import type { WeatherState } from "./weather"
 import type { RunwayGeo } from "@/lib/runways/parse"
 import type { AirportInfo } from "@/lib/weather/airport-info"
-import type { DelayMargin } from "@/lib/utils/dashboard/delay-margin"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
 import type { RollingIndex } from "@/lib/utils/roster/rolling-at"
@@ -97,8 +96,6 @@ export interface FlightBrief {
    * the model so only those two tiles re-render as the pointer crosses a day.
    */
   sources?: { currencies: readonly CurrencyWithStatus[]; flights: readonly FlightLog[]; zulu: boolean }
-  /** How much later the chosen duty can run inside every limit — FDP and the rolling windows. */
-  margin: DelayMargin | null
   /** The first day 90-day recency is NOT met, YYYY-MM-DD (null when it is not met now). */
   recencyLapseIso: string | null
   /**

@@ -35,6 +35,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { RollingText } from "@/components/ui/rolling-text"
 import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import {
@@ -812,6 +813,12 @@ function PointerLabel({
 }) {
   const pointer = useDeckPointer()
   const p = pointerParts(pointer, now, clock, day, otherClock)
+  // Which way the digits roll: on as the pointer moves later, back as it
+  // moves earlier (the owner, Dec 2026, after a scrub timeline). Kept in
+  // state, set during render as the pointer moves.
+  const at = pointer ?? now
+  const [dir, setDir] = React.useState<{ at: number; d: "up" | "down" }>({ at, d: "up" })
+  if (at !== dir.at) setDir({ at, d: at > dir.at ? "up" : "down" })
   // The day quiet, the time the one thing in ink, the other clock quiet
   // after a hairline — one line the eye reads time-first (the owner, Dec
   // 2026: "date and time to be more obvious", with the base time beside it).
@@ -822,11 +829,11 @@ function PointerLabel({
       suppressHydrationWarning
     >
       <span className={cn("font-medium text-muted-foreground", pointer === null && "text-primary")}>{p.day}</span>
-      <span className="font-semibold tracking-tight text-foreground">{p.time}</span>
+      <RollingText text={p.time} direction={dir.d} className="font-semibold tracking-tight text-foreground" />
       {p.other && (
         <>
           <span aria-hidden className="h-2.5 w-px bg-border" />
-          <span className="font-medium text-muted-foreground">{p.other}</span>
+          <RollingText text={p.other} direction={dir.d} className="font-medium text-muted-foreground" />
         </>
       )}
     </span>
