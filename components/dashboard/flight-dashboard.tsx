@@ -44,7 +44,6 @@ import { dutyFlights } from "@/lib/utils/dashboard/duty-flights"
 import { describeDuty } from "@/lib/utils/dashboard/duty-line"
 import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
-import { delayMargin } from "@/lib/utils/dashboard/delay-margin"
 import { estimateDutyIn } from "@/lib/utils/dashboard/estimated-in"
 import { limitDetails } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
@@ -58,13 +57,15 @@ import { getAirportByIcao, getAirportsRevision, isAirportTableSeeded, onAirportS
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
 import { useTick } from "./flight/instruments"
-import { CurrencyFace, DutyFace, FlightFace, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay, marginText } from "./flight/faces"
+import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
+import { recordGates } from "@/hooks/use-gate-changes"
+import { gateKey } from "@/lib/utils/dashboard/gate-changes"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
@@ -200,34 +201,8 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
       return (
         <>
           <LimitsFace brief={brief} size={size} fill={wide} />
-          {/* How much later the duty can run inside each window (the card's). */}
-          {wide && brief.margin && size.cols >= 1.25 && (
-            <TileRows
-              caption={size.cols >= 2.5 ? "If This Duty Runs Late" : "If Late"}
-              rows={brief.margin.each
-                .filter((e) => e.limit !== "FDP")
-                .map((e) => ({
-                  key: e.limit,
-                  label: e.limit,
-                  value: e.minutes <= 0 ? "None" : `${marginText(e.minutes)} spare`,
-                  tone: e.minutes <= 0 ? "fail" : e.minutes < 60 ? "caution" : undefined,
-                }))}
-            />
-          )}
-          {/* No duty to run late (a standby): when each limit frees up instead. */}
-          {wide && !brief.margin && brief.limits.some((l) => l.rollOff) && (
-            <TileRows
-              caption="Frees Up"
-              rows={brief.limits
-                .filter((l) => l.rollOff)
-                .map((l) => ({
-                  key: l.id,
-                  label: l.label,
-                  sub: formatDayAt(l.rollOff!.atMs, "UTC", { weekday: false, year: l.days > 60 }),
-                  value: `−${marginText(l.rollOff!.minutes)}`,
-                }))}
-            />
-          )}
+          {/* Every limit at the pointer, the binding one first. */}
+          {wide && size.cols >= 1.25 && <LimitsEach brief={brief} narrow={size.cols < 2.5} />}
         </>
       )
     case "sun":
@@ -290,9 +265,11 @@ export function FlightDashboard({ className }: { className?: string }) {
   // phone's grid.
   const [gridBox, setGridBox] = React.useState<DeckMetrics>(() => deckMetrics(0, 0))
   const roRef = React.useRef<ResizeObserver | null>(null)
+  const deckRef = React.useRef<HTMLDivElement | null>(null)
   const gridRef = React.useCallback((el: HTMLDivElement | null) => {
     roRef.current?.disconnect()
     roRef.current = null
+    deckRef.current = el
     if (!el) return
     const ro = new ResizeObserver(([entry]) => {
       const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
@@ -418,13 +395,6 @@ export function FlightDashboard({ className }: { className?: string }) {
     const dp = choice.period
     return dp && dp.maxFdpMinutes > 0 ? { planned: fdpMinutesOf(dp), max: dp.maxFdpMinutes } : null
   }, [current, choice, index, status.duty.next])
-  // How much later this duty can run: its own FDP, and every rolling window
-  // that holds it (the duties rostered after it included).
-  const margin = React.useMemo(() => {
-    const dp = choice?.period
-    if (!dp || dp.dutyKind === "standby") return null
-    return delayMargin(allDutyPeriods, dp, dp.maxFdpMinutes > 0 ? dp.maxFdpMinutes - fdpMinutesOf(dp) : null)
-  }, [choice, allDutyPeriods])
   // The limits in detail, as of the minute: the chosen duty's share when it
   // is not counted yet.
   const nowMinute = Math.floor(now / 60_000)
@@ -480,6 +450,20 @@ export function FlightDashboard({ className }: { className?: string }) {
         : null,
     [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display],
   )
+  // Every PUBLISHED gate seen is remembered by leg end, so a later answer
+  // naming another gate shows as a change on the ticket ("B14, was B12" —
+  // `gate-changes.ts`). An expected gate (across a short turn) is a guess.
+  React.useEffect(() => {
+    if (!info) return
+    const seen: { key: string; gate: string }[] = []
+    lookups.legs.forEach((l, i) => {
+      const g = info.legGates[i]
+      if (!g) return
+      if (g.dep && !g.depFrom) seen.push({ key: gateKey(l.id, "dep"), gate: g.dep })
+      if (g.arr && !g.arrFrom) seen.push({ key: gateKey(l.id, "arr"), gate: g.arr })
+    })
+    recordGates(seen)
+  }, [info, lookups.legs])
 
   /* ── Crew and destinations ───────────────────────────────────────────── */
   const crew = React.useMemo(
@@ -671,7 +655,6 @@ export function FlightDashboard({ className }: { className?: string }) {
         estimate,
         standby,
       },
-      margin,
       limits: limitDetail,
       rolling,
       pointerMs,
@@ -699,7 +682,7 @@ export function FlightDashboard({ className }: { className?: string }) {
       day: (ms: number) =>
         formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, margin, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the
@@ -724,7 +707,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // it exactly when it opens and when it has gone back. On a desktop too —
   // the page takes the whole width, and the detail panel comes back only
   // for a flight opened from a card.
-  const [sheet, setSheet] = React.useState<{ id: WidgetId; anchor: WidgetAnchor; size: TileSize } | null>(null)
+  const [sheet, setSheet] = React.useState<{ id: WidgetId; anchor: WidgetAnchor; size: TileSize; region: WidgetAnchor | null } | null>(null)
   // A standby has no legs, no OFP and no sunrise to fly through: those tiles
   // step aside (the airport stays — it reads home base). Their cells are not
   // left empty (the owner, round 52: "ugly gaps in the grid"): the duty takes
@@ -753,12 +736,21 @@ export function FlightDashboard({ className }: { className?: string }) {
     [shown, deckPositions, grid, gridRows, faceSizeOf],
   )
   const nav = useWidgetCtx()
+  // A card takes the GRID's place (the owner, Dec 2026: "the card takes over
+  // the space of the grid. And the timeline is still accessible. Card can be
+  // collapsed anytime, and another widget can be expanded" — after a tiling
+  // window manager, where the focused window fills the space and the others
+  // wait). Read off the grid's scroller at the tap, and again on a resize.
+  const gridBoxNow = React.useCallback((): WidgetAnchor | null => {
+    const r = deckRef.current?.querySelector("[data-bento-scroll]")?.getBoundingClientRect()
+    return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+  }, [])
   const open = React.useCallback(
     (id: WidgetId, anchor: WidgetAnchor) => {
-      setSheet({ id, anchor, size: placedSizes.get(id) ?? CARD_SIZE })
+      setSheet({ id, anchor, size: placedSizes.get(id) ?? CARD_SIZE, region: gridBoxNow() })
       nav.prefetchSection(id)
     },
-    [placedSizes, nav],
+    [placedSizes, nav, gridBoxNow],
   )
 
   // A flight opened FROM a card is shown OVER the card, which stays open
@@ -795,6 +787,30 @@ export function FlightDashboard({ className }: { className?: string }) {
     const hit = placedFaces.get(id)
     return hit && hit.key === `${size.cols}x${size.rows}:${fill}` ? hit.face : faceOf(id, brief, size, false, fill)
   }
+  // Another widget from the dock (or the arrow keys): the card stays where it
+  // is and its content changes; it goes back into THAT widget's tile.
+  const switchTo = React.useCallback(
+    (id: WidgetId) => {
+      const r = deckRef.current?.querySelector(`[data-widget="${id}"]`)?.getBoundingClientRect()
+      setSheet((s) =>
+        s && s.id !== id
+          ? { ...s, id, size: placedSizes.get(id) ?? CARD_SIZE, anchor: r ? { left: r.left, top: r.top, width: r.width, height: r.height } : s.anchor }
+          : s,
+      )
+      nav.prefetchSection(id)
+    },
+    [placedSizes, nav],
+  )
+  const sheetOpen = sheet !== null
+  React.useEffect(() => {
+    if (!sheetOpen) return
+    const onResize = () => {
+      const region = gridBoxNow()
+      setSheet((s) => (s ? { ...s, region } : s))
+    }
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [sheetOpen, gridBoxNow])
   const loading = flightsLoading || statusLoading
   if (loading) {
     return <Skeleton className={cn("h-full min-h-[24rem] rounded-3xl", className)} />
@@ -887,6 +903,12 @@ export function FlightDashboard({ className }: { className?: string }) {
             }
           }}
           onClose={() => setSheet(null)}
+          region={sheet.region}
+          dock={<CardDock ids={shown} current={sheet.id} tint={tint} onPick={switchTo} />}
+          onStep={(dir) => {
+            const i = shown.indexOf(sheet.id)
+            if (i >= 0 && shown.length > 1) switchTo(shown[(i + dir + shown.length) % shown.length])
+          }}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's
@@ -894,6 +916,65 @@ export function FlightDashboard({ className }: { className?: string }) {
           suspended={behind?.seen === true}
         />
       )}
+    </div>
+  )
+}
+
+/**
+ * The other widgets, under a region card's title bar: a tap switches the card
+ * to that widget without collapsing it (the owner, Dec 2026: "card can be
+ * collapsed anytime, and another widget can be expanded"). One row that
+ * scrolls sideways; the one open lit, a tile with cause for concern marked
+ * with its colour (dark cockpit: nothing for one that is fine).
+ */
+function CardDock({
+  ids,
+  current,
+  tint,
+  onPick,
+}: {
+  ids: readonly WidgetId[]
+  current: WidgetId
+  tint: Partial<Record<WidgetId, "fail" | "caution" | "ok" | "unknown" | null>>
+  onPick: (id: WidgetId) => void
+}) {
+  const rowRef = React.useRef<HTMLDivElement>(null)
+  // The open one kept in view as it changes.
+  React.useEffect(() => {
+    // By hand: `scrollIntoView` also scrolls the card's clipped ancestors.
+    const row = rowRef.current
+    const el = row?.querySelector<HTMLElement>(`[data-dock="${current}"]`)
+    if (!row || !el) return
+    const l = el.offsetLeft - 12
+    const r = el.offsetLeft + el.offsetWidth + 12 - row.clientWidth
+    if (row.scrollLeft > l) row.scrollLeft = l
+    else if (row.scrollLeft < r) row.scrollLeft = r
+  }, [current])
+  if (ids.length < 2) return null
+  return (
+    <div ref={rowRef} className="relative flex gap-1.5 overflow-x-auto overscroll-contain scrollbar-hide border-b border-border/70 px-3 py-2" aria-label="Widgets">
+      {ids.map((id) => {
+        const on = id === current
+        const t = tint[id]
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={on}
+            data-dock={id}
+            onClick={() => onPick(id)}
+            className={cn(
+              "control-surface flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[12px] font-medium",
+              on ? "control-surface-primary" : "text-muted-foreground",
+            )}
+          >
+            {(t === "fail" || t === "caution") && (
+              <span aria-hidden className={cn("size-1.5 rounded-full", t === "fail" ? "bg-destructive" : "bg-status-warning")} />
+            )}
+            {WIDGET_TITLE[id]}
+          </button>
+        )
+      })}
     </div>
   )
 }

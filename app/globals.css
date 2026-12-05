@@ -1991,3 +1991,46 @@ textarea:focus-within {
 [data-theme-settle] *::after {
   transition: none !important;
 }
+
+/* Rolling digits (`RollingText`): a digit that changes rolls in — up when
+   the value moves on, down when it goes back — and the others stay still.
+   A transform and opacity on a one-glyph box, 170ms; a fling restarts it on
+   each minute crossed, which reads as the drum turning. */
+@keyframes digit-roll-up {
+  from { transform: translateY(55%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes digit-roll-down {
+  from { transform: translateY(-55%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.digit-roll-up { animation: digit-roll-up 170ms cubic-bezier(0.32, 0.72, 0, 1); }
+.digit-roll-down { animation: digit-roll-down 170ms cubic-bezier(0.32, 0.72, 0, 1); }
+@media (prefers-reduced-motion: reduce) { .digit-roll-up, .digit-roll-down { animation: none; } }
+
+/* A changed gate LIFTS onto its plate once (`GateChip`): a small rise and a
+   settle, transform and opacity only. */
+@keyframes gate-plate-in {
+  0% { transform: translateY(3px) scale(0.86); opacity: 0; }
+  60% { transform: translateY(-1px) scale(1.06); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+.gate-plate { display: inline-block; animation: gate-plate-in 420ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+@media (prefers-reduced-motion: reduce) { .gate-plate { animation: none; } }
+
+/* A region card switched from its dock: the new content settles in place
+   (the frame, its title bar and the dock stay put). */
+@keyframes card-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.card-swap {
+  animation: card-swap 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-swap {
+    animation: none;
+  }
+}

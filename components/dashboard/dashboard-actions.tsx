@@ -1,12 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Calendar, Check, LocateFixed, Plus, ScrollText, SlidersHorizontal } from "lucide-react"
-import { GlassContainer } from "@/components/ui/glass-container"
+import { Calendar, Check, LocateFixed, Plus, SlidersHorizontal } from "lucide-react"
+import { createPortal } from "react-dom"
+import { AnimatePresence, motion } from "framer-motion"
 import { DASHBOARD_TILES, addTile, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { WIDGET_HINT, WIDGET_TITLE } from "./flight/details"
 import { showToast } from "@/lib/utils/undo-toast"
-import { useRouter } from "next/navigation"
 
 import { GlassButtonGroup, GlassGroupButton } from "@/components/ui/glass-icon-button"
 import {
@@ -16,12 +16,9 @@ import {
 } from "@/hooks/use-dashboard-period"
 import { AlertsDropdown } from "./alerts-dropdown"
 import { setArranging, useArranging } from "@/hooks/use-dashboard-layout"
-import { useDeckDuty } from "@/hooks/use-dashboard-duty"
 import { requestDeckNow, useDeckDetached } from "@/hooks/use-deck-pointer"
-import { markDeckReturn } from "@/hooks/use-deck-return"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { cn } from "@/lib/utils"
-import { pageOf } from "./flight/pager"
 
 const PERIOD_HINTS: Record<DashboardPreset, string> = {
   "7d": "Last 7 days",
@@ -42,58 +39,76 @@ const MENU_BUTTON = cn(
 )
 
 /**
- * The FLIGHT DECK's header (the owner, Nov 2026: the flight dashboard and the
- * summary are two pages now, each with its own header).
+ * The FLIGHT DECK's chips — it has no header (the owner, Dec 2026: "For flight
+ * deck on mobile I do not want the action buttons area. I would prefer to have
+ * the full usable space above"). What the header carried floats over the foot
+ * of the grid instead, where the undo toast sits, and only when it has
+ * something to do:
  *
  * | | |
  * |---|---|
- * | Now | only while the timeline has been scrolled away from now: back home, following the clock (the duty menu that was here went with the timeline — the owner: scroll the timeline to choose a duty) |
- * | Briefing | the briefing of the leg the flights tile is on (else the leg the duty is on); a leg with none opens the briefing page to import one |
- * | Done | only while arranging — a long press on a tile enters Arrange |
+ * | Return to Now | only while the timeline has been scrolled away from now — a chip like the undo toast's, but in the accent ("a more prominent" one, the owner): back home, following the clock |
+ * | Add Widget · Done | only while arranging — a long press on a tile enters Arrange |
  *
- * No bell: import notes are not a Flight Deck question (the owner, Nov 2026) —
- * the Summary and the Discrepancies page carry them.
+ * The briefing button went with the header: a leg's briefing is reached from
+ * the Flight & Crew card and the Briefing tile. Portalled to `<body>` (a fixed
+ * element inside the keep-alive stack's absolutely placed pages is not fixed
+ * to the screen), and drawn only while the deck is the page on screen.
  */
-export function FlightDeckActions() {
-  const duty = useDeckDuty()
+export function DeckChips({ active }: { active: boolean }) {
   const detached = useDeckDetached()
   const arranging = useArranging()
-  const router = useRouter()
-  // Read at the tap: the leg the flights tile was swiped to is the one meant.
-  const openBriefing = React.useCallback(() => {
-    if (!duty || duty.briefings.length === 0) return
-    const at = pageOf(`flight:${duty.atMs}`) ?? duty.legNow
-    const id = duty.briefings[Math.min(Math.max(0, at), duty.briefings.length - 1)]
-    markDeckReturn("/briefing")
-    router.push(id ? `/briefing?id=${encodeURIComponent(id)}` : "/briefing")
-  }, [duty, router])
-  const hasLegs = !!duty && duty.briefings.some(Boolean)
-  return (
-    <>
-      {detached && !arranging && (
-        <GlassButtonGroup>
-          <GlassGroupButton ariaLabel="Back to now" onClick={requestDeckNow}>
-            <LocateFixed className="h-5 w-5" />
-          </GlassGroupButton>
-        </GlassButtonGroup>
-      )}
-      {/* Arranging: the tiles not on the deck, to add (the owner: "add and remove widget"). */}
-      {arranging && <AddWidget />}
-      {(arranging || hasLegs) && (
-        <GlassButtonGroup>
-          {arranging && (
-            <GlassGroupButton ariaLabel="Done arranging" ariaPressed active onClick={() => setArranging(false)}>
-              <Check className="h-5 w-5" />
-            </GlassGroupButton>
-          )}
-          {hasLegs && !arranging && (
-            <GlassGroupButton ariaLabel="Briefing for this duty" onClick={openBriefing}>
-              <ScrollText className="h-5 w-5" />
-            </GlassGroupButton>
-          )}
-        </GlassButtonGroup>
-      )}
-    </>
+  const [mounted, setMounted] = React.useState(false)
+  React.useEffect(() => {
+    const id = requestAnimationFrame(() => setMounted(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  if (!mounted || !active) return null
+  const showNow = detached && !arranging
+  return createPortal(
+    <div
+      className="pointer-events-none fixed inset-x-0 z-[94] flex justify-center gap-2 px-panel"
+      style={{ bottom: "calc(var(--chrome-bottom) + 0.5rem)" }}
+    >
+      <AnimatePresence>
+        {showNow && (
+          <motion.button
+            key="now"
+            type="button"
+            onClick={requestDeckNow}
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+            className="pointer-events-auto flex h-11 items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg transition-[filter] active:brightness-95"
+          >
+            <LocateFixed className="h-[18px] w-[18px]" />
+            Return to Now
+          </motion.button>
+        )}
+        {arranging && (
+          <motion.div
+            key="arrange"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
+            className="pointer-events-auto flex items-center gap-2"
+          >
+            <AddWidget />
+            <button
+              type="button"
+              onClick={() => setArranging(false)}
+              className="flex h-11 items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg"
+            >
+              <Check className="h-[18px] w-[18px]" />
+              Done
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>,
+    document.body,
   )
 }
 
@@ -110,23 +125,21 @@ function AddWidget() {
     [enabled],
   )
   return (
-    <GlassContainer cornerRadius={22} overBlur>
-      <ChoicePicker
-        label="Add Widget"
-        value=""
-        options={options}
-        disabled={options.length === 0}
-        onValueChange={(v) => {
-          const id = v as DashboardTile
-          // A home screen with no room says so, rather than pushing a tile off.
-          if (!addTile(id)) showToast(`No room for ${WIDGET_TITLE[id]} — remove a tile or make one smaller`)
-        }}
-        morph
-        className="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-[var(--on-glass-fill-soft)] disabled:opacity-40"
-      >
-        <Plus className="h-5 w-5" />
-      </ChoicePicker>
-    </GlassContainer>
+    <ChoicePicker
+      label="Add Widget"
+      value=""
+      options={options}
+      disabled={options.length === 0}
+      onValueChange={(v) => {
+        const id = v as DashboardTile
+        // A home screen with no room says so, rather than pushing a tile off.
+        if (!addTile(id)) showToast(`No room for ${WIDGET_TITLE[id]} — remove a tile or make one smaller`)
+      }}
+      className="flex h-11 items-center gap-1.5 rounded-full border border-border bg-card pl-3.5 pr-4 text-sm font-semibold text-foreground shadow-lg transition-colors hover:bg-secondary disabled:opacity-40"
+    >
+      <Plus className="h-[18px] w-[18px]" />
+      Add Widget
+    </ChoicePicker>
   )
 }
 

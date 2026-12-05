@@ -24,10 +24,11 @@ import { REQ_TONE } from "./instruments"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
-import { LIMIT_CAUTION_SHARE, limitTicks, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { LimitSpark } from "./limit-spark"
+import { HeadroomSpark } from "./headroom-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, marginText, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody } from "./airport-tile"
@@ -626,18 +627,17 @@ function tickLabelOf(days: number) {
 }
 
 /**
- * The limits card, after a stock app's chart card (the owner, Dec 2026). One
- * limit at a time — the tile's (the tightest at the pointer), the others a tab
- * away (the stock card's period pills). Every figure that MOVES the hours is
- * signed the one way: "+" adds hours, "−" takes them away (the owner: "we go
- * with + as adding to hours, - as hours reducing").
+ * The limits card: the four limits as ONE chart, then each on its own (the
+ * owner, Dec 2026: "1 chart tells the full story, with indication of which
+ * one is the limiting one"). Every figure that MOVES the hours is signed the
+ * one way: "+" adds hours, "−" takes them away.
  *
  * | | |
  * |---|---|
- * | the hero | the ticker and its window; on the right, Tightest Ahead — the least left on a rostered day within 60 days (the owner: "it'll give sensing of how close the closest will be") |
- * | the readout | the hours used, large, over "/90", what is left, and when — PINNED over the chart: a finger on the chart rolls it to the instant under it, with a needle dropped to the line (after a scrub graph; the owner: "tap on the chart to have a sensing of the hours and value"). A tap on the readout returns it to the pointer |
- * | the chart | the hours used through the window toward the limit line near the top, its dates under it (`limitTicks`) |
- * | the table | the SAME three rows for every limit — Next Change ("−5:10 +4:50", when), This Duty ("+6:30", what it leaves), If It Runs Late (the time to spare) — "—" where one has nothing to say, so the card keeps its height under the tabs |
+ * | the hero | "Closest Limit" and the one binding at the pointer; on the right, Tightest Ahead — the closest any limit comes on a rostered day within 60 days |
+ * | the readout | PINNED over the chart: which limit binds, its hours used over "/90" and what is left, and the four limits' figures side by side, the binding one in ink — at the pointer, or at the instant under a finger on the chart (a scrub; a tap on the readout returns it) |
+ * | the chart | the combined line (`HeadroomSpark`): how close the closest limit is at each instant, the band under it naming which one, its dates under that |
+ * | the tabs | one limit at a time (opening on the binding one): its own chart, small, and the SAME two rows for every limit — Next Change ("−5:10 +4:50", when) and This Duty ("+6:30", what it leaves) — so the card keeps its height |
  *
  * All of it off `limitDetails`, `limitsAt` and the rolling index — the sums the tile reads.
  */
@@ -657,13 +657,18 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   // Amber where the tile turns amber (80% used), red at none left.
   const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * (1 - LIMIT_CAUTION_SHARE) ? "caution" : undefined)
   const toneClass = (t: "fail" | "caution" | undefined) => (t === "fail" ? "text-destructive" : t === "caution" ? "text-status-warning" : "text-foreground")
-  const margin = brief.margin?.each.find((e) => e.limit === d.label)
   const NONE = "—"
   // What the window holds once the chosen duty is in it — the roster before it
   // counted; a duty already counted (in progress, flown) leaves what is left now.
   const leaves = d.next?.leavesMinutes ?? (d.addsMinutes != null ? d.remainingMinutes : null)
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   const rows: CardRow[] = [
+    {
+      label: atMs === null ? "Now" : "At Pointer",
+      value: `${limitSpan(req.usedMinutes)}/${Math.round(d.limitMinutes / 60)}`,
+      sub: leftText(req.remainingMinutes),
+      tone: toneOf(req.remainingMinutes),
+    },
     change
       ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${d.id}` }
       : { label: "Next Change", value: NONE },
@@ -675,57 +680,80 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
           tone: leaves != null ? toneOf(leaves) : undefined,
         }
       : { label: "This Duty", value: NONE },
-    margin
-      ? { label: "If It Runs Late", value: margin.minutes <= 0 ? "None to spare" : `${marginText(margin.minutes)} to spare`, tone: margin.minutes <= 0 ? "fail" : margin.minutes < 60 ? "caution" : undefined }
-      : { label: "If It Runs Late", value: NONE },
   ]
   const breach = limitsOf(brief).find((r) => r.id === d.id)?.detail?.some((x) => x.label === "Forecast")
-  const tight = d.tightestAhead
-  const tightTone = tight ? toneOf(tight.leftMinutes) : undefined
+  // The closest ANY limit comes ahead, by the share of its own limit.
+  const ahead = details
+    .filter((x) => x.tightestAhead && x.limitMinutes > 0)
+    .map((x) => ({ x, share: 1 - x.tightestAhead!.leftMinutes / x.limitMinutes }))
+    .sort((p, q) => q.share - p.share)[0]
+  const tight = ahead?.x.tightestAhead ?? null
+  const tightTone = tight && ahead ? (tight.leftMinutes <= 0 ? "fail" : ahead.share >= LIMIT_CAUTION_SHARE ? "caution" : undefined) : undefined
+  const binding = tightestLimit(atPointer)
   const pointerWhen = atMs === null ? "Now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`
+  const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
   return (
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-[15px] font-semibold leading-tight" data-morph={`lim-name-${d.id}`}>
-            {req.short}
+          <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Closest Limit</p>
+          <p className="truncate text-[15px] font-semibold leading-tight" data-morph={binding ? `lim-name-${binding.id}` : undefined}>
+            {binding?.short ?? NONE}
           </p>
-          <p className="truncate text-[11px] text-muted-foreground">{d.days === 365 ? "12 months" : `${d.days} days`}, whole UTC days</p>
         </div>
         <div className="shrink-0 text-right leading-tight">
           <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Tightest Ahead</p>
           <p className={cn("text-[14px] font-semibold tabular-nums", tight ? toneClass(tightTone) : "text-muted-foreground")}>{tight ? leftText(tight.leftMinutes) : NONE}</p>
-          {tight && <p className="text-[10px] text-muted-foreground tabular-nums">{shortDay(tight.date)} · rostered</p>}
+          {tight && ahead && (
+            <p className="text-[10px] text-muted-foreground tabular-nums">
+              {SHORT.get(ahead.x.id)} · {shortDay(tight.date)}
+            </p>
+          )}
         </div>
       </div>
-      {/* The readout, pinned; a finger on the chart rolls it. Keyed on the limit so a tab clears the scrub. */}
-      <LimitSpark
-        key={d.id}
+      {/* The readout, pinned; a finger on the chart rolls it. */}
+      <HeadroomSpark
         index={brief.rolling}
-        limit={req}
         atMs={readAt}
         nowMs={brief.now}
-        height={136}
+        height={128}
         className="mt-3"
-        morph={`lim-bar-${d.id}`}
-        ticks={(from, to) => limitTicks(d.id, from, to)}
-        tickLabel={tickLabelOf(d.days)}
-        limitLabel={`${Math.round(d.limitMinutes / 60)}h`}
-        readout={(t, used) => {
-          const left = d.limitMinutes - used
+        morph="lim-headroom"
+        ticks={(from, to) => limitTicks("duty-28", from, to)}
+        tickLabel={tickLabelOf(28)}
+        readout={(t) => {
+          const all = t === null ? atPointer : limitsAt(brief.rolling, t)
+          const b = tightestLimit(all)
+          if (!b) return null
+          const tone = b.remainingMinutes <= 0 ? "fail" : b.state === "caution" ? "caution" : undefined
           return (
-            <span className="flex items-end justify-between gap-3">
-              <span className="flex items-baseline leading-none tabular-nums" data-morph={t === null ? `lim-used-${d.id}` : undefined}>
-                <span className="text-[34px] font-semibold tracking-tight">{limitSpan(used)}</span>
-                <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(d.limitMinutes / 60)}</span>
+            <span className="block">
+              <span className="flex items-end justify-between gap-3">
+                <span className="flex items-baseline leading-none tabular-nums" data-morph={t === null ? `lim-used-${b.id}` : undefined}>
+                  <span className="text-[34px] font-semibold tracking-tight">{limitSpan(b.usedMinutes)}</span>
+                  <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(b.limitMinutes / 60)}</span>
+                  {/* The hero names the limit at the pointer; a scrub can land where another binds. */}
+                  {t !== null && <span className="ml-1.5 text-[12px] font-medium text-muted-foreground">{b.short}</span>}
+                </span>
+                <span className="shrink-0 pb-0.5 text-right leading-tight">
+                  <span className={cn("block text-[13px] font-semibold tabular-nums", toneClass(tone))} data-morph={t === null ? `lim-left-${b.id}` : undefined}>
+                    {leftText(b.remainingMinutes)}
+                  </span>
+                  <span className="block text-[11px] text-muted-foreground tabular-nums" suppressHydrationWarning>
+                    {t === null ? `${pointerWhen} · tap the chart` : `${brief.day(t).replace(/^\w+,?\s*/, "")} ${brief.clock(t)} · tap to return`}
+                  </span>
+                </span>
               </span>
-              <span className="shrink-0 pb-0.5 text-right leading-tight">
-                <span className={cn("block text-[13px] font-semibold tabular-nums", toneClass(toneOf(left)))} data-morph={t === null ? `lim-left-${d.id}` : undefined}>
-                  {leftText(left)}
-                </span>
-                <span className="block text-[11px] text-muted-foreground tabular-nums" suppressHydrationWarning>
-                  {t === null ? `${pointerWhen} · tap the chart` : `${brief.day(t).replace(/^\w+,?\s*/, "")} ${brief.clock(t)} · tap to return`}
-                </span>
+              {/* All four at the instant — the binding one in ink, a concern in its colour. */}
+              <span className="mt-1.5 grid grid-cols-4 gap-1 text-[10px] leading-tight tabular-nums">
+                {all.map((r) => (
+                  <span key={r.id} className="min-w-0">
+                    <span className={cn("block truncate", r.id === b.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
+                    <span className={cn("block truncate font-medium", r.state === "fail" ? "text-destructive" : r.state === "caution" ? "text-status-warning" : r.id === b.id ? "text-foreground" : "text-muted-foreground")}>
+                      {Math.round(r.limitMinutes > 0 ? (r.usedMinutes / r.limitMinutes) * 100 : 0)}%
+                    </span>
+                  </span>
+                ))}
               </span>
             </span>
           )
@@ -737,6 +765,17 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         onChange={(v) => setChosen(v as LimitId)}
         className="mt-3 w-full"
         dense
+      />
+      <LimitSpark
+        key={d.id}
+        index={brief.rolling}
+        limit={req}
+        atMs={readAt}
+        nowMs={brief.now}
+        height={64}
+        className="mt-2.5"
+        morph={`lim-bar-${d.id}`}
+        limitLabel={`${Math.round(d.limitMinutes / 60)}h`}
       />
       <div className="mt-2">
         <CardTable rows={rows} />

@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -426,7 +426,37 @@ describe("tightestLimit — the one the tile shows", () => {
   it("leads with one in concern, the fuller first", () => {
     expect(tightestLimit([row("a", "ok", 0.1, 100), row("b", "caution", 0.82, 500), row("c", "caution", 0.9, 900)])).toMatchObject({ id: "c" })
   })
-  it("else the fewest hours left", () => {
-    expect(tightestLimit([row("a", "ok", 0.7, 30_000), row("b", "ok", 0.4, 3_000)])).toMatchObject({ id: "b" })
+  it("else the fullest — the one the combined chart names", () => {
+    expect(tightestLimit([row("a", "ok", 0.7, 30_000), row("b", "ok", 0.4, 3_000)])).toMatchObject({ id: "a" })
+  })
+})
+
+describe("headroom — all four limits in one line", () => {
+  // A 10h duty a day for 9 days: 90h in 14 days is the binding window long
+  // before 28 days' 180h or a year's 1000h of flight.
+  const periods = Array.from({ length: 9 }, (_, i) =>
+    duty({ id: `d${i}`, date: `2026-11-${String(i + 1).padStart(2, "0")}`, reportTime: "01:00", debriefTime: "11:00", dutyMinutes: 600 }),
+  )
+  const index = createRollingIndex(buildDutyTimeline(periods, new Map()))
+
+  it("is the fullest window's share of its limit, and names it", () => {
+    const p = headroomAt(index, at("2026-11-09T12:00:00Z"))
+    expect(p.binding).toBe("duty-14")
+    expect(p.share).toBeCloseTo(5400 / 5400, 5)
+  })
+
+  it("is the max of the four at every instant — never below any one of them", () => {
+    const t = at("2026-11-05T06:00:00Z")
+    const p = headroomAt(index, t)
+    for (const l of limitsAt(index, t)) expect(p.share).toBeGreaterThanOrEqual(l.usedMinutes / l.limitMinutes - 1e-9)
+  })
+
+  it("is the same line for every instant inside one step, and its runs cover it", () => {
+    const a = headroomSeries(index, at("2026-11-05T06:10:00Z"))
+    const b = headroomSeries(index, at("2026-11-05T06:10:00Z") + HEADROOM_STEP_MS - 60_000 * 20)
+    expect(a.fromMs).toBe(b.fromMs)
+    const runs = bindingRuns(a.points)
+    expect(runs[0].fromMs).toBe(a.fromMs)
+    expect(runs[runs.length - 1].toMs).toBe(a.points[a.points.length - 1].t)
   })
 })

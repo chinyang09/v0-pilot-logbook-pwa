@@ -1,22 +1,21 @@
 "use client"
 
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { usePathname } from "next/navigation"
 import { mutate } from "swr"
 
 import { PageLoading } from "@/components/ui/page-loading"
-import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS, refreshAllData } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
+import { useHeaderless, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { FlightForm } from "@/components/flight-form"
 import { syncService } from "@/lib/sync"
 
 import { usePageActive } from "@/hooks/use-page-active"
 import { whenIdle } from "@/lib/utils/idle"
-import { FlightDeckActions } from "@/components/dashboard/dashboard-actions"
+import { DeckChips } from "@/components/dashboard/dashboard-actions"
 import { FlightDashboard } from "@/components/dashboard/flight-dashboard"
 
 const refreshAllDataWhenIdle = () => whenIdle(() => void refreshAllData())
@@ -43,8 +42,6 @@ export default function Dashboard() {
   // not in the tab switch (see whenIdle).
   const isActive = usePageActive("/", refreshAllDataWhenIdle)
 
-  const dashboardActions = useMemo(() => <FlightDeckActions />, [])
-  useRegisterMainActions(dashboardActions, isActive)
 
   // The WHOLE WIDTH on a desktop, like the FDP chart (the owner, Nov 2026):
   // the tiles are the page, and a card grows out of its tile over it. The
@@ -56,6 +53,9 @@ export default function Dashboard() {
   // whole width — a selection remembered from then is no flight.
   const flightId = selectedId && !selectedId.startsWith("w:") ? selectedId : null
   useMainPanelFullWidth(isActive && !flightId)
+  // No header on a phone: the deck takes the screen from the status bar down,
+  // and what the header carried floats as chips (`DeckChips`).
+  useHeaderless(isActive && !isDesktop)
   // The pathname moves in the same render as the selection; the active-route
   // store a commit later. Gating on both stops a navigation away from writing
   // the ARRIVING page's selection into this page's panel for a frame.
@@ -95,11 +95,19 @@ export default function Dashboard() {
 
   // Laid out to the height rather than scrolled into: the chrome offsets are
   // padding on a full-height flex column, and the panel takes what is left.
-  // The top is the chrome PLUS the gap every page leaves under it
+  // On a phone there is no header, so the top is the status bar and 8px; in
+  // the split layout it is the chrome PLUS the gap every page leaves under it
   // (`--content-top-gap`, 16px).
   return (
-    <div className="flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-chrome">
+    <div
+      className={
+        isDesktop
+          ? "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-chrome"
+          : "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--top-inset)+0.5rem)] pb-chrome"
+      }
+    >
       <FlightDashboard className="min-h-0" />
+      <DeckChips active={isActive && onDashboard} />
     </div>
   )
 }
