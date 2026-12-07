@@ -279,6 +279,8 @@ export function Pager({
             : cn("overflow-hidden", settled && "transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")
         }
         style={!fill && height !== null ? { height } : undefined}
+        // The window a page sits in — what it adds to the card's height now (`useFoldToFit`).
+        data-pager-window
       >
         <div
           ref={track}

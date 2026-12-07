@@ -113,6 +113,8 @@ describe("logbookMonth — the duty's month", () => {
     expect(m.nightMinutes).toBe(30)
     expect(m.landings).toBe(2)
     expect(m.rostered).toBe(1)
+    // Its scheduled block, for "of 7:15 this month".
+    expect(m.rosteredMinutes).toBe(120)
     expect(m.unlogged.map((u) => u.flight)).toEqual(["TR491"])
   })
   it("is the month of the duty chosen, not today's", () => {

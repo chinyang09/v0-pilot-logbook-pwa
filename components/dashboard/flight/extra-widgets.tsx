@@ -16,7 +16,7 @@
  */
 
 import * as React from "react"
-import { Moon, Sun } from "lucide-react"
+import { Moon, Sun, Sunrise, Sunset } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
@@ -41,8 +41,11 @@ function Phase({ phase, end }: { phase: "day" | "night" | null; end: "↑" | "�
 
 /* ── Sun & Night ─────────────────────────────────────────────────────────── */
 
-export function SunFace({ brief }: { brief: FlightBrief }) {
+export function SunFace({ brief, size }: { brief: FlightBrief; size?: { cols: number; rows: number } }) {
   const sun = brief.extras.sun
+  // Narrower than half a phone's row the night minutes are the card's, and the
+  // next sun event is an icon and its time (Dec 2026 audit: "1:4", "sunrise 22:…").
+  const narrow = (size?.cols ?? 3) < 1.25
   const next = sun?.places[sun.places.length - 1]?.events[0] ?? null
   const place = sun?.places[sun.places.length - 1]
   return (
@@ -60,14 +63,20 @@ export function SunFace({ brief }: { brief: FlightBrief }) {
               <span className="w-8 shrink-0 font-semibold text-foreground">{digits(l.flight)}</span>
               <Phase phase={l.takeoff} end="↑" />
               <Phase phase={l.landing} end="↓" />
-              <span className="ml-auto shrink-0 text-muted-foreground">{l.nightMinutes !== null ? `${formatDutyClock(l.nightMinutes)} N` : "—"}</span>
+              {!narrow && <span className="ml-auto shrink-0 text-muted-foreground">{l.nightMinutes !== null ? `${formatDutyClock(l.nightMinutes)} N` : "—"}</span>}
             </li>
           ))}
         </ul>
       )}
       {next && place && (
-        <p className="mt-auto truncate pt-1 text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {brief.code(place.icao)} {next.kind === "sunrise" ? "sunrise" : "sunset"} <span className="font-semibold text-foreground">{brief.clock(next.atMs)}</span>
+        <p className="mt-auto flex min-w-0 items-center gap-1 truncate pt-1 text-[11px] text-muted-foreground" suppressHydrationWarning>
+          {brief.code(place.icao)}
+          {narrow ? (
+            next.kind === "sunrise" ? <Sunrise className="h-3 w-3 shrink-0" aria-label="Sunrise" /> : <Sunset className="h-3 w-3 shrink-0" aria-label="Sunset" />
+          ) : (
+            <span>{next.kind === "sunrise" ? "sunrise" : "sunset"}</span>
+          )}
+          <span className="font-semibold text-foreground">{brief.clock(next.atMs)}</span>
         </p>
       )}
     </>
@@ -175,8 +184,10 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
           )}
           {!short && (
             <>
+              {/* A count short of para 5(4)(b) / (c) is the edge's reason, in its colour (dark cockpit: ink when met). */}
               <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                <span className="font-semibold text-foreground">{d.in14}</span>/14d · <span className="font-semibold text-foreground">{d.in28}</span>/28d
+                <span className={cn("font-semibold", tone && d.in14 < 2 ? "text-destructive" : "text-foreground")}>{d.in14}</span>/14d ·{" "}
+                <span className={cn("font-semibold", tone && d.in28 < 6 ? "text-destructive" : tone && d.in28 < 8 ? "text-status-warning" : "text-foreground")}>{d.in28}</span>/28d
               </p>
               {roomy && d.findings[0] && <p className={cn("truncate text-[11px] font-semibold", lit)}>{d.findings[0].label}</p>}
             </>
@@ -309,50 +320,78 @@ export function logbookTone(brief: FlightBrief): "caution" | null {
   return brief.extras.logbook.unlogged.length ? "caution" : null
 }
 
+/**
+ * "1–16 Dec" — the span the figures cover: to the pointer's day, else to
+ * today in the current month (UTC, the logbook's days), else the whole month.
+ */
+const logbookSpan = (m: { month: string; uptoDay?: string }, nowMs: number) => {
+  const today = new Date(nowMs).toISOString().slice(0, 10)
+  const to = m.uptoDay ?? (today.startsWith(m.month) ? today : null)
+  return to ? `1–${Number(to.slice(8, 10))} ${monthName(m.month)}` : monthName(m.month)
+}
+
+/**
+ * The month's flying at a glance (the owner, Dec 2026: at 2×2 "to xxxx gets
+ * cutoff, user would not know till when. And hours bar doesn't tell user
+ * anything"): the block FLOWN, large, with the span it covers on a line of its
+ * own under it ("flown · 1–16 Dec" — never in the label, where it was cut);
+ * then the month as a bar — flown in ink, what is still ROSTERED faint — with
+ * "+25:40 rostered" under it, so the bar has words. The sectors not logged are
+ * the label's, in amber.
+ */
 export function LogbookFace({ brief, size }: { brief: FlightBrief; size: { cols: number; rows: number } }) {
   const m = brief.extras.logbook
   const short = size.rows < 0.75
-  // The month as a bar: sectors flown against all of them (flown + still rostered), gaps in amber.
-  const total = m.sectors + m.rostered + m.unlogged.length
+  const narrow = size.cols < 1.25
+  const total = m.blockMinutes + m.rosteredMinutes
   return (
     <>
       <WidgetLabel
         title
-        right={m.unlogged.length > 0 ? <span className="text-[10px] font-semibold text-status-warning">{m.unlogged.length} not logged</span> : undefined}
+        right={
+          m.unlogged.length > 0 ? (
+            <span className="whitespace-nowrap text-[10px] font-semibold text-status-warning">
+              {m.unlogged.length} {narrow ? "to log" : "not logged"}
+            </span>
+          ) : undefined
+        }
       >
         Logbook
-        <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
-          {" · "}
-          {m.uptoDay ? `to ${formatDay(m.uptoDay, { weekday: false, year: false })}` : monthName(m.month)}
-        </span>
       </WidgetLabel>
-      <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-        <p className="flex items-baseline gap-1.5">
-          <span className="text-[22px] font-semibold leading-none tabular-nums text-foreground">{formatDutyClock(m.blockMinutes)}</span>
-          <span className="truncate text-[11px] text-muted-foreground">block</span>
-        </p>
-        {total > 0 && (
-          <span className="flex h-1.5 overflow-hidden rounded-full bg-foreground/15" aria-label={`${m.sectors} of ${total} sectors flown`}>
-            <span className="h-full bg-foreground/70" style={{ width: `${(m.sectors / total) * 100}%` }} />
-            <span className="h-full bg-status-warning" style={{ width: `${(m.unlogged.length / total) * 100}%` }} />
-          </span>
+      <div className="flex min-h-0 flex-1 flex-col gap-1">
+        <div>
+          <p className="text-[22px] font-semibold leading-none tabular-nums text-foreground">{formatDutyClock(m.blockMinutes)}</p>
+          <p className="mt-0.5 whitespace-nowrap text-[11px] leading-tight text-muted-foreground" suppressHydrationWarning>
+            flown · {logbookSpan(m, brief.now)}
+          </p>
+        </div>
+        {m.rosteredMinutes > 0 && (
+          <div>
+            <span
+              className="flex h-1.5 overflow-hidden rounded-full bg-foreground/15"
+              role="img"
+              aria-label={`${formatDutyClock(m.blockMinutes)} flown of ${formatDutyClock(total)} this month with the roster`}
+            >
+              <span className="h-full rounded-full bg-foreground/70" style={{ width: `${(m.blockMinutes / total) * 100}%` }} />
+            </span>
+            {!short && (
+              <p className="mt-0.5 whitespace-nowrap text-[11px] leading-tight tabular-nums text-muted-foreground">
+                <span className="font-semibold text-foreground">+{formatDutyClock(m.rosteredMinutes)}</span> rostered
+              </p>
+            )}
+          </div>
         )}
-        {!short && (
-          <>
-            <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-              <span className="font-semibold text-foreground">{m.sectors}</span> sec · <span className="font-semibold text-foreground">{m.landings}</span> ldg
-            </p>
-            {m.nightMinutes > 0 && (
-              <p className="truncate text-[11px] tabular-nums text-muted-foreground">
+        {/* The counts want a tile taller than two cells (it was cut in half at 2×2). */}
+        {size.rows >= 1 && (
+          <p className="mt-auto truncate text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-semibold text-foreground">{m.sectors}</span> sec · <span className="font-semibold text-foreground">{m.landings}</span> ldg
+            {m.nightMinutes > 0 && !narrow && (
+              <>
+                {" · "}
                 <span className="font-semibold text-foreground">{formatDutyClock(m.nightMinutes)}</span> night
-              </p>
+              </>
             )}
-            {m.rostered > 0 && (
-              <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                <span className="font-semibold text-foreground">{m.rostered}</span> to fly
-              </p>
-            )}
-          </>
+          </p>
         )}
       </div>
     </>
@@ -365,11 +404,15 @@ export function LogbookBody({ brief, openFlight }: { brief: FlightBrief; openFli
     <div className="space-y-2">
       <CardTable
         rows={[
-          { label: "Block", value: formatDutyClock(m.blockMinutes), sub: m.uptoDay ? `${monthName(m.month)} to ${formatDay(m.uptoDay, { weekday: false, year: false })}` : monthName(m.month) },
+          { label: "Block Flown", value: formatDutyClock(m.blockMinutes), sub: logbookSpan(m, brief.now) },
           { label: "Sectors", value: String(m.sectors) },
           { label: "Landings", value: String(m.landings) },
           { label: "Night", value: formatDutyClock(m.nightMinutes) },
-          { label: "Still Rostered", value: String(m.rostered) },
+          {
+            label: "Still Rostered",
+            value: m.rosteredMinutes > 0 ? `+${formatDutyClock(m.rosteredMinutes)}` : String(m.rostered),
+            sub: m.rostered > 0 ? `${m.rostered} sector${m.rostered === 1 ? "" : "s"} · ${formatDutyClock(m.blockMinutes + m.rosteredMinutes)} for the month` : undefined,
+          },
         ]}
       />
       {m.unlogged.length > 0 && (

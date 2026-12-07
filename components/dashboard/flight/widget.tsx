@@ -328,7 +328,7 @@ function CardShell({
           <CardTitle title={title} flush actions={actions} onCollapse={onCollapse} />
         </div>
       )}
-      <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
+      <div data-card-scroll className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>

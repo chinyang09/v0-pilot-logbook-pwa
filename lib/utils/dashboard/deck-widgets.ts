@@ -17,6 +17,7 @@ import { interpolateGreatCircle, isNight } from "@/lib/utils/night-time"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
+import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { journalOf } from "@/lib/briefing/journal"
 import type { Briefing } from "@/lib/briefing/types"
 import type { DayOff, DaysOffFinding, DaysOffResult } from "@/lib/utils/roster/days-off"
@@ -222,6 +223,8 @@ export interface LogbookMonth {
   landings: number
   /** Sectors in the month still ahead. */
   rostered: number
+  /** Their scheduled block, minutes — what the month's flying comes to once they are flown. */
+  rosteredMinutes: number
   /** Past sectors with no times, the last 90 days — the oldest first. */
   unlogged: Array<{ id: string; flight: string; date: string }>
 }
@@ -235,7 +238,7 @@ export interface LogbookMonth {
  */
 export function logbookMonth(flights: readonly FlightLog[], atMs: number, todayUtc: string, uptoDay?: string): LogbookMonth {
   const month = new Date(atMs).toISOString().slice(0, 7)
-  const out: LogbookMonth = { month, uptoDay, blockMinutes: 0, nightMinutes: 0, sectors: 0, landings: 0, rostered: 0, unlogged: [] }
+  const out: LogbookMonth = { month, uptoDay, blockMinutes: 0, nightMinutes: 0, sectors: 0, landings: 0, rostered: 0, rosteredMinutes: 0, unlogged: [] }
   const from = new Date(Date.parse(`${todayUtc}T00:00:00Z`) - 90 * DAY).toISOString().slice(0, 10)
   // Still to fly: from today, or past the pointer when it looks ahead.
   const aheadFrom = uptoDay && uptoDay > todayUtc ? uptoDay : todayUtc
@@ -249,7 +252,12 @@ export function logbookMonth(flights: readonly FlightLog[], atMs: number, todayU
       out.blockMinutes += hhmmToMinutes(f.blockTime || "0:00")
       out.nightMinutes += hhmmToMinutes(f.nightTime || "0:00")
       out.landings += (f.dayLandings || 0) + (f.nightLandings || 0)
-    } else if (f.date >= aheadFrom) out.rostered++
+    } else if (f.date >= aheadFrom) {
+      out.rostered++
+      const o = scheduledOutMs(f)
+      const i = scheduledInMs(f)
+      if (o !== null && i !== null && i > o) out.rosteredMinutes += Math.round((i - o) / 60_000)
+    }
   }
   out.unlogged.sort((a, b) => a.date.localeCompare(b.date))
   return out

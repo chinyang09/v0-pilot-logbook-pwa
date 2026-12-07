@@ -43,7 +43,7 @@ import { PlaneLanding, PlaneTakeoff, Thermometer, Wind } from "lucide-react"
 import { metarConditions, metarReadings, type StationBrief } from "@/lib/weather/brief"
 import { centredCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
 import { cn } from "@/lib/utils"
-import { Pager, useRememberedPage } from "./pager"
+import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { StationWeather, skyOf } from "./weather"
 import { RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
@@ -489,6 +489,63 @@ function RunwaysInUse({ rwy, morph, small = false }: { rwy: AirportRunwayState; 
 
 /* ── The card ────────────────────────────────────────────────────────────── */
 
+/**
+ * Fold the airport's info when the page would not fit the card (the owner,
+ * Dec 2026: "auto collapse of airport info, in the event that there are long
+ * metar and taf. Airport header should still be intact and visible") — so the
+ * reports are read without scrolling. Measured in ResizeObservers against the
+ * card's scroller (`data-card-scroll`): what the page WOULD take with the
+ * info open, the rest of the card's content beside it, against the room. The
+ * answer does not depend on whether it is folded, so it cannot flap. A tap on
+ * the fold's line (More / Less) is the pilot's, and holds for the page.
+ */
+function useFoldToFit(lead: boolean) {
+  const pageRef = React.useRef<HTMLDivElement>(null)
+  const infoRef = React.useRef<HTMLDivElement>(null)
+  const [auto, setAuto] = React.useState(false)
+  const [mine, setMine] = React.useState<boolean | null>(null)
+  const [animate, setAnimate] = React.useState(false)
+  const started = React.useRef(false)
+  React.useEffect(() => {
+    if (!lead) return
+    const page = pageRef.current
+    const info = infoRef.current
+    const scroller = page?.closest<HTMLElement>("[data-card-scroll]")
+    if (!page || !info || !scroller) return
+    const measure = () => {
+      // What the page adds now: its window in a pager (animating), else itself.
+      const holder = page.closest<HTMLElement>("[data-pager-window]") ?? page
+      const rest = scroller.scrollHeight - holder.offsetHeight
+      const pageOpen = page.offsetHeight - info.offsetHeight + info.scrollHeight
+      const fold = rest + pageOpen > scroller.clientHeight + 1
+      setAuto((was) => (was === fold ? was : fold))
+    }
+    const ro = new ResizeObserver(() => {
+      measure()
+      // The first answer lands as it is; a fold after it eases.
+      if (!started.current) {
+        started.current = true
+        requestAnimationFrame(() => setAnimate(true))
+      }
+    })
+    ro.observe(scroller)
+    ro.observe(page)
+    if (info.firstElementChild) ro.observe(info.firstElementChild)
+    return () => ro.disconnect()
+  }, [lead])
+  const collapsed = mine === null ? auto : !mine
+  return {
+    pageRef,
+    collapse: {
+      collapsed,
+      relevant: auto || mine !== null,
+      toggle: () => setMine(collapsed),
+      ref: infoRef,
+      animate,
+    },
+  }
+}
+
 /** One airport's page in the card: the airport above, its reports below. */
 function CardPage({
   brief,
@@ -507,8 +564,9 @@ function CardPage({
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
   const d = brief.destinations.find((x) => x.icao === icao)
   const lastLine = d ? [d.last ? `Last there ${shortDay(d.last.date)}` : "First time", d.year ? `${d.year}× this year` : null].filter(Boolean).join(" · ") : ""
+  const { pageRef, collapse } = useFoldToFit(lead)
   return (
-    <div className="pr-px">
+    <div className="pr-px" ref={pageRef}>
       <AirportPanel
         icao={icao}
         code={brief.code(icao)}
@@ -522,7 +580,9 @@ function CardPage({
         lastLine={lastLine}
         onLast={d?.last ? () => openFlight(d.last!.flightId) : undefined}
         rwy={rwy}
+        now={brief.now}
         morph={lead}
+        collapse={collapse}
       />
       {/* No METAR and no TAF: the half above has already said so. */}
       {(b.metar || b.taf) && (
@@ -547,10 +607,18 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
   if (stations.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No duty ahead</p>
   return (
     <div>
-      <Pager count={stations.length} page={page} onPage={setPage} morph="ap">
+      {/* The dots are at the card's foot (`AirportCardDots`), as the flight card's are (Dec 2026 audit: they sat mid-card, between the TAF and En Route). */}
+      <Pager count={stations.length} page={page} onPage={setPage} morph="ap" dots={false}>
         {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} openFlight={openFlight} />}
       </Pager>
       <EnRoute brief={brief} />
     </div>
   )
+}
+
+/** The airport card's dots, held at its foot under what it scrolls — the airport on show, as the tile is swiped. */
+export function AirportCardDots({ brief }: { brief: FlightBrief }) {
+  const stations = airportsOf(brief)
+  const [page] = useAirportPage(brief, stations)
+  return <PagerDots count={stations.length} page={page} morph="ap" />
 }

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
-import { DutyClockFace, dutyClockView } from "./duty-clock"
+import { DutyClockFace, dutyClockView, dutyCore } from "./duty-clock"
 import { WidgetLabel } from "./widget"
 import { useSeenGates } from "@/hooks/use-gate-changes"
 import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
@@ -492,6 +492,35 @@ export function turnText(brief: FlightBrief, i: number): { text: string; short: 
 }
 
 /**
+ * "Report 01:50Z" — when the duty reports, on its FIRST leg (the owner, Dec
+ * 2026: a return leg shows its turn, "outbound leg or first leg should show
+ * report time"). The duty's start as the duty tile reads it (`dutyCore`).
+ */
+export function reportOf(brief: FlightBrief, i: number): { ms: number; text: string } | null {
+  if (i !== 0) return null
+  const c = dutyCore(brief)
+  return c ? { ms: c.startMs, text: `Report ${brief.clock(c.startMs)}` } : null
+}
+
+/**
+ * The line at the foot of a leg's page: the inbound's landing or the flight
+ * after ours where a source has one — except on the first leg before its
+ * report, where the REPORT is what the pilot needs first — else the turn
+ * before a later leg, else the first leg's report. Its morph key names what
+ * it is, so it flies to the card's row that says the same.
+ */
+export function legFootLine(brief: FlightBrief, i: number, compact = false, roomy = true): { text: string; warn: boolean; morph: string } | null {
+  const line = legLine(brief, i)
+  const report = reportOf(brief, i)
+  if (line?.text && !(report && brief.now < report.ms))
+    return { text: compact ? compactLegLine(line.text, roomy) : line.text, warn: !!line.late, morph: `fl-next-${i}` }
+  const turn = turnText(brief, i)
+  if (turn) return { text: turn.text, warn: turn.short, morph: `fl-turn-${i}` }
+  if (report) return { text: report.text, warn: false, morph: "fl-report" }
+  return null
+}
+
+/**
  * One leg as the flights tile has it (the owner, Nov 2026: "show aircraft in
  * use, gate, essentially flight info"): the route large; the flight number
  * and its times; the AEROPLANE (registration and type) and the GATE on a line
@@ -504,7 +533,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   const flown = !!f.inTime
   const gates = duty.info?.legGates[i]
   const { reg, type, expected } = legAircraft(brief, i)
-  const line = legLine(brief, i)
+  const foot = legFootLine(brief, i, compactLine, showGates)
   // The gates BESIDE their airports (the owner, Nov 2026: the departure gate
   // left of the departure, the arrival gate right of the arrival), a dashed
   // placeholder while a gate is still to be published — once the duty is
@@ -519,10 +548,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   )
   if (ticket) {
     // The line under it: the inbound's landing or the flight after ours, else
-    // the turn before this leg — the time on the ground, said once.
-    const turn = turnText(brief, i)
-    const next = line?.text ? (compactLine ? compactLegLine(line.text, showGates) : line.text) : (turn?.text ?? "")
-    const warn = line ? line.late : turn?.short
+    // the turn before this leg, else the first leg's report (`legFootLine`).
     // The ticket with the flight and its aeroplane under it; the line about
     // the turn at the page's foot, over the dots.
     return (
@@ -542,11 +568,11 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
           </span>
         </p>
         <p
-          className={cn("mt-auto truncate pt-1 text-[11px] leading-tight", warn ? "font-semibold text-status-warning" : "text-muted-foreground")}
+          className={cn("mt-auto truncate pt-1 text-[11px] leading-tight", foot?.warn ? "font-semibold text-status-warning" : "text-muted-foreground")}
           suppressHydrationWarning
-          data-morph={`fl-next-${i}`}
+          data-morph={foot?.morph}
         >
-          {next || "\u00a0"}
+          {foot?.text || "\u00a0"}
         </p>
         {moreRows}
       </>
@@ -578,11 +604,11 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
       )}
       {lines >= 3 && (
         <p
-          className={cn("truncate text-[11px] leading-tight", line?.late ? "font-semibold text-status-warning" : "text-muted-foreground")}
+          className={cn("truncate text-[11px] leading-tight", foot?.warn ? "font-semibold text-status-warning" : "text-muted-foreground")}
           suppressHydrationWarning
-          data-morph={`fl-next-${i}`}
+          data-morph={foot?.morph}
         >
-          {(line?.text && (compactLine ? compactLegLine(line.text, showGates) : line.text)) || "\u00a0"}
+          {foot?.text || "\u00a0"}
         </p>
       )}
       {/* A tall wide tile: the leg's own rows the face has not said. */}
@@ -862,6 +888,19 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   const line = legLine(brief, i)
   const ac = legAircraft(brief, i)
   const rows: CardRow[] = []
+  // The duty's REPORT, on its first leg — first, as the day runs: when, and
+  // how long before the STD.
+  const report = reportOf(brief, i)
+  if (report) {
+    const std = scheduledOutMs(f) ?? t?.departMs ?? null
+    const before = std !== null ? Math.round((std - report.ms) / 60_000) : null
+    rows.push({
+      label: "Report",
+      value: brief.clock(report.ms),
+      sub: before !== null && before > 0 ? `${formatDutyClock(before)} before STD` : undefined,
+      morph: "fl-report",
+    })
+  }
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const inbound = duty.lookups?.inbound
@@ -911,6 +950,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       value: formatDutyClock(Math.max(0, turnMin)),
       sub: `At ${brief.code(prev.arrivalIcao, prev.arrivalIata)}${turnMin < MIN_TURN_MIN ? " · short" : ""}`,
       tone: turnMin < MIN_TURN_MIN ? "caution" : undefined,
+      morph: `fl-turn-${i}`,
     })
   }
   // The gates and the times are the ticket's, beside their airports
@@ -1386,9 +1426,13 @@ export function changeParts(c: LimitChange): { sign: "+" | "−"; minutes: numbe
   return out
 }
 
-/** "Today", else the day it happens ("6 Dec", "6 Dec 27" past this year) — UTC, the window's own clock. */
+/**
+ * "Today", else the day it happens ("6 Dec", "6 Dec 27" past this year) — UTC,
+ * the window's own clock. "Today" only on TODAY: a change on the pointer's own
+ * day, scrolled to 9 Dec, is "9 Dec" (Dec 2026 audit — it read "Today").
+ */
 export function changeDay(c: LimitChange, nowMs: number): string {
-  if (c.today) return "Today"
+  if (c.today && Math.floor(c.dayMs / 86_400_000) === Math.floor(nowMs / 86_400_000)) return "Today"
   return formatDayAt(c.dayMs, "UTC", { weekday: false, year: new Date(c.dayMs).getUTCFullYear() !== new Date(nowMs).getUTCFullYear() })
 }
 

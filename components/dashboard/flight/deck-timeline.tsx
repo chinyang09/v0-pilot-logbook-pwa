@@ -87,6 +87,8 @@ export interface DeckTimelineProps {
 /** The top line (the pointer's label, the days) and the bottom one (the hours), px. */
 const TOP_PX = 22
 const FOOT_PX = 16
+/** The hours' figures' row, under the strip (h-3.5). */
+const HOURS_ROW_PX = 14
 /** A minor line's spacing at which it starts to fade in — `deckTicks`' threshold; fully drawn at twice it. */
 const MINOR_FADE_FROM_PX = 20
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
@@ -648,14 +650,15 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
               <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} />
             </div>
-            {/* NOW: a DOT on the hours' line, at its instant (the owner, Dec
-                2026: "instead of a line, just a dot at the bottom where the
-                hours are"), ringed in the card so the marks behind it stop. */}
+            {/* NOW: a DOT ON the hours' line — centred on the figures' row, not
+                above it (the owner, Dec 2026: "on-line with time axis") — in
+                the pointer's colour, ringed in the card so a figure behind it
+                stops at its edge. */}
             {now > fromMs && now < toMs && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute z-[1] size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-card"
-                style={{ left: xOf(now), top: TOP_PX + stripH - 3 }}
+                className="pointer-events-none absolute z-[1] size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-card"
+                style={{ left: xOf(now), top: TOP_PX + stripH + 1 + HOURS_ROW_PX / 2 }}
               />
             )}
             {/* The figures under the majors — never under the hour — graded:

@@ -45,13 +45,11 @@ export async function GET(request: Request) {
   try {
     const store = mongoWeatherStore(await getDB())
     const index = await readGeoIndex(store)
-    const alternates = pickAlternates(index, path, dests, exclude).slice(0, WEATHER_MAX_IDS)
-    const weather = alternates.length
-      ? await getWeather(
-          alternates.map((a) => a.icao),
-          { store },
-        )
-      : null
+    // A turnaround's legs list the same aerodromes; their weather is asked once.
+    const picked = pickAlternates(index, path, dests, exclude)
+    const ids = [...new Set(picked.map((a) => a.icao))].slice(0, WEATHER_MAX_IDS)
+    const alternates = picked.filter((a) => ids.includes(a.icao))
+    const weather = ids.length ? await getWeather(ids, { store }) : null
     return NextResponse.json({ ok: true, data: { alternates, weather } }, { headers: { "cache-control": "no-store" } })
   } catch (e) {
     console.error("[Alternates] lookup failed:", e)
