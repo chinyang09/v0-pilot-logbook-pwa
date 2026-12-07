@@ -88,7 +88,7 @@ function Chip({ children, tone }: { children: React.ReactNode; tone: "warn" | "m
     <span
       className={cn(
         "inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums",
-        tone === "warn" ? "bg-chart-4/15 text-status-warning" : tone === "muted" ? "bg-muted text-muted-foreground" : cn("bg-muted", CATEGORY_TEXT[tone]),
+        tone === "warn" ? "bg-status-warning/15 text-status-warning" : tone === "muted" ? "bg-muted text-muted-foreground" : cn("bg-muted", CATEGORY_TEXT[tone]),
       )}
     >
       {children}
@@ -100,7 +100,7 @@ function Chip({ children, tone }: { children: React.ReactNode; tone: "warn" | "m
 const shortLeg = (label: string) => label.replace(/^[A-Z]{2,3}(?=\d)/, "")
 
 /** A part's caption in the card: "METAR · 06:30Z", "TAF · over this duty". */
-const SECTION = "text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+const SECTION = "text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
 
 /**
  * One airport's reports, as the airport card's lower half: the hazards and the
@@ -149,7 +149,7 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
             // the text, the text stays in line with the METAR's.
             <div
               key={i}
-              className={cn("-mx-2 flex items-start gap-2 rounded-md px-2 py-0.5", covers ? (flagged ? "bg-chart-4/15" : "bg-primary/10") : "")}
+              className={cn("-mx-2 flex items-start gap-2 rounded-md px-2 py-0.5", covers ? (flagged ? "bg-status-warning/15" : "bg-primary/10") : "")}
             >
               <p className={cn("min-w-0 flex-1 break-words text-[12px] leading-snug tabular-nums", covers ? "text-foreground" : "text-muted-foreground")}>
                 {p.text.replace(/^TAF (AMD |COR )?/, "")}

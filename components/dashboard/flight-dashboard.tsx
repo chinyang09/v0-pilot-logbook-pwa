@@ -890,6 +890,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           }}
           onClose={() => setSheet(null)}
           region={sheet.region}
+          active={isActive}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's

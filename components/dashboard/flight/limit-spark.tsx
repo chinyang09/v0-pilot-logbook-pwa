@@ -93,13 +93,10 @@ export function LimitSpark({
   const [scrub, setScrub] = React.useState<number | null>(null)
   const boxRef = React.useRef<HTMLSpanElement>(null)
   const dragRef = React.useRef<{ id: number; day: number } | null>(null)
-  const points = React.useMemo(() => {
-    const out = spark.points.filter((p) => p.t !== atMs)
-    const i = out.findIndex((p) => p.t > atMs)
-    out.splice(i < 0 ? out.length : i, 0, { t: atMs, used })
-    return out
-  }, [spark, atMs, used])
-  if (points.length < 2 || limitMinutes <= 0) return null
+  // The grid alone: the instant moves only the dot, ON the line (`onLine`)
+  // — inserted into the line, the paths were rewritten on every minute a
+  // scroll crossed (as the combined chart's were, Dec 2026).
+  const points = spark.points
   const span = toMs - fromMs || 1
   const x = (t: number) => ((t - fromMs) / span) * 100
   // Nothing used at the foot, the limit at `LIMIT_AT` from the top; past the
@@ -109,10 +106,13 @@ export function LimitSpark({
   const path = (pts: { t: number; used: number }[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(2)} ${y(p.used).toFixed(2)}`).join(" ")
   // Where it has been, and where the roster takes it.
   const split = Math.max(fromMs, Math.min(toMs, nowMs))
-  const past = points.filter((p) => p.t <= split)
-  const future = points.filter((p) => p.t >= split)
-  if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
-  const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
+  const onLine = (t: number, fallback: number) => {
+    const i = points.findIndex((p) => p.t >= t)
+    if (i <= 0) return i === 0 ? points[0].used : fallback
+    const a = points[i - 1]
+    const b = points[i]
+    return b.t === a.t ? b.used : a.used + ((b.used - a.used) * (t - a.t)) / (b.t - a.t)
+  }
   const limitY = y(limitMinutes)
   const tickTimes = ticks?.(fromMs, toMs) ?? []
   // The instant under a finger, to the quarter hour, inside the chart's span.
@@ -153,15 +153,14 @@ export function LimitSpark({
         },
       }
     : undefined
-  const chart = (
-    <span
-      ref={boxRef}
-      className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none")}
-      style={height != null ? { height } : undefined}
-      data-morph={morph}
-      data-morph-stretch={morph ? "" : undefined}
-      {...onScrub}
-    >
+  const tickKey = tickTimes.join(",")
+  // The static half, once per grid step: a scroll moves the dot, not the paths.
+  const lines = React.useMemo(() => {
+    const past = points.filter((p) => p.t <= split)
+    const future = points.filter((p) => p.t >= split)
+    if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
+    const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
+    return (
       <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
         <defs>
           <linearGradient id={`spark-${id}`} x1="0" x2="0" y1="0" y2="1">
@@ -200,10 +199,25 @@ export function LimitSpark({
           />
         )}
       </svg>
+    )
+    // The paths follow from these; `x`, `y`, `path` and the ticks are rebuilt each render from the same inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spark, split, limit.state, tickKey, limitY, id])
+  if (points.length < 2 || limitMinutes <= 0) return null
+  const chart = (
+    <span
+      ref={boxRef}
+      className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none")}
+      style={height != null ? { height } : undefined}
+      data-morph={morph}
+      data-morph-stretch={morph ? "" : undefined}
+      {...onScrub}
+    >
+      {lines}
       {/* The pointer's instant, on the line. */}
       <span
         className={cn("absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card", scrub !== null && "opacity-40")}
-        style={{ left: `${x(atMs)}%`, top: `${y(used)}%` }}
+        style={{ left: `${x(atMs)}%`, top: `${y(onLine(atMs, used))}%` }}
       />
       {/* The scrub's needle, dropped to the line where the finger is. */}
       {scrub !== null && (
@@ -211,7 +225,7 @@ export function LimitSpark({
           <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/45" style={{ left: `${x(scrub)}%` }} />
           <span
             className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
-            style={{ left: `${x(scrub)}%`, top: `${y(scrubUsed)}%` }}
+            style={{ left: `${x(scrub)}%`, top: `${y(onLine(scrub, scrubUsed))}%` }}
           />
         </>
       )}

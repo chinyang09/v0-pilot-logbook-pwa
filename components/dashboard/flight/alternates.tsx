@@ -122,7 +122,7 @@ export function EnRoute({ brief }: { brief: FlightBrief }) {
   for (const a of alts.route) byLeg.set(a.alt.of, [...(byLeg.get(a.alt.of) ?? []), a])
   return (
     <div className="mt-2 border-t border-border/70 pt-2">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">En Route</p>
+      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">En Route</p>
       {[...byLeg].map(([leg, list]) => (
         <p key={leg} className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] tabular-nums">
           <span className="w-12 shrink-0 text-muted-foreground">{legs[leg]?.flightNumber || `Leg ${leg + 1}`}</span>

@@ -368,8 +368,13 @@ export function BentoGrid({
           const style = { gridColumn: `${p.col + 1} / span ${p.cols}`, gridRow: `${p.row + 1} / span ${p.rows}` }
           if (!arranging) {
             return (
-              <div key={id} className="flex min-w-0" style={style}>
-                {tile(id, size)}
+              // The tile in an absolute LAYOUT BOUNDARY (`contain` on the grid
+              // item itself is not taken as one): what changes inside a tile
+              // as the timeline scrolls (a figure, a dot) lays out that tile
+              // alone, not the deck (Dec 2026). No paint containment — the
+              // focus ring is drawn outside the tile.
+              <div key={id} className="relative min-w-0" style={style}>
+                <div className="absolute inset-0 flex [contain:size_layout_style]">{tile(id, size)}</div>
               </div>
             )
           }

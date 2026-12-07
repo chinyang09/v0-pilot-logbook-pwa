@@ -47,9 +47,9 @@ export const TONE: Record<
     icon: null,
   },
   warning: {
-    text: "text-chart-4",
-    wash: "bg-chart-4/10",
-    glow: "from-chart-4/[0.14]",
+    text: "text-status-warning",
+    wash: "bg-status-warning/10",
+    glow: "from-status-warning/[0.14]",
     icon: TriangleAlert,
   },
   action_required: {
@@ -71,7 +71,7 @@ export const TONE: Record<
 export const REQ_TONE: Record<RequirementState, { icon: string; fill: string; track: string }> = {
   // Dark cockpit: a requirement that is met lights nothing.
   ok: { icon: "text-muted-foreground", fill: "bg-muted-foreground", track: "bg-muted" },
-  caution: { icon: "text-status-warning", fill: "bg-chart-4", track: "bg-chart-4/15" },
+  caution: { icon: "text-status-warning", fill: "bg-status-warning", track: "bg-status-warning/15" },
   fail: { icon: "text-destructive", fill: "bg-destructive", track: "bg-destructive/15" },
   unknown: { icon: "text-muted-foreground", fill: "bg-muted-foreground", track: "bg-muted" },
 }
@@ -135,7 +135,7 @@ export function useTick(active: boolean): number {
 export const RAMP = {
   // Dark cockpit: a bar with room in it is neutral, not green.
   ok: { fill: "bg-foreground/45", text: "text-foreground" },
-  caution: { fill: "bg-chart-4", text: "text-chart-4" },
+  caution: { fill: "bg-status-warning", text: "text-status-warning" },
   fail: { fill: "bg-destructive", text: "text-destructive" },
   info: { fill: "bg-primary", text: "text-primary" },
   idle: { fill: "bg-muted-foreground/40", text: "text-muted-foreground" },

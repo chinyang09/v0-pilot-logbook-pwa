@@ -557,7 +557,11 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           onScroll()
           onScrollLabels()
         }}
-        className="h-full overflow-x-auto overflow-y-hidden overscroll-contain scrollbar-hide"
+        // A LAYOUT BOUNDARY (absolute, so not a flex item, which Chrome never
+        // takes as one; `contain: strict`): what changes as it scrolls — the
+        // marks scrolled in, the bars cut to the view — lays out the strip
+        // alone, not the page under it (Dec 2026).
+        className="absolute inset-0 overflow-x-auto overflow-y-hidden overscroll-contain scrollbar-hide [contain:strict]"
         // The FDP chart's: a vertical swipe still moves the page.
         style={{ touchAction: "pan-x pan-y" }}
         // A mouse wheel turns the strip as a trackpad's sideways swipe does.
