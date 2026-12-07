@@ -207,7 +207,7 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
         </>
       )
     case "sun":
-      return <SunFace brief={brief} />
+      return <SunFace brief={brief} size={size} />
     case "daysOff":
       return <DaysOffFace brief={brief} size={size} />
     case "briefing":

@@ -113,23 +113,38 @@ export function AlternateChip({ a, code, showWeather }: { a: AlternateBrief; cod
   )
 }
 
-/** The en-route aerodromes, leg by leg, for the weather card. */
+/**
+ * The en-route aerodromes, leg by leg, for the weather card. Legs that list
+ * the same aerodromes — a turnaround's two ways — share ONE line
+ * ("TR602 · TR603"), so the same list is not read twice.
+ */
 export function EnRoute({ brief }: { brief: FlightBrief }) {
   const alts = useDutyAlternates(brief, brief.duty.legs.length > 0)
   if (alts.route.length === 0) return null
   const legs = brief.duty.legs
   const byLeg = new Map<number, AlternateBrief[]>()
   for (const a of alts.route) byLeg.set(a.alt.of, [...(byLeg.get(a.alt.of) ?? []), a])
+  // One line per distinct set, in the order the legs fly; the first leg's order of them.
+  const lines: { legs: number[]; list: AlternateBrief[] }[] = []
+  for (const [leg, list] of byLeg) {
+    const key = list.map((a) => a.alt.icao).sort().join()
+    const same = lines.find((l) => l.list.map((a) => a.alt.icao).sort().join() === key)
+    if (same) same.legs.push(leg)
+    else lines.push({ legs: [leg], list })
+  }
+  const name = (leg: number) => legs[leg]?.flightNumber || `Leg ${leg + 1}`
   return (
     <div className="mt-2 border-t border-border/70 pt-2">
       <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">En Route</p>
-      {[...byLeg].map(([leg, list]) => (
-        <p key={leg} className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[13px] tabular-nums">
-          <span className="w-12 shrink-0 text-muted-foreground">{legs[leg]?.flightNumber || `Leg ${leg + 1}`}</span>
-          {list.map((a) => (
-            <AlternateChip key={a.alt.icao} a={a} code={brief.code} showWeather={brief.weather.asked} />
-          ))}
-        </p>
+      {lines.map((l) => (
+        <div key={l.legs.join()} className="mt-1 text-[13px] tabular-nums">
+          <p className="text-[11px] text-muted-foreground">{l.legs.map(name).join(" · ")}</p>
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            {l.list.map((a) => (
+              <AlternateChip key={a.alt.icao} a={a} code={brief.code} showWeather={brief.weather.asked} />
+            ))}
+          </p>
+        </div>
       ))}
     </div>
   )

@@ -31,10 +31,13 @@ describe("pickAlternates", () => {
     expect(alts.some((a) => a.icao === "RPLL")).toBe(false)
   })
 
-  it("does not list the way back again on a turnaround", () => {
+  it("lists the same aerodromes both ways on a turnaround", () => {
     const one = pickAlternates(index, [WSSS, VTBS], [VTBS], new Set(["WSSS", "VTBS"]))
     const both = pickAlternates(index, [WSSS, VTBS, WSSS], [VTBS], new Set(["WSSS", "VTBS"]))
-    expect(both.map((a) => a.icao).sort()).toEqual(one.map((a) => a.icao).sort())
+    const leg = (n: number) => both.filter((a) => a.kind === "route" && a.of === n).map((a) => a.icao).sort()
+    expect(leg(0)).toEqual(one.filter((a) => a.kind === "route").map((a) => a.icao).sort())
+    expect(leg(1)).toEqual(leg(0))
+    expect(leg(0).length).toBeGreaterThan(0)
   })
 })
 

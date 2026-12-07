@@ -13,8 +13,11 @@
  * | along a leg | within `corridorNm` of its great circle, between a seventh and six sevenths of the way, the one nearest the track in each part of the leg | `perLeg` per leg |
  *
  * An airport the duty itself flies to is never its own alternate, and one
- * already listed is not listed twice (a turnaround's legs are the same
- * corridor both ways).
+ * listed near a destination is not listed again along the way. Each LEG picks
+ * its own en-route aerodromes: a turnaround's two legs fly the same corridor,
+ * so they list the same ones (the owner, Dec 2026: the way back listed
+ * different aerodromes because the way out had "taken" the best, and the next
+ * best was offered instead).
  */
 
 import { greatCircleNm, offTrack, type LatLon } from "@/lib/utils/geo"
@@ -73,6 +76,7 @@ export function pickAlternates(
     if (len < 2 * nearNm) continue
     const buckets: (Alternate | null)[] = Array.from({ length: perLeg }, () => null)
     for (const [icao, lat, lon] of index) {
+      // Only the duty's own airports and the near lists are out — not another leg's picks.
       if (taken.has(icao)) continue
       const p = { lat, lon }
       // Cheap reject first: nothing further from both ends than the leg is long.
@@ -88,8 +92,7 @@ export function pickAlternates(
       }
     }
     for (const s of buckets) {
-      if (!s || taken.has(s.icao)) continue
-      taken.add(s.icao)
+      if (!s) continue
       out.push({ ...s, distNm: Math.round(s.distNm), alongNm: Math.round(s.alongNm ?? 0) })
     }
   }

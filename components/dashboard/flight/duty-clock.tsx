@@ -144,7 +144,7 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
 function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
   const over = c.maxMin > 0 && c.fdpMin > c.maxMin
   return [
-    { key: "start", label: "Start", value: brief.clock(c.startMs), morph: "duty-start" },
+    { key: "start", label: "Report", value: brief.clock(c.startMs), morph: "duty-start" },
     {
       key: "fdp",
       label: "FDP",

@@ -32,7 +32,7 @@ import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets
 import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
-import { AirportBody } from "./airport-tile"
+import { AirportBody, AirportCardDots, airportsOf } from "./airport-tile"
 import type { FlightBrief } from "./model"
 import { pageOf } from "./pager"
 import { flightBriefingId } from "@/lib/briefing/ids"
@@ -154,6 +154,7 @@ export function widgetContent(
       return {
         header: "label",
         body: <AirportBody brief={brief} openFlight={ctx.openFlight} />,
+        foot: airportsOf(brief).length > 1 ? <AirportCardDots brief={brief} /> : undefined,
         actions: brief.weather.asked
           ? [
               {
@@ -280,7 +281,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const over = c.maxMin > 0 && c.fdpMin > c.maxMin
     const est = c.inHelper === "Sch" ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
-      { label: "Duty Start", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start" },
+      { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start" },
       {
         label: "FDP",
         value: `${formatDutyClock(c.fdpMin)}${c.maxMin > 0 ? ` / ${formatDutyClock(c.maxMin)}` : ""}`,
@@ -361,7 +362,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         sub: `To report · min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
         tone: short ? "fail" : undefined,
       },
-      ...(core ? coreRows(core) : [{ label: "Duty Start", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start" }]),
+      ...(core ? coreRows(core) : [{ label: "Report", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start" }]),
     ]
   }
 
