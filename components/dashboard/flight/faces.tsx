@@ -788,18 +788,24 @@ export interface CardRow {
   morph?: string
 }
 
-/** The rows as a two-column table — the duty card's shape, shared. */
-export function CardTable({ rows }: { rows: CardRow[] }) {
+/**
+ * The rows as a two-column table — the duty card's shape, shared.
+ * `inlineSub`: each row's helper sits on the value's line, before it ("Today
+ * +2:59"), not under it — a row a line shorter where a card has to fit.
+ */
+export function CardTable({ rows, inlineSub = false }: { rows: CardRow[]; inlineSub?: boolean }) {
   if (rows.length === 0) return null
   return (
     <dl>
       {rows.map((r, i) => (
-        <div key={r.label} className={cn("flex items-baseline justify-between gap-4 py-2", i < rows.length - 1 && "border-b border-border/50")}>
+        <div key={r.label} className={cn("flex items-baseline justify-between gap-4 py-1.5", i < rows.length - 1 && "border-b border-border/50")}>
           <dt className="shrink-0 text-[13px] text-muted-foreground">{r.label}</dt>
-          <dd className="min-w-0 text-right">
+          <dd className={cn("min-w-0 text-right", inlineSub && "flex items-baseline justify-end gap-2")}>
+            {inlineSub && r.sub && <span className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
             <span
               className={cn(
                 "text-[15px] font-semibold tabular-nums",
+                inlineSub && "shrink-0",
                 r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground",
               )}
               suppressHydrationWarning
@@ -807,7 +813,7 @@ export function CardTable({ rows }: { rows: CardRow[] }) {
             >
               {r.value}
             </span>
-            {r.sub && <span className="block text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
+            {!inlineSub && r.sub && <span className="block text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
           </dd>
         </div>
       ))}

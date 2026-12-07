@@ -44,7 +44,7 @@ import { metarConditions, metarReadings, type StationBrief } from "@/lib/weather
 import { centredCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
 import { cn } from "@/lib/utils"
 import { Pager, useRememberedPage } from "./pager"
-import { StationWeather, skyOf, weatherStatus } from "./weather"
+import { StationWeather, skyOf } from "./weather"
 import { RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
 import { EnRoute, useDutyAlternates, type AlternateBrief } from "./alternates"
@@ -537,13 +537,13 @@ function CardPage({
 /**
  * The airport in focus — the page the tile was on, swiped the same way:
  * the airport above, its METAR and TAF below. The duty's en-route aerodromes
- * and when the weather was checked close the card.
+ * close the card; when the weather was checked is said in the title bar,
+ * beside the re-check (`widgetContent`).
  */
 export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFlight: (id: string) => void }) {
   const stations = airportsOf(brief)
   const [page, setPage] = useAirportPage(brief, stations)
   const alternates = useDutyAlternates(brief, true)
-  const status = weatherStatus(brief.weather, brief.clock)
   if (stations.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No duty ahead</p>
   return (
     <div>
@@ -551,11 +551,6 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
         {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} openFlight={openFlight} />}
       </Pager>
       <EnRoute brief={brief} />
-      {status && (
-        <p className="pt-2 text-[11px] text-muted-foreground" role="status" aria-live="polite" suppressHydrationWarning>
-          {status}
-        </p>
-      )}
     </div>
   )
 }

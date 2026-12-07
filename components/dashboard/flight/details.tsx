@@ -14,6 +14,7 @@ import * as React from "react"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
+import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyWindow, formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
 import { circadianWords, dutyCore, type DutyCore } from "./duty-clock"
@@ -142,7 +143,9 @@ export function widgetContent(
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
       return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} /> : null, actions: [fdp] }
     case "flight": {
-      if (brief.duty.atMs === null || brief.duty.standby) return { header: "label", body: null, actions: [fdp] }
+      // The flight card is the legs and the crew; the FDP is the duty card's
+      // (the owner, Dec 2026: "flight card no longer deals with FDP").
+      if (brief.duty.atMs === null || brief.duty.standby) return { header: "label", body: null, actions: [] }
       const legs = brief.duty.legs
       return {
         header: "label",
@@ -156,7 +159,7 @@ export function widgetContent(
             ? [
                 {
                   id: "refresh",
-                  label: "Refresh",
+                  label: "Check gates and aircraft again",
                   icon: <RefreshCw className={cn("h-3.5 w-3.5", brief.duty.lookupsLoading && "animate-spin")} aria-hidden />,
                   run: brief.duty.refreshLookups,
                   stay: true,
@@ -177,7 +180,6 @@ export function widgetContent(
                 },
               ]
             : []),
-          fdp,
         ],
       }
     }
@@ -188,8 +190,12 @@ export function widgetContent(
         actions: brief.weather.asked
           ? [
               {
+                // Not "Refresh" (the owner: not apt — the reports follow by
+                // themselves every ten minutes): a re-check, its icon alone,
+                // beside the time they were last checked.
                 id: "refresh",
-                label: "Refresh",
+                label: "Check for newer reports",
+                note: weatherStatus(brief.weather, brief.clock) ?? undefined,
                 icon: <RefreshCw className={cn("h-3.5 w-3.5", brief.weather.refreshing && "animate-spin")} aria-hidden />,
                 run: brief.weather.refresh,
                 stay: true,
@@ -488,7 +494,7 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
         <React.Fragment key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}>
         {/* The cabin, after the flight crew, under a caption of its own. */}
         {m.cabin && !brief.crew[i - 1]?.cabin && (
-          <p className="mt-2 border-t border-border/70 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Cabin</p>
+          <p className="mt-2 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
         )}
         <TapRow
           key={m.personId ?? m.name}
@@ -637,7 +643,7 @@ function tickLabelOf(days: number) {
  * | the hero | "Closest Limit" and the one binding at the pointer (fewest hours left); on the right, Tightest Ahead — the fewest hours any limit has left on a rostered day within 60 days |
  * | the readout | PINNED over the chart: which limit binds, its hours used over "/90" and what is left, and the four limits' HOURS LEFT side by side, the binding one in ink — at the pointer, or at the instant under a finger on the chart (a scrub; a tap on the readout returns it) |
  * | the chart | the combined line (`HeadroomSpark`): how close the closest limit is at each instant, the band under it naming which one, its dates under that |
- * | the tabs | one limit at a time (opening on the binding one): its own chart, small, and the SAME two rows for every limit — Next Change ("−5:10 +4:50", when) and This Duty ("+6:30", what it leaves) — so the card keeps its height |
+ * | the tabs | one limit at a time (opening on the binding one): its figure at the pointer on one line (used/limit, what is left), its own chart, small, and the SAME two rows for every limit — Next Change ("−5:10 +4:50", when) and This Duty ("+6:30", what it leaves) — so the card keeps its height |
  *
  * All of it off `limitDetails`, `limitsAt` and the rolling index — the sums the tile reads.
  */
@@ -662,13 +668,9 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   // counted; a duty already counted (in progress, flown) leaves what is left now.
   const leaves = d.next?.leavesMinutes ?? (d.addsMinutes != null ? d.remainingMinutes : null)
   const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  // The chosen limit's own figure at the pointer is the line over its chart
+  // (a row of its own here cost the card a scroll on a phone).
   const rows: CardRow[] = [
-    {
-      label: atMs === null ? "Now" : "At Pointer",
-      value: `${limitSpan(req.usedMinutes)}/${Math.round(d.limitMinutes / 60)}`,
-      sub: leftText(req.remainingMinutes),
-      tone: toneOf(req.remainingMinutes),
-    },
     change
       ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${d.id}` }
       : { label: "Next Change", value: NONE },
@@ -696,13 +698,13 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Closest Limit</p>
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Closest Limit</p>
           <p className="truncate text-[15px] font-semibold leading-tight" data-morph={binding ? `lim-name-${binding.id}` : undefined}>
             {binding?.short ?? NONE}
           </p>
         </div>
         <div className="shrink-0 text-right leading-tight">
-          <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Tightest Ahead</p>
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Tightest Ahead</p>
           <p className={cn("text-[14px] font-semibold tabular-nums", tight ? toneClass(tightTone) : "text-muted-foreground")}>{tight ? leftText(tight.leftMinutes) : NONE}</p>
           {tight && ahead && (
             <p className="text-[10px] text-muted-foreground tabular-nums">
@@ -716,8 +718,8 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         index={brief.rolling}
         atMs={readAt}
         nowMs={brief.now}
-        height={128}
-        className="mt-3"
+        height={86}
+        className="mt-2.5"
         morph="lim-headroom"
         ticks={(from, to) => limitTicks("duty-28", from, to)}
         tickLabel={tickLabelOf(28)}
@@ -763,22 +765,31 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         tabs={LIMIT_WINDOWS.map((w) => ({ value: w.id, label: w.short }))}
         value={d.id}
         onChange={(v) => setChosen(v as LimitId)}
-        className="mt-3 w-full"
+        className="mt-2.5 w-full"
         dense
       />
+      {/* The chosen limit at the pointer: used over its limit, and what is left. */}
+      <p className="mt-2 flex items-baseline justify-between gap-3 text-[13px] tabular-nums" suppressHydrationWarning>
+        <span className="text-muted-foreground">
+          {atMs === null ? "Now" : "At Pointer"}{" "}
+          <span className="font-semibold text-foreground">
+            {limitSpan(req.usedMinutes)}/{Math.round(d.limitMinutes / 60)}
+          </span>
+        </span>
+        <span className={cn("font-semibold", toneClass(toneOf(req.remainingMinutes)))}>{leftText(req.remainingMinutes)}</span>
+      </p>
       <LimitSpark
         key={d.id}
         index={brief.rolling}
         limit={req}
         atMs={readAt}
         nowMs={brief.now}
-        height={64}
-        className="mt-2.5"
+        height={40}
+        className="mt-1"
         morph={`lim-bar-${d.id}`}
-        limitLabel={`${Math.round(d.limitMinutes / 60)}h`}
       />
-      <div className="mt-2">
-        <CardTable rows={rows} />
+      <div className="mt-1">
+        <CardTable rows={rows} inlineSub />
       </div>
       {breach && (
         <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>

@@ -11,10 +11,10 @@
  *
  * The expanded card IS the tile: its face stays at the top, as it was, and
  * what the tile had no room for is laid out under a hairline — figures in a
- * grid, short rows, chips — never a title bar, sections or a disclosure. What
- * can be done is ONE quiet footer line (Refresh, the section it summarises) —
- * not circles under the card (the owner: "don't have to fully copy the flight
- * card").
+ * grid, short rows, chips — never sections or a disclosure. What can be done
+ * sits in the card's title bar (a re-check as an icon, the section it
+ * summarises as a capsule) — not circles under the card (the owner: "don't
+ * have to fully copy the flight card").
  *
  * The card GROWS OUT OF the tile: one surface runs from the tile's box to the
  * card's, revealing a card laid out once at its final size (`WidgetSheet`).
@@ -67,7 +67,7 @@ const REGION_MAX_PX = 720
 /** A flagged card's edge: its section's worst state, so the card says it at a glance. */
 const TONE_BORDER = {
   fail: "border-destructive ring-1 ring-inset ring-destructive/35",
-  caution: "border-chart-4 ring-1 ring-inset ring-chart-4/35",
+  caution: "border-status-warning ring-1 ring-inset ring-status-warning/35",
 } as const
 
 /**
@@ -177,7 +177,7 @@ export function Widget({
  * "the cards don't follow a uniform shell — some have a header, some
  * don't"; then "header: Duty, Flight and Crew, Currency, Airport and
  * Weather, Limits"): the section's NAME as a title bar with a hairline under
- * it, then what it holds, then the footer line. A face's own label is an
+ * it (and what the card can do, on its right), then what it holds. A face's own label is an
  * eyebrow under the bar — or, where it is the section's name, the bar itself.
  */
 export const CardShellContext = React.createContext(false)
@@ -196,7 +196,12 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
   return (
     <div className="mb-1 flex items-center justify-between gap-2">
       <span
-        className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
+        // In a card, the app's own section caption (`FormSection`'s header);
+        // on a tile, a size smaller, where every pixel of a face counts.
+        className={cn(
+          "truncate font-medium uppercase text-muted-foreground",
+          inCard ? "text-[11px] tracking-wide" : "text-[10px] tracking-[0.12em]",
+        )}
         data-morph={title ? "label" : "eyebrow"}
       >
         {children}
@@ -206,97 +211,128 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
   )
 }
 
-/** The bar every card opens with — the section's name (`WIDGET_TITLE`). */
-function CardTitle({ title, flush = false, onCollapse }: { title: string; flush?: boolean; onCollapse?: () => void }) {
+/**
+ * The bar every card opens with — the section's name (`WIDGET_TITLE`), and
+ * on its right what the card can DO (the owner, Dec 2026: "move the
+ * navigations to the top of the card, with the header section"): a re-check
+ * as an icon (`stay` — the weather, the gates), the section it summarises as
+ * a capsule with a chevron, then Collapse. All of them on the action surface,
+ * as every other thing a pilot presses in the app. A footer line under the
+ * card took a row of the card's height for one or two words.
+ */
+function CardTitle({
+  title,
+  flush = false,
+  actions = [],
+  onCollapse,
+}: {
+  title: string
+  flush?: boolean
+  actions?: WidgetAction[]
+  onCollapse?: () => void
+}) {
+  const bar = actions.length > 0 || onCollapse
   return (
-    <div className={cn(CARD_TITLE_BAR, flush && "mb-0", onCollapse && "flex items-center gap-2 pb-1.5")}>
+    <div className={cn(CARD_TITLE_BAR, flush && "mb-0", bar && "flex items-center gap-1.5 pb-2")}>
       <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight tracking-tight text-foreground">
         <span data-morph="label">{title}</span>
       </h2>
+      {actions.map((a) =>
+        a.stay ? (
+          <React.Fragment key={a.id}>
+          {/* Where it stands ("Checked 06:02Z", "Updating…"), beside the re-check. */}
+          {a.note && (
+            <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground" role="status" aria-live="polite" suppressHydrationWarning>
+              {a.note}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={a.run}
+            aria-label={a.label}
+            title={a.label}
+            aria-busy={a.busy || undefined}
+            className="control-surface -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground"
+          >
+            {a.icon}
+          </button>
+          </React.Fragment>
+        ) : (
+          <button
+            key={a.id}
+            type="button"
+            onClick={a.run}
+            className="control-surface -my-1 flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground"
+          >
+            {a.label}
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+          </button>
+        ),
+      )}
       {onCollapse && (
         <button
           type="button"
           onClick={onCollapse}
           aria-label={`Collapse ${title}`}
-          className="-my-1 -mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 active:bg-muted/60"
+          className="control-surface -my-1 -mr-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground"
         >
-          <Minimize2 className="h-4 w-4" />
+          <Minimize2 className="h-3.5 w-3.5" />
         </button>
       )}
     </div>
   )
 }
 
-/** What a widget can DO — one quiet line under the card. */
+/** What a widget can DO — in the card's title bar. */
 export interface WidgetAction {
   id: string
+  /** Said on the capsule — or, for a re-check (`stay`), its accessible name. */
   label: string
   icon?: React.ReactNode
   /** Runs once the card has closed (its history entry gone). */
   run: () => void
-  /** Keeps the card open (Refresh). */
+  /** Keeps the card open: a re-check, drawn as its icon alone. */
   stay?: boolean
+  /** A re-check's status, said beside its icon ("Checked 06:02Z"). */
+  note?: string
   busy?: boolean
-}
-
-/** The footer line: each action a text button, the section link last with a chevron. */
-function WidgetFooter({ actions, run }: { actions: WidgetAction[]; run: (a: WidgetAction) => void }) {
-  if (actions.length === 0) return null
-  return (
-    <div className="flex items-center justify-end gap-1 border-t border-border/70 px-1.5 py-1">
-      {actions.map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          onClick={() => run(a)}
-          aria-busy={a.busy || undefined}
-          className="flex h-9 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-primary transition-colors active:bg-muted/60"
-        >
-          {a.icon}
-          {a.label}
-          {!a.stay && <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 /**
  * Every card's shell — the card that grows out of its tile, on a phone and a desktop alike:
- * the header (its label the title bar — `CardShellContext`), then the body
- * straight under it, then the footer line (drawn by the caller).
+ * the title bar (the section's name and what the card can do), then the
+ * header and the body under it, then what stays at its foot (the dots).
  */
 function CardShell({
   title,
   header,
   body,
   foot,
-  footer,
+  actions,
   onCollapse,
 }: {
   title?: string
   header: React.ReactNode | null
   body: React.ReactNode | null
   foot?: React.ReactNode
-  footer?: React.ReactNode
+  actions?: WidgetAction[]
   onCollapse?: () => void
 }) {
-  // The title bar and the footer STAY; only what is between them scrolls
+  // The title bar and the dots STAY; only what is between them scrolls
   // (the owner, Nov 2026: "card header and footer should not scroll together
   // with content").
   return (
     <CardShellContext.Provider value>
       {title && (
         <div className="shrink-0 px-3 pt-3">
-          <CardTitle title={title} flush onCollapse={onCollapse} />
+          <CardTitle title={title} flush actions={actions} onCollapse={onCollapse} />
         </div>
       )}
       <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>
-      {foot && <div className="flex shrink-0 justify-center py-2">{foot}</div>}
-      {footer && <div className="shrink-0">{footer}</div>}
+      {foot && <div className="flex shrink-0 justify-center pb-2 pt-1">{foot}</div>}
     </CardShellContext.Provider>
   )
 }
@@ -316,7 +352,7 @@ export interface SheetContent {
   header: React.ReactNode | null
   body: React.ReactNode | null
   actions: WidgetAction[]
-  /** What stays at the card's foot over the footer line, not scrolled (the flights card's dots). */
+  /** What stays at the card's foot, not scrolled (the flights card's dots). */
   foot?: React.ReactNode
 }
 
@@ -350,6 +386,7 @@ export function WidgetSheet({
   onClose,
   suspended = false,
   region = null,
+  active = true,
 }: {
   anchor: WidgetAnchor
   title: string
@@ -378,6 +415,13 @@ export function WidgetSheet({
    * its pointer.
    */
   region?: WidgetAnchor | null
+  /**
+   * The page is on screen. Left by any other way than the card itself (a
+   * tab, the sidebar), the card goes at once (the owner, Dec 2026:
+   * "expandable card stays opened when navigating to another page") — it is
+   * portalled to the body, so the kept-alive page hiding does not hide it.
+   */
+  active?: boolean
 }) {
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
@@ -458,6 +502,13 @@ export function WidgetSheet({
     }, 4000)
   }, [finishClose])
   const requestClose = useBackDismiss(true, startClose)
+  // The page was left with the card up — not through the card (that one
+  // fades onto the page it led to): there is nothing to animate back onto.
+  React.useEffect(() => {
+    if (active || leavingRef.current) return
+    closingRef.current = false
+    closeRef.current()
+  }, [active])
 
   // The rows under the card take no taps — released while a flight is up
   // over it: its form is made of swipe rows too.
@@ -527,10 +578,10 @@ export function WidgetSheet({
         header={content.header}
         body={content.body}
         foot={content.foot}
-        // A footer action that leads somewhere is already wrapped to
-        // close the card first (`render`'s dismiss) — closing it again
-        // here swallowed the navigation (the owner's report).
-        footer={<WidgetFooter actions={content.actions} run={(a) => a.run()} />}
+        // An action that leads somewhere is already wrapped to close the
+        // card first (`render`'s dismiss) — closing it again here swallowed
+        // the navigation (the owner's report).
+        actions={content.actions}
       />
     ),
     [title, content, inRegion, collapse],
@@ -578,6 +629,9 @@ export function WidgetSheet({
   const onTile = { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height }
   const crossfade = !(seamless && wide)
   const t = closing ? CLOSE : OPEN
+  // In the grid's place the card sits ON the page, like every card in the
+  // app: a hairline and no shadow. Only a card floating over the page lifts.
+  const lift = inRegion ? NO_SHADOW : LIFT_SHADOW
   const LEAVE = { duration: 0.2, ease: EASE }
 
   return createPortal(
@@ -623,9 +677,9 @@ export function WidgetSheet({
           initial={{ ...onTile, boxShadow: NO_SHADOW, scale: 1 }}
           animate={
             leaving
-              ? { ...rest, boxShadow: LIFT_SHADOW, scale: fading ? 0.97 : 1 }
+              ? { ...rest, boxShadow: lift, scale: fading ? 0.97 : 1 }
               : open
-                ? { ...rest, boxShadow: LIFT_SHADOW, scale: 1 }
+                ? { ...rest, boxShadow: lift, scale: 1 }
                 : { ...onTile, boxShadow: NO_SHADOW, scale: 1 }
           }
           // Leaving fades on the compositor: the card goes where it is while
@@ -654,7 +708,9 @@ export function WidgetSheet({
           {/* The card, laid out once at its final width; the surface reveals it. */}
           <motion.div
             ref={cardRef}
-            className="absolute left-0 top-0 flex flex-col overflow-hidden"
+            // In the grid's place it has a set size: a layout boundary, so a
+            // card that follows the timeline lays out itself alone.
+            className={cn("absolute left-0 top-0 flex flex-col overflow-hidden", regionRest && "[contain:strict]")}
             style={regionRest ? { width: regionRest.width - 2, height: regionRest.height - 2 } : { width: width - 2, maxHeight: maxCard - 2 }}
             initial={{ opacity: crossfade ? 0 : 1 }}
             animate={{ opacity: crossfade ? (open || leaving ? 1 : 0) : 1 }}

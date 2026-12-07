@@ -86,24 +86,28 @@ export function HeadroomSpark({
   const boxRef = React.useRef<HTMLSpanElement>(null)
   const dragRef = React.useRef<{ id: number; day: number } | null>(null)
   const { fromMs, toMs } = series
-  const points = React.useMemo(() => {
-    const out = series.points.filter((p) => p.t !== atMs)
-    const i = out.findIndex((p) => p.t > atMs)
-    out.splice(i < 0 ? out.length : i, 0, here)
-    return out
-  }, [series, atMs, here])
+  // The line is the clock-fixed grid alone, so it is the SAME line for a
+  // whole step of a scroll: the instant read moves only the dot, which sits
+  // ON the line (`onLine`). Inserting the instant into the line rewrote the
+  // path — and repainted the chart — on every minute a scroll crossed (most
+  // of a scrolled frame at 4× with the limits card open, Dec 2026).
+  const points = series.points
   const runs = React.useMemo(() => bindingRuns(series.points), [series])
   const span = toMs - fromMs || 1
   const x = (t: number) => ((t - fromMs) / span) * 100
   // Hours left, the limit (none left) at the top and the smallest limit at the foot.
   const ceiling = headroomCeiling()
   const y = (left: number) => Math.max(0, 100 * (LIMIT_AT + (Math.min(ceiling, left) / ceiling) * (1 - LIMIT_AT - FOOT)))
+  // The line's height at `t` — the dot rides it between grid points.
+  const onLine = (t: number, fallback: number) => {
+    const i = points.findIndex((p) => p.t >= t)
+    if (i <= 0) return i === 0 ? points[0].left : fallback
+    const a = points[i - 1]
+    const b = points[i]
+    return b.t === a.t ? b.left : a.left + ((b.left - a.left) * (t - a.t)) / (b.t - a.t)
+  }
   const path = (pts: HeadroomPoint[]) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(2)} ${y(p.left).toFixed(2)}`).join(" ")
   const split = Math.max(fromMs, Math.min(toMs, nowMs))
-  const past = points.filter((p) => p.t <= split)
-  const future = points.filter((p) => p.t >= split)
-  if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
-  const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
   const limitY = y(0)
   const state = stateOfShare(here.share)
   const tickTimes = ticks?.(fromMs, toMs) ?? []
@@ -143,8 +147,53 @@ export function HeadroomSpark({
         },
       }
     : undefined
-  if (points.length < 2) return null
   const at = scrub ?? atMs
+  const tickKey = tickTimes.join(",")
+  // The static half, built once per grid step (and per change of state): a
+  // scroll re-renders the readout and the dot, not the paths.
+  const chart = React.useMemo(() => {
+    const past = points.filter((p) => p.t <= split)
+    const future = points.filter((p) => p.t >= split)
+    if (past.length && future.length && past[past.length - 1].t !== future[0].t) future.unshift(past[past.length - 1])
+    const area = past.length > 1 ? `${path(past)} L${x(past[past.length - 1].t).toFixed(2)} 100 L${x(past[0].t).toFixed(2)} 100 Z` : ""
+    return (
+      <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id={`hr-${id}`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor="currentColor" stopOpacity={state === "ok" ? 0.2 : 0.28} />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {tickTimes.map((t) => (
+          <line key={t} x1={x(t)} x2={x(t)} y1="0" y2="100" className="stroke-foreground/10" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        ))}
+        {/* Where the binding limit changes, a faint rule: the line goes on, another window now leads. */}
+        {runs.slice(1).map((r) => (
+          <line key={r.fromMs} x1={x(r.fromMs)} x2={x(r.fromMs)} y1={limitY} y2="100" className="stroke-foreground/15" strokeWidth="1" strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />
+        ))}
+        <line
+          x1="0"
+          x2="100"
+          y1={limitY}
+          y2={limitY}
+          className={state === "ok" ? "stroke-muted-foreground/55" : "stroke-current opacity-70"}
+          strokeWidth="1"
+          strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke"
+        />
+        {area && <path d={area} fill={`url(#hr-${id})`} />}
+        {past.length > 1 && (
+          <path d={path(past)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        )}
+        {future.length > 1 && (
+          <path d={path(future)} fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="2 2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        )}
+      </svg>
+    )
+    // The paths follow from these; `x`, `y`, `path` and the ticks are rebuilt each render from the same inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [series, split, state, tickKey, runs, limitY, id])
+  if (points.length < 2) return null
   return (
     <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", TONE[state], className)} aria-hidden={readout ? undefined : true}>
       {readout && (
@@ -160,48 +209,17 @@ export function HeadroomSpark({
         data-morph-stretch={morph ? "" : undefined}
         {...onScrub}
       >
-        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
-          <defs>
-            <linearGradient id={`hr-${id}`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity={state === "ok" ? 0.2 : 0.28} />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          {tickTimes.map((t) => (
-            <line key={t} x1={x(t)} x2={x(t)} y1="0" y2="100" className="stroke-foreground/10" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          ))}
-          {/* Where the binding limit changes, a faint rule: the line goes on, another window now leads. */}
-          {runs.slice(1).map((r) => (
-            <line key={r.fromMs} x1={x(r.fromMs)} x2={x(r.fromMs)} y1={limitY} y2="100" className="stroke-foreground/15" strokeWidth="1" strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />
-          ))}
-          <line
-            x1="0"
-            x2="100"
-            y1={limitY}
-            y2={limitY}
-            className={state === "ok" ? "stroke-muted-foreground/55" : "stroke-current opacity-70"}
-            strokeWidth="1"
-            strokeDasharray="3 3"
-            vectorEffect="non-scaling-stroke"
-          />
-          {area && <path d={area} fill={`url(#hr-${id})`} />}
-          {past.length > 1 && (
-            <path d={path(past)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          )}
-          {future.length > 1 && (
-            <path d={path(future)} fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="2 2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          )}
-        </svg>
+        {chart}
         <span
           className={cn("absolute size-[6px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card", scrub !== null && "opacity-40")}
-          style={{ left: `${x(atMs)}%`, top: `${y(here.left)}%` }}
+          style={{ left: `${x(atMs)}%`, top: `${y(onLine(atMs, here.left))}%` }}
         />
         {scrub !== null && (
           <>
             <span className="pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-foreground/45" style={{ left: `${x(scrub)}%` }} />
             <span
               className="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ring-2 ring-card"
-              style={{ left: `${x(scrub)}%`, top: `${y(scrubPoint.left)}%` }}
+              style={{ left: `${x(scrub)}%`, top: `${y(onLine(scrub, scrubPoint.left))}%` }}
             />
           </>
         )}
