@@ -416,13 +416,18 @@ export function WidgetSheet({
    */
   region?: WidgetAnchor | null
   /**
-   * The page is on screen. Left by any other way than the card itself (a
-   * tab, the sidebar), the card goes at once (the owner, Dec 2026:
-   * "expandable card stays opened when navigating to another page") — it is
-   * portalled to the body, so the kept-alive page hiding does not hide it.
+   * The page is on screen. Left — by a tab, the sidebar, or a link in the
+   * card itself — the card is SET ASIDE as a flight sets it aside (hidden,
+   * out of reach), and is there again, as it was, when the pilot comes back
+   * (the owner, Dec 2026: "expanded card to stay expanded when navigated back
+   * to flight deck"). It is portalled to the body, so the kept-alive page
+   * hiding would not hide it (the round before: "expandable card stays opened
+   * when navigating to another page").
    */
   active?: boolean
 }) {
+  // Away from the page, or under a flight: kept, hidden, out of reach.
+  const aside = suspended || !active
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
     closeRef.current = onClose
@@ -430,7 +435,7 @@ export function WidgetSheet({
 
   const dialogRef = React.useRef<HTMLDivElement>(null)
   // Focus goes in once the card has grown (`OPEN`), not in the middle of it.
-  useDialogFocus(dialogRef, !suspended && !region, undefined, OPEN.duration * 1000 + 60)
+  useDialogFocus(dialogRef, !aside && !region, undefined, OPEN.duration * 1000 + 60)
   const scrimPressRef = React.useRef(false)
 
   const cardRef = React.useRef<HTMLDivElement>(null)
@@ -502,31 +507,23 @@ export function WidgetSheet({
     }, 4000)
   }, [finishClose])
   const requestClose = useBackDismiss(true, startClose)
-  // The page was left with the card up — not through the card (that one
-  // fades onto the page it led to): there is nothing to animate back onto.
-  React.useEffect(() => {
-    if (active || leavingRef.current) return
-    closingRef.current = false
-    closeRef.current()
-  }, [active])
-
   // The rows under the card take no taps — released while a flight is up
   // over it: its form is made of swipe rows too.
   // A region card leaves the timeline in reach: nothing under it is locked.
   const inRegion = region !== null
   React.useEffect(() => {
-    if (suspended || inRegion) return
+    if (aside || inRegion) return
     setMenuOpen(true)
     return () => setMenuOpen(false)
-  }, [suspended, inRegion])
+  }, [aside, inRegion])
   React.useEffect(() => {
-    if (suspended) return
+    if (aside) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") requestClose()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [requestClose, suspended])
+  }, [requestClose, aside])
   // Shared elements fly between the tile's face and the card, on the open and
   // on a close back onto the tile (`runSharedMorph`).
   const faceRef = React.useRef<HTMLDivElement>(null)
@@ -637,8 +634,8 @@ export function WidgetSheet({
   return createPortal(
     // Leaving, it takes no taps: the page it led to is already under it.
     <div
-      className={cn("fixed inset-0", inRegion ? "pointer-events-none z-[90]" : "z-[210]", (leaving || suspended) && "pointer-events-none", suspended && "invisible")}
-      inert={suspended || undefined}
+      className={cn("fixed inset-0", inRegion ? "pointer-events-none z-[90]" : "z-[210]", (leaving || aside) && "pointer-events-none", aside && "invisible")}
+      inert={aside || undefined}
     >
       <motion.div
         className={cn(

@@ -407,9 +407,44 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
       >
         {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : view.headline}
       </p>
+      {/* A tile with height to spare draws the FDP as a bar between the line
+          and the figures, rather than leaving the middle empty (Dec 2026). */}
+      {!inCard && rows >= 1.1 && <FdpBar brief={brief} at={at} />}
       {/* In the card the figures are rows of its table, and fly there. */}
       {!inCard && view.figures.length > 0 && <DutyFigures figures={view.figures} cols={cols} rows={rows} />}
     </section>
+  )
+}
+
+/**
+ * The FDP as a BAR, for a duty tile with height to spare: the track is the
+ * whole allowance (its opening to the latest on-blocks), the planned FDP a
+ * firmer tint inside it, each leg darker still, and a tick at the timeline's
+ * pointer. Dark cockpit: ink tints; an FDP past its maximum runs on in red.
+ */
+export function FdpBar({ brief, at, className }: { brief: FlightBrief; at: number | null; className?: string }) {
+  const c = dutyCore(brief)
+  if (!c || c.maxMin <= 0) return null
+  const from = c.fdpStartMs
+  const max = from + c.maxMin * 60_000
+  const end = Math.max(max, c.inMs)
+  const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - from) / (end - from)) * 100))
+  const now = at ?? brief.now
+  return (
+    <div aria-hidden className={cn("relative h-2 w-full rounded-full bg-foreground/[0.07]", className ?? "my-auto")}>
+      <span className="absolute inset-y-0 left-0 rounded-full bg-foreground/[0.14]" style={{ width: `${pct(Math.min(c.inMs, max))}%` }} />
+      {c.inMs > max && <span className="absolute inset-y-0 rounded-r-full bg-destructive/70" style={{ left: `${pct(max)}%`, right: 0 }} />}
+      {brief.duty.times.map((t, i) =>
+        t.departMs !== null && t.arriveMs !== null && t.arriveMs > t.departMs ? (
+          <span
+            key={i}
+            className="absolute inset-y-0 rounded-full bg-foreground/45"
+            style={{ left: `${pct(t.departMs)}%`, width: `${pct(t.arriveMs) - pct(t.departMs)}%` }}
+          />
+        ) : null,
+      )}
+      {now > from && now < end && <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ left: `${pct(now)}%` }} />}
+    </div>
   )
 }
 

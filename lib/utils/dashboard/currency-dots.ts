@@ -36,9 +36,75 @@ export function addMonths(ymd: string, months: number): string {
   return ymdOf(Date.UTC(y, m - 1 + months, d))
 }
 
-/** The look-ahead a tile of `cols` (of three) shows: 90 days, six months, a year. */
+/**
+ * The look-ahead a tile of `cols` (of three) shows: 90 days, or six months
+ * from two thirds of the row. Never a year on the Flight Deck (the owner, Dec
+ * 2026: "up to 6 months instead of 1 year" — a year of dots was too fine to
+ * read, and nothing renewed that far out needs a glance today).
+ */
 export type LookAhead = "90d" | "6m" | "1y"
-export const lookAheadFor = (cols: number): LookAhead => (cols >= 3 ? "1y" : cols >= 2 ? "6m" : "90d")
+export const lookAheadFor = (cols: number): LookAhead => (cols >= 2 ? "6m" : "90d")
+
+/** The month-name row under the dots, px. */
+export const DOT_LABEL_PX = 14
+/** One currency row beside or under the dots, px. */
+export const DOT_ROW_PX = 18
+/** The smallest dot pitch worth drawing, and the largest (a big tile does not get balloons). */
+export const DOT_MIN_PITCH = 6.5
+export const DOT_MAX_PITCH = 13
+/** The narrowest list beside the dots: a name and its figure. */
+const BESIDE_MIN_PX = 140
+const GAP_PX = 12
+
+/**
+ * How the currency TILE lays itself out in the room its face has (`w` × `h`,
+ * px, under its label) — measured, so every size from a phone's 2 × 2 up is
+ * worked out rather than guessed from the grid (the owner, Dec 2026: "rework
+ * on widget from 2x2 to bigger").
+ *
+ * | mode | when |
+ * |---|---|
+ * | `dots`, list `below` | the dots fill the width, the closest currencies under them |
+ * | `dots`, list `beside` | the dots fill the height, the list in the room on their right |
+ * | `figures` | no room for dots at `DOT_MIN_PITCH` with even one name: the closest as figures |
+ *
+ * Six months is preferred wherever it fits, then the arrangement naming more
+ * currencies (up to three — past that the "+N" says it).
+ */
+export type CurrencyFacePlan =
+  | { mode: "dots"; ahead: LookAhead; pitch: number; list: "below" | "beside"; rows: number }
+  | { mode: "figures"; n: number }
+
+export function currencyFacePlan(w: number, h: number, items: number): CurrencyFacePlan {
+  const want = Math.max(1, Math.min(items, 3))
+  let best: (CurrencyFacePlan & { mode: "dots" }) | null = null
+  let bestScore = -1
+  for (const ahead of ["6m", "90d"] as const) {
+    const weeks = weeksFor(ahead)
+    // Under: as wide as the tile, short enough to leave a row.
+    const below = Math.min(w / weeks, DOT_MAX_PITCH, (h - DOT_LABEL_PX - 4 - DOT_ROW_PX) / 7)
+    if (below >= DOT_MIN_PITCH) {
+      const rows = Math.floor((h - (7 * below + DOT_LABEL_PX) - 4) / DOT_ROW_PX)
+      if (rows >= 1) consider({ mode: "dots", ahead, pitch: below, list: "below", rows: Math.min(rows, want) })
+    }
+    // Beside: as tall as the tile, narrow enough to leave the list its room.
+    const beside = Math.min((h - DOT_LABEL_PX) / 7, DOT_MAX_PITCH, (w - BESIDE_MIN_PX - GAP_PX) / weeks)
+    if (beside >= DOT_MIN_PITCH) {
+      const rows = Math.floor(h / DOT_ROW_PX)
+      if (rows >= 1) consider({ mode: "dots", ahead, pitch: beside, list: "beside", rows: Math.min(rows, want) })
+    }
+  }
+  function consider(p: CurrencyFacePlan & { mode: "dots" }) {
+    // Six months first, then more names, then bigger dots.
+    const score = (p.ahead === "6m" ? 100 : 0) + p.rows * 10 + p.pitch / 10
+    if (score > bestScore) {
+      best = p
+      bestScore = score
+    }
+  }
+  if (best) return { ...(best as CurrencyFacePlan & { mode: "dots" }), pitch: Math.floor((best as { pitch: number }).pitch * 10) / 10 }
+  return { mode: "figures", n: w >= 300 ? 3 : w >= 140 ? 2 : 1 }
+}
 
 /** How many days, today included, a look-ahead covers from `today`. */
 export function lookAheadDays(today: string, ahead: LookAhead): number {

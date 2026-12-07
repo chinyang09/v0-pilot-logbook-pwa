@@ -28,7 +28,7 @@ import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
 import { PILOT_ROLES, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { FlightLog, PilotRole } from "@/types/entities/flight.types"
-import { addDays, lookAheadFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
+import { addDays, currencyFacePlan, DOT_ROW_PX, lookAheadFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
 import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
@@ -604,27 +604,34 @@ export function compactLegLine(text: string, roomy: boolean): string {
 }
 
 /**
- * The leg's FLIGHT CREW on a panel at the tile's right (the owner, round 50:
- * "bring back previous flight card, where crew is displayed on the right").
- * Each a line: initials, name, the seat as the pilot's logbook rules name it
- * and how often they have flown together — or, on a narrow tile, the
- * initials alone, a column of them. The cabin is the card's.
+ * The leg's FLIGHT CREW as a STRIP across the tile's foot (the owner, Dec
+ * 2026: the panel at the right "wasted too much space yet names get [cut]" —
+ * a column 40% wide, mostly empty, beside a leg squeezed into the rest).
+ * Across the full width each member has room for the whole name:
+ *
+ * | | |
+ * |---|---|
+ * | `names` | a chip each — initials, the name, and (where the tile is tall) the seat as the pilot's logbook rules name it and how often they have flown together under it — as many as the width gives ~150px, "+N" for the rest |
+ * | `initials` | the initials alone, a row of them, "+N" |
+ *
+ * The cabin is the card's.
  */
-function CrewPanel({ brief, crew, names, max }: { brief: FlightBrief; crew: CrewMate[]; names: boolean; max: number }) {
+function CrewStrip({ brief, crew, mode, tall, cols }: { brief: FlightBrief; crew: CrewMate[]; mode: "names" | "initials"; tall: boolean; cols: number }) {
   const flightCrew = crew.filter((m) => !m.cabin)
   if (flightCrew.length === 0) return null
-  const shown = flightCrew.slice(0, Math.max(1, max))
+  // A phone's third is ~120px: a chip wants ~150, initials ~28.
+  const fits = mode === "names" ? Math.max(1, Math.floor((cols * 120) / 150)) : Math.max(1, Math.floor((cols * 120) / 30) - 1)
+  const n = flightCrew.length > fits ? Math.max(1, fits - (mode === "names" ? 0 : 1)) : flightCrew.length
+  const shown = flightCrew.slice(0, n)
+  const more = flightCrew.length - shown.length
   const role = (r: string) => crewRole(r, brief.authority)
   return (
     <div
-      className={cn(
-        "flex shrink-0 flex-col justify-center gap-1.5 self-stretch border-l border-border/60 bg-muted/40",
-        names ? "-my-3 -mr-3 w-[40%] max-w-44 rounded-r-2xl px-2.5 py-3" : "-my-3 -mr-3 w-10 items-center rounded-r-2xl py-3",
-      )}
-      aria-label={names ? undefined : shown.map((m) => shortName(m.name)).join(", ")}
+      className="-mx-3 -mb-3 mt-1.5 flex min-w-0 shrink-0 items-center gap-3 border-t border-border/60 bg-muted/40 px-3 py-1.5"
+      aria-label={mode === "names" ? undefined : `Crew: ${shown.map((m) => shortName(m.name)).join(", ")}`}
     >
       {shown.map((m) => (
-        <div key={m.personId ?? m.name} className="flex min-w-0 items-center gap-1.5">
+        <div key={m.personId ?? m.name} className={cn("flex min-w-0 items-center gap-1.5", mode === "names" && "flex-1")}>
           <span
             title={shortName(m.name)}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-card text-[9px] font-semibold text-foreground"
@@ -632,24 +639,27 @@ function CrewPanel({ brief, crew, names, max }: { brief: FlightBrief; crew: Crew
           >
             {initialsOf(m.name)}
           </span>
-          {names && (
-            <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[12px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+          {mode === "names" && (
+            <span className={cn("min-w-0 leading-tight", !tall && "flex items-baseline gap-1.5")}>
+              {/* The NAME keeps its room; the seat gives way first. */}
+              <span className={cn("block truncate text-[12px] font-medium text-foreground", !tall && "max-w-full shrink-0")} data-morph={`crew-name-${crewKey(m)}`}>
                 {shortName(m.name)}
               </span>
-              {/* The role and the history fly into the card's row (its caption and its right). */}
-              <span className="block truncate text-[10px] tabular-nums text-muted-foreground">
+              {/* The role and the history fly into the card's row. */}
+              <span className="block min-w-0 truncate text-[10px] tabular-nums text-muted-foreground">
                 <span data-morph={`crew-role-${crewKey(m)}`}>{role(m.role)}</span>
-                {" · "}
-                <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}×` : "New"}</span>
+                {tall && (
+                  <>
+                    {" · "}
+                    <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}×` : "New"}</span>
+                  </>
+                )}
               </span>
             </span>
           )}
         </div>
       ))}
-      {flightCrew.length > shown.length && (
-        <p className={cn("text-[10px] text-muted-foreground", names && "pl-7")}>+{flightCrew.length - shown.length}</p>
-      )}
+      {more > 0 && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
     </div>
   )
 }
@@ -687,8 +697,8 @@ export function FlightFace({
     )
   const fit = flightFaceSize(size, inCard, fill)
   // A WIDE tile (a desktop's full width) lays its legs side by side — each
-  // about a phone third and a half — beside the crew.
-  const room = size.cols - (fit.crew === "names" ? 1.45 : 0.4)
+  // about a phone third and a half — over the crew.
+  const room = size.cols
   const per = fit.wide ? Math.max(1, Math.min(count, Math.floor(room / LEG_COLS))) : 1
   // The crew of the leg on show — of the first leg on show, side by side.
   const first = per > 1 ? Math.floor(page / per) * per : page
@@ -698,8 +708,8 @@ export function FlightFace({
   const shownTo = Math.min(count, first + per)
   const legLabel = per > 1 ? (count > per ? `Legs ${first + 1}–${shownTo}/${count}` : null) : `Leg ${page + 1}/${count}`
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 gap-3">
-      <div className="flex min-w-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {fit.eyebrow && (
           <WidgetLabel
             right={
@@ -731,7 +741,7 @@ export function FlightFace({
           )}
         </div>
       </div>
-      {fit.crew && <CrewPanel brief={brief} crew={crew} names={fit.crew === "names"} max={fit.crewMax} />}
+      {fit.crew && <CrewStrip brief={brief} crew={crew} mode={fit.crew} tall={fit.crewTall} cols={size.cols} />}
     </div>
   )
 }
@@ -747,8 +757,10 @@ export interface FlightFaceFit {
   eyebrow: boolean
   /** Lines of the leg below the route: 1 the number, 2 + the aeroplane, 3 + the inbound / onward. */
   lines: 1 | 2 | 3
+  /** The crew strip at the foot: names (with the seat), initials, or none. */
   crew: "names" | "initials" | null
-  crewMax: number
+  /** Each name over its seat and how often flown together; else name and seat on one line. */
+  crewTall: boolean
   dots: boolean
   wide: boolean
   /** The gates beside the route: only where the route keeps its room (half a phone's row and wider has none to spare). */
@@ -758,7 +770,7 @@ export interface FlightFaceFit {
 }
 
 export function flightFaceSize(size: TileSize, inCard = false, fill = false): FlightFaceFit {
-  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewMax: 0, dots: true, wide: false, gates: true, ticket: true }
+  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true }
   const short = size.rows < 0.75
   const low = size.rows < 1.1
   // Three square cells tall on the narrowest phone read as one old row (164px): room for the ticket.
@@ -766,8 +778,10 @@ export function flightFaceSize(size: TileSize, inCard = false, fill = false): Fl
   return {
     eyebrow: !low || fill || ticket,
     lines: short ? 1 : low ? 2 : 3,
-    crew: size.cols >= 2.5 ? (short ? "initials" : "names") : size.cols >= 2 ? "initials" : null,
-    crewMax: short ? 2 : 3,
+    // Across the foot: names from a phone's full width (two to a row), the
+    // initials from half of it; none on a short tile narrower than that.
+    crew: size.cols >= 2.5 ? (short ? "initials" : "names") : size.cols >= 1.5 ? "initials" : null,
+    crewTall: size.rows >= 1.4,
     dots: !short,
     wide: size.cols >= FACE_WIDE_COLS,
     gates: size.cols >= 2.5,
@@ -954,24 +968,40 @@ export function offScheduleText(min: number | null): string {
   return min > 0 ? `(+${formatDutyClock(min)})` : `(−${formatDutyClock(-min)})`
 }
 
-function CardLeg({ brief, i }: { brief: FlightBrief; i: number }) {
-  const { duty, code } = brief
+function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
+  const { duty } = brief
   const f = duty.legs[i]
-  const rows = legRows(brief, i)
+  const { reg, type, expected } = legAircraft(brief, i)
+  // The aeroplane is on the number's line, as the tile has it; its row stays
+  // only to say WHY it is expected.
+  const rows = legRows(brief, i).flatMap((r) => (r.label !== "Aircraft" ? [r] : r.sub ? [{ ...r, morph: undefined }] : []))
   return (
     <>
       <LegTicket brief={brief} i={i} />
-      <p className="mt-1.5 truncate text-[12px] font-semibold leading-tight text-foreground" data-morph={`fl-num-${i}`}>
-        {f.flightNumber || "Flight"}
-      </p>
-      <div className="mt-1.5">
-        <CardTable rows={rows} />
+      <div className="mt-2 flex min-w-0 items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-[13px] leading-tight tabular-nums">
+          <span className="font-semibold text-foreground" data-morph={`fl-num-${i}`}>
+            {f.flightNumber || "Flight"}
+          </span>
+          <span className="text-muted-foreground"> · </span>
+          <span data-morph={`fl-ac-${i}`}>
+            <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || "Aircraft TBA"}</span>
+            {reg && type && <span className="text-muted-foreground"> {type}</span>}
+            {expected && <span className="text-muted-foreground"> · expected</span>}
+          </span>
+        </p>
+        <OpenFlight brief={brief} i={i} openFlight={openFlight} />
       </div>
+      {rows.length > 0 && (
+        <div className="mt-1.5">
+          <CardTable rows={rows} />
+        </div>
+      )}
     </>
   )
 }
 
-/** An ACTION, not a row of the table (the owner: it read as another field): a capsule on the control surface. */
+/** An ACTION, not a row of the table: a small capsule on the control surface, on the leg's own line (it was a full-width button, a row of the card to itself). */
 function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
   const f = brief.duty.legs[i]
   if (!f) return null
@@ -979,11 +1009,11 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
     <button
       type="button"
       onClick={() => openFlight(f.id)}
-      className="control-surface mt-2.5 flex h-10 w-full items-center justify-center gap-2 rounded-full px-4 text-[14px] font-medium text-foreground transition-colors"
+      aria-label={`Open ${f.flightNumber || "flight"}`}
+      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
     >
-      <Plane className="h-4 w-4 shrink-0" aria-hidden />
-      <span className="truncate">Open {f.flightNumber || "Flight"}</span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      Open
+      <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
     </button>
   )
 }
@@ -1022,11 +1052,10 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
           onPage={setPage}
           morph="fl"
           dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}
-          below={<OpenFlight brief={brief} i={page} openFlight={openFlight} />}
           // The dots are at the card's foot (`FlightCardDots`), as the tile's are at its own.
           dots={false}
         >
-          {(i) => <CardLeg brief={brief} i={i} />}
+          {(i) => <CardLeg brief={brief} i={i} openFlight={openFlight} />}
         </Pager>
       )}
       {dutyNode}
@@ -1163,73 +1192,117 @@ export function currenciesBySoonest(rows: CurrencyRow[]): CurrencyRow[] {
 /** "90d", "6m", "1y" — how far the dots look, said beside the tile's label. */
 const AHEAD_SHORT: Record<LookAhead, string> = { "90d": "90d", "6m": "6m", "1y": "1y" }
 
+/** A box's size, from a ResizeObserver (after layout, never in a commit) — layout px, which a card's scaling morph does not move. */
+function useBox<T extends HTMLElement>() {
+  const ref = React.useRef<T>(null)
+  const [box, setBox] = React.useState<{ w: number; h: number } | null>(null)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      setBox((p) => (p && p.w === w && p.h === h ? p : { w, h }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, box] as const
+}
+
+/** One currency on a line: its name, and its figure in its state's colour (no icon). */
+function CurrencyLine({ r, wrap = false }: { r: CurrencyRow; wrap?: boolean }) {
+  return (
+    <div className={cn("flex min-w-0 items-center gap-1 text-xs leading-tight", wrap && "flex-wrap")} style={{ height: DOT_ROW_PX }}>
+      <span className="min-w-0 flex-1 truncate text-foreground" data-morph={`cur-name-${r.key}`}>
+        {r.name}
+      </span>
+      <span className={cn("shrink-0 font-semibold tabular-nums", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)} data-morph={`cur-fig-${r.key}`}>
+        {r.figure.split(" · ")[0]}
+      </span>
+    </div>
+  )
+}
+
 /**
- * The currencies on a DOT CALENDAR (the owner, Nov 2026): a dot a day, looking
- * 90 days, six months or a year ahead as the tile is a third, two thirds or
- * the whole row wide, each expiry a dot lit in its state's colour and the
- * closest ringed — then the closest by name (more of them in a tile two rows
- * tall). The tally counts what is flagged past the rows named.
+ * The currencies on a DOT CALENDAR (the owner, Nov 2026): a dot a day, each
+ * expiry a dot lit in its state's colour and the closest ringed, and the
+ * closest currencies by name. The tile MEASURES its room and lays itself out
+ * from it (`currencyFacePlan`; the owner, Dec 2026: "rework on widget from
+ * 2x2 to bigger") — six months of dots wherever they fit, 90 days where they
+ * do not, the names under them or beside them, and only where not even one
+ * name fits with the dots, the closest as figures. The tally counts what is
+ * flagged past the names shown. On the wide grid (`fill`) the dots and the
+ * list share the page's height (`TileRows`).
  */
 export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief; size: TileSize; fill?: boolean }) {
   const all = currenciesBySoonest(currencyRows(brief))
-  const ahead = lookAheadFor(size.cols)
-  // Under two thirds of the row it names the closest only; a THIRD puts the
-  // figure under the name (half the row has room for both on one line).
-  const narrow = size.cols < 2
-  const third = size.cols < 1.5
-  // WIDE (a desktop's full width): the year of dots and the list side by
-  // side, the list in the dots' height — more names, not bigger dots.
-  const wide = size.cols >= FACE_WIDE_COLS
-  // The rows sharing the page's height (the wide grid), the list is as long
-  // as the tile holds — beside the dots when wide, under them when not.
-  const fitList = fill || wide
-  const lines = size.rows >= 2 ? (narrow ? 3 : 6) : narrow ? 1 : 2
+  const [bodyRef, box] = useBox<HTMLDivElement>()
   const marks = all.filter((r) => r.ymd !== null).map((r) => ({ key: r.key, name: r.name, state: r.state, ymd: r.ymd! }))
-  // ONE short row has no room for the dots (seven deep): the closest
-  // currencies as figures over their names — one in a third of the row, two
-  // in half, three across it — the figure in its state's colour.
-  // Two square cells on a phone read 0.75 rows: the dots (seven deep) do not
-  // fit them, and the figures do.
-  if (!fill && size.rows < 1 && all.length > 0) {
-    const n = size.cols >= 2.5 ? 3 : size.cols >= 1.25 ? 2 : 1
-    return (
-      <>
-        <WidgetLabel title right={<MoreFlagged rows={all.slice(n)} />}>
-          Currency
-          {/* Read on the pointer's day: which day it is, so the figures are not taken for today's. */}
-          {brief.currencyAsOfMs !== brief.now && size.cols >= 1.25 && (
-            <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
-              {" · "}
-              {shortDay(brief.currencyDay)}
-            </span>
-          )}
-        </WidgetLabel>
-        <div className="mt-auto flex items-end gap-2">
-          {all.slice(0, n).map((r) => (
-            <div key={r.key} className="min-w-0 flex-1">
-              <span
-                className={cn("block truncate text-[20px] font-semibold leading-tight tabular-nums", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)}
-                data-morph={`cur-fig-${r.key}`}
-              >
-                {r.figure.split(" · ")[0]}
-              </span>
-              <span className="line-clamp-2 block text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
-                {r.name}
-              </span>
-            </div>
-          ))}
-        </div>
-      </>
-    )
-  }
+  const forecast = brief.currencyAsOfMs !== brief.now
+  if (fill) return <CurrencyFill brief={brief} size={size} all={all} marks={marks} />
+  const plan = box ? currencyFacePlan(box.w, box.h, all.length) : null
+  const shown = plan ? (plan.mode === "dots" ? plan.rows : plan.n) : all.length
+  const narrow = !box || box.w < 140
   return (
     <>
-      {/* A third of the row has no room for the tally beside the label: its
-          edge and the dots' colours carry what is flagged. */}
-      {/* Wide, the list shows what its height holds, the flagged first: no tally. */}
-      <WidgetLabel title right={third || fitList ? undefined : <MoreFlagged rows={all.slice(lines)} />}>
+      <WidgetLabel title right={<MoreFlagged rows={all.slice(shown)} />}>
         Currency
-        {/* Forecast to a later duty, the day it is judged on; else how far the dots look. */}
+        {/* A later duty: the day it is judged on; else how far the dots look. */}
+        {!narrow && plan && (forecast || plan.mode === "dots") && (
+          <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
+            {" · "}
+            {forecast ? `at ${shortDay(brief.currencyDay)}` : plan.mode === "dots" ? AHEAD_SHORT[plan.ahead] : ""}
+          </span>
+        )}
+      </WidgetLabel>
+      <div ref={bodyRef} className="relative min-h-0 flex-1">
+        {all.length === 0 ? (
+          <p className="text-xs leading-snug text-muted-foreground">None tracked</p>
+        ) : !plan ? null : plan.mode === "figures" ? (
+          // No room for the dots and a name: the closest as figures over
+          // their names, the figure in its state's colour.
+          <div className="absolute inset-0 flex items-end gap-2">
+            {all.slice(0, plan.n).map((r) => (
+              <div key={r.key} className="min-w-0 flex-1">
+                <span
+                  className={cn("block truncate text-[20px] font-semibold leading-tight tabular-nums", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)}
+                  data-morph={`cur-fig-${r.key}`}
+                >
+                  {r.figure.split(" · ")[0]}
+                </span>
+                <span className="line-clamp-2 block text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
+                  {r.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className={cn("absolute inset-0 flex", plan.list === "below" ? "flex-col justify-end gap-1" : "items-end gap-3")}>
+            <div data-morph="cur-dots" className="shrink-0">
+              <CurrencyDots today={brief.currencyDay} ahead={plan.ahead} marks={marks} closest={marks[0]?.key ?? null} pitch={plan.pitch} />
+            </div>
+            <div className={cn("min-w-0", plan.list === "beside" && "flex flex-1 flex-col justify-center self-stretch")}>
+              {all.slice(0, plan.rows).map((r) => (
+                <CurrencyLine key={r.key} r={r} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The wide grid's currency tile: six months of dots and the list, beside them when wide, under them when not, as long as the tile holds. */
+function CurrencyFill({ brief, size, all, marks }: { brief: FlightBrief; size: TileSize; all: CurrencyRow[]; marks: Array<{ key: string; name: string; state: Requirement["state"]; ymd: string }> }) {
+  const ahead = lookAheadFor(size.cols)
+  const third = size.cols < 1.5
+  const wide = size.cols >= FACE_WIDE_COLS
+  return (
+    <>
+      <WidgetLabel title>
+        Currency
         {!third && (
           <span className="font-medium normal-case tracking-normal" suppressHydrationWarning>
             {" · "}
@@ -1240,54 +1313,25 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
       {all.length === 0 ? (
         <p className="text-xs leading-snug text-muted-foreground">None tracked</p>
       ) : (
-        fitList ? (
-          // The year of dots and the list — beside them when wide, under
-          // them when not — the list showing as many as the tile's height
-          // holds (`TileRows`).
-          <div className={cn("flex min-h-0 min-w-0 flex-1", wide ? "gap-4" : "flex-col")}>
-            <div data-morph="cur-dots" className={cn("min-w-0", wide && "flex-[3]")}>
-              <CurrencyDots today={brief.currencyDay} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} />
-            </div>
-            <div className={cn("flex min-h-0 min-w-0 flex-col", wide ? "-mt-2 flex-[2]" : "flex-1")}>
-              <TileRows
-                names
-                stacked={third}
-                rows={all.map((r) => ({
-                  key: r.key,
-                  label: r.name,
-                  value: r.figure.split(" · ")[0],
-                  tone: r.state === "fail" ? "fail" : r.state === "ok" ? undefined : "caution",
-                  labelMorph: `cur-name-${r.key}`,
-                  valueMorph: `cur-fig-${r.key}`,
-                }))}
-              />
-            </div>
+        <div className={cn("flex min-h-0 min-w-0 flex-1", wide ? "gap-4" : "flex-col")}>
+          <div data-morph="cur-dots" className={cn("min-w-0", wide && "flex-[3]")}>
+            <CurrencyDots today={brief.currencyDay} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} />
           </div>
-        ) : (
-        <div>
-          <div data-morph="cur-dots">
-            <CurrencyDots today={brief.currencyDay} ahead={ahead} marks={marks} closest={marks[0]?.key ?? null} className="mb-1" />
+          <div className={cn("flex min-h-0 min-w-0 flex-col", wide ? "-mt-2 flex-[2]" : "flex-1")}>
+            <TileRows
+              names
+              stacked={third}
+              rows={all.map((r) => ({
+                key: r.key,
+                label: r.name,
+                value: r.figure.split(" · ")[0],
+                tone: r.state === "fail" ? "fail" : r.state === "ok" ? undefined : "caution",
+                labelMorph: `cur-name-${r.key}`,
+                valueMorph: `cur-fig-${r.key}`,
+              }))}
+            />
           </div>
-          <ul className="space-y-1">
-            {all.slice(0, lines).map((r) => {
-              return (
-                // No icon: a flagged currency says so in its figure's colour.
-                <li key={r.key} className={cn("flex items-center gap-1 text-xs leading-tight", third && "flex-wrap")}>
-                  <span className={cn("min-w-0 flex-1 truncate text-foreground", third && "basis-full")} data-morph={`cur-name-${r.key}`}>
-                    {r.name}
-                  </span>
-                  <span
-                    className={cn("shrink-0 font-semibold tabular-nums", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)}
-                    data-morph={`cur-fig-${r.key}`}
-                  >
-                    {r.figure.split(" · ")[0]}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
         </div>
-        )
       )}
     </>
   )
