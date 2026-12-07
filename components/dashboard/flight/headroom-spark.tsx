@@ -60,6 +60,7 @@ export function HeadroomSpark({
   ticks,
   tickLabel,
   readout,
+  below,
 }: {
   index: RollingIndex
   /** The instant read — the timeline's pointer, else now. */
@@ -76,6 +77,8 @@ export function HeadroomSpark({
   tickLabel?: (t: number) => string
   /** The card's scrub readout — `t` null is the instant read (the pointer). */
   readout?: (t: number | null, p: HeadroomPoint) => React.ReactNode
+  /** What follows the chart and reads at the same instant (the card's four limits) — `t` null is the pointer. */
+  below?: (t: number | null) => React.ReactNode
 }) {
   const id = React.useId().replace(/:/g, "")
   // Rebuilt a step at a time, not every minute of a scroll (the grid is fixed to the clock).
@@ -235,7 +238,7 @@ export function HeadroomSpark({
               <span
                 key={r.fromMs}
                 className={cn(
-                  "absolute inset-y-0 flex items-center justify-center overflow-hidden text-[9px] font-semibold leading-none",
+                  "absolute inset-y-0 flex items-center justify-center overflow-hidden whitespace-nowrap text-[9px] font-semibold leading-none",
                   lit ? "bg-foreground/[0.16] text-foreground" : i % 2 ? "bg-foreground/[0.05] text-muted-foreground" : "bg-foreground/[0.09] text-muted-foreground",
                   i > 0 && "border-l border-card",
                 )}
@@ -260,6 +263,7 @@ export function HeadroomSpark({
           })}
         </span>
       )}
+      {below && <span className="block text-foreground">{below(scrub)}</span>}
     </span>
   )
 }

@@ -157,7 +157,9 @@ export function AirportPanel({
     readings?.tempC !== null && readings?.tempC !== undefined ? `${readings.tempC}°${readings.dewC !== null ? `/${readings.dewC}°` : ""}` : null
 
   return (
-    <div className="py-2">
+    // No padding above: the code starts where every card's first line does,
+    // under the title bar (the owner, Dec 2026: "white space above icao").
+    <div className="pb-2">
       {/* Where and the time there: the CODE large (the tile's, flying in),
           the airport's full name under it in smaller type — wrapping onto a
           second line rather than cut short (the owner, Nov 2026: swap them,

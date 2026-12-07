@@ -9,20 +9,24 @@
  * |---|---|---|
  * | an expiry | ink, amber or red by its state — dark cockpit: nothing nominal is coloured | ink — the SELECTED one alone in colour (its state's, else the accent) |
  * | the closest | larger, ringed | larger, ringed |
- * | a tap | opens the card | selects that currency, a second tap deselects; the days from today to it LIGHT UP in turn — how many days, at a glance |
+ * | a tap | opens the card | selects that currency, a second tap deselects; the days from today to it FILL IN, day by day down each week and week by week across — how many days, at a glance |
  *
  * Today is an ink ring; the days already gone in the first week are not drawn.
- * Drawn as one SVG scaled to the width, so a 13-week tile and a 53-week card
- * come out about the same height.
+ * Drawn as one SVG: scaled to the width (the card), or at a given `pitch` in
+ * px (the tile, which works out its own room — `currencyFacePlan`). The
+ * viewBox carries a margin so the closest dot's ring is never cut at an edge
+ * (it was, on the bottom row — the owner, Dec 2026).
  */
 
 import * as React from "react"
-import { dotAt, dotLayout, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
+import { DOT_LABEL_PX, dotAt, dotLayout, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import { cn } from "@/lib/utils"
 
 const PITCH = 10
 const R = 3.3
+/** Room round the grid for the closest dot's ring (R + 1.9, stroke 1) on the outer rows and columns. */
+const PAD = 1
 
 export interface DotMark {
   key: string
@@ -46,6 +50,7 @@ export function CurrencyDots({
   closest,
   selected = null,
   onSelect,
+  pitch,
   className,
 }: {
   today: string
@@ -55,6 +60,8 @@ export function CurrencyDots({
   closest: string | null
   selected?: string | null
   onSelect?: (key: string | null) => void
+  /** Draw at this many px a day (the tile); else the SVG fills the width (the card). */
+  pitch?: number
   className?: string
 }) {
   const layout = React.useMemo(() => dotLayout(today, ahead), [today, ahead])
@@ -68,11 +75,11 @@ export function CurrencyDots({
     }
     return m
   }, [marks, layout])
-  const W = layout.weeks * PITCH
-  const H = 7 * PITCH
+  const W = layout.weeks * PITCH + 2 * PAD
+  const H = 7 * PITCH + 2 * PAD
   const pos = (index: number) => {
     const n = layout.offset + index
-    return { cx: Math.floor(n / 7) * PITCH + PITCH / 2, cy: (n % 7) * PITCH + PITCH / 2 }
+    return { cx: PAD + Math.floor(n / 7) * PITCH + PITCH / 2, cy: PAD + (n % 7) * PITCH + PITCH / 2 }
   }
 
   // The selected mark's day: the sweep runs from today up to it.
@@ -81,8 +88,11 @@ export function CurrencyDots({
     for (const [i, here] of byIndex) if (here.some((m) => m.key === selected)) return i
     return -1
   }, [byIndex, selected])
-  // The whole sweep takes about half a second however far it runs.
-  const step = selIndex > 0 ? Math.min(14, Math.max(1, 520 / selIndex)) : 0
+  // The days FILL IN in the calendar's own order — down a week, then the next
+  // week — a few ms a day, so the head of the fill is seen travelling (the
+  // owner, Dec 2026: it read as a wave sweeping across, not as days passing).
+  // About a second for six months, never slower than 24ms a day.
+  const step = selIndex > 0 ? Math.min(24, Math.max(4, 1100 / selIndex)) : 0
   const card = !!onSelect
 
   // Every plain day is ONE path of circles, not a circle each: a year is ~370
@@ -96,7 +106,7 @@ export function CurrencyDots({
     const p = pos(i)
     const here = byIndex.get(i)
     if (i > 0 && i < selIndex) {
-      sweep.push(<circle key={i} {...p} r={R} className="currency-sweep fill-primary" style={{ animationDelay: `${Math.round(i * step)}ms` }} />)
+      sweep.push(<circle key={i} {...p} r={R} className="currency-fill fill-primary" style={{ animationDelay: `${Math.round(i * step)}ms` }} />)
     }
     if (!here) {
       if (i === 0) todayDot = <circle {...p} r={R - 0.6} className="fill-none stroke-foreground" strokeWidth={1.2} />
@@ -133,23 +143,24 @@ export function CurrencyDots({
     )
   }
 
+  const px = pitch ? pitch / PITCH : null
   return (
-    <div className={cn("relative", className)} onClick={onSelect ? () => onSelect(null) : undefined}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Currency expiries, the next ${ahead === "1y" ? "year" : ahead === "6m" ? "six months" : "90 days"}`}>
+    <div className={cn("relative", className)} style={px ? { width: W * px } : undefined} onClick={onSelect ? () => onSelect(null) : undefined}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" style={px ? { height: H * px } : undefined} role="img" aria-label={`Currency expiries, the next ${ahead === "1y" ? "year" : ahead === "6m" ? "six months" : "90 days"}`}>
         <path d={plain} className="fill-foreground/[0.13]" />
         {todayDot}
         {/* Keyed on the selection, so each one replays the sweep. */}
         <g key={selected ?? ""}>{sweep}</g>
         {lit}
       </svg>
-      <div aria-hidden className="relative mt-0.5 h-3 text-[9px] leading-3 text-muted-foreground">
+      <div aria-hidden className="relative text-[9px] leading-3 text-muted-foreground" style={{ height: DOT_LABEL_PX, paddingTop: 2 }}>
         {layout.months.map((m, i) => {
           // A month label where it has room: not over the one before it.
           const prev = layout.months[i - 1]
           if (prev && m.week - prev.week < 3) return null
           if (m.week > layout.weeks - 2) return null
           return (
-            <span key={m.week} className="absolute" style={{ left: `${(m.week / layout.weeks) * 100}%` }}>
+            <span key={m.week} className="absolute" style={{ left: `${((PAD + m.week * PITCH) / W) * 100}%` }}>
               {m.label}
             </span>
           )

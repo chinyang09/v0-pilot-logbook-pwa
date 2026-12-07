@@ -1973,13 +1973,17 @@ textarea:focus-within {
    the days from today up to it, one after another (each dot's delay is set
    inline), and they stay faintly lit — how many days, at a glance. Opacity
    only, on SVG dots. */
-@keyframes currency-sweep {
-  0% { opacity: 0; }
-  40% { opacity: 0.95; }
-  100% { opacity: 0.35; }
+/* The selected currency's days FILL IN, one after another in the calendar's
+   order (each dot's delay is its day — `CurrencyDots`): a dot grows in and
+   stays, so the head of the fill travels down each week and across the weeks.
+   It used to flash bright and fade back, which read as a wave sweeping across
+   (the owner, Dec 2026). */
+@keyframes currency-fill {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 0.5; transform: scale(1); }
 }
-.currency-sweep { opacity: 0.35; animation: currency-sweep 0.7s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .currency-sweep { animation: none; } }
+.currency-fill { opacity: 0.5; transform-box: fill-box; transform-origin: center; animation: currency-fill 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .currency-fill { animation: none; } }
 
 /* A kept-alive page shown again after a THEME change takes its new colours at
    once: its styles were not kept up to date while it was hidden (it is

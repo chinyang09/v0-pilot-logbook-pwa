@@ -11,22 +11,22 @@
  */
 
 import * as React from "react"
+import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
 import { RefreshCw } from "lucide-react"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyWindow, formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
-import { circadianWords, dutyCore, type DutyCore } from "./duty-clock"
+import { circadianWords, dutyCore, FdpBar, type DutyCore } from "./duty-clock"
+import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import { cn } from "@/lib/utils"
 import { formatDay } from "@/lib/utils/date"
 import { REQ_TONE } from "./instruments"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
-import { SegmentedTabs } from "@/components/ui/segmented-tabs"
-import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
+import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
 import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
-import { LimitSpark } from "./limit-spark"
 import { HeadroomSpark } from "./headroom-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
 import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
@@ -64,39 +64,6 @@ export const WIDGET_HINT: Record<WidgetId, string> = {
 }
 
 /* ── Building blocks ─────────────────────────────────────────────────────── */
-
-/** A row a tap opens — one line, its figure on the right. */
-function TapRow({
-  onClick,
-  lead,
-  title,
-  sub,
-  right,
-}: {
-  onClick?: () => void
-  lead?: React.ReactNode
-  title: React.ReactNode
-  sub?: React.ReactNode
-  right?: React.ReactNode
-}) {
-  const Box = onClick ? "button" : "div"
-  return (
-    <Box
-      {...(onClick ? { type: "button" as const, onClick } : {})}
-      className={cn(
-        "flex w-full items-center gap-2.5 rounded-lg py-1.5 text-left",
-        onClick && "-mx-1.5 px-1.5 transition-colors active:bg-muted/60",
-      )}
-    >
-      {lead}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium text-foreground">{title}</span>
-        {sub && <span className="block truncate text-xs text-muted-foreground" suppressHydrationWarning>{sub}</span>}
-      </span>
-      {right && <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground" suppressHydrationWarning>{right}</span>}
-    </Box>
-  )
-}
 
 /** "WL" — a crew member's initials, the avatar a contacts list draws. */
 function Initials({ name, morph }: { name: string; morph?: string }) {
@@ -374,14 +341,13 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
   if (phase === "on_duty" && active) {
     if (!core) return []
     const left = active.maxFdpMinutes - active.fdpElapsedMinutes
-    return coreRows(core, [
-      {
-        label: active.exceeded ? "FDP Over" : "FDP Left",
-        value: span(Math.abs(left)),
-        sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`,
-        tone: active.exceeded ? "fail" : undefined,
-      },
-    ])
+    // What is LEFT is the state line's ("8:45 FDP left", over the table) —
+    // a row saying it again was the card repeating itself (Dec 2026). Only
+    // an exceeded FDP keeps its row, in red.
+    return coreRows(
+      core,
+      active.exceeded ? [{ label: "FDP Over", value: span(Math.abs(left)), sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`, tone: "fail" }] : [],
+    )
   }
 
   /* Off duty, the next duty ahead: its rest worked back from its report. */
@@ -427,6 +393,9 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
     e.kind === "actual" ? "On blocks" : late >= 5 ? `${formatDutyClock(late)} late` : late <= -5 ? `${formatDutyClock(-late)} early` : "On time"
   // Nothing asked of the sources yet (more than 18h out): it is the schedule.
   const basis = e.kind === "scheduled" && !brief.duty.lookups ? "As scheduled" : delay
+  // On time with the hour to spare: the IN row's schedule IS the estimate,
+  // and its Max says the room — a row repeating both was clutter (Dec 2026).
+  if (e.kind !== "actual" && Math.abs(late) < 5 && (room === null || room >= 60)) return null
   const margin = room === null ? null : room < 0 ? `${formatDutyClock(-room)} past latest` : `${formatDutyClock(room)} to latest`
   return {
     label: e.kind === "actual" ? "Actual IN" : "Estimated IN",
@@ -442,7 +411,12 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
  */
 function DutyBody({ brief }: { brief: FlightBrief }) {
   const rows = dutyRows(brief)
+  const at = useDeckPointerMinute()
+  // The duty as a picture over its table: the allowance, the planned FDP,
+  // its legs and the pointer (`FdpBar`, as a tall tile draws it).
   return (
+    <>
+    <FdpBar brief={brief} at={at} className="mb-2 mt-1" />
     <CardTable
       rows={rows.map((r) =>
         r.pairs
@@ -465,6 +439,7 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
           : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.morph },
       )}
     />
+    </>
   )
 }
 
@@ -486,32 +461,48 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
   )
 }
 
-/** Who, and when last together — a tap opens their card. */
+/**
+ * Who — the flight crew, then the cabin under a caption of its own — as a GRID
+ * of two on a phone's card (the owner, Dec 2026: full-width rows left most of
+ * each line empty beside a name). Each: the initials, the whole name (two
+ * lines where it needs them), the seat and how often flown together, and when
+ * last. A tap opens their card.
+ */
 function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => void }) {
+  const flight = brief.crew.filter((m) => !m.cabin)
+  const cabin = brief.crew.filter((m) => m.cabin)
+  const cell = (m: CrewMate) => {
+    const Box = m.personId ? "button" : "div"
+    return (
+      <Box
+        key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}
+        {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
+        className={cn("flex min-w-0 items-start gap-2 rounded-lg py-1.5 text-left", m.personId && "-mx-1 px-1 transition-colors active:bg-muted/60")}
+      >
+        {/* The tile's initials, name, seat and history fly into these (shared morph). */}
+        <Initials name={m.name} morph={`crew-ini-${crewKey(m)}`} />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="line-clamp-2 text-[13px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+            {m.name}
+          </span>
+          <span className="mt-0.5 block truncate text-[11px] tabular-nums text-muted-foreground" suppressHydrationWarning>
+            <span data-morph={`crew-role-${crewKey(m)}`}>{crewRole(m.role, brief.authority)}</span>
+            {" · "}
+            <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}</span>
+          </span>
+        </span>
+      </Box>
+    )
+  }
   return (
-    <div>
-      {brief.crew.map((m, i) => (
-        <React.Fragment key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}>
-        {/* The cabin, after the flight crew, under a caption of its own. */}
-        {m.cabin && !brief.crew[i - 1]?.cabin && (
-          <p className="mt-2 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
-        )}
-        <TapRow
-          key={m.personId ?? m.name}
-          onClick={m.personId ? () => go(`/crew?selected=${m.personId}`) : undefined}
-          // The tile's initials and name fly into these (shared morph).
-          lead={<Initials name={m.name} morph={`crew-ini-${crewKey(m)}`} />}
-          title={<span data-morph={`crew-name-${crewKey(m)}`}>{m.name}</span>}
-          sub={
-            <>
-              <span data-morph={`crew-role-${crewKey(m)}`}>{crewRole(m.role, brief.authority)}</span>
-              {m.count ? ` · ${m.count} together` : null}
-            </>
-          }
-          right={<span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? shortDay(m.last.date) : "New"}</span>}
-        />
-        </React.Fragment>
-      ))}
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-x-3 @[18rem]:grid-cols-2">{flight.map(cell)}</div>
+      {cabin.length > 0 && (
+        <>
+          <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
+          <div className="grid grid-cols-1 gap-x-3 @[18rem]:grid-cols-2">{cabin.map(cell)}</div>
+        </>
+      )}
     </div>
   )
 }
@@ -528,7 +519,7 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
 function CurrencyBody({ brief }: { brief: FlightBrief }) {
   const logbook = brief.status.legality.requirements.filter((r) => r.group === "currency" && !r.id.startsWith("doc-"))
   const { attention, current } = brief.currency
-  // The year ahead as dots, every expiry ink — a tap on a dot or a row
+  // Six months ahead as dots, every expiry ink — a tap on a dot or a row
   // SELECTS its currency (the one dot in colour, the days up to it lit in
   // turn), a second tap deselects. The Currencies page is the footer's.
   const [chosen, setSelected] = React.useState<string | null>(null)
@@ -538,7 +529,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
   // The day the dots start: a later duty's, as the rows are forecast to it.
   const today = brief.currencyDay
   const dated = React.useMemo(() => {
-    const layout = dotLayout(today, "1y")
+    const layout = dotLayout(today, "6m")
     return currenciesBySoonest(currencyRows(brief)).filter((r) => r.ymd !== null && dotAt(layout, r.ymd) !== null)
   }, [brief, today])
   if (logbook.length === 0 && attention.length === 0 && current.length === 0) return null
@@ -581,7 +572,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
         <div data-morph="cur-dots">
         <CurrencyDots
           today={today}
-          ahead="1y"
+          ahead="6m"
           marks={dated.map((r) => ({ key: r.key, name: r.name, state: r.state, ymd: r.ymd! }))}
           closest={dated[0]?.key ?? null}
           selected={selected}
@@ -633,57 +624,33 @@ function tickLabelOf(days: number) {
 }
 
 /**
- * The limits card: the four limits as ONE chart, then each on its own (the
- * owner, Dec 2026: "1 chart tells the full story, with indication of which
- * one is the limiting one"). Every figure that MOVES the hours is signed the
- * one way: "+" adds hours, "−" takes them away.
+ * The limits card — ONE story, read top to bottom (the owner, Dec 2026: the
+ * card was "too cluttered to digest": a hero, a readout, a four-up grid, the
+ * chart, tabs, a second chart and two rows said the same few figures several
+ * times). It is the tile, made larger, and then what the tile has no room for:
  *
  * | | |
  * |---|---|
- * | the hero | "Closest Limit" and the one binding at the pointer (fewest hours left); on the right, Tightest Ahead — the fewest hours any limit has left on a rostered day within 60 days |
- * | the readout | PINNED over the chart: which limit binds, its hours used over "/90" and what is left, and the four limits' HOURS LEFT side by side, the binding one in ink — at the pointer, or at the instant under a finger on the chart (a scrub; a tap on the readout returns it) |
- * | the chart | the combined line (`HeadroomSpark`): how close the closest limit is at each instant, the band under it naming which one, its dates under that |
- * | the tabs | one limit at a time (opening on the binding one): its figure at the pointer on one line (used/limit, what is left), its own chart, small, and the SAME two rows for every limit — Next Change ("−5:10 +4:50", when) and This Duty ("+6:30", what it leaves) — so the card keeps its height |
+ * | the head | the BINDING limit and the instant read on the left; what it has LEFT, large, and its hours used over "/90" on the right — at the pointer, or under a finger on the chart (a scrub; a tap on the head returns it) |
+ * | the chart | the combined line (`HeadroomSpark`): the fewest hours left of the four at each instant, the band naming which binds, its dates under it |
+ * | the four | each limit on ONE line at the same instant — its name, used over its limit, what is left — in the regulation's order, so a scrub does not reorder them |
+ * | the foot | Next Change of the binding limit ("−5:10 +4:50", when) and Tightest Ahead (the fewest hours any limit has left on a rostered day within 60 days) |
  *
- * All of it off `limitDetails`, `limitsAt` and the rolling index — the sums the tile reads.
+ * Every figure that MOVES the hours is signed the one way: "+" adds hours,
+ * "−" takes them away. All of it off `limitsAt` and the rolling index — the
+ * sums the tile reads.
  */
 function LimitsBody({ brief }: { brief: FlightBrief }) {
   const details = brief.limits
   // The figures as the tile reads them, at the timeline's pointer.
   const { rows: atPointer, atMs } = useLimitsAtPointer(brief)
   const readAt = Math.floor((atMs ?? brief.now) / 60_000) * 60_000
-  const reqs = React.useMemo(() => new Map<string, LimitAt>(atPointer.map((r) => [r.id, r])), [atPointer])
-  // Opens on the tile's limit; a tab changes it here only.
-  const [chosen, setChosen] = React.useState<LimitId | null>(null)
-  const id = chosen ?? tightestLimit(atPointer)?.id ?? details[0]?.id
-  const d = details.find((x) => x.id === id) ?? null
-  const req = d ? reqs.get(d.id) : undefined
-  const change = React.useMemo(() => (d ? nextLimitChange(brief.rolling, d.id, readAt) : null), [brief.rolling, d, readAt])
-  if (!d || !req) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
-  // Amber where the tile turns amber (80% used), red at none left.
-  const toneOf = (left: number): "fail" | "caution" | undefined => (left <= 0 ? "fail" : left < d.limitMinutes * (1 - LIMIT_CAUTION_SHARE) ? "caution" : undefined)
-  const toneClass = (t: "fail" | "caution" | undefined) => (t === "fail" ? "text-destructive" : t === "caution" ? "text-status-warning" : "text-foreground")
+  const binding = tightestLimit(atPointer)
+  const change = React.useMemo(() => (binding ? nextLimitChange(brief.rolling, binding.id, readAt) : null), [brief.rolling, binding, readAt])
+  if (!binding) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
+  const toneClass = (state: LimitAt["state"]) => (state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground")
   const NONE = "—"
-  // What the window holds once the chosen duty is in it — the roster before it
-  // counted; a duty already counted (in progress, flown) leaves what is left now.
-  const leaves = d.next?.leavesMinutes ?? (d.addsMinutes != null ? d.remainingMinutes : null)
-  const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-  // The chosen limit's own figure at the pointer is the line over its chart
-  // (a row of its own here cost the card a scroll on a phone).
-  const rows: CardRow[] = [
-    change
-      ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${d.id}` }
-      : { label: "Next Change", value: NONE },
-    d.addsMinutes != null && d.addsMinutes > 0
-      ? {
-          label: "This Duty",
-          value: `+${limitSpan(d.addsMinutes)}`,
-          sub: [brief.duty.atMs !== null ? shortDay(ymd(brief.duty.atMs)) : null, leaves != null ? leftText(leaves) : null].filter(Boolean).join(" · "),
-          tone: leaves != null ? toneOf(leaves) : undefined,
-        }
-      : { label: "This Duty", value: NONE },
-  ]
-  const breach = limitsOf(brief).find((r) => r.id === d.id)?.detail?.some((x) => x.label === "Forecast")
+  const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
   // The closest ANY limit comes ahead, in HOURS left (the owner: not by share).
   const ahead = details
     .filter((x) => x.tightestAhead && x.limitMinutes > 0)
@@ -691,109 +658,80 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
     .sort((p, q) => p.x.tightestAhead!.leftMinutes - q.x.tightestAhead!.leftMinutes)[0]
   const tight = ahead?.x.tightestAhead ?? null
   const tightTone = tight && ahead ? (tight.leftMinutes <= 0 ? "fail" : ahead.share >= LIMIT_CAUTION_SHARE ? "caution" : undefined) : undefined
-  const binding = tightestLimit(atPointer)
-  const pointerWhen = atMs === null ? "Now" : `${brief.day(atMs).replace(/^\w+,?\s*/, "")} ${brief.clock(atMs)}`
-  const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
+  const breach = limitsOf(brief).some((r) => r.detail?.some((x) => x.label === "Forecast"))
+  const when = (t: number | null) => {
+    const ms = t ?? atMs
+    return ms === null ? "Now" : `${brief.day(ms).replace(/^\w+,?\s*/, "")} ${brief.clock(ms)}`
+  }
+  const foot: CardRow[] = [
+    change
+      ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${binding.id}` }
+      : { label: "Next Change", value: NONE },
+    tight && ahead
+      ? { label: "Tightest Ahead", value: leftText(tight.leftMinutes), sub: `${SHORT.get(ahead.x.id)} · ${shortDay(tight.date)}`, tone: tightTone }
+      : { label: "Tightest Ahead", value: NONE },
+  ]
   return (
     <div>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Closest Limit</p>
-          <p className="truncate text-[15px] font-semibold leading-tight" data-morph={binding ? `lim-name-${binding.id}` : undefined}>
-            {binding?.short ?? NONE}
-          </p>
-        </div>
-        <div className="shrink-0 text-right leading-tight">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Tightest Ahead</p>
-          <p className={cn("text-[14px] font-semibold tabular-nums", tight ? toneClass(tightTone) : "text-muted-foreground")}>{tight ? leftText(tight.leftMinutes) : NONE}</p>
-          {tight && ahead && (
-            <p className="text-[10px] text-muted-foreground tabular-nums">
-              {SHORT.get(ahead.x.id)} · {shortDay(tight.date)}
-            </p>
-          )}
-        </div>
-      </div>
-      {/* The readout, pinned; a finger on the chart rolls it. */}
       <HeadroomSpark
         index={brief.rolling}
         atMs={readAt}
         nowMs={brief.now}
-        height={86}
-        className="mt-2.5"
+        height={96}
         morph="lim-headroom"
         ticks={(from, to) => limitTicks("duty-28", from, to)}
         tickLabel={tickLabelOf(28)}
+        // The head: the binding limit, at the pointer or under a finger.
         readout={(t) => {
-          const all = t === null ? atPointer : limitsAt(brief.rolling, t)
-          const b = tightestLimit(all)
+          const b = t === null ? binding : tightestLimit(limitsAt(brief.rolling, t))
           if (!b) return null
-          const tone = b.remainingMinutes <= 0 ? "fail" : b.state === "caution" ? "caution" : undefined
+          const pinned = t === null
           return (
-            <span className="block">
-              <span className="flex items-end justify-between gap-3">
-                <span className="flex items-baseline leading-none tabular-nums" data-morph={t === null ? `lim-used-${b.id}` : undefined}>
-                  <span className="text-[34px] font-semibold tracking-tight">{limitSpan(b.usedMinutes)}</span>
-                  <span className="ml-0.5 text-[15px] font-medium text-muted-foreground">/{Math.round(b.limitMinutes / 60)}</span>
-                  {/* The hero names the limit at the pointer; a scrub can land where another binds. */}
-                  {t !== null && <span className="ml-1.5 text-[12px] font-medium text-muted-foreground">{b.short}</span>}
+            <span className="flex items-start justify-between gap-3">
+              <span className="min-w-0 leading-tight">
+                <span className="block truncate text-[15px] font-semibold" data-morph={pinned ? `lim-name-${b.id}` : undefined}>
+                  {b.short}
                 </span>
-                <span className="shrink-0 pb-0.5 text-right leading-tight">
-                  <span className={cn("block text-[13px] font-semibold tabular-nums", toneClass(tone))} data-morph={t === null ? `lim-left-${b.id}` : undefined}>
-                    {leftText(b.remainingMinutes)}
-                  </span>
-                  <span className="block text-[11px] text-muted-foreground tabular-nums" suppressHydrationWarning>
-                    {t === null ? `${pointerWhen} · tap the chart` : `${brief.day(t).replace(/^\w+,?\s*/, "")} ${brief.clock(t)} · tap to return`}
-                  </span>
+                <span className="block text-[11px] text-muted-foreground tabular-nums" suppressHydrationWarning>
+                  {when(t)}
                 </span>
               </span>
-              {/* All four at the instant, in HOURS LEFT — the binding one in ink, a concern in its colour. */}
-              <span className="mt-1.5 grid grid-cols-4 gap-1 text-[10px] leading-tight tabular-nums">
-                {all.map((r) => (
-                  <span key={r.id} className="min-w-0">
-                    <span className={cn("block truncate", r.id === b.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
-                    <span className={cn("block truncate font-medium", r.state === "fail" ? "text-destructive" : r.state === "caution" ? "text-status-warning" : r.id === b.id ? "text-foreground" : "text-muted-foreground")}>
-                      {r.remainingMinutes < 0 ? `${limitSpan(-r.remainingMinutes)} over` : limitSpan(r.remainingMinutes)}
-                    </span>
-                  </span>
-                ))}
+              <span className="shrink-0 text-right leading-tight tabular-nums">
+                <span className={cn("block text-[17px] font-semibold", toneClass(b.remainingMinutes <= 0 ? "fail" : b.state))} data-morph={pinned ? `lim-left-${b.id}` : undefined}>
+                  {leftText(b.remainingMinutes)}
+                </span>
+                <span className="block text-[11px] text-muted-foreground" data-morph={pinned ? `lim-used-${b.id}` : undefined}>
+                  {limitSpan(b.usedMinutes)}/{Math.round(b.limitMinutes / 60)}
+                </span>
               </span>
             </span>
           )
         }}
+        // The four at the same instant, one line each.
+        below={(t) => {
+          const all = t === null ? atPointer : limitsAt(brief.rolling, t)
+          const b = t === null ? binding : tightestLimit(all)
+          return (
+            <span className="mt-2 block border-t border-border/70">
+              {all.map((r) => (
+                <span key={r.id} className="flex items-baseline gap-2 border-b border-border/70 py-1.5 text-[13px] tabular-nums last:border-b-0">
+                  <span className={cn("min-w-0 flex-1 truncate", r.id === b?.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
+                  <span className="shrink-0 text-[12px] text-muted-foreground">
+                    {limitSpan(r.usedMinutes)}/{Math.round(r.limitMinutes / 60)}
+                  </span>
+                  <span className={cn("w-[5.5rem] shrink-0 text-right font-semibold", toneClass(r.remainingMinutes <= 0 ? "fail" : r.state))}>
+                    {r.remainingMinutes < 0 ? `${limitSpan(-r.remainingMinutes)} over` : `${limitSpan(r.remainingMinutes)} left`}
+                  </span>
+                </span>
+              ))}
+            </span>
+          )
+        }}
       />
-      <SegmentedTabs
-        tabs={LIMIT_WINDOWS.map((w) => ({ value: w.id, label: w.short }))}
-        value={d.id}
-        onChange={(v) => setChosen(v as LimitId)}
-        className="mt-2.5 w-full"
-        dense
-      />
-      {/* The chosen limit at the pointer: used over its limit, and what is left. */}
-      <p className="mt-2 flex items-baseline justify-between gap-3 text-[13px] tabular-nums" suppressHydrationWarning>
-        <span className="text-muted-foreground">
-          {atMs === null ? "Now" : "At Pointer"}{" "}
-          <span className="font-semibold text-foreground">
-            {limitSpan(req.usedMinutes)}/{Math.round(d.limitMinutes / 60)}
-          </span>
-        </span>
-        <span className={cn("font-semibold", toneClass(toneOf(req.remainingMinutes)))}>{leftText(req.remainingMinutes)}</span>
-      </p>
-      <LimitSpark
-        key={d.id}
-        index={brief.rolling}
-        limit={req}
-        atMs={readAt}
-        nowMs={brief.now}
-        height={40}
-        className="mt-1"
-        morph={`lim-bar-${d.id}`}
-      />
-      <div className="mt-1">
-        <CardTable rows={rows} inlineSub />
+      <div className="mt-1 border-t border-border/70">
+        <CardTable rows={foot} inlineSub />
       </div>
-      {breach && (
-        <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>
-      )}
+      {breach && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
     </div>
   )
 }

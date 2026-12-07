@@ -22,6 +22,7 @@
  */
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAircraftRecords } from "@/hooks/data/use-aircraft-records"
 import { useFlights } from "@/hooks/data/use-flights"
@@ -248,6 +249,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // waited for the scroll to stop. The duty changes only as the pointer
   // crosses into another, so it is one render per duty crossed.
   const chosenId = useChosenDuty()
+  const pathname = usePathname()
   const isActive = usePageActive("/", () => {
     setArranging(false)
   })
@@ -763,10 +765,9 @@ export function FlightDashboard({ className }: { className?: string }) {
   const [behind, setBehind] = React.useState<{ flightId: string; seen: boolean } | null>(null)
   if (behind && !behind.seen && selectedId === behind.flightId) setBehind({ ...behind, seen: true })
   if (behind?.seen && !selectedId) setBehind(null)
-  if (behind && !isActive) {
-    setBehind(null)
-    setSheet(null)
-  }
+  // Leaving the page drops the flight's hold; the card itself is kept, set
+  // aside until the pilot is back (`WidgetSheet`'s `active`).
+  if (behind && !isActive) setBehind(null)
 
   // Each tile's face, built once per model: opening a card sets this page's
   // state, and rebuilding every face then (the flights strip, the airport
@@ -871,14 +872,16 @@ export function FlightDashboard({ className }: { className?: string }) {
           seamless={false}
           tone={sheetBrief === brief ? (tint[sheet.id] ?? null) : sheet.id === "currency" ? worstOf(currencyRows(sheetBrief).map((r) => r.state)) : logbookTone(sheetBrief)}
           // Anything in the card that goes somewhere closes it first.
-          render={(dismiss) => {
+          render={() => {
             const sheetCtx = {
               // A flight opens over this page, not on another route.
               openFlight: (id: string) => {
                 setBehind({ flightId: id, seen: false })
                 nav.openFlight(id)
               },
-              go: (href: string) => dismiss(() => nav.go(href)),
+              // A page the card leads to leaves the card where it is, set
+              // aside, there again on the way back (the owner, Dec 2026).
+              go: (href: string) => nav.go(href),
             }
             const { body, actions, header, foot } = widgetContent(sheet.id, sheetBrief, sheetCtx)
             return {
@@ -890,7 +893,10 @@ export function FlightDashboard({ className }: { className?: string }) {
           }}
           onClose={() => setSheet(null)}
           region={sheet.region}
-          active={isActive}
+          // The deck's own route, read with the page's commit: the card is set
+          // aside in the same frame the next page arrives (the active-route
+          // store follows a commit later).
+          active={isActive && pathname === "/"}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's

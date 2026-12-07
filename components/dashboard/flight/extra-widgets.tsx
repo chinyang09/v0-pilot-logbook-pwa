@@ -50,6 +50,9 @@ export function SunFace({ brief }: { brief: FlightBrief }) {
       <WidgetLabel title>Sun & Night</WidgetLabel>
       {!sun || sun.legs.length === 0 ? (
         <p className="text-[12px] text-muted-foreground">No legs on this duty</p>
+      ) : sun.legs.every((l) => l.takeoff === null && l.landing === null && l.nightMinutes === null) ? (
+        // Rows of dashes said nothing (Dec 2026 audit): say why there is nothing.
+        <p className="text-[12px] text-muted-foreground">No airport positions yet</p>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
           {sun.legs.slice(0, 3).map((l) => (

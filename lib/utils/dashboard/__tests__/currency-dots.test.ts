@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { addDays, addMonths, daysBetween, dotAt, dotLayout, lookAheadDays, lookAheadFor } from "../currency-dots"
+import { addDays, addMonths, currencyFacePlan, daysBetween, dotAt, dotLayout, lookAheadDays, lookAheadFor } from "../currency-dots"
 
 describe("the currency dot calendar", () => {
-  it("looks 90 days, six months or a year ahead by the tile's width", () => {
-    expect([1, 2, 3].map(lookAheadFor)).toEqual(["90d", "6m", "1y"])
+  it("looks 90 days or six months ahead by the tile's width — never a year", () => {
+    expect([1, 1.5, 2, 3, 4.5].map(lookAheadFor)).toEqual(["90d", "90d", "6m", "6m", "6m"])
     expect(lookAheadDays("2026-11-20", "90d")).toBe(91)
     expect(lookAheadDays("2026-11-20", "6m")).toBe(daysBetween("2026-11-20", "2027-05-20"))
     expect(lookAheadDays("2026-11-20", "1y")).toBe(365)
@@ -46,5 +46,34 @@ describe("the currency dot calendar", () => {
     expect(dotAt(l, "2026-10-01")).toEqual({ week: 0, row: 4, index: 0 })
     expect(l.months.map((m) => m.label)).toEqual(["Dec", "Jan", "Feb"])
     expect(l.months[0].week).toBe(dotAt(l, "2026-12-01")!.week)
+  })
+
+  it("lays the tile out in the room it has, from a phone's 2 × 2 up", () => {
+    // 2 × 2: 90 days of dots across, one name under them.
+    expect(currencyFacePlan(102, 86, 5)).toMatchObject({ mode: "dots", ahead: "90d", list: "below", rows: 1 })
+    // 6 × 2: six months, the list beside them.
+    expect(currencyFacePlan(360, 86, 5)).toMatchObject({ mode: "dots", ahead: "6m", list: "beside", rows: 3 })
+    // 3 × 3: 90 days, two names under.
+    expect(currencyFacePlan(168, 150, 5)).toMatchObject({ mode: "dots", ahead: "90d", list: "below", rows: 2 })
+    // Too little for dots and a name: the figures.
+    expect(currencyFacePlan(102, 50, 5)).toEqual({ mode: "figures", n: 1 })
+    // Never more rows than currencies, never a dot under the smallest pitch.
+    const p = currencyFacePlan(360, 300, 1)
+    expect(p.mode === "dots" && p.rows).toBe(1)
+    for (let w = 80; w <= 420; w += 17)
+      for (let h = 40; h <= 320; h += 13) {
+        const q = currencyFacePlan(w, h, 4)
+        if (q.mode !== "dots") continue
+        expect(q.pitch).toBeGreaterThanOrEqual(6.5)
+        const weeks = q.ahead === "6m" ? 27 : 14
+        // It fits: the dots and the list inside the box.
+        if (q.list === "below") {
+          expect(weeks * q.pitch).toBeLessThanOrEqual(w + 0.01)
+          expect(7 * q.pitch + 14 + 4 + q.rows * 18).toBeLessThanOrEqual(h + 0.01)
+        } else {
+          expect(weeks * q.pitch + 12 + 140).toBeLessThanOrEqual(w + 0.01)
+          expect(7 * q.pitch + 14).toBeLessThanOrEqual(h + 0.01)
+        }
+      }
   })
 })
