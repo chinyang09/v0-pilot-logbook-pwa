@@ -870,7 +870,8 @@ export function FlightDashboard({ className }: { className?: string }) {
           // shell for all five), never the tile's face as it stands — so each
           // crossfades, and what the two share flies.
           seamless={false}
-          tone={sheetBrief === brief ? (tint[sheet.id] ?? null) : sheet.id === "currency" ? worstOf(currencyRows(sheetBrief).map((r) => r.state)) : logbookTone(sheetBrief)}
+          // The tile's edge, as the card's day reads it.
+          tone={(sheetBrief === brief ? tint : tileTones(sheetBrief))[sheet.id] ?? null}
           // Anything in the card that goes somewhere closes it first.
           render={() => {
             const sheetCtx = {

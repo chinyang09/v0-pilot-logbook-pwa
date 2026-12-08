@@ -225,7 +225,9 @@ export function Pager({
   }
   return (
     <div
-      className={cn("relative overflow-hidden", fill && "flex min-h-0 flex-1 flex-col", EDGE_BLEED)}
+      // CLIPPED, not hidden: `overflow: hidden` makes a scroll container, and a
+      // sticky header inside a page (the airport card's) then sticks to nothing.
+      className={cn("relative overflow-clip", fill && "flex min-h-0 flex-1 flex-col", EDGE_BLEED)}
       data-pager
       style={{ touchAction: "pan-y" }}
       onPointerDown={(e) => {
@@ -276,7 +278,7 @@ export function Pager({
         className={
           fill
             ? "flex min-h-0 flex-1 flex-col"
-            : cn("overflow-hidden", settled && "transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")
+            : cn("overflow-clip", settled && "transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")
         }
         style={!fill && height !== null ? { height } : undefined}
         // The window a page sits in — what it adds to the card's height now (`useFoldToFit`).

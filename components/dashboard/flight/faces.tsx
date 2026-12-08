@@ -9,7 +9,7 @@
 
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
-import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { formatDay, formatDayAt, parseYMDLocal } from "@/lib/utils/date"
 import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
@@ -40,7 +40,8 @@ import { icaoTypeOfOfp } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { ChevronRight, Plane } from "lucide-react"
-import { formatClockDisplay } from "@/lib/utils/time"
+import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
+import { formatScheduledDuration } from "@/components/flight-card-body"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
@@ -617,6 +618,206 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   )
 }
 
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+
+/**
+ * How the logbook-card leg is laid out (`LegCardBody`):
+ *
+ * | | |
+ * |---|---|
+ * | `short` | the times, the route, the aeroplane and the number — a tile under a phone's 6 × 2 |
+ * | `crew` | + the crew's names, the turn / report / inbound beside them — the 6 × 2 the template was taken from |
+ * | `foot` | + the turn / report / inbound in full; the crew is the strip under it (`CrewStrip`) |
+ * | `card` | + the cities and Open; the rest is the card's table |
+ */
+export type LegCardVariant = "short" | "crew" | "foot" | "card"
+
+/**
+ * The foot line said in a few words, for the crew row's right: "Turn 1:06",
+ * "Report 12:59Z", "TR289 · Landed 19:31Z", "Next TR290".
+ */
+export function footInBrief(text: string): string {
+  if (/^Turn /.test(text)) return text.replace(/ at \S+$/, "")
+  return compactLegLine(text, false)
+    .split(" · ")
+    .filter((p) => !/^crew /.test(p))
+    .slice(0, 2)
+    .join(" · ")
+}
+
+/**
+ * One leg as the LOGBOOK draws a flight (the owner, Dec 2026: the Flight &
+ * Crew tile at 6 × 2 "is almost the same as logbook flight card. Let's use
+ * that as a template"): the day large at the left; OUT — the block — IN; the
+ * route large with each gate beside its airport; the aeroplane and the
+ * flight number; the crew. A leg still to fly is drawn in the accent, as the
+ * logbook and the timeline draw it; one an hour overdue with no IN, amber —
+ * "not logged". Each value carries its morph key, so the tile's flies into
+ * the card's.
+ */
+export function LegCardBody({
+  brief,
+  i,
+  variant,
+  crew = [],
+  gates: showGates = true,
+  openFlight,
+}: {
+  brief: FlightBrief
+  i: number
+  variant: LegCardVariant
+  /** The leg's flight crew, for the `crew` row. */
+  crew?: readonly CrewMate[]
+  gates?: boolean
+  openFlight?: (id: string) => void
+}) {
+  const { duty, code } = brief
+  const f = duty.legs[i]
+  if (!f) return null
+  const display = brief.display
+  const dep = legEndTime(brief, i, "dep")
+  const arr = legEndTime(brief, i, "arr")
+  const unlogged = arr?.late === "Not logged"
+  const flown = isHHMM(f.inTime)
+  const planned = !flown && !unlogged
+  // The block: as flown, else as scheduled ("sch"), else what the times say.
+  const t = duty.times[i]
+  const block = flown
+    ? `${formatHHMMDisplay(f.blockTime || "0:00", display?.timeFormat)} hrs`
+    : isHHMM(f.scheduledOut) && isHHMM(f.scheduledIn)
+      ? `${formatScheduledDuration(f.scheduledOut, f.scheduledIn)} sch`
+      : t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs
+        ? `${formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000))} sch`
+        : ""
+  const date = parseYMDLocal(f.date)
+  const day = String(date.getDate()).padStart(2, "0")
+  const month = `${MONTHS[date.getMonth()]} ${String(date.getFullYear()).slice(2)}`
+  const gates = duty.info?.legGates[i]
+  const asked = !!duty.lookups
+  const { reg, type, expected } = legAircraft(brief, i)
+  const foot = legFootLine(brief, i, variant !== "foot", false)
+  const depCode = code(f.departureIcao, f.departureIata)
+  const arrCode = code(f.arrivalIcao, f.arrivalIata)
+  const long = Math.max(depCode.length, arrCode.length) > 4
+  const short = variant === "short"
+  const muted = planned ? "text-primary-muted" : "text-muted-foreground"
+  const city = (icao: string) => brief.airports.get(icao)?.city || ""
+  const flightCrew = crew.filter((m) => !m.cabin)
+  const time = (e: LegEndTime | null, end: "dep" | "arr") =>
+    e ? (
+      <span className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
+        {e.label === "Live" && <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Live</span>}
+        <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
+          {e.time}
+        </span>
+        {e.late && e.late !== "Not logged" && (
+          <span className={cn("text-[11px]", e.tone === "caution" ? "font-semibold text-status-warning" : muted)}>{e.late}</span>
+        )}
+      </span>
+    ) : (
+      <span />
+    )
+  return (
+    <div className={cn("flex min-w-0 items-start gap-2", planned && "text-primary dark:text-primary/85")}>
+      {/* The day, large — the leg's own (a red-eye's second leg is the next day). */}
+      <div className="flex w-[4.75rem] shrink-0 flex-col items-center">
+        <span
+          className={cn("font-bold leading-none tracking-tight", short ? "text-5xl" : "text-6xl", unlogged && "text-status-warning")}
+          data-morph={`fl-day-${i}`}
+        >
+          {day}
+        </span>
+        <span className={cn("mt-0.5 tracking-wide", short ? "text-[13px]" : "text-base", muted)} data-morph={`fl-mon-${i}`}>
+          {month}
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* OUT — block — IN, the schedule until recorded. */}
+        <div className="flex h-6 items-center justify-between gap-1 text-[15px] leading-tight tabular-nums">
+          {time(dep, "dep")}
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
+            <span className="whitespace-nowrap px-0.5 text-[13px] font-medium" data-morph={`fl-blk-${i}`} suppressHydrationWarning>
+              {unlogged ? <span className="text-status-warning">not logged</span> : block}
+            </span>
+            <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
+          </span>
+          {time(arr, "arr")}
+        </div>
+        {/* The route, each gate beside its airport. */}
+        <div className={cn("-mt-0.5 flex min-w-0 items-center justify-between gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate" data-morph={`fl-dep-${i}`}>
+              {depCode}
+            </span>
+            {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" legId={f.id} now={brief.now} />}
+          </span>
+          <span className="sr-only">to</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" legId={f.id} now={brief.now} />}
+            <span className="min-w-0 truncate" data-morph={`fl-arr-${i}`}>
+              {arrCode}
+            </span>
+          </span>
+        </div>
+        {/* Where, in words — where the tile has the room. */}
+        {variant === "foot" && (
+          <p className={cn("-mt-0.5 truncate text-[12px] leading-tight", muted)}>{[city(f.departureIcao), city(f.arrivalIcao)].filter(Boolean).join(" → ") || "\u00a0"}</p>
+        )}
+        {/* The aeroplane and the flight number. */}
+        <div className={cn("mt-0.5 flex h-[1.25em] min-w-0 items-center gap-2 text-[13px] leading-tight", muted)}>
+          <span className="min-w-0 truncate" data-morph={`fl-ac-${i}`}>
+            {reg ? (
+              <>
+                <span className={cn(!planned && "text-foreground")}>{reg}</span>
+                {type && `, ${type}`}
+                {expected && " · expected"}
+              </>
+            ) : (
+              "Aircraft TBA"
+            )}
+          </span>
+          <span className="ml-auto shrink-0 pl-2 font-medium" data-morph={`fl-num-${i}`}>
+            {f.flightNumber || "Flight"}
+          </span>
+        </div>
+        {/* The crew, and beside them the turn, the report or the inbound. */}
+        {variant === "crew" && (
+          <div className="mt-0.5 flex h-[1.25em] min-w-0 items-center gap-2 text-[13px] leading-tight">
+            <span className={cn("min-w-0 flex-1 truncate", muted)}>{flightCrew.map((m) => shortName(m.name)).join(", ")}</span>
+            {foot && (
+              <span
+                className={cn("max-w-[60%] shrink-0 truncate", foot.warn ? "font-semibold text-status-warning" : "text-foreground/80")}
+                suppressHydrationWarning
+                data-morph={foot.morph}
+              >
+                {footInBrief(foot.text)}
+              </span>
+            )}
+          </div>
+        )}
+        {variant === "foot" && (
+          <p
+            className={cn("mt-0.5 truncate text-[13px] leading-tight", foot?.warn ? "font-semibold text-status-warning" : "text-foreground/80")}
+            suppressHydrationWarning
+            data-morph={foot?.morph}
+          >
+            {foot?.text || " "}
+          </p>
+        )}
+        {variant === "card" && (
+          <div className="mt-1.5 flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
+              {[city(f.departureIcao), city(f.arrivalIcao)].filter(Boolean).join(" → ")}
+            </span>
+            {openFlight && <OpenFlight brief={brief} i={i} openFlight={openFlight} />}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /**
  * The line under the aeroplane as a tile short of room has it: without how
  * long ago ("29m ago" — the time it landed says it), and narrower still
@@ -714,6 +915,9 @@ export function FlightFace({
   const { duty, day } = brief
   const count = duty.legs.length
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
+  // The logbook card's lines by the tile's MEASURED height: a 6 × 2 is 126px
+  // on a 412px phone and 109px on a 360px one, the same size in face units.
+  const [boxRef, box] = useBox<HTMLDivElement>()
   if (duty.atMs === null || duty.standby)
     return (
       <div className="flex min-w-0 flex-1 flex-col">
@@ -721,11 +925,13 @@ export function FlightFace({
         <p className="text-[15px] font-semibold text-muted-foreground">{duty.standby ? duty.standby.code : "Nothing rostered"}</p>
       </div>
     )
-  const fit = flightFaceSize(size, inCard, fill)
+  const sized = flightFaceSize(size, inCard, fill)
+  const fit = sized.card && sized.card !== "card" && box ? { ...sized, ...cardFitFor(box.h) } : sized
   // A WIDE tile (a desktop's full width) lays its legs side by side — each
-  // about a phone third and a half — over the crew.
+  // about a phone third and a half (a phone's row, as the logbook's card) —
+  // over the crew.
   const room = size.cols
-  const per = fit.wide ? Math.max(1, Math.min(count, Math.floor(room / LEG_COLS))) : 1
+  const per = fit.wide ? Math.max(1, Math.min(count, Math.floor(room / (fit.card ? 3 : LEG_COLS)))) : 1
   // The crew of the leg on show — of the first leg on show, side by side.
   const first = per > 1 ? Math.floor(page / per) * per : page
   const crew = count ? (brief.legCrew[first] ?? brief.crew) : brief.crew
@@ -734,7 +940,7 @@ export function FlightFace({
   const shownTo = Math.min(count, first + per)
   const legLabel = per > 1 ? (count > per ? `Legs ${first + 1}–${shownTo}/${count}` : null) : `Leg ${page + 1}/${count}`
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={boxRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {fit.eyebrow && (
           <WidgetLabel
@@ -761,9 +967,41 @@ export function FlightFace({
           ) : (
             // The dots at the tile's FOOT whatever the leg says (the owner, Dec
             // 2026: "pagination dot should be at bottom of widget and card").
-            <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
-              {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} ticket={fit.ticket} />}
-            </Pager>
+            fit.card ? (
+              // The logbook's card, a leg a page; the dots under the day, where
+              // the card has room beside its lines (the owner's 6 × 2 has none under them).
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
+                  {(i) => (
+                    <>
+                      <LegCardBody brief={brief} i={i} variant={fit.card!} crew={brief.legCrew[i] ?? brief.crew} />
+                      {/* A tall wide tile: the leg's own rows the card has not said. */}
+                      {fill && (
+                        <TileRows
+                          rows={legRows(brief, i)
+                            // Not what the card's lines already say: its foot line, the aeroplane.
+                            .filter((r) => r.morph !== legFootLine(brief, i)?.morph && !(r.label === "Aircraft" && !r.sub))
+                            .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
+                        />
+                      )}
+                    </>
+                  )}
+                </Pager>
+                {per === 1 && (
+                  <span
+                    className="pointer-events-none absolute left-0 flex w-[4.75rem] justify-center"
+                    // Right under the day and month (their height in each variant), not at the tile's foot.
+                    style={{ top: fit.card === "short" ? 70 : 86 }}
+                  >
+                    <PagerDots count={count} page={page} morph="fl" tone={(i) => legLate(brief, i)} />
+                  </span>
+                )}
+              </div>
+            ) : (
+              <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
+                {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} ticket={fit.ticket} />}
+              </Pager>
+            )
           )}
         </div>
       </div>
@@ -793,15 +1031,38 @@ export interface FlightFaceFit {
   gates: boolean
   /** Tall enough for the leg as a ticket (`LegTicket`): each end under its airport. */
   ticket: boolean
+  /**
+   * A phone's full width (or most of it): the leg as the LOGBOOK draws a
+   * flight (`LegCardBody`), in the variant the height allows; null narrower.
+   */
+  card: LegCardVariant | null
 }
 
 export function flightFaceSize(size: TileSize, inCard = false, fill = false): FlightFaceFit {
-  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true }
+  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true, card: "card" }
   const short = size.rows < 0.75
   const low = size.rows < 1.1
   // Three square cells tall on the narrowest phone read as one old row (164px): room for the ticket.
   const ticket = size.rows >= 1 && size.cols >= 2
+  // The logbook's card from five of a phone's six columns: its day, route and
+  // number need ~290px. The crew is its fourth line at 6 × 2, the strip under
+  // it from three rows tall.
+  if (size.cols >= 2.5) {
+    const card: LegCardVariant = short ? "short" : low ? "crew" : "foot"
+    return {
+      eyebrow: false,
+      lines: 3,
+      crew: card === "foot" ? "names" : null,
+      crewTall: size.rows >= 1.4,
+      dots: true,
+      wide: size.cols >= FACE_WIDE_COLS,
+      gates: true,
+      ticket: false,
+      card,
+    }
+  }
   return {
+    card: null,
     eyebrow: !low || fill || ticket,
     lines: short ? 1 : low ? 2 : 3,
     // Across the foot: names from a phone's full width (two to a row), the
@@ -814,6 +1075,18 @@ export function flightFaceSize(size: TileSize, inCard = false, fill = false): Fl
     ticket,
   }
 }
+
+/**
+ * The logbook card's variant by the face's height in px: its three lines need
+ * ~76px, the crew's fourth ~92, the cities and the foot line with the crew
+ * strip under them ~150 (measured at 360 and 412).
+ */
+export function cardFitFor(h: number): Pick<FlightFaceFit, "card" | "crew"> {
+  const card: LegCardVariant = h >= CARD_FOOT_PX ? "foot" : h >= CARD_CREW_PX ? "crew" : "short"
+  return { card, crew: card === "foot" ? "names" : null }
+}
+const CARD_CREW_PX = 92
+const CARD_FOOT_PX = 150
 
 /** The width one leg takes side by side on a wide tile, in thirds of a phone's row. */
 const LEG_COLS = 1.5
@@ -1009,29 +1282,13 @@ export function offScheduleText(min: number | null): string {
 }
 
 function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
-  const { duty } = brief
-  const f = duty.legs[i]
-  const { reg, type, expected } = legAircraft(brief, i)
-  // The aeroplane is on the number's line, as the tile has it; its row stays
+  // The aeroplane is on the leg's own line, as the tile has it; its row stays
   // only to say WHY it is expected.
   const rows = legRows(brief, i).flatMap((r) => (r.label !== "Aircraft" ? [r] : r.sub ? [{ ...r, morph: undefined }] : []))
   return (
     <>
-      <LegTicket brief={brief} i={i} />
-      <div className="mt-2 flex min-w-0 items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-[13px] leading-tight tabular-nums">
-          <span className="font-semibold text-foreground" data-morph={`fl-num-${i}`}>
-            {f.flightNumber || "Flight"}
-          </span>
-          <span className="text-muted-foreground"> · </span>
-          <span data-morph={`fl-ac-${i}`}>
-            <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || "Aircraft TBA"}</span>
-            {reg && type && <span className="text-muted-foreground"> {type}</span>}
-            {expected && <span className="text-muted-foreground"> · expected</span>}
-          </span>
-        </p>
-        <OpenFlight brief={brief} i={i} openFlight={openFlight} />
-      </div>
+      {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
+      <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1074,11 +1331,7 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
   // "should not be in duty & FDP area").
   return (
     <div>
-      <WidgetLabel right={count > 1 ? <span className="text-[10px] font-semibold tabular-nums text-muted-foreground" data-morph="fl-legn">Leg {page + 1}/{count}</span> : undefined}>
-        <span suppressHydrationWarning>
-          {dutyWord(brief)} · {day(duty.atMs)}
-        </span>
-      </WidgetLabel>
+      {/* No eyebrow: the leg's day is the card's own, large; which leg, its dots at the foot. */}
       {count === 0 ? (
         <>
           <p className="truncate text-[21px] font-bold leading-tight tracking-tight text-foreground" data-morph="fl-route">

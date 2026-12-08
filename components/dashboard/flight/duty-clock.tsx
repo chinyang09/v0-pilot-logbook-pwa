@@ -24,6 +24,7 @@
 import { cn } from "@/lib/utils"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
+import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import * as React from "react"
 import { DutyBand, RAMP, TONE, type Ramp } from "./instruments"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
@@ -409,7 +410,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
       </p>
       {/* A tile with height to spare draws the FDP as a bar between the line
           and the figures, rather than leaving the middle empty (Dec 2026). */}
-      {!inCard && rows >= 1.1 && <FdpBar brief={brief} at={at} />}
+      {!inCard && rows >= 1.1 && <FdpBar brief={brief} at={at} axis={rows >= 1.5} />}
       {/* In the card the figures are rows of its table, and fly there. */}
       {!inCard && view.figures.length > 0 && <DutyFigures figures={view.figures} cols={cols} rows={rows} />}
     </section>
@@ -417,33 +418,79 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
 }
 
 /**
- * The FDP as a BAR, for a duty tile with height to spare: the track is the
- * whole allowance (its opening to the latest on-blocks), the planned FDP a
- * firmer tint inside it, each leg darker still, and a tick at the timeline's
- * pointer. Dark cockpit: ink tints; an FDP past its maximum runs on in red.
+ * The duty and its FDP as SOLID tones of the card, the deck timeline's own
+ * (`Bars`): the duty a clear step off the strip, the FDP the same step again
+ * inside it, so the marks behind stop at their edges.
  */
-export function FdpBar({ brief, at, className }: { brief: FlightBrief; at: number | null; className?: string }) {
+export const DUTY_FILL = "color-mix(in oklch, var(--foreground) 13%, var(--card))"
+export const FDP_FILL = "color-mix(in oklch, var(--foreground) 24%, var(--card))"
+
+/**
+ * The duty as the TIMELINE draws it, for a duty tile with height to spare
+ * and the duty card (the owner, Dec 2026: "I like the flight bar idea … let's
+ * use the bar that is in the timeline as reference"): a faint line an hour
+ * behind; the DUTY, report to off duty, a faint box; the Reg 14 MAXIMUM, the
+ * FDP's whole allowance to the latest on-blocks, a dashed box the FDP sits
+ * in; the FDP, report to the last on-blocks, a firmer box with its own
+ * rounded end; each leg inside it — flown in ink, still to fly in the accent;
+ * past the maximum, red; the pointer in the accent, reaching past the bars.
+ */
+export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBrief; at: number | null; className?: string; axis?: boolean }) {
   const c = dutyCore(brief)
   if (!c || c.maxMin <= 0) return null
-  const from = c.fdpStartMs
-  const max = from + c.maxMin * 60_000
-  const end = Math.max(max, c.inMs)
+  const from = Math.min(c.startMs, c.fdpStartMs)
+  const max = c.fdpStartMs + c.maxMin * 60_000
+  const offDuty = c.inMs + POST_FLIGHT_CHECK_MIN * 60_000
+  const end = Math.max(max, offDuty)
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - from) / (end - from)) * 100))
+  const box = (a: number, b: number): React.CSSProperties => ({ left: `${pct(a)}%`, width: `${Math.max(0, pct(b) - pct(a))}%` })
   const now = at ?? brief.now
-  return (
-    <div aria-hidden className={cn("relative h-2 w-full rounded-full bg-foreground/[0.07]", className ?? "my-auto")}>
-      <span className="absolute inset-y-0 left-0 rounded-full bg-foreground/[0.14]" style={{ width: `${pct(Math.min(c.inMs, max))}%` }} />
-      {c.inMs > max && <span className="absolute inset-y-0 rounded-r-full bg-destructive/70" style={{ left: `${pct(max)}%`, right: 0 }} />}
+  const toFly = c.inHelper === "Sch"
+  const hours: number[] = []
+  for (let h = Math.ceil(from / 3_600_000) * 3_600_000; h < end; h += 3_600_000) hours.push(h)
+  // The card's axis: the hour figures under the bar, as the timeline's — every
+  // hour, two or three as the duty lengthens, never more than seven.
+  const every = [1, 2, 3, 6].find((n) => hours.length / n <= 7) ?? 6
+  const figures = axis ? hours.filter((h) => Math.round(h / 3_600_000) % every === 0 && pct(h) > 3 && pct(h) < 97) : []
+  const bar = (
+    <div aria-hidden className={cn("relative h-6 w-full", axis ? undefined : (className ?? "my-auto"))}>
+      {/* An hour a faint line, behind everything. */}
+      {hours.map((h) => (
+        <span key={h} className="absolute -inset-y-0.5 w-px bg-foreground/[0.11]" style={{ left: `${pct(h)}%` }} />
+      ))}
+      {/* The duty, report to off duty. */}
+      <span className="absolute inset-y-0 rounded-[6px] border border-foreground/20" style={{ ...box(c.startMs, offDuty), background: DUTY_FILL }} />
+      {/* The maximum: the whole allowance, dashed, on a duty still to fly. */}
+      {toFly && max > c.inMs && <span className="absolute inset-y-0 rounded-[6px] border border-dashed border-foreground/30" style={box(c.fdpStartMs, max)} />}
+      {/* The FDP, to the last on-blocks. */}
+      <span className="absolute inset-y-0 rounded-[6px] border border-foreground/30" style={{ ...box(c.fdpStartMs, c.inMs), background: FDP_FILL }} />
+      {c.inMs > max && <span className="absolute inset-y-0 rounded-r-[6px] bg-destructive/85" style={box(max, c.inMs)} />}
+      {/* The flying: flown in ink, still to fly in the accent. */}
       {brief.duty.times.map((t, i) =>
         t.departMs !== null && t.arriveMs !== null && t.arriveMs > t.departMs ? (
           <span
             key={i}
-            className="absolute inset-y-0 rounded-full bg-foreground/45"
-            style={{ left: `${pct(t.departMs)}%`, width: `${pct(t.arriveMs) - pct(t.departMs)}%` }}
+            className={cn("absolute inset-y-[25%] rounded-[3px]", brief.duty.legs[i]?.inTime ? "bg-foreground/75" : "bg-primary")}
+            style={box(t.departMs, t.arriveMs)}
           />
         ) : null,
       )}
-      {now > from && now < end && <span className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ left: `${pct(now)}%` }} />}
+      {now > from && now < end && (
+        <span className="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]" style={{ left: `${pct(now)}%` }} />
+      )}
+    </div>
+  )
+  if (!axis) return bar
+  return (
+    <div className={className ?? "my-auto"}>
+      {bar}
+      <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground/80">
+        {figures.map((h) => (
+          <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h)}%` }} suppressHydrationWarning>
+            {(brief.clock(h).match(/^\d{1,2}/)?.[0] ?? "").padStart(2, "0")}
+          </span>
+        ))}
+      </div>
     </div>
   )
 }
