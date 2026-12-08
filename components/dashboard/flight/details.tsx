@@ -417,7 +417,7 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
   // its legs and the pointer (`FdpBar`, as a tall tile draws it).
   return (
     <>
-    <FdpBar brief={brief} at={at} className="mb-2 mt-1" />
+    <FdpBar brief={brief} at={at} className="mb-2 mt-1" axis />
     <CardTable
       rows={rows.map((r) =>
         r.pairs
@@ -563,12 +563,13 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
   const forecast = brief.currencyAsOfMs !== brief.now
   return (
     <div>
-      {/* A later duty: every figure below is as it will stand on its day. */}
-      {forecast && (
-        <p className="mb-1.5 text-xs text-muted-foreground" suppressHydrationWarning>
-          As at {formatDay(today)}
-        </p>
-      )}
+      {/* The day every figure is read on — ALWAYS said, today too, so
+          scrolling the timeline to another day changes the words, not the
+          card's height (the owner, Dec 2026: the line appearing pushed the
+          content down). */}
+      <p className="mb-1.5 text-xs text-muted-foreground" suppressHydrationWarning>
+        As at {forecast ? formatDay(today) : `today, ${formatDay(today, { weekday: false })}`}
+      </p>
       {dated.length > 0 && (
         <div data-morph="cur-dots">
         <CurrencyDots

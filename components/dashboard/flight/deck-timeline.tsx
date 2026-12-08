@@ -53,6 +53,7 @@ import {
   type Selectable,
 } from "@/lib/utils/dashboard/deck-timeline"
 import { setChosenDuty } from "@/hooks/use-dashboard-duty"
+import { DUTY_FILL, FDP_FILL } from "./duty-clock"
 import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckDetached, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
 
 const H = 3_600_000
@@ -695,7 +696,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       <span
         aria-hidden
         className="pointer-events-none absolute w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]"
-        style={{ left: pad, top: TOP_PX + Math.round((stripH - barH) / 2) - 3, height: barH + 6 }}
+        style={{ left: pad, top: TOP_PX + Math.round((stripH - barH) / 2) - POINTER_REACH_PX, height: barH + 2 * POINTER_REACH_PX }}
       />
       <PointerLabel clock={clock} otherClock={otherClock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
@@ -882,15 +883,13 @@ function PointerLabel({
   )
 }
 
-/**
- * The duty and its FDP as solid tones of the card (not washes over it), so
- * the marks behind stop at their edges. The duty's own tone is a clear step
- * off the strip, with a hairline of its own: at 6% the part of it past the
- * FDP — the post-flight half hour — all but vanished on a dark card (the
- * owner, Dec 2026). The FDP is the same step again inside it.
- */
-const DUTY_FILL = "color-mix(in oklch, var(--foreground) 13%, var(--card))"
-const FDP_FILL = "color-mix(in oklch, var(--foreground) 24%, var(--card))"
+/** How far the pointer's line reaches past the bars, above and below (the owner, Dec 2026: "slightly longer"). */
+const POINTER_REACH_PX = 7
+
+// The duty and its FDP are solid tones of the card (`DUTY_FILL`, `FDP_FILL`,
+// shared with the duty tile's bar): the duty's own tone a clear step off the
+// strip with a hairline of its own — at 6% the post-flight half hour all but
+// vanished on a dark card (the owner, Dec 2026) — the FDP the same step again.
 
 /**
  * Every duty and the rest before it, in the strip's look. Memoised: the

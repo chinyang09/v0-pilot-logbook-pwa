@@ -77,9 +77,15 @@ export function CurrencyDots({
   }, [marks, layout])
   const W = layout.weeks * PITCH + 2 * PAD
   const H = 7 * PITCH + 2 * PAD
+  // The grid has the most columns the look-ahead can need (`weeksFor`, so
+  // the dots keep their size as the pointer moves); the columns this start
+  // fills are CENTRED in it — an empty last column left the dots off centre
+  // (the owner, Dec 2026).
+  const lastCol = Math.floor((layout.offset + layout.days - 1) / 7)
+  const shift = (Math.max(0, layout.weeks - 1 - lastCol) * PITCH) / 2
   const pos = (index: number) => {
     const n = layout.offset + index
-    return { cx: PAD + Math.floor(n / 7) * PITCH + PITCH / 2, cy: PAD + (n % 7) * PITCH + PITCH / 2 }
+    return { cx: PAD + shift + Math.floor(n / 7) * PITCH + PITCH / 2, cy: PAD + (n % 7) * PITCH + PITCH / 2 }
   }
 
   // The selected mark's day: the sweep runs from today up to it.
@@ -158,9 +164,9 @@ export function CurrencyDots({
           // A month label where it has room: not over the one before it.
           const prev = layout.months[i - 1]
           if (prev && m.week - prev.week < 3) return null
-          if (m.week > layout.weeks - 2) return null
+          if (m.week > lastCol - 1) return null
           return (
-            <span key={m.week} className="absolute" style={{ left: `${((PAD + m.week * PITCH) / W) * 100}%` }}>
+            <span key={m.week} className="absolute" style={{ left: `${((PAD + shift + m.week * PITCH) / W) * 100}%` }}>
               {m.label}
             </span>
           )

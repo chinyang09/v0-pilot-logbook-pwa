@@ -31,7 +31,7 @@
 import * as React from "react"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, Moon, PlaneLanding, PlaneTakeoff, Sun, Wind } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Moon, PlaneLanding, PlaneTakeoff, Sun, Wind } from "lucide-react"
 import type { Airport } from "@/types/entities/airport.types"
 import type { AirportInfo } from "@/lib/weather/airport-info"
 import { metarConditions, metarReadings, type FlightCategory } from "@/lib/weather/brief"
@@ -96,6 +96,42 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
+/**
+ * Whether the airport's info has scrolled up UNDER its sticky header — read
+ * off the card's scroller as it scrolls (one rAF-throttled listener, state
+ * only when the answer changes).
+ */
+function useInfoUnder(enabled: boolean) {
+  const headRef = React.useRef<HTMLDivElement>(null)
+  const infoRef = React.useRef<HTMLDivElement>(null)
+  const [under, setUnder] = React.useState(false)
+  React.useEffect(() => {
+    if (!enabled) return
+    const head = headRef.current
+    const info = infoRef.current
+    const scroller = head?.closest<HTMLElement>("[data-card-scroll]")
+    if (!head || !info || !scroller) return
+    let raf = 0
+    const read = () => {
+      raf = 0
+      // Once the WEATHER picture — the wind, QNH and runways in use the summary
+      // repeats — has gone under; the runway list and the last visit follow it.
+      const pic = (info.firstElementChild as HTMLElement | null) ?? info
+      const u = scroller.scrollTop > 0 && pic.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom + 1
+      setUnder((was) => (was === u ? was : u))
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(read)
+    }
+    scroller.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      scroller.removeEventListener("scroll", onScroll)
+      cancelAnimationFrame(raf)
+    }
+  }, [enabled])
+  return { headRef, infoRef, under }
+}
+
 export function AirportPanel({
   icao,
   code,
@@ -111,15 +147,19 @@ export function AirportPanel({
   rwy,
   now,
   morph = true,
-  collapse,
+  sticky = false,
+  children,
 }: {
+  /** What follows the airport — its METAR and TAF — under the same sticky header. */
+  children?: React.ReactNode
   /**
-   * Folding the airport's info — everything under the header — when the
-   * reports below need the room (`CardPage` decides): `collapsed` folds it to
-   * one summary line, `relevant` shows the control at all, `ref` is the
-   * folded region's content (measured), `animate` once the first answer is in.
+   * In a scrolling card: the header (code, name, the time there) STAYS at the
+   * top while the airport's info scrolls up under it, and once the info is
+   * under it a one-line summary hangs from it — the accordion driven by
+   * scrolling the reports, not by a tap (the owner, Dec 2026). Nothing to
+   * scroll — it all fits — nothing folds.
    */
-  collapse?: { collapsed: boolean; relevant: boolean; toggle: () => void; ref: React.Ref<HTMLDivElement>; animate: boolean }
+  sticky?: boolean
   /** The page's minute clock, for the local time there. */
   now: number
   /** Whether this is the airport on show — the shared morph's keys go on it only. */
@@ -144,8 +184,8 @@ export function AirportPanel({
   onLast?: () => void
 }) {
   const mk = (k: string) => (morph ? `ap-${k}-${icao}` : undefined)
-  // Nothing folded away flies: its keys go only while it is open.
-  const mkInfo = (k: string) => (collapse?.collapsed ? undefined : mk(k))
+  const mkInfo = mk
+  const { headRef, infoRef, under } = useInfoUnder(sticky)
   // Feet or metres, as Settings › Display says.
   const display = usePreferences().preferences?.display
   const unit = display?.runwayLength
@@ -180,13 +220,18 @@ export function AirportPanel({
   return (
     // No padding above: the code starts where every card's first line does,
     // under the title bar (the owner, Dec 2026: "white space above icao").
-    <div className="pb-2">
+    <div>
       {/* Where and the time there: the CODE large (the tile's, flying in)
           and, on its line at the right, the LOCAL time in the pilot's clock
           format with "LT" beside it and "UTC+8" under it — what local time is,
           said apart (the owner, Dec 2026). The airport's full name under the
           code, wrapping onto a second line rather than cut short. */}
-      <div className="flex items-start justify-between gap-3">
+      <div
+        ref={headRef}
+        className={cn("flex items-start justify-between gap-3", // The scroller's own 12px of padding counts against `top`, hence
+          // -top-3: the header (with its padding) meets the scroller's edge.
+          sticky && "sticky -top-3 z-[2] -mx-3 -mt-3 bg-card px-3 pt-3")}
+      >
         <div className="min-w-0">
           <p className="text-lg font-bold leading-tight tracking-tight text-foreground" data-morph={mk("code")}>
             {code}
@@ -211,45 +256,39 @@ export function AirportPanel({
             </p>
           </div>
         )}
+        {/* Once the info has scrolled under the header: what it held, in one
+            line, hanging from the header — the reports scroll on beneath. */}
+        {sticky && (
+          <div
+            aria-hidden={!under || undefined}
+            className={cn(
+              "pointer-events-none absolute inset-x-0 top-full border-b border-border/70 bg-card px-3 pb-1.5 pt-1 text-[13px] tabular-nums transition-[opacity,translate] duration-200",
+              under ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
+            )}
+          >
+            <p className="truncate">
+              {[
+                windText && `${windText}${c?.gustKt ? ` G${c.gustKt}` : ""}`,
+                readings?.qnhHpa ? `Q${readings.qnhHpa}` : null,
+                landing && `↓${landing.ident}`,
+                departing && `↑${departing.ident}`,
+                !landing && !departing && favoured && `${favoured.end.ident} by wind`,
+              ]
+                .filter(Boolean)
+                .map((t, k) => (
+                  <span key={k}>
+                    {k > 0 && <span className="text-muted-foreground"> · </span>}
+                    <span className="font-semibold text-foreground">{t}</span>
+                  </span>
+                ))}
+              {!c && <span className="text-muted-foreground">{listed.length ? `${listed.length} runways` : "No report yet"}</span>}
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Folded: one line saying what the info holds — the wind, QNH and
-          the runways in use — over a chevron; the header above stays. */}
-      {collapse?.relevant && collapse.collapsed && (
-        <button
-          type="button"
-          onClick={collapse.toggle}
-          aria-expanded={false}
-          className="mt-2 flex w-full items-center gap-2 border-t border-border/70 pt-2 text-left text-[13px] tabular-nums"
-        >
-          <span className="min-w-0 flex-1 truncate">
-            {[
-              windText && `${windText}${c?.gustKt ? ` G${c.gustKt}` : ""}`,
-              readings?.qnhHpa ? `Q${readings.qnhHpa}` : null,
-              landing && `↓${landing.ident}`,
-              departing && `↑${departing.ident}`,
-              !landing && !departing && favoured && `${favoured.end.ident} by wind`,
-            ]
-              .filter(Boolean)
-              .map((t, k) => (
-                <span key={k}>
-                  {k > 0 && <span className="text-muted-foreground"> · </span>}
-                  <span className="font-semibold text-foreground">{t}</span>
-                </span>
-              ))}
-            {!c && <span className="text-muted-foreground">Runways and alternates</span>}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px] text-muted-foreground">
-            More
-            <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-          </span>
-        </button>
-      )}
-      <div
-        className={cn("grid", collapse?.animate && "transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")}
-        style={{ gridTemplateRows: collapse?.collapsed ? "0fr" : "1fr" }}
-      >
-        <div ref={collapse?.ref} className="min-h-0 overflow-hidden" inert={collapse?.collapsed || undefined}>
+      <div>
+        <div ref={infoRef}>
           {/* The weather there, as a picture. */}
           {c ? (
             <div className="mt-2 flex items-center gap-3 border-t border-border/70 pt-2.5">
@@ -346,19 +385,12 @@ export function AirportPanel({
           ) : lastLine ? (
             <p className="mt-2 truncate text-[13px] text-muted-foreground">{lastLine}</p>
           ) : null}
-          {collapse?.relevant && !collapse.collapsed && (
-            <button
-              type="button"
-              onClick={collapse.toggle}
-              aria-expanded
-              className="mt-1.5 inline-flex items-center gap-0.5 text-[12px] text-muted-foreground"
-            >
-              Less
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          )}
         </div>
       </div>
+      {/* The reports, under the info — inside the same box as the sticky
+          header, so it stays over them as they scroll (a sticky element
+          sticks only within its parent). */}
+      <div className="pt-2">{children}</div>
     </div>
   )
 }

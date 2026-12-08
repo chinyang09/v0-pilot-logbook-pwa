@@ -669,7 +669,9 @@ export function WidgetSheet({
           className={cn(
             "fixed overflow-hidden rounded-2xl border bg-card",
             leaving ? "pointer-events-none" : "pointer-events-auto",
-            (tone === "fail" || tone === "caution") && !open && !leaving ? TONE_BORDER[tone] : "border-border",
+            // The tile's edge stays on the card (the owner, Dec 2026: a widget
+            // with a warning border lost it when expanded).
+            tone === "fail" || tone === "caution" ? TONE_BORDER[tone] : "border-border",
           )}
           initial={{ ...onTile, boxShadow: NO_SHADOW, scale: 1 }}
           animate={
