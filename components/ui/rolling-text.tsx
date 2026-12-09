@@ -8,7 +8,11 @@
  * moved on, from above when it went back (`direction`). Everything else is
  * static, so a clock reading 14:05 → 14:06 moves one glyph.
  *
- * Use it with `tabular-nums` so the digits do not change width.
+ * Use it with `tabular-nums` so the digits do not change width. Every
+ * character, digit or not, sits on the slot's 1.2em line (`.digit-char`):
+ * a letter on its container's line (`leading-none` on the timeline's label)
+ * rode 0.1em above the digits — "Dec", "Z" and "SGT" higher than the figures
+ * (the owner, Dec 2026).
  */
 
 import * as React from "react"
@@ -30,7 +34,7 @@ export function RollingText({
         ch >= "0" && ch <= "9" ? (
           <DigitSlot key={i} ch={ch} dir={direction} />
         ) : (
-          <span key={i} aria-hidden className="whitespace-pre">
+          <span key={i} aria-hidden className="digit-char">
             {ch}
           </span>
         ),

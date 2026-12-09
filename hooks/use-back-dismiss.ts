@@ -121,6 +121,8 @@ export function useBackDismiss(active: boolean, onDismiss: () => void) {
    * new dialog dismisses itself. See `lib/utils/history-markers.ts`.
    */
   const markerIdRef = useRef(createMarkerId())
+  /** `history.length` once our marker was pushed or reclaimed — see `showingOwnEntry`. */
+  const lengthRef = useRef(0)
 
   useEffect(() => {
     if (!active) return
@@ -132,6 +134,17 @@ export function useBackDismiss(active: boolean, onDismiss: () => void) {
       pendingReleaseRef.current = undefined
       ownsEntryRef.current = true
       hrefRef.current = window.location.href
+    }
+
+    // Shown again ON our own marker — the back gesture returned to the entry
+    // this instance pushed before it was set aside (the Flight Deck's card,
+    // left for another page and come back to). Reclaim it: pushing a second
+    // entry carrying the same id meant the first `back()` landed on the
+    // other one, which `onPop` reads as "still ours", and Collapse did nothing.
+    if (!ownsEntryRef.current && window.history.state?.__overlayId === markerId) {
+      ownsEntryRef.current = true
+      hrefRef.current = window.location.href
+      lengthRef.current = window.history.length
     }
 
     const alreadyOwned = ownsEntryRef.current
@@ -154,6 +167,7 @@ export function useBackDismiss(active: boolean, onDismiss: () => void) {
       )
       ownsEntryRef.current = true
       hrefRef.current = window.location.href
+      lengthRef.current = window.history.length
     }
     pushMarker(markerId)
 
@@ -211,6 +225,11 @@ export function useBackDismiss(active: boolean, onDismiss: () => void) {
     if (
       ownsEntryRef.current &&
       window.location.href === hrefRef.current &&
+      // The entry SHOWING is ours. The URL alone cannot tell: left for
+      // another page and come back to by a tab (a NEW entry at the same URL),
+      // `back()` went to the other page (the owner's report, Dec 2026: a
+      // Flight Deck card collapsed back onto the page visited before).
+      showingOwnEntry(markerId, lengthRef.current) &&
       isTopMarker(markerId)
     ) {
       // Do NOT close here. `onPop` is the one place that closes, so the entry
@@ -228,4 +247,19 @@ export function useBackDismiss(active: boolean, onDismiss: () => void) {
     onDismissRef.current()
     after?.()
   }, [])
+}
+
+/**
+ * Is the history entry SHOWING the marker this instance pushed? Its state
+ * carries our id when it is. A state without it is ours only while the stack
+ * has not grown since — something may have replaced the entry's state at the
+ * same URL (`use-detail-panel`'s re-sync), but a page visited and come back to
+ * by a tab is two entries more at the same URL, and a `back()` there goes to
+ * the page visited.
+ */
+function showingOwnEntry(markerId: number, lengthAtPush: number): boolean {
+  const id = window.history.state?.__overlayId
+  if (id === markerId) return true
+  if (id !== undefined) return false
+  return window.history.length === lengthAtPush
 }

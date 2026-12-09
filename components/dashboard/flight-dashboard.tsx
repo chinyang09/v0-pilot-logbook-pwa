@@ -237,6 +237,12 @@ function PointerDayTile({ id, brief, size, fill, hidden, onOpen }: { id: WidgetI
   )
 }
 
+/** A card's body as at the pointer's day, re-rendered alone as the pointer crosses one (`useBriefAtPointerDay`). */
+function PointerDayBody({ brief, render }: { brief: FlightBrief; render: (b: FlightBrief) => React.ReactNode }) {
+  const b = useBriefAtPointerDay(brief)
+  return <>{render(b)}</>
+}
+
 export function FlightDashboard({ className }: { className?: string }) {
   // The duty under the timeline's pointer (null: the default, in progress or
   // next). Coming back to the page keeps it, and the timeline where it was
@@ -473,7 +479,7 @@ export function FlightDashboard({ className }: { className?: string }) {
     [legs, flights, personnel, dayKey],
   )
   const legCrew = React.useMemo(
-    () => legs.map((l) => crewOnDuty([l], flights, personnel ?? [], utcDayOfKey(dayKey))),
+    () => legs.map((l) => crewOnDuty([l], flights, personnel ?? [], utcDayOfKey(dayKey), legs)),
     [legs, flights, personnel, dayKey],
   )
   const firstDepart = times[0]?.departMs ?? dutyAtMs
@@ -885,9 +891,13 @@ export function FlightDashboard({ className }: { className?: string }) {
               go: (href: string) => nav.go(href),
             }
             const { body, actions, header, foot } = widgetContent(sheet.id, sheetBrief, sheetCtx)
+            const id = sheet.id
             return {
               header: header === "face" ? faceOf(sheet.id, sheetBrief, CARD_SIZE, true) : null,
-              body,
+              // The currency and logbook cards follow the pointer's day AS IT
+              // SCROLLS, as their tiles do — read where it came to rest they
+              // changed only once the strip stopped (the owner, Dec 2026).
+              body: AT_POINTER_DAY.has(id) ? <PointerDayBody brief={brief} render={(b) => widgetContent(id, b, sheetCtx).body} /> : body,
               actions,
               foot,
             }

@@ -49,7 +49,7 @@ import { RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
 import { EnRoute, useDutyAlternates, type AlternateBrief } from "./alternates"
 import { fallbackRunway, useAirportRunways, type AirportRunwayState } from "./runway-state"
-import { shortDay } from "./faces"
+import { favouredAt, shortDay } from "./faces"
 import { FACE_WIDE_COLS } from "@/lib/utils/dashboard/bento"
 import type { FlightBrief } from "./model"
 
@@ -68,6 +68,19 @@ function useAirportPage(brief: FlightBrief, stations: StationBrief[]) {
 /** Whether an airport's weather needs a look: a hazard over the duty (LIFR visibility and ceiling are hazards). */
 export function stationPoor(b: StationBrief): boolean {
   return b.hazards.length > 0
+}
+
+/**
+ * The airport is the tile's cause for concern — its hazards, or a tailwind on
+ * a destination's favoured runway — so its DOT is amber too, and the amber
+ * edge points to the page that has it (as the flights tile's late leg does;
+ * the card opened on WSSS with an amber edge and nothing amber in sight —
+ * Dec 2026 audit).
+ */
+export function stationConcern(brief: FlightBrief, b: StationBrief | undefined): boolean {
+  if (!b) return false
+  if (stationPoor(b)) return true
+  return brief.destinations.some((d) => d.icao === b.station) && (favouredAt(brief, b.station)?.headKt ?? 0) < 0
 }
 
 /* ── The tile ────────────────────────────────────────────────────────────── */
@@ -115,7 +128,7 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
         }
       : undefined
   return (
-    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft}>
+    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft} dotTone={(i) => (stationConcern(brief, stations[i]) ? "caution" : undefined)}>
       {(i) => (
         <StationFace
           brief={brief}
@@ -571,5 +584,5 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
 export function AirportCardDots({ brief }: { brief: FlightBrief }) {
   const stations = airportsOf(brief)
   const [page] = useAirportPage(brief, stations)
-  return <PagerDots count={stations.length} page={page} morph="ap" />
+  return <PagerDots count={stations.length} page={page} morph="ap" tone={(i) => stationConcern(brief, stations[i])} />
 }
