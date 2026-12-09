@@ -194,13 +194,15 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
   const inCard = React.useContext(CardShellContext)
   if (inCard && title) return null
   return (
-    <div className="mb-1 flex items-center justify-between gap-2">
+    <div className="@container mb-1 flex items-center justify-between gap-2">
       <span
         // In a card, the app's own section caption (`FormSection`'s header);
-        // on a tile, a size smaller, where every pixel of a face counts.
+        // on a tile, a size smaller, where every pixel of a face counts —
+        // and in a narrow tile tracked tighter, so "CURRENCY" beside its
+        // "+2" is not cut to "CURREN…" on a 360px phone's 2 × 2 (Dec 2026 audit).
         className={cn(
           "truncate font-medium uppercase text-muted-foreground",
-          inCard ? "text-[11px] tracking-wide" : "text-[10px] tracking-[0.12em]",
+          inCard ? "text-[11px] tracking-wide" : "text-[10px] tracking-[0.12em] @max-[6.5rem]:tracking-[0.02em]",
         )}
         data-morph={title ? "label" : "eyebrow"}
       >
@@ -506,7 +508,11 @@ export function WidgetSheet({
       finishClose()
     }, 4000)
   }, [finishClose])
-  const requestClose = useBackDismiss(true, startClose)
+  // Off the deck's route the marker is given up (it is buried under the page
+  // navigated to) and pushed again when the deck is back — so Back closes the
+  // card then, and Collapse never pops the page visited (`useBackDismiss`).
+  // Under a flight it is kept: the flight's own entry sits on it.
+  const requestClose = useBackDismiss(active, startClose)
   // The rows under the card take no taps — released while a flight is up
   // over it: its form is made of swipe rows too.
   // A region card leaves the timeline in reach: nothing under it is locked.
@@ -624,6 +630,13 @@ export function WidgetSheet({
   }
   const rest = regionRest ?? floating
   const onTile = { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height }
+  // A tile on the RIGHT grows leftward: what is on the surface hangs from its
+  // RIGHT edge, so the card is revealed from where the tile was. Hung from the
+  // left, the card's content started at the tile's left and ran past the
+  // screen's right, sliding back in as the surface widened (the owner, Dec
+  // 2026: "goes beyond the screen and then back into screen").
+  const fromRight = anchor.left - rest.left > rest.left + rest.width - (anchor.left + anchor.width) + 1
+  const cardW = (regionRest ? regionRest.width : width) - 2
   const crossfade = !(seamless && wide)
   const t = closing ? CLOSE : OPEN
   // In the grid's place the card sits ON the page, like every card in the
@@ -694,7 +707,7 @@ export function WidgetSheet({
             <motion.div
               ref={faceRef}
               aria-hidden
-              className="pointer-events-none absolute left-0 top-0 flex flex-col p-3"
+              className={cn("pointer-events-none absolute top-0 flex flex-col p-3", fromRight ? "right-0" : "left-0")}
               style={{ width: anchor.width - 2, height: anchor.height - 2 }}
               initial={{ opacity: 1 }}
               // Leaving: the card stays as it is and the surface fades whole.
@@ -709,7 +722,7 @@ export function WidgetSheet({
             ref={cardRef}
             // In the grid's place it has a set size: a layout boundary, so a
             // card that follows the timeline lays out itself alone.
-            className={cn("absolute left-0 top-0 flex flex-col overflow-hidden", regionRest && "[contain:strict]")}
+            className={cn("absolute top-0 flex flex-col overflow-hidden", fromRight ? "right-0" : "left-0", regionRest && "[contain:strict]")}
             style={regionRest ? { width: regionRest.width - 2, height: regionRest.height - 2 } : { width: width - 2, maxHeight: maxCard - 2 }}
             initial={{ opacity: crossfade ? 0 : 1 }}
             animate={{ opacity: crossfade ? (open || leaving ? 1 : 0) : 1 }}
@@ -718,7 +731,13 @@ export function WidgetSheet({
             <SheetClosingContext.Provider value={closing || leaving}>{shell}</SheetClosingContext.Provider>
           </motion.div>
           {/* The shared elements' copies, in flight. */}
-          <div ref={flyRef} aria-hidden className="pointer-events-none absolute inset-0" />
+          <div
+            ref={flyRef}
+            aria-hidden
+            className={cn("pointer-events-none absolute inset-y-0", fromRight ? "right-0" : "left-0")}
+            // The card's width, hung where the card hangs: the copies keep their places against both.
+            style={{ width: cardW }}
+          />
         </motion.div>
       </div>
     </div>,

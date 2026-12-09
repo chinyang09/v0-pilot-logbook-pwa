@@ -661,11 +661,14 @@ export function LegCardBody({
   variant,
   crew = [],
   gates: showGates = true,
+  cities: showCities,
   openFlight,
 }: {
   brief: FlightBrief
   i: number
   variant: LegCardVariant
+  /** Each airport's city under its code (default: where the variant has the room — `foot` and `card`). */
+  cities?: boolean
   /** The leg's flight crew, for the `crew` row. */
   crew?: readonly CrewMate[]
   gates?: boolean
@@ -702,6 +705,7 @@ export function LegCardBody({
   const short = variant === "short"
   const muted = planned ? "text-primary-muted" : "text-muted-foreground"
   const city = (icao: string) => brief.airports.get(icao)?.city || ""
+  const cities = showCities ?? (variant === "foot" || variant === "card")
   const flightCrew = crew.filter((m) => !m.cabin)
   const time = (e: LegEndTime | null, end: "dep" | "arr") =>
     e ? (
@@ -744,28 +748,43 @@ export function LegCardBody({
           </span>
           {time(arr, "arr")}
         </div>
-        {/* The route, each gate beside its airport. */}
-        <div className={cn("-mt-0.5 flex min-w-0 items-center justify-between gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate" data-morph={`fl-dep-${i}`}>
-              {depCode}
-            </span>
-            {showGates && <GateChip gate={gates?.dep} from={gates?.depFrom} asked={asked} side="Departure" legId={f.id} now={brief.now} />}
-          </span>
-          <span className="sr-only">to</span>
-          <span className="flex min-w-0 items-center gap-1.5">
-            {showGates && <GateChip gate={gates?.arr} from={gates?.arrFrom} asked={asked} side="Arrival" legId={f.id} now={brief.now} />}
-            <span className="min-w-0 truncate" data-morph={`fl-arr-${i}`}>
-              {arrCode}
-            </span>
-          </span>
+        {/* The route, each gate beside its airport and each CITY under it
+            (the owner, Dec 2026: "Singapore" below WSSS, "Penang" below WMKP). */}
+        <div className="-mt-0.5 flex min-w-0 items-start justify-between gap-1.5">
+          {(["dep", "arr"] as const).map((end) => {
+            const isDep = end === "dep"
+            const icao = isDep ? f.departureIcao : f.arrivalIcao
+            const gate = showGates && (
+              <GateChip
+                gate={isDep ? gates?.dep : gates?.arr}
+                from={isDep ? gates?.depFrom : gates?.arrFrom}
+                asked={asked}
+                side={isDep ? "Departure" : "Arrival"}
+                legId={f.id}
+                now={brief.now}
+              />
+            )
+            return (
+              <span key={end} className={cn("flex min-w-0 flex-col", isDep ? "items-start" : "items-end")}>
+                {!isDep && <span className="sr-only">to</span>}
+                <span className={cn("flex min-w-0 items-center gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
+                  {!isDep && gate}
+                  <span className="min-w-0 truncate" data-morph={`fl-${end}-${i}`}>
+                    {isDep ? depCode : arrCode}
+                  </span>
+                  {isDep && gate}
+                </span>
+                {cities && (
+                  <span className={cn("-mt-0.5 max-w-full truncate text-[12px] leading-tight", muted)} data-morph={`fl-${end}c-${i}`}>
+                    {city(icao) || "\u00a0"}
+                  </span>
+                )}
+              </span>
+            )
+          })}
         </div>
-        {/* Where, in words — where the tile has the room. */}
-        {variant === "foot" && (
-          <p className={cn("-mt-0.5 truncate text-[12px] leading-tight", muted)}>{[city(f.departureIcao), city(f.arrivalIcao)].filter(Boolean).join(" → ") || "\u00a0"}</p>
-        )}
         {/* The aeroplane and the flight number. */}
-        <div className={cn("mt-0.5 flex h-[1.25em] min-w-0 items-center gap-2 text-[13px] leading-tight", muted)}>
+        <div className={cn("flex min-w-0 items-center gap-2 text-[13px] leading-tight", variant === "card" ? "mt-1.5" : "mt-0.5 h-[1.25em]", muted)}>
           <span className="min-w-0 truncate" data-morph={`fl-ac-${i}`}>
             {reg ? (
               <>
@@ -780,6 +799,7 @@ export function LegCardBody({
           <span className="ml-auto shrink-0 pl-2 font-medium" data-morph={`fl-num-${i}`}>
             {f.flightNumber || "Flight"}
           </span>
+          {variant === "card" && openFlight && <OpenFlight brief={brief} i={i} openFlight={openFlight} />}
         </div>
         {/* The crew, and beside them the turn, the report or the inbound. */}
         {variant === "crew" && (
@@ -804,14 +824,6 @@ export function LegCardBody({
           >
             {foot?.text || " "}
           </p>
-        )}
-        {variant === "card" && (
-          <div className="mt-1.5 flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
-              {[city(f.departureIcao), city(f.arrivalIcao)].filter(Boolean).join(" → ")}
-            </span>
-            {openFlight && <OpenFlight brief={brief} i={i} openFlight={openFlight} />}
-          </div>
         )}
       </div>
     </div>
@@ -843,9 +855,25 @@ export function compactLegLine(text: string, roomy: boolean): string {
  *
  * The cabin is the card's.
  */
-function CrewStrip({ brief, crew, mode, tall, cols }: { brief: FlightBrief; crew: CrewMate[]; mode: "names" | "initials"; tall: boolean; cols: number }) {
+function CrewStrip({
+  brief,
+  crew,
+  mode,
+  tall,
+  cols,
+  rows = 1,
+}: {
+  brief: FlightBrief
+  crew: CrewMate[]
+  mode: "names" | "initials" | "list"
+  tall: boolean
+  cols: number
+  /** `list`: how many lines the tile has room for. */
+  rows?: number
+}) {
   const flightCrew = crew.filter((m) => !m.cabin)
   if (flightCrew.length === 0) return null
+  if (mode === "list") return <CrewList brief={brief} crew={flightCrew} rows={rows} />
   // A phone's third is ~120px: a chip wants ~150, initials ~28.
   const fits = mode === "names" ? Math.max(1, Math.floor((cols * 120) / 150)) : Math.max(1, Math.floor((cols * 120) / 30) - 1)
   const n = flightCrew.length > fits ? Math.max(1, fits - (mode === "names" ? 0 : 1)) : flightCrew.length
@@ -887,6 +915,43 @@ function CrewStrip({ brief, crew, mode, tall, cols }: { brief: FlightBrief; crew
         </div>
       ))}
       {more > 0 && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
+    </div>
+  )
+}
+
+/**
+ * The flight crew a LINE each, one column (the owner, Dec 2026: "each a line
+ * one column will do … show how many and last flown with crew"): the
+ * initials, the name, the seat as the pilot's logbook rules name it, and at
+ * the right how often flown together and when last — "New" never before. As
+ * many lines as the tile has room for, the last saying "+N more" for the rest.
+ */
+function CrewList({ brief, crew, rows }: { brief: FlightBrief; crew: CrewMate[]; rows: number }) {
+  const fit = Math.max(1, rows)
+  const shown = crew.length > fit ? crew.slice(0, fit - 1) : crew
+  const more = crew.length - shown.length
+  return (
+    <div className="-mx-3 -mb-3 mt-1.5 flex min-w-0 shrink-0 flex-col border-t border-border/60 bg-muted/40 px-3 py-1">
+      {shown.map((m) => (
+        <div key={m.personId ?? m.name} className="flex h-[22px] min-w-0 items-center gap-2 text-[12px] leading-tight">
+          <span
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card text-[8px] font-semibold text-foreground"
+            data-morph={`crew-ini-${crewKey(m)}`}
+          >
+            {initialsOf(m.name)}
+          </span>
+          <span className="min-w-0 truncate font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+            {shortName(m.name)}
+          </span>
+          <span className="shrink-0 text-[10px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+            {crewRole(m.role, brief.authority)}
+          </span>
+          <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
+            {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
+          </span>
+        </div>
+      ))}
+      {more > 0 && <p className="h-[22px] text-[11px] font-medium leading-[22px] text-muted-foreground">+{more} more</p>}
     </div>
   )
 }
@@ -974,7 +1039,7 @@ export function FlightFace({
                 <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
                   {(i) => (
                     <>
-                      <LegCardBody brief={brief} i={i} variant={fit.card!} crew={brief.legCrew[i] ?? brief.crew} />
+                      <LegCardBody brief={brief} i={i} variant={fit.card!} cities={fit.cities} crew={brief.legCrew[i] ?? brief.crew} />
                       {/* A tall wide tile: the leg's own rows the card has not said. */}
                       {fill && (
                         <TileRows
@@ -1005,7 +1070,16 @@ export function FlightFace({
           )}
         </div>
       </div>
-      {fit.crew && <CrewStrip brief={brief} crew={crew} mode={fit.crew} tall={fit.crewTall} cols={size.cols} />}
+      {fit.crew && (
+        <CrewStrip
+          brief={brief}
+          crew={crew}
+          mode={fit.crew}
+          tall={fit.crewTall}
+          cols={size.cols}
+          rows={box ? Math.floor((box.h - CARD_FOOT_BODY_PX - 8) / CREW_LINE_PX) : 2}
+        />
+      )}
     </div>
   )
 }
@@ -1021,8 +1095,8 @@ export interface FlightFaceFit {
   eyebrow: boolean
   /** Lines of the leg below the route: 1 the number, 2 + the aeroplane, 3 + the inbound / onward. */
   lines: 1 | 2 | 3
-  /** The crew strip at the foot: names (with the seat), initials, or none. */
-  crew: "names" | "initials" | null
+  /** The crew at the foot: a line each (`list`), chips with names (with the seat), initials, or none. */
+  crew: "list" | "names" | "initials" | null
   /** Each name over its seat and how often flown together; else name and seat on one line. */
   crewTall: boolean
   dots: boolean
@@ -1036,10 +1110,12 @@ export interface FlightFaceFit {
    * flight (`LegCardBody`), in the variant the height allows; null narrower.
    */
   card: LegCardVariant | null
+  /** The card's leg: each airport's city under its code. */
+  cities: boolean
 }
 
 export function flightFaceSize(size: TileSize, inCard = false, fill = false): FlightFaceFit {
-  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true, card: "card" }
+  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true, card: "card", cities: true }
   const short = size.rows < 0.75
   const low = size.rows < 1.1
   // Three square cells tall on the narrowest phone read as one old row (164px): room for the ticket.
@@ -1052,17 +1128,19 @@ export function flightFaceSize(size: TileSize, inCard = false, fill = false): Fl
     return {
       eyebrow: false,
       lines: 3,
-      crew: card === "foot" ? "names" : null,
+      crew: card === "foot" ? "list" : null,
       crewTall: size.rows >= 1.4,
       dots: true,
       wide: size.cols >= FACE_WIDE_COLS,
       gates: true,
       ticket: false,
       card,
+      cities: card === "foot",
     }
   }
   return {
     card: null,
+    cities: false,
     eyebrow: !low || fill || ticket,
     lines: short ? 1 : low ? 2 : 3,
     // Across the foot: names from a phone's full width (two to a row), the
@@ -1081,12 +1159,17 @@ export function flightFaceSize(size: TileSize, inCard = false, fill = false): Fl
  * ~76px, the crew's fourth ~92, the cities and the foot line with the crew
  * strip under them ~150 (measured at 360 and 412).
  */
-export function cardFitFor(h: number): Pick<FlightFaceFit, "card" | "crew"> {
+export function cardFitFor(h: number): Pick<FlightFaceFit, "card" | "crew" | "cities"> {
   const card: LegCardVariant = h >= CARD_FOOT_PX ? "foot" : h >= CARD_CREW_PX ? "crew" : "short"
-  return { card, crew: card === "foot" ? "names" : null }
+  return { card, crew: card === "foot" ? "list" : null, cities: card === "foot" || h >= CARD_CITIES_PX }
 }
 const CARD_CREW_PX = 92
+/** The crew line and each city under its code (a 6 × 2 from a 360px phone's 109px). */
+const CARD_CITIES_PX = 106
 const CARD_FOOT_PX = 150
+/** The `foot` card's lines over the crew list, and a line of the list (measured). */
+const CARD_FOOT_BODY_PX = 108
+const CREW_LINE_PX = 22
 
 /** The width one leg takes side by side on a wide tile, in thirds of a phone's row. */
 const LEG_COLS = 1.5
@@ -1738,13 +1821,24 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
             {r.short}
           </span>
-          <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
-            {when}
+          {/* Narrow, what is LEFT takes the line under the name, in its
+              colour — beside it, it cut the name to "Dut…" (Dec 2026 audit).
+              The instant is the timeline's pointer, said over the tiles. */}
+          {narrow ? (
+            <span className={cn("block truncate text-[12px] font-semibold tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
+              {leftText(r.remainingMinutes)}
+            </span>
+          ) : (
+            <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
+              {when}
+            </span>
+          )}
+        </span>
+        {!narrow && (
+          <span className={cn("shrink-0 whitespace-nowrap text-[12px] font-semibold leading-tight tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
+            {leftText(r.remainingMinutes)}
           </span>
-        </span>
-        <span className={cn("shrink-0 whitespace-nowrap text-[12px] font-semibold leading-tight tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
-          {leftText(r.remainingMinutes)}
-        </span>
+        )}
       </div>
       <div className={cn("my-1 flex flex-col", fill ? "h-20" : "min-h-0 flex-1")}>
         <HeadroomSpark index={brief.rolling} atMs={readAt} nowMs={brief.now} morph="lim-headroom" band={!short} />

@@ -80,6 +80,13 @@ describe("who the pilot flies with on a duty", () => {
     expect(mates[0].last?.flightId).toBe("b")
   })
 
+  it("one leg's crew counts from before the DUTY, not before the leg", () => {
+    const flownFirst = { ...(legs[0] as object), outTime: "01:00", inTime: "03:00" } as never
+    const duty = [flownFirst, legs[1]]
+    const mates = crewOnDuty([legs[1]], [...history, ...duty], crew, today, duty)
+    expect([mates[0].count, mates[0].last?.flightId]).toEqual([2, "b"])
+  })
+
   it("someone with no card is still named", () => {
     const mates = crewOnDuty([f({ id: "l3", picName: "Tan Ah Kow" })], [], crew, today)
     expect(mates).toEqual([{ personId: null, name: "Tan Ah Kow", role: "PIC", last: null, count: 0 }])

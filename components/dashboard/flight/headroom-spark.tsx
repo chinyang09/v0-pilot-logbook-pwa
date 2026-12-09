@@ -166,6 +166,10 @@ export function HeadroomSpark({
             <stop offset="0" stopColor="currentColor" stopOpacity={state === "ok" ? 0.2 : 0.28} />
             <stop offset="1" stopColor="currentColor" stopOpacity="0" />
           </linearGradient>
+          {/* Above the limit line: what is OVER the limit. */}
+          <clipPath id={`hr-over-${id}`}>
+            <rect x="-1" y="-10" width="102" height={limitY + 10} />
+          </clipPath>
         </defs>
         {tickTimes.map((t) => (
           <line key={t} x1={x(t)} x2={x(t)} y1="0" y2="100" className="stroke-foreground/10" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -190,6 +194,15 @@ export function HeadroomSpark({
         )}
         {future.length > 1 && (
           <path d={path(future)} fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" strokeDasharray="2 2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        )}
+        {/* The stretch past the limit RED, whatever the state at the pointer
+            (dark cockpit: an exceedance is red) — the roster's breach ahead
+            drew in the amber of now (Dec 2026 audit). */}
+        {points.some((p) => p.left < 0) && (
+          <g clipPath={`url(#hr-over-${id})`} className="text-destructive">
+            {past.length > 1 && <path d={path(past)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+            {future.length > 1 && <path d={path(future)} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+          </g>
         )}
       </svg>
     )

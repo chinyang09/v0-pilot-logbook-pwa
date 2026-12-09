@@ -2004,6 +2004,12 @@ textarea:focus-within {
    ease-out; a fling restarts it on each minute crossed. */
 .digit-slot { position: relative; display: inline-block; height: 1.2em; line-height: 1.2em; overflow: hidden; }
 .digit-slot > span { display: block; }
+.digit-char { white-space: pre; line-height: 1.2em; }
+/* The duty tile sized by its own box: under 92px of height its state row
+   gives way so the headline and the two figures with their maxima fit (a
+   2 × 2 on a 360px phone; `DutyClockFace`). */
+.duty-face { container-type: size; }
+@container (max-height: 92px) { .duty-face > .duty-state { display: none; } }
 .digit-slot [data-dir="up"] { --dy: 1; }
 .digit-slot [data-dir="down"] { --dy: -1; }
 @keyframes digit-in {

@@ -70,8 +70,13 @@ export function crewOnDuty(
   flights: readonly FlightLog[],
   personnel: readonly Pick<Personnel, "id" | "name" | "isMe">[],
   today: string,
+  /** The whole duty, when `legs` is one leg of it: history counts only flights BEFORE the duty. */
+  duty: readonly FlightLog[] = legs,
 ): CrewMate[] {
-  const legIds = new Set(legs.map((l) => l.id))
+  // "Last" and the count are before THIS DUTY, for one leg of it too: a
+  // leg's crew counted the duty's earlier sector, so the tile (a leg) read
+  // "11× · 8 Dec" where the card (the duty) read "10× · 7 Dec" (Dec 2026 audit).
+  const legIds = new Set(duty.map((l) => l.id))
   const history = crewFlyingHistory(
     flights.filter((f) => !legIds.has(f.id)),
     personnel,

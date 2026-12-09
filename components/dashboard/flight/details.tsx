@@ -14,7 +14,7 @@ import * as React from "react"
 import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
-import { RefreshCw } from "lucide-react"
+import { ChevronRight, RefreshCw } from "lucide-react"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyWindow, formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
@@ -463,47 +463,45 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
 }
 
 /**
- * Who — the flight crew, then the cabin under a caption of its own — as a GRID
- * of two on a phone's card (the owner, Dec 2026: full-width rows left most of
- * each line empty beside a name). Each: the initials, the whole name (two
- * lines where it needs them), the seat and how often flown together, and when
- * last. A tap opens their card.
+ * Who — the flight crew, then the cabin under a caption of its own — a LINE
+ * each in one column (the owner, Dec 2026: "like previous - each a line one
+ * column will do"; the grid of two cut the names): the initials, the whole
+ * name over the seat and how often flown together, and when last at the
+ * right. A tap opens their card.
  */
 function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => void }) {
-  const flight = brief.crew.filter((m) => !m.cabin)
-  const cabin = brief.crew.filter((m) => m.cabin)
-  const cell = (m: CrewMate) => {
-    const Box = m.personId ? "button" : "div"
-    return (
-      <Box
-        key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}
-        {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
-        className={cn("flex min-w-0 items-start gap-2 rounded-lg py-1.5 text-left", m.personId && "-mx-1 px-1 transition-colors active:bg-muted/60")}
-      >
-        {/* The tile's initials, name, seat and history fly into these (shared morph). */}
-        <Initials name={m.name} morph={`crew-ini-${crewKey(m)}`} />
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="line-clamp-2 text-[13px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
-            {m.name}
-          </span>
-          <span className="mt-0.5 block truncate text-[11px] tabular-nums text-muted-foreground" suppressHydrationWarning>
-            <span data-morph={`crew-role-${crewKey(m)}`}>{crewRole(m.role, brief.authority)}</span>
-            {" · "}
-            <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}</span>
-          </span>
-        </span>
-      </Box>
-    )
-  }
   return (
-    <div className="@container">
-      <div className="grid grid-cols-1 gap-x-3 @[18rem]:grid-cols-2">{flight.map(cell)}</div>
-      {cabin.length > 0 && (
-        <>
-          <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
-          <div className="grid grid-cols-1 gap-x-3 @[18rem]:grid-cols-2">{cabin.map(cell)}</div>
-        </>
-      )}
+    <div>
+      {brief.crew.map((m, i) => {
+        const Box = m.personId ? "button" : "div"
+        return (
+          <React.Fragment key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}>
+            {m.cabin && !brief.crew[i - 1]?.cabin && (
+              <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
+            )}
+            <Box
+              {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
+              className={cn("flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
+            >
+              {/* The tile's initials, name, seat and history fly into these (shared morph). */}
+              <Initials name={m.name} morph={`crew-ini-${crewKey(m)}`} />
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+                  {m.name}
+                </span>
+                <span className="mt-0.5 block truncate text-[12px] tabular-nums text-muted-foreground">
+                  <span data-morph={`crew-role-${crewKey(m)}`}>{crewRole(m.role, brief.authority)}</span>
+                  {m.count ? ` · ${m.count}× together` : null}
+                </span>
+              </span>
+              <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
+                {m.last ? shortDay(m.last.date) : "New"}
+              </span>
+              {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
+            </Box>
+          </React.Fragment>
+        )
+      })}
     </div>
   )
 }

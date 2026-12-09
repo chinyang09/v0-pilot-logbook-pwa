@@ -333,13 +333,23 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
   else if (narrow && rows < 1) shown = shown.slice(0, 2)
   if (narrow)
     return (
-      <dl className="mt-auto grid grid-cols-[auto_1fr] items-baseline gap-x-2 pt-1">
+      <dl className="mt-auto grid grid-cols-[auto_1fr] items-baseline gap-x-1.5 pt-1">
         {shown.map((f) => (
           <React.Fragment key={f.key}>
             <dt className="text-[9px] font-medium uppercase leading-[14px] tracking-wider text-muted-foreground">{f.label}</dt>
-            <dd className={cn("min-w-0 truncate text-[12px] font-semibold leading-[14px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
+            <dd className={cn("min-w-0 truncate text-right text-[12px] font-semibold leading-[14px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
               <span data-morph={f.morph || undefined}>{f.value}</span>
             </dd>
+            {/* Each figure's maximum under it, a 2 × 2 too (the owner, Dec
+                2026: "in 2x2 I still want max FDP and max in"). */}
+            {f.max && rows >= 0.75 && (
+              // The whole row's width, under the label too: in the value's
+              // column "max 04:31Z" was cut on a 360px phone.
+              <dd className="col-span-2 -mt-px truncate text-right text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
+                {!f.max.startsWith("min") && <span className="text-[8px] font-semibold uppercase tracking-wide">max </span>}
+                <span data-morph={f.maxMorph}>{f.max}</span>
+              </dd>
+            )}
           </React.Fragment>
         ))}
       </dl>
@@ -382,8 +392,11 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
   // The day and the load only where the state keeps its words beside them.
   const aside = cols >= 1.25 ? [view.when, ...fatigue].filter(Boolean).join(" · ") : ""
   return (
-    <section aria-label="Duty and FDP" className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-w-0 items-baseline gap-2">
+    <section aria-label="Duty and FDP" className={cn("flex min-h-0 flex-1 flex-col", !inCard && "duty-face")}>
+      {/* The state's words give way first where a short tile cannot hold them
+          over the figures (`.duty-face`: a 2 × 2 on a 360px phone) — the
+          headline under them says it, in the state's colour. */}
+      <div className="duty-state flex min-w-0 items-baseline gap-2">
         <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[10px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
           {view.state}
         </p>

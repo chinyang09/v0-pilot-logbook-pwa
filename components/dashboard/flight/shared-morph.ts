@@ -81,6 +81,32 @@ function textBoxIn(el: HTMLElement, l: DOMRect, cs: CSSStyleDeclaration): Box | 
   return { x: r.left - l.left, y: r.top - l.top, w: Math.max(0, right - r.left), h: r.height }
 }
 
+/**
+ * How far an element's CONTENT starts inside its box, in px — read off the
+ * content's own extent, so a right-aligned figure ("86:00/90" at the end of a
+ * wider cell) is placed by where its glyphs are. A box pair was scaled about
+ * its left edge, so a card cell relatively wider than the tile's put the
+ * card's copy's glyphs past the tile's — over the screen's edge from a tile
+ * on the right (the owner, Dec 2026).
+ */
+function contentOffsetOf(el: HTMLElement): number {
+  const e = el.getBoundingClientRect()
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  const r = range.getBoundingClientRect()
+  if (r.width < 1) return 0
+  return Math.max(0, Math.min(e.width, r.left - e.left))
+}
+
+/** How many lines a text wraps onto. */
+function linesOf(el: HTMLElement): number {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  const tops = new Set<number>()
+  for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top))
+  return tops.size
+}
+
 function firstByKey(root: Element, within?: DOMRect | null): Map<string, HTMLElement> {
   const out = new Map<string, HTMLElement>()
   for (const el of root.querySelectorAll<HTMLElement>("[data-morph]")) {
@@ -178,17 +204,18 @@ const SETTLE_BY_MS = 1200
 
 /** The copies of a pair at progress `p` (0 = where they start, 1 = where they land). */
 function place(
-  pair: { fc: HTMLElement; cc: HTMLElement; from: Box; to: Box; f0: [number, number]; f1: [number, number]; c0: [number, number]; c1: [number, number]; texts: HTMLElement[] },
+  pair: { fc: HTMLElement; cc: HTMLElement; from: Box; to: Box; fx: [number, number]; cx: [number, number]; f0: [number, number]; f1: [number, number]; c0: [number, number]; c1: [number, number]; texts: HTMLElement[] },
   p: number,
 ) {
-  const x = lerp(pair.from.x, pair.to.x, p)
+  const fx = lerp(pair.fx[0], pair.fx[1], p)
+  const cx = lerp(pair.cx[0], pair.cx[1], p)
   const y = lerp(pair.from.y, pair.to.y, p)
   const fsx = lerp(pair.f0[0], pair.f1[0], p)
   const fsy = lerp(pair.f0[1], pair.f1[1], p)
   const csx = lerp(pair.c0[0], pair.c1[0], p)
   const csy = lerp(pair.c0[1], pair.c1[1], p)
-  pair.fc.style.transform = `translate(${x}px, ${y}px) scale(${fsx}, ${fsy})`
-  pair.cc.style.transform = `translate(${x}px, ${y}px) scale(${csx}, ${csy})`
+  pair.fc.style.transform = `translate(${fx}px, ${y}px) scale(${fsx}, ${fsy})`
+  pair.cc.style.transform = `translate(${cx}px, ${y}px) scale(${csx}, ${csy})`
   // A stretched picture's labels (a time axis's hours) keep the height's
   // scale across too: stretched with the bar, the hours widened and then
   // snapped back to their own shape as the copy was dropped (the owner's
@@ -255,6 +282,7 @@ export function runSharedMorph({
   const faceEls = firstByKey(face, faceBox)
   const cardEls = firstByKey(card, null)
   const cardBox = card.getBoundingClientRect()
+  const layerBox = layer.getBoundingClientRect()
   const hidden: HTMLElement[] = []
   const copies: HTMLElement[] = []
   const runs: AnimationPlaybackControls[] = []
@@ -266,6 +294,9 @@ export function runSharedMorph({
     cc: HTMLElement
     from: Box
     to: Box
+    // Each copy's x at progress 0 and 1 (anchored where its content sits).
+    fx: [number, number]
+    cx: [number, number]
     // Each copy's scale at progress 0 and 1.
     f0: [number, number]
     f1: [number, number]
@@ -290,6 +321,8 @@ export function runSharedMorph({
     cs: StyleSnap
     fo: string[]
     co: string[]
+    fa: number
+    ca: number
   }> = []
   for (const [key, f] of faceEls) {
     const c = cardEls.get(key)
@@ -297,12 +330,20 @@ export function runSharedMorph({
     const fcs = getComputedStyle(f)
     const ccs = getComputedStyle(c)
     // Both as text, or both as boxes: a pair must scale between like boxes.
-    const ft = textBoxIn(f, faceBox, fcs)
-    const ct = ft ? textBoxIn(c, cardBox, ccs) : null
+    // Both measured from the LAYER's corner: the face and the card hang from
+    // the surface's left, or from its right for a tile on the right (the card
+    // then opens leftward, `WidgetSheet`), and either way each keeps its
+    // place against the layer as the surface moves.
+    const ft = textBoxIn(f, layerBox, fcs)
+    const ct = ft ? textBoxIn(c, layerBox, ccs) : null
     const text = !!(ft && ct)
-    const fb = text ? ft! : boxIn(f, faceBox)
-    const cb = text ? ct! : boxIn(c, cardBox)
+    const fb = text ? ft! : boxIn(f, layerBox)
+    const cb = text ? ct! : boxIn(c, layerBox)
     if (fb.h < 1 || cb.h < 1) continue
+    // A text on two lines one side and one the other ("Dangerous Goods"
+    // wrapped in a narrow tile) cannot scale between them by height — it
+    // came out half as large again and off the screen. It crossfades.
+    if (!text && isTextLeaf(f) && isTextLeaf(c) && linesOf(f) !== linesOf(c)) continue
     // A card element scrolled out of the card's view has nowhere to come from.
     const cr = c.getBoundingClientRect()
     if (cr.bottom < cardBox.top || cr.top > cardBox.bottom) continue
@@ -322,14 +363,24 @@ export function runSharedMorph({
       cs: snapOf(c, ccs),
       fo: stretch ? originsOf(f) : [],
       co: stretch ? originsOf(c) : [],
+      // A box scaled evenly is placed by where its content sits (`contentOffsetOf`).
+      fa: text || stretch ? 0 : contentOffsetOf(f),
+      ca: text || stretch ? 0 : contentOffsetOf(c),
     })
   }
 
-  for (const { key, f, c, text, fb, cb, stretch, fs, cs, fo, co } of plans) {
+  for (const { key, f, c, text, fb, cb, stretch, fs, cs, fo, co, fa, ca } of plans) {
     const toCard = cb.h / fb.h
     const toFace = fb.h / cb.h
     const sx = stretch ? cb.w / fb.w : toCard
     const [from, to] = opening ? [fb, cb] : [cb, fb]
+    // Each copy's x where it is at its own size and where it is at the
+    // other's, placed so its CONTENT lies over the other's content: the
+    // tile's copy over the card's place, the card's over the tile's.
+    const fAtCard = cb.x + ca - fa * sx
+    const cAtFace = fb.x + fa - ca / sx
+    const fx: [number, number] = opening ? [fb.x, fAtCard] : [fAtCard, fb.x]
+    const cxs: [number, number] = opening ? [cAtFace, cb.x] : [cb.x, cAtFace]
     const fc = copyOf(f, fb, text, fs)
     const cc = copyOf(c, cb, text, cs)
     fc.dataset.morphCopy = `${key}:face`
@@ -339,6 +390,8 @@ export function runSharedMorph({
       cc,
       from,
       to,
+      fx,
+      cx: cxs,
       // The tile's copy: at the tile's size where the tile has it.
       f0: (opening ? [1, 1] : [sx, toCard]) as [number, number],
       f1: (opening ? [sx, toCard] : [1, 1]) as [number, number],
@@ -376,12 +429,12 @@ export function runSharedMorph({
   const timing: KeyframeAnimationOptions = { duration: duration * 1000, easing, fill: "forwards" }
   const waapi: Animation[] = []
   const at = (pair: (typeof pairs)[number], p: number) => {
-    const x = lerp(pair.from.x, pair.to.x, p)
     const y = lerp(pair.from.y, pair.to.y, p)
     return {
       f: [lerp(pair.f0[0], pair.f1[0], p), lerp(pair.f0[1], pair.f1[1], p)] as const,
       c: [lerp(pair.c0[0], pair.c1[0], p), lerp(pair.c0[1], pair.c1[1], p)] as const,
-      t: `translate(${x}px, ${y}px)`,
+      ft: `translate(${lerp(pair.fx[0], pair.fx[1], p)}px, ${y}px)`,
+      ct: `translate(${lerp(pair.cx[0], pair.cx[1], p)}px, ${y}px)`,
     }
   }
   const SAMPLES = 8
@@ -390,8 +443,8 @@ export function runSharedMorph({
     const b = at(pair, 1)
     if (typeof pair.fc.animate !== "function") break
     waapi.push(
-      pair.fc.animate([{ transform: `${a.t} scale(${a.f[0]}, ${a.f[1]})` }, { transform: `${b.t} scale(${b.f[0]}, ${b.f[1]})` }], timing),
-      pair.cc.animate([{ transform: `${a.t} scale(${a.c[0]}, ${a.c[1]})` }, { transform: `${b.t} scale(${b.c[0]}, ${b.c[1]})` }], timing),
+      pair.fc.animate([{ transform: `${a.ft} scale(${a.f[0]}, ${a.f[1]})` }, { transform: `${b.ft} scale(${b.f[0]}, ${b.f[1]})` }], timing),
+      pair.cc.animate([{ transform: `${a.ct} scale(${a.c[0]}, ${a.c[1]})` }, { transform: `${b.ct} scale(${b.c[0]}, ${b.c[1]})` }], timing),
     )
     for (const t of pair.texts) {
       const inFace = pair.fc.contains(t)

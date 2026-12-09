@@ -674,7 +674,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
                       "absolute -translate-x-1/2 whitespace-nowrap",
                       m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/75",
                     )}
-                    style={{ left: xOf(m.ms) }}
+                    // A figure under the NOW dot gives way to it: the dot sat
+                    // over "21", cutting the figure in half (Dec 2026 audit).
+                    style={{ left: xOf(m.ms), opacity: Math.abs(xOf(m.ms) - xOf(now)) < 15 ? 0 : undefined }}
                   >
                     {String(Math.floor(m.minute / 60)).padStart(2, "0")}
                   </span>
