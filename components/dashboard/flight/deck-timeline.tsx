@@ -339,6 +339,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         }
         // Come to rest by now: it follows the clock again.
         if (Math.abs(at - nowRef.current) < NOW_SNAP_MS) {
+          // Following now again: a card's pin goes with it.
+          pinned.current = null
           lastChosen.current = undefined
           pointerRef.current = null
           el.setAttribute("aria-valuetext", "Now")
@@ -571,6 +573,12 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
 
   return (
     <div className="relative shrink-0 overflow-hidden rounded-2xl border border-border bg-card" style={{ height }} aria-label="Duty timeline">
+      {/* A LAYOUT BOUNDARY round everything on the strip (absolute, so not a
+          flex item, which Chrome never takes as one): the pointer's label rolls
+          its digits on every frame of a scroll, and each roll laid out the
+          whole page — the deck's tiles included — ~11ms a frame at 4× (Dec
+          2026 audit). Contained, it lays out the strip alone. */}
+      <div className="absolute inset-0 [contain:strict]">
       <div
         ref={scrollRef}
         onScroll={() => {
@@ -627,7 +635,9 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           onClick={(e) => {
             const x = e.clientX - e.currentTarget.getBoundingClientRect().left - pad
             const t = Math.max(fromMs, Math.min(toMs, fromMs + (x / pxH) * H))
-            placeAt(t, true)
+            // Through `goTo`, so the scroll's rest lands on the instant tapped
+            // exactly — a smooth scroll stops on a whole pixel.
+            goTo(t)
           }}
         >
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
@@ -729,6 +739,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       {/* Back to now, in the strip itself on now's side — over the tiles and
           an open card, the chip it was hid them (the owner, Dec 2026). */}
       <NowChip now={now} />
+      </div>
     </div>
   )
 }

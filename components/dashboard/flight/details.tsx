@@ -113,7 +113,13 @@ export function widgetContent(
     case "flight": {
       // The flight card is the legs and the crew; the FDP is the duty card's
       // (the owner, Dec 2026: "flight card no longer deals with FDP").
-      if (brief.duty.atMs === null || brief.duty.standby) return { header: "label", body: null, actions: [] }
+      // Nothing to fly: the card says so, as its tile does — it opened blank (Dec 2026 audit).
+      if (brief.duty.atMs === null || brief.duty.standby)
+        return {
+          header: "label",
+          body: <p className="text-[15px] font-semibold text-muted-foreground">{brief.duty.standby ? brief.duty.standby.code : "Nothing rostered"}</p>,
+          actions: [],
+        }
       const legs = brief.duty.legs
       return {
         header: "label",

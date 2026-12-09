@@ -39,6 +39,7 @@
  */
 
 import * as React from "react"
+import { WidgetLabel } from "./widget"
 import { PlaneLanding, PlaneTakeoff, Thermometer, Wind } from "lucide-react"
 import { metarConditions, metarReadings, type StationBrief } from "@/lib/weather/brief"
 import { centredCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
@@ -91,8 +92,9 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
   if (stations.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <span className="text-[17px] font-bold leading-tight tracking-tight text-foreground">Airport</span>
-        <p className="py-5 text-center text-xs text-muted-foreground">No duty ahead</p>
+        {/* The other tiles' empty state: the section's name as a label, the reason under it. */}
+        <WidgetLabel title>Airport</WidgetLabel>
+        <p className="text-[15px] font-semibold text-muted-foreground">No duty ahead</p>
       </div>
     )
   }

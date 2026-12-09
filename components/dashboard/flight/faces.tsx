@@ -36,6 +36,7 @@ import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
+import { ClockText } from "./clock-text"
 import { icaoTypeOfOfp } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -200,7 +201,7 @@ export function inboundLate(brief: FlightBrief, i: number): boolean {
   const w = brief.duty.lookups?.inbound
   if (!f || f.outTime || w?.status !== "done" || brief.duty.lookups?.inboundFlightId !== f.id) return false
   const arrival = w.whereabouts.inbound?.arrival ? Date.parse(w.whereabouts.inbound.arrival) : NaN
-  const out = f.scheduledOut && /^\d{1,2}:\d{2}$/.test(f.scheduledOut) ? Date.parse(`${f.date}T${f.scheduledOut.padStart(5, "0")}:00Z`) : NaN
+  const out = scheduledOutMs(f) ?? NaN
   return Number.isFinite(arrival) && Number.isFinite(out) && arrival + MIN_TURN_MIN * 60_000 > out
 }
 
@@ -213,8 +214,8 @@ export function legDelay(brief: FlightBrief, i: number): number | null {
   const f = brief.duty.legs[i]
   const e = brief.duty.estimate?.legs[i]
   if (!f || !e || f.outTime || e.outKind === "scheduled" || e.outMs === null) return null
-  const sched = f.scheduledOut && /^\d{1,2}:\d{2}$/.test(f.scheduledOut) ? Date.parse(`${f.date}T${f.scheduledOut.padStart(5, "0")}:00Z`) : NaN
-  if (!Number.isFinite(sched)) return null
+  const sched = scheduledOutMs(f)
+  if (sched === null) return null
   const late = Math.round((e.outMs - sched) / 60_000)
   return late >= DELAY_SAID_MIN ? late : null
 }
@@ -230,9 +231,10 @@ const DELAY_SAID_MIN = 10
 export function scheduleRange(brief: FlightBrief, i: number): string {
   const f = brief.duty.legs[i]
   const t = brief.duty.times[i]
-  const sep = brief.display?.clockSeparator
-  if (isHHMM(f?.scheduledOut) && isHHMM(f?.scheduledIn)) return ` · ${formatClockDisplay(f.scheduledOut, sep)}–${formatClockDisplay(f.scheduledIn, sep)}Z`
-  return t?.departMs != null && t?.arriveMs != null ? ` · ${brief.clock(t.departMs).replace(/Z$/, "")}–${brief.clock(t.arriveMs)}` : ""
+  // In the pilot's clock (Zulu or local, 12 or 24 hours) — the duty card's.
+  const out = (f ? scheduledOutMs(f) : null) ?? t?.departMs ?? null
+  const inn = (f ? scheduledInMs(f) : null) ?? t?.arriveMs ?? null
+  return out != null && inn != null ? ` · ${brief.clock(out).replace(/Z$/, "")}–${brief.clock(inn)}` : ""
 }
 
 /**
@@ -391,8 +393,9 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   const f = brief.duty.legs[i]
   if (!f) return null
   const t = brief.duty.times[i]
-  const sep = brief.display?.clockSeparator
-  const z = (hhmm: string) => `${formatClockDisplay(hhmm, sep)}Z`
+  // Every time in the pilot's clock — Zulu or local, 12 or 24 hours — as the
+  // duty card and the timeline write it: a leg written in Zulu beside a duty
+  // card in local time read as two different times (Dec 2026 audit).
   const e = brief.duty.estimate?.legs[i]
   const which = end === "dep" ? "OUT" : "IN"
   const lateOf = (d: number | null): Pick<LegEndTime, "late" | "tone"> => {
@@ -402,16 +405,16 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   const recorded = end === "dep" ? f.outTime : f.inTime
   if (isHHMM(recorded)) {
     const at = end === "dep" ? (t?.departMs ?? null) : (t?.arriveMs ?? null)
-    return { label: which, time: z(recorded), ms: at, ...lateOf(offSchedule(f, which, at)) }
+    const time = at === null ? `${formatClockDisplay(recorded, brief.display?.clockSeparator)}Z` : brief.clock(at)
+    return { label: which, time, ms: at, ...lateOf(offSchedule(f, which, at)) }
   }
   const liveMs = end === "dep" ? (e?.outKind === "actual" ? e.outMs : null) : e?.inKind === "actual" ? e.inMs : null
-  if (liveMs != null) return { label: "Live", time: z(new Date(liveMs).toISOString().slice(11, 16)), ms: liveMs, ...lateOf(offSchedule(f, which, liveMs)) }
-  const scheduled = end === "dep" ? f.scheduledOut : f.scheduledIn
+  if (liveMs != null) return { label: "Live", time: brief.clock(liveMs), ms: liveMs, ...lateOf(offSchedule(f, which, liveMs)) }
   const ms = end === "dep" ? t?.departMs : t?.arriveMs
-  const time = isHHMM(scheduled) ? z(scheduled) : ms != null ? brief.clock(ms) : null
-  if (!time) return null
-  const label = end === "dep" ? "STD" : "STA"
   const at = (end === "dep" ? scheduledOutMs(f) : scheduledInMs(f)) ?? ms ?? null
+  if (at === null) return null
+  const time = brief.clock(at)
+  const label = end === "dep" ? "STD" : "STA"
   if (end === "arr" && unloggedLeg(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
   const delay = end === "dep" ? legDelay(brief, i) : null
   return delay !== null ? { label, time, ms: at, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time, ms: at }
@@ -730,7 +733,7 @@ export function LegCardBody({
         {/* In the card a time takes the timeline there (the owner, Dec 2026). */}
         <TimeTap at={variant === "card" ? e.ms : null} label={`${e.label} ${f.flightNumber || ""}`.trim()}>
           <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
-            {e.time}
+            <ClockText text={e.time} />
           </span>
         </TimeTap>
         {e.late && e.late !== "Not logged" && (
@@ -1544,11 +1547,16 @@ function MoreFlagged({ rows }: { rows: Array<{ state: Requirement["state"] }> })
 export interface CurrencyRow {
   key: string
   name: string
+  /** Shorter, for a figure too narrow for the name: a document's code. */
+  short?: string
   state: Requirement["state"]
   figure: string
   /** The last valid day — the dot it lights — or null for what has no expiry (sectors not logged). */
   ymd: string | null
 }
+
+/** A 10px name's width per character, about — whether it fits its figure's column. */
+const NAME_CHAR_PX = 5.4
 
 const SEVERITY: Record<Requirement["state"], number> = { fail: 0, unknown: 1, caution: 1, ok: 2 }
 
@@ -1597,6 +1605,7 @@ export function currencyRows(brief: FlightBrief): CurrencyRow[] {
   const docs = [...brief.currency.attention, ...brief.currency.current].map((l) => ({
     key: `doc-${l.id}`,
     name: l.name,
+    short: l.code && l.code.length < l.name.length ? l.code : undefined,
     state: l.state,
     figure: l.lapsesBeforeDuty ? `${l.figure} · before duty` : l.figure,
     ymd: l.expiryDate || null,
@@ -1703,7 +1712,8 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
                 </span>
                 {/* One line, so the figures side by side share a baseline ("Dangerous Goods" on two lifted its "Expired"). */}
                 <span className="block truncate text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
-                  {r.name}
+                  {/* Too narrow for the name ("Dangerous Go…"), its code (Dec 2026 audit). */}
+                  {r.short && box && r.name.length * NAME_CHAR_PX > (box.w - 8 * (plan.n - 1)) / plan.n ? r.short : r.name}
                 </span>
               </div>
             ))}

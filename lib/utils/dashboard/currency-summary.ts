@@ -34,6 +34,8 @@ export interface CurrencyLine {
   id: string
   /** What the Currencies page calls it: its description, else its code. */
   name: string
+  /** Its code ("DG") — what a tile too narrow for the name writes. */
+  code: string
   state: RequirementState
   /** "45d", "1.2y", "Today", "Expired". */
   figure: string
@@ -114,6 +116,7 @@ export function currencySummary(
       return {
         id: c.id,
         name: (c.description || "").trim() || c.code,
+        code: (c.code || "").trim(),
         state,
         figure: daysFigure(days),
         expiryDate: c.expiryDate,

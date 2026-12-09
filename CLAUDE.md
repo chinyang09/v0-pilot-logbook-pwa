@@ -1504,7 +1504,11 @@ smoothly (`goTo`, landing exactly on the instant) and KEEPS the card's duty
 chosen while it travels and rests there (`pinned`): a max IN lies in the rest
 after the duty, where the pointer alone would choose the next duty and change
 the card under the finger. The pilot's own hand on the strip (a press, a
-wheel, a key), the < / > or Now releases the pin.
+wheel, a key), the < / > or Now releases the pin. So does coming to rest within ten
+minutes of now: the strip follows the clock again, and a pin left on an old
+duty went with it. A tap on the strip itself goes through the same `goTo`, so
+it lands on the instant tapped exactly, not the whole pixel a smooth scroll
+stops on.
 
 **ONE template at every width** (Dec 2026 — the owner: "4x2 and smaller vs
 5x2 and bigger, if possible keep theme and layout similar, 4x2 we can exclude
@@ -1715,7 +1719,7 @@ tile alone at every size (no clipped text). What each drops:
 |---|---|
 | Flight (`flightFaceSize`) | the leg's lines 3 → 2 → 1, the gates under 2.5 cols, the crew strip names (with the seat; with the history 1.4 rows tall) → initials → none, the eyebrow without its weekday ("Leg 1/2" → "1/2"), the turn line without its "… ago" and, narrow, its "Arr …" (`compactLegLine`) |
 | Duty (`DutyClockFace`) | figures 3 → 2 → 1, their captions one word under 2.5 cols (`compactCaption`: Rest, Report, FDP), the headline shorter ("Legal 22:00Z", `compactHeadline`) and smaller |
-| Currency | measured (`currencyFacePlan`): six months or 90 days of dots with the closest under or beside them; too little room for dots and a name, the figures over their names side by side (3 / 2 / 1); "+1" in the label |
+| Currency | measured (`currencyFacePlan`): six months or 90 days of dots with the closest under or beside them; too little room for dots and a name, the figures over their names side by side (3 / 2 / 1); "+1" in the label; a name too long for its figure's column is its CODE ("DG" for "Dangerous Go…", `CurrencyRow.short`) |
 | Limits | one chart, the tightest limit, always; narrow: the next change goes and what is left stays top right; short: the chart thins, the figures keep their corners; "If Late" for the caption under 2.5 cols |
 | Airport | narrow: the wind as "220/15G25" at the foot, no temperature, a hazard as an icon by the code |
 | Days Off | the run as seven pills (amber at the seventh day, red past it), "Off <day>", "12/14d · 17/28d" where not short — a count short of para 5(4)(b) / (c) in its colour (red under 2 / 6, amber under 8), the edge's reason; the para 5 FINDING under them wherever there is room — wide, or tall (two lines narrow). The card colours the counts as the tile does |
@@ -2815,6 +2819,17 @@ of a programmatic fling at 4×, with the Limits card open: 24 long tasks / 1.58s
   timeline's scroller and each tile sit in an ABSOLUTE wrapper carrying the
   containment (`absolute inset-0 [contain:…]`); the region card, sized by its
   style, takes `contain: strict` itself.
+
+A sixth pass (the Dec 2026 audit, 180 frames of a programmatic scroll at 4×,
+traced): the timeline's OVERLAYS — the pointer's label, the Now chip, the
+< / > — sat outside the scroller's boundary, in the strip's flex-item box, and
+the label's rolling digits add and remove spans on every frame of a scroll
+(~4 slots a frame). Each frame laid out the whole page, tiles included: ~670
+layout objects, 2.16s of layout over the scroll. Everything on the strip now
+sits in ONE absolute `[contain:strict]` wrapper: ~270 objects, 0.68s, and a
+frame ~10% cheaper overall. What a frame still costs is the tiles re-reading
+the pointer (the duty and limits faces each minute crossed — at a fling's
+speed, every frame), the label's roll, and the chart stepping its grid.
 
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
@@ -6597,6 +6612,11 @@ When making changes, be aware of these high-impact files:
 - Do not name a limits band stretch by its SHARE of the width — `bandLabel` by its px (a 2 × 3 cut "Flt 28d" to "lt 28")
 - Do not give a phone's tall currency tile the wide grid's divided rows (`CurrencyFill` is for `FACE_WIDE_COLS` and up), or let a figure's name wrap under it (the figures side by side lose their baseline)
 - Do not let a sun widget's ✈ wrap over its arrow — narrow it is the arrow alone (`Phase bare`)
+- Do not put anything on the deck timeline outside its absolute `[contain:strict]` wrapper — the pointer label's rolling digits change every frame of a scroll, and outside it each change laid out the whole page
+- Do not write a Flight Deck time with a hard "Z" or off a stored `HH:MM` — go through `brief.clock` at the instant (`legEndTime`, `scheduleRange`), so the leg card follows the pilot's clock (Zulu or local, 12 or 24 hours) as the duty card does; it wrote "11:16Z" beside a duty card in local time. A 12-hour time in a figure or a leg sets its AM / PM small (`ClockText`)
+- Do not number an hour axis off `brief.clock` — a 12-hour clock gave the FDP bar "12, 02"; the hour figures are 24-hour on the display clock, counted on it (`FdpBar`'s `hourOf`), as the timeline's
+- Do not leave a card blank where its tile says why — the Flight & Crew card says "Nothing rostered" (or the standby) as its tile does, and an empty tile is its section's label over the reason, the airport's too
+- Do not key a list that moves with the pointer by its START (`HeadroomSpark`'s band runs): the first stretch was a new element at every grid step — by place
 - Do not draw the duty tile's or card's FDP bar in any other look than the timeline's (`FdpBar` on the shared `DUTY_FILL` / `FDP_FILL`: duty box, dashed maximum, FDP box, legs flown in ink and to fly in the accent, the pointer reaching past)
 - Do not show a card without its tile's edge — the sheet keeps `TONE_BORDER` open and closed alike
 - Do not let a card line appear only away from now (the currency card's "As at …" is always said, "today, 8 Dec 26" at now), and do not lay the currency dots from the grid's left edge: centre the columns the start fills (`CurrencyDots`' `shift`)
