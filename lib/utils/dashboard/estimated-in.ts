@@ -44,6 +44,8 @@ export interface LegEstimate {
   inKind: EstimateKind
   /** Minutes late at the IN against the schedule (negative early); null without a scheduled IN. */
   delayMin: number | null
+  /** Off blocks and not down yet, past every estimate: the IN is held at NOW (`nowMs`). */
+  overdue?: boolean
 }
 
 export interface DutyInEstimate {
@@ -53,6 +55,8 @@ export interface DutyInEstimate {
   kind: EstimateKind
   /** Minutes late against the last leg's scheduled IN; null without a schedule. */
   delayMin: number | null
+  /** A leg is off blocks past its estimated IN with nothing heard: the IN is no earlier than now. */
+  overdue?: boolean
   legs: LegEstimate[]
 }
 
@@ -66,6 +70,13 @@ export function estimateDutyIn(
   live: Readonly<Record<string, FlightTimesLive | null | undefined>>,
   /** The aeroplane coming in for a leg not yet flown: its arrival, ms. */
   inbound: { legId: string; arrivalMs: number } | null = null,
+  /**
+   * The clock, for the duty IN PROGRESS only: a leg that is off blocks and
+   * not down yet cannot land in the past, so its IN is held at now and the
+   * legs after it are pushed on by it. Off a duty in progress, leave it out —
+   * a past duty not logged is not "landing now".
+   */
+  nowMs: number | null = null,
 ): DutyInEstimate | null {
   const out: LegEstimate[] = []
   // The delay the previous leg hands on: its IN past its schedule.
@@ -121,8 +132,16 @@ export function estimateDutyIn(
       inMs = schedIn
     }
 
+    // Off blocks, nothing heard of a landing, and the estimate gone by: it is
+    // still flying (or not logged yet), so it lands no earlier than now.
+    let overdue = false
+    if (nowMs !== null && outKind === "actual" && inKind !== "actual" && inMs !== null && inMs < nowMs) {
+      inMs = nowMs
+      inKind = "estimated"
+      overdue = true
+    }
     const delayMin = inMs !== null && schedIn !== null ? Math.round((inMs - schedIn) / MIN) : null
-    out.push({ outMs, outKind, inMs, inKind, delayMin })
+    out.push(overdue ? { outMs, outKind, inMs, inKind, delayMin, overdue } : { outMs, outKind, inMs, inKind, delayMin })
     if (delayMin !== null) {
       carried = delayMin * MIN
       carriedKind = inKind === "scheduled" ? "scheduled" : "estimated"
@@ -130,5 +149,6 @@ export function estimateDutyIn(
   }
   const last = out[out.length - 1]
   if (!last || last.inMs === null) return null
-  return { ms: last.inMs, kind: last.inKind, delayMin: last.delayMin, legs: out }
+  const overdue = out.some((l) => l.overdue)
+  return overdue ? { ms: last.inMs, kind: last.inKind, delayMin: last.delayMin, overdue, legs: out } : { ms: last.inMs, kind: last.inKind, delayMin: last.delayMin, legs: out }
 }

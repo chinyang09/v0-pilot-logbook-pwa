@@ -55,6 +55,7 @@ import type { Personnel } from "@/types/entities/crew.types";
 import type { Airport } from "@/types/entities/airport.types";
 import { entryTypePatch } from "@/lib/utils/entry-type";
 import { normalizeRegistration } from "@/lib/utils/string";
+import { formatDay } from "@/lib/utils/date";
 import { normalizeAircraftType } from "../shared/aircraft-type-map";
 import { resolveCrewByName } from "../shared/crew-resolver";
 import { normalize } from "../shared/name-normalize";
@@ -1145,7 +1146,7 @@ function fillBlanks(
 /** A one-line description of a row, for the review list. */
 function describe(flight: FlightLogCreate): string {
   if (flight.entryType === "simulator") {
-    return `${flight.date} · Simulator ${flight.simulatedInstrumentTime}`;
+    return `${formatDay(flight.date)} · Simulator ${flight.simulatedInstrumentTime}`;
   }
   const route = [
     flight.departureIata || flight.departureIcao,
@@ -1153,7 +1154,7 @@ function describe(flight: FlightLogCreate): string {
   ]
     .filter(Boolean)
     .join("→");
-  return [flight.date, flight.flightNumber, route, flight.aircraftReg]
+  return [formatDay(flight.date), flight.flightNumber, route, flight.aircraftReg]
     .filter(Boolean)
     .join(" · ");
 }

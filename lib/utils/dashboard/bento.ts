@@ -19,102 +19,139 @@ export const GRID_COLUMNS = 6
 export const MAX_ROWS_SPAN = 5
 
 /**
- * A WIDE grid has twelve columns (the owner, Nov 2026: on a desktop the
- * Flight Deck takes the whole width, "else widgets will end up very huge
- * wasting good space"). Six columns across a 1,100px page made every tile
- * twice a phone's width with a phone's content in it; on twelve, a tile is
- * placed at about a phone's width per six columns, and a face given more
- * than that lays out more (`faceSizeOn`).
+ * Columns on a grid wider than a phone's are COUNTED off its width, not fixed
+ * (the owner, Dec 2026: "just like native iphone and ipad. Each grid are of
+ * the same size just that ipad has more grids … ipad on portrait has more
+ * rows and landscape has more columns"). `WIDE_GRID_COLUMNS` is only the
+ * count the wide grid is designed around before it has been measured.
  */
 export const WIDE_GRID_COLUMNS = 12
-/** The grid's width from which it is the wide grid, px. */
-export const WIDE_GRID_MIN_PX = 760
+/** The grid's width from which it is no longer a phone's (six columns), px — where the counted columns pass six and a half. */
+export const WIDE_GRID_MIN_PX = 434
 
 /**
- * Which grid a screen has: `narrow` (a phone, a narrow panel — six columns),
- * `wide` (twelve, held LANDSCAPE) or `tall` (twelve, held PORTRAIT — an iPad
- * upright). Each keeps its own sizes: a layout for one is not the other's.
+ * Which grid a screen has: `narrow` (a phone — six columns), `wide` (more,
+ * held LANDSCAPE) or `tall` (more, held PORTRAIT — an iPad upright). Each
+ * keeps its own arrangement; within a kind the columns and rows are the
+ * screen's own (`deckMetrics`), and an arrangement made on one screen is
+ * scaled to another's (`rescalePlaces`).
  */
 export type GridKind = "narrow" | "wide" | "tall"
 
+/** The columns a grid of `kind` is DESIGNED around, before the screen is measured (`deckMetrics` has the screen's own). */
 export function columnsOf(grid: GridKind): number {
   return grid === "narrow" ? GRID_COLUMNS : WIDE_GRID_COLUMNS
 }
 
 /**
- * SQUARE CELLS (the owner, Dec 2026: "rows and columns should be of same
- * size. So that we can make square widgets … a 3x3 doesn't make a square it
- * makes it very confusing"). A row is as tall as a column is wide, so a tile
- * N × N is square on every screen. Rows used to be a share of the height —
- * five under the timeline on a phone — which made a phone's row ~1.8 columns
- * tall.
+ * ONE CELL SIZE ON EVERY SCREEN, the screen's own COUNT of them (the owner,
+ * Dec 2026, after iOS's home screen: the same icon grid on an iPhone and an
+ * iPad, the iPad holding more of it). A cell is about `TARGET_CELL_PX`
+ * square; the screen's width says how many COLUMNS it holds and its height
+ * how many ROWS, and each is then STRETCHED a little so the last column
+ * meets the edge and the last row meets the nav — no band of empty screen
+ * (the owner: "slight row and column height difference is fine so that we
+ * don't have ugly white space"). So a cell is square to within half a cell
+ * over the count (a phone's 11 rows: ±5%), and a tile N × N is square to the
+ * eye.
  *
- * So the COLUMNS fix the cell and the screen's height decides how many ROWS
- * it has (`deckMetrics`): a Pixel 10 has ten, an iPad on its side six. The
- * defaults are laid out for `GRID_ROWS` — the fewest each kind of screen has
- * in practice — and a shorter screen scrolls the grid rather than squeezing
- * it. The TIMELINE over the tiles takes one cell's height where a cell is tall
- * enough for it, else two (`timelineRowsFor`), so it stays on the grid's lines.
+ * A PHONE keeps six columns whatever its width (360 to 430px: cells 49 to
+ * 60px), as an iPhone keeps its four — its arrangement is the same on every
+ * phone. Past a phone the columns are counted: an iPad mini upright 11, an
+ * iPad Air upright 12 and on its side 17, a desktop's full width 20 or more.
  */
-export const GRID_ROWS: Record<GridKind, number> = { narrow: 8, wide: 6, tall: 11 }
+export const TARGET_CELL_PX = 60
 
-/** The rows the defaults are laid out for on `grid` (the screen's own count is `deckMetrics`'). */
+/** The rows the defaults are designed around before the screen is measured — a phone's 9, an iPad's. */
+export const GRID_ROWS: Record<GridKind, number> = { narrow: 9, wide: 9, tall: 13 }
+
+/** The rows of tiles `grid` is designed around (the screen's own count is `deckMetrics`'). */
 export function rowsOf(grid: GridKind): number {
   return GRID_ROWS[grid]
 }
 
-/** The box the Flight Deck's tiles have, `heightPx` its height where known: twelve columns from 760px, `tall` when it is taller than wide. */
+/** The columns a grid `widthPx` wide holds: six on a phone, else as many `TARGET_CELL_PX` cells as fit, rounded. */
+export function columnsFor(widthPx: number): number {
+  if (!(widthPx > 0)) return GRID_COLUMNS
+  return Math.max(GRID_COLUMNS, Math.round((widthPx + GRID_GAP_PX) / (TARGET_CELL_PX + GRID_GAP_PX)))
+}
+
+/** The box the Flight Deck's tiles have, `heightPx` its height where known: a phone's six columns, else `tall` when taller than wide. */
 export function gridKindFor(widthPx: number, heightPx = 0): GridKind {
-  if (widthPx < WIDE_GRID_MIN_PX) return "narrow"
+  if (columnsFor(widthPx) <= GRID_COLUMNS) return "narrow"
   return heightPx > widthPx ? "tall" : "wide"
 }
 
-/** A cell's side, px, on a grid `widthPx` wide: a column's width — and so a row's height. */
+/** A column's width on a grid `widthPx` wide, px. */
 export function cellPxFor(grid: GridKind, widthPx: number): number {
-  const columns = columnsOf(grid)
+  const columns = grid === "narrow" ? GRID_COLUMNS : columnsFor(widthPx)
   return Math.max(1, (widthPx - GRID_GAP_PX * (columns - 1)) / columns)
 }
 
 /** The least height the timeline is drawn at, px: a cell this tall holds it alone. */
 export const TIMELINE_MIN_PX = 84
 
-/** The cells the timeline takes: one where a cell is tall enough for it, two where not (a phone's ~58px cells). */
+/** The cells the timeline takes: one where a cell is tall enough for it, two where not (a ~60px cell). */
 export function timelineRowsFor(cellPx: number): 1 | 2 {
   return cellPx >= TIMELINE_MIN_PX ? 1 : 2
 }
 
-/** The fewest rows a screen is given: a phone on its side scrolls them. */
+/** The fewest rows of tiles a screen is given: a phone on its side scrolls them. */
 const MIN_SCREEN_ROWS = 4
 
 export interface DeckMetrics {
   grid: GridKind
   /** The grid's width, px. */
   widthPx: number
-  /** A cell's side, px — a column's width and a row's height. */
+  /** Its columns: six on a phone, counted off the width past one (`columnsFor`). */
+  columns: number
+  /** A column's width, px. */
+  colPx: number
+  /** A row's height, px: the column's width stretched (or squeezed) so the rows meet the foot. */
   cellPx: number
   /** The rows of cells under the timeline that fit the screen. */
   rows: number
-  /** The timeline's height, px: `timelineRowsFor` cells and the gap between. */
+  /** The timeline's height, px: `timelineRowsFor` rows and the gap between. */
   timelinePx: number
 }
 
 /**
  * The deck in a box `widthPx` × `heightPx` (the whole Flight Deck, the
- * timeline included): its grid, its square cell, the timeline's height and
- * the rows of tiles that fit under it — the gap between the two is one of the
- * grid's gaps.
+ * timeline included): its columns at the screen's width, and its rows — the
+ * timeline's one or two and the tiles' — as many cells about a column's
+ * width as the height holds, ROUNDED, then each row stretched so they fill
+ * it exactly: the timeline, the gap under it and the tiles' rows end on the
+ * box's foot to the pixel. A screen too short for four rows of tiles (a
+ * phone on its side) keeps square cells and scrolls.
  */
 export function deckMetrics(widthPx: number, heightPx: number): DeckMetrics {
   const grid = gridKindFor(widthPx, heightPx)
-  const cellPx = cellPxFor(grid, widthPx)
-  const t = timelineRowsFor(cellPx)
-  const timelinePx = Math.round(t * cellPx + (t - 1) * GRID_GAP_PX)
-  const rows = heightPx > 0 ? Math.max(MIN_SCREEN_ROWS, Math.floor((heightPx - timelinePx) / (cellPx + GRID_GAP_PX))) : rowsOf(grid)
-  return { grid, widthPx, cellPx, rows, timelinePx }
+  const columns = grid === "narrow" ? GRID_COLUMNS : columnsFor(widthPx)
+  const colPx = widthPx > 0 ? Math.max(1, (widthPx - GRID_GAP_PX * (columns - 1)) / columns) : DESIGN_CELL_PX[grid]
+  const t = timelineRowsFor(colPx)
+  if (!(heightPx > 0)) {
+    return { grid, widthPx, columns, colPx, cellPx: colPx, rows: rowsOf(grid), timelinePx: Math.round(t * colPx + (t - 1) * GRID_GAP_PX) }
+  }
+  // Every row on the deck — the timeline's and the tiles' — is one more cell
+  // and one more gap (the gap under the timeline is a grid gap too).
+  const total = Math.round((heightPx + GRID_GAP_PX) / (colPx + GRID_GAP_PX))
+  if (total - t < MIN_SCREEN_ROWS) {
+    const timelinePx = Math.round(t * colPx + (t - 1) * GRID_GAP_PX)
+    const rows = Math.max(MIN_SCREEN_ROWS, Math.floor((heightPx - timelinePx) / (colPx + GRID_GAP_PX)))
+    return { grid, widthPx, columns, colPx, cellPx: colPx, rows, timelinePx }
+  }
+  const row = (heightPx - GRID_GAP_PX * (total - 1)) / total
+  const timelinePx = Math.round(t * row + (t - 1) * GRID_GAP_PX)
+  const rows = total - t
+  // The tiles' rows take what the timeline's rounding left: they end on the
+  // foot. Floored to a hundredth, so their sum never runs a hair past it (and
+  // scrolls).
+  const cellPx = Math.floor(((heightPx - timelinePx - GRID_GAP_PX * rows) / rows) * 100) / 100
+  return { grid, widthPx, columns, colPx, cellPx, rows, timelinePx }
 }
 
 /** A typical cell on each grid, px — what a size is read against before the screen has been measured. */
-export const DESIGN_CELL_PX: Record<GridKind, number> = { narrow: 58, wide: 88, tall: 59 }
+export const DESIGN_CELL_PX: Record<GridKind, number> = { narrow: 58, wide: 60, tall: 60 }
 
 /** The cells `px` takes on a grid of `cellPx` cells (gaps included between them). */
 export function cellsFor(px: number, cellPx: number): number {
@@ -167,21 +204,20 @@ const PHONE_THIRD_PX = (366 + GRID_GAP_PX) / 3
 
 /**
  * A size as a face reads it on either grid. The narrow (phone) grid is
- * `faceSize` exactly, so a phone lays out as it always has. On the WIDE grid
+ * `faceSize` exactly, so a phone lays out as it always has. On a wider grid
  * the columns are read off the tile's real width — in thirds of a phone's
  * row — so a tile a phone's width is a face 3 wide, and one half again as
  * wide is a face 4.5 wide, which lays out more (every leg side by side,
- * several airports, the limits in pairs). Rows are the grid's, as before.
+ * several airports, the limits in pairs). Rows are read off the real height.
+ * `colPx` is the grid's column width (`DeckMetrics.colPx`), `rowPx` its row.
  */
-export function faceSizeOn(size: TileSize, grid: GridKind, gridPx: number, rowPx = 0): TileSize {
+export function faceSizeOn(size: TileSize, grid: GridKind, colPx: number, rowPx = 0): TileSize {
   // Rows as a face reads them: its real height in the old grid's rows.
   // In quarters: square cells are a finer step than the old rows (a phone's
   // 2, 3 and 4 cells read 0.75, 1.25 and 1.5), and halves made 2 and 3 alike.
   const rows = rowPx > 0 ? Math.max(0.5, Math.round(((size.rows * rowPx + size.rows * GRID_GAP_PX) / FACE_ROW_PX) * 4) / 4) : size.rows / 2
-  if (grid === "narrow" || !(gridPx > 0)) return { cols: size.cols / 2, rows }
-  const columns = WIDE_GRID_COLUMNS
-  const col = (gridPx - GRID_GAP_PX * (columns - 1)) / columns
-  const px = size.cols * col + (size.cols - 1) * GRID_GAP_PX
+  if (grid === "narrow" || !(colPx > 0)) return { cols: size.cols / 2, rows }
+  const px = size.cols * colPx + (size.cols - 1) * GRID_GAP_PX
   return { cols: Math.round(((px + GRID_GAP_PX) / PHONE_THIRD_PX) * 4) / 4, rows }
 }
 
@@ -193,6 +229,63 @@ const FACE_ROW_PX = 164
 
 /** A face this wide (in thirds of a phone's row) has room for more than a phone shows. */
 export const FACE_WIDE_COLS = 4.25
+
+/** A grid's size in cells — what an arrangement was made on. */
+export interface GridDims {
+  cols: number
+  rows: number
+}
+
+/**
+ * An arrangement made on one screen, put on another of the same kind with a
+ * different count of cells (an iPad mini and an iPad Air upright, a window
+ * resized, a layout from before the count was the screen's own): every
+ * tile's EDGES scaled by the ratio and rounded, so tiles that met still meet
+ * and none overlaps — the pilot's arrangement, at the new screen's size, with
+ * no band of empty cells where the screen grew. The same dims hand it back
+ * untouched.
+ */
+export function rescalePlaces<T extends string>(places: Record<T, TilePos>, from: GridDims, to: GridDims): Record<T, TilePos> {
+  if (from.cols === to.cols && from.rows === to.rows) return places
+  const fc = to.cols / Math.max(1, from.cols)
+  const fr = to.rows / Math.max(1, from.rows)
+  const out = {} as Record<T, TilePos>
+  for (const id of Object.keys(places) as T[]) {
+    const p = places[id]
+    const c0 = Math.round(p.col * fc)
+    const r0 = Math.round(p.row * fr)
+    out[id] = {
+      col: c0,
+      row: r0,
+      cols: Math.max(1, Math.round((p.col + p.cols) * fc) - c0),
+      rows: Math.max(1, Math.round((p.row + p.rows) * fr) - r0),
+    }
+  }
+  return out
+}
+
+/**
+ * Rows split among bands in proportion to `weights`, each at least its
+ * `least`, the remainder going to the bands that lost most to rounding —
+ * how a default arrangement takes whatever rows a screen has.
+ */
+export function splitRows(rows: number, weights: readonly number[], least: readonly number[] = []): number[] {
+  const total = weights.reduce((a, b) => a + b, 0)
+  const exact = weights.map((w) => (rows * w) / total)
+  const out = exact.map((e, i) => Math.max(least[i] ?? 1, Math.floor(e)))
+  let left = rows - out.reduce((a, b) => a + b, 0)
+  const byLoss = exact.map((e, i) => [e - Math.floor(e), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  for (let k = 0; left > 0 && byLoss.length > 0; k = (k + 1) % byLoss.length, left--) out[byLoss[k][1]]++
+  // Too few rows for every band's least: take from the largest, never below its least.
+  while (left < 0) {
+    let at = -1
+    for (let i = 0; i < out.length; i++) if (out[i] > (least[i] ?? 1) && (at < 0 || out[i] > out[at])) at = i
+    if (at < 0) break
+    out[at]--
+    left++
+  }
+  return out
+}
 
 /* ── Places: the home screen ─────────────────────────────────────────────── */
 

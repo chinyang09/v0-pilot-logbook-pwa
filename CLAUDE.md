@@ -1607,15 +1607,13 @@ on the Google Pixel 10 … behave like a mobile phone where you can add widget
 and then change their size … it doesn't have to fit to the bottom and there
 can be spaces between widgets … a fixed number of grids and it's free and easy
 to be placed within the grids"; it was an ORDER of sizes packed edge to edge).
-The screen is a grid of SQUARE cells under the timeline (the owner, Dec 2026:
-"rows and columns should be of same size … a 3x3 doesn't make a square it
-makes it very confusing") — six columns on a phone, twelve on an iPad or a
-desktop (`columnsOf`); the columns fix the cell, a row is as tall as a column
-is wide, and the screen's height decides how many rows it has (`deckMetrics`:
-a 360–411px phone 8 or 9, an iPad on its side 6, upright 13; `GRID_ROWS` are
-the fewest each kind has, what the defaults are laid out for). The timeline
-takes one cell's height where a cell is tall enough for it (84px), two on a
-phone (`timelineRowsFor`) — and every
+The screen is a grid of cells of ONE SIZE ON EVERY DEVICE, the device holding
+as many as fit (the owner, Dec 2026: "just like native iphone and ipad. Each
+grid are of the same size just that ipad has more grids … ipad on portrait has
+more rows and landscape has more columns … slight row and column height
+difference is fine so that we don't have ugly white space"; see "One cell
+size" below). The timeline takes two rows of cells (`timelineRowsFor`; one
+where a cell is 84px or more) — and every
 tile has a PLACE in it, its top-left cell and its size (`TilePos`). Nothing is
 packed or grown to fill: an empty cell stays empty. A LONG PRESS on any tile
 (450ms held still — the owner: "similar to how Android and Apple do it"; there
@@ -1652,17 +1650,22 @@ held them all is REFUSED, as a home screen refuses a drop it has no room for
 (`placeTileOnScreen`): the tile in hand keeps the last place that fitted.
 Only a layout loaded that way (a size too tall for the rows) puts a tile below
 the foot, and the grid then scrolls. The places are per device and per grid
-(`ooo:dashboard-places:v8`, `-wide:v8`, `-tall:v8`, `use-dashboard-layout.ts`;
-v8 because a row became a square cell — an older layout is not carried
-across, the defaults are taken). Stored places that overlap are
-pushed apart on load (`normaliseTilePositions`). The defaults
-(`defaultPositions`, an enabled extra tile at the first place it fits): a
-phone's flight across the top three rows (6 × 3), the duty and the currency side
-by side under it (3 × 2 each), the airport and the limits beside each other
-under those (3 × 3 each, squares) — eight rows; landscape the flight 8 × 3
-with the duty 4 × 3 beside it, the airport 6 × 3, the currency and the limits
-3 × 3 squares; upright the flight 8 × 5 and the duty 4 × 5, the airport a
-6 × 6 square, the currency over the limits 6 × 3 each. On a
+(`ooo:dashboard-places:v9`, `-wide:v9`, `-tall:v9`, `use-dashboard-layout.ts`),
+each kept WITH the cells it was made on (`{ dims, places }`) and SCALED to the
+screen it is shown on (`rescalePlaces`: every edge by the ratio, rounded, so
+tiles that met still meet) — an iPad mini and an iPad Air, a window resized.
+A v8 arrangement is read as made on its grid's old columns (6 / 12) and the
+rows it used, and scaled to fill the screen. Stored places that overlap are
+pushed apart on load (`normaliseTilePositions`). The defaults are GENERATED
+for the screen's own cells (`defaultPlaces`, bands split by `splitRows`) and
+fill every one of them: a phone's flight across the top, the duty beside the
+currency, the airport beside the limits (rows 3 / 2.5 / 3.5 — nine rows
+3 / 3 / 3, ten 3 / 3 / 4, eleven 4 / 3 / 4); landscape the flight two-thirds
+wide beside the duty over the airport, currency and limits (rows 4 : 5);
+upright the flight and the duty over the airport beside the currency over the
+limits (rows 1 : 2). An enabled extra tile goes at the first place it fits —
+with the defaults filling the screen, Add Widget asks the pilot to make room
+first (a toast). On a
 standby the flight tile is not drawn, and the tiles round its place grow into
 it (`fillLayout`, below).
 
@@ -1685,15 +1688,25 @@ timeline has chosen and worked out only while it is ON:
 | Briefing | each leg's OFP: cruise, trip time, block fuel, the alternate, NOTAMs — "No OFP" where none is imported | the same per leg, TOW against its maximum (amber within 1% — `towTight` —, RED over it — `towOver`; warning amber, exceedance red, the owner, Dec 2026), Open the briefing (`ofpBrief` via `journalOf`) |
 | Logbook | the month AT THE TIMELINE'S POINTER, counted to its UTC day (`logbookMonth`'s `uptoDay`, live as it scrolls — the owner, Dec 2026 — read in the TILE, `briefAtDay`), else the duty's month: the block FLOWN large with the span it covers on a line of its own under it ("flown · 1–16 Dec", `logbookSpan` — to today in the current month; it sat in the label, "to 16 D…", and was cut at 2 × 2, the owner), then the month as a BAR — flown in ink against flown + what is still ROSTERED (`rosteredMinutes`, the rostered sectors' scheduled block) — with "+25:40 rostered" under it so the bar has words (the owner: the bar "doesn't tell user anything"); sectors · landings · night only from a tile three cells tall; "N not logged" in the label (amber; "N to log" narrow) | Block Flown (and its span), sectors, landings, night, Still Rostered "+7:00" with its sectors and what the month comes to, and every past sector not logged (amber) with Open |
 
-**THE CELLS ARE SQUARE** (the owner, Dec 2026; rows were a share of the
-height before, ~1.8 columns tall on a phone). The deck's box (measured in a
-ResizeObserver) decides everything at once — `deckMetrics`: the grid
-(`gridKindFor`: `narrow` six columns under 760px, `wide` twelve landscape,
-`tall` twelve portrait), the cell (a column's width — and a row's height),
-the timeline's height and the rows of tiles that fit under it (at least four;
-a layout taller than the screen scrolls the wrapper). The dashboard hands the
-measured cell and rows to the layout store (`setCurrentGrid`), so a size's
-minimum and the screen's foot are read against the screen in use. A face
+**One cell size, the screen's own count, stretched to the edges** (the owner,
+Dec 2026, after iOS's home screen; it was six columns on a phone and twelve
+everywhere else, square rows floored, which left up to a row of empty screen
+over the nav and gave an iPad on its side 90px cells and upright 59px ones).
+The deck's box (measured in a ResizeObserver) decides everything at once —
+`deckMetrics`, tested on nine devices in `bento.test.ts`:
+
+| | Rule |
+|---|---|
+| columns | a PHONE six whatever its width (360–430px: 49–63px cells — an iPhone keeps four icons across on every model); past a phone as many `TARGET_CELL_PX` (60) cells as the width holds, ROUNDED (`columnsFor`): iPad mini upright 11, iPad Air upright 12 and on its side 17, iPad Pro on its side 20, a desktop 18–21. Each column `(width − gaps) / columns`, so the last meets the edge |
+| rows | the timeline's two and the tiles' together, as many cells about a column's width as the box's height holds, ROUNDED, then each row stretched (or squeezed) so they end on the box's foot to under a pixel — a row within ±10% of a column, so N × N is still square to the eye. The tiles' rows take what the timeline's rounding left, floored to a hundredth so their sum never runs a hair past the foot. Fewer than four rows of tiles (a phone on its side): square cells, and the grid scrolls |
+| kind | `narrow` (six columns), else `wide` (landscape) or `tall` (upright) — each keeps its own arrangement |
+| foot | the deck ends ONE grid gap over the nav (`--deck-bottom`: the bar's 60px over `--nav-bottom-offset` and 8px; at 1120px and up the gutter or the home indicator) — `--chrome-bottom`'s 20px breathing band is for a scroller's last row, which the deck has none of |
+
+The dashboard hands the measured columns, rows and both cell sides to the
+layout store (`setCurrentGrid`, in the ResizeObserver callback before the
+render that uses them), so a size's minimum (`minSizeOf`: width against the
+column, height against the row) and the screen's foot are read against the
+screen in use. A face
 reads its rows off its real height in QUARTERS of the old 164px rows
 (`faceSizeOn`: a phone's 2, 3, 4 cells are 0.75, 1.25, 1.5 — halves made 2
 and 3 alike) and its columns in THIRDS of a phone's row; the currency's dots
@@ -1767,7 +1780,9 @@ standbys too ("SBY", "From …"). With a standby chosen the flight, Sun & Night
 and Briefing tiles are not drawn (`STANDBY_HIDDEN` — no legs, no OFP, no
 sunrise to fly through), no flight lookups are asked, the airport tile reads
 HOME BASE (`DEFAULT_HOME_BASE`, the airport a call-out flies from; its TAF
-lit over the standby and an hour past it, tagged "SBY"), and the duty tile reads the
+lit over the standby and an hour past it, tagged "SBY") — as it does with
+NOTHING rostered (it read "No duty ahead" over an empty cell; its METAR is
+now whatever the roster holds — Dec 2026 audit) —, and the duty tile reads the
 standby (`dutyClockView`'s standby branch: On / Next / Later Standby, "Not
 called", its window on the strip filled to now; From / Left / Until), its card
 adding Counts Toward Limits (para 6(7)'s 20%) and the 18-hour cap (6(2)(a)).
@@ -1893,7 +1908,7 @@ and another widget can be expanded" — after a tiling window manager):
 
 | | Rule |
 |---|---|
-| no header | `useHeaderless` (`lib/layout/panel-mode.ts`, a counted hold) while the deck is on screen below the split layout; the shell hides its header band (`desktop-layout.tsx`) and the page's top is the status bar and 8px (`--top-inset`), not `--chrome-top`. The split layout keeps its header (the nav pill lives there) with nothing in it |
+| no header | `useHeaderless` (`lib/layout/panel-mode.ts`, a counted hold) while the deck is on screen wherever the nav is at the BOTTOM — a phone, and a tablet under 1120px (an iPad upright) while no detail panel is open; the shell hides its header band (`desktop-layout.tsx`) and the page's top is the status bar and 8px (`--top-inset`), not `--chrome-top`. Upright, the header was ~90px of nothing over the timeline (the owner, Dec 2026). A flight opened from a card brings the panel back, and with it the header that carries its Save / Cancel. At 1120px and up the header stays (the nav pill lives there) |
 | chips | `DeckChips` (`dashboard-actions.tsx`), portalled, where the undo toast sits: ADD WIDGET and DONE while arranging, nothing else. Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
 | region card | `WidgetSheet`'s `region` — the grid's box (`[data-bento-scroll]`, read at the tap and on a resize): the card grows from its tile to the grid's place, as tall as the grid and as wide (up to `REGION_MAX_PX` 720, over its tile, inside the grid — the tiles beside it veiled). No scrim over the timeline, no focus trap, no menu lock: the timeline above keeps scrolling and the card reads at its pointer. Collapse is a button in the title bar (`CardTitle`'s `onCollapse`), Escape or Back; it goes back into its tile. Another widget is opened by collapsing and tapping it — a row of the other widgets under the title bar (a dock) was built and taken out (the owner: "I don't need the carousel") |
 
@@ -1959,6 +1974,19 @@ red — only a LIVE estimate speaks, `estimateConcern`); the duty card's
 Estimated IN row. Lookups are
 asked every 5 minutes within 3 hours of the duty and on it
 (`useDutyLookups`'s `fast`), every 15 otherwise.
+
+**A leg off blocks cannot land in the past** (`estimateDutyIn`'s `nowMs`,
+Dec 2026 audit): on the duty IN PROGRESS only, a leg with an actual OUT and
+nothing heard of a landing, whose estimate has gone by, is held at NOW
+(`overdue`) and the legs after it pushed on — it read "Estimated IN 11:02Z ·
+0:30 late" at 11:32 with the aeroplane still flying. The Estimated IN row
+then says "Not down yet". Off the duty in progress no clock is passed: a past
+duty not logged is not "landing now". The duty card's IN pair says **"Sch"
+only of the SCHEDULE** — the last leg's scheduled IN, the STA the flight tile
+prints (`dutyCore`); it read the OUT + the planned block once off blocks
+("Sch 11:02Z" beside an STA of 10:32Z). The FDP BAR (`FdpBar`) draws the legs
+still to land and the FDP where they are now EXPECTED, as the timeline draws
+a duty running late; the figures stay the schedule's.
 
 **The card IS the tile, lifted — the flight card's context preview** (the
 owner, Nov 2026: the first sheet — a title bar, a close button, grouped
@@ -2115,11 +2143,10 @@ instead (`header: "label"`), so no name appears twice.
   to the deck when the deck sent the pilot (two Backs side by side was the
   owner's report). A detail opened over a page (a crew member on a phone)
   has the overlay's Back, which returns to the page it came from.
-- **The WIDE grid** — from a grid 760px wide (`WIDE_GRID_MIN_PX`) the bento
-  has TWELVE columns (`WIDE_GRID_COLUMNS`) with places of its own
-  (`ooo:dashboard-places-wide:v8` held landscape, `-tall:v8` held upright —
-  `DEFAULT_WIDE_TILE_POSITIONS` / `DEFAULT_TALL_TILE_POSITIONS`), its cells
-  square like a phone's (`deckMetrics`). A face is told its REAL width (`faceSizeOn` — in thirds of a
+- **The WIDE grid** — past a phone the bento has as many columns as its width
+  holds (`columnsFor`) with places of its own (`ooo:dashboard-places-wide:v9`
+  held landscape, `-tall:v9` held upright), its cells a phone's size
+  (`deckMetrics`). A face is told its REAL width (`faceSizeOn` — in thirds of a
   phone's row, so a tile a phone wide is still 3), and from `FACE_WIDE_COLS`
   (4.25) lays out more rather than the same thing larger: the legs side by
   side (`Pager`'s `perPage`, "Legs 1–2/3"), the airports side by side (each
@@ -2410,6 +2437,12 @@ duty that touches the window of circadian low, and 3(1)(c)/(d) scale it with the
 duty just flown. So the comparison shown is the rest AVAILABLE before that duty
 against what THAT duty needs. "Legal from" survives only for the case with no
 next duty, where there is nothing to work backwards from.
+
+**A Zulu clock shown BESIDE the pilot's own, or read off a Zulu document**
+(the timelines' second clock, the briefing's OFP times) goes through
+`formatZulu`: 24-hour with its Z whatever the 12-hour setting. `formatInstant`
+in 12-hour form carries no Z, so "07:38 PM | 11:38 AM" read as two local
+times (Dec 2026 audit).
 
 **Every point in time goes through `formatInstant`** (`lib/utils/tz-format.ts`),
 which joins the display settings that govern a clock: `useZuluTime`,
@@ -6575,7 +6608,10 @@ When making changes, be aware of these high-impact files:
 - Do not read the chosen duty or the pointer through `useDeferredValue` — a deferred render is thrown away by every frame of the scroll (the timeline reads the pointer store), so the tiles changed only once the scroll stopped (the owner, Dec 2026). The duty is read as it is (one render per duty crossed); a face that reads the INSTANT subscribes to it keyed (`useDeckPointerKey` — the minute, the day), so it re-renders when its key moves and nothing else does
 - Do not show the currencies as of TODAY on a LATER duty — `currencyAsOfMs` forecasts them to its report (`currencySummary`'s `asOfMs`), dots and figures alike, and the tile and card say the day
 - Do not give the face and the card two copies of a shared fact that crossfade — tag both `data-morph` with one key and let `runSharedMorph` fly it. And do not put a spring with any bounce on the card's surface or the flying copies — one eased tween for both, or what travels wobbles before it settles
-- Do not size the bento's rows by their content, or as a share of the height again — a row is a SQUARE cell, a column's width (`deckMetrics`), so N × N is square; the screen's height decides how many rows it has. And do not let a tile go below `TILE_MIN_PX` (`minSizeOf` in cells at the screen's cell): pass the least rows as well as the least columns to every placement call. And do not pack the tiles or grow one into an empty cell: a tile has a PLACE (`TilePos`) and an empty cell stays empty, as on a home screen
+- Do not let a comparison's side be taken on a SIGNED or LOCKED flight — the Discrepancies page refuses with a toast as the flight form does; `updateFlight` itself does not check, so every caller that writes a pilot's figure from a list must
+- Do not drop a Bin row by its id alone — ids from different tables can collide; key by `binKey` (kind and id), and put a row back when its restore or destroy fails
+- Do not write a raw "YYYY-MM-DD" into text a pilot reads, a stored note's message included — `formatDay`
+- Do not fix the bento's columns past a phone, floor its rows, or size its rows by their content or as a share of the height — one target cell (`TARGET_CELL_PX`) on every device, the screen's own count of columns and rows ROUNDED, each stretched to meet the edge and the foot (`deckMetrics`), so there is no band of empty screen and N × N stays square to the eye. A phone keeps six columns. Store an arrangement with the cells it was made on and SCALE it to the screen (`rescalePlaces`), never clamp a different screen's places to it; generate the defaults for the screen (`defaultPlaces`), never a table for one size; and end the deck one grid gap over the nav (`--deck-bottom`), not `--chrome-bottom`. And do not let a tile go below `TILE_MIN_PX` (`minSizeOf` in cells at the screen's cell): pass the least rows as well as the least columns to every placement call. And do not pack the tiles or grow one into an empty cell: a tile has a PLACE (`TilePos`) and an empty cell stays empty, as on a home screen
 - Do not float a chip over the Flight Deck's grid for something the timeline owns — Return to Now is the timeline's `NowChip`; as a toast-like chip over the grid it hid the tiles and an open card. And do not put a widget dock back in the region card
 - Do not put tabs, a second chart or a four-up grid back in the limits card — it is the head, the combined chart, the four limits one line each and two rows; the owner found the layered version "too cluttered to digest"
 - Do not let `useBackDismiss` pop an entry by its URL alone — a page visited and come back to by a tab is a NEW entry at the same URL, and the marker under it is not the one showing (`showingOwnEntry`); and keep the Flight Deck card's marker tied to the deck's route (`active`)
@@ -6613,6 +6649,9 @@ When making changes, be aware of these high-impact files:
 - Do not give a phone's tall currency tile the wide grid's divided rows (`CurrencyFill` is for `FACE_WIDE_COLS` and up), or let a figure's name wrap under it (the figures side by side lose their baseline)
 - Do not let a sun widget's ✈ wrap over its arrow — narrow it is the arrow alone (`Phase bare`)
 - Do not put anything on the deck timeline outside its absolute `[contain:strict]` wrapper — the pointer label's rolling digits change every frame of a scroll, and outside it each change laid out the whole page
+- Do not let a leg off blocks and not down carry an estimated IN in the past on the duty in progress — `estimateDutyIn` holds it at now (`nowMs`, passed only for the duty in progress); and do not label a duty IN "Sch" unless it IS the schedule (the last leg's scheduled IN)
+- Do not format a reference Zulu clock (beside the pilot's own, or an OFP's) with `formatInstant` — `formatZulu`, so a 12-hour setting never drops its Z
+- Do not draw a timeline date label that runs off the strip's edge — half a date read through the edge fade (`DayLabels` skips it); and keep an `EmptyState` inside the page's gutter (`px-panel`) like every other page's
 - Do not write a Flight Deck time with a hard "Z" or off a stored `HH:MM` — go through `brief.clock` at the instant (`legEndTime`, `scheduleRange`), so the leg card follows the pilot's clock (Zulu or local, 12 or 24 hours) as the duty card does; it wrote "11:16Z" beside a duty card in local time. A 12-hour time in a figure or a leg sets its AM / PM small (`ClockText`)
 - Do not number an hour axis off `brief.clock` — a 12-hour clock gave the FDP bar "12, 02"; the hour figures are 24-hour on the display clock, counted on it (`FdpBar`'s `hourOf`), as the timeline's
 - Do not leave a card blank where its tile says why — the Flight & Crew card says "Nothing rostered" (or the standby) as its tile does, and an empty tile is its section's label over the reason, the airport's too

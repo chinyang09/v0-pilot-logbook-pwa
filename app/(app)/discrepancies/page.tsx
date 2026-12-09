@@ -61,6 +61,7 @@ import {
 } from "@/lib/db"
 import type { Discrepancy } from "@/types/entities/roster.types"
 import { COMPARISON_TYPES } from "@/lib/utils/roster/discrepancy-kinds"
+import { showToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /**
@@ -226,14 +227,26 @@ export default function DiscrepanciesPage() {
       const value =
         holding === "schedule" ? row.scheduleValue : row.logbookValue
       if (!row.flightLogId || !row.field || value === undefined) return
-
-      await updateFlight(row.flightLogId, {
-        [row.field]: coerce(row.field, value),
-      } as Partial<FlightLog>)
-      await setDiscrepancyHolding(row.id, holding)
+      // A SIGNED or LOCKED flight is a closed record: the flight form will not
+      // change it without an unlock, and neither will a tap here (it did —
+      // PF/PM and landings rewritten under a signature).
+      const flight = flightsById.get(row.flightLogId)
+      if (flight && (flight.signature || flight.isLocked)) {
+        showToast(`${flight.flightNumber || "This flight"} is ${flight.signature ? "signed" : "locked"} — unlock it to change`)
+        return
+      }
+      try {
+        await updateFlight(row.flightLogId, {
+          [row.field]: coerce(row.field, value),
+        } as Partial<FlightLog>)
+        await setDiscrepancyHolding(row.id, holding)
+      } catch (error) {
+        console.error("[Discrepancies] Taking a side failed:", error)
+        showToast("Couldn't change it — try again")
+      }
       await refresh()
     },
-    [refresh]
+    [refresh, flightsById]
   )
 
   const openNote = useCallback((d: Discrepancy) => setSelectedId(d.id), [setSelectedId])

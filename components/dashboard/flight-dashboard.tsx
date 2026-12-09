@@ -9,7 +9,7 @@
  *
  * | | A phone | A tablet / desktop |
  * |---|---|---|
- * | layout | ONE SCREEN, NO SCROLL — tiles laid out to the height, six columns | the WHOLE width (the page holds `useMainPanelFullWidth`), twelve columns from 760px, each face given its real width (`faceSizeOn`) so a wide tile lays out more |
+ * | layout | ONE SCREEN, NO SCROLL — six columns, the rows counted off the height and stretched to the nav | the WHOLE width (the page holds `useMainPanelFullWidth`), the columns and rows counted off the screen at one cell size (`deckMetrics`), each face given its real width (`faceSizeOn`) so a wide tile lays out more |
  * | a tap on a tile | the tile GROWS into a card over the page (`WidgetSheet`) | the same |
  *
  * The detail panel comes back only for a flight opened from a card.
@@ -52,7 +52,7 @@ import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/uti
 import { WINDOW_MS, briefStations, stationWindows, type StationWindow } from "@/lib/weather/brief"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
-import { formatInstant } from "@/lib/utils/tz-format"
+import { formatInstant, formatZulu } from "@/lib/utils/tz-format"
 import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
 import { getAirportByIcao, getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress } from "@/lib/db/stores/reference/airports.store"
 import type { Airport } from "@/types/entities/airport.types"
@@ -314,19 +314,29 @@ export function FlightDashboard({ className }: { className?: string }) {
       const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
       const h = Math.round(entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
       const m = deckMetrics(px, h)
+      // The store reads the screen's cells (a size's minimum, an added tile's
+      // room) — told before the render that uses them.
+      if (px > 0) setCurrentGrid(m.grid, { colPx: m.colPx, rowPx: m.cellPx, cols: m.columns, rows: m.rows })
       flushSync(() =>
-        setGridBox((b) => (b.grid === m.grid && Math.abs(b.widthPx - m.widthPx) < 1 && b.rows === m.rows && b.timelinePx === m.timelinePx ? b : m)),
+        setGridBox((b) =>
+          b.grid === m.grid && Math.abs(b.widthPx - m.widthPx) < 1 && b.rows === m.rows && b.columns === m.columns && Math.abs(b.cellPx - m.cellPx) < 0.01 && b.timelinePx === m.timelinePx ? b : m,
+        ),
       )
     })
     ro.observe(el)
     roRef.current = ro
   }, [])
-  const { grid, widthPx: gridPx, cellPx: rowPx, rows: screenRows, timelinePx } = gridBox
+  const { grid, widthPx: gridPx, cellPx: rowPx, colPx, rows: screenRows, columns: gridColumns, timelinePx } = gridBox
   // Where an added tile looks for room, and what a size's minimum is read against: the grid on screen.
-  React.useEffect(() => setCurrentGrid(grid, gridPx > 0 ? rowPx : undefined, gridPx > 0 ? screenRows : undefined), [grid, gridPx, rowPx, screenRows])
+  React.useEffect(
+    () => setCurrentGrid(grid, gridPx > 0 ? { colPx, rowPx, cols: gridColumns, rows: screenRows } : undefined),
+    [grid, gridPx, colPx, rowPx, gridColumns, screenRows],
+  )
   const gridRows = gridPx > 0 ? screenRows : rowsOf(grid)
-  const positions = useTilePositions(grid)
-  const faceSizeOf = React.useCallback((size: TileSize) => faceSizeOn(size, grid, gridPx, rowPx), [grid, gridPx, rowPx])
+  const columns = gridPx > 0 ? gridColumns : columnsOf(grid)
+  const dims = React.useMemo(() => ({ cols: columns, rows: gridRows }), [columns, gridRows])
+  const positions = useTilePositions(grid, dims)
+  const faceSizeOf = React.useCallback((size: TileSize) => faceSizeOn(size, grid, gridPx > 0 ? colPx : 0, rowPx), [grid, gridPx, colPx, rowPx])
   // A tile with room under its face says the next facts its card holds, as
   // many as fit (`TileRows`): every tile on the wide grid, and on a phone a
   // tile the pilot made tall enough for them — a home screen has spaces, but
@@ -451,6 +461,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   const lookupsFast = dutyAtMs !== null && (current || Math.abs(dutyAtMs - now) <= 3 * 3600_000)
   const lookups = useDutyLookups(lookupsClose ? dutyAtMs : null, { active: isActive, fast: lookupsFast })
   // The duty's estimated IN: the logbook's times, then the sources' live ones.
+  const estimateNow = current ? nowMinute * 60_000 : null
   const estimate = React.useMemo(() => {
     const live: Record<string, FlightTimesLive | null> = {}
     const gates = lookupsClose ? lookups.lookups?.gates : undefined
@@ -459,8 +470,10 @@ export function FlightDashboard({ className }: { className?: string }) {
     const w = lookupsClose && lookups.lookups?.inbound?.status === "done" ? lookups.lookups.inbound.whereabouts : null
     const arrivalMs = w?.inbound?.arrival ? Date.parse(w.inbound.arrival) : NaN
     const inbound = lookups.lookups?.inboundFlightId && Number.isFinite(arrivalMs) ? { legId: lookups.lookups.inboundFlightId, arrivalMs } : null
-    return estimateDutyIn(legs, live, inbound)
-  }, [legs, lookupsClose, lookups.lookups])
+    // On the duty in progress a leg off blocks and not down cannot land in the
+    // past: the estimate is held at now (re-read each minute, `estimateNow`).
+    return estimateDutyIn(legs, live, inbound, estimateNow)
+  }, [legs, lookupsClose, lookups.lookups, estimateNow])
   // A leg a live source has down — and the pilot has not logged yet — is
   // remembered by FLIGHT (`recordLiveLanding`), so it ends its duty on the
   // timeline and in the duty status whichever duty is chosen. Keyed on the
@@ -539,7 +552,9 @@ export function FlightDashboard({ className }: { className?: string }) {
   )
   // A standby is kept at home base: its airport is the one a call-out flies
   // from (the owner, round 52: a standby left the airport tile's cells empty).
-  const stations = React.useMemo(() => (standby ? [DEFAULT_HOME_BASE[0]] : dutyStations(legs)), [standby, legs])
+  // With nothing rostered, home base too: its METAR is now whatever the
+  // roster holds (the tile read "No duty ahead" over an empty cell — Dec 2026 audit).
+  const stations = React.useMemo(() => (standby || legs.length === 0 ? [DEFAULT_HOME_BASE[0]] : dutyStations(legs)), [standby, legs])
   const airports = useAirportsByIcao(stations)
   // Runways for every airport of the duty — the airport card draws the one in
   // use; kept on the device 30 days, so this is rarely a request.
@@ -658,7 +673,7 @@ export function FlightDashboard({ className }: { className?: string }) {
     (ms: number) =>
       display?.useZuluTime !== false
         ? `${formatInstant(ms, { ...display, useZuluTime: false }, "Asia/Singapore")} SGT`
-        : formatInstant(ms, { ...display, useZuluTime: true }),
+        : formatZulu(ms, display),
     [display],
   )
   const pref = display?.airportIdentifier
@@ -759,20 +774,19 @@ export function FlightDashboard({ className }: { className?: string }) {
   )
   const deckPositions = React.useMemo(() => {
     if (!standby || arranging) return positions
-    const columns = columnsOf(grid)
     const rows = gridRows
     const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, rows)
     const out = { ...positions }
     for (const p of fillLayout(all, shown, columns, rows, [["flight", "duty"]])) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
     return out
-  }, [standby, arranging, positions, grid, gridRows, order, enabled, shown])
+  }, [standby, arranging, positions, columns, gridRows, order, enabled, shown])
   // Where each tile sits — a card opens from its tile at that size.
   const placedSizes = React.useMemo(
     () =>
       new Map<WidgetId, TileSize>(
-        arrangeTiles(shown, deckPositions, columnsOf(grid), gridRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
+        arrangeTiles(shown, deckPositions, columns, gridRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
       ),
-    [shown, deckPositions, grid, gridRows, faceSizeOf],
+    [shown, deckPositions, columns, gridRows, faceSizeOf],
   )
   const nav = useWidgetCtx()
   // A card takes the GRID's place (the owner, Dec 2026: "the card takes over
@@ -894,6 +908,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           tiles scroll rather than being squeezed out of sight. */}
       <BentoGrid
         grid={grid}
+        columns={columns}
         rowPx={rowPx}
         rows={gridRows}
         order={shown}

@@ -20,6 +20,9 @@ import {
   cellsFor,
   rowsOf,
   rowsUsed,
+  columnsFor,
+  rescalePlaces,
+  splitRows,
   type TilePos,
 } from "../bento"
 import {
@@ -27,6 +30,7 @@ import {
   DEFAULT_TALL_TILE_POSITIONS,
   DEFAULT_TILE_POSITIONS,
   DEFAULT_WIDE_TILE_POSITIONS,
+  defaultPlaces,
   defaultPositions,
   normaliseTileOrder,
   normaliseTilePositions,
@@ -84,57 +88,89 @@ describe("normaliseTileOrder", () => {
   })
 })
 
-describe("the wide grid (a desktop's full width)", () => {
-  it("is twelve columns from 760px", () => {
-    expect(gridKindFor(759)).toBe("narrow")
-    expect(gridKindFor(760)).toBe("wide")
-    // An iPad upright is the TALL grid: more rows.
-    expect(gridKindFor(820, 1050)).toBe("tall")
-    expect(gridKindFor(1180, 700)).toBe("wide")
+describe("past a phone the grid's columns are COUNTED (the owner, Dec 2026: like an iPad's home screen)", () => {
+  it("keeps a phone at six columns whatever its width, and counts the columns past one", () => {
+    // 360 to 430px phones less their gutters.
+    for (const w of [336, 366, 388, 406, 416]) expect(gridKindFor(w, 700)).toBe("narrow")
+    // An iPad mini upright, an iPad Air upright, on its side; a desktop.
+    expect(columnsFor(720)).toBe(11)
+    expect(columnsFor(796)).toBe(12)
+    expect(columnsFor(1156)).toBe(17)
+    expect(columnsFor(1400)).toBe(21)
+    expect(gridKindFor(796, 1000)).toBe("tall")
+    expect(gridKindFor(1156, 700)).toBe("wide")
   })
 
-  it("reads a narrow grid's face as before, and a wide one's off its real width", () => {
-    expect(faceSizeOn({ cols: 3, rows: 4 }, "narrow", 366)).toEqual(faceSize({ cols: 3, rows: 4 }))
-    // Half of a 760px grid is about a phone's row; half of 1,150px half again more.
-    expect(faceSizeOn({ cols: 6, rows: 2 }, "wide", 760).cols).toBeCloseTo(3, 0)
-    expect(faceSizeOn({ cols: 6, rows: 2 }, "wide", 1150).cols).toBeGreaterThanOrEqual(4.25)
+  it("reads a narrow grid's face as before, and a wide one's off its real column", () => {
+    expect(faceSizeOn({ cols: 3, rows: 4 }, "narrow", 54)).toEqual(faceSize({ cols: 3, rows: 4 }))
+    // Six ~60px columns are about a phone's row; nine half again more.
+    expect(faceSizeOn({ cols: 6, rows: 2 }, "wide", 60).cols).toBeCloseTo(3, 0)
+    expect(faceSizeOn({ cols: 9, rows: 2 }, "wide", 60).cols).toBeGreaterThanOrEqual(4.25)
   })
 
-  it("keeps a wide place apart from a narrow one, clamped to twelve columns", () => {
-    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 10, rows: 2 } }, "wide").flight).toEqual({ col: 0, row: 0, cols: 10, rows: 2 })
-    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 10, rows: 2 } }, "narrow").flight).toEqual({ col: 0, row: 0, cols: 6, rows: 2 })
-    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 20, rows: 2 } }, "wide").flight.cols).toBe(12)
+  it("keeps a place on the screen's own columns", () => {
+    const dims = { cols: 17, rows: 9 }
+    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 10, rows: 2 } }, "wide", DEFAULT_ENABLED, dims).flight).toEqual({ col: 0, row: 0, cols: 10, rows: 2 })
+    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 10, rows: 2 } }, "narrow", DEFAULT_ENABLED, { cols: 6, rows: 9 }).flight).toEqual({ col: 0, row: 0, cols: 6, rows: 2 })
+    expect(normaliseTilePositions({ flight: { col: 0, row: 0, cols: 30, rows: 2 } }, "wide", DEFAULT_ENABLED, dims).flight.cols).toBe(17)
   })
 })
 
-describe("square cells (the owner, Dec 2026: rows and columns the same size)", () => {
-  it("makes a row as tall as a column is wide", () => {
-    // A Pixel 10's grid: 387px less five 8px gaps, over six columns.
-    const m = deckMetrics(387, 700)
-    expect(m.grid).toBe("narrow")
-    expect(m.cellPx).toBeCloseTo((387 - 40) / 6, 5)
+/** Devices the deck was sized for: its box (the Flight Deck, timeline included), CSS px. */
+const DEVICES: Array<[string, number, number]> = [
+  ["360 × 780 phone", 336, 640],
+  ["iPhone 15 (393 × 852, installed)", 369, 705],
+  ["Pixel 10 (412 × 915)", 388, 783],
+  ["iPhone Pro Max (440 × 956)", 416, 818],
+  ["iPad mini upright (744 × 1133)", 720, 940],
+  ["iPad Air upright (820 × 1180)", 796, 990],
+  ["iPad Air on its side (1180 × 820)", 1156, 712],
+  ["iPad Pro 13 on its side (1366 × 1024)", 1342, 916],
+  ["a desktop (1440 × 900, sidebar open)", 1217, 820],
+]
+
+describe("one cell size, the screen's own count, stretched to the edges (the owner, Dec 2026)", () => {
+  it.each(DEVICES)("%s: the rows end on the foot, the columns on the edge, cells near square", (_, w, h) => {
+    const m = deckMetrics(w, h)
+    // The timeline, the gap under it and every row end on the box's foot — to under a pixel.
+    const used = m.timelinePx + 8 + m.rows * m.cellPx + (m.rows - 1) * 8
+    expect(h - used).toBeGreaterThanOrEqual(0)
+    expect(h - used).toBeLessThan(1)
+    // The columns fill the width.
+    expect(m.columns * m.colPx + (m.columns - 1) * 8).toBeCloseTo(w, 5)
+    // Square to the eye: a row within 10% of a column.
+    expect(m.cellPx / m.colPx).toBeGreaterThan(0.9)
+    expect(m.cellPx / m.colPx).toBeLessThan(1.1)
+    // About the target cell everywhere.
+    expect(m.colPx).toBeGreaterThan(48)
+    expect(m.colPx).toBeLessThan(64)
   })
 
-  it("gives the timeline two cells on a phone and one where a cell is tall enough", () => {
-    const phone = deckMetrics(387, 700)
-    expect(phone.timelinePx).toBe(Math.round(2 * phone.cellPx + 8))
-    const ipad = deckMetrics(1150, 700)
-    expect(ipad.timelinePx).toBe(Math.round(ipad.cellPx))
+  it("gives an iPad more columns on its side and more rows upright, the same cells", () => {
+    const up = deckMetrics(796, 990)
+    const side = deckMetrics(1156, 712)
+    expect(side.columns).toBeGreaterThan(up.columns)
+    expect(up.rows).toBeGreaterThan(side.rows)
+    expect(Math.abs(up.colPx - side.colPx)).toBeLessThan(3)
   })
 
-  it("fits as many rows under the timeline as the screen holds, never fewer than four", () => {
-    const m = deckMetrics(387, 700)
-    expect(m.rows).toBe(Math.floor((700 - m.timelinePx) / (m.cellPx + 8)))
-    expect(m.rows).toBeGreaterThanOrEqual(8)
-    // A phone on its side: the rows scroll.
-    expect(deckMetrics(387, 200).rows).toBe(4)
+  it("gives the timeline two rows of ~60px cells", () => {
+    const phone = deckMetrics(388, 783)
+    expect(phone.timelinePx).toBeGreaterThan(110)
+    expect(phone.timelinePx).toBeLessThan(140)
+  })
+
+  it("keeps square cells and scrolls when the screen is too short for four rows of tiles", () => {
+    const m = deckMetrics(388, 200)
+    expect(m.rows).toBe(4)
+    expect(m.cellPx).toBe(m.colPx)
   })
 
   it("reads a face's rows off its real height, in quarters", () => {
     // 2, 3 and 4 of a phone's ~58px cells.
-    expect(faceSizeOn({ cols: 3, rows: 2 }, "narrow", 387, 58).rows).toBe(0.75)
-    expect(faceSizeOn({ cols: 3, rows: 3 }, "narrow", 387, 58).rows).toBe(1.25)
-    expect(faceSizeOn({ cols: 3, rows: 4 }, "narrow", 387, 58).rows).toBe(1.5)
+    expect(faceSizeOn({ cols: 3, rows: 2 }, "narrow", 58, 58).rows).toBe(0.75)
+    expect(faceSizeOn({ cols: 3, rows: 3 }, "narrow", 58, 58).rows).toBe(1.25)
+    expect(faceSizeOn({ cols: 3, rows: 4 }, "narrow", 58, 58).rows).toBe(1.5)
   })
 
   it("counts the cells a size in px takes", () => {
@@ -142,12 +178,54 @@ describe("square cells (the owner, Dec 2026: rows and columns the same size)", (
     expect(cellsFor(160, 58)).toBe(3)
     expect(cellsFor(84, 88)).toBe(1)
   })
+
+  it.each(DEVICES)("%s: the defaults fill every cell, apart", (_, w, h) => {
+    const m = deckMetrics(w, h)
+    const dims = { cols: m.columns, rows: m.rows }
+    const d = defaultPositions(m.grid, DEFAULT_ENABLED, dims)
+    const placed = arrangeTiles(DEFAULT_ORDER, d, dims.cols, dims.rows)
+    expectApart(placed)
+    expect(rowsUsed(placed, 0)).toBe(dims.rows)
+    expect(placed.reduce((n, p) => n + p.cols * p.rows, 0)).toBe(dims.cols * dims.rows)
+  })
+})
+
+describe("an arrangement on another screen of its kind is SCALED to it", () => {
+  it("scales every edge, so tiles that met still meet and none overlaps", () => {
+    const phone = defaultPlaces("narrow", { cols: 6, rows: 8 })
+    const taller = rescalePlaces(phone, { cols: 6, rows: 8 }, { cols: 6, rows: 10 })
+    const placed = arrangeTiles(DEFAULT_ORDER, taller, 6, 10)
+    expectApart(placed)
+    expect(rowsUsed(placed, 0)).toBe(10)
+    const ipad = rescalePlaces(defaultPlaces("tall", { cols: 12, rows: 13 }), { cols: 12, rows: 13 }, { cols: 11, rows: 12 })
+    const p2 = arrangeTiles(DEFAULT_ORDER, ipad, 11, 12)
+    expectApart(p2)
+    expect(p2.reduce((n, p) => n + p.cols * p.rows, 0)).toBe(11 * 12)
+  })
+
+  it("hands the same arrangement back for the same screen", () => {
+    const p = defaultPlaces("tall", { cols: 12, rows: 13 })
+    expect(rescalePlaces(p, { cols: 12, rows: 13 }, { cols: 12, rows: 13 })).toBe(p)
+  })
+
+  it("splits rows among bands in proportion, each at least its least", () => {
+    // The phone's bands: 8, 9, 10 and 11 rows.
+    expect(splitRows(8, [3, 2.5, 3.5], [2, 2, 2])).toEqual([3, 2, 3])
+    expect(splitRows(9, [3, 2.5, 3.5], [2, 2, 2])).toEqual([3, 3, 3])
+    expect(splitRows(10, [3, 2.5, 3.5], [2, 2, 2])).toEqual([3, 3, 4])
+    expect(splitRows(11, [3, 2.5, 3.5], [2, 2, 2])).toEqual([4, 3, 4])
+    expect(splitRows(9, [3, 2, 3], [2, 2, 2])).toEqual([4, 2, 3])
+    expect(splitRows(10, [3, 2, 3], [2, 2, 2])).toEqual([4, 2, 4])
+    expect(splitRows(11, [3, 2, 3], [2, 2, 2])).toEqual([4, 3, 4])
+    expect(splitRows(6, [3, 2, 3], [2, 2, 2])).toEqual([2, 2, 2])
+    expect(splitRows(13, [5, 6], [2, 4])).toEqual([6, 7])
+  })
 })
 
 describe("the home screen (the owner: a fixed grid, tiles placed freely in it)", () => {
   it("lays the defaults out apart and filling the screen, on every grid", () => {
     const placed = arrangeTiles(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, GRID_COLUMNS, PHONE_ROWS)
-    expect(at(placed)).toEqual({ flight: "0,0 6x3", duty: "0,3 3x2", currency: "3,3 3x2", airport: "0,5 3x3", limits: "3,5 3x3" })
+    expect(at(placed)).toEqual({ flight: "0,0 6x3", duty: "0,3 3x3", currency: "3,3 3x3", airport: "0,6 3x3", limits: "3,6 3x3" })
     expectApart(placed)
     expect(rowsUsed(placed, PHONE_ROWS)).toBe(PHONE_ROWS)
     for (const [grid, d] of [["wide", DEFAULT_WIDE_TILE_POSITIONS], ["tall", DEFAULT_TALL_TILE_POSITIONS]] as const) {
@@ -182,11 +260,11 @@ describe("the home screen (the owner: a fixed grid, tiles placed freely in it)",
 
   it("bumps the phone's duty and currency down a row when the flights grow", () => {
     // The duty grown down a row: the airport under it would go off the foot — refused, as a home screen does.
-    const next = placeTileOnScreen(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "duty", P(0, 3, 3, 3), GRID_COLUMNS, PHONE_ROWS)
+    const next = placeTileOnScreen(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "duty", P(0, 3, 3, 4), GRID_COLUMNS, PHONE_ROWS)
     expect(next).toBeNull()
-    const roomy = { ...DEFAULT_TILE_POSITIONS, airport: P(0, 5, 3, 2), limits: P(3, 5, 3, 2) }
-    const grown = placeTileOnScreen(DEFAULT_ORDER, roomy, "duty", P(0, 3, 3, 3), GRID_COLUMNS, PHONE_ROWS)!
-    expect(grown.airport).toEqual(P(0, 6, 3, 2))
+    const roomy = { ...DEFAULT_TILE_POSITIONS, airport: P(0, 6, 3, 2), limits: P(3, 6, 3, 2) }
+    const grown = placeTileOnScreen(DEFAULT_ORDER, roomy, "duty", P(0, 3, 3, 4), GRID_COLUMNS, PHONE_ROWS)!
+    expect(grown.airport).toEqual(P(0, 7, 3, 2))
     expect(grown.currency).toEqual(DEFAULT_TILE_POSITIONS.currency)
   })
 
@@ -197,13 +275,13 @@ describe("the home screen (the owner: a fixed grid, tiles placed freely in it)",
   })
 
   it("swaps two tiles of one size", () => {
-    const moved = placeTileOnScreen(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "limits", P(0, 5, 3, 3), GRID_COLUMNS, PHONE_ROWS)
-    expect(moved?.limits).toEqual(P(0, 5, 3, 3))
+    const moved = placeTileOnScreen(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "limits", P(0, 6, 3, 3), GRID_COLUMNS, PHONE_ROWS)
+    expect(moved?.limits).toEqual(P(0, 6, 3, 3))
     expectApart(DEFAULT_ORDER.map((id) => moved![id]))
   })
 
   it("keeps every other tile where it was when it is not in the way", () => {
-    const next = placeTile(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "limits", P(3, 5, 3, 2), GRID_COLUMNS, PHONE_ROWS)
+    const next = placeTile(DEFAULT_ORDER, DEFAULT_TILE_POSITIONS, "limits", P(3, 6, 3, 2), GRID_COLUMNS, PHONE_ROWS)
     for (const id of ["flight", "duty", "airport", "currency"] as const) expect(next[id]).toEqual(DEFAULT_TILE_POSITIONS[id])
   })
 
@@ -235,18 +313,19 @@ describe("the home screen (the owner: a fixed grid, tiles placed freely in it)",
   })
 
   it("pushes overlapping stored places apart on load", () => {
-    const n = normaliseTilePositions({ flight: P(0, 0, 6, 2), airport: P(0, 0, 3, 2) })
+    const n = normaliseTilePositions({ flight: P(0, 0, 6, 2), airport: P(0, 0, 3, 2) }, "narrow", DEFAULT_ENABLED, { cols: 6, rows: PHONE_ROWS })
     expectApart(DEFAULT_ENABLED.map((id) => n[id]))
     expect(n.flight).toEqual(P(0, 0, 6, 2))
   })
 
   it("places the tiles a pilot added after the defaults, in the first room they find", () => {
-    const d = defaultPositions("narrow", [...DEFAULT_ENABLED, "sun"])
+    const d = defaultPositions("narrow", [...DEFAULT_ENABLED, "sun"], { cols: 6, rows: PHONE_ROWS })
     // The defaults fill the screen: the added tile goes below it.
     expect(d.sun.row).toBeGreaterThanOrEqual(PHONE_ROWS)
     expectApart([...DEFAULT_ENABLED, "sun"].map((id) => d[id as keyof typeof d]))
-    const wide = defaultPositions("wide", ["flight", "duty", "sun"])
-    expect(wide.sun.row).toBe(3)
+    // With room on the screen it takes the first place that holds it.
+    const wide = defaultPositions("wide", ["flight", "duty", "sun"], { cols: 12, rows: 9 })
+    expect(wide.sun.row).toBe(4)
   })
 })
 

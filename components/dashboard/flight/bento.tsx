@@ -29,7 +29,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { animate, motion, useMotionValue } from "framer-motion"
 import { Minus } from "lucide-react"
-import { GRID_GAP_PX, arrangeTiles, clampPos, columnsOf, placeTileOnScreen, resizeFrom, rowsUsed, sizeLabel, type GridKind, type TilePos, type TileSize } from "@/lib/utils/dashboard/bento"
+import { GRID_GAP_PX, arrangeTiles, clampPos, placeTileOnScreen, resizeFrom, rowsUsed, sizeLabel, type GridKind, type TilePos, type TileSize } from "@/lib/utils/dashboard/bento"
 import { DASHBOARD_TILES, minColsOf, minRowsOf, removeTile, setArranging, setTilePositions, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
@@ -80,6 +80,8 @@ interface Resize {
   grid: GridKind
   /** The screen's rows when the resize began. */
   rows: number
+  /** And its columns. */
+  columns: number
 }
 
 /** A move in progress: the layout it began on, the grid's box and pitch, and the cell last aimed at. */
@@ -94,6 +96,7 @@ interface MoveBase {
 
 export function BentoGrid({
   grid,
+  columns,
   gridRef,
   rowPx,
   rows: screenRows,
@@ -104,11 +107,13 @@ export function BentoGrid({
   tile,
   face,
 }: {
-  /** Six columns (a phone, a narrow panel) or twelve (`gridKindFor` — a desktop's full width). */
+  /** A phone's grid, or a wider one held landscape or upright (`gridKindFor`). */
   grid: GridKind
+  /** The screen's columns: six on a phone, counted off the width past one (`deckMetrics`). */
+  columns: number
   /** The box the tiles have — the page measures it to choose `grid` and the row height. */
   gridRef?: React.Ref<HTMLDivElement>
-  /** A row's height, px: the cell's side — a column's width, so cells are square (`deckMetrics`). */
+  /** A row's height, px: about a column's width, stretched so the rows meet the foot (`deckMetrics`). */
   rowPx: number
   /** The rows of cells the screen holds under the timeline (`deckMetrics`): its foot, for a move or a resize. */
   rows: number
@@ -123,7 +128,6 @@ export function BentoGrid({
   /** Its face alone, for the card that is dragged and the slots while arranging. */
   face: (id: DashboardTile, size: TileSize) => React.ReactNode
 }) {
-  const columns = columnsOf(grid)
   const gridRows = screenRows
   const row = rowPx
   const placedList = React.useMemo(() => arrangeTiles(order, positions, columns, gridRows), [order, positions, columns, gridRows])
@@ -165,7 +169,7 @@ export function BentoGrid({
       const horizontal = resize.edge === "l" || resize.edge === "r"
       const raw = horizontal ? (e.clientX - resize.x0) / resize.colPitch : (e.clientY - resize.y0) / resize.rowPitch
       const out = resize.edge === "l" || resize.edge === "t" ? -raw : raw
-      const cols = columnsOf(resize.grid)
+      const cols = resize.columns
       const want = resizeFrom(resize.start, resize.edge, Math.round(out), minColsOf(resize.id, resize.grid), cols, resize.rows, minRowsOf(resize.id, resize.grid))
       const key = `${want.col},${want.row},${want.cols},${want.rows}`
       if (key === last) return
@@ -195,7 +199,7 @@ export function BentoGrid({
     const base = layoutRef.current()
     const { colPitch, rowPitch } = pitchOf(gridEl)
     setActive(id)
-    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid, rows: gridRows })
+    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid, rows: gridRows, columns })
     haptic("tick")
   }
 

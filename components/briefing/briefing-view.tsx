@@ -24,7 +24,7 @@ import { Bookmark, ChevronDown, Plus, RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatDay } from "@/lib/utils/date"
-import { formatInstant } from "@/lib/utils/tz-format"
+import { formatZulu } from "@/lib/utils/tz-format"
 import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
@@ -489,7 +489,7 @@ function SecSection({ b }: { b: Briefing }) {
   const wx = useBriefingWeather(b)
   const concerns = useAlternateConcerns(b, wx)
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatInstant(ms, { ...preferences.display, useZuluTime: true }), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
   if (b.alternates.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">The OFP names no alternate.</p>
   return (
     <FormSection>
@@ -1019,7 +1019,7 @@ export function AirportsSection({ airports }: { airports: FlightAirports }) {
 function WeatherSection({ b }: { b: Briefing }) {
   const wx = useBriefingWeather(b)
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatInstant(ms, { ...preferences.display, useZuluTime: true }), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
   const [showEnroute, setShowEnroute] = React.useState(false)
   // The reports' ages are read against when the section opened.
   const [now] = React.useState(Date.now)

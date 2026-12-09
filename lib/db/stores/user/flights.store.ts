@@ -31,6 +31,7 @@ import {
   getAirportTimeInfo,
   isAirportTableSeeded,
 } from "../reference/airports.store"
+import { formatDay } from "@/lib/utils/date"
 import { ensureDiscrepancy, resolveDiscrepancy } from "./discrepancies.store"
 import {
   IATA_REASSIGNMENTS,
@@ -224,7 +225,7 @@ function airportCodeNoteMessage(flight: FlightLog, c: AirportCodeCorrection): st
   const why = move ? ` ${move.note}.` : ""
   const lockedBy = flight.signature ? "signed" : "locked"
   return (
-    `${flight.flightNumber || "This flight"} on ${flight.date} records ${c.stored} for its ${c.side}, but ${c.iata} ` +
+    `${flight.flightNumber || "This flight"} on ${formatDay(flight.date)} records ${c.stored} for its ${c.side}, but ${c.iata} ` +
     `was ${c.correct} on that date.${why} It is ${lockedBy}, so it was left as it is — correct the airport by hand ` +
     `if it is wrong.`
   )
