@@ -31,6 +31,7 @@ import { retentionDaysLeft, retentionLabel } from "@/lib/utils/retention";
 import type { Discrepancy } from "@/types/entities/roster.types";
 import type { FlightLog } from "@/types/entities/flight.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
+import { formatDay } from "@/lib/utils/date";
 
 /** Stored pilotFlying is a boolean string; pilots read it as PF / PM. */
 function displayValue(field: string, value: string | undefined): string {
@@ -127,7 +128,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
         onClick={() => onOpen?.(flight)}
         disabled={!onOpen}
         aria-current={selected || undefined}
-        aria-label={`Open ${flight.flightNumber || "flight"} ${flight.date}`}
+        aria-label={`Open ${flight.flightNumber || "flight"} ${formatDay(flight.date)}`}
         className="block w-full rounded-lg text-left active:bg-muted/40 disabled:pointer-events-none"
       >
         <FlightCardBody

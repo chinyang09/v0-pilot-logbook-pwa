@@ -45,7 +45,8 @@ import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { formatStamp, formatYMDMedium } from "@/lib/utils/date"
+import { formatDay, formatStamp, formatYMDMedium } from "@/lib/utils/date"
+import { showToast } from "@/lib/utils/undo-toast"
 import { LIST_ITEM_TRANSITION } from "@/lib/motion"
 import {
   getDeletedFlights,
@@ -167,7 +168,8 @@ async function loadBinned(): Promise<Binned[]> {
     getDeletedScheduleEntries(),
   ])
 
-  return [
+  // Most recently deleted first in every section — what you are most likely here for.
+  const all: Binned[] = [
     ...flights.map((f): Binned => ({
       id: f.id,
       kind: "flight",
@@ -218,7 +220,7 @@ async function loadBinned(): Promise<Binned[]> {
       kind: "currency",
       deletedAt: c.deletedAt ?? 0,
       title: c.description || c.code || "Currency",
-      subtitle: c.expiryDate ? `Expires ${c.expiryDate}` : undefined,
+      subtitle: c.expiryDate ? `Expires ${formatDay(c.expiryDate)}` : undefined,
       details: filled([
         ["Name", c.description],
         ["Code", c.code],
@@ -231,8 +233,8 @@ async function loadBinned(): Promise<Binned[]> {
       deletedAt: d.deletedAt ?? 0,
       title: d.dutyCode || d.dutyType,
       subtitle: [
-        d.date,
-        d.reportTime && d.debriefTime ? `${d.reportTime} – ${d.debriefTime}` : null,
+        d.date ? formatDay(d.date) : null,
+        d.reportTime && d.debriefTime ? `${d.reportTime}–${d.debriefTime}Z` : null,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -244,6 +246,7 @@ async function loadBinned(): Promise<Binned[]> {
       ]),
     })),
   ]
+  return all.sort((a, b) => b.deletedAt - a.deletedAt)
 }
 
 export default function RecentlyDeletedPage() {
@@ -270,29 +273,49 @@ export default function RecentlyDeletedPage() {
     }
   }, [isReady])
 
+  // By KIND and id: ids from different tables can collide, and dropping by id
+  // alone took a same-id row of another kind off the page with it.
   const drop = useCallback((row: Binned) => {
-    setRows((prev) => prev?.filter((r) => r.id !== row.id) ?? prev)
+    setRows((prev) => prev?.filter((r) => binKey(r) !== binKey(row)) ?? prev)
+  }, [])
+  /** A row whose restore or destroy failed, back on the page — it is still in the bin. */
+  const putBack = useCallback((row: Binned) => {
+    setRows((prev) => (prev && !prev.some((r) => binKey(r) === binKey(row)) ? [...prev, row].sort((a, b) => b.deletedAt - a.deletedAt) : prev))
   }, [])
 
   const handleRestore = useCallback(
     async (row: Binned) => {
       drop(row)
-      await OPS[row.kind].restore(row.id)
+      try {
+        await OPS[row.kind].restore(row.id)
+      } catch (error) {
+        console.error("[RecentlyDeleted] Restore failed:", error)
+        putBack(row)
+        showToast(`Couldn't restore ${row.title || "it"} — try again`)
+        return
+      }
       // Every list reads a cached copy; without this the restored row only
       // reappears after a reload.
       await mutate((key) => typeof key === "string" && key.startsWith("idb:"))
       if (navigator.onLine) syncService.fullSync()
     },
-    [drop]
+    [drop, putBack]
   )
 
   const handleDeleteForever = useCallback(
     async (row: Binned) => {
       drop(row)
-      await OPS[row.kind].destroy(row.id)
+      try {
+        await OPS[row.kind].destroy(row.id)
+      } catch (error) {
+        console.error("[RecentlyDeleted] Delete failed:", error)
+        putBack(row)
+        showToast(`Couldn't delete ${row.title || "it"} — try again`)
+        return
+      }
       if (navigator.onLine) syncService.fullSync()
     },
-    [drop]
+    [drop, putBack]
   )
 
   const isLoading = rows === null
@@ -393,7 +416,7 @@ export default function RecentlyDeletedPage() {
                     )
                     return (
                       <motion.div
-                        key={row.id}
+                        key={binKey(row)}
                         layout
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}

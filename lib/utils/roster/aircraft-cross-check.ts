@@ -15,6 +15,7 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightSuggestion } from "@/lib/lookup/flight-suggest"
 import { normalizeRegistration } from "@/lib/utils/string"
+import { formatDay } from "@/lib/utils/date"
 
 const DAY_MS = 86_400_000
 /** A flight number's list runs about a week back and a week ahead; the aeroplane is named from the day it flies. */
@@ -80,7 +81,7 @@ export async function crossCheckImportedAircraft(flightIds: string[], nowMs = Da
       logbookValue: flight.aircraftReg,
       scheduleValue: scheduled,
       message:
-        `${flight.flightNumber} on ${flight.date} is logged on ${flight.aircraftReg}; that day's published ` +
+        `${flight.flightNumber} on ${formatDay(flight.date)} is logged on ${flight.aircraftReg}; that day's published ` +
         `schedule had ${scheduled}. Nothing was changed — check which is right.`,
       resolved: false,
     })

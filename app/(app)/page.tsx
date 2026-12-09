@@ -8,7 +8,7 @@ import { PageLoading } from "@/components/ui/page-loading"
 import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS, refreshAllData } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useDesktopPill, useIsDesktop } from "@/hooks/use-is-desktop"
 import { useHeaderless, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { FlightForm } from "@/components/flight-form"
 import { syncService } from "@/lib/sync"
@@ -53,9 +53,16 @@ export default function Dashboard() {
   // whole width — a selection remembered from then is no flight.
   const flightId = selectedId && !selectedId.startsWith("w:") ? selectedId : null
   useMainPanelFullWidth(isActive && !flightId)
-  // No header on a phone: the deck takes the screen from the status bar down,
-  // and what the header carried floats as chips (`DeckChips`).
-  useHeaderless(isActive && !isDesktop)
+  // No header wherever the nav is at the BOTTOM — a phone, and a tablet under
+  // 1120px (an iPad upright): the deck takes the screen from the status bar
+  // down, and what the header carried floats as chips (`DeckChips`). Upright
+  // the header band was ~90px of nothing over the timeline (the owner, Dec
+  // 2026: no white space between the last row and the nav at either end). A
+  // flight opened from a card brings the detail panel — and its Save and
+  // Cancel in the header — back.
+  const navAtTop = useDesktopPill()
+  const headerless = !isDesktop || (!navAtTop && !flightId)
+  useHeaderless(isActive && headerless)
   // The pathname moves in the same render as the selection; the active-route
   // store a commit later. Gating on both stops a navigation away from writing
   // the ARRIVING page's selection into this page's panel for a frame.
@@ -101,9 +108,9 @@ export default function Dashboard() {
   return (
     <div
       className={
-        isDesktop
-          ? "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-chrome"
-          : "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--top-inset)+0.5rem)] pb-chrome"
+        !headerless
+          ? "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-[var(--deck-bottom)]"
+          : "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--top-inset)+0.5rem)] pb-[var(--deck-bottom)]"
       }
     >
       <FlightDashboard className="min-h-0" />

@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { DESIGN_CELL_PX, arrangeTiles, cellsFor, clampPos, columnsOf, findFreePlace, rowsOf, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
+import { DESIGN_CELL_PX, arrangeTiles, cellsFor, clampPos, columnsOf, findFreePlace, rescalePlaces, rowsOf, rowsUsed, splitRows, type GridDims, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
 
 /**
  * The flight dashboard's TILES in the pilot's own order, and whether they are
@@ -111,54 +111,81 @@ const DEFAULT_ORDER: DashboardTile[] = [...DASHBOARD_TILES]
 /* ── Places ─────────────────────────────────────────────────────────────── */
 
 /**
- * Each tile's PLACE by default on a phone's home screen — six columns of
- * SQUARE cells, eight rows of them under the timeline at the least (a Pixel 10
- * has ten): the flights across the top three rows, the duty beside the
- * currency (2 rows each), the airport station beside the limits, each 3 × 3 —
- * a square.
+ * Each tile's PLACE by default — GENERATED for the screen's own count of
+ * cells (the owner, Dec 2026: the grid's cells one size on every device, the
+ * screen holding as many as fit, and no band of empty screen). The tiles
+ * take every row the screen has: a band's height is its share of the rows
+ * (`splitRows`), its tiles' widths their share of the columns.
+ *
+ * A phone (six columns): the flights across the top, the duty beside the
+ * currency, the airport station beside the limits — on a nine-row phone
+ * 3 / 3 / 3 rows, on a ten-row Pixel 10 3 / 3 / 4. Landscape: the flights
+ * and the duty over the airport, the currency and the limits. Upright: the
+ * flights and the duty over the airport, the currency over the limits beside
+ * it.
  */
-export const DEFAULT_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 6, rows: 3 },
-  duty: { col: 0, row: 3, cols: 3, rows: 2 },
-  currency: { col: 3, row: 3, cols: 3, rows: 2 },
-  airport: { col: 0, row: 5, cols: 3, rows: 3 },
-  limits: { col: 3, row: 5, cols: 3, rows: 3 },
-  // The tiles a pilot adds: their SIZE when added (`addTile` finds the place).
-  sun: { col: 0, row: 8, cols: 3, rows: 2 },
-  daysOff: { col: 3, row: 8, cols: 3, rows: 2 },
-  briefing: { col: 0, row: 10, cols: 6, rows: 2 },
-  logbook: { col: 0, row: 12, cols: 3, rows: 2 },
+export function defaultPlaces(grid: GridKind, dims: GridDims = designDims(grid)): Record<DashboardTile, TilePos> {
+  const C = Math.max(1, dims.cols)
+  const R = Math.max(1, dims.rows)
+  const half = Math.round(C / 2)
+  if (grid === "narrow") {
+    const [a, b, c] = splitRows(R, [3, 2.5, 3.5], [2, 2, 2])
+    return {
+      flight: { col: 0, row: 0, cols: C, rows: a },
+      duty: { col: 0, row: a, cols: half, rows: b },
+      currency: { col: half, row: a, cols: C - half, rows: b },
+      airport: { col: 0, row: a + b, cols: half, rows: c },
+      limits: { col: half, row: a + b, cols: C - half, rows: c },
+      // The tiles a pilot adds: their SIZE when added (`addTile` finds the place).
+      sun: { col: 0, row: R, cols: half, rows: 2 },
+      daysOff: { col: half, row: R, cols: C - half, rows: 2 },
+      briefing: { col: 0, row: R + 2, cols: C, rows: 2 },
+      logbook: { col: 0, row: R + 4, cols: half, rows: 2 },
+    }
+  }
+  const flightCols = Math.round((C * 2) / 3)
+  const third = Math.max(2, Math.round(C / 3))
+  const added = {
+    sun: { col: 0, row: R, cols: third, rows: 3 },
+    daysOff: { col: third, row: R, cols: third, rows: 3 },
+    briefing: { col: 0, row: R + 3, cols: flightCols, rows: 3 },
+    logbook: { col: 2 * third, row: R, cols: third, rows: 3 },
+  }
+  if (grid === "wide") {
+    const [a, b] = splitRows(R, [4, 5], [2, 2])
+    const curCols = Math.round((C - half) / 2)
+    return {
+      flight: { col: 0, row: 0, cols: flightCols, rows: a },
+      duty: { col: flightCols, row: 0, cols: C - flightCols, rows: a },
+      airport: { col: 0, row: a, cols: half, rows: b },
+      currency: { col: half, row: a, cols: curCols, rows: b },
+      limits: { col: half + curCols, row: a, cols: C - half - curCols, rows: b },
+      ...added,
+    }
+  }
+  const [a, b] = splitRows(R, [1, 2], [2, 4])
+  const [c, d] = splitRows(b, [1, 1], [2, 2])
+  return {
+    flight: { col: 0, row: 0, cols: flightCols, rows: a },
+    duty: { col: flightCols, row: 0, cols: C - flightCols, rows: a },
+    airport: { col: 0, row: a, cols: half, rows: b },
+    currency: { col: half, row: a, cols: C - half, rows: c },
+    limits: { col: half, row: a + c, cols: C - half, rows: d },
+    ...added,
+  }
 }
 
-/**
- * The WIDE grid's (twelve columns of ~90px cells, six rows under the timeline
- * — an iPad on its side, a desktop): the flights and the duty across the top,
- * the airport on the left, the currency and the limits squares on the right.
- */
-export const DEFAULT_WIDE_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 8, rows: 3 },
-  duty: { col: 8, row: 0, cols: 4, rows: 3 },
-  airport: { col: 0, row: 3, cols: 6, rows: 3 },
-  currency: { col: 6, row: 3, cols: 3, rows: 3 },
-  limits: { col: 9, row: 3, cols: 3, rows: 3 },
-  sun: { col: 0, row: 6, cols: 4, rows: 2 },
-  daysOff: { col: 4, row: 6, cols: 4, rows: 2 },
-  briefing: { col: 0, row: 8, cols: 8, rows: 2 },
-  logbook: { col: 8, row: 6, cols: 4, rows: 2 },
+/** The cells each grid is designed around before the screen is measured. */
+function designDims(grid: GridKind): GridDims {
+  return { cols: columnsOf(grid), rows: rowsOf(grid) }
 }
 
-/** An iPad held upright: twelve columns of ~60px cells, eleven rows at the least — the same tiles, taller; the airport a 6 × 6 square. */
-export const DEFAULT_TALL_TILE_POSITIONS: Record<DashboardTile, TilePos> = {
-  flight: { col: 0, row: 0, cols: 8, rows: 5 },
-  duty: { col: 8, row: 0, cols: 4, rows: 5 },
-  airport: { col: 0, row: 5, cols: 6, rows: 6 },
-  currency: { col: 6, row: 5, cols: 6, rows: 3 },
-  limits: { col: 6, row: 8, cols: 6, rows: 3 },
-  sun: { col: 0, row: 11, cols: 6, rows: 3 },
-  daysOff: { col: 6, row: 11, cols: 6, rows: 3 },
-  briefing: { col: 0, row: 14, cols: 12, rows: 3 },
-  logbook: { col: 0, row: 17, cols: 6, rows: 3 },
-}
+/** The phone's defaults at the rows they are designed around (nine). */
+export const DEFAULT_TILE_POSITIONS = defaultPlaces("narrow")
+/** Landscape's, at twelve columns and nine rows. */
+export const DEFAULT_WIDE_TILE_POSITIONS = defaultPlaces("wide")
+/** Upright's, at twelve columns and thirteen rows. */
+export const DEFAULT_TALL_TILE_POSITIONS = defaultPlaces("tall")
 
 const DEFAULTS: Record<GridKind, Record<DashboardTile, TilePos>> = {
   narrow: DEFAULT_TILE_POSITIONS,
@@ -188,23 +215,38 @@ export const TILE_MIN_PX: Record<DashboardTile, readonly [number, number]> = {
   logbook: [104, 84],
 }
 
-/** The screen each grid was last measured at: its cell and its rows (`setCurrentGrid`). */
-const measured: Record<GridKind, { cellPx: number; rows: number } | null> = { narrow: null, wide: null, tall: null }
+/** The screen each grid was last measured at: its cells and their count (`setCurrentGrid`). */
+const measured: Record<GridKind, { colPx: number; rowPx: number; cols: number; rows: number } | null> = { narrow: null, wide: null, tall: null }
 
-/** A cell on `grid`, px — as measured, else a typical one. */
+/** A column on `grid`, px — as measured, else a typical one. */
 export function cellPxOf(grid: GridKind): number {
-  return measured[grid]?.cellPx ?? DESIGN_CELL_PX[grid]
+  return measured[grid]?.colPx ?? DESIGN_CELL_PX[grid]
 }
 
-/** The rows of tiles the screen holds on `grid` — as measured, else the rows the defaults are laid out for. */
+/** A row on `grid`, px — as measured, else a typical one. */
+export function rowPxOf(grid: GridKind): number {
+  return measured[grid]?.rowPx ?? DESIGN_CELL_PX[grid]
+}
+
+/** The rows of tiles the screen holds on `grid` — as measured, else the rows the defaults are designed around. */
 export function screenRowsOf(grid: GridKind): number {
   return measured[grid]?.rows ?? rowsOf(grid)
 }
 
-/** The fewest cells a tile takes each way on `grid` (`TILE_MIN_PX` at its cell). */
-export function minSizeOf(id: DashboardTile, grid: GridKind, cellPx = cellPxOf(grid)): { cols: number; rows: number } {
+/** The columns the screen holds on `grid` — as measured (counted off its width), else the design's. */
+export function screenColumnsOf(grid: GridKind): number {
+  return measured[grid]?.cols ?? columnsOf(grid)
+}
+
+/** The screen's cells on `grid`. */
+export function screenDimsOf(grid: GridKind): GridDims {
+  return { cols: screenColumnsOf(grid), rows: screenRowsOf(grid) }
+}
+
+/** The fewest cells a tile takes each way on `grid` (`TILE_MIN_PX` at its column and row). */
+export function minSizeOf(id: DashboardTile, grid: GridKind, colPx = cellPxOf(grid), rowPx = rowPxOf(grid), columns = screenColumnsOf(grid)): { cols: number; rows: number } {
   const [w, h] = TILE_MIN_PX[id]
-  return { cols: Math.min(columnsOf(grid), cellsFor(w, cellPx)), rows: cellsFor(h, cellPx) }
+  return { cols: Math.min(columns, cellsFor(w, colPx)), rows: cellsFor(h, rowPx) }
 }
 
 export function minColsOf(id: DashboardTile, grid: GridKind): number {
@@ -215,10 +257,17 @@ export function minRowsOf(id: DashboardTile, grid: GridKind): number {
   return minSizeOf(id, grid).rows
 }
 
-// v8: SQUARE cells — a row is a column's width, so a v7 place (five rows of
-// ~110px under the timeline) means a different size; it is not carried
-// across: the defaults stand, the tiles the pilot added placed after them.
+// v9: the screen's own count of cells (columns counted off the width, rows
+// stretched to the foot). Each arrangement is stored WITH the cells it was
+// made on and scaled to the screen it is shown on (`rescalePlaces`); a v8
+// arrangement (six or twelve columns, square rows) is read as made on its
+// grid's columns and the rows it used, and scaled to fill the screen.
 const KEYS: Record<GridKind, string> = {
+  narrow: "ooo:dashboard-places:v9",
+  wide: "ooo:dashboard-places-wide:v9",
+  tall: "ooo:dashboard-places-tall:v9",
+}
+const KEYS_V8: Record<GridKind, string> = {
   narrow: "ooo:dashboard-places:v8",
   wide: "ooo:dashboard-places-wide:v8",
   tall: "ooo:dashboard-places-tall:v8",
@@ -229,15 +278,20 @@ const KEYS: Record<GridKind, string> = {
  * back to its default; overlaps among the tiles ON the deck (`shown`) are
  * pushed apart — a tile not on it keeps its place without pushing anything.
  */
-export function normaliseTilePositions(stored: unknown, grid: GridKind = "narrow", shown: readonly DashboardTile[] = DEFAULT_ENABLED): Record<DashboardTile, TilePos> {
-  const out = { ...DEFAULTS[grid] }
+export function normaliseTilePositions(
+  stored: unknown,
+  grid: GridKind = "narrow",
+  shown: readonly DashboardTile[] = DEFAULT_ENABLED,
+  dims: GridDims = screenDimsOf(grid),
+): Record<DashboardTile, TilePos> {
+  const out = defaultPlaces(grid, dims)
   if (stored && typeof stored === "object") {
     for (const id of DASHBOARD_TILES) {
       const v = (stored as Record<string, unknown>)[id]
-      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), columnsOf(grid), screenRowsOf(grid), true, minRowsOf(id, grid))
+      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), dims.cols, dims.rows, true, minRowsOf(id, grid))
     }
   }
-  const placed = arrangeTiles(shown, out, columnsOf(grid), screenRowsOf(grid))
+  const placed = arrangeTiles(shown, out, dims.cols, dims.rows)
   for (const p of placed) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
   return out
 }
@@ -247,23 +301,47 @@ export function normaliseTilePositions(stored: unknown, grid: GridKind = "narrow
  * own) each put in the first free place that holds it — where the grid has
  * none, below it, and the grid scrolls until the pilot makes room.
  */
-export function defaultPositions(grid: GridKind, shown: readonly DashboardTile[]): Record<DashboardTile, TilePos> {
-  const out = { ...DEFAULTS[grid] }
-  const columns = columnsOf(grid)
-  const rows = screenRowsOf(grid)
+export function defaultPositions(grid: GridKind, shown: readonly DashboardTile[], dims: GridDims = screenDimsOf(grid)): Record<DashboardTile, TilePos> {
+  const out = defaultPlaces(grid, dims)
   const placed: TilePos[] = shown.filter((id) => DEFAULT_ENABLED.includes(id)).map((id) => out[id])
   for (const id of shown) {
     if (DEFAULT_ENABLED.includes(id)) continue
     const d = out[id]
-    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), columns, rows, minRowsOf(id, grid))
+    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), dims.cols, dims.rows, minRowsOf(id, grid))
     if (at) out[id] = at
     placed.push(out[id])
   }
-  return normaliseTilePositions(out, grid, shown)
+  return normaliseTilePositions(out, grid, shown, dims)
 }
 
-const positions: Record<GridKind, Record<DashboardTile, TilePos>> = { ...DEFAULTS }
+/** An arrangement as kept: the places and the cells they were made on. */
+interface Arrangement {
+  dims: GridDims
+  places: Record<DashboardTile, TilePos>
+}
+
+/** Each grid's arrangement as the pilot left it — null until they move something (the defaults are then the screen's own). */
+const arrangements: Record<GridKind, Arrangement | null> = { narrow: null, wide: null, tall: null }
 let positionsHydrated = false
+/** Bumped on every change, so a cached answer is known stale. */
+let positionsVersion = 0
+
+/** A stored arrangement read back: v9 carries its cells; a v8 one is taken as made on its grid's columns and the rows it used. */
+export function readArrangement(raw: unknown, grid: GridKind, legacy = false): Arrangement | null {
+  if (!raw || typeof raw !== "object") return null
+  if (!legacy) {
+    const r = raw as { dims?: Partial<GridDims>; places?: unknown }
+    const cols = Number(r.dims?.cols)
+    const rows = Number(r.dims?.rows)
+    if (!(cols > 0) || !(rows > 0) || !r.places || typeof r.places !== "object") return null
+    return { dims: { cols, rows }, places: normaliseTilePositions(r.places, grid, enabled, { cols, rows }) }
+  }
+  const cols = columnsOf(grid)
+  const loose = normaliseTilePositions(raw, grid, enabled, { cols, rows: 99 })
+  const used = rowsUsed(arrangeTiles(enabled, loose, cols, 99), 0)
+  const rows = Math.max(rowsOf(grid) - 1, used)
+  return { dims: { cols, rows }, places: loose }
+}
 
 function hydratePositions(): void {
   if (positionsHydrated) return
@@ -273,8 +351,13 @@ function hydratePositions(): void {
   try {
     for (const grid of ["narrow", "wide", "tall"] as const) {
       const raw = window.localStorage.getItem(KEYS[grid])
-      positions[grid] = raw ? normaliseTilePositions(JSON.parse(raw), grid, enabled) : defaultPositions(grid, enabled)
+      if (raw) arrangements[grid] = readArrangement(JSON.parse(raw), grid)
+      else {
+        const old = window.localStorage.getItem(KEYS_V8[grid])
+        if (old) arrangements[grid] = readArrangement(JSON.parse(old), grid, true)
+      }
     }
+    positionsVersion++
     emit()
   } catch {
     // The defaults stand.
@@ -287,9 +370,28 @@ function subscribePositions(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The layout on `grid` replaced by `next` (every tile's place, the moved one's and those it pushed). */
+const positionsCache = new Map<string, Record<DashboardTile, TilePos>>()
+
+/**
+ * The arrangement on `grid` at `dims` cells: the pilot's, scaled to the
+ * screen (`rescalePlaces`), else the defaults generated for it. The same
+ * object for the same question until something changes (a store snapshot).
+ */
+export function positionsFor(grid: GridKind, dims: GridDims = screenDimsOf(grid)): Record<DashboardTile, TilePos> {
+  const key = `${positionsVersion}|${grid}|${dims.cols}x${dims.rows}`
+  const hit = positionsCache.get(key)
+  if (hit) return hit
+  if (positionsCache.size > 24) positionsCache.clear()
+  const a = arrangements[grid]
+  const out = a ? normaliseTilePositions(rescalePlaces(a.places, a.dims, dims), grid, enabled, dims) : defaultPositions(grid, enabled, dims)
+  positionsCache.set(key, out)
+  return out
+}
+
+/** The layout on `grid` replaced by `next` (every tile's place, the moved one's and those it pushed), kept with the screen's cells. */
 export function setTilePositions(next: Partial<Record<DashboardTile, TilePos>>, grid: GridKind = "narrow"): void {
-  const cur = positions[grid]
+  const dims = screenDimsOf(grid)
+  const cur = positionsFor(grid, dims)
   const merged = { ...cur, ...next }
   const same = DASHBOARD_TILES.every((id) => {
     const a = cur[id]
@@ -297,17 +399,24 @@ export function setTilePositions(next: Partial<Record<DashboardTile, TilePos>>, 
     return a.col === b.col && a.row === b.row && a.cols === b.cols && a.rows === b.rows
   })
   if (same) return
-  positions[grid] = merged
+  arrangements[grid] = { dims, places: merged }
+  positionsVersion++
   try {
-    window.localStorage.setItem(KEYS[grid], JSON.stringify(merged))
+    window.localStorage.setItem(KEYS[grid], JSON.stringify({ dims, places: merged }))
   } catch {
     // Kept for this session only.
   }
   emit()
 }
 
-export function useTilePositions(grid: GridKind = "narrow"): Record<DashboardTile, TilePos> {
-  return useSyncExternalStore(subscribePositions, () => positions[grid], () => DEFAULTS[grid])
+/** The arrangement on `grid` at the screen's `dims` (`DeckMetrics.columns` × `.rows`). */
+export function useTilePositions(grid: GridKind = "narrow", dims?: GridDims): Record<DashboardTile, TilePos> {
+  const d = dims ?? designDims(grid)
+  return useSyncExternalStore(
+    subscribePositions,
+    () => positionsFor(grid, d),
+    () => DEFAULTS[grid],
+  )
 }
 
 export function useTileOrder(): DashboardTile[] {
@@ -377,9 +486,9 @@ export function useEnabledTiles(): readonly DashboardTile[] {
 /** The grid the deck is drawn on now — where an added tile looks for room. */
 let currentGrid: GridKind = "narrow"
 /** The grid on screen, and its cell and rows as measured — what a size's minimum and the screen's foot are read against. */
-export function setCurrentGrid(grid: GridKind, cellPx?: number, rows?: number): void {
+export function setCurrentGrid(grid: GridKind, m?: { colPx: number; rowPx: number; cols: number; rows: number }): void {
   currentGrid = grid
-  if (cellPx && rows) measured[grid] = { cellPx, rows }
+  if (m && m.colPx > 0 && m.rowPx > 0) measured[grid] = m
 }
 
 /**
@@ -392,14 +501,16 @@ export function addTile(id: DashboardTile, grid: GridKind = currentGrid): boolea
   hydrateEnabled()
   hydratePositions()
   if (enabled.includes(id)) return true
-  const columns = columnsOf(grid)
-  const rows = screenRowsOf(grid)
-  const placed = arrangeTiles(enabled, positions[grid], columns, rows)
-  const want = DEFAULTS[grid][id]
+  const dims = screenDimsOf(grid)
+  const columns = dims.cols
+  const rows = dims.rows
+  const placed = arrangeTiles(enabled, positionsFor(grid, dims), columns, rows)
+  const want = defaultPlaces(grid, dims)[id]
   const place = findFreePlace(placed, { cols: want.cols, rows: want.rows }, minColsOf(id, grid), columns, rows, minRowsOf(id, grid))
   if (!place) return false
   enabled = [...enabled, id]
   saveEnabled()
+  positionsVersion++
   setTilePositions({ [id]: place }, grid)
   emit()
   return true
@@ -411,5 +522,6 @@ export function removeTile(id: DashboardTile): void {
   if (!enabled.includes(id)) return
   enabled = enabled.filter((t) => t !== id)
   saveEnabled()
+  positionsVersion++
   emit()
 }

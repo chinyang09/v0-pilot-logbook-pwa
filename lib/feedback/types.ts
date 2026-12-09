@@ -21,6 +21,7 @@ export const FEEDBACK_AREAS = [
   "Flight Form",
   "Calendar",
   "Import",
+  "Briefing",
   "Aircraft",
   "Airports",
   "Crew",

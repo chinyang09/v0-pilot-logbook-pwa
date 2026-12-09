@@ -369,6 +369,13 @@
      inside the scroller, so content still runs to the true bottom edge as
      you scroll. */
   --chrome-bottom: calc(5rem + var(--content-bottom-inset));
+  /* The Flight Deck's foot: it does not SCROLL under the nav, it is laid out
+     to end above it, so it needs no breathing band — the bar's own height
+     over `--nav-bottom-offset` and ONE grid gap (8px), so the gap between the
+     last row of tiles and the bar is the gap between any two rows (the
+     owner, Dec 2026: no "ugly white space between last row from bottom
+     nav"). `--chrome-bottom` left ~24px there. */
+  --deck-bottom: calc(var(--nav-bottom-offset) + 60px + 0.5rem);
 }
 
 /* Prefer the `h-chrome-*` SPACERS over these padding utilities inside a
@@ -400,6 +407,7 @@
 @media (min-width: 1120px) {
   :root {
     --chrome-bottom: var(--content-bottom-inset);
+    --deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset));
   }
 }
 /* A page's own bottom padding: enough to clear the floating nav pill AND the

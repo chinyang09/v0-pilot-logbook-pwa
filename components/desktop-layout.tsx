@@ -174,11 +174,13 @@ function AppShellContent({ children }: AppShellProps) {
   const canPushSidebar = useDesktopPill()
   const { isOpen: sidebarOpen } = useSidebar()
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
-  // The Flight Deck on a phone has no header band at all (`useHeaderless`).
-  const headerless = useIsHeaderless() && !isDesktop
+  const mainFullWidth = useIsMainPanelFullWidth()
+  // The Flight Deck has no header band where the nav is at the bottom
+  // (`useHeaderless`): a phone, and a tablet under 1120px while no detail
+  // panel is open (its commits live in the header).
+  const headerless = useIsHeaderless() && (!isDesktop || (!canPushSidebar && mainFullWidth))
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
-  const mainFullWidth = useIsMainPanelFullWidth()
 
   // The main panel has exactly TWO widths — one calendar month or two. The
   // divider is a toggle rather than a drag handle: dragging it only ever
