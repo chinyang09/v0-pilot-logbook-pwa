@@ -1767,7 +1767,9 @@ standbys too ("SBY", "From …"). With a standby chosen the flight, Sun & Night
 and Briefing tiles are not drawn (`STANDBY_HIDDEN` — no legs, no OFP, no
 sunrise to fly through), no flight lookups are asked, the airport tile reads
 HOME BASE (`DEFAULT_HOME_BASE`, the airport a call-out flies from; its TAF
-lit over the standby and an hour past it, tagged "SBY"), and the duty tile reads the
+lit over the standby and an hour past it, tagged "SBY") — as it does with
+NOTHING rostered (it read "No duty ahead" over an empty cell; its METAR is
+now whatever the roster holds — Dec 2026 audit) —, and the duty tile reads the
 standby (`dutyClockView`'s standby branch: On / Next / Later Standby, "Not
 called", its window on the strip filled to now; From / Left / Until), its card
 adding Counts Toward Limits (para 6(7)'s 20%) and the 18-hour cap (6(2)(a)).
@@ -1959,6 +1961,19 @@ red — only a LIVE estimate speaks, `estimateConcern`); the duty card's
 Estimated IN row. Lookups are
 asked every 5 minutes within 3 hours of the duty and on it
 (`useDutyLookups`'s `fast`), every 15 otherwise.
+
+**A leg off blocks cannot land in the past** (`estimateDutyIn`'s `nowMs`,
+Dec 2026 audit): on the duty IN PROGRESS only, a leg with an actual OUT and
+nothing heard of a landing, whose estimate has gone by, is held at NOW
+(`overdue`) and the legs after it pushed on — it read "Estimated IN 11:02Z ·
+0:30 late" at 11:32 with the aeroplane still flying. The Estimated IN row
+then says "Not down yet". Off the duty in progress no clock is passed: a past
+duty not logged is not "landing now". The duty card's IN pair says **"Sch"
+only of the SCHEDULE** — the last leg's scheduled IN, the STA the flight tile
+prints (`dutyCore`); it read the OUT + the planned block once off blocks
+("Sch 11:02Z" beside an STA of 10:32Z). The FDP BAR (`FdpBar`) draws the legs
+still to land and the FDP where they are now EXPECTED, as the timeline draws
+a duty running late; the figures stay the schedule's.
 
 **The card IS the tile, lifted — the flight card's context preview** (the
 owner, Nov 2026: the first sheet — a title bar, a close button, grouped
@@ -2410,6 +2425,12 @@ duty that touches the window of circadian low, and 3(1)(c)/(d) scale it with the
 duty just flown. So the comparison shown is the rest AVAILABLE before that duty
 against what THAT duty needs. "Legal from" survives only for the case with no
 next duty, where there is nothing to work backwards from.
+
+**A Zulu clock shown BESIDE the pilot's own, or read off a Zulu document**
+(the timelines' second clock, the briefing's OFP times) goes through
+`formatZulu`: 24-hour with its Z whatever the 12-hour setting. `formatInstant`
+in 12-hour form carries no Z, so "07:38 PM | 11:38 AM" read as two local
+times (Dec 2026 audit).
 
 **Every point in time goes through `formatInstant`** (`lib/utils/tz-format.ts`),
 which joins the display settings that govern a clock: `useZuluTime`,
@@ -6613,6 +6634,9 @@ When making changes, be aware of these high-impact files:
 - Do not give a phone's tall currency tile the wide grid's divided rows (`CurrencyFill` is for `FACE_WIDE_COLS` and up), or let a figure's name wrap under it (the figures side by side lose their baseline)
 - Do not let a sun widget's ✈ wrap over its arrow — narrow it is the arrow alone (`Phase bare`)
 - Do not put anything on the deck timeline outside its absolute `[contain:strict]` wrapper — the pointer label's rolling digits change every frame of a scroll, and outside it each change laid out the whole page
+- Do not let a leg off blocks and not down carry an estimated IN in the past on the duty in progress — `estimateDutyIn` holds it at now (`nowMs`, passed only for the duty in progress); and do not label a duty IN "Sch" unless it IS the schedule (the last leg's scheduled IN)
+- Do not format a reference Zulu clock (beside the pilot's own, or an OFP's) with `formatInstant` — `formatZulu`, so a 12-hour setting never drops its Z
+- Do not draw a timeline date label that runs off the strip's edge — half a date read through the edge fade (`DayLabels` skips it); and keep an `EmptyState` inside the page's gutter (`px-panel`) like every other page's
 - Do not write a Flight Deck time with a hard "Z" or off a stored `HH:MM` — go through `brief.clock` at the instant (`legEndTime`, `scheduleRange`), so the leg card follows the pilot's clock (Zulu or local, 12 or 24 hours) as the duty card does; it wrote "11:16Z" beside a duty card in local time. A 12-hour time in a figure or a leg sets its AM / PM small (`ClockText`)
 - Do not number an hour axis off `brief.clock` — a 12-hour clock gave the FDP bar "12, 02"; the hour figures are 24-hour on the display clock, counted on it (`FdpBar`'s `hourOf`), as the timeline's
 - Do not leave a card blank where its tile says why — the Flight & Crew card says "Nothing rostered" (or the standby) as its tile does, and an empty tile is its section's label over the reason, the airport's too

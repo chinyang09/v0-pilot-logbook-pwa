@@ -212,16 +212,19 @@ function BriefingPage() {
           />
         </div>
       ) : (
-        <EmptyState
-          icon={MapPinned}
-          title="No Briefing Yet"
-          description="Import the company's briefing PDF for this flight."
-          action={
-            <Button onClick={pick} disabled={busy}>
-              <FileUp className="h-4 w-4" /> {busy ? "Reading the PDF…" : "Import PDF"}
-            </Button>
-          }
-        />
+        // Inside the page's gutter, as every other page's empty state (it ran edge to edge — Dec 2026 audit).
+        <div className="px-panel pt-1">
+          <EmptyState
+            icon={MapPinned}
+            title="No Briefing Yet"
+            description="Import the company's briefing PDF for this flight."
+            action={
+              <Button onClick={pick} disabled={busy}>
+                <FileUp className="h-4 w-4" /> {busy ? "Reading the PDF…" : "Import PDF"}
+              </Button>
+            }
+          />
+        </div>
       )}
     </PageContainer>
   )

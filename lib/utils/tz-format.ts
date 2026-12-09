@@ -103,6 +103,20 @@ export function formatInstant(
 }
 
 /**
+ * A ZULU clock, wherever one is shown BESIDE the pilot's own clock or read off
+ * a Zulu document (the timeline's second clock, an OFP's times): 24-hour with
+ * its Z whatever the 12-hour setting — "11:38 AM", the 12-hour form, carries
+ * no Z and read as a second local time beside "07:38 PM" (Dec 2026 audit).
+ * The separator setting still applies ("1138Z").
+ */
+export function formatZulu(
+  atMs: number,
+  display?: { timeFormat?: "24h" | "24h-padded" | "12h"; clockSeparator?: "colon" | "none" },
+): string {
+  return formatInstant(atMs, { useZuluTime: true, timeFormat: "24h", clockSeparator: display?.clockSeparator })
+}
+
+/**
  * Hours east of UTC from an `Intl` long offset name — `GMT+05:30` → 5.5,
  * `GMT-03:30` → −3.5, `GMT` → 0. The MINUTES matter: reading only the hours
  * stored every Indian airport as UTC+5, half an hour out, which moves a

@@ -865,6 +865,9 @@ function DayLabels({
         const x = xOf(ms)
         const w = (text.length * DAY_CHAR_PX) / 2
         if (x + w > centre - clear && x - w < centre + clear) return null
+        // Nor one running off the strip's edge: half a date ("C" of "9 DEC")
+        // read through the edge's fade (Dec 2026 audit).
+        if (x - w < centre - half || x + w > centre + half) return null
         if (chip && x + w > chip.from && x - w < chip.to) return null
         return (
           <span key={ms} className="absolute -translate-x-1/2 whitespace-nowrap rounded-sm bg-card px-0.5" style={{ left: x }} suppressHydrationWarning>

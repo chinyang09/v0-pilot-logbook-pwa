@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { scheduledInMs } from "@/lib/utils/flight-day"
 import * as React from "react"
 import { ClockText } from "./clock-text"
 import { DutyBand, RAMP, TONE, type Ramp } from "./instruments"
@@ -136,7 +137,13 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
   if (phase === "on_duty" && active) {
     if (active.maxFdpMinutes <= 0) return null
     const fdpOpen = active.startMs - (active.fdpElapsedMinutes - active.elapsedMinutes) * MIN
-    return make(active.startMs, fdpOpen, lastArrive ?? active.endMs, active.maxFdpMinutes)
+    // "Sch" is the SCHEDULE — the last leg's scheduled IN, the STA the flight
+    // tile prints. It read the OUT + the planned block once off blocks, which
+    // is an estimate: a leg 30 minutes late said "Sch 11:02Z" beside an STA of
+    // 10:32Z (Dec 2026 audit). The estimate is the Estimated IN row's.
+    const lastLeg = duty.legs[duty.legs.length - 1]
+    const schedLast = lastLeg ? scheduledInMs(lastLeg) : null
+    return make(active.startMs, fdpOpen, schedLast ?? lastArrive ?? active.endMs, active.maxFdpMinutes)
   }
   if (next && next.plannedFdpMinutes > 0) return make(next.reportMs, next.reportMs, next.reportMs + next.plannedFdpMinutes * MIN, next.maxFdpMinutes)
   return null
@@ -454,7 +461,13 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   if (!c || c.maxMin <= 0) return null
   const from = Math.min(c.startMs, c.fdpStartMs)
   const max = c.fdpStartMs + c.maxMin * 60_000
-  const offDuty = c.inMs + POST_FLIGHT_CHECK_MIN * 60_000
+  // On the duty in progress, the legs still to land and the FDP are drawn
+  // where they are now EXPECTED (`estimateDutyIn` — a source's estimate, a
+  // delay carried on, a leg airborne past its plan held at now), as the
+  // timeline draws a duty running late; the schedule stays the IN figure's.
+  const est = brief.duty.current && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
+  const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
+  const offDuty = fdpEnd + POST_FLIGHT_CHECK_MIN * 60_000
   const end = Math.max(max, offDuty)
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - from) / (end - from)) * 100))
   const box = (a: number, b: number): React.CSSProperties => ({ left: `${pct(a)}%`, width: `${Math.max(0, pct(b) - pct(a))}%` })
@@ -469,7 +482,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // whatever the clock format — "02" after "12" read as a 12-hour clock's two
   // in the morning or afternoon (Dec 2026 audit) — and the multiples counted
   // on it, so the figures are the timeline's (06, 09, 12 …) in local time too.
-  const hourOf = (ms: number) => (brief.sources.zulu ? new Date(ms).getUTCHours() : new Date(ms).getHours())
+  const hourOf = (ms: number) => (brief.sources?.zulu !== false ? new Date(ms).getUTCHours() : new Date(ms).getHours())
   const figures = axis ? hours.filter((h) => hourOf(h) % every === 0 && pct(h) > 3 && pct(h) < 97) : []
   const bar = (
     <div aria-hidden className={cn("relative h-6 w-full", axis ? undefined : (className ?? "my-auto"))}>
@@ -480,20 +493,20 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
       {/* The duty, report to off duty. */}
       <span className="absolute inset-y-0 rounded-[6px] border border-foreground/20" style={{ ...box(c.startMs, offDuty), background: DUTY_FILL }} />
       {/* The maximum: the whole allowance, dashed, on a duty still to fly. */}
-      {toFly && max > c.inMs && <span className="absolute inset-y-0 rounded-[6px] border border-dashed border-foreground/30" style={box(c.fdpStartMs, max)} />}
+      {toFly && max > fdpEnd && <span className="absolute inset-y-0 rounded-[6px] border border-dashed border-foreground/30" style={box(c.fdpStartMs, max)} />}
       {/* The FDP, to the last on-blocks. */}
-      <span className="absolute inset-y-0 rounded-[6px] border border-foreground/30" style={{ ...box(c.fdpStartMs, c.inMs), background: FDP_FILL }} />
-      {c.inMs > max && <span className="absolute inset-y-0 rounded-r-[6px] bg-destructive/85" style={box(max, c.inMs)} />}
+      <span className="absolute inset-y-0 rounded-[6px] border border-foreground/30" style={{ ...box(c.fdpStartMs, fdpEnd), background: FDP_FILL }} />
+      {fdpEnd > max && <span className="absolute inset-y-0 rounded-r-[6px] bg-destructive/85" style={box(max, fdpEnd)} />}
       {/* The flying: flown in ink, still to fly in the accent. */}
-      {brief.duty.times.map((t, i) =>
-        t.departMs !== null && t.arriveMs !== null && t.arriveMs > t.departMs ? (
-          <span
-            key={i}
-            className={cn("absolute inset-y-[25%] rounded-[3px]", brief.duty.legs[i]?.inTime ? "bg-foreground/75" : "bg-primary")}
-            style={box(t.departMs, t.arriveMs)}
-          />
-        ) : null,
-      )}
+      {brief.duty.times.map((t, i) => {
+        const flown = !!brief.duty.legs[i]?.inTime
+        const e = !flown ? est?.legs[i] : undefined
+        const a = e?.outMs ?? t.departMs
+        const b = e?.inMs ?? t.arriveMs
+        return a !== null && b !== null && b > a ? (
+          <span key={i} className={cn("absolute inset-y-[25%] rounded-[3px]", flown ? "bg-foreground/75" : "bg-primary")} style={box(a, b)} />
+        ) : null
+      })}
       {now > from && now < end && (
         <span className="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]" style={{ left: `${pct(now)}%` }} />
       )}

@@ -80,3 +80,31 @@ describe("a red-eye dated by its actual OUT", () => {
     expect(e.legs[0]).toMatchObject({ outMs: at("00:28", "2026-11-19"), inMs: at("02:23", "2026-11-19"), delayMin: 33 })
   })
 })
+
+describe("a leg off blocks past its estimate, on the duty in progress", () => {
+  // Off at 06:10 (40 late), so due 08:25 — and at 09:00 still nothing heard.
+  const legs = [
+    leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "06:10" }),
+    leg("TR553", { scheduledOut: "08:45", scheduledIn: "11:00" }),
+  ]
+
+  it("lands no earlier than now, and pushes the next leg on", () => {
+    const e = estimateDutyIn(legs, {}, null, at("09:00"))!
+    expect(e.legs[0]).toMatchObject({ inMs: at("09:00"), inKind: "estimated", delayMin: 75, overdue: true })
+    // 75 late in, so the return leaves 75 late and lands at 12:15.
+    expect(e).toMatchObject({ ms: at("12:15"), overdue: true, delayMin: 75 })
+  })
+
+  it("is the estimate as before while it is still ahead, or with no clock", () => {
+    expect(estimateDutyIn(legs, {}, null, at("08:00"))!.legs[0]).toMatchObject({ inMs: at("08:25"), delayMin: 40 })
+    expect(estimateDutyIn(legs, {}, null, at("08:00"))!.overdue).toBeUndefined()
+    expect(estimateDutyIn(legs, {})!.legs[0]).toMatchObject({ inMs: at("08:25") })
+  })
+
+  it("never holds a leg that has not left, or one that is down", () => {
+    const notLeft = [leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45" })]
+    expect(estimateDutyIn(notLeft, {}, null, at("09:00"))).toMatchObject({ ms: at("07:45"), kind: "scheduled" })
+    const down = [leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "06:10", inTime: "08:20" })]
+    expect(estimateDutyIn(down, {}, null, at("09:00"))).toMatchObject({ ms: at("08:20"), kind: "actual" })
+  })
+})

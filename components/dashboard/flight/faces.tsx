@@ -825,7 +825,9 @@ export function LegCardBody({
               "Aircraft TBA"
             )}
           </span>
-          <span className="ml-auto shrink-0 pl-2 font-medium" data-morph={`fl-num-${i}`}>
+          {/* The row's gap is the space before it: an 8px pad on top of it cut the
+              aeroplane ("9V-NCA, A3…") beside Open on a 360px card (Dec 2026 audit). */}
+          <span className="ml-auto shrink-0 font-medium" data-morph={`fl-num-${i}`}>
             {f.flightNumber || "Flight"}
           </span>
           {variant === "card" && openFlight && <OpenFlight brief={brief} i={i} openFlight={openFlight} />}

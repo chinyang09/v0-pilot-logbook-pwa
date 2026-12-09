@@ -409,7 +409,8 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
   const delay =
     e.kind === "actual" ? "On blocks" : late >= 5 ? `${formatDutyClock(late)} late` : late <= -5 ? `${formatDutyClock(-late)} early` : "On time"
   // Nothing asked of the sources yet (more than 18h out): it is the schedule.
-  const basis = e.kind === "scheduled" && !brief.duty.lookups ? "As scheduled" : delay
+  // Off blocks past every estimate with nothing heard: held at now, and said so.
+  const basis = e.overdue ? "Not down yet" : e.kind === "scheduled" && !brief.duty.lookups ? "As scheduled" : delay
   // On time with the hour to spare: the IN row's schedule IS the estimate,
   // and its Max says the room — a row repeating both was clutter (Dec 2026).
   if (e.kind !== "actual" && Math.abs(late) < 5 && (room === null || room >= 60)) return null

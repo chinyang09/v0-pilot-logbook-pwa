@@ -38,7 +38,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { FDP_COLORS } from "@/components/roster/fdp-colors"
-import { formatInstant, tzFormatter } from "@/lib/utils/tz-format"
+import { formatInstant, formatZulu, tzFormatter } from "@/lib/utils/tz-format"
 import { formatHHMMDisplay, minutesToHHMM } from "@/lib/utils/time"
 import { pointerState, REST_RULE_LABEL, type DutyBlock, type OpenRest, type RestBefore } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingSeries, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
@@ -277,7 +277,7 @@ export function DutyTimeline({
     (ms: number) =>
       zulu
         ? `${formatInstant(ms, { ...display, useZuluTime: false }, SGT_ZONE)} SGT`
-        : formatInstant(ms, { ...display, useZuluTime: true }),
+        : formatZulu(ms, display),
     [display, zulu],
   )
   const duration = useCallback(
