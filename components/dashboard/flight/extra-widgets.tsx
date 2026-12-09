@@ -28,12 +28,14 @@ import type { FlightBrief } from "./model"
 const digits = (flight: string) => flight.replace(/^[A-Z]{2,3}\s*/i, "") || flight
 
 /** Day or night at an end of a leg: the sun or the moon, the take-off or the landing beside it. */
-function Phase({ phase, end }: { phase: "day" | "night" | null; end: "↑" | "↓" }) {
-  if (!phase) return <span className="text-muted-foreground">✈{end} —</span>
+/** A take-off or landing by day or night: ✈↑ and the sun or moon — narrow, the arrow alone (the ✈ wrapped over its arrow at 2 × 2). */
+function Phase({ phase, end, bare = false }: { phase: "day" | "night" | null; end: "↑" | "↓"; bare?: boolean }) {
+  const mark = bare ? end : `✈${end}`
+  if (!phase) return <span className="shrink-0 whitespace-nowrap text-muted-foreground">{mark} —</span>
   const Icon = phase === "night" ? Moon : Sun
   return (
-    <span className="inline-flex items-center gap-0.5" aria-label={`${end === "↑" ? "Take-off" : "Landing"} by ${phase}`}>
-      <span className="text-muted-foreground">✈{end}</span>
+    <span className="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap" aria-label={`${end === "↑" ? "Take-off" : "Landing"} by ${phase}`}>
+      <span className="text-muted-foreground">{mark}</span>
       <Icon className={cn("h-3 w-3", phase === "night" ? "text-foreground" : "text-muted-foreground")} aria-hidden />
     </span>
   )
@@ -46,8 +48,10 @@ export function SunFace({ brief, size }: { brief: FlightBrief; size?: { cols: nu
   // Narrower than half a phone's row the night minutes are the card's, and the
   // next sun event is an icon and its time (Dec 2026 audit: "1:4", "sunrise 22:…").
   const narrow = (size?.cols ?? 3) < 1.25
-  const next = sun?.places[sun.places.length - 1]?.events[0] ?? null
-  const place = sun?.places[sun.places.length - 1]
+  // A tall tile lists more legs, and the next sun event at EVERY airport of
+  // the duty rather than the last one alone (it stood under an empty half).
+  const tall = (size?.rows ?? 1) >= 1.1
+  const places = sun ? (tall ? sun.places.slice(-3) : sun.places.slice(-1)) : []
   return (
     <>
       <WidgetLabel title>Sun & Night</WidgetLabel>
@@ -58,27 +62,33 @@ export function SunFace({ brief, size }: { brief: FlightBrief; size?: { cols: nu
         <p className="text-[12px] text-muted-foreground">No airport positions yet</p>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
-          {sun.legs.slice(0, 3).map((l) => (
+          {sun.legs.slice(0, tall ? 6 : 3).map((l) => (
             <li key={l.id} className="flex min-w-0 items-center justify-between gap-1.5 text-[11px] leading-none tabular-nums">
               <span className="w-8 shrink-0 font-semibold text-foreground">{digits(l.flight)}</span>
-              <Phase phase={l.takeoff} end="↑" />
-              <Phase phase={l.landing} end="↓" />
+              <Phase phase={l.takeoff} end="↑" bare={narrow} />
+              <Phase phase={l.landing} end="↓" bare={narrow} />
               {!narrow && <span className="ml-auto shrink-0 text-muted-foreground">{l.nightMinutes !== null ? `${formatDutyClock(l.nightMinutes)} N` : "—"}</span>}
             </li>
           ))}
         </ul>
       )}
-      {next && place && (
-        <p className="mt-auto flex min-w-0 items-center gap-1 truncate pt-1 text-[11px] text-muted-foreground" suppressHydrationWarning>
-          {brief.code(place.icao)}
-          {narrow ? (
-            next.kind === "sunrise" ? <Sunrise className="h-3 w-3 shrink-0" aria-label="Sunrise" /> : <Sunset className="h-3 w-3 shrink-0" aria-label="Sunset" />
-          ) : (
-            <span>{next.kind === "sunrise" ? "sunrise" : "sunset"}</span>
-          )}
-          <span className="font-semibold text-foreground">{brief.clock(next.atMs)}</span>
-        </p>
-      )}
+      <div className="mt-auto pt-1">
+        {places.map((place) => {
+          const next = place.events[0]
+          if (!next) return null
+          return (
+            <p key={place.icao} className="flex min-w-0 items-center gap-1 truncate text-[11px] leading-[16px] text-muted-foreground" suppressHydrationWarning>
+              {brief.code(place.icao)}
+              {narrow ? (
+                next.kind === "sunrise" ? <Sunrise className="h-3 w-3 shrink-0" aria-label="Sunrise" /> : <Sunset className="h-3 w-3 shrink-0" aria-label="Sunset" />
+              ) : (
+                <span>{next.kind === "sunrise" ? "sunrise" : "sunset"}</span>
+              )}
+              <span className="font-semibold text-foreground">{brief.clock(next.atMs)}</span>
+            </p>
+          )
+        })}
+      </div>
     </>
   )
 }
@@ -189,7 +199,10 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
                 <span className={cn("font-semibold", tone && d.in14 < 2 ? "text-destructive" : "text-foreground")}>{d.in14}</span>/14d ·{" "}
                 <span className={cn("font-semibold", tone && d.in28 < 6 ? "text-destructive" : tone && d.in28 < 8 ? "text-status-warning" : "text-foreground")}>{d.in28}</span>/28d
               </p>
-              {roomy && d.findings[0] && <p className={cn("truncate text-[11px] font-semibold", lit)}>{d.findings[0].label}</p>}
+              {/* The finding behind a red / amber edge wherever there is room for it — wide, or tall (two lines narrow). */}
+              {(roomy || size.rows >= 1.1) && d.findings[0] && (
+                <p className={cn("text-[11px] font-semibold leading-tight", roomy ? "truncate" : "line-clamp-2", lit)}>{d.findings[0].label}</p>
+              )}
             </>
           )}
         </div>
@@ -206,8 +219,10 @@ export function DaysOffBody({ brief }: { brief: FlightBrief }) {
     { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "SGT dates since the last day off · para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
     { label: "Last Day Off", value: d.lastOff ? brief.day(d.lastOff.startMs) : "—", sub: d.lastOff ? span(d.lastOff.startMs, d.lastOff.endMs) : undefined },
     { label: "Next Day Off", value: d.nextOff ? brief.day(d.nextOff.startMs) : "None rostered", sub: d.nextOff ? span(d.nextOff.startMs, d.nextOff.endMs) : undefined },
-    { label: "In 14 Days", value: `${d.in14}`, sub: "At least 2 · para 5(4)(b)", tone: d.in14 < 2 ? "caution" : undefined },
-    { label: "In 28 Days", value: `${d.in28}`, sub: "At least 8 · para 5(4)(c)", tone: d.in28 < 8 ? "caution" : undefined },
+    // As the tile colours them: short of 5(4)(b)'s two is a violation (red),
+    // 5(4)(c) under six red and six or seven amber (it read amber where the tile read red).
+    { label: "In 14 Days", value: `${d.in14}`, sub: "At least 2 · para 5(4)(b)", tone: d.in14 < 2 ? "fail" : undefined },
+    { label: "In 28 Days", value: `${d.in28}`, sub: "At least 8 · para 5(4)(c)", tone: d.in28 < 6 ? "fail" : d.in28 < 8 ? "caution" : undefined },
   ]
   return (
     <div className="space-y-2">

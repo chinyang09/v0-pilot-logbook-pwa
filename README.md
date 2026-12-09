@@ -1,30 +1,65 @@
-# Pilot logbook PWA
+# OOOI — Pilot Logbook
 
-*Automatically synced with your [v0.app](https://v0.app) deployments*
+A professional pilot logbook that works offline and syncs between devices. It is a Progressive Web App, named after the four times that make up every flight: **Out, Off, On, In**.
 
-[![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://vercel.com/chin-yangs-projects/v0-pilot-logbook-pwa)
-[![Built with v0](https://img.shields.io/badge/Built%20with-v0.app-black?style=for-the-badge)](https://v0.app/chat/eXgJay4h1Jy)
+## What it does
 
-## Overview
+- **Logbook** — every flight with its OOOI times, crew, aircraft and the hours by role (PIC, P2, PIC U/S …). Block, flight and night time are worked out from the times and the airports, as the chosen authority's rules (CAAS, FAA) name them. Every device keeps the whole logbook and works without a connection.
+- **Flight Deck** — a home screen of widgets read along a scrollable timeline of your duties:
+  - duty and FDP against the regulation's own limits;
+  - the flight and its crew, gates and aeroplane;
+  - each airport's live weather and runways in use;
+  - currencies;
+  - the rolling duty and flight limits.
+- **Flight time limitations** — the Fifth Schedule (Air Navigation 121 Regulations) worked clause by clause: FDP maxima, rest, the window of circadian low, standby, days off. Each limit can be checked at any point in time, with a "what if" Quick Check.
+- **Imports**:
+  - the company's schedule and crew logbook reports (PDF/CSV), matched against what you already logged;
+  - LogTen Pro exports;
+  - briefing packages (OFP, NOTAMs), laid out in MCDU order.
+- **Camera OCR** — reads OOOI times from a photo of the MCDU or the EFB, on the device.
+- **Sync** — offline first in IndexedDB, synced per field to MongoDB, signed in with passkeys and TOTP.
 
-This repository will stay in sync with your deployed chats on [v0.app](https://v0.app).
-Any changes you make to your deployed app will be automatically pushed to this repository from [v0.app](https://v0.app).
+## Tech
+
+| | |
+|---|---|
+| App | Next.js 16 (App Router, Webpack), React 19, TypeScript |
+| UI | Tailwind CSS v4, shadcn/ui, Radix, Lucide |
+| Data | Dexie (IndexedDB) on the device, MongoDB on the server |
+| Auth | WebAuthn passkeys + TOTP |
+| OCR | PP-OCRv4 on ONNX Runtime (device and server) |
+| Tests | Vitest |
+
+## Getting started
+
+This project uses **pnpm** (the Vercel build installs with a frozen lockfile).
+
+```bash
+pnpm install
+echo 'MONGODB_URI=…' > .env.local
+pnpm dev                     # http://localhost:3000
+```
+
+| Command | |
+|---|---|
+| `pnpm dev` | development server |
+| `pnpm build` | production build |
+| `pnpm start` | serve the production build |
+| `pnpm test` | the Vitest suite |
+| `pnpm lint` | ESLint |
+
+### Environment
+
+| Variable | |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string (required) |
+| `FR24_PROXY_URL`, `FR24_PROXY_SECRET` | the lookup gateway (online aircraft, airport and flight lookups) |
+| `CRON_SECRET` | the scheduled enrichment and reference-data jobs |
 
 ## Deployment
 
-Your project is live at:
+Pushes to `main` deploy to Vercel. Every other branch gets a preview deployment.
 
-**[https://vercel.com/chin-yangs-projects/v0-pilot-logbook-pwa](https://vercel.com/chin-yangs-projects/v0-pilot-logbook-pwa)**
+## For contributors
 
-## Build your app
-
-Continue building your app on:
-
-**[https://v0.app/chat/eXgJay4h1Jy](https://v0.app/chat/eXgJay4h1Jy)**
-
-## How It Works
-
-1. Create and modify your project using [v0.app](https://v0.app)
-2. Deploy your chats from the v0 interface
-3. Changes are automatically pushed to this repository
-4. Vercel deploys the latest version from this repository
+`CLAUDE.md` is the detailed guide: architecture, the sync protocol, the regulation as implemented, and the rules that keep the app fast and consistent. Read it before changing anything substantial.

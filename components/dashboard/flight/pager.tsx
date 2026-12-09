@@ -52,6 +52,9 @@ export function useRememberedPage(key: string, start: number, count: number): [n
  * full-width row centres them at the tile's width and at the card's, and its
  * copies crossfaded between two places.
  */
+/** A dot and its gap in `PagerDots` — what the dots' row takes per page. */
+const DOT_PITCH_PX = 11
+
 export function PagerDots({ count, page, morph, tone }: { count: number; page: number; morph?: string; tone?: (page: number) => boolean }) {
   if (count < 2) return null
   return (
@@ -298,7 +301,10 @@ export function Pager({
                   pagination dot stays"). */}
               {footInPages && (
                 <div className="flex h-3 shrink-0 items-center justify-between gap-2 pt-1.5 box-content">
-                  <span className="flex min-w-0">{footLeft?.(Math.min(items - 1, i * per))}</span>
+                  {/* Nothing left of the dots (a narrow tile): the dots sit
+                      at the row's START and the page's foot keeps clear of
+                      them — centred, they ran into a 2 × 2's "Q1010". */}
+                  <span className="flex min-w-0" style={footLeft ? undefined : { minWidth: count * DOT_PITCH_PX }}>{footLeft?.(Math.min(items - 1, i * per))}</span>
                   <span className="flex min-w-0 justify-end">{foot!(Math.min(items - 1, i * per))}</span>
                 </div>
               )}
@@ -308,7 +314,10 @@ export function Pager({
       </div>
       {below && <div className={EDGE_PAD}>{below}</div>}
       {footInPages ? (
-        <div aria-hidden className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex h-3 items-center justify-center", !dots && "hidden")}>
+        <div
+          aria-hidden
+          className={cn("pointer-events-none absolute inset-x-0 bottom-0 flex h-3 items-center", footLeft ? "justify-center" : cn("justify-start", EDGE_PAD), !dots && "hidden")}
+        >
           {dotsOf()}
         </div>
       ) : fill && foot ? footRow(dots ? dotsOf() : null) : (

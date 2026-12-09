@@ -26,7 +26,7 @@ class PageErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("[v0] Page error boundary caught:", error, errorInfo)
+    console.error("[App] Page error boundary caught:", error, errorInfo)
   }
 
   render() {

@@ -4,7 +4,7 @@
 
 **OOOI** is a professional pilot logbook Progressive Web App named after the four critical flight times: Out, Off, On, In. It is an offline-first PWA with cloud synchronization, passkey-based authentication, and OCR capabilities for digitizing handwritten logbook entries.
 
-Deployed on **Vercel** and synced from [v0.app](https://v0.app/chat/eXgJay4h1Jy).
+Deployed on **Vercel** from `main` (previews per branch). It is no longer built in v0: the README carries no v0 mention, and console logs that were `[v0]` are `[App]`.
 
 ## Tech Stack
 
@@ -1484,6 +1484,40 @@ tall) puts the timeline's hour figures under it (`axis`).
 **A card keeps its tile's edge** (Dec 2026): the sheet draws `TONE_BORDER` while
 open as on the tile — a warning tile expanded lost its border.
 
+**An edge follows the pointer AS IT SCROLLS** (`LiveTone`, Dec 2026 — the
+owner: "card border only updates after timeline scroll stops"): the currency
+and logbook edges are read at the pointer's DAY (`useBriefAtPointerDay`), the
+limits' at its MINUTE (`useDeckPointerMinute`), each in a small wrapper that
+re-renders alone as its key moves — the limits tile and the open card alike.
+Every other edge is the chosen duty's, which already changes as the pointer
+crosses one.
+
+**A time in a card takes the timeline there** (`TimeTap`, `requestDeckAt`;
+the owner, Dec 2026: "tapping on different time, report, in, max, scrolls
+timeline to specific time"). The duty card's Report, FDP Plan / Max (to where
+the FDP ENDS — the last on-blocks, the latest), IN Sch / Max, Estimated IN,
+Last Duty, Legal From, a standby's From / Until; the flight card's OUT / IN
+(STD / STA, the recorded time or a source's — `LegEndTime.ms`), its Report and
+the Turn (from the leg before's IN). A faint dotted rule under the figure says
+it can be pressed; its hit area reaches past the text. The timeline goes there
+smoothly (`goTo`, landing exactly on the instant) and KEEPS the card's duty
+chosen while it travels and rests there (`pinned`): a max IN lies in the rest
+after the duty, where the pointer alone would choose the next duty and change
+the card under the finger. The pilot's own hand on the strip (a press, a
+wheel, a key), the < / > or Now releases the pin.
+
+**ONE template at every width** (Dec 2026 — the owner: "4x2 and smaller vs
+5x2 and bigger, if possible keep theme and layout similar, 4x2 we can exclude
+date on the left or make it smaller, but not make it totally different"): the
+flight tile is the logbook's card (`LegCardBody`) from HALF a phone's row
+(`flightFaceSize`, cols ≥ 1.5) — its day large from five of six columns
+(`date: "full"`), smaller at four (`"small"`, a 44px column, the dots under
+it), gone at three (`"none"`, the dots at the tile's top right). Narrowed, the
+block drops its "sch" / "hrs", the codes are 1.3rem, the crew line is their
+initials, and the crew LIST drops the seat (and below four columns the "· 7
+Dec", keeping "10×"). Measured at 3 × 2, 4 × 2, 5 × 2, 6 × 2, 3 × 3, 4 × 3,
+6 × 3 and 6 × 4 on a 411px phone.
+
 | Tile | Glance | Its card adds | Title bar |
 |---|---|---|---|
 | Duty & FDP (`flight/duty-clock.tsx`; the owner, Dec 2026: "duty start, plan and max FDP, plan and max IN", then "still looks too cluttered. For quick glance attention" and "all widget should take alignment from timeline") | READ AT THE TIMELINE'S POINTER, to the minute, AS IT SCROLLS (`useDeckPointerMinute` — not once the scroll stops): the STATE there — Off Duty before the chosen duty, On Duty inside its FDP, Duty Complete past its last on-blocks — with the duty's day muted at the right where it is not today's and its CIRCADIAN load ("EARLY", "LATE", "WOCL", `circadianWords`); ONE line, large, in its tone: before it "Next duty in 5:20" (the pointer to the report, `formatRestSpan` — the owner: "while it is off duty, a reminder that next duty is in xx:xx"; a short rest, or a live delay into the maximum, instead), inside it the FDP left AT THE POINTER ("2:35 FDP left"; on duty now a live delay — `estimateConcern` — or an exceeded FDP first), past it how far inside its maximum it ran ("7:15 under max FDP", "0:10 over" red); then TWO FIGURES at the tile's foot, side by side (`DutyFigures`): FDP (planned, or flown) and IN (the schedule, the logged IN, or a source's), each with "max …" small under it. The start is the card's. All off ONE set of numbers, `dutyCore`, which the card reads too. Narrower than half a phone's row the two stack as a table — label left, value and its "max …" under it right-aligned — from two cells tall (the owner, Dec 2026: "in 2x2 I still want max FDP and max in"); under 92px of height the state's words give way (`.duty-face`, a size container), the headline below saying it in the state's colour, the day leaves the state row, and the line says "Next in"; one short row keeps the FDP. A standby: "SBY in 5:20" / "Not called", Left (or Length) · Until; nothing ahead: Rest · Legal | a TWO-COLUMN TABLE, label left and value right, in the order the day RUNS (`dutyRows`; Last Duty and the Circadian row are the card's ALONE — `cardOnly`): Last Duty, Rest (FORECAST to the report), Report (it was "Duty Start" — the owner could not find the report time; the tile's figure is "Report" too), FDP (Plan / Flown · Max, `DutyRow.pairs`), on duty no FDP Left row — the state line over the table says it (an exceeded FDP keeps an "FDP Over" row, red) — IN ("Sch" while only the schedule is known, "In" once logged, "Live" once a source has it down · Max), then ESTIMATED IN while the IN is the schedule, a source has been asked and the estimate differs from it or comes within the hour of the latest IN — "As scheduled" or "On time" alone repeated the IN row (`estimateRow`: "0:40 late · 1:10 to latest", amber within the hour of the latest IN, red past it). No Further Delay or Waiver Max IN rows (the commander's discretion is the FDP page's), no Spare row. The face's figures FLY into these rows (`duty-start`, `duty-fdp`, `duty-fdp-max`, `duty-in`, `duty-in-max`); under the title bar the card keeps the face's state and line (`DutyClockFace inCard`), then the FDP BAR (`FdpBar`: the whole allowance as the track, the planned FDP a firmer tint, each leg darker, a tick at the pointer, past the maximum red) over the table — the same bar a duty tile three cells tall or more draws between its line and its figures, where the middle was empty (Dec 2026 audit). The tile's strip is gone — the deck's timeline draws the duty | FDP › |
@@ -1684,9 +1718,9 @@ tile alone at every size (no clipped text). What each drops:
 | Currency | measured (`currencyFacePlan`): six months or 90 days of dots with the closest under or beside them; too little room for dots and a name, the figures over their names side by side (3 / 2 / 1); "+1" in the label |
 | Limits | one chart, the tightest limit, always; narrow: the next change goes and what is left stays top right; short: the chart thins, the figures keep their corners; "If Late" for the caption under 2.5 cols |
 | Airport | narrow: the wind as "220/15G25" at the foot, no temperature, a hazard as an icon by the code |
-| Days Off | the run as seven pills (amber at the seventh day, red past it), "Off <day>", "12/14d · 17/28d" where not short — a count short of para 5(4)(b) / (c) in its colour (red under 2 / 6, amber under 8), the edge's reason |
+| Days Off | the run as seven pills (amber at the seventh day, red past it), "Off <day>", "12/14d · 17/28d" where not short — a count short of para 5(4)(b) / (c) in its colour (red under 2 / 6, amber under 8), the edge's reason; the para 5 FINDING under them wherever there is room — wide, or tall (two lines narrow). The card colours the counts as the tile does |
 | Logbook | the block flown and its span always; the flown / rostered bar with "+x rostered" where not short; the counts from three cells tall |
-| Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "sunrise 22:…" were cut) |
+| Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "sunrise 22:…" were cut), each take-off / landing its arrow alone (the ✈ wrapped over it); tall: up to six legs and the next sun event at each of the duty's last three airports |
 
 **ONE CARD PER SECTION, no fact in two places** (the owner, Nov 2026). The
 Status tile is gone: its annunciator led with whatever was most pressing —
@@ -4834,7 +4868,7 @@ Notable route groups:
 
 ### Console Logging
 
-Debug logs use prefixed format: `[v0]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`, etc.
+Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`, etc.
 
 ## Configuration Notes
 
@@ -6556,7 +6590,13 @@ When making changes, be aware of these high-impact files:
 - Do not SCALE the dashboard's card onto its tile, or show the tile under it — one surface grows from the tile's box to the card's (`WidgetSheet`), revealing a card laid out once at its final size, and the tile is hidden for the card's whole life; and do not let anything in the card navigate without closing it first (`render(dismiss)`)
 - Do not let one leg's en-route aerodromes keep another leg from naming them — `pickAlternates` picks per leg, and `EnRoute` folds legs with the same set onto one line; a shared "taken" set gave a turnaround's way back the next best aerodromes
 - Do not fold the airport card's info by a measurement or a tap, or after a swipe — it scrolls under the STICKY header (`AirportPanel` `sticky`, `useInfoUnder`) and the summary line appears only once the weather picture is under it; keep the reports inside the panel (`children`), the header `-top-3`, and the pager windows `overflow-clip`; and keep its dots at the card's foot (`AirportCardDots`)
-- Do not draw the Flight & Crew tile from a phone's full width any other way than the logbook's card (`LegCardBody` — day large, OUT — block — IN, the route with its gates, the aeroplane and the number, then the crew / foot line by the MEASURED height, `cardFitFor`), and do not pick its variant from face units alone: a 6 × 2 is 126px at 412 and 109px at 360, the same size in quarters
+- Do not draw the Flight & Crew tile from HALF a phone's row any other way than the logbook's card (narrowed by `date`: full / small / none — never the route-and-number page there) (`LegCardBody` — day large, OUT — block — IN, the route with its gates, the aeroplane and the number, then the crew / foot line by the MEASURED height, `cardFitFor`), and do not pick its variant from face units alone: a 6 × 2 is 126px at 412 and 109px at 360, the same size in quarters
+- Do not judge a tile's or an open card's EDGE where the strip comes to rest when it can be read as it scrolls — `LiveTone` (the pointer's day for currency and logbook, its minute for limits)
+- Do not let a time tapped in a card change the card's duty — `requestDeckAt` pins the chosen duty until the pilot moves the strip themselves; and route every card time through `TimeTap`, never a bare `onClick` on the figure
+- Do not centre a pager's dots over a page foot with nothing left of them — they go to the row's start and the foot keeps clear of them (a 2 × 2 airport's dots ran into "Q1010")
+- Do not name a limits band stretch by its SHARE of the width — `bandLabel` by its px (a 2 × 3 cut "Flt 28d" to "lt 28")
+- Do not give a phone's tall currency tile the wide grid's divided rows (`CurrencyFill` is for `FACE_WIDE_COLS` and up), or let a figure's name wrap under it (the figures side by side lose their baseline)
+- Do not let a sun widget's ✈ wrap over its arrow — narrow it is the arrow alone (`Phase bare`)
 - Do not draw the duty tile's or card's FDP bar in any other look than the timeline's (`FdpBar` on the shared `DUTY_FILL` / `FDP_FILL`: duty box, dashed maximum, FDP box, legs flown in ink and to fly in the accent, the pointer reaching past)
 - Do not show a card without its tile's edge — the sheet keeps `TONE_BORDER` open and closed alike
 - Do not let a card line appear only away from now (the currency card's "As at …" is always said, "today, 8 Dec 26" at now), and do not lay the currency dots from the grid's left edge: centre the columns the start fills (`CurrencyDots`' `shift`)

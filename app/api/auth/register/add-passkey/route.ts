@@ -22,10 +22,10 @@ export async function GET(request: NextRequest) {
     const host = request.headers.get("host") || undefined
     const cookieStore = await cookies()
     const sessionId = cookieStore.get("session")?.value
-    console.log("[v0] Add passkey GET - sessionId from cookie:", sessionId)
+    console.log("[App] Add passkey GET - sessionId from cookie:", sessionId)
 
     if (!sessionId) {
-      console.log("[v0] No session cookie found")
+      console.log("[App] No session cookie found")
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 })
     }
 
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
       expiresAt: { $gt: new Date() },
     })
 
-    console.log("[v0] Session lookup result:", session ? { userId: session.userId } : "null")
+    console.log("[App] Session lookup result:", session ? { userId: session.userId } : "null")
 
     if (!session) {
       return NextResponse.json({ error: "Session expired" }, { status: 401 })
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
       _id: session.userId as any,
     })
 
-    console.log("[v0] User lookup with session.userId:", session.userId, "- Found:", !!user)
+    console.log("[App] User lookup with session.userId:", session.userId, "- Found:", !!user)
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
@@ -86,7 +86,7 @@ export async function GET(request: NextRequest) {
       })),
     })
   } catch (error) {
-    console.error("[v0] Passkey add options error:", error)
+    console.error("[App] Passkey add options error:", error)
     return NextResponse.json({ error: "Failed to generate options" }, { status: 500 })
   }
 }
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error("[v0] Add passkey POST error:", error)
+    console.error("[App] Add passkey POST error:", error)
     return NextResponse.json({ error: "Failed to add passkey" }, { status: 500 })
   }
 }

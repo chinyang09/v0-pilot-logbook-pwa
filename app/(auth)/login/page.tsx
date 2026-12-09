@@ -457,27 +457,27 @@ export default function LoginPage() {
     setError("")
 
     try {
-      console.log("[v0] Starting passkey registration...")
+      console.log("[App] Starting passkey registration...")
       const optionsRes = await fetch("/api/auth/register/add-passkey", {
         cache: "no-store",
       })
 
       if (!optionsRes.ok) {
         const errData = await optionsRes.json().catch(() => ({}))
-        console.log("[v0] Failed to get options:", errData)
+        console.log("[App] Failed to get options:", errData)
         throw new Error(errData.error || "Failed to initialize setup")
       }
 
       const options = await optionsRes.json()
-      console.log("[v0] Received options:", JSON.stringify(options, null, 2))
+      console.log("[App] Received options:", JSON.stringify(options, null, 2))
 
       if (!options.challenge || !options.user?.id || !options.user?.name) {
-        console.log("[v0] Missing required fields in options")
+        console.log("[App] Missing required fields in options")
         throw new Error("Invalid registration options from server")
       }
 
       const rpId = window.location.hostname
-      console.log("[v0] Using rpId:", rpId)
+      console.log("[App] Using rpId:", rpId)
 
       const publicKeyOptions: PublicKeyCredentialCreationOptions = {
         challenge: base64URLDecode(options.challenge),
@@ -514,22 +514,22 @@ export default function LoginPage() {
           }) || [],
       }
 
-      console.log("[v0] Calling navigator.credentials.create...")
+      console.log("[App] Calling navigator.credentials.create...")
 
       const credential = await navigator.credentials.create({
         publicKey: publicKeyOptions,
       })
 
       if (!credential) {
-        console.log("[v0] No credential returned")
+        console.log("[App] No credential returned")
         throw new Error("Cancelled")
       }
 
-      console.log("[v0] Credential created:", credential.id)
+      console.log("[App] Credential created:", credential.id)
       const pubKeyCred = credential as PublicKeyCredential
       const response = pubKeyCred.response as AuthenticatorAttestationResponse
 
-      console.log("[v0] Saving passkey to server...")
+      console.log("[App] Saving passkey to server...")
       const completeRes = await fetch("/api/auth/register/add-passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -549,15 +549,15 @@ export default function LoginPage() {
 
       if (!completeRes.ok) {
         const errData = await completeRes.json().catch(() => ({}))
-        console.log("[v0] Failed to save passkey:", errData)
+        console.log("[App] Failed to save passkey:", errData)
         throw new Error(errData.error || "Failed to save passkey")
       }
 
-      console.log("[v0] Passkey saved successfully")
+      console.log("[App] Passkey saved successfully")
       setStep("success")
       setTimeout(() => router.push("/"), 1500)
     } catch (err) {
-      console.error("[v0] Add passkey error:", err)
+      console.error("[App] Add passkey error:", err)
       if (err instanceof Error && err.name === "InvalidStateError") {
         // This device already has a passkey registered for the account, so the
         // authenticator refuses to create a duplicate. The device is already

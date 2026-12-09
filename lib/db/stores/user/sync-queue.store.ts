@@ -19,7 +19,7 @@ function notifySyncService() {
     // Dynamically import to avoid circular dependency
     import("@/lib/sync")
       .then(({ syncService }) => syncService.notifyDataChange())
-      .catch((err) => console.warn("[v0] Failed to notify sync service:", err));
+      .catch((err) => console.warn("[App] Failed to notify sync service:", err));
   }
 }
 

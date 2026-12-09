@@ -28,7 +28,7 @@ export function ErrorScreen({
 
   useEffect(() => {
     if (updating) void recoverFromChunkError()
-    else console.error("[v0] Error boundary caught:", error)
+    else console.error("[App] Error boundary caught:", error)
   }, [updating, error])
 
   return (

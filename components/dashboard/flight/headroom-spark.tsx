@@ -38,6 +38,14 @@ import type { RollingIndex } from "@/lib/utils/roster/rolling-at"
 const LIMIT_AT = 0.06
 const FOOT = 0.03
 
+/** A stretch's name as its width (px) allows: "Flt 28d", "F28", or nothing — never one cut short. 9px semibold ≈ 5.4px a character. */
+export function bandLabel(name: string, px: number): string {
+  const fits = (t: string) => t.length * 5.4 + 6 <= px
+  if (fits(name)) return name
+  const short = name.replace(/^(\w)\w*\s/, "$1")
+  return fits(short) ? short : ""
+}
+
 const SHORT: Record<LimitId, string> = Object.fromEntries(LIMIT_WINDOWS.map((w) => [w.id, w.short])) as Record<LimitId, string>
 
 export type HeadroomState = "ok" | "caution" | "fail"
@@ -86,6 +94,18 @@ export function HeadroomSpark({
   const series = React.useMemo(() => headroomSeries(index, bucket * HEADROOM_STEP_MS), [index, bucket])
   const here = React.useMemo(() => headroomAt(index, atMs), [index, atMs])
   const [scrub, setScrub] = React.useState<number | null>(null)
+  // The band's width in px: a stretch is named only where its name FITS
+  // (read in a ResizeObserver) — by share alone, a 2 × 3 cut "Flt 28d" to "lt 28".
+  const [bandPx, setBandPx] = React.useState(0)
+  const bandRo = React.useRef<ResizeObserver | null>(null)
+  const bandRef = React.useCallback((el: HTMLSpanElement | null) => {
+    bandRo.current?.disconnect()
+    bandRo.current = null
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setBandPx(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    bandRo.current = ro
+  }, [])
   const boxRef = React.useRef<HTMLSpanElement>(null)
   const dragRef = React.useRef<{ id: number; day: number } | null>(null)
   const { fromMs, toMs } = series
@@ -242,7 +262,7 @@ export function HeadroomSpark({
       </span>
       {/* Which limit binds, stretch by stretch — the one at the pointer lit. */}
       {band && (
-        <span className="relative mt-1 block h-3.5 w-full overflow-hidden rounded-[4px]">
+        <span ref={bandRef} className="relative mt-1 block h-3.5 w-full overflow-hidden rounded-[4px]">
           {runs.map((r, i) => {
             const l = x(r.fromMs)
             const w = x(r.toMs) - l
@@ -257,7 +277,7 @@ export function HeadroomSpark({
                 )}
                 style={{ left: `${l}%`, width: `${w}%` }}
               >
-                {w >= 18 ? SHORT[r.binding] : w >= 9 ? SHORT[r.binding].replace(/^(\w)\w*\s/, "$1") : ""}
+                {bandLabel(SHORT[r.binding], (w / 100) * bandPx)}
               </span>
             )
           })}
