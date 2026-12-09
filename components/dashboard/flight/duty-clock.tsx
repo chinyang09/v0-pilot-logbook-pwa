@@ -26,6 +26,7 @@ import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import * as React from "react"
+import { ClockText } from "./clock-text"
 import { DutyBand, RAMP, TONE, type Ramp } from "./instruments"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { FlightBrief } from "./model"
@@ -338,7 +339,7 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
           <React.Fragment key={f.key}>
             <dt className="text-[9px] font-medium uppercase leading-[14px] tracking-wider text-muted-foreground">{f.label}</dt>
             <dd className={cn("min-w-0 truncate text-right text-[12px] font-semibold leading-[14px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
-              <span data-morph={f.morph || undefined}>{f.value}</span>
+              <span data-morph={f.morph || undefined}><ClockText text={f.value} /></span>
             </dd>
             {/* Each figure's maximum under it, a 2 × 2 too (the owner, Dec
                 2026: "in 2x2 I still want max FDP and max in"). */}
@@ -347,7 +348,7 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
               // column "max 04:31Z" was cut on a 360px phone.
               <dd className="col-span-2 -mt-px truncate text-right text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
                 {!f.max.startsWith("min") && <span className="text-[8px] font-semibold uppercase tracking-wide">max </span>}
-                <span data-morph={f.maxMorph}>{f.max}</span>
+                <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
               </dd>
             )}
           </React.Fragment>
@@ -360,12 +361,12 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
         <div key={f.key} className="min-w-0">
           <dt className="text-[9px] font-medium uppercase leading-[12px] tracking-wider text-muted-foreground">{f.label}</dt>
           <dd className={cn("truncate text-[15px] font-semibold leading-[18px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
-            <span data-morph={f.morph || undefined}>{f.value}</span>
+            <span data-morph={f.morph || undefined}><ClockText text={f.value} /></span>
           </dd>
           {f.max && rows >= 0.75 && (
             <dd className="truncate text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
               {f.max.startsWith("min") ? "" : "max "}
-              <span data-morph={f.maxMorph}>{f.max}</span>
+              <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
             </dd>
           )}
         </div>
@@ -464,7 +465,12 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // The card's axis: the hour figures under the bar, as the timeline's — every
   // hour, two or three as the duty lengthens, never more than seven.
   const every = [1, 2, 3, 6].find((n) => hours.length / n <= 7) ?? 6
-  const figures = axis ? hours.filter((h) => Math.round(h / 3_600_000) % every === 0 && pct(h) > 3 && pct(h) < 97) : []
+  // The hour on the pilot's clock, 24-hour as the timeline writes its figures
+  // whatever the clock format — "02" after "12" read as a 12-hour clock's two
+  // in the morning or afternoon (Dec 2026 audit) — and the multiples counted
+  // on it, so the figures are the timeline's (06, 09, 12 …) in local time too.
+  const hourOf = (ms: number) => (brief.sources.zulu ? new Date(ms).getUTCHours() : new Date(ms).getHours())
+  const figures = axis ? hours.filter((h) => hourOf(h) % every === 0 && pct(h) > 3 && pct(h) < 97) : []
   const bar = (
     <div aria-hidden className={cn("relative h-6 w-full", axis ? undefined : (className ?? "my-auto"))}>
       {/* An hour a faint line, behind everything. */}
@@ -500,7 +506,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
       <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground/80">
         {figures.map((h) => (
           <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h)}%` }} suppressHydrationWarning>
-            {(brief.clock(h).match(/^\d{1,2}/)?.[0] ?? "").padStart(2, "0")}
+            {String(hourOf(h)).padStart(2, "0")}
           </span>
         ))}
       </div>

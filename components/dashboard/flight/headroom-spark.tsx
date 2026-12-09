@@ -269,7 +269,10 @@ export function HeadroomSpark({
             const lit = at >= r.fromMs && at < r.toMs
             return (
               <span
-                key={r.fromMs}
+                // By place, not by start: the window moves a grid step at a
+                // time as the timeline scrolls, and keyed by its start the
+                // first stretch was a new element at every step (Dec 2026 audit).
+                key={i}
                 className={cn(
                   "absolute inset-y-0 flex items-center justify-center overflow-hidden whitespace-nowrap text-[9px] font-semibold leading-none",
                   lit ? "bg-foreground/[0.16] text-foreground" : i % 2 ? "bg-foreground/[0.05] text-muted-foreground" : "bg-foreground/[0.09] text-muted-foreground",
