@@ -109,7 +109,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     // login re-initializes from scratch.
     if (!userId) {
       if (syncedUserId.current) {
-        console.log("[v0] User signed out - tearing down sync triggers")
+        console.log("[App] User signed out - tearing down sync triggers")
         syncService.destroyTriggers()
         syncedUserId.current = null
       }
@@ -120,7 +120,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     if (syncedUserId.current === userId) return
     syncedUserId.current = userId
 
-    console.log("[v0] Initializing intelligent sync system for user:", userId)
+    console.log("[App] Initializing intelligent sync system for user:", userId)
 
     // Initialize trigger manager (idempotent) with intelligent sync logic.
     syncService.initializeTriggers()
@@ -130,7 +130,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     if (navigator.onLine) {
       void (async () => {
         try {
-          console.log("[v0] Performing initial sync")
+          console.log("[App] Performing initial sync")
           // Guard against indefinite hangs; fullSync also has per-request timeouts.
           const syncPromise = syncService.fullSync()
           const timeoutPromise = new Promise((_, reject) =>
@@ -138,9 +138,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           )
 
           const result = await Promise.race([syncPromise, timeoutPromise])
-          console.log("[v0] Initial sync complete:", result)
+          console.log("[App] Initial sync complete:", result)
         } catch (error) {
-          console.error("[v0] Initial sync failed:", error)
+          console.error("[App] Initial sync failed:", error)
           // Continue regardless - offline mode still works.
         }
         // After the pull, so the rows patched are the ones the server has.
@@ -151,7 +151,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         void closeTrackedFlights()
       })()
     } else {
-      console.log("[v0] Offline - skipping initial sync, triggers will handle it when online")
+      console.log("[App] Offline - skipping initial sync, triggers will handle it when online")
       void repairStoredFlights().then((n) => (n > 0 ? refreshAllData() : undefined))
       void repairAirportCodes()
     }
@@ -160,7 +160,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // Keep app caches in sync with background pulls, independent of auth state.
   useEffect(() => {
     const unsubscribe = syncService.onDataChanged(() => {
-      console.log("[v0] Data changed - refreshing all caches")
+      console.log("[App] Data changed - refreshing all caches")
       refreshAllData()
       void migrateSettings()
     })

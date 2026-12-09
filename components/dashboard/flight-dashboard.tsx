@@ -62,7 +62,7 @@ import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRow
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
-import { useDeckSettled } from "@/hooks/use-deck-pointer"
+import { useDeckPointerMinute, useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { recordGates } from "@/hooks/use-gate-changes"
@@ -235,6 +235,37 @@ function PointerDayTile({ id, brief, size, fill, hidden, onOpen }: { id: WidgetI
       {face}
     </Widget>
   )
+}
+
+/**
+ * A tile's or card's EDGE read as the pointer moves, not once it rests (the
+ * owner, Dec 2026: "card border only updates after timeline scroll stops"):
+ * the currency and logbook edges at the pointer's DAY, the limits' at its
+ * MINUTE — each re-rendering alone as its key moves. Every other edge is the
+ * chosen duty's, which already changes as the pointer crosses one.
+ */
+function LiveTone({
+  id,
+  brief,
+  fallback,
+  children,
+}: {
+  id: WidgetId
+  brief: FlightBrief
+  fallback: RequirementState | null
+  children: (tone: RequirementState | null) => React.ReactNode
+}) {
+  if (AT_POINTER_DAY.has(id)) return <DayTone id={id} brief={brief}>{children}</DayTone>
+  if (id === "limits") return <LimitsTone brief={brief}>{children}</LimitsTone>
+  return <>{children(fallback)}</>
+}
+function DayTone({ id, brief, children }: { id: WidgetId; brief: FlightBrief; children: (tone: RequirementState | null) => React.ReactNode }) {
+  const b = useBriefAtPointerDay(brief)
+  return <>{children(id === "currency" ? worstOf(currencyRows(b).map((r) => r.state)) : logbookTone(b))}</>
+}
+function LimitsTone({ brief, children }: { brief: FlightBrief; children: (tone: RequirementState | null) => React.ReactNode }) {
+  const at = useDeckPointerMinute()
+  return <>{children(limitsTone(limitsAt(brief.rolling, at ?? brief.now)))}</>
 }
 
 /** A card's body as at the pointer's day, re-rendered alone as the pointer crosses one (`useBriefAtPointerDay`). */
@@ -821,6 +852,15 @@ export function FlightDashboard({ className }: { className?: string }) {
     AT_POINTER_DAY.has(id) ? (
       <PointerDayTile id={id} brief={brief} size={faceSizeOf(size)} fill={fillsRoom(faceSizeOf(size))} hidden={sheet?.id === id} onOpen={open} />
     ) : (
+    id === "limits" ? (
+      <LiveTone id={id} brief={brief} fallback={tint[id] ?? null}>
+        {(tone) => (
+          <Widget id={id} label={WIDGET_TITLE[id]} hidden={sheet?.id === id} onOpen={open} tone={tone} className="flex-1">
+            {faceFor(id, faceSizeOf(size))}
+          </Widget>
+        )}
+      </LiveTone>
+    ) : (
     <Widget
       id={id}
       label={WIDGET_TITLE[id]}
@@ -831,6 +871,7 @@ export function FlightDashboard({ className }: { className?: string }) {
     >
       {faceFor(id, faceSizeOf(size))}
     </Widget>
+    )
   )
   return (
     <div ref={gridRef} className={cn("@container flex min-h-0 flex-1 flex-col", className)}>
@@ -864,6 +905,9 @@ export function FlightDashboard({ className }: { className?: string }) {
       />
 
       {sheet && (
+        // The card's edge follows the pointer as the tile's does (`LiveTone`).
+        <LiveTone id={sheet.id} brief={brief} fallback={(sheetBrief === brief ? tint : tileTones(sheetBrief))[sheet.id] ?? null}>
+        {(liveTone) => (
         <WidgetSheet
           anchor={sheet.anchor}
           title={WIDGET_TITLE[sheet.id]}
@@ -877,7 +921,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           // crossfades, and what the two share flies.
           seamless={false}
           // The tile's edge, as the card's day reads it.
-          tone={(sheetBrief === brief ? tint : tileTones(sheetBrief))[sheet.id] ?? null}
+          tone={liveTone}
           // Anything in the card that goes somewhere closes it first.
           render={() => {
             const sheetCtx = {
@@ -914,6 +958,8 @@ export function FlightDashboard({ className }: { className?: string }) {
           // "flash", Nov 2026).
           suspended={behind?.seen === true}
         />
+        )}
+        </LiveTone>
       )}
     </div>
   )

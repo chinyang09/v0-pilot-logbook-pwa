@@ -43,6 +43,7 @@ import { ChevronRight, Plane } from "lucide-react"
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
 import { flightInstantMs } from "@/lib/airports/code-changes"
+import { TimeTap } from "./time-tap"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
 export const shortDay = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
@@ -382,6 +383,8 @@ export interface LegEndTime {
   time: string
   late?: string
   tone?: "caution"
+  /** The instant the time is — a tap in the card takes the timeline there. */
+  ms?: number | null
 }
 
 export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): LegEndTime | null {
@@ -397,17 +400,21 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
     return text ? { late: text, tone: d !== null && d >= DELAY_SAID_MIN ? "caution" : undefined } : {}
   }
   const recorded = end === "dep" ? f.outTime : f.inTime
-  if (isHHMM(recorded)) return { label: which, time: z(recorded), ...lateOf(offSchedule(f, which, end === "dep" ? (t?.departMs ?? null) : (t?.arriveMs ?? null))) }
+  if (isHHMM(recorded)) {
+    const at = end === "dep" ? (t?.departMs ?? null) : (t?.arriveMs ?? null)
+    return { label: which, time: z(recorded), ms: at, ...lateOf(offSchedule(f, which, at)) }
+  }
   const liveMs = end === "dep" ? (e?.outKind === "actual" ? e.outMs : null) : e?.inKind === "actual" ? e.inMs : null
-  if (liveMs != null) return { label: "Live", time: z(new Date(liveMs).toISOString().slice(11, 16)), ...lateOf(offSchedule(f, which, liveMs)) }
+  if (liveMs != null) return { label: "Live", time: z(new Date(liveMs).toISOString().slice(11, 16)), ms: liveMs, ...lateOf(offSchedule(f, which, liveMs)) }
   const scheduled = end === "dep" ? f.scheduledOut : f.scheduledIn
   const ms = end === "dep" ? t?.departMs : t?.arriveMs
   const time = isHHMM(scheduled) ? z(scheduled) : ms != null ? brief.clock(ms) : null
   if (!time) return null
   const label = end === "dep" ? "STD" : "STA"
-  if (end === "arr" && unloggedLeg(brief, i)) return { label, time, late: "Not logged", tone: "caution" }
+  const at = (end === "dep" ? scheduledOutMs(f) : scheduledInMs(f)) ?? ms ?? null
+  if (end === "arr" && unloggedLeg(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
   const delay = end === "dep" ? legDelay(brief, i) : null
-  return delay !== null ? { label, time, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time }
+  return delay !== null ? { label, time, ms: at, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time, ms: at }
 }
 
 /** "STD 15:12Z +0:40" — the label small, the time, how late beside it. */
@@ -631,6 +638,8 @@ const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "
  * | `card` | + the cities and Open; the rest is the card's table |
  */
 export type LegCardVariant = "short" | "crew" | "foot" | "card"
+/** The card's day column: large, small, or none (`FlightFaceFit.date`). */
+export type CardDate = "full" | "small" | "none"
 
 /**
  * The foot line said in a few words, for the crew row's right: "Turn 1:06",
@@ -662,11 +671,14 @@ export function LegCardBody({
   crew = [],
   gates: showGates = true,
   cities: showCities,
+  date: dateCol = "full",
   openFlight,
 }: {
   brief: FlightBrief
   i: number
   variant: LegCardVariant
+  /** The day column: large, small (a phone's four columns), none (three). */
+  date?: CardDate
   /** Each airport's city under its code (default: where the variant has the room — `foot` and `card`). */
   cities?: boolean
   /** The leg's flight crew, for the `crew` row. */
@@ -685,12 +697,16 @@ export function LegCardBody({
   const planned = !flown && !unlogged
   // The block: as flown, else as scheduled ("sch"), else what the times say.
   const t = duty.times[i]
+  // Narrowed (no large day), the block drops its "hrs" / "sch": the colour
+  // says flown or planned, and the times keep their room.
+  const narrow = dateCol !== "full"
+  const blockUnit = (u: string) => (narrow ? "" : ` ${u}`)
   const block = flown
-    ? `${formatHHMMDisplay(f.blockTime || "0:00", display?.timeFormat)} hrs`
+    ? `${formatHHMMDisplay(f.blockTime || "0:00", display?.timeFormat)}${blockUnit("hrs")}`
     : isHHMM(f.scheduledOut) && isHHMM(f.scheduledIn)
-      ? `${formatScheduledDuration(f.scheduledOut, f.scheduledIn)} sch`
+      ? `${formatScheduledDuration(f.scheduledOut, f.scheduledIn)}${blockUnit("sch")}`
       : t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs
-        ? `${formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000))} sch`
+        ? `${formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000))}${blockUnit("sch")}`
         : ""
   const date = parseYMDLocal(f.date)
   const day = String(date.getDate()).padStart(2, "0")
@@ -711,9 +727,12 @@ export function LegCardBody({
     e ? (
       <span className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
         {e.label === "Live" && <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Live</span>}
-        <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
-          {e.time}
-        </span>
+        {/* In the card a time takes the timeline there (the owner, Dec 2026). */}
+        <TimeTap at={variant === "card" ? e.ms : null} label={`${e.label} ${f.flightNumber || ""}`.trim()}>
+          <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
+            {e.time}
+          </span>
+        </TimeTap>
         {e.late && e.late !== "Not logged" && (
           <span className={cn("text-[11px]", e.tone === "caution" ? "font-semibold text-status-warning" : muted)}>{e.late}</span>
         )}
@@ -723,21 +742,28 @@ export function LegCardBody({
     )
   return (
     <div className={cn("flex min-w-0 items-start gap-2", planned && "text-primary dark:text-primary/85")}>
-      {/* The day, large — the leg's own (a red-eye's second leg is the next day). */}
-      <div className="flex w-[4.75rem] shrink-0 flex-col items-center">
-        <span
-          className={cn("font-bold leading-none tracking-tight", short ? "text-5xl" : "text-6xl", unlogged && "text-status-warning")}
-          data-morph={`fl-day-${i}`}
-        >
-          {day}
-        </span>
-        <span className={cn("mt-0.5 tracking-wide", short ? "text-[13px]" : "text-base", muted)} data-morph={`fl-mon-${i}`}>
-          {month}
-        </span>
-      </div>
+      {/* The day, large — the leg's own (a red-eye's second leg is the next
+          day); smaller on a narrower tile, none on the narrowest. */}
+      {dateCol !== "none" && (
+        <div className={cn("flex shrink-0 flex-col items-center", dateCol === "small" ? "w-11" : "w-[4.75rem]")}>
+          <span
+            className={cn(
+              "font-bold leading-none tracking-tight",
+              dateCol === "small" ? "text-[2rem]" : short ? "text-5xl" : "text-6xl",
+              unlogged && "text-status-warning",
+            )}
+            data-morph={`fl-day-${i}`}
+          >
+            {day}
+          </span>
+          <span className={cn("mt-0.5 tracking-wide", dateCol === "small" ? "text-[10px]" : short ? "text-[13px]" : "text-base", muted)} data-morph={`fl-mon-${i}`}>
+            {month}
+          </span>
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* OUT — block — IN, the schedule until recorded. */}
-        <div className="flex h-6 items-center justify-between gap-1 text-[15px] leading-tight tabular-nums">
+        <div className={cn("flex h-6 items-center justify-between gap-1 leading-tight tabular-nums", narrow ? "text-[14px]" : "text-[15px]")}>
           {time(dep, "dep")}
           <span className="flex min-w-0 flex-1 items-center gap-1">
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
@@ -767,7 +793,7 @@ export function LegCardBody({
             return (
               <span key={end} className={cn("flex min-w-0 flex-col", isDep ? "items-start" : "items-end")}>
                 {!isDep && <span className="sr-only">to</span>}
-                <span className={cn("flex min-w-0 items-center gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
+                <span className={cn("flex min-w-0 items-center gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : narrow ? "h-[calc(1.3rem*1.25)] text-[1.3rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
                   {!isDep && gate}
                   <span className="min-w-0 truncate" data-morph={`fl-${end}-${i}`}>
                     {isDep ? depCode : arrCode}
@@ -804,7 +830,8 @@ export function LegCardBody({
         {/* The crew, and beside them the turn, the report or the inbound. */}
         {variant === "crew" && (
           <div className="mt-0.5 flex h-[1.25em] min-w-0 items-center gap-2 text-[13px] leading-tight">
-            <span className={cn("min-w-0 flex-1 truncate", muted)}>{flightCrew.map((m) => shortName(m.name)).join(", ")}</span>
+            {/* Narrowed, the crew are their initials: the foot line keeps its room. */}
+            <span className={cn("min-w-0 flex-1 truncate", muted)}>{flightCrew.map((m) => (narrow ? initialsOf(m.name) : shortName(m.name))).join(narrow ? " " : ", ")}</span>
             {foot && (
               <span
                 className={cn("max-w-[60%] shrink-0 truncate", foot.warn ? "font-semibold text-status-warning" : "text-foreground/80")}
@@ -873,7 +900,7 @@ function CrewStrip({
 }) {
   const flightCrew = crew.filter((m) => !m.cabin)
   if (flightCrew.length === 0) return null
-  if (mode === "list") return <CrewList brief={brief} crew={flightCrew} rows={rows} />
+  if (mode === "list") return <CrewList brief={brief} crew={flightCrew} rows={rows} narrow={cols < 2.5} narrowest={cols < 2} />
   // A phone's third is ~120px: a chip wants ~150, initials ~28.
   const fits = mode === "names" ? Math.max(1, Math.floor((cols * 120) / 150)) : Math.max(1, Math.floor((cols * 120) / 30) - 1)
   const n = flightCrew.length > fits ? Math.max(1, fits - (mode === "names" ? 0 : 1)) : flightCrew.length
@@ -926,7 +953,7 @@ function CrewStrip({
  * the right how often flown together and when last — "New" never before. As
  * many lines as the tile has room for, the last saying "+N more" for the rest.
  */
-function CrewList({ brief, crew, rows }: { brief: FlightBrief; crew: CrewMate[]; rows: number }) {
+function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { brief: FlightBrief; crew: CrewMate[]; rows: number; narrow?: boolean; narrowest?: boolean }) {
   const fit = Math.max(1, rows)
   const shown = crew.length > fit ? crew.slice(0, fit - 1) : crew
   const more = crew.length - shown.length
@@ -943,11 +970,15 @@ function CrewList({ brief, crew, rows }: { brief: FlightBrief; crew: CrewMate[];
           <span className="min-w-0 truncate font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
             {shortName(m.name)}
           </span>
-          <span className="shrink-0 text-[10px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
-            {crewRole(m.role, brief.authority)}
-          </span>
+          {/* Narrow, the seat goes (the card says it): the name and how often flown together keep the line. */}
+          {!narrow && (
+            <span className="shrink-0 text-[10px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+              {crewRole(m.role, brief.authority)}
+            </span>
+          )}
           <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
-            {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
+            {/* Half a phone's row: the count alone, so the name is not cut to "Tan Wei …". */}
+            {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · ${shortDay(m.last.date)}`) : "New"}
           </span>
         </div>
       ))}
@@ -1039,7 +1070,7 @@ export function FlightFace({
                 <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
                   {(i) => (
                     <>
-                      <LegCardBody brief={brief} i={i} variant={fit.card!} cities={fit.cities} crew={brief.legCrew[i] ?? brief.crew} />
+                      <LegCardBody brief={brief} i={i} variant={fit.card!} cities={fit.cities} date={fit.date} crew={brief.legCrew[i] ?? brief.crew} />
                       {/* A tall wide tile: the leg's own rows the card has not said. */}
                       {fill && (
                         <TileRows
@@ -1054,9 +1085,13 @@ export function FlightFace({
                 </Pager>
                 {per === 1 && (
                   <span
-                    className="pointer-events-none absolute left-0 flex w-[4.75rem] justify-center"
+                    className={cn(
+                      "pointer-events-none absolute flex justify-center",
+                      // With no day, at the tile's top right, over the times' line.
+                      fit.date === "none" ? "-top-1 right-0" : fit.date === "small" ? "left-0 w-11" : "left-0 w-[4.75rem]",
+                    )}
                     // Right under the day and month (their height in each variant), not at the tile's foot.
-                    style={{ top: fit.card === "short" ? 70 : 86 }}
+                    style={fit.date === "none" ? undefined : { top: fit.date === "small" ? 66 : fit.card === "short" ? 70 : 86 }}
                   >
                     <PagerDots count={count} page={page} morph="fl" tone={(i) => legLate(brief, i)} />
                   </span>
@@ -1112,18 +1147,26 @@ export interface FlightFaceFit {
   card: LegCardVariant | null
   /** The card's leg: each airport's city under its code. */
   cities: boolean
+  /**
+   * The card's DAY at the left: large from a phone's five columns, smaller at
+   * four, none at three — the same card, narrowed (the owner, Dec 2026: "4x2
+   * we can exclude date on the left or make it smaller, but not make it
+   * totally different").
+   */
+  date?: CardDate
 }
 
 export function flightFaceSize(size: TileSize, inCard = false, fill = false): FlightFaceFit {
-  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true, card: "card", cities: true }
+  if (inCard) return { eyebrow: true, lines: 3, crew: null, crewTall: false, dots: true, wide: false, gates: true, ticket: true, card: "card", cities: true, date: "full" }
   const short = size.rows < 0.75
   const low = size.rows < 1.1
   // Three square cells tall on the narrowest phone read as one old row (164px): room for the ticket.
   const ticket = size.rows >= 1 && size.cols >= 2
-  // The logbook's card from five of a phone's six columns: its day, route and
-  // number need ~290px. The crew is its fourth line at 6 × 2, the strip under
-  // it from three rows tall.
-  if (size.cols >= 2.5) {
+  // The logbook's card from HALF a phone's row: its day large from five of
+  // six columns (~290px), smaller at four, gone at three — one template at
+  // every width. The crew is its fourth line at 6 × 2, the list under it from
+  // three rows tall.
+  if (size.cols >= 1.5) {
     const card: LegCardVariant = short ? "short" : low ? "crew" : "foot"
     return {
       eyebrow: false,
@@ -1136,6 +1179,7 @@ export function flightFaceSize(size: TileSize, inCard = false, fill = false): Fl
       ticket: false,
       card,
       cities: card === "foot",
+      date: size.cols >= 2.5 ? "full" : size.cols >= 2 ? "small" : "none",
     }
   }
   return {
@@ -1182,6 +1226,8 @@ export interface CardRow {
   tone?: "caution" | "fail"
   /** The tile's element this value is — it flies there from the face. */
   morph?: string
+  /** The instant the value is — a tap takes the timeline there (`TimeTap`). */
+  at?: number | null
 }
 
 /**
@@ -1198,17 +1244,19 @@ export function CardTable({ rows, inlineSub = false }: { rows: CardRow[]; inline
           <dt className="shrink-0 text-[13px] text-muted-foreground">{r.label}</dt>
           <dd className={cn("min-w-0 text-right", inlineSub && "flex items-baseline justify-end gap-2")}>
             {inlineSub && r.sub && <span className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
-            <span
-              className={cn(
-                "text-[15px] font-semibold tabular-nums",
-                inlineSub && "shrink-0",
-                r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground",
-              )}
-              suppressHydrationWarning
-              data-morph={r.morph}
-            >
-              {r.value}
-            </span>
+            <TimeTap at={r.at} label={r.label} className={cn(inlineSub && "shrink-0")}>
+              <span
+                className={cn(
+                  "text-[15px] font-semibold tabular-nums",
+                  inlineSub && "shrink-0",
+                  r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground",
+                )}
+                suppressHydrationWarning
+                data-morph={r.morph}
+              >
+                {r.value}
+              </span>
+            </TimeTap>
             {!inlineSub && r.sub && <span className="block text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
           </dd>
         </div>
@@ -1255,6 +1303,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       value: brief.clock(report.ms),
       sub: before !== null && before > 0 ? `${formatDutyClock(before)} before STD` : undefined,
       morph: "fl-report",
+      at: report.ms,
     })
   }
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
@@ -1307,6 +1356,8 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       sub: `At ${brief.code(prev.arrivalIcao, prev.arrivalIata)}${turnMin < MIN_TURN_MIN ? " · short" : ""}`,
       tone: turnMin < MIN_TURN_MIN ? "caution" : undefined,
       morph: `fl-turn-${i}`,
+      // The turn starts as the leg before reaches the stand.
+      at: duty.times[i - 1]?.arriveMs ?? null,
     })
   }
   // The gates and the times are the ticket's, beside their airports
@@ -1616,7 +1667,10 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
   const [bodyRef, box] = useBox<HTMLDivElement>()
   const marks = all.filter((r) => r.ymd !== null).map((r) => ({ key: r.key, name: r.name, state: r.state, ymd: r.ymd! }))
   const forecast = brief.currencyAsOfMs !== brief.now
-  if (fill) return <CurrencyFill brief={brief} size={size} all={all} marks={marks} />
+  // The WIDE grid's own layout; a phone's tall tile keeps the measured one —
+  // its lines in the same type as every other size (a 6 × 4 read as another
+  // tile in divided rows, Dec 2026 audit).
+  if (fill && size.cols >= FACE_WIDE_COLS) return <CurrencyFill brief={brief} size={size} all={all} marks={marks} />
   const plan = box ? currencyFacePlan(box.w, box.h, all.length) : null
   const shown = plan ? (plan.mode === "dots" ? plan.rows : plan.n) : all.length
   const narrow = !box || box.w < 140
@@ -1647,14 +1701,16 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
                 >
                   {r.figure.split(" · ")[0]}
                 </span>
-                <span className="line-clamp-2 block text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
+                {/* One line, so the figures side by side share a baseline ("Dangerous Goods" on two lifted its "Expired"). */}
+                <span className="block truncate text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
                   {r.name}
                 </span>
               </div>
             ))}
           </div>
         ) : (
-          <div className={cn("absolute inset-0 flex", plan.list === "below" ? "flex-col justify-end gap-1" : "items-end gap-3")}>
+          // Beside, the dots and the list are centred in the room: at the foot, a 6 × 3's dots sat under an empty band.
+          <div className={cn("absolute inset-0 flex", plan.list === "below" ? "flex-col justify-end gap-1" : "items-center gap-3")}>
             <div data-morph="cur-dots" className="shrink-0">
               <CurrencyDots today={brief.currencyDay} ahead={plan.ahead} marks={marks} closest={marks[0]?.key ?? null} pitch={plan.pitch} />
             </div>

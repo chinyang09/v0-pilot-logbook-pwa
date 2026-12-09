@@ -54,7 +54,7 @@ import {
 } from "@/lib/utils/dashboard/deck-timeline"
 import { setChosenDuty } from "@/hooks/use-dashboard-duty"
 import { DUTY_FILL, FDP_FILL } from "./duty-clock"
-import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckDetached, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
+import { getDeckPointer, requestDeckNow, setDeckPointer, setDeckSettled, useDeckAtRequest, useDeckDetached, useDeckNowRequest, useDeckPointer } from "@/hooks/use-deck-pointer"
 
 const H = 3_600_000
 const MIN = 60_000
@@ -204,6 +204,11 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   const atPointer = React.useCallback((el: HTMLElement) => el.scrollLeft + residual.current, [])
   // The duty last published as chosen (undefined: none yet).
   const lastChosen = React.useRef<string | null | undefined>(undefined)
+  // A time tapped in a card moves the pointer but keeps THAT card's duty
+  // chosen (a max IN lies in the rest after it, where the pointer would choose
+  // the next duty and the card would change under the finger). Held until the
+  // pilot moves the strip themselves.
+  const pinned = React.useRef<{ id: string | null } | null>(null)
   const placeAt = React.useCallback(
     (t: number, smooth = false) => {
       const el = scrollRef.current
@@ -236,7 +241,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       const t = tOf(left)
       pointerRef.current = t
       setDeckPointer(t)
-      const id = selectAt(choosable, t)
+      const id = pinned.current ? pinned.current.id : selectAt(choosable, t)
       if (id !== lastChosen.current) {
         lastChosen.current = id
         setChosenDuty(id)
@@ -269,6 +274,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   React.useEffect(() => {
     if (nowRequest === handledRequest.current) return
     handledRequest.current = nowRequest
+    pinned.current = null
     const el = scrollRef.current
     const home = nowRef.current
     if (el && (el.checkVisibility?.() ?? true) && !needsRecentre(home, windowRef.current, 0)) {
@@ -307,7 +313,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       setDeckPointer(t)
       el.setAttribute("aria-valuenow", String(Math.round(t)))
       el.setAttribute("aria-valuetext", `${dayRef.current(t)} ${clockRef.current(t)}`)
-      const id = selectAt(choosable, t)
+      const id = pinned.current ? pinned.current.id : selectAt(choosable, t)
       if (id !== lastChosen.current) {
         lastChosen.current = id
         setChosenDuty(id)
@@ -325,7 +331,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           at = target
           pointerRef.current = at
           setDeckPointer(at)
-          const id = selectAt(choosable, at)
+          const id = pinned.current ? pinned.current.id : selectAt(choosable, at)
           if (id !== lastChosen.current) {
             lastChosen.current = id
             setChosenDuty(id)
@@ -419,9 +425,11 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
     (b: Selectable) => jumpTargetOf(blockById.get(b.id) ?? b, nowRef.current),
     [blockById],
   )
-  const go = React.useCallback(
-    (b: Selectable) => {
-      const t = targetOf(b)
+  // To an instant: smoothly inside the window laid out (the scroll's rest
+  // lands it exactly — `jumping`), at once outside it, the window round it.
+  const goTo = React.useCallback(
+    (t: number) => {
+      jumping.current = t
       if (!needsRecentre(t, windowRef.current, 0)) {
         placeAt(t, true)
         return
@@ -432,20 +440,29 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       pointerRef.current = t
       setDeckPointer(t)
       setDeckSettled(t)
-      const id = selectAt(choosable, t)
+      const id = pinned.current ? pinned.current.id : selectAt(choosable, t)
       lastChosen.current = id
       setChosenDuty(id)
       recentre(t)
     },
-    [placeAt, choosable, recentre, targetOf],
+    [placeAt, choosable, recentre],
   )
   const step = (dir: -1 | 1) => {
     const from = jumping.current ?? pointerRef.current ?? nowRef.current
     const b = neighbourDuty(choosable, from, dir)
     if (!b) return
-    jumping.current = targetOf(b)
-    go(b)
+    pinned.current = null
+    goTo(targetOf(b))
   }
+  // A time tapped in a card (`requestDeckAt`): there, ONCE per request.
+  const atRequest = useDeckAtRequest()
+  const handledAt = React.useRef(atRequest?.n ?? 0)
+  React.useEffect(() => {
+    if (!atRequest || atRequest.n === handledAt.current) return
+    handledAt.current = atRequest.n
+    pinned.current = { id: lastChosen.current ?? null }
+    goTo(atRequest.ms)
+  }, [atRequest, goTo])
 
   // Zoom about the pointer: the layout effect above puts the pointer's
   // instant back under it at the new scale.
@@ -560,6 +577,10 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           onScroll()
           onScrollLabels()
         }}
+        // The pilot's own hand on the strip releases a card's pin.
+        onPointerDownCapture={() => {
+          pinned.current = null
+        }}
         // A LAYOUT BOUNDARY (absolute, so not a flex item, which Chrome never
         // takes as one; `contain: strict`): what changes as it scrolls — the
         // marks scrolled in, the bars cut to the view — lays out the strip
@@ -569,6 +590,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         style={{ touchAction: "pan-x pan-y" }}
         // A mouse wheel turns the strip as a trackpad's sideways swipe does.
         onWheel={(e) => {
+          pinned.current = null
           if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current?.scrollBy({ left: e.deltaY })
         }}
         role="slider"
@@ -582,6 +604,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         onKeyDown={(e) => {
           const el = scrollRef.current
           if (!el) return
+          pinned.current = null
           const k = e.shiftKey ? 24 : 1
           if (e.key === "ArrowLeft") el.scrollBy({ left: -k * pxH })
           else if (e.key === "ArrowRight") el.scrollBy({ left: k * pxH })

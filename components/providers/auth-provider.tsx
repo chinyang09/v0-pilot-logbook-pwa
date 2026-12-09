@@ -321,7 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      console.log("[v0] Attempting silent re-auth with passkey...")
+      console.log("[App] Attempting silent re-auth with passkey...")
 
       // Get authentication options from server (GET request, not POST)
       const options = await authFetch(
@@ -331,7 +331,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       )
 
       if (!options) {
-        console.log("[v0] Silent re-auth: no passkey options available")
+        console.log("[App] Silent re-auth: no passkey options available")
         return false
       }
 
@@ -372,7 +372,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }, async (res) => (res.ok ? res.json() : null))
 
       if (!verified) {
-        console.log("[v0] Silent re-auth: verification failed")
+        console.log("[App] Silent re-auth: verification failed")
         return false
       }
 
@@ -398,11 +398,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(savedSession || null)
       setSessionExpired(false)
 
-      console.log("[v0] Silent re-auth successful for:", userData.callsign)
+      console.log("[App] Silent re-auth successful for:", userData.callsign)
       return true
     } catch (error) {
       // WebAuthn errors are expected if user cancels or no credential available
-      console.log("[v0] Silent re-auth failed:", error)
+      console.log("[App] Silent re-auth failed:", error)
       return false
     }
   }, [])
@@ -606,7 +606,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         })
 
         if (localSession) {
-          console.log("[v0] Found valid local session for:", localSession.callsign)
+          console.log("[App] Found valid local session for:", localSession.callsign)
           // Record whose data this is, for installs from before it was kept.
           if (!(await userDb.syncMeta.get(DATA_OWNER_KEY).catch(() => undefined))) {
             void writeDataOwner({ userId: localSession.userId, callsign: localSession.callsign })
@@ -630,9 +630,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         // No local session found — route protection effect will handle redirect
-        console.log("[v0] No valid session found")
+        console.log("[App] No valid session found")
       } catch (error) {
-        console.error("[v0] Auth check error:", error)
+        console.error("[App] Auth check error:", error)
       } finally {
         setIsLoading(false)
       }

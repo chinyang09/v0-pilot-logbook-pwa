@@ -15,6 +15,7 @@ import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
 import { ChevronRight, RefreshCw } from "lucide-react"
+import { TimeTap } from "./time-tap"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyWindow, formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
@@ -239,7 +240,9 @@ interface DutyRow {
   morph?: string
   /** Several values on one row, each under a small helper ("Plan", "Max") —
    *  the card draws these; `value` / `sub` say the same for a plain row. */
-  pairs?: { helper: string; value: string; morph?: string }[]
+  pairs?: { helper: string; value: string; morph?: string; at?: number | null }[]
+  /** The instant the value is — a tap takes the timeline there. */
+  at?: number | null
   /** Said in the card only — context, not a glance (the last duty: the owner,
    *  round 51: "show last duty in expanded. Not that important in widget"). */
   cardOnly?: boolean
@@ -281,19 +284,26 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const over = c.maxMin > 0 && c.fdpMin > c.maxMin
     const est = c.inHelper === "Sch" ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
-      { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start" },
+      { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start", at: c.startMs },
       {
         label: "FDP",
         value: `${formatDutyClock(c.fdpMin)}${c.maxMin > 0 ? ` / ${formatDutyClock(c.maxMin)}` : ""}`,
         tone: over ? "fail" : undefined,
-        pairs: [{ helper: c.fdpHelper, value: formatDutyClock(c.fdpMin), morph: "duty-fdp" }, ...(c.maxMin > 0 ? [{ helper: "Max", value: formatDutyClock(c.maxMin), morph: "duty-fdp-max" }] : [])],
+        // An FDP is taken to where it ENDS: the plan's last on-blocks, the maximum's latest.
+        pairs: [
+          { helper: c.fdpHelper, value: formatDutyClock(c.fdpMin), morph: "duty-fdp", at: c.inMs },
+          ...(c.maxMin > 0 ? [{ helper: "Max", value: formatDutyClock(c.maxMin), morph: "duty-fdp-max", at: c.latestMs }] : []),
+        ],
       },
       ...extra,
       {
         label: "IN",
         value: clock(c.inMs),
         tone: over ? "fail" : undefined,
-        pairs: [{ helper: c.inHelper, value: clock(c.inMs), morph: "duty-in" }, ...(c.latestMs !== null ? [{ helper: "Max", value: clock(c.latestMs), morph: "duty-in-max" }] : [])],
+        pairs: [
+          { helper: c.inHelper, value: clock(c.inMs), morph: "duty-in", at: c.inMs },
+          ...(c.latestMs !== null ? [{ helper: "Max", value: clock(c.latestMs), morph: "duty-in-max", at: c.latestMs }] : []),
+        ],
       },
       ...(est ? [est] : []),
     ]
@@ -305,7 +315,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     tone: r.compliant ? undefined : "fail",
   })
   const last: DutyRow[] = lastDuty
-    ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Off ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true }]
+    ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Off ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
 
   /* A STANDBY: its window, what it counts toward the limits (para 6(7):
@@ -319,11 +329,11 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     return [
       ...(sb.current ? [] : last),
       ...(!sb.current && r ? [restRow(r)] : []),
-      { label: "From", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from" },
+      { label: "From", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from", at: sb.startMs },
       sb.current
         ? { label: "Left", value: span((sb.endMs - brief.now) / MIN_MS), sub: "Not called", morph: "duty-left" }
         : { label: "Length", value: span(len), morph: "duty-left" },
-      { label: "Until", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until" },
+      { label: "Until", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
       { label: "Counts Toward Limits", value: span(counted), sub: dp?.standbyKind === "airport" ? "Airport standby · para 6(3)" : "20% of home standby · para 6(7)" },
       { label: "Standby Cap", value: "18:00", sub: "Para 6(2)(a)" },
     ]
@@ -362,7 +372,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         sub: `To report · min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
         tone: short ? "fail" : undefined,
       },
-      ...(core ? coreRows(core) : [{ label: "Report", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start" }]),
+      ...(core ? coreRows(core) : [{ label: "Report", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start", at: next.reportMs }]),
     ]
   }
 
@@ -372,7 +382,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     return [
       ...last,
       { label: "Rest", value: formatRestSpan(rest.elapsedMinutes), sub: "So far", morph: "duty-rest" },
-      ...(rest.isLegalNow || !Number.isFinite(legal) ? [] : [{ label: "Legal From", value: clock(legal), morph: "duty-legal" }]),
+      ...(rest.isLegalNow || !Number.isFinite(legal) ? [] : [{ label: "Legal From", value: clock(legal), morph: "duty-legal", at: legal }]),
     ]
   }
   return last
@@ -401,6 +411,7 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
   return {
     label: e.kind === "actual" ? "Actual IN" : "Estimated IN",
     value: brief.clock(e.ms),
+    at: e.ms,
     sub: [basis, margin].filter(Boolean).join(" · "),
     tone: room === null ? undefined : room < 0 ? "fail" : room < 60 ? "caution" : undefined,
   }
@@ -429,15 +440,17 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
                   {r.pairs.map((p) => (
                     <span key={p.helper} className="inline-flex items-baseline gap-1">
                       <span className="text-[11px] font-normal text-muted-foreground">{p.helper}</span>
-                      <span suppressHydrationWarning data-morph={p.morph}>
-                        {p.value}
-                      </span>
+                      <TimeTap at={p.at} label={`${r.label} ${p.helper}`}>
+                        <span suppressHydrationWarning data-morph={p.morph}>
+                          {p.value}
+                        </span>
+                      </TimeTap>
                     </span>
                   ))}
                 </span>
               ),
             }
-          : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.morph },
+          : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.morph, at: r.at },
       )}
     />
     </>

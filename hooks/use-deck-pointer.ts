@@ -18,11 +18,13 @@ import { useSyncExternalStore } from "react"
  * | `pointer` | the instant under the timeline's centre line while the pilot has scrolled it; `null` while it follows NOW |
  * | `settled` | the same, once the scroll has come to rest — what the tiles' edges are judged at |
  * | `nowRequest` | bumped by the header's Now button: the timeline scrolls back and follows now again |
+ * | `atRequest` | an instant a card asked the timeline to go to (a tapped time — the owner, Dec 2026: "tapping on report, in, max scrolls timeline to specific time") |
  */
 
 let pointer: number | null = null
 let settled: number | null = null
 let nowRequest = 0
+let atRequest: { ms: number; n: number } | null = null
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const subscribe = (l: () => void) => {
@@ -46,6 +48,17 @@ export function setDeckSettled(ms: number | null): void {
 export function requestDeckNow(): void {
   nowRequest++
   emit()
+}
+
+/** Bring `ms` to the timeline's pointer — a time tapped in a card. */
+export function requestDeckAt(ms: number): void {
+  if (!Number.isFinite(ms)) return
+  atRequest = { ms, n: (atRequest?.n ?? 0) + 1 }
+  emit()
+}
+
+export function useDeckAtRequest(): { ms: number; n: number } | null {
+  return useSyncExternalStore(subscribe, () => atRequest, () => null)
 }
 
 /** The pointer as it stands, outside React (a gesture's handlers read it without re-rendering for it). */
