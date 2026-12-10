@@ -3,7 +3,7 @@
 import type React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { OWN_BACK_PATHS, forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
@@ -75,7 +75,8 @@ function detailPlaceholder(pathname: string | null): string {
 }
 
 function DetailPanelContent() {
-  const { selectedId, setSelectedId, detailContent } = useDetailPanel()
+  const { selectedId, setSelectedId } = useDetailPanel()
+  const detailContent = useDetailContent()
   const isDesktop = useIsDesktop()
   const pathname = usePathname()
   const searchParams = useSearchParams()

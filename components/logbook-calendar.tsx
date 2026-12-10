@@ -365,9 +365,23 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     useEffect(() => {
       const el = containerRef.current;
       if (!el) return;
-      const ro = new ResizeObserver(() => {
-        const row = el.querySelector<HTMLElement>("[data-cal-week]");
-        if (row) setCellPx(row.clientWidth / 7);
+      // The row's width comes from its OWN entry. Reading `row.clientWidth` in
+      // the container's callback forced a layout of the whole page whenever
+      // another observer had dirtied it first — 95ms at 4× on the logbook's
+      // first visit (Dec 2026 audit). The container's entry only makes sure
+      // the current first row is observed; a row has no padding, so its
+      // content box is its width.
+      let watched: Element | null = null;
+      const ro = new ResizeObserver((entries) => {
+        for (const e of entries) {
+          if (e.target === watched) setCellPx(e.contentRect.width / 7);
+        }
+        const row = el.querySelector("[data-cal-week]");
+        if (row && row !== watched) {
+          if (watched) ro.unobserve(watched);
+          watched = row;
+          ro.observe(row);
+        }
       });
       ro.observe(el);
       const stop = onFontsReady(() => setFontsTick((n) => n + 1));

@@ -120,7 +120,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
  * never colour alone — and the swatch beside the text is what carries the hue,
  * so the label itself stays on a text token.
  */
-function Key({
+export function Key({
   className,
   label,
   value,

@@ -1,13 +1,11 @@
 "use client"
 
-import { useRef, useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { WheelPicker, WheelPickerWrapper } from "@ncdai/react-wheel-picker"
 import "@ncdai/react-wheel-picker/style.css"
-import { createPortal } from "react-dom"
-import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
+import { WheelSheet } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
-import { useDialogFocus } from "@/hooks/use-dialog-focus"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { cn } from "@/lib/utils"
 import { formatTimezoneOffset, getCurrentTimeUTC, isValidHHMM, localToUTC, utcToLocal } from "@/lib/utils/time"
@@ -95,13 +93,6 @@ export function TimePicker({
   // closes the sheet instead of navigating the page out from under it.
   const dismiss = useBackDismiss(isOpen, onClose)
 
-  useEffect(() => {
-    if (!isOpen) return
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismiss()
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [isOpen, dismiss])
-
   const shown = `${pad(hours)}:${pad(minutes)}`
 
   const handleConfirm = useCallback(() => {
@@ -140,144 +131,101 @@ export function TimePicker({
     [frame, shown, timezoneOffset, onFrameChange],
   )
 
-  // Focus goes IN to the first wheel (they take the arrow keys), Tab stays
-  // inside, and closing hands it back to the row that opened the picker.
-  const dialogRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(dialogRef, isOpen, '[data-rwp][tabindex="0"]')
-
-  if (!isOpen || typeof document === "undefined") return null
-
-  // Portalled, and above the app chrome (header z-99, nav pill z-100). It used
-  // to render in place at z-60: under the nav pill, which covered the bottom
-  // of the sheet and stayed tappable over the scrim — and inside the mobile
-  // flight overlay's own stacking context, so no z-index could lift it out.
-  // Below Radix's popper layer (z-150).
-  return createPortal(
-    <div
-      className={cn("fixed inset-0 z-[120] flex items-end justify-center px-2", MODAL_SCRIM)}
-      // Nothing covers the sheet now, so it only has to clear the home
-      // indicator — not the nav pill it used to be lifted 4rem above.
-      style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
-      onClick={() => dismiss()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label || "Select time"}
-        className="w-full max-w-md rounded-2xl bg-card animate-in slide-in-from-bottom duration-300"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Each header button is a 20px line of text; the invisible ::after
-            takes the target to ~44px without moving anything.
-            Header: Cancel | NOW | Save */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
-          <button
-            type="button"
-            onClick={() => dismiss()}
-            className="text-sm font-medium text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
-          >
-            Cancel
-          </button>
-
-          <div className="flex flex-col items-center">
-            {label && <span className="text-sm font-semibold text-foreground">{label}</span>}
-            {!duration && !switchable && (
-              <span className="text-xs text-muted-foreground">UTC</span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="text-sm font-semibold text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
-          >
-            Save
-          </button>
-        </div>
-
-        {!duration && (
-          <div className={cn("flex items-center gap-3 px-4 pt-3", switchable ? "justify-between" : "justify-center")}>
-            {switchable ? (
-              <SegmentedTabs
-                className="flex-1"
-                tabs={[
-                  { value: "utc", label: "UTC" },
-                  { value: "local", label: `Local ${zoneLabel}` },
-                ]}
-                value={frame}
-                onChange={switchFrame}
-              />
-            ) : null}
-            <button
-              type="button"
-              onClick={handleSetNow}
-              className="h-9 rounded-full px-4 text-sm font-semibold text-primary control-surface"
-            >
-              Now
-            </button>
-          </div>
-        )}
-        {switchable && (
-          <p className="px-4 pt-2 text-center text-xs text-muted-foreground tabular-nums">
-            = {otherClock.value} {local ? "UTC" : `Local ${zoneLabel}`}
-          </p>
-        )}
-
-        {/* Wheel Picker */}
-        <div className="relative px-8 py-4">
-          {/* Highlight bar */}
-          <div
-            className={`pointer-events-none absolute left-8 right-8 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
-            style={{ height: ITEM_HEIGHT }}
-          />
-          {/* The clock being set, ON the selected row, where the eye is while
-              the wheels turn. */}
-          {!duration && (
-            <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[11px] font-semibold uppercase tracking-wide text-primary">
-              {local ? "LT" : "UTC"}
-            </span>
+  return (
+    <WheelSheet
+      open={isOpen}
+      label={label || "Select time"}
+      dismiss={dismiss}
+      onSave={handleConfirm}
+      middle={
+        <>
+          {label && <span className="text-sm font-semibold text-foreground">{label}</span>}
+          {!duration && !switchable && (
+            <span className="text-xs text-muted-foreground">UTC</span>
           )}
-
-          {/* Colon separator */}
-          <div
-            className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
-            style={{ height: ITEM_HEIGHT }}
+        </>
+      }
+    >
+      {!duration && (
+        <div className={cn("flex items-center gap-3 px-4 pt-3", switchable ? "justify-between" : "justify-center")}>
+          {switchable ? (
+            <SegmentedTabs
+              className="flex-1"
+              tabs={[
+                { value: "utc", label: "UTC" },
+                { value: "local", label: `Local ${zoneLabel}` },
+              ]}
+              value={frame}
+              onChange={switchFrame}
+            />
+          ) : null}
+          <button
+            type="button"
+            onClick={handleSetNow}
+            className="h-9 rounded-full px-4 text-sm font-semibold text-primary control-surface"
           >
-            <span className="text-xl font-semibold text-foreground">:</span>
+            Now
+          </button>
+        </div>
+      )}
+      {switchable && (
+        <p className="px-4 pt-2 text-center text-xs text-muted-foreground tabular-nums">
+          = {otherClock.value} {local ? "UTC" : `Local ${zoneLabel}`}
+        </p>
+      )}
+
+      {/* Wheel Picker */}
+      <div className="relative px-8 py-4">
+        {/* Highlight bar */}
+        <div
+          className={`pointer-events-none absolute left-8 right-8 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
+          style={{ height: ITEM_HEIGHT }}
+        />
+        {/* The clock being set, ON the selected row, where the eye is while
+            the wheels turn. */}
+        {!duration && (
+          <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[11px] font-semibold uppercase tracking-wide text-primary">
+            {local ? "LT" : "UTC"}
+          </span>
+        )}
+
+        {/* Colon separator */}
+        <div
+          className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+          style={{ height: ITEM_HEIGHT }}
+        >
+          <span className="text-xl font-semibold text-foreground">:</span>
+        </div>
+
+        <WheelPickerWrapper>
+          <div className="flex-1">
+            <WheelPicker
+              options={hourOptions}
+              value={hours}
+              onValueChange={(val) => setHours(val as number)}
+              infinite
+              optionItemHeight={ITEM_HEIGHT}
+              visibleCount={VISIBLE_COUNT}
+              classNames={wheelClassNames("start")}
+            />
           </div>
 
-          <WheelPickerWrapper>
-            <div className="flex-1">
-              <WheelPicker
-                options={hourOptions}
-                value={hours}
-                onValueChange={(val) => setHours(val as number)}
-                infinite
-                optionItemHeight={ITEM_HEIGHT}
-                visibleCount={VISIBLE_COUNT}
-                classNames={wheelClassNames("start")}
-              />
-            </div>
+          {/* Spacer for colon */}
+          <div className="w-6 flex-none" />
 
-            {/* Spacer for colon */}
-            <div className="w-6 flex-none" />
-
-            <div className="flex-1">
-              <WheelPicker
-                options={minuteOptions}
-                value={minutes}
-                onValueChange={(val) => setMinutes(val as number)}
-                infinite
-                optionItemHeight={ITEM_HEIGHT}
-                visibleCount={VISIBLE_COUNT}
-                classNames={wheelClassNames("end")}
-              />
-            </div>
-          </WheelPickerWrapper>
-        </div>
+          <div className="flex-1">
+            <WheelPicker
+              options={minuteOptions}
+              value={minutes}
+              onValueChange={(val) => setMinutes(val as number)}
+              infinite
+              optionItemHeight={ITEM_HEIGHT}
+              visibleCount={VISIBLE_COUNT}
+              classNames={wheelClassNames("end")}
+            />
+          </div>
+        </WheelPickerWrapper>
       </div>
-    </div>,
-    document.body
+    </WheelSheet>
   )
 }

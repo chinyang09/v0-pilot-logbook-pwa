@@ -51,8 +51,10 @@ describe("the currency dot calendar", () => {
   it("lays the tile out in the room it has, from a phone's 2 × 2 up", () => {
     // 2 × 2: 90 days of dots across, one name under them.
     expect(currencyFacePlan(102, 86, 5)).toMatchObject({ mode: "dots", ahead: "90d", list: "below", rows: 1 })
-    // 6 × 2: six months, the list beside them.
-    expect(currencyFacePlan(360, 86, 5)).toMatchObject({ mode: "dots", ahead: "6m", list: "beside", rows: 3 })
+    // 6 × 2: six months, the list beside them — as many names as its height holds.
+    expect(currencyFacePlan(360, 86, 5)).toMatchObject({ mode: "dots", ahead: "6m", list: "beside", rows: 4 })
+    // A tall tile (an iPad's 4 × 4): every currency named under the dots, no empty band over them.
+    expect(currencyFacePlan(330, 260, 5)).toMatchObject({ mode: "dots", ahead: "6m", list: "below", rows: 5 })
     // 3 × 3: 90 days, two names under.
     expect(currencyFacePlan(168, 150, 5)).toMatchObject({ mode: "dots", ahead: "90d", list: "below", rows: 2 })
     // Too little for dots and a name: the figures.

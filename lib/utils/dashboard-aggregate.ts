@@ -129,26 +129,30 @@ export interface NinetyDayCurrency {
   lapseIso: string | null
 }
 
-const EMPTY: DashboardAggregates = {
-  totals: { flightMinutes: 0, simMinutes: 0, blockMinutes: 0, flightCount: 0 },
-  dayMinutes: 0,
-  nightMinutes: 0,
-  xcMinutes: 0,
-  actualIRMinutes: 0,
-  simIRMinutes: 0,
-  dualMinutes: 0,
-  instructorMinutes: 0,
-  picMinutes: 0,
-  sicMinutes: 0,
-  takeoffs: 0,
-  landings: 0,
-  byCategory: { airplane: 0, rotorcraft: 0, glider: 0, other: 0 },
-  byEngine: { se: 0, me: 0, jet: 0 },
-  byAutoFillField: emptyAutoFillMinutes(),
-  topTypes: [],
-  ninetyDayCurrency: { takeoffs: 0, landings: 0, current: false, lapseIso: null },
-  periodFlights: [],
+/** Every total at zero — a fresh object each time, since the aggregate fills it in place. */
+function emptyAggregates(): DashboardAggregates {
+  return {
+    totals: { flightMinutes: 0, simMinutes: 0, blockMinutes: 0, flightCount: 0 },
+    dayMinutes: 0,
+    nightMinutes: 0,
+    xcMinutes: 0,
+    actualIRMinutes: 0,
+    simIRMinutes: 0,
+    dualMinutes: 0,
+    instructorMinutes: 0,
+    picMinutes: 0,
+    sicMinutes: 0,
+    takeoffs: 0,
+    landings: 0,
+    byCategory: { airplane: 0, rotorcraft: 0, glider: 0, other: 0 },
+    byEngine: { se: 0, me: 0, jet: 0 },
+    byAutoFillField: emptyAutoFillMinutes(),
+    topTypes: [],
+    ninetyDayCurrency: { takeoffs: 0, landings: 0, current: false, lapseIso: null },
+    periodFlights: [],
+  }
 }
+const EMPTY = emptyAggregates()
 
 /** Days a takeoff/landing counts toward recency. */
 const RECENCY_DAYS = 90
@@ -327,26 +331,7 @@ export function aggregateDashboard({
     if (key) regToAircraft.set(key, a)
   }
 
-  const result: DashboardAggregates = {
-    totals: { flightMinutes: 0, simMinutes: 0, blockMinutes: 0, flightCount: 0 },
-    dayMinutes: 0,
-    nightMinutes: 0,
-    xcMinutes: 0,
-    actualIRMinutes: 0,
-    simIRMinutes: 0,
-    dualMinutes: 0,
-    instructorMinutes: 0,
-    picMinutes: 0,
-    sicMinutes: 0,
-    takeoffs: 0,
-    landings: 0,
-    byCategory: { airplane: 0, rotorcraft: 0, glider: 0, other: 0 },
-    byEngine: { se: 0, me: 0, jet: 0 },
-    byAutoFillField: emptyAutoFillMinutes(),
-    topTypes: [],
-    ninetyDayCurrency: { takeoffs: 0, landings: 0, current: false, lapseIso: null },
-    periodFlights: [],
-  }
+  const result = emptyAggregates()
 
   // Recency is computed against the full flown history, independent of the
   // period filter — a 7-day period does not make a pilot un-current.
