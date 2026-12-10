@@ -34,14 +34,14 @@ const PRECACHE_ASSETS = [
   "/icon-512.png",
   "/offline.html",
   "/login", // Login page can be cached during install
-  "/images/cockpit-bg.jpg", // Login page background
+  "/images/cockpit-bg.webp", // Login page background (a 3000px WebP, 174KB — the 4600px JPEG was 1.25MB)
 ]
 
 // CDN URLs to cache (will be cached on first use)
 const CDN_PATTERNS = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"]
 
 // Routes that should be cached when visited (runtime caching)
-const CACHEABLE_ROUTES = ["/", "/logbook", "/aircraft", "/airports", "/crew", "/data", "/roster", "/fdp", "/currencies", "/discrepancies"]
+const CACHEABLE_ROUTES = ["/", "/logbook", "/aircraft", "/airports", "/crew", "/roster", "/fdp", "/currencies", "/discrepancies"]
 
 // Cap on DYNAMIC_CACHE entries. Per-flight shells, hashed /_next/static chunks
 // from old deploys, and catch-all responses otherwise accumulate unbounded
@@ -91,6 +91,8 @@ self.addEventListener("install", (event) => {
     (async () => {
       const staticCache = await caches.open(STATIC_CACHE)
       const modelsCache = await caches.open(MODELS_CACHE)
+      // The login background was a 1.25MB JPEG; drop the old copy.
+      await staticCache.delete("/images/cockpit-bg.jpg")
 
       // Cache static assets that don't require authentication
       for (const asset of PRECACHE_ASSETS) {
