@@ -387,6 +387,7 @@ export function WidgetSheet({
   render,
   onClose,
   suspended = false,
+  under = false,
   region = null,
   active = true,
 }: {
@@ -409,6 +410,12 @@ export function WidgetSheet({
    * the flight's, so Back closes the flight and then the card.
    */
   suspended?: boolean
+  /**
+   * A flight opened from the card SLIDES IN OVER it on a phone (the detail
+   * overlay, z-55): the card is layered under it for the push, and for the
+   * pop back, rather than over it.
+   */
+  under?: boolean
   /**
    * The GRID's box: the card takes the grid's place instead of floating over
    * the page (the owner, Dec 2026: "the card takes over the space of the grid.
@@ -647,7 +654,7 @@ export function WidgetSheet({
   return createPortal(
     // Leaving, it takes no taps: the page it led to is already under it.
     <div
-      className={cn("fixed inset-0", inRegion ? "pointer-events-none z-[90]" : "z-[210]", (leaving || aside) && "pointer-events-none", aside && "invisible")}
+      className={cn("fixed inset-0", under ? "z-[54]" : inRegion ? "z-[90]" : "z-[210]", inRegion && "pointer-events-none", (leaving || aside) && "pointer-events-none", aside && "invisible")}
       inert={aside || undefined}
     >
       <motion.div

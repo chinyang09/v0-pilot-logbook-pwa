@@ -115,7 +115,7 @@ const NOT_FDP: Record<string, string | undefined> = { SIM: "Simulator", POS: "Po
 const OVER = "var(--status-error)"
 const SGT_ZONE = "Asia/Singapore"
 const REST = "var(--muted-foreground)"
-const NEAR_LIMIT = "#b08040"
+const NEAR_LIMIT = "var(--status-warning)"
 
 /** A colour at a share of its strength — works for a hex and a CSS variable. */
 function tint(color: string, pct: number): string {
@@ -298,9 +298,9 @@ export function DutyTimeline({
   const views: RollingView[] = useMemo(
     () => [
       { key: "duty14", label: "Duty 14d", limit: limits.maxDuty14Days * 60, limitName: "14-day duty", color: FDP_COLORS.duty },
-      { key: "duty28", label: "Duty 28d", limit: limits.maxDuty28Days * 60, limitName: "28-day duty", color: "#8a7aa5" },
+      { key: "duty28", label: "Duty 28d", limit: limits.maxDuty28Days * 60, limitName: "28-day duty", color: FDP_COLORS.duty },
       { key: "flight28", label: "Flight 28d", limit: limits.maxFlight28Days * 60, limitName: "28-day flight", color: FDP_COLORS.flight },
-      { key: "flight365", label: "Flight 12m", limit: limits.maxFlight365Days * 60, limitName: "12-month flight", color: "#6fa3b0" },
+      { key: "flight365", label: "Flight 12m", limit: limits.maxFlight365Days * 60, limitName: "12-month flight", color: FDP_COLORS.flight },
     ],
     [limits],
   )
@@ -806,23 +806,23 @@ export function DutyTimeline({
                     <defs>
                       {/* In chart space, so the fade is the same at every height of line. */}
                       <linearGradient id="roll-flown" gradientUnits="userSpaceOnUse" x1="0" y1={ROLL_TOP} x2="0" y2={CHART_H}>
-                        <stop offset="0%" stopColor={view.color} stopOpacity={0.4} />
-                        <stop offset={ROLL_FLOOR} stopColor={view.color} stopOpacity={0.14} />
-                        <stop offset="100%" stopColor={view.color} stopOpacity={0.04} />
+                        <stop offset="0%" style={{ stopColor: view.color, stopOpacity: 0.4 }} />
+                        <stop offset={ROLL_FLOOR} style={{ stopColor: view.color, stopOpacity: 0.14 }} />
+                        <stop offset="100%" style={{ stopColor: view.color, stopOpacity: 0.04 }} />
                       </linearGradient>
                       <linearGradient id="roll-ahead" gradientUnits="userSpaceOnUse" x1="0" y1={ROLL_TOP} x2="0" y2={CHART_H}>
-                        <stop offset="0%" stopColor={scenario ? FDP_COLORS.scenario : FDP_COLORS.planned} stopOpacity={0.3} />
-                        <stop offset={ROLL_FLOOR} stopColor={scenario ? FDP_COLORS.scenario : FDP_COLORS.planned} stopOpacity={0.1} />
-                        <stop offset="100%" stopColor={scenario ? FDP_COLORS.scenario : FDP_COLORS.planned} stopOpacity={0.03} />
+                        <stop offset="0%" style={{ stopColor: scenario ? FDP_COLORS.scenario : FDP_COLORS.planned, stopOpacity: 0.3 }} />
+                        <stop offset={ROLL_FLOOR} style={{ stopColor: scenario ? FDP_COLORS.scenario : FDP_COLORS.planned, stopOpacity: 0.1 }} />
+                        <stop offset="100%" style={{ stopColor: scenario ? FDP_COLORS.scenario : FDP_COLORS.planned, stopOpacity: 0.03 }} />
                       </linearGradient>
                     </defs>
-                    <line x1={0} x2={chart.width} y1={chart.nearY} y2={chart.nearY} stroke={NEAR_LIMIT} strokeDasharray="3 3" strokeOpacity={0.6} />
-                    <line x1={0} x2={chart.width} y1={chart.limitY} y2={chart.limitY} stroke={FDP_COLORS.violation} strokeWidth={1.5} />
+                    <line x1={0} x2={chart.width} y1={chart.nearY} y2={chart.nearY} strokeDasharray="3 3" strokeOpacity={0.6} style={{ stroke: NEAR_LIMIT }} />
+                    <line x1={0} x2={chart.width} y1={chart.limitY} y2={chart.limitY} strokeWidth={1.5} style={{ stroke: FDP_COLORS.violation }} />
                     <path d={chart.flownArea} fill="url(#roll-flown)" />
                     <path d={chart.aheadArea} fill="url(#roll-ahead)" />
-                    {chart.before && <path d={chart.before} fill="none" stroke={FDP_COLORS.planned} strokeWidth={1.5} strokeDasharray="5 3" strokeOpacity={0.6} />}
-                    <path d={chart.flown} fill="none" stroke={view.color} strokeWidth={2} />
-                    <path d={chart.ahead} fill="none" stroke={scenario ? FDP_COLORS.scenario : FDP_COLORS.planned} strokeWidth={2} strokeDasharray="5 3" />
+                    {chart.before && <path d={chart.before} fill="none" strokeWidth={1.5} strokeDasharray="5 3" strokeOpacity={0.6} style={{ stroke: FDP_COLORS.planned }} />}
+                    <path d={chart.flown} fill="none" strokeWidth={2} style={{ stroke: view.color }} />
+                    <path d={chart.ahead} fill="none" strokeWidth={2} strokeDasharray="5 3" style={{ stroke: scenario ? FDP_COLORS.scenario : FDP_COLORS.planned }} />
                   </svg>
                 )}
 
@@ -922,13 +922,13 @@ export function DutyTimeline({
         {/* The key — a limit is drawn, not coloured: the maximum dotted, the
             minimum rest solid, what runs past either struck red. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-muted-foreground" aria-hidden>
-          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 24) }} />} label="Duty" />
-          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 50) }} />} label="FDP" />
+          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 13) }} />} label="Duty" />
+          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 24) }} />} label="FDP" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.flight, 90) }} />} label="Flight" />
-          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm border-2 border-dotted" style={{ borderColor: FDP_COLORS.planned }} />} label="Max FDP" />
+          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm border-2 border-dotted" style={{ borderColor: FDP_COLORS.duty }} />} label="Max FDP" />
           <Key swatch={<span className="h-2 w-3.5 rounded-sm" style={{ background: tint(REST, 80) }} />} label="Minimum Rest" />
           <Key swatch={<span className="h-2 w-3.5 rounded-sm" style={{ background: tint(REST, 28) }} />} label="Rest" />
-          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm border border-dashed" style={{ borderColor: FDP_COLORS.planned, background: tint(FDP_COLORS.planned, 30) }} />} label="Scheduled" />
+          <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.planned, 75) }} />} label="Scheduled" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: hatch(FDP_COLORS.duty) }} />} label="Standby / Ground" />
           {scenario && <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.scenario, 45) }} />} label="What-If" />}
         </div>
@@ -1204,7 +1204,9 @@ function RollingTabs({
       {views.map((v) => {
         const used = rollingAt(index, v.key, t)
         const pct = v.limit > 0 ? (used / v.limit) * 100 : 0
-        const bar = pct >= 100 ? "bg-status-error" : pct >= 90 ? "bg-status-critical" : pct >= 75 ? "bg-status-warning" : "bg-status-valid"
+        // Dark cockpit, as the Flight Deck's limits: ink with room, amber from
+        // 80%, red at the limit — never green.
+        const bar = pct >= 100 ? "bg-status-error" : pct >= 80 ? "bg-status-warning" : "bg-muted-foreground"
         const active = v.key === value
         return (
           <button
@@ -1213,8 +1215,7 @@ function RollingTabs({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(v.key)}
-            className={cn("min-w-0 border-b-2 px-1 pb-1 pt-0.5 text-left transition-colors", active ? "text-foreground" : "border-transparent text-muted-foreground")}
-            style={active ? { borderBottomColor: v.color } : undefined}
+            className={cn("min-w-0 border-b-2 px-1 pb-1 pt-0.5 text-left transition-colors", active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground")}
           >
             <span className="block truncate text-[10px] font-medium leading-tight">{v.label}</span>
             <span className="block truncate text-xs font-bold leading-tight tabular-nums text-foreground">{duration(used)}</span>
@@ -1278,7 +1279,9 @@ function DutyDeck({
   onSelect: (kind: "duty" | "rest" | "after", id: string) => void
 }) {
   const future = b.isFuture
-  const base = b.scenario ? FDP_COLORS.scenario : future ? FDP_COLORS.planned : FDP_COLORS.duty
+  // The duty and its FDP are ink, scheduled or flown, as on the Flight Deck;
+  // only the FLYING still to come is the accent.
+  const base = b.scenario ? FDP_COLORS.scenario : FDP_COLORS.duty
   const flightColor = b.scenario ? FDP_COLORS.scenario : future ? FDP_COLORS.planned : FDP_COLORS.flight
   const left = xOf(b.startMs)
   const width = wOf(b.startMs, b.endMs)
@@ -1305,7 +1308,7 @@ function DutyDeck({
       >
         <span
           className={cn("absolute inset-y-0 rounded-md", (future || b.scenario) && "border border-dashed", dutySelected && ring)}
-          style={{ left: h.inset, width, borderColor: base, background: b.kind === "flight" ? tint(base, future || b.scenario ? 16 : 24) : hatch(base) }}
+          style={{ left: h.inset, width, borderColor: tint(base, 40), background: b.kind === "flight" ? tint(base, future || b.scenario ? 10 : 13) : hatch(base) }}
         />
       </button>
 
@@ -1314,7 +1317,7 @@ function DutyDeck({
       {isFdp && fdpEnd > b.startMs && (
         <span
           className="pointer-events-none absolute rounded-l-md"
-          style={{ left, width: wOf(b.startMs, fdpEnd), top: DUTY_Y, height: DUTY_H, background: tint(base, future || b.scenario ? 30 : 50) }}
+          style={{ left, width: wOf(b.startMs, fdpEnd), top: DUTY_Y, height: DUTY_H, background: tint(base, future || b.scenario ? 18 : 24) }}
           aria-hidden
         />
       )}
