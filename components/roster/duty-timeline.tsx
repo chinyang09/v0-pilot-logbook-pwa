@@ -1044,10 +1044,13 @@ interface StateCell {
 }
 
 /** The leg at `t`: the one in the air or at the gate, else the next to fly, else the last. */
+/** A stored route ("WSSS-WIII-WSSS") as every other page writes one: en dashes. */
+const routeText = (route: string | undefined): string => (route ?? "").replace(/-/g, "–")
+
 function legAt(b: DutyBlock, t: number): string {
   const legs = b.sectors.filter((x) => x.from || x.to).slice().sort((x, y) => x.outMs - y.outMs)
   const leg = legs.find((x) => t < x.inMs) ?? legs[legs.length - 1]
-  return leg ? `${leg.from}-${leg.to}` : b.route || "Duty"
+  return leg ? `${leg.from}–${leg.to}` : routeText(b.route) || "Duty"
 }
 
 /** The three cells of the state row, at the instant `t`. */
@@ -1280,7 +1283,7 @@ function DutyDeck({
   const left = xOf(b.startMs)
   const width = wOf(b.startMs, b.endMs)
   const h = hit(left, width)
-  const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (b.route || "Duty") : b.kind === "standby" ? "Standby" : `Ground duty ${b.code}`
+  const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (routeText(b.route) || "Duty") : b.kind === "standby" ? "Standby" : `Ground duty ${b.code}`
   const ring = "ring-2 ring-primary ring-offset-1 ring-offset-card"
   const limitAt = b.fdpLimitMs
   // The FDP is what is limited, so a breach runs from where it reached its
@@ -1567,7 +1570,7 @@ function DutyDetail({
   const aircraft = [b.types.join(", "), regs.join(", ")].filter(Boolean).join(" · ")
   const rest = b.restBefore
   const notFdp = b.kind === "flight" ? NOT_FDP[b.code] : undefined
-  const title = notFdp ?? (b.kind === "flight" ? b.route || "Duty" : b.kind === "standby" ? "Standby" : b.code)
+  const title = notFdp ?? (b.kind === "flight" ? routeText(b.route) || "Duty" : b.kind === "standby" ? "Standby" : b.code)
   const fdp =
     b.maxFdpMinutes > 0
       ? `${duration(b.fdpMinutes)} of ${duration(b.maxFdpMinutes)} max${b.limit === "over" ? ` · over by ${duration(b.fdpMinutes - b.maxFdpMinutes)}` : ""}`
@@ -1721,7 +1724,7 @@ function RestDetail({
 }
 
 function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; block: DutyBlock; when: string; onSelect: () => void }) {
-  const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (b.route || "Duty") : b.kind === "standby" ? "Standby" : b.code
+  const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (routeText(b.route) || "Duty") : b.kind === "standby" ? "Standby" : b.code
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
       <div className="min-w-0">

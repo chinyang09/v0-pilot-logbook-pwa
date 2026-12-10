@@ -957,8 +957,11 @@ function CrewStrip({
  */
 function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { brief: FlightBrief; crew: CrewMate[]; rows: number; narrow?: boolean; narrowest?: boolean }) {
   const fit = Math.max(1, rows)
-  const shown = crew.length > fit ? crew.slice(0, fit - 1) : crew
+  // Room for ONE line: that line is the first name with "+1" at its end —
+  // a lone "+2 more" under an empty band named nobody (Dec 2026 audit).
+  const shown = crew.length > fit ? crew.slice(0, Math.max(1, fit - 1)) : crew
   const more = crew.length - shown.length
+  const inline = more > 0 && shown.length === fit
   return (
     <div className="-mx-3 -mb-3 mt-1.5 flex min-w-0 shrink-0 flex-col border-t border-border/60 bg-muted/40 px-3 py-1">
       {shown.map((m) => (
@@ -982,9 +985,10 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
             {/* Half a phone's row: the count alone, so the name is not cut to "Tan Wei …". */}
             {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · ${shortDay(m.last.date)}`) : "New"}
           </span>
+          {inline && m === shown[shown.length - 1] && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
         </div>
       ))}
-      {more > 0 && <p className="h-[22px] text-[11px] font-medium leading-[22px] text-muted-foreground">+{more} more</p>}
+      {more > 0 && !inline && <p className="h-[22px] text-[11px] font-medium leading-[22px] text-muted-foreground">+{more} more</p>}
     </div>
   )
 }
@@ -1936,10 +1940,12 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
  */
 export function LimitsEach({ brief, narrow = false }: { brief: FlightBrief; narrow?: boolean }) {
   const { rows } = useLimitsAtPointer(brief)
-  const ordered = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes)
+  // The binding limit is the face's headline already: the list is the REST,
+  // fewest hours left first (it read "Duty 14d 7:00 left" twice, Dec 2026).
+  const ordered = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes).slice(1)
   return (
     <TileRows
-      caption={narrow ? "Each" : "Each Limit"}
+      caption={narrow ? "Others" : "Other Limits"}
       rows={ordered.map((r) => ({
         key: r.id,
         label: r.short,

@@ -31,7 +31,9 @@ export function useBriefing(id: string | null) {
     async () => ((await checkDBReady()) && id ? ((await getBriefing(id)) ?? null) : null),
     OPTS,
   )
-  return { briefing: data as BriefingRecord | null | undefined, isLoading, refresh: () => mutate() }
+  // No id asks nothing, and is ANSWERED: none (the page opened bare — from a
+  // bookmark, a reload — span on "loading" for ever, Dec 2026 audit).
+  return { briefing: (id ? data : null) as BriefingRecord | null | undefined, isLoading, refresh: () => mutate() }
 }
 
 /**

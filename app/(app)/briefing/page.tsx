@@ -217,7 +217,7 @@ function BriefingPage() {
           <EmptyState
             icon={MapPinned}
             title="No Briefing Yet"
-            description="Import the company's briefing PDF for this flight."
+            description={id ? "Import the company's briefing PDF for this flight." : "Import a company briefing PDF, or open one by swiping its flight right in the logbook."}
             action={
               <Button onClick={pick} disabled={busy}>
                 <FileUp className="h-4 w-4" /> {busy ? "Reading the PDF…" : "Import PDF"}
