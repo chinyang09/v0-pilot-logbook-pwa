@@ -14,16 +14,8 @@
 import type * as React from "react"
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PlaneLanding, PlaneTakeoff, Sun } from "lucide-react"
 import { ageText, cloudLayer } from "@/lib/weather/format"
-import { categoryOf, hazardLine, hazardsOf, metarConditions, type FlightCategory, type StationBrief, type StationWindow } from "@/lib/weather/brief"
+import { categoryOf, hazardLine, hazardsOf, metarConditions, type StationBrief, type StationWindow } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
-
-export const CATEGORY_TEXT: Record<FlightCategory, string> = {
-  // Dark cockpit: VFR is the nominal state and lights nothing.
-  VFR: "text-muted-foreground",
-  MVFR: "text-sky-600 dark:text-sky-400",
-  IFR: "text-destructive",
-  LIFR: "text-fuchsia-600 dark:text-fuchsia-400",
-}
 
 export interface WeatherState {
   briefs: StationBrief[]
@@ -82,18 +74,9 @@ export function skyOf(c: ReturnType<typeof metarConditions> | null, hazard: stri
   return null
 }
 
-/** A hazard as a chip — "TS", "TEMPO CB". */
-function Chip({ children, tone }: { children: React.ReactNode; tone: "warn" | "muted" | FlightCategory }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums",
-        tone === "warn" ? "bg-status-warning/15 text-status-warning" : tone === "muted" ? "bg-muted text-muted-foreground" : cn("bg-muted", CATEGORY_TEXT[tone]),
-      )}
-    >
-      {children}
-    </span>
-  )
+/** A hazard as a chip — "TS", "TEMPO CB" — in amber: no flight category is shown anywhere (the owner, Nov 2026). */
+function HazardChip({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex h-5 items-center rounded-md bg-status-warning/15 px-1.5 text-[11px] font-semibold tabular-nums text-status-warning">{children}</span>
 }
 
 /** A leg as its tag reads it: "TR275" → "275" (the airline is the pilot's own). */
@@ -117,9 +100,9 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
       {hazards.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {hazards.map((h) => (
-            <Chip key={h} tone="warn">
+            <HazardChip key={h}>
               {h}
-            </Chip>
+            </HazardChip>
           ))}
         </div>
       )}

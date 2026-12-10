@@ -94,6 +94,7 @@ const HOURS_ROW_PX = 14
 const MINOR_FADE_FROM_PX = 20
 /** How strongly a unit of a trackpad pinch's (ctrl-wheel) delta zooms. */
 const WHEEL_ZOOM = 0.01
+const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
 export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, active, height }: DeckTimelineProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
@@ -209,21 +210,56 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
   // the next duty and the card would change under the finger). Held until the
   // pilot moves the strip themselves.
   const pinned = React.useRef<{ id: string | null } | null>(null)
+  // A travel to an instant (`placeAt(t, true)`) is the strip's OWN animation,
+  // scrollLeft written per frame — never the browser's smooth scroll. A touch
+  // during a native scroll animation only STOPS it: the phone swallows the
+  // tap, so tapping the strip again before it settled did nothing, a few taps
+  // in a row (the owner, Dec 2026). Nothing native is animating now, so every
+  // tap is a click; the pilot's hand stops the travel (`stopTravel`).
+  const travel = React.useRef(0)
+  const stopTravel = React.useCallback(() => {
+    if (travel.current) cancelAnimationFrame(travel.current)
+    travel.current = 0
+  }, [])
   const placeAt = React.useCallback(
     (t: number, smooth = false) => {
       const el = scrollRef.current
       if (!el || !width) return
+      stopTravel()
       const left = Math.max(0, Math.min(inner, xOf(t)))
-      if (smooth) {
-        el.scrollTo({ left: left - residual.current, behavior: "smooth" })
+      const from = el.scrollLeft + residual.current
+      const dist = Math.abs(left - from)
+      if (smooth && dist >= 1 && !reducedMotion()) {
+        setResidual(0)
+        el.scrollLeft = from
+        // Longer for a longer way, never long: 220ms to ~520ms, eased out.
+        const dur = Math.min(520, 220 + 70 * Math.log2(1 + dist / 200))
+        const start = performance.now()
+        const frame = (now: number) => {
+          const p = Math.min(1, (now - start) / dur)
+          if (p < 1) {
+            el.scrollLeft = from + (left - from) * (1 - (1 - p) ** 3)
+            travel.current = requestAnimationFrame(frame)
+            return
+          }
+          // Lands exactly (the remainder a whole-pixel scroll cannot take is
+          // the content's transform); the scroll's rest does the rest.
+          travel.current = 0
+          el.scrollLeft = left
+          setResidual(left - el.scrollLeft)
+        }
+        travel.current = requestAnimationFrame(frame)
         return
       }
       el.scrollLeft = left
-      ownScroll.current = el.scrollLeft
+      // A travel asked for under reduced motion is still the pilot's move:
+      // its scroll is read like any other, so the pointer follows it.
+      if (!smooth) ownScroll.current = el.scrollLeft
       setResidual(left - el.scrollLeft)
     },
-    [width, inner, xOf, setResidual],
+    [width, inner, xOf, setResidual, stopTravel],
   )
+  React.useEffect(() => stopTravel, [stopTravel])
 
   // A zoom holds an instant still WHERE IT IS — the fingers' midpoint, the
   // wheel's cursor (px from the strip's left) — as the FDP page's chart does:
@@ -588,6 +624,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         // The pilot's own hand on the strip releases a card's pin.
         onPointerDownCapture={() => {
           pinned.current = null
+          stopTravel()
+          jumping.current = null
         }}
         // A LAYOUT BOUNDARY (absolute, so not a flex item, which Chrome never
         // takes as one; `contain: strict`): what changes as it scrolls — the
@@ -599,6 +637,8 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
         // A mouse wheel turns the strip as a trackpad's sideways swipe does.
         onWheel={(e) => {
           pinned.current = null
+          stopTravel()
+          jumping.current = null
           if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current?.scrollBy({ left: e.deltaY })
         }}
         role="slider"
@@ -613,6 +653,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
           const el = scrollRef.current
           if (!el) return
           pinned.current = null
+          stopTravel()
           const k = e.shiftKey ? 24 : 1
           if (e.key === "ArrowLeft") el.scrollBy({ left: -k * pxH })
           else if (e.key === "ArrowRight") el.scrollBy({ left: k * pxH })

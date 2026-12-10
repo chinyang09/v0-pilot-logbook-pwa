@@ -114,7 +114,7 @@ app/                              # Next.js App Router
     ├── roster/                   #   Schedule management
     ├── currencies/               #   Certificate tracking
     ├── discrepancies/            #   Pilot-vs-company comparisons + import notes
-    ├── recycle-bin/              #   Deleted flights, restorable for 90 days
+    ├── recently-deleted/         #   Deleted records, restorable for 30 days
     └── fdp/                      #   Flight Duty Period tracking
 
 components/                       # React components
@@ -1516,7 +1516,13 @@ wheel, a key), the < / > or Now releases the pin. So does coming to rest within 
 minutes of now: the strip follows the clock again, and a pin left on an old
 duty went with it. A tap on the strip itself goes through the same `goTo`, so
 it lands on the instant tapped exactly, not the whole pixel a smooth scroll
-stops on.
+stops on. The travel is the strip's OWN animation (`placeAt(t, true)`:
+scrollLeft written per frame, 220–520ms eased out), never the browser's
+smooth scroll: a touch during a native scroll animation only STOPS it and the
+phone swallows the tap, so tapping the strip again before it settled did
+nothing for a tap or two (the owner, Dec 2026). The pilot's own press, wheel
+or key stops the travel (`stopTravel`); a tap mid-travel sets off from where
+it is. Reduced motion jumps.
 
 **ONE template at every width** (Dec 2026 — the owner: "4x2 and smaller vs
 5x2 and bigger, if possible keep theme and layout similar, 4x2 we can exclude
@@ -2134,7 +2140,8 @@ instead (`header: "label"`), so no name appears twice.
   (`suspended`) only once the flight is ON SCREEN (`behind.seen`): the
   flight opens in a transition, and set aside on the tap the card left the
   bare deck showing for the frames before it arrived (the owner's "flash";
-  measured, none now).
+  measured, none now). On a phone, where the flight SLIDES IN over it
+  (`.detail-push`), not until the slide has covered it (`coveredId`, 340ms).
 - **A page a card leads to has a Back** (`hooks/use-deck-return.ts`; the
   owner, Nov 2026: only the flight form allowed a return). An installed iOS
   app has no back gesture or button, so a card's title-bar link (FDP ›, Currencies ›,
@@ -4566,6 +4573,14 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   would auto-open the full-screen mobile overlay when the viewport crosses
   below 720px (iPad Split View / resize). Only real user taps use the default
   explicit path
+- **The phone's detail overlay is PUSHED and POPPED** (`.detail-push` /
+  `.detail-pop`, `desktop-layout.tsx`; Dec 2026 — it appeared and vanished in
+  one frame): it slides in from the right on the open and back out to it on
+  any close — Back, the system back, a delete — on the compositor (transform
+  only, a shadow on its leading edge), a fade under reduced motion. Leaving,
+  it stays mounted for the slide, `inert`, holding the record it showed
+  (`FreezeDetailPanel` keeps the panel's two contexts as they were, because
+  the selection is already cleared by then).
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -5564,6 +5579,15 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   nothing and cost the finer steps — the owner), then days as "4 Nov"
   (`formatDayAt`, no weekday or year) with 42px, then calendar MONTHS as
   "Nov 26" once a fortnight is too tight; midnights and months stronger.
+- **The page's colours are the PALETTE's** (`fdp-colors.ts`, Dec 2026 — it
+  kept a steel blue, a sage and a yellow of its own whatever palette the pilot
+  chose), read as the Flight Deck's timeline reads them: a duty and its FDP in
+  ink tints (13% / 24%, scheduled lighter and dashed), the flying flown in ink
+  and still to fly in the ACCENT, the rolling line ink to now and accent ahead,
+  the near-limit line amber, a breach the status red, a what-if `--chart-3`.
+  The tabs' bars are dark cockpit (ink with room, amber from 80%, red at the
+  limit — they were green). SVG takes a token through `style`, never an
+  attribute.
 - **Duty and FDP are drawn apart.** The duty bar runs sign-on → sign-off; the
   FDP inside it, darker, runs sign-on → the last on-blocks (`fdpEndMs`); what is
   left after it is the post-flight half hour, duty but not FDP. The flying sits
@@ -5613,10 +5637,10 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
 - **The Quick Check draws on it.** `simulateScenario` returns the duties as the
   what-if leaves them (`dutyPeriods`, rest recomputed) and the ids it took out;
   the page builds blocks from them (`TimelineScenario`). An added duty
-  (`SCENARIO_DUTY_PREFIX`) is orange (`FDP_COLORS.scenario`) with its flying as
+  (`SCENARIO_DUTY_PREFIX`) is in `FDP_COLORS.scenario` (`--chart-3`) with its flying as
   one span from the end of the pre-flight checks; a removed one is a dashed
-  outline; the rolling line ahead turns orange over the original's dashed
-  yellow; a strip names the result with a Clear. Closing the Quick Check KEEPS
+  outline; the rolling line ahead takes the what-if's colour over the original's dashed
+  accent; a strip names the result with a Clear. Closing the Quick Check KEEPS
   the what-if until it is cleared — on a phone the check covers the chart.
 - **The blocks come from the same duty periods the limits were computed from**
   (`allDutyPeriods`, flown + `upcomingPlannedDuties`), and a rest is the
@@ -6703,6 +6727,9 @@ When making changes, be aware of these high-impact files:
 - Do not reveal a kept-alive page after a theme change without `data-theme-settle` — its skipped styles catch up on the reveal and every colour transition runs
 - Do not write a day on the Flight Deck in two conventions — the currency tile's day is the display clock's (`displayDayKey`, UTC under Zulu), the limits tile's
 - Do not close and re-grow a card for a flight opened from it — the sheet is `suspended` under the flight and shown again as it was, and only once the flight is on screen (`behind.seen`), never on the tap
+- Do not travel the deck timeline with the browser's smooth scroll (`scrollTo({ behavior: "smooth" })`) — a touch during a native scroll animation only stops it and the phone swallows the tap; the travel is the strip's own rAF animation, stopped by the pilot's press, wheel or key
+- Do not unmount the phone's detail overlay the frame its selection clears — it pops out (`.detail-pop`), mounted and `inert`, with its contexts held (`FreezeDetailPanel`); and animate it by transform only
+- Do not give the FDP page colours of its own — `fdp-colors.ts` is the palette's tokens (ink for what happened, the accent for what is scheduled, the status colours for limits), and an SVG takes a token through `style`, never a presentation attribute
 - Do not reset the Flight Deck's timeline or chosen duty when the page is shown again — it keeps its place. And do not let a duty with a sector not on blocks end at its plan, or at any time of the clock's: `upcomingPlannedDuties` keeps it, `withRunningDuties` draws it on to now and `fdpEndOf` keeps it active until the IN, a live landing, the next duty's report or a day past the plan (`runningUntilMs`, the one rule) — or the pointer passes on to the next duty mid-flight
 - Do not key the FDP pipeline's cache on a count and a max timestamp — key it on the input arrays themselves (`computeFDPResult`); a timestamp the edit does not raise is a stale result
 - Do not let the gap after a duty whose end is not known select the NEXT duty — it is `open` and reaches to the next report (`choosableOf`). And do not show a leg's or a duty's IN as the schedule once it is known: the logged IN, else a source's actual under "Live" (`timeRow`, the duty card's IN pair), "Sch" only while neither knows

@@ -3,7 +3,7 @@
 import type React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { OWN_BACK_PATHS, forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
-import { useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
+import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
@@ -73,6 +73,9 @@ const DETAIL_PLACEHOLDER: Record<string, string> = {
 function detailPlaceholder(pathname: string | null): string {
   return (pathname && DETAIL_PLACEHOLDER[pathname]) || "Select an item to view details"
 }
+
+/** The phone's detail overlay's pop — `.detail-pop` in globals.css, and a little over. */
+const DETAIL_POP_MS = 300
 
 function DetailPanelContent() {
   const { selectedId, setSelectedId } = useDetailPanel()
@@ -341,6 +344,21 @@ function AppShellContent({ children }: AppShellProps) {
   // page still doesn't auto-open the overlay.
   const showMobileOverlay =
     !isDesktop && !!selectedId && (selectionExplicit || searchParams.has("selected"))
+  // The overlay is PUSHED in from the right and POPPED out to it, as a
+  // phone's own detail view is (Dec 2026 — it appeared and vanished in one
+  // frame). Leaving, it stays mounted for the slide, holding the record it
+  // showed (`FreezeDetailPanel`) — the selection is already gone by then.
+  const [overlayShownBefore, setOverlayShownBefore] = useState(showMobileOverlay)
+  const [overlayLeaving, setOverlayLeaving] = useState(false)
+  if (overlayShownBefore !== showMobileOverlay) {
+    setOverlayShownBefore(showMobileOverlay)
+    setOverlayLeaving(!showMobileOverlay && !isDesktop)
+  }
+  useEffect(() => {
+    if (!overlayLeaving) return
+    const id = window.setTimeout(() => setOverlayLeaving(false), DETAIL_POP_MS)
+    return () => window.clearTimeout(id)
+  }, [overlayLeaving])
 
   return (
     <div className="relative h-full w-full flex flex-col bg-background overflow-hidden">
@@ -494,12 +512,17 @@ function AppShellContent({ children }: AppShellProps) {
 
       {/* Mobile detail overlay — sits above main content but behind the nav pill.
           z-[55] beats page headers (z-50), nav pill z-[60] wins. */}
-      {showMobileOverlay && (
+      {(showMobileOverlay || overlayLeaving) && (
+        <FreezeDetailPanel frozen={!showMobileOverlay}>
         <div
           ref={overlayPanelRef}
           // Below the install banner (a browser tab only), like the rest of
           // the shell: `inset-0` slid the overlay's header under it.
-          className="fixed inset-x-0 bottom-0 top-[var(--install-banner-height)] z-[55] bg-background md:hidden"
+          className={cn(
+            "fixed inset-x-0 bottom-0 top-[var(--install-banner-height)] z-[55] bg-background md:hidden",
+            showMobileOverlay ? "detail-push" : "detail-pop pointer-events-none",
+          )}
+          inert={!showMobileOverlay}
         >
           {/* Mobile detail header bar — gradient overlay with back button + detail actions */}
           <div className="absolute top-0 left-0 right-0 z-[99] flex pointer-events-none pt-chrome-bar">
@@ -533,6 +556,7 @@ function AppShellContent({ children }: AppShellProps) {
           </div>
           <DetailPanelContent />
         </div>
+        </FreezeDetailPanel>
       )}
 
       {/* Floating nav pill — always mounted, animates opacity based on sidebar state */}

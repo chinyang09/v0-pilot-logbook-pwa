@@ -71,6 +71,7 @@ import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
+import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
 import { flightBriefingId } from "@/lib/briefing/ids"
@@ -806,6 +807,29 @@ export function FlightDashboard({ className }: { className?: string }) {
   // Leaving the page drops the flight's hold; the card itself is kept, set
   // aside until the pilot is back (`WidgetSheet`'s `active`).
   if (behind && !isActive) setBehind(null)
+  // On a phone the flight SLIDES IN over the card (`.detail-push`): the card
+  // stays until it is covered, or the bare deck showed through the slide.
+  const isDesktop = useIsDesktop()
+  // ...and under it for the slide in and the slide back out (`under`).
+  const flightOver = behind !== null
+  const [flightWasOver, setFlightWasOver] = React.useState(flightOver)
+  const [popping, setPopping] = React.useState(false)
+  if (flightWasOver !== flightOver) {
+    setFlightWasOver(flightOver)
+    setPopping(!flightOver)
+  }
+  React.useEffect(() => {
+    if (!popping) return
+    const id = window.setTimeout(() => setPopping(false), 340)
+    return () => window.clearTimeout(id)
+  }, [popping])
+  const [coveredId, setCoveredId] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!behind?.seen) return
+    // `.detail-push`'s 320ms, and a frame.
+    const id = window.setTimeout(() => setCoveredId(behind.flightId), isDesktop ? 0 : 340)
+    return () => window.clearTimeout(id)
+  }, [behind, isDesktop])
 
   // Each tile's face, built once per model: opening a card sets this page's
   // state, and rebuilding every face then (the flights strip, the airport
@@ -958,7 +982,8 @@ export function FlightDashboard({ className }: { className?: string }) {
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's
           // "flash", Nov 2026).
-          suspended={behind?.seen === true}
+          suspended={behind?.seen === true && coveredId === behind.flightId}
+          under={!isDesktop && (flightOver || popping)}
         />
         )}
         </LiveTone>

@@ -466,3 +466,24 @@ export function useDetailPanel() {
   // Return default value when used outside provider (e.g., SSR or mobile layout)
   return context ?? defaultValue
 }
+
+/**
+ * What the panel shows, HELD while `frozen`: the phone's detail overlay slides
+ * out after its selection has already been cleared, and it must slide out
+ * showing the record it was, not the empty panel. Unfrozen it passes the live
+ * values straight through.
+ */
+export function FreezeDetailPanel({ frozen, children }: { frozen: boolean; children: ReactNode }) {
+  const panel = useContext(DetailPanelContext)
+  const content = useContext(DetailContentContext)
+  const [held, setHeld] = useState({ panel, content })
+  // Kept up to date during render (React's "adjust state while rendering"),
+  // so the frame the overlay starts leaving already holds the last record.
+  if (!frozen && (held.panel !== panel || held.content !== content)) setHeld({ panel, content })
+  const shown = frozen ? held : { panel, content }
+  return (
+    <DetailPanelContext.Provider value={shown.panel}>
+      <DetailContentContext.Provider value={shown.content}>{children}</DetailContentContext.Provider>
+    </DetailPanelContext.Provider>
+  )
+}
