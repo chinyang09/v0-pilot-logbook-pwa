@@ -197,7 +197,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
     if (!logtenPlan) return;
     setBusy(true);
     setShowLogtenReview(false);
-    setProgress({ percent: 5, stage: "Applying", detail: "Writing changes..." });
+    setProgress({ percent: 5, stage: "Applying", detail: "Writing changes…" });
     try {
       const result = await executeLogtenImport(logtenPlan, {
         onProgress: (percent, stage, detail) =>
@@ -232,7 +232,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
   const handleExecute = useCallback(
     async (plan: PlannedImport) => {
       setBusy(true);
-      setProgress({ percent: 90, stage: "Applying", detail: "Writing changes..." });
+      setProgress({ percent: 90, stage: "Applying", detail: "Writing changes…" });
       try {
         const result: ExecutionResult = await executeRosterImport(plan, {
           simSessions: simSessionsRef.current ?? [],
@@ -515,7 +515,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           setProgress({
             percent: 80,
             stage: "Merging",
-            detail: "Hydrating logbook actuals into schedule rows...",
+            detail: "Matching the logbook to the schedule…",
           });
           const hydrated = crossHydrate(logbookPlan, schedulePlan);
           // One card per person — see `mergeImportPersonnel`.

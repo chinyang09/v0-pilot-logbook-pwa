@@ -656,7 +656,7 @@ export default function AirportsPage() {
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
         value={searchQuery}
         onChange={setSearchQuery}
-        placeholder="Search airports..."
+        placeholder="Search airports…"
       />
       <GlassIconButton ariaLabel="Add airport" onClick={handleAddClick}>
         <Plus className="h-5 w-5" />
@@ -761,8 +761,8 @@ export default function AirportsPage() {
                 {/* FR24 result — shown at top when no exact ICAO/IATA match in local DB */}
                 {!hasExactMatch && isFr24Loading && (
                   <div className="flex items-center gap-2 py-4 justify-center">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <span className="text-sm text-muted-foreground">Searching...</span>
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Searching…</span>
                   </div>
                 )}
 

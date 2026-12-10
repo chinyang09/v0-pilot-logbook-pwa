@@ -604,7 +604,7 @@ export default function CrewPage() {
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
         value={searchQuery}
         onChange={setSearchQuery}
-        placeholder="Search crew..."
+        placeholder="Search crew…"
       />
       <GlassIconButton ariaLabel="Add crew member" onClick={handleAddCrew}>
         <Plus className="h-5 w-5" />

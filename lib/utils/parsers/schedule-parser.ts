@@ -1031,7 +1031,7 @@ export async function parseScheduleCSV(
   };
 
   try {
-    onProgress?.(5, "Parsing", "Reading CSV header...");
+    onProgress?.(5, "Parsing", "Reading CSV header…");
     plan.generatedAt = parseGeneratedAt(doc.rawText);
     if (plan.generatedAt === null) {
       plan.warnings.push({
@@ -1075,7 +1075,7 @@ export async function parseScheduleCSV(
     // CSV (rows have no Y).
     const rowsForParse = mergePdfTableRows(doc.rows, header);
 
-    onProgress?.(10, "Validating", "Checking user profile...");
+    onProgress?.(10, "Validating", "Checking user profile…");
     // The user's PICUS-vs-SIC convention, so a PF/PM change can carry the
     // matching pilotRole correction.
     const storedPrefs = await getUserPreferences().catch(() => null);
@@ -1133,7 +1133,7 @@ export async function parseScheduleCSV(
       return entry;
     };
 
-    onProgress?.(15, "Loading", "Fetching existing personnel...");
+    onProgress?.(15, "Loading", "Fetching existing personnel…");
     const existingPersonnel = await getAllPersonnel();
     const crewCache = new Map<string, string>();
     existingPersonnel.forEach((p) => {
@@ -1141,7 +1141,7 @@ export async function parseScheduleCSV(
       if (p.crewId) crewCache.set(p.crewId, p.id);
     });
 
-    onProgress?.(20, "Parsing", "Extracting sectors...");
+    onProgress?.(20, "Parsing", "Extracting sectors…");
 
     // Stage A: raw extraction per row
     const rawSectors: RawSector[] = [];
@@ -1250,7 +1250,7 @@ export async function parseScheduleCSV(
       if (s.arrivalIata) uniqueIatasForEnrich.add(s.arrivalIata.toUpperCase())
     }
     if (uniqueIatasForEnrich.size > 0) {
-      onProgress?.(45, "Resolving airports", `${uniqueIatasForEnrich.size} unique codes...`)
+      onProgress?.(45, "Resolving airports", `${uniqueIatasForEnrich.size} unique codes…`)
       const airportEnrich = await enrichAirportBatch(
         Array.from(uniqueIatasForEnrich),
         ({ current, total, code }) => {
@@ -1293,7 +1293,7 @@ export async function parseScheduleCSV(
       return plan;
     }
 
-    onProgress?.(50, "Normalizing", "Converting times to UTC...");
+    onProgress?.(50, "Normalizing", "Converting times to UTC…");
 
     // Stage B: normalize to UTC — sequential per sector
     const parsedSectors: ParsedSector[] = [];
@@ -1308,7 +1308,7 @@ export async function parseScheduleCSV(
       if (normalized) parsedSectors.push(normalized);
     }
 
-    onProgress?.(75, "Reconciling", "Comparing against existing flights...");
+    onProgress?.(75, "Reconciling", "Comparing against existing flights…");
 
     // Stage C: load the flights this report could be talking about.
     //
@@ -1356,7 +1356,7 @@ export async function parseScheduleCSV(
     // Simulator / training sessions — duty rows enriched from the report's
     // "Training Details" section (times, course, facility, instructor). Times
     // are converted from the report's Local Base reference to UTC.
-    onProgress?.(88, "Parsing", "Reading simulator sessions...");
+    onProgress?.(88, "Parsing", "Reading simulator sessions…");
     if (rawSimDuties.length > 0) {
       // Sims run at the home base facility; Local Base / Local Station times
       // convert to UTC via the base offset. A UTC report needs no shift.
@@ -1415,7 +1415,7 @@ export async function parseScheduleCSV(
     }
 
     // Standby / leave / off / ground duties → the roster table.
-    onProgress?.(89, "Parsing", "Reading standby and ground duties...");
+    onProgress?.(89, "Parsing", "Reading standby and ground duties…");
     if (rawGroundDuties.length > 0) {
       // These sit at or around home base — a standby is served at home or in
       // local accommodation — so Local Base and Local Station both convert
@@ -1468,7 +1468,7 @@ export async function parseScheduleCSV(
     }
 
     // Currencies
-    onProgress?.(90, "Parsing", "Reading currency dates...");
+    onProgress?.(90, "Parsing", "Reading currency dates…");
     if (currencyStartIdx > 0) {
       plan.currencies = parseCurrencies(rowsForParse, currencyStartIdx);
     }

@@ -32,7 +32,7 @@ export function GlassSearchButton({
   onToggle,
   value,
   onChange,
-  placeholder = "Search...",
+  placeholder = "Search…",
 }: GlassSearchButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const isDesktop = useIsDesktop()
