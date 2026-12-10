@@ -19,9 +19,7 @@ interface SetSelectedIdOptions {
 }
 
 interface DetailPanelContextType {
-  // The currently rendered detail content
-  detailContent: ReactNode | null
-  // Set the detail content to render
+  // Set the detail content to render (read with `useDetailContent`)
   setDetailContent: (content: ReactNode | null) => void
   // The selected item ID (stored in URL as ?selected=... for explicit selections)
   selectedId: string | null
@@ -48,6 +46,14 @@ interface DetailPanelContextType {
 }
 
 const DetailPanelContext = createContext<DetailPanelContextType | null>(null)
+/**
+ * The content itself, in a context of its own: only the shell renders it, and
+ * every kept-alive page reads `useDetailPanel` — in one value, each
+ * `setDetailContent` (a page re-syncing its panel, a Settings section closing)
+ * re-rendered all of them, the hidden logbook and Flight Deck included (150ms
+ * at 4× on closing a Settings section, Dec 2026 audit).
+ */
+const DetailContentContext = createContext<ReactNode | null>(null)
 
 const SELECTION_STORAGE_KEY = "detail-panel-selections"
 
@@ -425,31 +431,34 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
   // render re-rendered every keep-alive page on any state change here.
   const value = useMemo(
     () => ({
-      detailContent,
       setDetailContent,
       selectedId,
       setSelectedId,
       backFromDetail,
       selectionExplicit,
     }),
-    [detailContent, setDetailContent, selectedId, setSelectedId, backFromDetail, selectionExplicit],
+    [setDetailContent, selectedId, setSelectedId, backFromDetail, selectionExplicit],
   )
 
   return (
     <DetailPanelContext.Provider value={value}>
-      {children}
+      <DetailContentContext.Provider value={detailContent}>{children}</DetailContentContext.Provider>
     </DetailPanelContext.Provider>
   )
 }
 
 // Default no-op values for when used outside provider (e.g., SSR, mobile)
 const defaultValue: DetailPanelContextType = {
-  detailContent: null,
   setDetailContent: () => {},
   selectedId: null,
   setSelectedId: () => {},
   backFromDetail: () => {},
   selectionExplicit: false,
+}
+
+/** The detail content a page has set — for the shell that renders it. */
+export function useDetailContent(): ReactNode | null {
+  return useContext(DetailContentContext)
 }
 
 export function useDetailPanel() {

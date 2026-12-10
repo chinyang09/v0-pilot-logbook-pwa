@@ -7,11 +7,11 @@ import { SuggestionList } from "@/components/ui/suggestion-list"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { lookup } from "@/lib/lookup/client"
 import { CODE_INPUT_PROPS } from "@/lib/utils/input-props"
-import { useState, useEffect, useCallback, useMemo, useRef } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PageContainer } from "@/components/page-container"
-import { GlassTextButton } from "@/components/ui/glass-icon-button"
+import { useCommitActions } from "@/hooks/use-commit-actions"
 import { SettingsRow, ReadOnlyRow } from "@/components/ui/settings-row"
 import { FormSection } from "@/components/ui/form-section"
 import { Loader2, AlertCircle } from "lucide-react"
@@ -290,27 +290,8 @@ export function AircraftNewForm({
   // Show type code field only when FR24 search failed or returned no results
   const showManualTypeField = fr24Searched && !fr24Found && !existingAircraft
 
-  // Stable refs so the memoized actions don't recreate every keystroke
-  const saveRef = useRef(handleSave)
-  saveRef.current = handleSave
-  const cancelRef = useRef(handleCancel)
-  cancelRef.current = handleCancel
-
-  // Floating glass Cancel/Save — right-side detail bar on desktop, main header
-  // bar on the standalone (mobile) route. Same buttons either way, so the page
-  // matches the app-wide glass header system instead of an embedded header.
-  const actions = useMemo(() => {
-    return (
-      <>
-        <GlassTextButton onClick={() => cancelRef.current()}>
-          Cancel
-        </GlassTextButton>
-        <GlassTextButton primary disabled={!canSave} onClick={() => saveRef.current()}>
-          {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Save"}
-        </GlassTextButton>
-      </>
-    )
-  }, [canSave, isSaving])
+  // Cancel | Save in the header bar — the detail bar on desktop, the main bar on the standalone (mobile) route.
+  const actions = useCommitActions({ onCancel: handleCancel, onSave: handleSave, canSave, saving: isSaving })
 
   // In the detail panel the commits come from DetailFormPanel, like every
   // other new record's; the standalone route still puts them in the bar.
@@ -520,8 +501,8 @@ export function AircraftNewForm({
         dirty
         canSave={canSave}
         saving={isSaving}
-        onSave={() => saveRef.current()}
-        onCancel={() => cancelRef.current()}
+        onSave={handleSave}
+        onCancel={handleCancel}
       >
         {formContent}
       </DetailFormPanel>

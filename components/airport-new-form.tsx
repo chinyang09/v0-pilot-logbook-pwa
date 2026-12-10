@@ -1,10 +1,10 @@
 "use client"
 
-import { useState, useEffect, useMemo, useRef } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PageContainer } from "@/components/page-container"
-import { GlassTextButton } from "@/components/ui/glass-icon-button"
+import { useCommitActions } from "@/hooks/use-commit-actions"
 import { SettingsRow, ReadOnlyRow } from "@/components/ui/settings-row"
 import { Loader2, AlertCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -311,27 +311,8 @@ export function AirportNewForm({
   // Show manual fields only when FR24 didn't provide data
   const showManualFields = fr24Searched && !fr24Found && !existingAirport
 
-  // Stable refs so the memoized actions don't recreate every keystroke
-  const saveRef = useRef(handleSave)
-  saveRef.current = handleSave
-  const cancelRef = useRef(handleCancel)
-  cancelRef.current = handleCancel
-
-  // Floating glass Cancel/Save — right-side detail bar on desktop, main header
-  // bar on the standalone (mobile) route. Same buttons either way, so the page
-  // matches the app-wide glass header system instead of an embedded header.
-  const actions = useMemo(() => {
-    return (
-      <>
-        <GlassTextButton onClick={() => cancelRef.current()}>
-          Cancel
-        </GlassTextButton>
-        <GlassTextButton primary disabled={!canSave} onClick={() => saveRef.current()}>
-          {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Save"}
-        </GlassTextButton>
-      </>
-    )
-  }, [canSave, isSaving])
+  // Cancel | Save in the header bar — the detail bar on desktop, the main bar on the standalone (mobile) route.
+  const actions = useCommitActions({ onCancel: handleCancel, onSave: handleSave, canSave, saving: isSaving })
 
   useRegisterDetailActions(actions, isDetailPanel)
   useRegisterMainActions(actions, !isDetailPanel)

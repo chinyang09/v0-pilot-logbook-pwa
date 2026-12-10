@@ -69,14 +69,18 @@ const GAP_PX = 12
  * | `figures` | no room for dots at `DOT_MIN_PITCH` with even one name: the closest as figures |
  *
  * Six months is preferred wherever it fits, then the arrangement naming more
- * currencies (up to three — past that the "+N" says it).
+ * currencies (up to three count toward the choice), then bigger dots. A tall
+ * tile then names as many as its room holds (`rows`, up to `items`) — the
+ * dots stop growing at `DOT_MAX_PITCH`, and an iPad's 4 × 4 left an empty
+ * band over them with two of five named (Dec 2026 audit); the "+N" says the
+ * rest.
  */
 export type CurrencyFacePlan =
   | { mode: "dots"; ahead: LookAhead; pitch: number; list: "below" | "beside"; rows: number }
   | { mode: "figures"; n: number }
 
 export function currencyFacePlan(w: number, h: number, items: number): CurrencyFacePlan {
-  const want = Math.max(1, Math.min(items, 3))
+  const want = Math.max(1, items)
   let best: (CurrencyFacePlan & { mode: "dots" }) | null = null
   let bestScore = -1
   for (const ahead of ["6m", "90d"] as const) {
@@ -96,7 +100,7 @@ export function currencyFacePlan(w: number, h: number, items: number): CurrencyF
   }
   function consider(p: CurrencyFacePlan & { mode: "dots" }) {
     // Six months first, then more names, then bigger dots.
-    const score = (p.ahead === "6m" ? 100 : 0) + p.rows * 10 + p.pitch / 10
+    const score = (p.ahead === "6m" ? 100 : 0) + Math.min(p.rows, 3) * 10 + p.pitch / 10
     if (score > bestScore) {
       best = p
       bestScore = score

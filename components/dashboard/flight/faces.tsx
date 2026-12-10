@@ -28,7 +28,7 @@ import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
 import { PILOT_ROLES, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { FlightLog, PilotRole } from "@/types/entities/flight.types"
-import { addDays, currencyFacePlan, DOT_ROW_PX, lookAheadFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
+import { addDays, currencyFacePlan, DOT_ROW_PX, lookAheadFor, weeksFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
 import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
@@ -1650,14 +1650,20 @@ function useBox<T extends HTMLElement>() {
 }
 
 /** One currency on a line: its name, and its figure in its state's colour (no icon). */
-function CurrencyLine({ r, wrap = false }: { r: CurrencyRow; wrap?: boolean }) {
+/** The name's px per character in the 12px line (Inter, measured on the currency names). */
+const LINE_CHAR_PX = 6.6
+
+function CurrencyLine({ r, wrap = false, room }: { r: CurrencyRow; wrap?: boolean; room?: number }) {
+  const figure = r.figure.split(" · ")[0]
+  // Too long for the room left beside its figure ("Dangerous G…"), its code — as the figures variant does (Dec 2026 audit).
+  const cut = !!r.short && room !== undefined && r.name.length * LINE_CHAR_PX > room - figure.length * 7.5 - 4
   return (
     <div className={cn("flex min-w-0 items-center gap-1 text-xs leading-tight", wrap && "flex-wrap")} style={{ height: DOT_ROW_PX }}>
       <span className="min-w-0 flex-1 truncate text-foreground" data-morph={`cur-name-${r.key}`}>
-        {r.name}
+        {cut ? r.short : r.name}
       </span>
       <span className={cn("shrink-0 font-semibold tabular-nums", r.state === "ok" ? "text-foreground" : REQ_TONE[r.state].icon)} data-morph={`cur-fig-${r.key}`}>
-        {r.figure.split(" · ")[0]}
+        {figure}
       </span>
     </div>
   )
@@ -1722,14 +1728,14 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
             ))}
           </div>
         ) : (
-          // Beside, the dots and the list are centred in the room: at the foot, a 6 × 3's dots sat under an empty band.
-          <div className={cn("absolute inset-0 flex", plan.list === "below" ? "flex-col justify-end gap-1" : "items-center gap-3")}>
+          // The dots and the list are centred in the room, under or beside: at the foot, a tall tile's dots sat under an empty band.
+          <div className={cn("absolute inset-0 flex", plan.list === "below" ? "flex-col justify-center gap-1" : "items-center gap-3")}>
             <div data-morph="cur-dots" className="shrink-0">
               <CurrencyDots today={brief.currencyDay} ahead={plan.ahead} marks={marks} closest={marks[0]?.key ?? null} pitch={plan.pitch} />
             </div>
             <div className={cn("min-w-0", plan.list === "beside" && "flex flex-1 flex-col justify-center self-stretch")}>
               {all.slice(0, plan.rows).map((r) => (
-                <CurrencyLine key={r.key} r={r} />
+                <CurrencyLine key={r.key} r={r} room={plan.list === "below" ? box!.w : box!.w - 12 - weeksFor(plan.ahead) * plan.pitch} />
               ))}
             </div>
           </div>

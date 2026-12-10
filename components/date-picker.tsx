@@ -1,14 +1,11 @@
 "use client"
 
-import { useRef, useState, useEffect, useCallback, useMemo } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { WheelPicker, WheelPickerWrapper } from "@ncdai/react-wheel-picker"
 import "@ncdai/react-wheel-picker/style.css"
-import { createPortal } from "react-dom"
-import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
+import { WheelSheet, SHEET_TEXT_BUTTON } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
-import { useDialogFocus } from "@/hooks/use-dialog-focus"
-import { cn } from "@/lib/utils"
 
 interface DatePickerProps {
   isOpen?: boolean
@@ -126,13 +123,6 @@ export function DatePicker({
   // closes the sheet instead of navigating the page out from under it.
   const dismiss = useBackDismiss(isOpen, onClose)
 
-  useEffect(() => {
-    if (!isOpen) return
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismiss()
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [isOpen, dismiss])
-
   const handleConfirm = useCallback(() => {
     const formatted = `${year}-${(month + 1).toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`
     onSelect?.(formatted)
@@ -146,118 +136,75 @@ export function DatePicker({
     setDay(today.getDate())
   }, [])
 
-  // Focus goes IN to the first wheel (they take the arrow keys), Tab stays
-  // inside, and closing hands it back to the row that opened the picker.
-  const dialogRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(dialogRef, isOpen, '[data-rwp][tabindex="0"]')
-
-  if (!isOpen || typeof document === "undefined") return null
-
-  // Portalled, and above the app chrome (header z-99, nav pill z-100). It used
-  // to render in place at z-60: under the nav pill, which covered the bottom
-  // of the sheet and stayed tappable over the scrim — and inside the mobile
-  // flight overlay's own stacking context, so no z-index could lift it out.
-  // Below Radix's popper layer (z-150).
-  return createPortal(
-    <div
-      className={cn("fixed inset-0 z-[120] flex items-end justify-center px-2", MODAL_SCRIM)}
-      // Nothing covers the sheet now, so it only has to clear the home
-      // indicator — not the nav pill it used to be lifted 4rem above.
-      style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
-      onClick={() => dismiss()}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label || "Select date"}
-        className="w-full max-w-md rounded-2xl bg-card animate-in slide-in-from-bottom duration-300"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Each header button is a 20px line of text; the invisible ::after
-            takes the target to ~44px without moving anything.
-            Header: Cancel | TODAY | Save */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
+  return (
+    <WheelSheet
+      open={isOpen}
+      label={label || "Select date"}
+      dismiss={dismiss}
+      onSave={handleConfirm}
+      middle={
+        <>
+          {label && (
+            <span className="text-xs text-muted-foreground mb-1">{label}</span>
+          )}
           <button
             type="button"
-            onClick={() => dismiss()}
-            className="text-sm font-medium text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
+            onClick={handleSetToday}
+            className={SHEET_TEXT_BUTTON}
           >
-            Cancel
+            TODAY
           </button>
+        </>
+      }
+    >
+      {/* Wheel Picker */}
+      <div className="relative px-4 py-4">
+        {/* Highlight bar */}
+        <div
+          className={`pointer-events-none absolute left-4 right-4 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
+          style={{ height: ITEM_HEIGHT }}
+        />
 
-          <div className="flex flex-col items-center">
-            {label && (
-              <span className="text-xs text-muted-foreground mb-1">{label}</span>
-            )}
-            <button
-              type="button"
-              onClick={handleSetToday}
-              className="text-sm font-medium text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
-            >
-              TODAY
-            </button>
+        <WheelPickerWrapper>
+          {/* Day */}
+          <div className="flex-1">
+            <WheelPicker
+              options={dayOptions}
+              value={day}
+              onValueChange={(val) => setDay(val as number)}
+              infinite
+              optionItemHeight={ITEM_HEIGHT}
+              visibleCount={VISIBLE_COUNT}
+              classNames={wheelClassNames("start")}
+            />
           </div>
 
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="text-sm font-semibold text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
-          >
-            Save
-          </button>
-        </div>
+          {/* Month */}
+          <div className="flex-1">
+            <WheelPicker
+              options={monthOptions}
+              value={month}
+              onValueChange={(val) => setMonth(val as number)}
+              infinite
+              optionItemHeight={ITEM_HEIGHT}
+              visibleCount={VISIBLE_COUNT}
+              classNames={wheelClassNames("middle", false)}
+            />
+          </div>
 
-        {/* Wheel Picker */}
-        <div className="relative px-4 py-4">
-          {/* Highlight bar */}
-          <div
-            className={`pointer-events-none absolute left-4 right-4 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
-            style={{ height: ITEM_HEIGHT }}
-          />
-
-          <WheelPickerWrapper>
-            {/* Day */}
-            <div className="flex-1">
-              <WheelPicker
-                options={dayOptions}
-                value={day}
-                onValueChange={(val) => setDay(val as number)}
-                infinite
-                optionItemHeight={ITEM_HEIGHT}
-                visibleCount={VISIBLE_COUNT}
-                classNames={wheelClassNames("start")}
-              />
-            </div>
-
-            {/* Month */}
-            <div className="flex-1">
-              <WheelPicker
-                options={monthOptions}
-                value={month}
-                onValueChange={(val) => setMonth(val as number)}
-                infinite
-                optionItemHeight={ITEM_HEIGHT}
-                visibleCount={VISIBLE_COUNT}
-                classNames={wheelClassNames("middle", false)}
-              />
-            </div>
-
-            {/* Year */}
-            <div className="flex-1">
-              <WheelPicker
-                options={yearOptions}
-                value={year}
-                onValueChange={(val) => setYear(val as number)}
-                optionItemHeight={ITEM_HEIGHT}
-                visibleCount={VISIBLE_COUNT}
-                classNames={wheelClassNames("end")}
-              />
-            </div>
-          </WheelPickerWrapper>
-        </div>
+          {/* Year */}
+          <div className="flex-1">
+            <WheelPicker
+              options={yearOptions}
+              value={year}
+              onValueChange={(val) => setYear(val as number)}
+              optionItemHeight={ITEM_HEIGHT}
+              visibleCount={VISIBLE_COUNT}
+              classNames={wheelClassNames("end")}
+            />
+          </div>
+        </WheelPickerWrapper>
       </div>
-    </div>,
-    document.body
+    </WheelSheet>
   )
 }

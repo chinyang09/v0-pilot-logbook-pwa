@@ -13,6 +13,7 @@ import {
 } from "@/lib/utils/dashboard-aggregate"
 import { cn } from "@/lib/utils"
 import { TIME_CATEGORIES, categoryLabel } from "@/lib/utils/logbook-rules"
+import { Key } from "@/components/dashboard/period-summary"
 
 /**
  * How the period's hours break down — by role flown and by what was flown.
@@ -247,23 +248,5 @@ function Segment({
       />
       <div className="w-[2px] shrink-0 last:hidden" />
     </>
-  )
-}
-
-function Key({
-  className,
-  label,
-  value,
-}: {
-  className: string
-  label: string
-  value: string
-}) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("h-2 w-2 rounded-full", className)} aria-hidden="true" />
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold tabular-nums text-foreground">{value}</span>
-    </span>
   )
 }

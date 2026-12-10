@@ -28,8 +28,10 @@ import { cn } from "@/lib/utils";
 import { mutate } from "swr";
 import { CACHE_KEYS } from "@/hooks/data";
 import { SwipeableCard } from "@/components/swipeable-card";
-import { FastScroll, generateAlphabetItemsFromList, FAST_SCROLL_TOP_KEY } from "@/components/ui/fast-scroll";
-import { scrollToIndexSettled, scrollToTop, observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
+import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-scroll";
+import { PinnedSection } from "@/components/ui/pinned-section";
+import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
+import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import { useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
@@ -169,6 +171,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
 
 // --- Main CrewPage Component ---
 /** Transient selection id for the mobile create overlay (never persisted). */
+const RAIL_LETTER = (p: Personnel) => railLetter(p.name);
 const NEW_SENTINEL = "__new__";
 
 export default function CrewPage() {
@@ -198,8 +201,6 @@ export default function CrewPage() {
   const isDesktop = useIsDesktop();
 
   // FastScroll state
-  const [activeLetterKey, setActiveLetterKey] = useState<string | undefined>(undefined);
-  const isFastScrollingRef = useRef(false);
 
   // Only sync detail panel when this page is active — prevents hidden pages from
   // overwriting the active page's detail content when shared selectedId changes.
@@ -286,19 +287,6 @@ export default function CrewPage() {
     });
   }, [sortedPersonnel]);
 
-  // Pre-compute letter -> virtual list index mapping for fast scroll (based on browsePersonnel)
-  const letterIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    browsePersonnel.forEach((crew, index) => {
-      const name = crew.name || "";
-      const firstChar = name[0]?.toUpperCase();
-      const letter = firstChar && /[A-Z]/.test(firstChar) ? firstChar : "#";
-      if (!map.has(letter)) {
-        map.set(letter, index);
-      }
-    });
-    return map;
-  }, [browsePersonnel]);
 
   // Measure scroll margin: height of non-virtualized content above the virtual list
   const aboveVirtualRef = useRef<HTMLDivElement>(null);
@@ -354,6 +342,16 @@ export default function CrewPage() {
 
   useRemeasureOnCalibration(rowHeight, rowVirtualizer);
 
+  const rail = useAlphabetRail({
+    scrollRef: scrollContainerRef,
+    virtualizer: rowVirtualizer,
+    rows: displayPersonnel,
+    browse: browsePersonnel,
+    letterOf: RAIL_LETTER,
+    scrollMargin,
+    searching: !!debouncedSearchQuery.trim(),
+  });
+
   const virtualItems = rowVirtualizer.getVirtualItems();
 
   // Sync detail panel content — re-runs whenever selection, data, or active state changes
@@ -408,71 +406,7 @@ export default function CrewPage() {
     syncDetailPanel();
   }, [syncDetailPanel]);
 
-  // Track active letter from virtualizer scroll position
-  useEffect(() => {
-    if (debouncedSearchQuery.trim()) return;
 
-    const scrollContainer = scrollContainerRef.current;
-    if (!scrollContainer) return;
-
-    let ticking = false;
-    const handleScroll = () => {
-      if (ticking || isFastScrollingRef.current) return;
-
-      ticking = true;
-      requestAnimationFrame(() => {
-        const items = rowVirtualizer.getVirtualItems();
-        if (items.length > 0) {
-          const scrollOffset = rowVirtualizer.scrollOffset ?? 0;
-          let topItem = items[0];
-          for (const item of items) {
-            if (item.start + scrollMargin >= scrollOffset) {
-              topItem = item;
-              break;
-            }
-          }
-          const crew = displayPersonnel[topItem.index];
-          if (crew) {
-            const name = crew.name || "";
-            const firstChar = name[0]?.toUpperCase();
-            if (firstChar && /[A-Z]/.test(firstChar)) {
-              setActiveLetterKey(firstChar);
-            } else {
-              setActiveLetterKey("#");
-            }
-          }
-        }
-        ticking = false;
-      });
-    };
-
-    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-
-    return () => scrollContainer.removeEventListener("scroll", handleScroll);
-  }, [displayPersonnel, debouncedSearchQuery, rowVirtualizer, scrollMargin]);
-
-  // Handle FastScroll selection - uses scrollToIndex
-  const handleFastScrollSelect = useCallback((letter: string) => {
-    isFastScrollingRef.current = true;
-    setActiveLetterKey(letter);
-    // ★ is the pinned favourites/recent block at the very top, which has no
-    // letter of its own.
-    if (letter === FAST_SCROLL_TOP_KEY) {
-      scrollToTop(rowVirtualizer);
-      setTimeout(() => { isFastScrollingRef.current = false; }, 150);
-      return;
-    }
-    const index = letterIndexMap.get(letter);
-    if (index !== undefined) {
-      // Settled, not a single call: the rows are dynamically measured, so one
-      // scrollToIndex lands short of the letter (see lib/utils/virtual-scroll).
-      scrollToIndexSettled(rowVirtualizer, index);
-    }
-    setTimeout(() => {
-      isFastScrollingRef.current = false;
-    }, 250);
-  }, [letterIndexMap, rowVirtualizer]);
 
   const handleCrewSelect = useCallback(async (crew: (typeof personnel)[0]) => {
     if (fieldType && flightId) {
@@ -621,8 +555,8 @@ export default function CrewPage() {
         showFastScroll ? (
           <FastScroll
             items={fastScrollItems}
-            activeKey={activeLetterKey}
-            onSelect={handleFastScrollSelect}
+            activeKey={rail.activeKey}
+            onSelect={rail.select}
             indicatorPosition="left"
           />
         ) : null
@@ -657,54 +591,42 @@ export default function CrewPage() {
 
                 {/* Favorites Section */}
                 {favoriteCrew.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h2 className="text-xs font-semibold text-primary uppercase px-1 flex items-center gap-1">
-                      <Star className="h-3 w-3 fill-primary" /> Favorites
-                    </h2>
-                    <div className="space-y-1">
-                      {favoriteCrew
-                        .map((crew) => (
-                          <SwipeableCrewCard
-                            key={crew.id}
-                            crew={crew}
-                            lastFlown={crewHistory.get(crew.id)?.last?.date}
-                            onSelect={handleCrewSelect}
-                            onDelete={performDelete}
-                            isSelectMode={!!fieldType}
-                            isSelected={!fieldType && selectedCrewId === crew.id}
-                            isFavorite
-                            onToggleFavorite={handleToggleFavorite}
-                          />
-                        ))}
-                    </div>
-                    <div className="border-t border-border/50 my-4" />
-                  </div>
-                )}
-
-                {/* Recent Section (excluding self and favorites) */}
-                {recentlyUsedCrew.length > 0 && (
-                  <div className="space-y-1.5">
-                    <h2 className="text-xs font-semibold text-muted-foreground uppercase px-1">
-                      Recent
-                    </h2>
-                    <div className="space-y-1">
-                      {recentlyUsedCrew.map((crew) => (
+                  <PinnedSection kind="favorites">
+                    {favoriteCrew
+                      .map((crew) => (
                         <SwipeableCrewCard
-                          key={`recent-${crew.id}`}
+                          key={crew.id}
                           crew={crew}
                           lastFlown={crewHistory.get(crew.id)?.last?.date}
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
                           isSelected={!fieldType && selectedCrewId === crew.id}
-                          isRecent
-                          isFavorite={!!crew.favorite}
+                          isFavorite
                           onToggleFavorite={handleToggleFavorite}
                         />
                       ))}
-                    </div>
-                    <div className="border-t border-border my-4" />
-                  </div>
+                  </PinnedSection>
+                )}
+
+                {/* Recent Section (excluding self and favorites) */}
+                {recentlyUsedCrew.length > 0 && (
+                  <PinnedSection kind="recent">
+                    {recentlyUsedCrew.map((crew) => (
+                      <SwipeableCrewCard
+                        key={`recent-${crew.id}`}
+                        crew={crew}
+                        lastFlown={crewHistory.get(crew.id)?.last?.date}
+                        onSelect={handleCrewSelect}
+                        onDelete={performDelete}
+                        isSelectMode={!!fieldType}
+                        isSelected={!fieldType && selectedCrewId === crew.id}
+                        isRecent
+                        isFavorite={!!crew.favorite}
+                        onToggleFavorite={handleToggleFavorite}
+                      />
+                    ))}
+                  </PinnedSection>
                 )}
               </div>
             )}
