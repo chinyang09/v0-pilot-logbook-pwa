@@ -48,7 +48,7 @@ export function ImageImportButton({
     setLoading(true)
     setErrorMsg(null)
     setShowDialog(true)
-    setProgress({ percent: 30, stage: "Reading", detail: "Reading times..." })
+    setProgress({ percent: 30, stage: "Reading", detail: "Reading times…" })
 
     try {
       // Extract with geometry. The service caps the size itself — for an
@@ -57,7 +57,7 @@ export function ImageImportButton({
       const ocrResults = await extractTextFromImage(file)
 
       // Parse layout
-      setProgress({ percent: 70, stage: "Analyzing", detail: "Extracting times..." })
+      setProgress({ percent: 70, stage: "Analyzing", detail: "Extracting times…" })
       const flightData = extractFlightData(ocrResults)
 
       // Validate

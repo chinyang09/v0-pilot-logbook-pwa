@@ -325,7 +325,7 @@ export async function parseLogbookV2(
   };
 
   try {
-    onProgress?.(5, "Parsing", "Reading file...");
+    onProgress?.(5, "Parsing", "Reading file…");
 
     plan.generatedAt = parseGeneratedAt(doc.rawText);
     if (plan.generatedAt === null) {
@@ -394,7 +394,7 @@ export async function parseLogbookV2(
       return plan;
     }
 
-    onProgress?.(20, "Loading", "Resolving airports + aircraft...");
+    onProgress?.(20, "Loading", "Resolving airports + aircraft…");
 
     // Airports — enrichment chain: local IDB → MongoDB cache → FR24.
     // Hydrates any airports missing from the user's local DB before the
@@ -428,7 +428,7 @@ export async function parseLogbookV2(
     plan.aircraftStats = enrichResult.stats;
     plan.unmatchedRegistrations = enrichResult.failedRegs;
 
-    onProgress?.(60, "Resolving crew", "Matching PIC names against personnel...");
+    onProgress?.(60, "Resolving crew", "Matching PIC names against personnel…");
 
     const existingCrew = await getAllPersonnel();
     const crewCache = new Map<string, string>();
@@ -439,7 +439,7 @@ export async function parseLogbookV2(
 
     const newPersonnel: Personnel[] = [];
 
-    onProgress?.(70, "Building", "Building flight records...");
+    onProgress?.(70, "Building", "Building flight records…");
 
     for (const row of rawRows) {
       try {

@@ -19,5 +19,3 @@ export interface Airport {
   isCustom?: boolean // Marks user-submitted entries
   submissionId?: string // Links to MongoDB submission for reconciliation
 }
-
-export type AirportCreate = Omit<Airport, "id">

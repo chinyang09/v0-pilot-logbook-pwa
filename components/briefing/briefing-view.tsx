@@ -42,7 +42,7 @@ import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { briefStations, metarReadings, stationWindows, WINDOW_MS, type StationWindow } from "@/lib/weather/brief"
-import { StationWeather } from "@/components/dashboard/flight/weather"
+import { StationWeather, weatherStatus } from "@/components/dashboard/flight/weather"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import type { BriefingNoteRecord, BriefingRecord, FrequencyNote, ProcedureRow } from "@/types/entities/briefing.types"
@@ -1038,9 +1038,23 @@ function WeatherSection({ b }: { b: Briefing }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 px-1">
-        <p className="text-[12px] text-muted-foreground">{wx.refreshing ? "Getting the latest…" : wx.failed ? "Weather unavailable" : "The flight's times lit"}</p>
-        <button type="button" onClick={wx.refresh} className="control-surface flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px]" aria-label="Refresh weather">
-          <RefreshCw className={cn("h-3.5 w-3.5", wx.refreshing && "animate-spin")} /> Refresh
+        {/* The Flight Deck's weather card says it the same way: the status
+            words beside a re-check icon — no "Refresh" button (the owner, Dec
+            2026: not apt; the reports follow by themselves every ten minutes). */}
+        <p className="text-[12px] text-muted-foreground" suppressHydrationWarning>
+          {weatherStatus(
+            {
+              ...wx,
+              asked: true,
+              checkedAt: wx.weather?.checkedAt ?? null,
+              sourceAt: null,
+              stale: !!wx.weather?.stale,
+            },
+            clock,
+          ) ?? "The flight's times lit"}
+        </p>
+        <button type="button" onClick={wx.refresh} className="control-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-full" aria-label="Check the weather again">
+          <RefreshCw className={cn("h-3.5 w-3.5", wx.refreshing && "animate-spin")} aria-hidden />
         </button>
       </div>
       {main.map(block)}

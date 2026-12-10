@@ -1,9 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, type SetStateAction } from "react"
-import useSWR from "swr"
 import {
-  getAllAirports,
   getAirportDatabase,
   getAirportsRevision,
   getAirportByIcao,
@@ -13,68 +11,6 @@ import {
   onAirportSeedProgress,
   type Airport,
 } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
-
-/** One empty list, so "no data yet" is the same reference every render. */
-const NONE: never[] = []
-
-/**
- * Fetch airports from IndexedDB (with auto-seed from JSON if empty)
- */
-async function fetchAirports(): Promise<Airport[]> {
-  const ready = await checkDBReady()
-  if (!ready) return []
-
-  // Try to get data from IndexedDB
-  let airports = await getAllAirports()
-
-  // If DB is empty, seed it from the bundled file. `getAirportDatabase` seeds
-  // AND reads back; its rows are already mapped, so handing them to
-  // `bulkLoadAirports` (which maps raw JSON) re-mapped them with no `lat`/`lon`
-  // and wrote every airport back at 0°N 0°E.
-  if (airports.length === 0) {
-    console.log("[Airports] DB empty, fetching airports.min.json...")
-    airports = await getAirportDatabase()
-  }
-
-  console.log("[Airports] Total loaded:", airports.length)
-  return airports
-}
-
-/**
- * Hook for airports data (with SWR caching)
- */
-export function useAirports() {
-  const { isReady } = useDBReady()
-
-  const {
-    data,
-    error,
-    isLoading,
-    mutate: mutateAirports,
-  } = useSWR(isReady ? CACHE_KEYS.airports : null, fetchAirports, {
-    revalidateOnFocus: false,
-    revalidateOnMount: false,
-    dedupingInterval: 10000,
-  })
-
-  const refresh = useCallback(() => {
-    console.log("[Airports] Refreshing...")
-    // Revalidate WITHOUT clearing the cache. Passing `undefined` as data wipes it
-    // first, which flips `isLoading` true and flashes this list's skeleton on every
-    // background refresh — and hands out a NEW array reference even when nothing
-    // changed, so SWR's deep `compare` can't hold the old one and every downstream
-    // memo recomputes. `use-flights` has always done it this way; the rest had not.
-    return mutateAirports()
-  }, [mutateAirports])
-
-  return {
-    airports: data ?? NONE,
-    isLoading,
-    error,
-    refresh,
-  }
-}
 
 /**
  * Hook for airport database (direct load without SWR)

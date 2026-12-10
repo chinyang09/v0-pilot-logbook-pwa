@@ -457,7 +457,7 @@ export default function LoginPage() {
     setError("")
 
     try {
-      console.log("[App] Starting passkey registration...")
+      console.log("[App] Starting passkey registration…")
       const optionsRes = await fetch("/api/auth/register/add-passkey", {
         cache: "no-store",
       })
@@ -514,7 +514,7 @@ export default function LoginPage() {
           }) || [],
       }
 
-      console.log("[App] Calling navigator.credentials.create...")
+      console.log("[App] Calling navigator.credentials.create…")
 
       const credential = await navigator.credentials.create({
         publicKey: publicKeyOptions,
@@ -529,7 +529,7 @@ export default function LoginPage() {
       const pubKeyCred = credential as PublicKeyCredential
       const response = pubKeyCred.response as AuthenticatorAttestationResponse
 
-      console.log("[App] Saving passkey to server...")
+      console.log("[App] Saving passkey to server…")
       const completeRes = await fetch("/api/auth/register/add-passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -710,7 +710,7 @@ export default function LoginPage() {
               <GlassContainer cornerRadius={16}>
                 <div className="py-12 text-center">
                   <Loader2 className="h-12 w-12 animate-spin mx-auto text-white/80 mb-4" />
-                  <p className="text-white font-medium">Waiting for passkey...</p>
+                  <p className="text-white font-medium">Waiting for passkey…</p>
                   <p className="text-white/60 text-sm mt-1">Use Face ID, Touch ID, or your device PIN</p>
                 </div>
               </GlassContainer>
@@ -1011,7 +1011,7 @@ export default function LoginPage() {
                     </div>
                   </motion.div>
                   <p className="text-white font-medium text-lg">Welcome aboard!</p>
-                  <p className="text-white/60 text-sm mt-1">Redirecting to your logbook...</p>
+                  <p className="text-white/60 text-sm mt-1">Redirecting to your logbook…</p>
                 </div>
               </GlassContainer>
             </motion.div>

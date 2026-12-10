@@ -307,4 +307,3 @@ export interface FlightLog {
 }
 
 export type FlightLogCreate = Omit<FlightLog, "id" | "createdAt" | "updatedAt" | "syncStatus">
-export type FlightLogUpdate = Partial<FlightLog>

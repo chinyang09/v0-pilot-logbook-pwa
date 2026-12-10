@@ -26,8 +26,6 @@ export const MAX_ROWS_SPAN = 5
  * count the wide grid is designed around before it has been measured.
  */
 export const WIDE_GRID_COLUMNS = 12
-/** The grid's width from which it is no longer a phone's (six columns), px — where the counted columns pass six and a half. */
-export const WIDE_GRID_MIN_PX = 434
 
 /**
  * Which grid a screen has: `narrow` (a phone — six columns), `wide` (more,
@@ -80,12 +78,6 @@ export function columnsFor(widthPx: number): number {
 export function gridKindFor(widthPx: number, heightPx = 0): GridKind {
   if (columnsFor(widthPx) <= GRID_COLUMNS) return "narrow"
   return heightPx > widthPx ? "tall" : "wide"
-}
-
-/** A column's width on a grid `widthPx` wide, px. */
-export function cellPxFor(grid: GridKind, widthPx: number): number {
-  const columns = grid === "narrow" ? GRID_COLUMNS : columnsFor(widthPx)
-  return Math.max(1, (widthPx - GRID_GAP_PX * (columns - 1)) / columns)
 }
 
 /** The least height the timeline is drawn at, px: a cell this tall holds it alone. */
@@ -540,17 +532,6 @@ export function nudgeTile<T extends string>(order: readonly T[], id: T, by: numb
   if (from < 0) return [...order]
   const to = Math.min(order.length - 1, Math.max(0, from + by))
   return moveTile(order, id, order[to])
-}
-
-/**
- * A new order of the tiles ON SHOW put back into the full order: each slot a
- * shown tile held takes the next of `shown` in turn, and a tile not on show
- * (not applicable to this duty) keeps its place.
- */
-export function mergeShownOrder<T extends string>(full: readonly T[], shown: readonly T[]): T[] {
-  const on = new Set(shown)
-  let k = 0
-  return full.map((id) => (on.has(id) ? shown[k++] : id))
 }
 
 /**

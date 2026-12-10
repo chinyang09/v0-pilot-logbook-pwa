@@ -59,11 +59,3 @@ export async function getUserSession(): Promise<UserSession | undefined> {
 export async function clearUserSession(): Promise<void> {
   await userDb.userSession.delete("current")
 }
-
-/**
- * Get current user ID from session
- */
-export async function getCurrentUserId(): Promise<string | null> {
-  const session = await getUserSession()
-  return session?.userId || null
-}

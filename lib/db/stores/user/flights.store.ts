@@ -17,7 +17,7 @@
 import { dateForOut } from "@/lib/utils/flight-day"
 import { userDb } from "../../user-db"
 import type { FlightLog, FlightLogCreate } from "@/types/entities/flight.types"
-import { createEntity, updateEntity, purgeEntity, silentDeleteEntity, upsertFromServer } from "./crud-helpers"
+import { createEntity, updateEntity, purgeEntity, silentDeleteEntity } from "./crud-helpers"
 import { DELETED_RETENTION_MS, isWithinRetention } from "@/lib/utils/retention"
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { isSimulatorEntry, simulatorRepairPatch } from "@/lib/utils/entry-type"
@@ -373,13 +373,6 @@ export async function assignCrewToFlight(
 }
 
 /**
- * Get all pending flights
- */
-export async function getPendingFlights(): Promise<FlightLog[]> {
-  return userDb.flights.where("syncStatus").equals("pending").toArray()
-}
-
-/**
  * Normalize a server flight record, filling defaults for any missing fields.
  *
  * The server record is spread FIRST and the defaults applied over it, so a
@@ -454,22 +447,5 @@ export function normalizeFlightFromServer(serverFlight: FlightLog): FlightLog {
     lastSyncedAt: serverFlight.lastSyncedAt,
     serverSeq: serverFlight.serverSeq,
     deviceId: serverFlight.deviceId,
-  }
-}
-
-/**
- * Upsert a flight from server (for sync)
- */
-export async function upsertFlightFromServer(serverFlight: FlightLog): Promise<void> {
-  return upsertFromServer<FlightLog>(userDb.flights, serverFlight, normalizeFlightFromServer)
-}
-
-/**
- * Mark a flight as synced
- */
-export async function markFlightSynced(id: string): Promise<void> {
-  const flight = await userDb.flights.get(id)
-  if (flight) {
-    await userDb.flights.put({ ...flight, syncStatus: "synced" })
   }
 }

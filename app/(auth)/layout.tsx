@@ -24,7 +24,7 @@ export default function AuthLayout({
           read as the page itself moving. */}
       <div className="fixed inset-0 z-0">
         <Image
-          src="/images/cockpit-bg.jpg"
+          src="/images/cockpit-bg.webp"
           alt=""
           fill
           priority

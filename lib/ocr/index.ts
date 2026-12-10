@@ -3,12 +3,7 @@
  */
 
 export {
-  initializeOCR,
   extractTextFromImage,
-  extractTextAsString,
-  preloadOCR,
-  isOCRReady,
-  resetOCR,
   checkOCRModelsCached,
   ensureOCRModelsCached,
   warmOCR,

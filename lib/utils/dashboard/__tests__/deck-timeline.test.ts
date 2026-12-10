@@ -199,7 +199,6 @@ describe("clockMarks — the marks on the strip", () => {
     ])
   })
   it("a mark stays on its clock time whatever the scale (major ticks are stable)", () => {
-    const anchor = at("2026-11-03T00:00:00Z")
     const from = at("2026-11-03T05:10:00Z")
     const coarse = clockMarks(from, from + 12 * H, midnightUtc, minuteUtc, 360).map((m) => m.ms)
     const fine = new Set(clockMarks(from, from + 12 * H, midnightUtc, minuteUtc, 30).map((m) => m.ms))

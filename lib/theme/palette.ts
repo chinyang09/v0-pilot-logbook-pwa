@@ -43,8 +43,6 @@ export interface PalettePreset {
   seed: PaletteSeed
 }
 
-export type PaletteId = string
-
 export const CUSTOM_PALETTE_ID = "custom"
 
 /**

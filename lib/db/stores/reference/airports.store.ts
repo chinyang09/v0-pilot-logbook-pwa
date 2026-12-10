@@ -20,25 +20,6 @@ import { tzFormatter, tzOffsetName, offsetHoursFromName } from "@/lib/utils/tz-f
 import { icaoForIataAt } from "@/lib/airports/code-changes"
 
 // ============================================
-// Types (re-export for convenience)
-// ============================================
-
-export interface AirportData {
-  id: number
-  icao: string
-  iata: string
-  name: string
-  city: string
-  state: string
-  country: string
-  latitude: number
-  longitude: number
-  altitude: number
-  tz: string
-  source: string
-}
-
-// ============================================
 // Configuration
 // ============================================
 
@@ -329,20 +310,6 @@ export async function getAirportByIata(iata: string, atMs?: number): Promise<Air
 }
 
 /**
- * Get airport by ID
- */
-export async function getAirportById(id: number): Promise<Airport | undefined> {
-  return referenceDb.airports.where("id").equals(id).first()
-}
-
-/**
- * Bulk load airports from JSON data
- */
-export async function bulkLoadAirports(rawData: Record<string, any>): Promise<void> {
-  await rebuildAirportsTable(rawData)
-}
-
-/**
  * Add custom airport
  * Returns the airport with a generated submissionId for server submission
  */
@@ -376,16 +343,6 @@ export async function toggleAirportFavorite(icao: string): Promise<boolean> {
   await referenceDb.airports.update(icao.toUpperCase(), { isFavorite: newStatus })
   airportsRevision++
   return newStatus
-}
-
-/**
- * Get favorite airports. Filters rather than using the `isFavorite` index,
- * which never matched because favorites are stored as the boolean `true`
- * (IndexedDB can't key a boolean) rather than the numeric 1 the index expects.
- */
-export async function getFavoriteAirports(): Promise<Airport[]> {
-  const all = await referenceDb.airports.toArray()
-  return all.filter((a) => !!a.isFavorite)
 }
 
 // ============================================
@@ -452,19 +409,6 @@ export async function prewarmAirportClocks(icaos: string[]): Promise<void> {
   } catch {
     // Warming is an optimisation; a read that fails costs the first open, nothing more.
   }
-}
-
-/**
- * Format airport for display
- */
-export function formatAirport(airport: Airport): string {
-  const parts = [airport.icao]
-  if (airport.iata) parts.push(`(${airport.iata})`)
-  parts.push(`- ${airport.name}`)
-  if (airport.city) parts.push(`- ${airport.city}, ${airport.country}`)
-
-  const localTime = getAirportLocalTime(airport.tz)
-  return `${parts.join(" ")} [Local: ${localTime}]`
 }
 
 // ============================================

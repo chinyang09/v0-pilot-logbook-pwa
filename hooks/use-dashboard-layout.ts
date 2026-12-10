@@ -88,18 +88,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-export function setTileOrder(next: DashboardTile[]): void {
-  const normal = normaliseTileOrder(next)
-  if (normal.join() === order.join()) return
-  order = normal
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(order))
-  } catch {
-    // Kept for this session only.
-  }
-  emit()
-}
-
 export function setArranging(on: boolean): void {
   if (arranging === on) return
   arranging = on

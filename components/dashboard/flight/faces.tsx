@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
-import { DutyClockFace, dutyClockView, dutyCore } from "./duty-clock"
+import { DutyClockFace, dutyCore } from "./duty-clock"
 import { WidgetLabel } from "./widget"
 import { useSeenGates } from "@/hooks/use-gate-changes"
 import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
@@ -43,7 +43,6 @@ import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { ChevronRight, Plane } from "lucide-react"
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
-import { flightInstantMs } from "@/lib/airports/code-changes"
 import { TimeTap } from "./time-tap"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
@@ -538,10 +537,8 @@ export function legFootLine(brief: FlightBrief, i: number, compact = false, room
  * of their own; then the inbound's landing, or the flight after ours.
  */
 function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, compactLine = false, ticket = false }: { brief: FlightBrief; i: number; more?: boolean; lines?: 1 | 2 | 3; gates?: boolean; compactLine?: boolean; ticket?: boolean }) {
-  const { duty, clock, code } = brief
+  const { duty, code } = brief
   const f = duty.legs[i]
-  const t = duty.times[i]
-  const flown = !!f.inTime
   const gates = duty.info?.legGates[i]
   const { reg, type, expected } = legAircraft(brief, i)
   const foot = legFootLine(brief, i, compactLine, showGates)
@@ -960,8 +957,11 @@ function CrewStrip({
  */
 function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { brief: FlightBrief; crew: CrewMate[]; rows: number; narrow?: boolean; narrowest?: boolean }) {
   const fit = Math.max(1, rows)
-  const shown = crew.length > fit ? crew.slice(0, fit - 1) : crew
+  // Room for ONE line: that line is the first name with "+1" at its end —
+  // a lone "+2 more" under an empty band named nobody (Dec 2026 audit).
+  const shown = crew.length > fit ? crew.slice(0, Math.max(1, fit - 1)) : crew
   const more = crew.length - shown.length
+  const inline = more > 0 && shown.length === fit
   return (
     <div className="-mx-3 -mb-3 mt-1.5 flex min-w-0 shrink-0 flex-col border-t border-border/60 bg-muted/40 px-3 py-1">
       {shown.map((m) => (
@@ -985,9 +985,10 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
             {/* Half a phone's row: the count alone, so the name is not cut to "Tan Wei …". */}
             {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · ${shortDay(m.last.date)}`) : "New"}
           </span>
+          {inline && m === shown[shown.length - 1] && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
         </div>
       ))}
-      {more > 0 && <p className="h-[22px] text-[11px] font-medium leading-[22px] text-muted-foreground">+{more} more</p>}
+      {more > 0 && !inline && <p className="h-[22px] text-[11px] font-medium leading-[22px] text-muted-foreground">+{more} more</p>}
     </div>
   )
 }
@@ -1461,7 +1462,7 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
  * (`duty`, the Duty & FDP rows), apart from the legs (the owner).
  */
 export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: FlightBrief; openFlight: (id: string) => void; duty?: React.ReactNode }) {
-  const { duty, day } = brief
+  const { duty } = brief
   const count = duty.legs.length
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
   if (duty.atMs === null) return <p className="py-1 text-[13px] text-muted-foreground">Nothing rostered</p>
@@ -1939,10 +1940,12 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
  */
 export function LimitsEach({ brief, narrow = false }: { brief: FlightBrief; narrow?: boolean }) {
   const { rows } = useLimitsAtPointer(brief)
-  const ordered = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes)
+  // The binding limit is the face's headline already: the list is the REST,
+  // fewest hours left first (it read "Duty 14d 7:00 left" twice, Dec 2026).
+  const ordered = [...rows].sort((a, b) => a.remainingMinutes - b.remainingMinutes).slice(1)
   return (
     <TileRows
-      caption={narrow ? "Each" : "Each Limit"}
+      caption={narrow ? "Others" : "Other Limits"}
       rows={ordered.map((r) => ({
         key: r.id,
         label: r.short,

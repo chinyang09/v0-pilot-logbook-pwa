@@ -15,7 +15,6 @@
  * | Logbook | the duty's month: block, sectors, landings, night; what is still to log | the same as rows; each sector not logged opens its flight |
  */
 
-import * as React from "react"
 import { Moon, Sun, Sunrise, Sunset } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"

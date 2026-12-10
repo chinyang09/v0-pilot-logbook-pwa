@@ -14,7 +14,6 @@ import {
   updateEntity,
   deleteEntity,
   silentDeleteEntity,
-  upsertFromServer,
   restoreEntity,
   purgeEntity,
   purgeExpiredEntities,
@@ -146,101 +145,11 @@ export async function getAllCurrenciesWithStatus(): Promise<CurrencyWithStatus[]
 }
 
 /**
- * Get currency by ID
- */
-export async function getCurrencyById(id: string): Promise<Currency | undefined> {
-  return userDb.currencies.get(id)
-}
-
-/**
- * Get currency by code
- */
-export async function getCurrencyByCode(code: string): Promise<Currency | undefined> {
-  // A deleted currency must not answer a lookup by code, or re-adding the same
-  // certificate silently edits the binned one instead of creating a new row.
-  const rows = await userDb.currencies.where("code").equals(code).toArray()
-  return rows.find(isLiveEntity)
-}
-
-/**
  * Get expiring currencies (warning or critical)
  */
 export async function getExpiringCurrencies(): Promise<CurrencyWithStatus[]> {
   const all = await getAllCurrenciesWithStatus()
   return all.filter((c) => c.status === "warning" || c.status === "critical")
-}
-
-/**
- * Get expired currencies
- */
-export async function getExpiredCurrencies(): Promise<CurrencyWithStatus[]> {
-  const all = await getAllCurrenciesWithStatus()
-  return all.filter((c) => c.status === "expired")
-}
-
-/**
- * Get currencies sorted by expiry date
- */
-export async function getCurrenciesSortedByExpiry(): Promise<CurrencyWithStatus[]> {
-  const currencies = await userDb.currencies.orderBy("expiryDate").toArray()
-  return currencies.map(getCurrencyStatus)
-}
-
-/**
- * Upsert currency (update if exists by code, create if not)
- */
-export async function upsertCurrency(
-  currency: CurrencyCreate
-): Promise<{ currency: Currency; isNew: boolean }> {
-  const existing = await userDb.currencies.where("code").equals(currency.code).first()
-
-  if (existing) {
-    // Only update if autoUpdate is enabled
-    if (existing.autoUpdate) {
-      const updated = await updateEntity<Currency>(userDb.currencies, "currencies", existing.id, {
-        expiryDate: currency.expiryDate,
-        description: currency.description,
-        lastUpdatedFrom: currency.lastUpdatedFrom,
-      })
-      return { currency: updated ?? existing, isNew: false }
-    }
-    return { currency: existing, isNew: false }
-  }
-
-  const created = await addCurrency(currency)
-  return { currency: created, isNew: true }
-}
-
-/**
- * Bulk upsert currencies from schedule import
- */
-export async function bulkUpsertCurrencies(
-  currencies: CurrencyCreate[]
-): Promise<{ created: number; updated: number }> {
-  let created = 0
-  let updated = 0
-
-  for (const currency of currencies) {
-    const result = await upsertCurrency(currency)
-    if (result.isNew) created++
-    else updated++
-  }
-
-  return { created, updated }
-}
-
-/**
- * Clear all currencies
- */
-export async function clearAllCurrencies(): Promise<void> {
-  await userDb.currencies.clear()
-}
-
-/**
- * Get currencies count
- */
-export async function getCurrenciesCount(): Promise<number> {
-  return (await getAllCurrencies()).length
 }
 
 /**
@@ -256,11 +165,4 @@ export function normalizeCurrencyFromServer(server: Currency): Currency {
     updatedAt: server.updatedAt,
     syncStatus: "synced",
   }
-}
-
-/**
- * Upsert a currency from server (for sync)
- */
-export async function upsertCurrencyFromServer(server: Currency): Promise<void> {
-  return upsertFromServer<Currency>(userDb.currencies, server, normalizeCurrencyFromServer)
 }

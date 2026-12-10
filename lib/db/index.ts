@@ -6,8 +6,8 @@
  * - referenceDb: Reference data (persists across sessions)
  */
 
-export { userDb, initializeUserDB } from "./user-db";
-export { referenceDb, initializeReferenceDB } from "./reference-db";
+export { userDb } from "./user-db";
+export { referenceDb } from "./reference-db";
 
 // Re-export types
 export type {
@@ -52,7 +52,6 @@ export type {
   TimeReference,
   ScheduledSector,
   ScheduledCrewMember,
-  ScheduleImportResult,
 } from "@/types/entities/roster.types";
 
 // Re-export user stores
@@ -73,23 +72,13 @@ export {
   getAllFlights,
   getFlightById,
   assignCrewToFlight,
-  getPendingFlights,
-  upsertFlightFromServer,
-  markFlightSynced,
 } from "./stores/user/flights.store";
 
 export {
   addAircraft,
   updateAircraft,
-  deleteAircraft,
-  restoreAircraft,
-  permanentlyDeleteAircraft,
-  purgeExpiredDeletedAircraft,
-  getDeletedAircraft,
   silentDeleteAircraft,
   getAllAircraft,
-  getAircraftById,
-  upsertAircraftFromServer,
 } from "./stores/user/aircraft.store";
 
 export {
@@ -105,15 +94,12 @@ export {
   getPersonnelById,
   getCurrentUserPersonnel,
   getLoggingProfile,
-  getPersonnelByRole,
-  upsertPersonnelFromServer,
 } from "./stores/user/crew.store";
 
 export {
   saveUserSession,
   getUserSession,
   clearUserSession,
-  getCurrentUserId,
 } from "./stores/user/sessions.store";
 
 export {
@@ -122,15 +108,7 @@ export {
   getSyncedPreferences,
   getDevicePreferences,
   migrateLegacyPreferences,
-  getDefaultFieldOrder,
-  addRecentlyUsedAirport,
-  getRecentlyUsedAirports,
-  addRecentlyUsedAircraft,
-  getRecentlyUsedAircraft,
   toggleFavoriteAircraft,
-  getFavoriteAircraft,
-  getDraftGenerationConfig,
-  saveDraftGenerationConfig,
 } from "./stores/user/preferences.store";
 
 export {
@@ -143,7 +121,6 @@ export {
 export {
   getBriefing,
   saveBriefing,
-  deleteBriefing,
   getNotamRegister,
   setNotamFlag,
   getBriefingNote,
@@ -154,22 +131,16 @@ export {
   addToSyncQueue,
   getSyncQueue,
   getSyncQueueCount,
-  getSyncQueueByCollection,
   clearSyncQueueItem,
-  clearSyncQueueByCollection,
   incrementRetryCount,
-  getLastSyncTime,
   setLastSyncTime,
-  markRecordSynced,
   enqueueMany,
   getDeviceId,
   getMetaValue,
   setMetaValue,
-  getCollectionCursor,
   setCollectionCursor,
   resetAllCollectionCursors,
   bumpSyncAudit,
-  getSyncAudit,
   reconcilePushedRecords,
   getRoundTripSyncState,
   setRoundTripSyncState,
@@ -187,19 +158,9 @@ export {
   purgeExpiredDeletedScheduleEntries,
   getDeletedScheduleEntries,
   getAllScheduleEntries,
-  getScheduleEntryById,
   getScheduleEntriesByDateRange,
-  getScheduleEntriesByDate,
-  getScheduleEntriesByDutyType,
-  getFlightScheduleEntries,
-  getUnlinkedFlightEntries,
-  linkFlightsToScheduleEntry,
   bulkUpsertScheduleEntries,
-  clearAllScheduleEntries,
-  getScheduleEntriesCount,
-  getScheduleDateRange,
   silentDeleteScheduleEntry,
-  upsertScheduleEntryFromServer,
 } from "./stores/user/schedule.store";
 
 // Re-export roster stores - currencies
@@ -214,40 +175,20 @@ export {
   getDeletedCurrency,
   getAllCurrencies,
   getAllCurrenciesWithStatus,
-  getCurrencyById,
-  getCurrencyByCode,
   getExpiringCurrencies,
-  getExpiredCurrencies,
-  getCurrenciesSortedByExpiry,
-  upsertCurrency,
-  bulkUpsertCurrencies,
-  clearAllCurrencies,
-  getCurrenciesCount,
   silentDeleteCurrency,
-  upsertCurrencyFromServer,
 } from "./stores/user/currencies.store";
 
 // Re-export roster stores - discrepancies
 export {
-  addDiscrepancy,
-  bulkAddDiscrepancies,
-  getDiscrepancyById,
   resolveDiscrepancy,
   unresolveDiscrepancy,
   setDiscrepancyHolding,
   purgeExpiredAcceptedDiscrepancies,
   getAllDiscrepancies,
   getUnresolvedDiscrepancies,
-  getResolvedDiscrepancies,
-  getDiscrepanciesByType,
-  getDiscrepanciesByScheduleEntry,
-  getDiscrepanciesByFlightLog,
-  deleteDiscrepancy,
-  clearAllDiscrepancies,
   getDiscrepanciesCount,
-  getDiscrepanciesBySeverity,
   silentDeleteDiscrepancy,
-  upsertDiscrepancyFromServer,
 } from "./stores/user/discrepancies.store";
 
 // Re-export reference stores - airports
@@ -255,11 +196,8 @@ export {
   getAllAirports,
   getAirportByIcao,
   getAirportByIata,
-  getAirportById,
-  bulkLoadAirports,
   addCustomAirport,
   toggleAirportFavorite,
-  getFavoriteAirports,
   getAirportLocalTime,
   getAirportDatabase,
   ensureAirportDatabase,
@@ -268,11 +206,9 @@ export {
   searchAirports,
   hasExactAirportCodeMatch,
   getAirportTimeInfo,
-  formatAirport,
   getAirportsRevision,
   getAirportByICAO,
   getAirportByIATA,
-  type AirportData,
 } from "./stores/reference/airports.store";
 
 // Re-export reference stores - aircraft database
@@ -282,13 +218,10 @@ export {
   // Search
   searchAircraftFromDB,
   getAircraftByRegistrationFromDB,
-  getAircraftByIcao24FromDB,
   batchGetAircraftByRegistrations,
   // Helpers
   normalizeAircraft,
-  formatAircraft,
   // CRUD
-  addAircraftToDatabase,
   deleteAircraftFromDatabase,
   restoreAircraftInDatabase,
   permanentlyDeleteAircraftFromDatabase,
@@ -299,17 +232,13 @@ export {
   addCustomAircraftToDatabase,
   bulkUpsertAircraftReferences,
   addFleetAircraftToDatabase,
-  clearAircraftCache,
 } from "./stores/reference/aircraft.store";
 
 // Re-export reference stores - aircraft types
 export {
   loadAircraftTypes,
   getAircraftType,
-  getAircraftTypeRaw,
   searchAircraftTypes,
-  getAllAircraftTypes,
-  clearAircraftTypesCache,
 } from "./stores/reference/aircraft-types.store";
 
 // Re-export metadata stores
