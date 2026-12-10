@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
-import { DutyClockFace, dutyClockView, dutyCore } from "./duty-clock"
+import { DutyClockFace, dutyCore } from "./duty-clock"
 import { WidgetLabel } from "./widget"
 import { useSeenGates } from "@/hooks/use-gate-changes"
 import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
@@ -43,7 +43,6 @@ import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { ChevronRight, Plane } from "lucide-react"
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
-import { flightInstantMs } from "@/lib/airports/code-changes"
 import { TimeTap } from "./time-tap"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
@@ -538,10 +537,8 @@ export function legFootLine(brief: FlightBrief, i: number, compact = false, room
  * of their own; then the inbound's landing, or the flight after ours.
  */
 function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, compactLine = false, ticket = false }: { brief: FlightBrief; i: number; more?: boolean; lines?: 1 | 2 | 3; gates?: boolean; compactLine?: boolean; ticket?: boolean }) {
-  const { duty, clock, code } = brief
+  const { duty, code } = brief
   const f = duty.legs[i]
-  const t = duty.times[i]
-  const flown = !!f.inTime
   const gates = duty.info?.legGates[i]
   const { reg, type, expected } = legAircraft(brief, i)
   const foot = legFootLine(brief, i, compactLine, showGates)
@@ -1461,7 +1458,7 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
  * (`duty`, the Duty & FDP rows), apart from the legs (the owner).
  */
 export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: FlightBrief; openFlight: (id: string) => void; duty?: React.ReactNode }) {
-  const { duty, day } = brief
+  const { duty } = brief
   const count = duty.legs.length
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
   if (duty.atMs === null) return <p className="py-1 text-[13px] text-muted-foreground">Nothing rostered</p>

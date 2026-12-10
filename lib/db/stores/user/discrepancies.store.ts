@@ -6,53 +6,10 @@ import { userDb } from "../../user-db"
 import type {
   Discrepancy,
   DiscrepancyCreate,
-  DiscrepancyType,
 } from "@/types/entities/roster.types"
-import { addToSyncQueue, enqueueMany, getDeviceId } from "./sync-queue.store"
-import { updateEntity, purgeEntity, silentDeleteEntity, upsertFromServer } from "./crud-helpers"
+import { addToSyncQueue, getDeviceId } from "./sync-queue.store"
+import { updateEntity, purgeEntity, silentDeleteEntity } from "./crud-helpers"
 import { isWithinRetention } from "@/lib/utils/retention"
-
-/**
- * Add new discrepancy
- */
-export async function addDiscrepancy(discrepancy: DiscrepancyCreate): Promise<Discrepancy> {
-  const newDiscrepancy: Discrepancy = {
-    ...discrepancy,
-    id: crypto.randomUUID(),
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-    deviceId: await getDeviceId(),
-    syncStatus: "pending",
-  }
-
-  await userDb.discrepancies.put(newDiscrepancy)
-  await addToSyncQueue("create", "discrepancies", newDiscrepancy, { changedFields: [] })
-  return newDiscrepancy
-}
-
-/**
- * Bulk add discrepancies
- */
-export async function bulkAddDiscrepancies(
-  discrepancies: DiscrepancyCreate[]
-): Promise<Discrepancy[]> {
-  const now = Date.now()
-  const deviceId = await getDeviceId()
-  const newDiscrepancies: Discrepancy[] = discrepancies.map((d) => ({
-    ...d,
-    id: crypto.randomUUID(),
-    createdAt: now,
-    updatedAt: now,
-    deviceId,
-    syncStatus: "pending",
-  }))
-
-  await userDb.discrepancies.bulkPut(newDiscrepancies)
-  await enqueueMany(
-    newDiscrepancies.map((data) => ({ type: "create" as const, collection: "discrepancies" as const, data, changedFields: [] }))
-  )
-  return newDiscrepancies
-}
 
 /**
  * Add a note under a DERIVED id, once — for a note a repair raises about a
@@ -72,13 +29,6 @@ export async function ensureDiscrepancy(discrepancy: DiscrepancyCreate & { id: s
   await userDb.discrepancies.put(row)
   await addToSyncQueue("create", "discrepancies", row, { changedFields: [] })
   return true
-}
-
-/**
- * Get discrepancy by ID
- */
-export async function getDiscrepancyById(id: string): Promise<Discrepancy | undefined> {
-  return userDb.discrepancies.get(id)
 }
 
 /**
@@ -173,51 +123,6 @@ export async function getUnresolvedDiscrepancies(): Promise<Discrepancy[]> {
 }
 
 /**
- * Get resolved discrepancies
- */
-export async function getResolvedDiscrepancies(): Promise<Discrepancy[]> {
-  return userDb.discrepancies.filter((d: Discrepancy) => d.resolved).toArray()
-}
-
-/**
- * Get discrepancies by type
- */
-export async function getDiscrepanciesByType(type: DiscrepancyType): Promise<Discrepancy[]> {
-  return userDb.discrepancies.where("type").equals(type).toArray()
-}
-
-/**
- * Get discrepancies by schedule entry ID
- */
-export async function getDiscrepanciesByScheduleEntry(
-  scheduleEntryId: string
-): Promise<Discrepancy[]> {
-  return userDb.discrepancies
-    .where("scheduleEntryId")
-    .equals(scheduleEntryId)
-    .toArray()
-}
-
-/**
- * Get discrepancies by flight log ID
- */
-export async function getDiscrepanciesByFlightLog(flightLogId: string): Promise<Discrepancy[]> {
-  return userDb.discrepancies.where("flightLogId").equals(flightLogId).toArray()
-}
-
-/**
- * Delete a discrepancy — HARD, no Recently Deleted.
- *
- * A discrepancy is import bookkeeping, not a record the pilot authored: the
- * comparison it stands for is regenerated from the next report, and its own
- * 90-day accepted window is the undo that matters. Putting these in Recently
- * Deleted would fill it with rows nobody thinks of as things they deleted.
- */
-export async function deleteDiscrepancy(id: string): Promise<boolean> {
-  return purgeEntity<Discrepancy>(userDb.discrepancies, "discrepancies", id)
-}
-
-/**
  * Delete discrepancy without enqueuing (server-initiated)
  */
 export async function silentDeleteDiscrepancy(id: string): Promise<boolean> {
@@ -238,20 +143,6 @@ export function normalizeDiscrepancyFromServer(server: Discrepancy): Discrepancy
 }
 
 /**
- * Upsert a discrepancy from server (for sync)
- */
-export async function upsertDiscrepancyFromServer(server: Discrepancy): Promise<void> {
-  return upsertFromServer<Discrepancy>(userDb.discrepancies, server, normalizeDiscrepancyFromServer)
-}
-
-/**
- * Clear all discrepancies
- */
-export async function clearAllDiscrepancies(): Promise<void> {
-  await userDb.discrepancies.clear()
-}
-
-/**
  * Get discrepancies count
  */
 export async function getDiscrepanciesCount(): Promise<{
@@ -266,13 +157,4 @@ export async function getDiscrepanciesCount(): Promise<{
     unresolved,
     resolved: all.length - unresolved,
   }
-}
-
-/**
- * Get discrepancies by severity
- */
-export async function getDiscrepanciesBySeverity(
-  severity: "info" | "warning" | "error"
-): Promise<Discrepancy[]> {
-  return userDb.discrepancies.filter((d: Discrepancy) => d.severity === severity).toArray()
 }

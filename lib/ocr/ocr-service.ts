@@ -55,13 +55,9 @@ const HEDGE_MS = 4000
  */
 let deviceFailed = false
 
-/** Load the browser engine's two models (cached by the service worker). */
-let browserReady = false
-
 async function initializeBrowserOCR(): Promise<void> {
   const { primeDeviceEngine } = await import("./engine/device")
   await primeDeviceEngine()
-  browserReady = true
 }
 
 /**
@@ -218,47 +214,6 @@ function readHedged(file: File, serverAllowed: boolean): Promise<OcrResult[]> {
     })
     const hedge = setTimeout(startServer, HEDGE_MS)
   })
-}
-
-/**
- * Extract text as concatenated string
- */
-export async function extractTextAsString(file: File): Promise<string> {
-  const results = await extractTextFromImage(file)
-  return results.map((r) => r.text).join("\n")
-}
-
-/**
- * Initialize OCR for preloading
- * This primarily preloads the browser OCR for offline use
- */
-export async function initializeOCR(): Promise<void> {
-  return initializeBrowserOCR()
-}
-
-/**
- * Preload OCR for faster first use
- */
-export async function preloadOCR(): Promise<void> {
-  try {
-    await initializeBrowserOCR()
-  } catch (e) {
-    console.warn("OCR preload failed:", e)
-  }
-}
-
-/**
- * Check if browser OCR is ready
- */
-export function isOCRReady(): boolean {
-  return browserReady
-}
-
-/**
- * Reset OCR instances
- */
-export function resetOCR(): void {
-  browserReady = false
 }
 
 /**

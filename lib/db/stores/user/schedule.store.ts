@@ -6,7 +6,6 @@ import { userDb } from "../../user-db"
 import type {
   ScheduleEntry,
   ScheduleEntryCreate,
-  DutyType,
 } from "@/types/entities/roster.types"
 import { addToSyncQueue, enqueueMany, getDeviceId } from "./sync-queue.store"
 import { diffFields } from "@/lib/sync/changes"
@@ -18,7 +17,6 @@ import {
   purgeEntity,
   purgeExpiredEntities,
   silentDeleteEntity,
-  upsertFromServer,
   isLiveEntity,
 } from "./crud-helpers"
 
@@ -106,13 +104,6 @@ export async function getAllScheduleEntries(): Promise<ScheduleEntry[]> {
 }
 
 /**
- * Get schedule entry by ID
- */
-export async function getScheduleEntryById(id: string): Promise<ScheduleEntry | undefined> {
-  return userDb.scheduleEntries.get(id)
-}
-
-/**
  * Get schedule entries by date range
  */
 export async function getScheduleEntriesByDateRange(
@@ -124,54 +115,6 @@ export async function getScheduleEntriesByDateRange(
     .between(startDate, endDate, true, true)
     .toArray()
   return rows.filter(isLiveEntity)
-}
-
-/**
- * Get schedule entries by date
- */
-export async function getScheduleEntriesByDate(date: string): Promise<ScheduleEntry[]> {
-  const rows = await userDb.scheduleEntries.where("date").equals(date).toArray()
-  return rows.filter(isLiveEntity)
-}
-
-/**
- * Get schedule entries by duty type
- */
-export async function getScheduleEntriesByDutyType(dutyType: DutyType): Promise<ScheduleEntry[]> {
-  const rows = await userDb.scheduleEntries.where("dutyType").equals(dutyType).toArray()
-  return rows.filter(isLiveEntity)
-}
-
-/**
- * Get flight schedule entries (for draft generation)
- */
-export async function getFlightScheduleEntries(): Promise<ScheduleEntry[]> {
-  const rows = await userDb.scheduleEntries.where("dutyType").equals("flight").toArray()
-  return rows.filter(isLiveEntity)
-}
-
-/**
- * Get unlinked flight schedule entries (no drafts created yet)
- */
-export async function getUnlinkedFlightEntries(): Promise<ScheduleEntry[]> {
-  const rows = await userDb.scheduleEntries
-    .where("dutyType")
-    .equals("flight")
-    .filter((e: ScheduleEntry) => !e.linkedFlightIds || e.linkedFlightIds.length === 0)
-    .toArray()
-  return rows.filter(isLiveEntity)
-}
-
-/**
- * Link flights to schedule entry
- */
-export async function linkFlightsToScheduleEntry(
-  entryId: string,
-  flightIds: string[]
-): Promise<void> {
-  await updateEntity<ScheduleEntry>(userDb.scheduleEntries, "scheduleEntries", entryId, {
-    linkedFlightIds: flightIds,
-  })
 }
 
 /**
@@ -263,36 +206,6 @@ export async function bulkUpsertScheduleEntries(
 }
 
 /**
- * Clear all schedule entries
- */
-export async function clearAllScheduleEntries(): Promise<void> {
-  await userDb.scheduleEntries.clear()
-}
-
-/**
- * Get schedule entries count
- */
-export async function getScheduleEntriesCount(): Promise<number> {
-  const all = await userDb.scheduleEntries.toArray()
-  return all.filter(isLiveEntity).length
-}
-
-/**
- * Get schedule date range
- */
-export async function getScheduleDateRange(): Promise<{ start: string; end: string } | null> {
-  const entries = (await userDb.scheduleEntries.orderBy("date").toArray()).filter(
-    isLiveEntity
-  )
-  if (entries.length === 0) return null
-
-  return {
-    start: entries[0].date,
-    end: entries[entries.length - 1].date,
-  }
-}
-
-/**
  * Normalize a server schedule entry (fill required defaults).
  */
 export function normalizeScheduleEntryFromServer(server: ScheduleEntry): ScheduleEntry {
@@ -305,15 +218,4 @@ export function normalizeScheduleEntryFromServer(server: ScheduleEntry): Schedul
     updatedAt: server.updatedAt,
     syncStatus: "synced",
   }
-}
-
-/**
- * Upsert a schedule entry from server (for sync)
- */
-export async function upsertScheduleEntryFromServer(server: ScheduleEntry): Promise<void> {
-  return upsertFromServer<ScheduleEntry>(
-    userDb.scheduleEntries,
-    server,
-    normalizeScheduleEntryFromServer
-  )
 }

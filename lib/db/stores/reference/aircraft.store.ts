@@ -61,12 +61,6 @@ export function normalizeAircraft(data: {
   }
 }
 
-export function formatAircraft(aircraft: NormalizedAircraft): string {
-  const parts = [aircraft.registration]
-  if (aircraft.typecode) parts.push(`(${aircraft.typecode})`)
-  return parts.join(" ")
-}
-
 function parseRecordData(record: AircraftReference): NormalizedAircraft | null {
   try {
     const data = JSON.parse(record.data)
@@ -158,25 +152,6 @@ export async function getAircraftByRegistrationFromDB(
       })
       .first()
   }
-
-  if (!record) return undefined
-  return parseRecordData(record) || undefined
-}
-
-/**
- * Get a single aircraft by ICAO24 hex from IndexedDB
- */
-export async function getAircraftByIcao24FromDB(
-  icao24: string
-): Promise<NormalizedAircraft | undefined> {
-  const hex = icao24.toUpperCase()
-
-  const record = await referenceDb.aircraftDatabase
-    .filter((r) => {
-      const ac = parseRecordData(r)
-      return ac?.icao24?.toUpperCase() === hex
-    })
-    .first()
 
   if (!record) return undefined
   return parseRecordData(record) || undefined
@@ -400,20 +375,6 @@ export async function addFleetAircraftToDatabase(records: AircraftRecord[]): Pro
   return entries.length
 }
 
-// ============================================
-// Basic CRUD
-// ============================================
-
-export async function addAircraftToDatabase(
-  registration: string,
-  data: string
-): Promise<void> {
-  await referenceDb.aircraftDatabase.put({
-    registration: registration.toUpperCase(),
-    data,
-  })
-}
-
 /**
  * SOFT delete — the entry goes to Recently Deleted for 30 days.
  *
@@ -511,11 +472,4 @@ export async function getAircraftTypeIndex(): Promise<Map<string, NormalizedAirc
     if (key) index.set(key, parsed)
   }
   return index
-}
-
-/**
- * Clear all aircraft reference data
- */
-export async function clearAircraftCache(): Promise<void> {
-  await referenceDb.aircraftDatabase.clear()
 }

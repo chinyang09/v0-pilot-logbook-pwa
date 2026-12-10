@@ -77,10 +77,6 @@ export async function saveBriefing(b: Briefing, fileName: string): Promise<{ rec
   return { record, newNotams }
 }
 
-export async function deleteBriefing(id: string): Promise<boolean> {
-  return purgeEntity(userDb.briefings, "briefings", id)
-}
-
 /* ── the NOTAM register ──────────────────────────────────────────────────── */
 
 export async function getNotamRegister(): Promise<Map<string, NotamRecord>> {

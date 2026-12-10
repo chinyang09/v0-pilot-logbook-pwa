@@ -12,8 +12,6 @@
 
 import { userDb } from "../../user-db"
 import type { UserPreferences, DisplayPreferences } from "@/types/db/stores.types"
-import { DEFAULT_FIELD_ORDER } from "@/types/db/stores.types"
-import type { DraftGenerationConfig } from "@/types/entities/roster.types"
 import {
   DEVICE_PREFS_KEY,
   LEGACY_PREFS_KEY,
@@ -26,18 +24,6 @@ import {
 } from "@/lib/settings/user-settings"
 import { getSettingsRow, writeSettings } from "./settings.store"
 import { getRoundTripSyncState } from "./sync-queue.store"
-
-const DEFAULT_DRAFT_CONFIG: DraftGenerationConfig = {
-  triggerMode: "day_of",
-  hoursBeforeReport: 2,
-  autoPopulate: {
-    crew: true,
-    scheduledTimes: true,
-    actualTimes: true,
-    flightNumber: true,
-    aircraftType: true,
-  },
-}
 
 async function getLegacyRow(): Promise<UserPreferences | undefined> {
   return (await userDb.preferences.get(LEGACY_PREFS_KEY)) as UserPreferences | undefined
@@ -149,45 +135,6 @@ export async function migrateLegacyPreferences(): Promise<boolean> {
 }
 
 /**
- * Get default field order
- */
-export function getDefaultFieldOrder() {
-  return DEFAULT_FIELD_ORDER
-}
-
-/**
- * Add airport to recently used list
- */
-export async function addRecentlyUsedAirport(icao: string): Promise<void> {
-  const recentlyUsed = (await getSyncedPreferences()).recentlyUsedAirports
-  const updated = [icao, ...recentlyUsed.filter((code) => code !== icao)].slice(0, 10)
-  await saveUserPreferences({ recentlyUsedAirports: updated })
-}
-
-/**
- * Get recently used airports
- */
-export async function getRecentlyUsedAirports(): Promise<string[]> {
-  return (await getSyncedPreferences()).recentlyUsedAirports
-}
-
-/**
- * Add aircraft to recently used list
- */
-export async function addRecentlyUsedAircraft(registration: string): Promise<void> {
-  const recentlyUsed = (await getSyncedPreferences()).recentlyUsedAircraft
-  const updated = [registration, ...recentlyUsed.filter((reg) => reg !== registration)].slice(0, 10)
-  await saveUserPreferences({ recentlyUsedAircraft: updated })
-}
-
-/**
- * Get recently used aircraft
- */
-export async function getRecentlyUsedAircraft(): Promise<string[]> {
-  return (await getSyncedPreferences()).recentlyUsedAircraft
-}
-
-/**
  * Toggle aircraft favorite status
  */
 export async function toggleFavoriteAircraft(registration: string): Promise<boolean> {
@@ -196,25 +143,4 @@ export async function toggleFavoriteAircraft(registration: string): Promise<bool
   const updated = isFavorite ? favorites.filter((r) => r !== registration) : [...favorites, registration]
   await saveUserPreferences({ favoriteAircraft: updated })
   return !isFavorite
-}
-
-/**
- * Get favorite aircraft registrations
- */
-export async function getFavoriteAircraft(): Promise<string[]> {
-  return (await getSyncedPreferences()).favoriteAircraft
-}
-
-/**
- * Get draft generation config
- */
-export async function getDraftGenerationConfig(): Promise<DraftGenerationConfig> {
-  return (await getSyncedPreferences()).draftGenerationConfig || DEFAULT_DRAFT_CONFIG
-}
-
-/**
- * Save draft generation config
- */
-export async function saveDraftGenerationConfig(config: DraftGenerationConfig): Promise<void> {
-  await saveUserPreferences({ draftGenerationConfig: config })
 }

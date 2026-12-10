@@ -163,28 +163,10 @@ export async function getSyncQueueCount(): Promise<number> {
 }
 
 /**
- * Get sync queue items by collection
- */
-export async function getSyncQueueByCollection(
-  collection: SyncCollection
-): Promise<SyncQueueItem[]> {
-  return userDb.syncQueue.where("collection").equals(collection).toArray();
-}
-
-/**
  * Clear a sync queue item
  */
 export async function clearSyncQueueItem(id: string): Promise<void> {
   await userDb.syncQueue.delete(id);
-}
-
-/**
- * Clear all sync queue items for a collection
- */
-export async function clearSyncQueueByCollection(
-  collection: SyncCollection
-): Promise<void> {
-  await userDb.syncQueue.where("collection").equals(collection).delete();
 }
 
 /**
@@ -254,19 +236,6 @@ export async function getDeviceId(): Promise<string> {
 
 const cursorKey = (collection: SyncCollection) => `cursor:${collection}`;
 
-/**
- * Per-collection delta-pull cursor (server-authored `seq` + `_id` tiebreaker).
- */
-export async function getCollectionCursor(
-  collection: SyncCollection
-): Promise<CollectionCursor> {
-  const v = await getMetaValue<CollectionCursor>(cursorKey(collection));
-  if (v && typeof v.seq === "number") {
-    return { seq: v.seq, id: typeof v.id === "string" ? v.id : "" };
-  }
-  return { seq: 0, id: "" };
-}
-
 export async function setCollectionCursor(
   collection: SyncCollection,
   cursor: CollectionCursor
@@ -298,41 +267,11 @@ export async function bumpSyncAudit(key: SyncAuditKey, n: number): Promise<void>
   await setMetaValue(k, current + n);
 }
 
-export async function getSyncAudit(): Promise<{ pushAttempted: number; pushConfirmed: number }> {
-  return {
-    pushAttempted: (await getMetaValue<number>("audit:pushAttempted")) || 0,
-    pushConfirmed: (await getMetaValue<number>("audit:pushConfirmed")) || 0,
-  };
-}
-
-/**
- * Get last sync time (wall-clock tombstone watermark)
- */
-export async function getLastSyncTime(): Promise<number> {
-  const meta = await userDb.syncMeta.get("lastSync");
-  return meta?.lastSyncAt || 0;
-}
-
 /**
  * Set last sync time (wall-clock tombstone watermark)
  */
 export async function setLastSyncTime(timestamp: number): Promise<void> {
   await userDb.syncMeta.put({ key: "lastSync", lastSyncAt: timestamp });
-}
-
-/**
- * Mark a record as synced (legacy single-record helper — prefer the
- * compare-and-set bulk variant below in the sync engine).
- */
-export async function markRecordSynced(
-  collection: SyncCollection,
-  id: string,
-): Promise<void> {
-  const table = userDb[collection];
-  const record = await table.get(id);
-  if (record) {
-    await table.put({ ...record, syncStatus: "synced" } as never);
-  }
 }
 
 /**

@@ -80,13 +80,6 @@ export interface CollectionCursor {
   id: string;
 }
 
-export interface SyncResult {
-  success: boolean;
-  synced: number;
-  failed: number;
-  errors?: string[];
-}
-
 export interface SyncStatus {
   isOnline: boolean;
   isSyncing: boolean;

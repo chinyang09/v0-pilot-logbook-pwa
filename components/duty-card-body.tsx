@@ -27,8 +27,19 @@ import type { ScheduleEntry, DutyType } from "@/types/entities/roster.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
 import { parseYMDLocal } from "@/lib/utils/date";
-import { DUTY_TYPE_ICONS } from "@/components/roster/duty-entry-card";
+import { Calendar, Clock, Coffee, FileText, GraduationCap, Plane } from "lucide-react";
 import { isWholeDayDuty } from "@/lib/utils/logbook-rows";
+
+const DUTY_TYPE_ICONS: Record<DutyType, typeof Plane> = {
+  flight: Plane,
+  standby: Clock,
+  training: GraduationCap,
+  leave: Calendar,
+  off: Coffee,
+  ground: FileText,
+  positioning: Plane,
+  other: FileText,
+};
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 

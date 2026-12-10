@@ -22,9 +22,3 @@ export function useDebounce<T>(value: T, delay: number = 150): T {
 
   return debouncedValue
 }
-
-/**
- * Alternative: Use React's useDeferredValue for concurrent rendering
- * This is lighter weight but requires React 18+
- */
-export { useDeferredValue } from "react"

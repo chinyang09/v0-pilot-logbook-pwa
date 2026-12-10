@@ -121,25 +121,6 @@ export async function getAircraftType(designator: string): Promise<AircraftType 
   return raw ? expandAircraftType(raw) : null
 }
 
-/**
- * Get a raw aircraft type by ICAO designator (no expansion)
- */
-export async function getAircraftTypeRaw(designator: string): Promise<AircraftTypeRaw | null> {
-  if (!designator) return null
-
-  const code = designator.toUpperCase().trim()
-
-  if (typesCache) {
-    return typesCache.find((t) => t.d === code) || null
-  }
-
-  const cached = await referenceDb.aircraftTypes.get(code)
-  if (cached) return cached
-
-  const types = await loadAircraftTypes()
-  return types.find((t) => t.d === code) || null
-}
-
 // ============================================
 // Public API - Search
 // ============================================
@@ -179,21 +160,4 @@ export async function searchAircraftTypes(query: string, limit = 50): Promise<Ai
 
   matches.sort((a, b) => b.score - a.score)
   return matches.slice(0, limit).map((m) => expandAircraftType(m.raw))
-}
-
-/**
- * Get all aircraft types (expanded)
- */
-export async function getAllAircraftTypes(): Promise<AircraftType[]> {
-  const types = await loadAircraftTypes()
-  return types.map(expandAircraftType)
-}
-
-/**
- * Clear the aircraft types cache
- */
-export async function clearAircraftTypesCache(): Promise<void> {
-  typesCache = null
-  loadingPromise = null
-  await referenceDb.aircraftTypes.clear()
 }

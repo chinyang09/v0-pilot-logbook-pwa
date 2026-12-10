@@ -524,61 +524,6 @@ export interface Discrepancy {
   deviceId?: string
 }
 
-// ============================================
-// Import/Export
-// ============================================
-
-export interface ScheduleImportResult {
-  success: boolean
-
-  // Counts
-  entriesCreated: number
-  entriesUpdated: number
-  entriesSkipped: number
-  draftsCreated: number
-  currenciesUpdated: number
-  personnelCreated: number
-
-  // Discrepancies found
-  discrepancies: Discrepancy[]
-
-  // Errors & warnings
-  errors: Array<{
-    line: number
-    message: string
-    raw?: string
-  }>
-  warnings: Array<{
-    line: number
-    message: string
-  }>
-
-  // Metadata extracted from CSV
-  timeReference: TimeReference
-  dateRange: {
-    start: string
-    end: string
-  }
-  crewMember: {
-    crewId: string
-    name: string
-    base: string
-    role: string
-    aircraftType: string
-  }
-
-  // Summary statistics from CSV
-  summaryStats?: {
-    blockHours: string
-    dutyHours: string
-    timeAwayFromBase: string
-    offDays: number
-    flightDays: number
-    trainingDays: number
-    landings: number
-  }
-}
-
 export interface DraftGenerationConfig {
   // When to create drafts relative to flight date
   triggerMode: "day_before" | "day_of" | "report_time" | "manual"
@@ -660,9 +605,7 @@ export const FTL_PRESETS: Record<RegulationType, FTLLimits> = {
 // ============================================
 
 export type ScheduleEntryCreate = Omit<ScheduleEntry, "id" | "createdAt" | "syncStatus">
-export type ScheduleEntryUpdate = Partial<ScheduleEntry>
 
 export type CurrencyCreate = Omit<Currency, "id" | "createdAt" | "syncStatus">
-export type CurrencyUpdate = Partial<Currency>
 
 export type DiscrepancyCreate = Omit<Discrepancy, "id" | "createdAt">

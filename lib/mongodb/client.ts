@@ -213,10 +213,3 @@ export async function getDB(): Promise<Db> {
   const mongoClient = await getMongoClient()
   return mongoClient.db("skylog")
 }
-
-export function getClientPromise(): Promise<MongoClient> {
-  if (!uri) {
-    return Promise.reject(new Error("No MongoDB URI"))
-  }
-  return getMongoClient()
-}

@@ -9,14 +9,12 @@ import { userDb } from "../../user-db";
 import type {
   Personnel,
   PersonnelCreate,
-  PersonnelRole,
 } from "@/types/entities/crew.types";
 import {
   createEntity,
   updateEntity,
   deleteEntity,
   silentDeleteEntity,
-  upsertFromServer,
   restoreEntity,
   purgeEntity,
   purgeExpiredEntities,
@@ -119,17 +117,6 @@ export async function getLoggingProfile(): Promise<Personnel | null> {
 }
 
 /**
- * Get personnel by role
- */
-export async function getPersonnelByRole(
-  role: PersonnelRole
-): Promise<Personnel[]> {
-  return userDb.personnel
-    .filter((p) => (p.roles?.includes(role) ?? false) && isLiveEntity(p))
-    .toArray();
-}
-
-/**
  * Normalize a server personnel record, filling defaults for any missing fields.
  *
  * The server record is SPREAD FIRST. This used to be an explicit field list —
@@ -151,13 +138,4 @@ export function normalizePersonnelFromServer(serverPersonnel: Personnel): Person
     serverSeq: serverPersonnel.serverSeq,
     deviceId: serverPersonnel.deviceId,
   };
-}
-
-/**
- * Upsert personnel from server (for sync)
- */
-export async function upsertPersonnelFromServer(
-  serverPersonnel: Personnel
-): Promise<void> {
-  return upsertFromServer<Personnel>(userDb.personnel, serverPersonnel, normalizePersonnelFromServer);
 }

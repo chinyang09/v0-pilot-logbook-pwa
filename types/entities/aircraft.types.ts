@@ -48,7 +48,6 @@ export interface Aircraft {
 }
 
 export type AircraftCreate = Omit<Aircraft, "id" | "createdAt" | "syncStatus">;
-export type AircraftUpdate = Partial<Aircraft>;
 
 /**
  * Reference aircraft data stored in IndexedDB (synced from MongoDB)

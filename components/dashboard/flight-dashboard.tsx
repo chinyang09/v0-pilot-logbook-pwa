@@ -61,7 +61,7 @@ import { useTick } from "./flight/instruments"
 import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
-import { useChosenDuty, publishDeckDuty } from "@/hooks/use-dashboard-duty"
+import { useChosenDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckPointerMinute, useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
@@ -742,19 +742,6 @@ export function FlightDashboard({ className }: { className?: string }) {
   // the stored TAF snapshot — no request to the source): asked only when the
   // card opened, they landed after its morph and the card grew at the end.
   useDutyAlternates(brief, isActive && legs.length > 0)
-
-  /* ── The header ─────────────────────────────────────────────────────── */
-  // Its Briefing button opens the leg the flights tile is on, of the duty the
-  // timeline has chosen.
-  const legBriefings = React.useMemo(
-    () => legs.map((l) => (l.flightNumber ? flightBriefingId(l) : "")),
-    [legs],
-  )
-  const legNowIndex = Math.max(0, legs.findIndex((l) => !l.inTime) < 0 ? legs.length - 1 : legs.findIndex((l) => !l.inTime))
-  React.useEffect(() => {
-    if (!isActive) return
-    publishDeckDuty(dutyAtMs === null ? null : { atMs: dutyAtMs, briefings: legBriefings, legNow: legNowIndex })
-  }, [isActive, dutyAtMs, legBriefings, legNowIndex])
 
   /* ── Opening a widget ────────────────────────────────────────────────── */
   // The tile is hidden for its card's whole life: the card's surface covers

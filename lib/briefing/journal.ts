@@ -22,7 +22,7 @@
  */
 
 import type { Briefing } from "./types"
-import type { BriefingRecord, FrequencyNote } from "@/types/entities/briefing.types"
+import type { FrequencyNote } from "@/types/entities/briefing.types"
 
 export interface JournalCard {
   date: string
@@ -147,32 +147,4 @@ export interface FuelHistory {
   block: { min: number; max: number; avg: number } | null
   /** The same aeroplane's on this route. */
   sameRegistration: number
-}
-
-const stats = (xs: number[]) =>
-  xs.length ? { min: Math.min(...xs), max: Math.max(...xs), avg: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) } : null
-
-/**
- * What earlier briefings of the same route and type planned — the owner: "as
- * we import more and have more data, we will have an idea of how much or how
- * much more to carry".
- */
-export function fuelHistory(current: BriefingRecord, all: BriefingRecord[]): FuelHistory {
-  const same = all.filter(
-    (r) =>
-      r.id !== current.id &&
-      !r.deletedAt &&
-      r.dep === current.dep &&
-      r.arr === current.arr &&
-      r.aircraftType.slice(0, 4) === current.aircraftType.slice(0, 4) &&
-      r.data,
-  )
-  const trip = same.map((r) => r.data!.fuel.trip.kg).filter((x): x is number => x !== null)
-  const block = same.map((r) => r.data!.fuel.inTanks.kg).filter((x): x is number => x !== null)
-  return {
-    count: same.length,
-    trip: stats(trip),
-    block: stats(block),
-    sameRegistration: same.filter((r) => r.registration === current.registration).length,
-  }
 }

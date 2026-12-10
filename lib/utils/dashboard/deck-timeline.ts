@@ -95,11 +95,6 @@ const KIND: Record<LimitId, RollingKind> = {
   "flight-365": "flight365",
 }
 
-/** A limit's hours used at `t`, the regulation's way (the limits card's chart, read where it is tapped). */
-export function limitUsedAt(index: RollingIndex, id: LimitId, t: number): number {
-  return rollingDaysAt(index, KIND[id], t)
-}
-
 /** The next change in a limit's hours after an instant. */
 export interface LimitChange {
   /** 00:00Z of the UTC day it happens on. */

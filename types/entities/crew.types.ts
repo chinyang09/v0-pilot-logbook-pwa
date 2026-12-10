@@ -47,4 +47,3 @@ export interface Personnel {
 }
 
 export type PersonnelCreate = Omit<Personnel, "id" | "createdAt" | "syncStatus">
-export type PersonnelUpdate = Partial<Personnel>

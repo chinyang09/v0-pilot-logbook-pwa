@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from "vitest"
 import {
-  LOGBOOK_AUTHORITIES,
   OFFERED_AUTHORITIES,
   PILOT_ROLES,
   TIME_CATEGORIES,
@@ -15,13 +14,10 @@ import {
   leadsTimeSection,
   roleLabel,
   roleTimeField,
-  showsCategory,
   timeCategory,
 } from "../logbook-rules"
-import { createEmptyFlightLog, recalculateFlightFields } from "../flight-calculations"
-import { inferMultiPilotTime, isMultiPilotFlight } from "../flight-evidence"
+import { createEmptyFlightLog } from "../flight-calculations"
 import { DEFAULT_AUTO_FILL_PREFERENCES } from "@/types/db/stores.types"
-import type { FlightLog } from "@/types/entities/flight.types"
 
 describe("the category table", () => {
   it("covers every role, once", () => {
