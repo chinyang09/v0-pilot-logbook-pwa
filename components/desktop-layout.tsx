@@ -7,7 +7,7 @@ import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-deskto
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
-import { isPageTransitionRunning } from "@/lib/layout/page-transition"
+import { isPageTransitionRunning, snapshotLeavingHeader } from "@/lib/layout/page-transition"
 import { setDetailOverlayCovers, setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import {
@@ -377,7 +377,8 @@ function AppShellContent({ children }: AppShellProps) {
       area.classList.remove(cls)
       stage.classList.remove("page-stage")
     }
-    const id = window.setTimeout(done, DETAIL_POP_MS)
+    // The push's and the pop's own lengths (globals.css: 400 / 450ms).
+    const id = window.setTimeout(done, showMobileOverlay ? 430 : 480)
     return () => {
       window.clearTimeout(id)
       done()
@@ -419,6 +420,7 @@ function AppShellContent({ children }: AppShellProps) {
             "absolute top-0 left-0 right-0 z-[99] flex pt-chrome-bar",
             showMobileOverlay && "hidden md:flex"
           )}
+          data-shell-header
           // While the sidebar is up as an OVERLAY (below 1120px), the header is
           // under its backdrop as far as the pilot is concerned: a tap there
           // closes the sidebar. It sits above the backdrop in z-order, so it
@@ -433,8 +435,14 @@ function AppShellContent({ children }: AppShellProps) {
         >
           {/* The header band: solid, the height of the bar — the page is a
               rounded sheet under it (`SheetCorners` in each panel). */}
+          <HeaderSnapshot />
           <ChromeBand />
-          <div className="relative z-[1] flex items-center px-4 w-full h-13">
+          {/* On a phone the sheet's corners ride with the header, so a route
+              transition moves them with the page under it (`KeepAlivePages`
+              animates the header with the page); beside a detail panel each
+              panel keeps its own. */}
+          {!isDesktop && <SheetCorners slot="main" />}
+          <div className="relative z-[1] flex items-center px-4 w-full h-[var(--bar-h)]">
             {/* MAIN region — over the main panel (see `--header-main-w`): the
                 leading button (the drawer, or a Back — `HeaderLeading`), the
                 page's title once it has risen into the bar, then the page's
@@ -506,7 +514,7 @@ function AppShellContent({ children }: AppShellProps) {
             <ResizablePanel ref={mainPanelHandleRef} defaultSize={35} minSize={20} className="split-main md:min-w-[360px]">
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}
-                <SheetCorners />
+                {isDesktop && <SheetCorners slot="main" />}
               </div>
             </ResizablePanel>
 
@@ -527,7 +535,7 @@ function AppShellContent({ children }: AppShellProps) {
             {/* 360 = DETAIL_MIN_PX — the detail pane stays at least a phone wide. */}
             <ResizablePanel defaultSize={65} minSize={20} className="split-detail hidden md:block md:min-w-[360px]">
               <div ref={detailPanelRef} className="relative h-full">
-                <SheetCorners />
+                <SheetCorners slot="detail" />
                 {isDesktop ? (
                   <DetailPanelContent />
                 ) : !hydrated ? (
@@ -565,7 +573,7 @@ function AppShellContent({ children }: AppShellProps) {
             {/* Same header band as the main shell */}
             <ChromeBand />
             <div
-              className="header-bar-grid header-bar-grid-balanced relative z-[1] px-4 w-full pointer-events-auto h-13"
+              className="header-bar-grid header-bar-grid-balanced relative z-[1] px-4 w-full pointer-events-auto h-[var(--bar-h)]"
               // The bare bar scrolls the record to its top, as the main
               // panel's does — it was the title alone here.
               onClick={(e) => { if (e.target === e.currentTarget) scrollMobileDetailToTop() }}
@@ -591,7 +599,7 @@ function AppShellContent({ children }: AppShellProps) {
             </div>
           </div>
           <DetailPanelContent />
-          <SheetCorners />
+          <SheetCorners slot="detail" />
         </div>
         </FreezeDetailPanel>
       )}
@@ -605,4 +613,21 @@ function AppShellContent({ children }: AppShellProps) {
 
 export function AppShell({ children }: AppShellProps) {
   return <AppShellContent>{children}</AppShellContent>
+}
+
+/**
+ * Copies the header as the route changes, for it to leave with its page
+ * (`snapshotLeavingHeader`, used by `KeepAlivePages` on a phone). A
+ * layout-effect cleanup in the FIRST child: it runs in the commit that
+ * changes the route, before the header's later children (its title, its
+ * leading button) are changed.
+ */
+function HeaderSnapshot() {
+  const pathname = usePathname()
+  const markerRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const host = markerRef.current?.parentElement ?? null
+    return () => snapshotLeavingHeader(host)
+  }, [pathname])
+  return <span ref={markerRef} hidden />
 }

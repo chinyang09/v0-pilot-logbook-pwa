@@ -101,7 +101,19 @@ export function resolveSeed(id: string | undefined, custom: PaletteSeed | undefi
   return (presetById(id) ?? presetById(DEFAULT_PALETTE_ID)!).seed
 }
 
-const DEPTH_L: Record<DarkDepth, number> = { dim: 0.17, deep: 0.13, black: 0.075 }
+/**
+ * The dark ground — the SHEET a page is drawn on. Measured off the Claude app
+ * (the owner, Dec 2026: the header region "darker compared to the sheet …
+ * ours too hard to tell in dark mode"): its sheet is #141414 (L 0.19) under a
+ * #0a0a0a band (L 0.145), its controls #2e2e2e (L 0.30). "deep" (the default)
+ * is that sheet; the band is `CHROME_STEP` under it. The ground was 0.13 with
+ * the band at 0.07 — sRGB 7 against 1, which a phone's panel shows as one
+ * black.
+ */
+const DEPTH_L: Record<DarkDepth, number> = { dim: 0.23, deep: 0.19, black: 0.075 }
+/** How far under the ground the header band sits; Night Ops' black ground
+ *  takes a true-black band. */
+const CHROME_STEP: Record<DarkDepth, number> = { dim: 0.045, deep: 0.045, black: 0.075 }
 /**
  * THREE LAYERS, each a visible step from the one under it (Nov 2026): the
  * ground, the CARD on it, and the CONTROL (a thing you press) on the card.
@@ -258,7 +270,7 @@ export interface GeneratedPalette {
    */
   groundHex: string
   /** The resolved colours, for previews and tests. */
-  colors: { background: Oklch; card: Oklch; control: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
+  colors: { background: Oklch; card: Oklch; control: Oklch; chrome: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
 }
 
 export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedPalette {
@@ -290,7 +302,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     control = surface(card.l + 0.065, 1.1)
     border = surface(card.l + 0.085, 1.1)
     sidebar = surface(base + 0.02)
-    chrome = surface(Math.max(0, base - 0.06))
+    chrome = surface(Math.max(0, base - CHROME_STEP[seed.depth]))
     // Dimmed off-white: a large field of #fff is what costs dark adaptation.
     foreground = ink(0.9)
     secondaryForeground = ink(0.82)
@@ -374,7 +386,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
   return {
     tokens,
     groundHex: toHex(chrome),
-    colors: { background, card, control, foreground, muted, primary, primaryForeground },
+    colors: { background, card, control, chrome, foreground, muted, primary, primaryForeground },
   }
 }
 

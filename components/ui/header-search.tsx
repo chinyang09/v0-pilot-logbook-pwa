@@ -6,6 +6,7 @@ import { createPortal } from "react-dom"
 import { Search, X } from "lucide-react"
 import { setHeaderSearch } from "@/lib/layout/header-chrome"
 import { pressAction } from "@/components/ui/header-controls"
+import { HEADER_EASE, HEADER_MOTION_MS } from "@/lib/motion"
 
 interface HeaderSearchProps {
   isOpen: boolean
@@ -16,18 +17,18 @@ interface HeaderSearchProps {
 }
 
 /**
- * How long the field takes to grow or shrink. It was 900ms (the owner's
- * "approximately 1 sec"), then "reduce timing so it feels smooth while not
- * too slow" (Dec 2026).
+ * How long the field takes to grow or shrink: the header's one clock
+ * (`HEADER_MOTION_MS`, ~300ms, measured off the Claude app), which the panel
+ * scrolling the title into the bar runs on too.
  */
-const SEARCH_RESIZE_MS = 340
-const SEARCH_EASE = "cubic-bezier(0.2, 0, 0, 1)"
+const SEARCH_RESIZE_MS = HEADER_MOTION_MS
+const SEARCH_EASE = HEADER_EASE
 /** The field's corner — the 44px control's own radius. */
 const R = 22
 
 type Box = { left: number; top: number; width: number; height: number }
 /** The ghost of the field as it was, shrinking into where it now is. */
-type Ghost = { box: Box; from: Box; to: Box; mode: "editing" | "applied"; value: string; key: number }
+type Ghost = { box: Box; from: Box; to: Box; toIdle: boolean; value: string; key: number }
 
 const contains = (outer: Box, inner: Box) =>
   inner.left >= outer.left - 1 && inner.left + inner.width <= outer.left + outer.width + 1
@@ -83,7 +84,16 @@ export function HeaderSearch({
     return () => cancelAnimationFrame(id)
   }, [opened])
 
+  // One close per opening: `close` blurs the field, and the blur's own
+  // `finishEditing` closes too — with the same stale `isOpen`, so the page's
+  // toggle ran twice and a search closed by a mouse click on ← opened again.
+  const closingRef = useRef(false)
+  useEffect(() => {
+    if (opened) closingRef.current = false
+  }, [opened])
   const close = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
     inputRef.current?.blur()
     // Not `setApplied(false)` here: if the page's toggle lands a render
     // later, that commit read as applied → EDITING, the field grew to the
@@ -119,43 +129,57 @@ export function HeaderSearch({
   // into button"). The layout changes at once; what moves is a CLIP:
   //
   // - growing (the new box holds the old one): the real field is clipped to
-  //   the old box and the clip opens to its own — out to both sides;
+  //   the old box and the clip opens to its own; idle, the old box is the
+  //   ACTIONS' (the search button to the row's edge), so the field's left
+  //   edge travels and its right one stays, its icon and text carried along;
   // - shrinking: a GHOST of the field as it was (fixed, over the bar) closes
-  //   its clip onto the new box while the real one waits under it, hidden.
+  //   its clip onto the new box while the real one waits under it, hidden —
+  //   or, back to idle, onto the actions, which show through as it lands.
   //
   // Clip-path only, on the compositor's side of things: no width is
   // animated, so nothing reflows per frame. The boxes are read in a layout
   // effect (after the commit, before paint) and in a ResizeObserver.
   const wrapRef = useRef<HTMLDivElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
   const lastBox = useRef<Box | null>(null)
+  const modeRef = useRef(mode)
   const lastMode = useRef(mode)
   const lastValue = useRef(value)
   const [ghost, setGhost] = useState<Ghost | null>(null)
   const ghostKey = useRef(0)
-  const readBox = (el: HTMLElement): Box => {
+  /** The field's box — or, idle, the box of the ACTIONS from the search
+   *  button to the row's right edge: the field grows out of the whole group
+   *  and shrinks back into it, as the Claude app's does (its left edge
+   *  travelling, its right edge on the row's). */
+  const readBox = (el: HTMLElement, idle: boolean): Box => {
     const r = el.getBoundingClientRect()
-    return { left: r.left, top: r.top, width: r.width, height: r.height }
+    const right = idle ? (el.parentElement?.getBoundingClientRect().right ?? r.right) : r.right
+    return { left: r.left, top: r.top, width: Math.max(r.width, right - r.left), height: r.height }
   }
   useLayoutEffect(() => {
     const el = wrapRef.current
     const prevMode = lastMode.current
     const prevValue = lastValue.current
+    modeRef.current = mode
     lastMode.current = mode
     lastValue.current = value
     if (!el || prevMode === mode) return
     const from = lastBox.current
-    const to = readBox(el)
+    const to = readBox(el, mode === null)
     lastBox.current = to
     if (!from || prefersReducedMotion()) return
     el.getAnimations().forEach((a) => a.cancel())
     if (contains(to, from)) {
-      // Grow: from the old box, out to both sides.
+      // Grow: from the old box, out — its contents (the icon, the text)
+      // carried along by the left edge, as a field that is pulled open.
       const l = Math.max(0, from.left - to.left)
       const r = Math.max(0, to.left + to.width - (from.left + from.width))
+      const timing = { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE }
       el.animate(
         [{ clipPath: `inset(0px ${r}px 0px ${l}px round ${R}px)` }, { clipPath: `inset(0px 0px 0px 0px round ${R}px)` }],
-        { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE },
+        timing,
       )
+      if (l > 0) fieldRef.current?.animate([{ transform: `translateX(${l}px)` }, { transform: "none" }], timing)
     } else if (prevMode) {
       // Shrink: the field as it was closes onto where it now is. The ghost
       // spans both boxes (the button can sit a few px past the field's
@@ -166,7 +190,7 @@ export function HeaderSearch({
         box: { left, top: from.top, width: right - left, height: from.height },
         from,
         to,
-        mode: prevMode,
+        toIdle: mode === null,
         value: prevValue,
         key: ++ghostKey.current,
       })
@@ -178,7 +202,7 @@ export function HeaderSearch({
     const el = wrapRef.current
     if (!el) return
     const ro = new ResizeObserver(() => {
-      lastBox.current = readBox(el)
+      lastBox.current = readBox(el, modeRef.current === null)
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -190,10 +214,17 @@ export function HeaderSearch({
     const { box, from, to } = ghost
     const inset = (b: Box) =>
       `inset(0px ${Math.max(0, box.left + box.width - (b.left + b.width))}px 0px ${Math.max(0, b.left - box.left)}px round ${R}px)`
-    const anim = g.animate(
-      [{ clipPath: inset(from) }, { clipPath: inset(to) }],
-      { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE, fill: "forwards" },
-    )
+    const timing = { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE, fill: "forwards" as const }
+    const anim = g.animate([{ clipPath: inset(from) }, { clipPath: inset(to) }], timing)
+    // Its contents ride the left edge in.
+    const shift = to.left - from.left
+    const content = g.firstElementChild as HTMLElement | null
+    if (shift > 0) content?.animate([{ transform: "none" }, { transform: `translateX(${shift}px)` }], timing)
+    // Back into the actions: the joined buttons are under it, in place, and
+    // show through as it lands.
+    if (ghost.toIdle) {
+      g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: SEARCH_RESIZE_MS, fill: "forwards" })
+    }
     const done = () => setGhost((cur) => (cur?.key === ghost.key ? null : cur))
     anim.onfinish = done
     anim.oncancel = done
@@ -213,8 +244,9 @@ export function HeaderSearch({
         // is exactly as wide as it is tall, like its neighbours.
         flex: mode ? "1 1 0%" : "none",
         width: mode ? undefined : 44,
-        // Under the ghost while it closes onto this box.
-        opacity: ghost ? 0 : undefined,
+        // Under the ghost while it closes onto this box — but not the button
+        // it closes into: that shows through as the ghost lands.
+        opacity: ghost && !ghost.toIdle ? 0 : undefined,
       }}
     >
       <div className="relative flex h-11 w-full min-w-0 items-center">
@@ -229,7 +261,7 @@ export function HeaderSearch({
             <Search className="h-5 w-5" />
           </button>
         ) : (
-          <div className="flex w-full min-w-0 items-center gap-2 pl-3.5 pr-3">
+          <div ref={fieldRef} className="flex w-full min-w-0 items-center gap-2 pl-3.5 pr-3">
             <Search className="h-[18px] w-[18px] flex-shrink-0 text-muted-foreground" aria-hidden />
             <input
               ref={inputRef}

@@ -34,8 +34,13 @@ export function ChromeBand({ className }: { className?: string }) {
  * (absolute, so its parent must be `relative`), never on the viewport, so a
  * split layout rounds each panel's own corners.
  */
-export function SheetCorners({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("sheet-corners pointer-events-none absolute inset-x-0 z-[98]", className)} />;
+/**
+ * The sheet's corners at the bar, with the hairline along its top (the
+ * Claude app's edge). `slot` says whose title can stand over the sheet —
+ * while it does, the hairline is not drawn (`html[data-title-open-*]`).
+ */
+export function SheetCorners({ className, slot = "main" }: { className?: string; slot?: "main" | "detail" }) {
+  return <div aria-hidden data-slot={slot} className={cn("sheet-corners pointer-events-none absolute inset-x-0 z-[98]", className)} />;
 }
 
 /**

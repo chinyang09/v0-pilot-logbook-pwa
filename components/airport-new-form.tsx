@@ -555,8 +555,8 @@ function NewAirportPanel({ children }: { children: React.ReactNode }) {
         <ScrollIndicator />
         <div className="flex min-h-[calc(100%+4rem)] flex-col">
           <div ref={spacerRef} className="h-chrome-top" />
-          <div className="px-panel pb-5 pt-4">
-            <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold">
+          <div className="px-panel pb-3 pt-[3px]">
+            <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold leading-[1.2]">
               New Airport
             </h2>
           </div>

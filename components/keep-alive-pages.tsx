@@ -11,6 +11,7 @@ import {
   setPageTransitionRunning,
   snapshotLeavingPage,
   takeLeavingSnapshot,
+  takeLeavingHeader,
   type PageTransitionKind,
 } from "@/lib/layout/page-transition"
 
@@ -206,7 +207,7 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 }
 
 /** How long each kind runs, its exit included (globals.css `.page-*`). */
-const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 310, pop: 330, fade: 260 }
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 430, pop: 480, fade: 260 }
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
@@ -335,6 +336,16 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     const incoming = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
     const leavingKept = prev in PERSISTENT_PAGES
     const outgoing = leavingKept ? (pageElsRef.current.get(prev) ?? null) : takeLeavingSnapshot(stack)
+    // On a phone the header goes WITH its page (the Claude app moves the whole
+    // screen): a copy of the leaving header rides in the leaving page, and the
+    // shell's header takes the arriving page's animation. Beside a detail
+    // panel the header spans both panels and stays put.
+    const leavingHeader = takeLeavingHeader()
+    const header =
+      !window.matchMedia("(min-width: 720px)").matches && outgoing && leavingHeader
+        ? document.querySelector<HTMLElement>("[data-shell-header]")
+        : null
+    const headerTravels = !!header && !header.classList.contains("hidden")
     if (!incoming) {
       if (!leavingKept) outgoing?.remove()
       return
@@ -348,13 +359,22 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
         outgoing.className = "absolute inset-0 flex flex-col bg-background"
         outgoing.setAttribute("aria-hidden", "true")
       }
-      // Under the arriving page on a push, over it on a pop and a fade.
-      outgoing.style.zIndex = kind === "push" ? "0" : "2"
+      // Under the arriving page on a push, over it on a pop and a fade — and,
+      // with the header travelling, over the arriving header too (the
+      // shell's header is z-99, earlier in the tree).
+      outgoing.style.zIndex = kind === "push" ? "0" : headerTravels ? "99" : "2"
+      if (headerTravels && leavingHeader) outgoing.appendChild(leavingHeader)
       outgoing.style.pointerEvents = "none"
       outgoing.setAttribute("inert", "")
       outgoing.classList.add(`page-${kind}-out`)
     }
     incoming.classList.add(`page-${kind}-in`)
+    if (headerTravels && header) {
+      // Scaled about the PAGE's centre, so header and page grow as one.
+      const h = stackSizeRef.current?.height ?? window.innerHeight
+      header.style.setProperty("--page-origin", `50% ${h / 2}px`)
+      header.classList.add(`page-${kind}-in`)
+    }
     // The darker ground round a page that shrinks or slides (`.page-stage`).
     const staged = kind !== "fade"
     if (staged) stack.classList.add("page-stage")
@@ -365,6 +385,11 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       done = true
       window.clearTimeout(timer)
       incoming.classList.remove(`page-${kind}-in`)
+      if (headerTravels && header) {
+        header.classList.remove(`page-${kind}-in`)
+        header.style.removeProperty("--page-origin")
+      }
+      leavingHeader?.remove()
       if (staged) stack.classList.remove("page-stage")
       if (outgoing) {
         outgoing.classList.remove(`page-${kind}-out`)
