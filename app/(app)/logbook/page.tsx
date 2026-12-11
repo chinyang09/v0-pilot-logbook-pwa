@@ -1,12 +1,11 @@
 "use client"
 
 import { flightSearchFields, matchesTerms, prepareTerm, squashFields } from "@/lib/utils/logbook-search"
-import { SEARCH_INPUT_PROPS } from "@/lib/utils/input-props"
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react"
 import { FlightList, type FlightListRef, type TopRow } from "@/components/flight-list"
 import { useDebounce } from "@/hooks/use-debounce"
 import { type CalendarHandle } from "@/components/logbook-calendar"
-import { CalendarPanel, PANEL_MS, PANEL_MOTION, useStowedWhenClosed } from "@/components/calendar-panel"
+import { CalendarPanel, PANEL_MOTION } from "@/components/calendar-panel"
 import { type FlightLog } from "@/lib/db"
 import { useCreateFlight } from "@/hooks/use-create-flight"
 import {
@@ -17,10 +16,11 @@ import {
   CACHE_KEYS,
 } from "@/hooks/data"
 import { mutate } from "swr"
-import { Calendar, Plane, Plus, Search, SearchX, X } from "lucide-react"
+import { Calendar, Plane, Plus, SearchX } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
 import { GlassContainer } from "@/components/ui/glass-container"
+import { GlassSearchButton } from "@/components/ui/glass-search-button"
 import { pairStart, usePanelDualMonth } from "@/lib/layout/panel-mode"
 import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
@@ -132,11 +132,8 @@ export default function LogbookPage() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const debouncedSearchQuery = useDebounce(searchQuery, 150)
-  /** Committed search terms. Every one must match (AND), so terms stack:
-   *  "TR647" + "WSSS" is that flight number AND that airport. */
-  const [searchTerms, setSearchTerms] = useState<string[]>([])
+  /** The header search (`GlassSearchButton`) is open — typing, or applied. */
   const [showSearch, setShowSearch] = useState(false)
-  const searchStow = useStowedWhenClosed(showSearch)
   const [showMonthPicker, setShowMonthPicker] = useState(false)
 
   // Detail panel integration
@@ -166,9 +163,6 @@ export default function LogbookPage() {
   const flightListRef = useRef<FlightListRef>(null)
   const calendarContainerRef = useRef<HTMLDivElement>(null)
 
-  const searchBlockRef = useRef<HTMLDivElement>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
-
   // Declared (and kept in step) ahead of the measuring effects below, which
   // read it from their ResizeObserver callback.
   const showCalendarRef = useRef(showCalendar)
@@ -183,31 +177,6 @@ export default function LogbookPage() {
   const pendingAbsorbRef = useRef(0)
   /** False for the one commit that applies a resize-driven spacer change. */
   const [spacerAnimated, setSpacerAnimated] = useState(true)
-  const [searchBlockHeight, setSearchBlockHeight] = useState(0)
-
-  // The search block floats above the list, so the list has to reserve its
-  // height. It only changes on focus/blur (the filter row and suggestions
-  // appear), so this is a handful of measurements, not a per-frame cost.
-  useEffect(() => {
-    const el = searchBlockRef.current
-    if (!el) return
-    let rafId = 0
-    const measure = () => setSearchBlockHeight(el.offsetHeight)
-    // No synchronous first measure: the observer reports the first size after
-    // the browser's own layout, where reading it here forced a layout of the
-    // whole app at mount (~60ms at a 4× throttle). The height is only read
-    // while search is OPEN, and the search starts stowed.
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(rafId)
-      rafId = requestAnimationFrame(measure)
-    })
-    ro.observe(el)
-    return () => {
-      cancelAnimationFrame(rafId)
-      ro.disconnect()
-    }
-  }, [])
-
   /**
    * The calendar's natural height, reported by `CalendarPanel` (which measures
    * its own content — the calendar stays MOUNTED and collapsed to 0, so what it
@@ -470,33 +439,25 @@ export default function LogbookPage() {
    */
   const searchIndex = useMemo(() => flights.map(flightSearchFields), [flights])
 
-  // Committed chips AND the text still being typed — so a query narrows the
-  // list live, and pressing Enter only pins it so the next one can stack.
+  // The text narrows the list as it is typed. One term of several words
+  // matches when EVERY word is inside some field ("TR647 WSSS" — the old
+  // stacked chips said the same), see `matchesTerms`.
   const preparedTerms = useMemo(() => {
     const pending = debouncedSearchQuery.trim()
-    return [...searchTerms, ...(pending ? [pending] : [])].map(prepareTerm)
-  }, [searchTerms, debouncedSearchQuery])
+    return pending ? [prepareTerm(pending)] : []
+  }, [debouncedSearchQuery])
 
   const filteredFlights = useMemo(() => {
     if (preparedTerms.length === 0) return flights
     return flights.filter((_, i) => matchesTerms(searchIndex[i], preparedTerms))
   }, [flights, preparedTerms, searchIndex])
 
-  /** Stow/open the search row. Opening focuses the field; stowing clears the
-   *  filters, because a hidden filter silently narrowing the logbook is the
-   *  kind of thing you spend ten minutes not noticing. */
+  /** Open or close the header search. Closing clears it, because a hidden
+   *  filter silently narrowing the logbook is the kind of thing you spend ten
+   *  minutes not noticing. */
   const toggleSearch = useCallback(() => {
     setShowSearch((open) => {
-      if (open) {
-        setSearchQuery("")
-        setSearchTerms([])
-      } else {
-        // Focus only once the row has finished opening, and never let the
-        // focus scroll anything into view: focusing mid-transition made the
-        // browser try to reveal a box that was still growing, which is what
-        // the open read as jank.
-        setTimeout(() => searchInputRef.current?.focus({ preventScroll: true }), PANEL_MS + 20)
-      }
+      if (open) setSearchQuery("")
       return !open
     })
   }, [])
@@ -504,19 +465,7 @@ export default function LogbookPage() {
   const clearAllFilters = useCallback(() => {
     setSelectedDate(null)
     setSearchQuery("")
-    setSearchTerms([])
-  }, [])
-
-  /** Pin the typed text as a chip so the next term stacks on top of it. */
-  const commitSearchTerm = useCallback(() => {
-    const term = searchQuery.trim()
-    if (!term) return
-    setSearchTerms((prev) => (prev.some((t) => t.toLowerCase() === term.toLowerCase()) ? prev : [...prev, term]))
-    setSearchQuery("")
-  }, [searchQuery])
-
-  const removeSearchTerm = useCallback((term: string) => {
-    setSearchTerms((prev) => prev.filter((t) => t !== term))
+    setShowSearch(false)
   }, [])
 
   // The same terms narrow the duties: a code, a description, the kind ("standby").
@@ -525,7 +474,7 @@ export default function LogbookPage() {
     return rosterDuties.filter((entry) => matchesTerms(squashFields(dutySearchFields(entry)), preparedTerms))
   }, [rosterDuties, preparedTerms])
 
-  const hasActiveFilters = searchTerms.length > 0 || searchQuery.trim().length > 0
+  const hasActiveFilters = searchQuery.trim().length > 0
   const isLoading = dbLoading || !dbReady
 
   // Action buttons for the desktop floating glass bar — each in its own glass container.
@@ -609,7 +558,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={SearchX}
           title="No Matching Flights"
-          description="Every term must match."
+          description="Every word must match."
           action={
             <Button variant="outline" size="sm" onClick={clearAllFilters}>
               Clear Search
@@ -641,8 +590,7 @@ export default function LogbookPage() {
     const onKey = (e: KeyboardEvent) => {
       if (!isShortcut(e)) return
       if (e.key === "/") {
-        if (showSearch) searchInputRef.current?.focus({ preventScroll: true })
-        else toggleSearch()
+        if (!showSearch) toggleSearch()
       } else if (e.key === "n" || e.key === "N") {
         handleAddFlight()
       } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && selectedFlightId && isSplitLayout) {
@@ -667,16 +615,16 @@ export default function LogbookPage() {
 
   const logbookActions = useMemo(() => (
     <>
-      <GlassButtonGroup>
-        <GlassGroupButton
-          ariaLabel="Toggle search"
-          ariaPressed={showSearch}
-          active={showSearch}
-          onClick={toggleSearch}
-        >
-          <Search className="h-5 w-5" />
-        </GlassGroupButton>
+      {/* SEARCH — the left-most action; it takes the bar while typed in. */}
+      <GlassSearchButton
+        isOpen={showSearch}
+        onToggle={toggleSearch}
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search flights…"
+      />
 
+      <GlassButtonGroup>
         <GlassGroupButton
           ariaLabel="Toggle calendar"
           ariaPressed={showCalendar}
@@ -728,14 +676,14 @@ export default function LogbookPage() {
         </GlassIconButton>
       )}
     </>
-  ), [showCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, dutiesInView, handleAdd])
+  ), [showCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
 
   // Register actions for the desktop floating bar
   useRegisterMainActions(logbookActions, isActive)
 
   return (
     <div className="h-full relative flex flex-col">
-      {/* FLOATING PANEL STACK — search, then the calendar. Absolute so the
+      {/* FLOATING PANEL — the calendar. Absolute so the
           flight list scrolls behind it (needed for the glass see-through),
           with the list reserving the stack's height in its top spacer. Both
           the calendar's collapse and the list's spacer run on PANEL_MOTION,
@@ -746,78 +694,6 @@ export default function LogbookPage() {
         className="z-40 absolute left-0 right-0"
         style={{ top: "var(--chrome-top)", contain: "layout style paint" }}
       >
-        {/* SEARCH — stowed by default, opened from the header button. It sits
-            between the action buttons and the calendar, and collapses the same
-            way the calendar does so the list is pushed by one movement
-            whichever of the two is opening. */}
-        <div
-          className="overflow-hidden"
-          onTransitionEnd={searchStow.onTransitionEnd}
-          style={{
-            height: showSearch ? searchBlockHeight : 0,
-            transition: PANEL_MOTION,
-          }}
-          aria-hidden={!showSearch}
-          // Stowed at 0px but mounted — inert keeps the hidden field out of
-          // the tab order (see CalendarPanel).
-          inert={!showSearch}
-        >
-          <div ref={searchBlockRef} className="px-2 pb-2" style={searchStow.contentStyle}>
-            <GlassContainer cornerRadius={20} className="w-full">
-              <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
-                <Search className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-
-                {/* Committed terms. Each is one criterion and they AND together. */}
-                {searchTerms.map((term) => (
-                  <button
-                    key={term}
-                    type="button"
-                    onClick={() => removeSearchTerm(term)}
-                    aria-label={`Remove search term ${term}`}
-                    className="relative flex items-center gap-1 rounded-full after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] bg-[var(--on-glass-accent)] px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-[var(--on-glass-accent-strong)]"
-                  >
-                    {term}
-                    <X className="h-3 w-3" aria-hidden />
-                  </button>
-                ))}
-
-                <input
-                  ref={searchInputRef}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault()
-                      commitSearchTerm()
-                    } else if (e.key === "Backspace" && !searchQuery && searchTerms.length) {
-                      // Standard token-field behaviour: backspace on an empty
-                      // field takes the last chip back.
-                      e.preventDefault()
-                      setSearchTerms((prev) => prev.slice(0, -1))
-                    }
-                  }}
-                  enterKeyHint="done"
-                  placeholder={searchTerms.length ? "Add filter…" : "Search flights…"}
-                  aria-label="Search flights"
-                  {...SEARCH_INPUT_PROPS}
-                  className="min-w-[6rem] flex-1 border-0 bg-transparent p-0 text-base outline-none placeholder:text-muted-foreground"
-                />
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={clearAllFilters}
-                    aria-label="Clear all filters"
-                    className="flex-shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            </GlassContainer>
-          </div>
-        </div>
-
         {/* CALENDAR — the shared panel, so this and the dashboard cannot drift
             into looking like two different calendars again. */}
         <CalendarPanel
@@ -883,8 +759,8 @@ export default function LogbookPage() {
           // block carry their own bottom edge, so the gap would read as slack
           // hanging off the panel rather than as breathing room under the
           // chrome. Only one of the two is ever the thing above the list.
-          topGapPx={showSearch || showCalendar ? 0 : LIST_TOP_GAP}
-          topSpacerHeight={`calc(var(--chrome-top) + ${(showSearch || showCalendar ? 0 : LIST_TOP_GAP) + (showSearch ? searchBlockHeight : 0) + (showCalendar ? calendarNaturalHeight : 0)}px)`}
+          topGapPx={showCalendar ? 0 : LIST_TOP_GAP}
+          topSpacerHeight={`calc(var(--chrome-top) + ${(showCalendar ? 0 : LIST_TOP_GAP) + (showCalendar ? calendarNaturalHeight : 0)}px)`}
           topSpacerTransition={spacerAnimated ? PANEL_MOTION : "none"}
           selectedFlightId={selectedFlightId}
           emptyState={emptyState}

@@ -19,6 +19,8 @@ import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { navSections, navHrefs } from "@/components/nav-sections"
+import { useShellHeaderless } from "@/hooks/use-shell-headerless"
+import { onOpenOverlaySidebar } from "@/lib/layout/header-chrome"
 import { NavSyncRim, SyncBadge, SyncStatus, describeSync, useSyncState } from "@/components/sync-status"
 import { haptic } from "@/lib/utils/haptics"
 import { isShortcut } from "@/lib/utils/shortcuts"
@@ -478,6 +480,7 @@ const PillBarContent = memo(function PillBarContent({
 }) {
   const tabsRef = useRef<HTMLDivElement>(null)
   const activeIndex = activeTabIndex(tabs, pathname)
+  const headerless = useShellHeaderless()
   const router = useRouter()
   const reduce = useReducedMotion()
 
@@ -877,8 +880,11 @@ const PillBarContent = memo(function PillBarContent({
         mode === "desktop" ? "h-11" : "h-15"
       )}
     >
-      {/* Sidebar toggle — the bar's one bookend, carrying the sync badge. */}
-      <SidebarToggle onClick={onToggleSidebar} label="Open sidebar" />
+      {/* Sidebar toggle — the bar's one bookend, carrying the sync badge.
+          On a phone the drawer is the HEADER's top-left button now (the
+          Claude app's bar, the owner, Dec 2026); the bar keeps it only where
+          there is no header to hold it — the Flight Deck. */}
+      {(mode === "desktop" || headerless) && <SidebarToggle onClick={onToggleSidebar} label="Open sidebar" />}
 
       {/* Tabs — equally spaced, fill remaining space. The gravity blob sits
           behind the labels and stretches between tabs as the route changes.
@@ -1706,6 +1712,8 @@ function MobilePillMorph({
   const router = useRouter()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const openSidebar = useCallback(() => setSidebarOpen(true), [])
+  // The header's drawer button asks for it (`openOverlaySidebar`).
+  useEffect(() => onOpenOverlaySidebar(openSidebar), [openSidebar])
   const DUR = prefersReducedMotion ? 0 : MORPH_DUR
   const LEAD = prefersReducedMotion ? 0 : MORPH_LEAD
   const TOTAL = DUR + LEAD

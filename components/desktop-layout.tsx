@@ -1,15 +1,16 @@
 "use client"
 
 import type React from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { OWN_BACK_PATHS, forgetDeckReturnUnless, goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
+import { usePathname, useSearchParams } from "next/navigation"
 import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
 import { isPageTransitionRunning } from "@/lib/layout/page-transition"
-import { setDetailOverlayCovers, setPanelDualMonth, useIsHeaderless, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setDetailOverlayCovers, setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { useShellHeaderless } from "@/hooks/use-shell-headerless"
+import { HeaderLeading } from "@/components/header-leading"
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -18,7 +19,7 @@ import {
 import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
-import { useRef, useCallback, useEffect, useState } from "react"
+import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { ChevronLeft } from "lucide-react"
 import { GlassIconButton } from "@/components/ui/glass-icon-button"
 import { cn } from "@/lib/utils"
@@ -76,7 +77,7 @@ function detailPlaceholder(pathname: string | null): string {
 }
 
 /** The phone's detail overlay's pop — `.detail-pop` in globals.css, and a little over. */
-const DETAIL_POP_MS = 300
+const DETAIL_POP_MS = 330
 
 function DetailPanelContent() {
   const { selectedId, setSelectedId } = useDetailPanel()
@@ -145,24 +146,6 @@ function DetailPanelContent() {
 }
 
 /**
- * Back to the Flight Deck, on a page one of its cards led to (`useDeckReturn`)
- * — an installed iOS app has no back of its own. Leads the page's own
- * actions; leaving the page any other way forgets it.
- */
-function DeckReturnButton() {
-  const pathname = usePathname()
-  const router = useRouter()
-  const target = useDeckReturn()
-  useEffect(() => forgetDeckReturnUnless(pathname), [pathname])
-  if (!target || target !== pathname || OWN_BACK_PATHS.has(pathname)) return null
-  return (
-    <GlassIconButton ariaLabel="Back to Flight Deck" onClick={() => goBackToDeck(router)}>
-      <ChevronLeft className="h-5 w-5" />
-    </GlassIconButton>
-  )
-}
-
-/**
  * Unified responsive shell.
  *
  * Breakpoints (all min-widths):
@@ -184,7 +167,7 @@ function AppShellContent({ children }: AppShellProps) {
   // The Flight Deck has no header band where the nav is at the bottom
   // (`useHeaderless`): a phone, and a tablet under 1120px while no detail
   // panel is open (its commits live in the header).
-  const headerless = useIsHeaderless() && (!isDesktop || (!canPushSidebar && mainFullWidth))
+  const headerless = useShellHeaderless()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
 
@@ -314,6 +297,7 @@ function AppShellContent({ children }: AppShellProps) {
   // width. Written as a CSS variable from the observer's own callback — after
   // layout, and without a React render for a value only CSS reads.
   const contentAreaRef = useRef<HTMLDivElement>(null)
+  const shellRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
@@ -376,8 +360,37 @@ function AppShellContent({ children }: AppShellProps) {
     return () => window.clearTimeout(id)
   }, [overlayLeaving])
 
+  // The page UNDER the phone's detail overlay moves with it, as a phone's own
+  // navigation does (the Claude app): it drifts left and dims as the detail
+  // slides in, and grows back from 92% as the detail slides away
+  // (`.behind-push` / `.behind-pop`, over the darker stage). Not when the
+  // overlay comes or goes with a route change — the route's own transition
+  // moves the page then.
+  const behindShownRef = useRef(showMobileOverlay)
+  useLayoutEffect(() => {
+    const was = behindShownRef.current
+    behindShownRef.current = showMobileOverlay
+    if (was === showMobileOverlay || isDesktop || overlayFade) return
+    const area = contentAreaRef.current
+    const stage = shellRef.current
+    if (!area || !stage) return
+    const cls = showMobileOverlay ? "behind-push" : "behind-pop"
+    area.classList.remove("behind-push", "behind-pop")
+    stage.classList.add("page-stage")
+    area.classList.add(cls)
+    const done = () => {
+      area.classList.remove(cls)
+      stage.classList.remove("page-stage")
+    }
+    const id = window.setTimeout(done, DETAIL_POP_MS)
+    return () => {
+      window.clearTimeout(id)
+      done()
+    }
+  }, [showMobileOverlay, isDesktop, overlayFade])
+
   return (
-    <div className="relative h-full w-full flex flex-col bg-background overflow-hidden">
+    <div ref={shellRef} className="relative h-full w-full flex flex-col bg-background overflow-hidden">
       {/* PWA install banner — in layout flow, pushes content down when visible.
           It owns the status-bar inset while it is up; fixed surfaces read
           `--install-banner-height` / `--top-inset` (see the component). */}
@@ -428,14 +441,14 @@ function AppShellContent({ children }: AppShellProps) {
               height of the bar — no tail below it. */}
           <ChromeFade side="top" />
           <div className="relative z-[1] flex items-center px-4 w-full h-13">
-            {/* MAIN region — over the main panel (see `--header-main-w`): its
-                actions, then the page's title once it has scrolled under the
-                bar (`.header-bar-grid` centres it when there is room and gives
-                the buttons their width first when there is not). On a phone it
-                is the whole row. Tapping any bare part scrolls the main panel
-                to the top. */}
+            {/* MAIN region — over the main panel (see `--header-main-w`): the
+                leading button (the drawer, or a Back — `HeaderLeading`), the
+                page's title once it has risen into the bar, then the page's
+                actions flush RIGHT (the owner, Dec 2026, after the Claude app).
+                On a phone it is the whole row. Tapping any bare part scrolls
+                the main panel to the top. */}
             <div
-              className="header-bar-grid h-full min-w-0 cursor-pointer"
+              className="header-bar-grid header-bar-grid-main h-full min-w-0 cursor-pointer"
               style={isDesktop ? { width: "var(--header-main-w)", flex: "none" } : { flex: "1 1 0%" }}
               onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
             >
@@ -443,11 +456,16 @@ function AppShellContent({ children }: AppShellProps) {
                 className="flex items-center gap-2 min-w-0 h-full"
                 onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
               >
-                <DeckReturnButton />
-                {mainActions}
+                <HeaderLeading />
               </div>
               <HeaderTitle slot="main" onClick={scrollMainToTop} />
-              <div aria-hidden className="h-full" onClick={scrollMainToTop} />
+              <div
+                data-header-actions
+                className="flex items-center justify-end gap-2 min-w-0 h-full"
+                onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
+              >
+                {mainActions}
+              </div>
             </div>
 
             {/* DETAIL region — desktop only (mobile shows it in the overlay):

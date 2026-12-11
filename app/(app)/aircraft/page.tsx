@@ -6,7 +6,7 @@ import type React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-calibrated-row"
-import { Plane, Loader2, Star, Plus, Trash2, ChevronRight, ChevronLeft } from "lucide-react"
+import { Plane, Loader2, Star, Plus, Trash2, ChevronRight } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { useDebounce } from "@/hooks/use-debounce"
 import {
@@ -42,6 +42,7 @@ import { SwipeableCard } from "@/components/swipeable-card"
 import { usePageActive } from "@/hooks/use-page-active"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { GlassSearchButton } from "@/components/ui/glass-search-button"
+import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
 import { GlassIconButton } from "@/components/ui/glass-icon-button"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 
@@ -650,14 +651,6 @@ export default function AircraftPage() {
   const picking = selectMode && !!flightId
   const aircraftActions = useMemo(() => (
     <>
-      {/* Picking for a flight: the way back to it comes first. This page is
-          also the tab, and without it nothing said the list was a choice or
-          how to leave it but the system back gesture. */}
-      {picking && (
-        <GlassIconButton ariaLabel="Back to the flight" onClick={() => router.back()}>
-          <ChevronLeft className="h-5 w-5" />
-        </GlassIconButton>
-      )}
       <GlassSearchButton
         isOpen={desktopSearchOpen}
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
@@ -669,9 +662,13 @@ export default function AircraftPage() {
         <Plus className="h-5 w-5" />
       </GlassIconButton>
     </>
-  ), [handleAddClick, searchQuery, desktopSearchOpen, picking, router])
+  ), [handleAddClick, searchQuery, desktopSearchOpen])
 
   useRegisterMainActions(aircraftActions, isActive)
+  // Picking for a flight: the way back to it is the header's leading button —
+  // this page is also the tab, and without it nothing said the list was a
+  // choice or how to leave it but the system back gesture.
+  useRegisterHeaderBack(picking ? { label: "Back to the flight", onBack: () => router.back() } : null, isActive)
 
   return (
     <PageContainer

@@ -640,65 +640,90 @@ textarea:focus-within {
   to   { transform: translateY(var(--cal-step-y, 0)); opacity: 0; }
 }
 
-/* The phone's detail overlay is PUSHED in from the right and POPPED back out
-   to it, as a phone's own detail view moves (desktop-layout.tsx). Transforms
-   only, so the slide runs on the compositor while the form mounts; the shadow
-   on its leading edge is off screen at rest. Reduced motion: a short fade. */
-@keyframes detail-push-in {
-  from { transform: translate3d(100%, 0, 0); }
-  to   { transform: none; }
+/* NAVIGATION MOTION — the Claude app on Android (the owner, Dec 2026: "it is
+   snappy. Navigating to — slide in. Navigating out from detail to main or
+   back button, it is a slide with reduced opacity and scaled down size,
+   before scaling up to full size and full opacity"). One curve for all of it,
+   quick to start and long to settle; transform and opacity only, on the
+   compositor.
+
+   | | the page arriving | the page leaving |
+   |---|---|---|
+   | push | slides in from the right | drifts a fifth left and dims |
+   | pop | grows from 92%, out of the dark | slides a little right, shrinks and fades |
+   | fade (tab to tab) | fades in, a hair under full size | fades out |
+
+   While a push or pop runs, what shows round a shrunk page is the STAGE — a
+   darker ground (`.page-stage`), so the page reads as a card lifted off it;
+   a page in a pop has rounded corners for the same reason (a static radius:
+   animated, it repaints the page every frame). Used by the route changes
+   (`KeepAlivePages`) and by the phone's detail overlay (desktop-layout.tsx:
+   `.detail-push` / `.detail-pop` on the overlay, `.behind-push` /
+   `.behind-pop` on the page under it). Reduced motion: short fades. */
+:root {
+  --nav-ease: cubic-bezier(0.2, 0, 0, 1);
+  --nav-push-ms: 280ms;
+  --nav-pop-ms: 300ms;
+  --page-stage: color-mix(in oklch, var(--background), var(--foreground) 16%);
 }
-@keyframes detail-pop-out {
-  from { transform: none; }
-  to   { transform: translate3d(100%, 0, 0); }
+.dark {
+  --page-stage: color-mix(in oklch, var(--background), black 70%);
 }
+.page-stage {
+  background-color: var(--page-stage) !important;
+}
+@keyframes nav-push-in { from { transform: translate3d(100%, 0, 0); } }
+@keyframes nav-push-out { to { transform: translate3d(-20%, 0, 0); } }
+@keyframes nav-pop-in { from { transform: scale(0.92); opacity: 0.5; } }
+@keyframes nav-pop-out { to { transform: translate3d(16%, 0, 0) scale(0.9); opacity: 0; } }
+@keyframes nav-dim-in { from { opacity: 0; } to { opacity: 0.18; } }
 @keyframes detail-fade-in { from { opacity: 0; } }
 @keyframes detail-fade-out { to { opacity: 0; } }
-.detail-push,
-.detail-pop {
-  box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25);
-}
-.detail-push { animation: detail-push-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
-.detail-pop { animation: detail-pop-out 260ms cubic-bezier(0.4, 0, 0.9, 0.6) both; }
-.detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
-.detail-fade-leave { animation: detail-fade-out 160ms ease-in both; }
-@media (prefers-reduced-motion: reduce) {
-  .detail-push { animation: detail-fade-in 150ms ease-out backwards; }
-  .detail-pop { animation: detail-fade-out 150ms ease-in both; }
-}
-
-/* ROUTE transitions (`KeepAlivePages`, `lib/layout/page-transition.ts`):
-   a page reached from another slides in from the right over it while the
-   one left behind drifts a quarter to the left and dims; back is the
-   reverse; between top-level destinations, a fade-through. Transform and
-   opacity only. The dim is a pseudo-element on the page under the other. */
-@keyframes page-push-in { from { transform: translate3d(100%, 0, 0); } }
-@keyframes page-push-out { to { transform: translate3d(-25%, 0, 0); } }
-@keyframes page-pop-in { from { transform: translate3d(-25%, 0, 0); } }
-@keyframes page-pop-out { to { transform: translate3d(100%, 0, 0); } }
-@keyframes page-dim-in { from { opacity: 0; } to { opacity: 0.2; } }
-@keyframes page-dim-out { from { opacity: 0.2; } to { opacity: 0; } }
 @keyframes page-fade-in { from { opacity: 0; transform: scale(0.985); } }
 @keyframes page-fade-out { to { opacity: 0; } }
-.page-push-in { animation: page-push-in 320ms cubic-bezier(0.32, 0.72, 0, 1) backwards; box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25); }
-.page-push-out { animation: page-push-out 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-.page-pop-in { animation: page-pop-in 280ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
-.page-pop-out { animation: page-pop-out 280ms cubic-bezier(0.4, 0, 0.9, 0.6) forwards; box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25); }
-.page-push-out::after,
-.page-pop-in::after {
+
+.detail-push,
+.page-push-in {
+  animation: nav-push-in var(--nav-push-ms) var(--nav-ease) backwards;
+  box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25);
+}
+.behind-push,
+.page-push-out {
+  animation: nav-push-out var(--nav-push-ms) var(--nav-ease) forwards;
+}
+.behind-push { animation-fill-mode: none; }
+.detail-pop,
+.page-pop-out {
+  animation: nav-pop-out var(--nav-pop-ms) var(--nav-ease) both;
+  border-radius: 24px;
+  overflow: clip;
+}
+.behind-pop,
+.page-pop-in {
+  animation: nav-pop-in var(--nav-pop-ms) var(--nav-ease) backwards;
+  border-radius: 24px;
+  overflow: clip;
+}
+.behind-push::after,
+.page-push-out::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 50;
+  z-index: 100;
   background: #000;
   pointer-events: none;
+  animation: nav-dim-in var(--nav-push-ms) var(--nav-ease) forwards;
 }
-.page-push-out::after { animation: page-dim-in 320ms cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-.page-pop-in::after { animation: page-dim-out 280ms cubic-bezier(0.32, 0.72, 0, 1) forwards; }
-.page-fade-in { animation: page-fade-in 220ms cubic-bezier(0.2, 0, 0, 1) 40ms backwards; }
+.behind-push::after { animation-fill-mode: none; opacity: 0; }
+.detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
+.detail-fade-leave { animation: detail-fade-out 160ms ease-in both; }
+.page-fade-in { animation: page-fade-in 220ms var(--nav-ease) 40ms backwards; }
 .page-fade-out { animation: page-fade-out 120ms linear forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .page-fade-in { animation: detail-fade-in 150ms ease-out backwards; }
+  .detail-push, .page-push-in, .behind-pop, .page-pop-in, .page-fade-in { animation: detail-fade-in 150ms ease-out backwards; }
+  .detail-pop, .page-pop-out { animation: detail-fade-out 150ms ease-in both; }
+  .behind-push, .page-push-out { animation: none; }
+  .behind-push::after, .page-push-out::after { display: none; }
 }
 
 /* Sidebar width variable */
@@ -1589,8 +1614,8 @@ textarea:focus-within {
  * The main region's second side holds nothing, so it may shrink to 0; the
  * mobile detail overlay's holds the commits (`-balanced`); the desktop detail
  * region first clears the nav pill when the pill is in this row (`-detail`).
- * An open search takes the whole region (`:has`), since the
- * search field is what the reader is looking at then.
+ * The main region is its own shape (`-main`, below): leading button, title,
+ * actions on the right.
  */
 .header-bar-grid {
   display: grid;
@@ -1631,11 +1656,29 @@ textarea:focus-within {
 .header-bar-grid > :first-child:empty + [data-header-title][data-fly] {
   padding-left: 0;
 }
-.header-bar-grid:has([data-search-open]) {
-  grid-template-columns: minmax(0, 1fr) 0 0;
+/* The MAIN region (the Claude app's bar — the owner, Dec 2026): the leading
+   button (drawer or Back) on the left, the title from the start of what is
+   left, the page's actions flush RIGHT. Equal in specificity to the fly rule
+   above and after it, so it wins. */
+.header-bar-grid-main,
+.header-bar-grid-main:has(> [data-header-title][data-fly]) {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
 }
-.header-bar-grid:has([data-search-open]) > [data-header-title] {
+.header-bar-grid-main > [data-header-title] {
+  justify-content: flex-start;
+}
+/* The header SEARCH (`GlassSearchButton`): open, the title steps aside and
+   the actions' cell takes the row; while it is typed in, the other actions
+   step aside too and the field is the whole bar but for the leading ←. */
+.header-bar-grid.header-bar-grid-main:has([data-search-mode]) {
+  grid-template-columns: max-content 0 minmax(0, 1fr);
+}
+.header-bar-grid-main:has([data-search-mode]) > [data-header-title] {
   visibility: hidden;
+  padding: 0;
+}
+[data-header-actions]:has([data-search-mode="editing"]) > :not([data-search-mode]) {
+  display: none;
 }
 
 /*

@@ -2157,16 +2157,17 @@ instead (`header: "label"`), so no name appears twice.
   app has no back gesture or button, so a card's title-bar link (FDP ›, Currencies ›,
   Summary), a crew member or the Briefing button left the pilot on that page
   with only the tabs. `ctx.go` marks the path
-  (`markDeckReturn`); the shell's main header leads with "Back to Flight
-  Deck" while that page is on screen (`DeckReturnButton`); Back pops the
+  (`markDeckReturn`); the header's leading (top-left) button is "Back to Flight
+  Deck" while that page is on screen (`HeaderLeading`); Back pops the
   navigation's entry when it is the only one since, else navigates to `/`
   (`goBackToDeck`) — the deck is kept alive, timeline and all, so it is as it
   was. Leaving that page any other way forgets it. `w:<id>` (a card in the panel)
-  is gone; a remembered one is cleared. A page that draws its OWN Back in
-  the header (`OWN_BACK_PATHS` — the briefing, reached from the logbook's
-  swipe too) keeps it alone: the shell's stands down and the page's own goes
-  to the deck when the deck sent the pilot (two Backs side by side was the
-  owner's report). A detail opened over a page (a crew member on a phone)
+  is gone; a remembered one is cleared. A page with a Back of its OWN puts it
+  in that same slot (`useRegisterHeaderBack` — the briefing, reached from the
+  logbook's swipe too, `OWN_BACK_PATHS`; a picker's "Back to the flight"; a new
+  crew member), which outranks the deck's, so there is never a second Back
+  (two side by side was the owner's report); the briefing's goes to the deck
+  when the deck sent the pilot. A detail opened over a page (a crew member on a phone)
   has the overlay's Back, which returns to the page it came from.
 - **The WIDE grid** — past a phone the bento has as many columns as its width
   holds (`columnsFor`) with places of its own (`ooo:dashboard-places-wide:v9`
@@ -2950,7 +2951,7 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
 | Key | Does | Where |
 |---|---|---|
 | `1`–`4` | the nav's tabs, in the pilot's own order (`useHardwareNav`) | everywhere |
-| `/` | opens search (focuses it when already open) | logbook |
+| `/` | opens the header search | logbook |
 | `N` | new flight | logbook |
 | `↑` `↓` | the flight above / below the open one | logbook, split layout, focus on the list's side |
 
@@ -3235,11 +3236,11 @@ between the day rules, and a capsule inside them read as a different control.
 The **absorb** logic stays in the logbook
 (`handleCalendarHeight`): only the ResizeObserver moved.
 
-### The Logbook's Floating Panels (search + calendar)
+### The Logbook's Floating Panel (the calendar)
 
-The search block and the calendar both live in ONE absolutely-positioned stack
-at `--chrome-top`, and the list reserves their combined height in its
-`topSpacerHeight`. Two things make that work:
+The calendar lives in an absolutely-positioned stack at `--chrome-top`, and
+the list reserves its height in its `topSpacerHeight` (the search moved into
+the header, Dec 2026 — "The header", below). Two things make that work:
 
 - **`overflow-anchor: none` on the list scroller.** Growing the spacer is how
   the panels push the list down. Browsers' scroll ANCHORING exists to stop
@@ -3275,15 +3276,12 @@ so a card all but gone under the calendar still named the day, and it ignored
 that gap. The day changes as the next card takes over that half, in both
 directions.
 
-**Search is a token field, stowed by default.** A header button opens it
-between the action buttons and the calendar, and it collapses on the same
-`PANEL_MOTION`, so whichever panel is opening the list is pushed by one
-movement. Typing filters live; pressing Enter pins the text as a CHIP so the
-next term stacks on it, and every chip must match (AND) — `TR647` then `WSSS`
-is that flight number *and* that airport. Backspace on an empty field takes
-the last chip back, and stowing clears the terms, because a hidden filter
-quietly narrowing the logbook is the kind of thing you don't notice for ten
-minutes.
+**Search is the HEADER's search** (`GlassSearchButton`, Dec 2026 — it was a
+token field in a floating panel under the bar, with chips that ANDed). Typing
+filters live; one query of several words matches when every word is inside
+some field ("TR647 WSSS", below), which is what the stacked chips said.
+Closing it clears it, because a hidden filter quietly narrowing the logbook is
+the kind of thing you don't notice for ten minutes.
 
 **A term is matched SQUASHED, not exactly** (`lib/utils/logbook-search.ts`,
 `logbook-search.test.ts`). Both sides are lowercase letters and digits only,
@@ -3946,7 +3944,7 @@ re-renders).
   the owner, Nov 2026). The bar used to end in a cloud button — 32px of every
   phone's tab width, to show a state that is "fine" nearly always. Now:
 
-  | | the bar's bottom edge (`NavSyncRim`) | the sidebar button (`SyncBadge`) |
+  | | the bar's bottom edge (`NavSyncRim`) | the drawer button (`SyncBadge`) — the header's top-left on a phone, the bar's on the headerless Flight Deck and the desktop pill |
   |---|---|---|
   | synced | nothing | nothing |
   | changes waiting | nothing | their count, amber |
@@ -4610,6 +4608,37 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   (`LeavingSnapshot` clones it in a layout-effect cleanup, which runs before
   React removes its nodes, noting its scroll offsets — a copy starts at the
   top). A second navigation settles the first at once. Reduced motion: fades.
+  The MOTION is the Claude app's (Dec 2026 — the owner: "snappy … navigating
+  to — slide in. Navigating out … a slide with reduced opacity and scaled down
+  size, before scaling up to full size and full opacity"): ONE curve
+  (`--nav-ease`, 0.2 0 0 1), push 280ms — in from the right, the page left
+  drifts a fifth left and dims; pop 300ms — the page left slides 16% right,
+  shrinks to 0.9 and fades, the page returned to grows from 0.92 and half
+  opacity — over a darker STAGE (`.page-stage`) with 24px corners (static:
+  animated, a radius repaints the page each frame). The phone's DETAIL
+  overlay moves the same way, and so does the page UNDER it
+  (`.behind-push` / `.behind-pop` on the content area, desktop-layout.tsx),
+  except when the overlay comes or goes with a route change.
+- **The header is the Claude app's bar** (Dec 2026; `HeaderLeading`,
+  `lib/layout/header-chrome.ts`, `.header-bar-grid-main`): ONE leading button
+  at the top LEFT, the title from the start of what is left, the page's
+  actions flush RIGHT. The leading button is, in order: ← while the search is
+  typed in; a page's own Back (`useRegisterHeaderBack`); Back to Flight Deck;
+  else the DRAWER (`openOverlaySidebar` opens the bottom bar's morph, which
+  keeps no drawer of its own — except on the headerless Flight Deck, which has
+  no top-left to hold it, `useShellHeaderless`). At 1120px and up the nav pill
+  in the header carries the drawer, and the slot holds only a Back; the main
+  region still ends short of the pill.
+- **The header SEARCH** (`GlassSearchButton`; the logbook, aircraft, airports,
+  crew): the LEFT-MOST action. Tapped, the field takes the whole bar, the
+  drawer turns into ←, the other actions and the title step aside
+  (`[data-search-mode="editing"]`); it filters as it is typed; Enter (or the
+  keyboard going away) leaves editing — with text the field shrinks with its
+  × and the drawer and actions come back (`applied`), empty it closes; ← and ×
+  clear and close (they keep the focus on press, so the blur cannot close it
+  under the finger and turn ← into the drawer). While it is open a page's
+  large title is in the bar (the panel scrolled past it) and comes back on
+  close if the pilot has not scrolled since.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -6838,7 +6867,9 @@ When making changes, be aware of these high-impact files:
 - Do not give the calendar's collapse and the list spacer separate animations — they share `PANEL_MOTION`, or the panel opens and the list catches up afterwards as a visible second stage. The calendar stays MOUNTED at `height: 0` so its natural height is measurable and the collapse is a px transition the spacer can match
 - Do not make the panel divider draggable again, and do not raise the main panel's `minSize` percent above what 360px needs — the two widths are a toggle, and a free drag flips the calendar's layout mid-gesture
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
-- Do not reintroduce search CATEGORIES on the logbook — search is a token field: the typed text filters live, Enter pins it as a chip, and chips AND together. The old category tabs were a precondition (typing did nothing until one was picked), and stacking terms covers what they did without the mode
+- Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`GlassSearchButton`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
+- Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps a drawer only where there is no header (`useShellHeaderless`). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
+- Do not animate the route or overlay transitions on more than one curve or with a radius that moves — `--nav-ease`, `--nav-push-ms` / `--nav-pop-ms`, and a static 24px corner over `.page-stage`; keep the overlay's `DETAIL_POP_MS` and the keep-alive `TRANSITION_MS` a little over the CSS durations
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
@@ -6956,7 +6987,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
-- Do not let a panel's title scroll away under the bar — a panel with a large title publishes it through `useCollapsingTitle` (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`), and the HEADER draws it RISING into the bar with the scroll: a copy over the heading (which goes transparent, so a screen reader still reads it), up with the content, shrinking to 17px and sliding to the start of the bar's title cell after the buttons on its left, arriving when its centre meets the bar's and held there (`components/header-title.tsx`, the owner, Dec 2026, after the Claude app). One transform per scroll event from a passive listener, geometry read in a ResizeObserver; during a route transition the page's own heading carries it (it moves with the page) and the copy takes over when it lands. Keep the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`), or a short page cannot scroll the title home. The landing cell is the middle cell of a `.header-bar-grid`, laid out start-aligned while a title flies (`:has([data-fly])`), so it never lands under a button. The flight form's route row keeps the old "fade" mode
+- Do not let a panel's title scroll away under the bar, or follow the scroll into it — a panel with a large title publishes it through `useCollapsingTitle` (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`), and the HEADER snaps it: in the page until scrolled HALF the way to the bar, then a copy over the heading (which goes transparent, so a screen reader still reads it) flies to the start of the bar's title cell at 17px in 280ms, along a curve round the drawer — two nested elements, Y on `EASE_IN`, X and scale on `EASE_OUT` going up, mirrored coming down — and back the same way (`components/header-title.tsx`, the owner, Dec 2026: "there is no in between"). Measure it from LAYOUT offsets (`offsetIn`), never a rect: a page sliding in under a route transition must be measured where it will rest, so a page arriving with its title in the bar shows it there from the first frame. Keep the copy above the leading button (`z-[2]`). Keep the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`), or a short page cannot scroll the title home. The landing cell is the middle cell of a `.header-bar-grid`, laid out start-aligned while a title flies (`:has([data-fly])`), so it never lands under a button. The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save
 - Do not use a native `<select>` (laid over a row or bare) or a Radix Select for a choice — it is `ChoicePicker`/`OptionMenu`, the app's own menu on the glass face. The platform's control is a different thing on every device and like nothing else in the app. And give the trigger the whole row, never a corner of it

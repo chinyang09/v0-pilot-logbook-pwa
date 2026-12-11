@@ -15,9 +15,10 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Building2, ChevronLeft, ChevronRight, CloudSun, FileText, FileUp, MapPinned, ScrollText } from "lucide-react"
+import { Building2, ChevronRight, CloudSun, FileText, FileUp, MapPinned, ScrollText } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { PageLoading } from "@/components/ui/page-loading"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -103,21 +104,17 @@ function BriefingPage() {
   // The page's own Back is the ONLY one (the shell's stands down here,
   // `OWN_BACK_PATHS`); sent from the Flight Deck it goes back to the deck.
   const fromDeck = useDeckReturn() === "/briefing"
+  useRegisterHeaderBack(
+    { label: fromDeck ? "Back to Flight Deck" : "Back", onBack: () => (fromDeck ? goBackToDeck(router) : router.back()) },
+    true,
+  )
   const actions = useMemo(
     () => (
-      <>
-        <GlassIconButton
-          ariaLabel={fromDeck ? "Back to Flight Deck" : "Back"}
-          onClick={() => (fromDeck ? goBackToDeck(router) : router.back())}
-        >
-          <ChevronLeft />
-        </GlassIconButton>
-        <GlassIconButton ariaLabel="Import a briefing PDF" disabled={busy} onClick={pick}>
-          <FileUp />
-        </GlassIconButton>
-      </>
+      <GlassIconButton ariaLabel="Import a briefing PDF" disabled={busy} onClick={pick}>
+        <FileUp />
+      </GlassIconButton>
     ),
-    [router, busy, pick, fromDeck],
+    [busy, pick],
   )
   useRegisterMainActions(actions, true)
 
