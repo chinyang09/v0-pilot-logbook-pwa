@@ -80,13 +80,14 @@ export function DetailFormPanel({
 
   return (
     <div className="relative flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         {/* At least a title's rise taller than the panel, so the title can
-            always reach the bar (as `PageContainer`). */}
-        <div className="min-h-[calc(100%+4rem)]">
+            always reach the bar (as `PageContainer`). The title on the
+            header band's colour, the form a rounded sheet under it. */}
+        <div className="flex min-h-[calc(100%+4rem)] flex-col">
         <div ref={spacerRef} className="h-chrome-top" />
-        <div className="space-y-4 px-panel pt-4">
+        <div className="px-panel pb-5 pt-4">
           <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold">
             {title}
           </h2>
@@ -97,19 +98,21 @@ export function DetailFormPanel({
               with the first letter and the fields jumped up). In the
               description's place it swaps text instead. */}
           {error ? (
-            <p className="-mt-3 px-1 text-sm text-destructive" role="alert">
+            <p className="mt-1 px-1 text-sm text-destructive" role="alert">
               {error}
             </p>
           ) : dirty && status ? (
-            <p className="-mt-3 px-1 text-sm text-muted-foreground" role="status">
+            <p className="mt-1 px-1 text-sm text-muted-foreground" role="status">
               {status}
             </p>
           ) : (
-            description && <p className="-mt-3 px-1 text-sm text-muted-foreground">{description}</p>
+            description && <p className="mt-1 px-1 text-sm text-muted-foreground">{description}</p>
           )}
-          {children}
         </div>
-        <div className="h-chrome-bottom" />
+        <div className="page-sheet space-y-4 px-panel pt-4">
+          {children}
+          <div className="h-chrome-bottom" />
+        </div>
         </div>
       </div>
     </div>

@@ -7,9 +7,9 @@
  * Both pages were already rendering `LogbookCalendar`; what made them look like
  * different calendars was everything AROUND it. The logbook had a collapsing
  * height panel across the full panel width, the calendar rendered transparent
- * inside the glass, a 20px radius, dual-month where the layout allows, and the
+ * inside the panel, a 20px radius, dual-month where the layout allows, and the
  * month/year picker opened from the calendar's own header. The dashboard had a
- * spring-in floating card capped at `max-w-md`, a 24px radius, its own glass,
+ * spring-in floating card capped at `max-w-md`, a 24px radius, its own surface,
  * no dual month, and a second month label in the ACTION BAR — the exact thing
  * the logbook removed for saying the same thing twice.
  *
@@ -41,8 +41,7 @@ export const PANEL_MOTION = `height ${PANEL_MS}ms ${MORPH_EASE}`
  * A collapsing panel's content, STOWED once the collapse has finished: hidden
  * (still laid out, so its natural height stays measurable) until it opens
  * again. Collapsed to 0px and clipped, the calendar's and the search field's
- * glass was still composited — ten backdrop-filters on the logbook for two
- * panels nobody could see.
+ * contents were still painted for two panels nobody could see.
  */
 export function useStowedWhenClosed(open: boolean) {
   const [settled, setSettled] = React.useState(!open)
@@ -63,7 +62,7 @@ type CalendarProps = React.ComponentProps<typeof LogbookCalendar>
 export interface CalendarPanelProps
   extends Omit<
     CalendarProps,
-    "className" | "glass" | "cornerRadius" | "paneMaxWidth" | "view" | "headerActive"
+    "className" | "panel" | "cornerRadius" | "paneMaxWidth" | "view" | "headerActive"
   > {
   /** Open state. The panel is mounted either way — see the note above. */
   open: boolean
@@ -133,10 +132,10 @@ export const CalendarPanel = React.forwardRef<CalendarHandle, CalendarPanelProps
         <div ref={contentRef} className="px-2 pb-2" style={stow.contentStyle}>
           <LogbookCalendar
             ref={ref}
-            // Transparent INSIDE the panel's glass — the surrounding surface is
-            // the material, so the calendar must not paint a second one.
+            // Transparent INSIDE the panel — the surrounding surface is the
+            // panel's face, so the calendar must not paint a second one.
             className="bg-transparent shadow-none border-none"
-            glass
+            panel
             cornerRadius={20}
             // Two months: each one pane wide. ONE month: the width of a
             // phone's, so a day holds "TR560 RPMD" on one line as it does on

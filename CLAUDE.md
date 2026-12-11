@@ -136,7 +136,7 @@ components/                       # React components
 ├── airport-new-form.tsx          # New airport form (FR24 auto-populate)
 ├── aircraft-detail-panel.tsx     # Aircraft detail view (desktop panel)
 ├── airport-detail-panel.tsx      # Airport detail view (desktop panel)
-├── nav-pill.tsx                  # Nav pill ↔ sidebar morph, gravity blob, drag lens
+├── nav-pill.tsx                  # Nav pill ↔ sidebar morph, the highlight, hold-and-slide
 ├── bottom-edge-blur.tsx          # Home-indicator darkening fade (iOS standalone)
 ├── service-worker-register.tsx   # SW registration
 └── pwa-install-prompt.tsx        # PWA install prompts
@@ -3038,7 +3038,7 @@ alphabet, one rule under each.
 
 The owner's model was a desktop calendar app: a grid of day cells with what
 each day IS laid over it as bars. `LogbookCalendar` draws that for the logbook,
-the roster and the dashboard alike, on the same glass as before; the layout is
+the roster and the dashboard alike, on the calendar's raised panel; the layout is
 `lib/utils/roster/calendar-bars.ts` (pure, `calendar-bars.test.ts`), the data
 `useCalendarSpans` (the logbook's flights + the roster's duties, in the display
 zone).
@@ -3076,9 +3076,9 @@ zone).
 - **A day keeps or drops its one-line airports TOGETHER.** Decided per bar, a
   triangle read "100", "101 WMKP", "102 WSSS" — one label a hair wider than the
   next. A two-line bar is not part of that decision.
-- **A GLASS calendar, not a calendar on glass — and what is written on it is
+- **A PANEL calendar, not a calendar on a panel — and what is written on it is
   SOLID.** Every item is a bar (`barTone`, `DUTY_BAR`, `HUE`) whose hue is
-  MIXED into `--on-glass` (`color-mix`), so nothing behind the glass shows
+  MIXED into `--on-surface` (`color-mix`), so nothing behind the glass shows
   through it. Another month's bars fall to a faint tint with muted ink, never
   `opacity` (that let the glass through). A round of bare coloured text was
   rejected by the owner: neighbours in one lane ran together. Bars leave a
@@ -3103,7 +3103,7 @@ zone).
   read as a slab under the calendar (and `/[0.07]` was too faint to tell the
   month apart). They are TAPPABLE: the calendar moves to that month (a pair
   two months, unless it is the other pane) and the day is chosen.
-- **No circles.** In-month day numbers are the label ink (`--on-glass-label`),
+- **No circles.** In-month day numbers are the label ink (`--on-surface-label`),
   another month's faint. **TODAY** is a 2px accent RULE across the top of
   its day — the calendar's one solid accent mark — over a soft accent wash,
   with its number bold in the accent ink. **The chosen day** is an INK
@@ -3210,7 +3210,7 @@ dashboard picks a range.
 | open | spring-in floating card | collapsing height on `PANEL_MOTION` |
 | width | `max-w-md` | the full panel width |
 | radius | 24 | 20 |
-| material | its own glass | transparent inside the panel's glass |
+| material | its own surface | transparent inside the panel's surface |
 | dual month | never | when the layout allows |
 | month picker | a second "MMM YYYY" label in the ACTION BAR | the calendar's own header (`onHeaderPress`) |
 
@@ -3226,9 +3226,9 @@ logbook's list spacer reserves, and the dashboard's summary too
 the calendar over it.** The dashboard's used to float, and the period's hero
 figure read through the calendar's glass between the day numbers.
 
-**A range fills its DAYS** — square cells in the accent (`--on-glass-accent`),
-the ends the selected-thing fill (`--on-glass-active`) with bold
-`--on-glass-active-fg` numbers. It was the soft tint (today's too), and the dashboard's chosen period
+**A range fills its DAYS** — square cells in the accent (`--on-surface-accent`),
+the ends the selected-thing fill (`--on-surface-active`) with bold
+`--on-surface-active-fg` numbers. It was the soft tint (today's too), and the dashboard's chosen period
 read no stronger than one lit day. The
 per-week-row capsules it used to be drawn as went with the edge-to-edge grid:
 every other lit day (today, the selected one, another month's) is a whole cell
@@ -3384,7 +3384,7 @@ thing each. One header row also keeps single and dual the same HEIGHT for free.
 
 **The month/year picker is two WHEELS, inside the day grid's own box.** Month
 and year, the app's wheel (`@ncdai/react-wheel-picker`, as the date and time
-pickers) on a capsule strip of `--on-glass-fill` (`wheel-fill-glass`) — what
+pickers) on a capsule strip of `--on-surface-fill` (`wheel-fill-panel`) — what
 iOS's inline date picker turns its grid into when its month is tapped. It
 replaced a 4×3 grid of month capsules under a year stepper, which the owner
 rejected twice: a year away was a tap per year, and it read as a web form.
@@ -3403,7 +3403,7 @@ rejected twice: a year away was a tap per year, and it read as a web form.
 
 **Nothing in the header reaches a floating panel hanging from it.** The
 calendar and the search field sit at `--chrome-top`, which is where the
-header's band and its tap target END (see `ChromeFade`). They used to reach
+header's band and its tap target END (see `ChromeBand`). They used to reach
 past it — a 16px fade tail and a tap strip under the buttons — so the header
 had to step aside for an open panel (a hook, `useFloatingPanelUnderHeader`, a
 mask cut to the panel's shape); with the band ending at the bar there is
@@ -3411,79 +3411,36 @@ nothing to step aside, and the hook and the mask are gone.
 
 ### Chrome Overlays (`components/ui/chrome-overlays.tsx`)
 
-- **`ChromeFade`** — THE floating-header treatment, rendered directly by the
-  main shell header and the mobile detail overlay header in
-  `desktop-layout.tsx` (no more inline copies): a native-style bar of
-  progressive **blur + darken** (one masked blur layer under a veil).
+- **`ChromeBand` + `SheetCorners` — the header is a SOLID band and the page a
+  rounded SHEET under it** (the owner, Dec 2026, after the Claude app:
+  "instead of blur header at the top, follow image 1 and 2"). `ChromeBand` is
+  `--chrome` from the top of the screen to `--chrome-top`, rendered by the main
+  shell's header and the phone's detail overlay (`desktop-layout.tsx`).
+  `--chrome` is a PALETTE token (`lib/theme/palette.ts`): a step DARKER than
+  the ground in the dark (Graphite: oklch 0.07 on a 0.13 ground), the card's
+  white in the light, so the header controls (`--control`) read on it in
+  both. `SheetCorners` (`.sheet-corners`, two radial-gradient fillets of
+  `--chrome`, `--sheet-radius` 22px) sits at `--chrome-top` in EACH panel —
+  the main panel, the detail panel, the overlay — so whatever scrolls under
+  the bar passes through a rounded mouth, and a split layout rounds each
+  panel's own corners. A page with a large title (`PageContainer`,
+  `DetailFormPanel`, `NewAirportPanel`) paints its scroller `.chrome-ground`
+  (`--chrome` over its top half, the ground under its bottom half, so a
+  rubber-band at either end shows the colour that belongs there), sets the
+  title on it (`pb-5` under the title) and opens its content in a
+  `.page-sheet` (the ground, rounded top): unscrolled, the sheet starts under
+  the title; scrolled, its own corners rise into the fillets and the two
+  become one. A page without a large title (the logbook, the flight form,
+  the Flight Deck) is all sheet: the fillets alone round its top.
 
-  **The heavy blur over the header on iPadOS 27 is the SYSTEM's, not this
-  band's** (the owner, Nov 2026): iOS 27 applies its own blur under a web
-  app's top edge, with no way to turn it down. Confining this band's blur to
-  the status-bar strip was tried for it and taken back — it changed nothing
-  the owner could see and cost the band its own treatment.
+  `--chrome` is also the status bar's colour: the palette's `groundHex` (the
+  name stayed) is the band's hex, and the boot script points
+  `<meta name="theme-color">` at it (`DEFAULT_GROUND` #010102 / #fdfdfe;
+  `manifest.json` and `offline.html` carry the same).
 
-  **ONE band: the blur, the tap-to-top target and the bar end at the same
-  line, `--chrome-top`** — 4px below the 44px controls as they are 4px below
-  the top of the bar, so the action buttons sit in the middle of it (the
-  owner's ask, Nov 2026). It used to run past the bar: a fade tail (41px,
-  then 16) and a separate tap strip under the buttons (`--chrome-tap`, 20px,
-  4px further than the blur), so neither edge said where the header ended and
-  the tap area read as too large. Tapping any bare part of the bar — or the
-  strip over the status bar — scrolls that panel to the top; the phone
-  overlay's bar does the same for the record.
+  It replaced `ChromeFade` — a progressive blur under a darkening veil — and
+  with it every `backdrop-filter` on the header: a solid band is one paint.
 
-  **`--chrome-clear`** (the bar + `--content-top-gap`) is where the
-  quick-scroll rail parks a row — the same place a list's first card sits at
-  its top.
-
-  **Every page starts `--content-top-gap` (16px) under the band** — a
-  page's large title (`PageContainer`, `DetailFormPanel`: `pt-4`), the
-  logbook's first card (`LIST_TOP_GAP`), the legal dashboard's surface, the
-  flight form's first section. The logbook and the dashboard were 20px, so
-  the logbook opened visibly lower than the tab beside it. Measured: every
-  main and detail panel's first content at 68px (390 and 1180).
-
-  **The header is `inert` while the phone's sidebar is up**
-  (`setOverlaySidebarOpen` / `useIsOverlaySidebarOpen`,
-  `lib/layout/panel-mode.ts`). The bottom bar's morph keeps its own open state,
-  so the shell could not see it, and the header sits above the sidebar's
-  backdrop in z-order: a tap on the header behind an open sidebar scrolled the
-  list to the top or pressed an action button. Inert, the tap reaches the
-  backdrop and closes the sidebar.
-  The gradient is anchored to a fixed 52px ramp so taller chrome
-  keeps the same boundary instead of stretching until content shows through the
-  title. Because the veil is `--background` it darkens on the dark theme and
-  lightens on the light one with no branch.
-
-  **The weights are set for an INSTALLED iOS PWA, not for a browser.** Apple
-  already applies its own `black-translucent` treatment over the status-bar
-  strip, so whatever this paints STACKS on top of it. Matching the reference
-  headers by eye in a browser therefore overshoots badly once installed: at
-  veil **88%** / blur **22px** — which looked right in a tab — the owner's
-  verdict on device was that you could no longer tell *what* was under the bar,
-  only that something was. **66% at the anchored edge is that reference MINUS
-  what iOS contributes.** Do not re-tune these from a desktop screenshot alone.
-
-  **Judge the blur at the TOP of the band, not the bottom.** The three layers
-  overlap there and nowhere else, and sequential blurs compose as the
-  root-sum-square — so the peak is not the largest radius but √(Σr²), and
-  reading the largest radius instead is what kept this being set too high
-  through three rounds: **12.2px** at 2/5/11, then still **6.0px** at
-  2/3.2/4.6, each time with the row level with the action buttons judged "a
-  little too much" while everything above it — where the stack peaks AND iOS
-  applies its own — was unreadable.
-
-  At **0.6 / 1 / 1.4** the peak is **1.8px** and the bottom of the band is
-  0.6px — a tenth of where this started, and deliberately almost nothing. The
-  VEIL is what makes the band read as chrome; the blur's only job is to take
-  the crispness off an edge so it does not look touchable. Every round that
-  judged the blur by how much it HID was tuning the wrong layer.
-
-  The owner chose blur at the TOP and darken-only at the BOTTOM
-  (`components/bottom-edge-blur.tsx` — a short home-indicator fade, iOS
-  standalone only): at the bottom band's height a blur reads as smearing.
-  The anchored top band also makes an iOS rubber-band read as bouncing from
-  under the action buttons rather than the screen edge.
 - **`ScrollIndicator`** (`components/ui/scroll-indicator.tsx`) — the app's own
   scroll indicator, because iOS draws its own across the scroller's whole box
   (from the screen edge, over the status bar) and CSS has no
@@ -3520,7 +3477,7 @@ nothing to step aside, and the hook and the mask are gone.
 - **`RadialBlurBackdrop`** — heaviest around the dialog, clearing toward the
   screen edges.
 
-On a **translucent** surface (the glass sidebar) a painted scrim would flatten
+On a raised surface (the sidebar) a painted scrim would flatten
 the material — mask the content out instead.
 
 ### Destructive Actions: No Confirmation, but Recoverable
@@ -4017,133 +3974,14 @@ re-renders).
   in `globals.css` stays for older WebKit, which suppresses the callout without
   firing the event at all — a prefixed property that is inert elsewhere, not a
   platform branch.
-- **Nav drag lens** (`PillBarContent` in `components/nav-pill.tsx`, `.PillDragLens*`
-  in `globals.css`) — an iPadOS-tab-bar-style **hold-and-slide** over the pill
-  tabs. A plain tap still navigates (10px slop before it activates; a
-  capture-phase guard swallows the drag's synthesised click). Rendered through a
-  **portal** to `document.body` (fixed-position, so it can overhang the pill,
-  which clips its own overflow). While a drag is active the real gravity blob is
-  hidden (`hidden` prop) and only the tab under the lens pre-highlights.
-  - **Shape:** a horizontal **stadium** (`LENS_PAD_X` keeps it wider than tall
-    over narrow tabs) that **overhangs** the pill top/bottom (`LENS_OVERHANG`).
-    **Clamped** to the first/last tab centres so it never leaves the tab strip;
-    finger travel *past* an end tab becomes `overshoot`.
-  - **Refraction (`-refract`):** a CLIPPED COPY of the whole glass pill, laid
-    exactly over the real one and **squeezed on ONE axis** about the LENS
-    CENTRE — `scaleY(LENS_SQUASH)` — so inside the lens the control is
-    **shorter, not smaller**. The row inside the copy is counter-scaled by
-    `1/LENS_SQUASH`, so the labels keep their true size and shape and nothing
-    moves horizontally (the copy stays aligned with the original and the lens
-    edge reads as continuous). Engine-independent by construction: composited
-    transforms, no filter, nothing to rasterise. The copy is re-cloned when the
-    lens crosses to another tab so its pre-highlight matches.
-    A uniform `scale(0.82)` came first and shrank the text too — that reads as
-    a minifying lens held above the bar, not as glass resting on it. How far
-    the squeeze can go is set by the CONTENT: the counter-scaled row must still
-    fit the copy's box (the pill's true height), and the mobile pill's 44px tab
-    item in a 56px bar caps it at ~0.84. At 0.72 the icons and labels were
-    clipped away by the copy's own edge.
-  - **The layer COVERS the pill it duplicates** — `-refract` carries the page's
-    own background, or you see the original and the copy at once and it reads
-    as a ghost. A blur can't do that job: the lens is portalled to `<body>` and
-    carries its own `scale`, so it forms a backdrop root and **its
-    `backdrop-filter` never samples the pill at all** — verified, `blur(10px)`
-    there leaves the label underneath perfectly sharp.
-    A version that CUT the pill instead (a mask on `.GlassContainer` driven per
-    frame, so the live page showed through around the squeezed copy) was built
-    and rejected on the look. If it is ever revisited: the cut has to stay
-    inside the lens's stadium at the pill's top/bottom edge or it takes bites
-    out of the bar, the copy needs the exact complementary mask so the two
-    crossfade, and `data-lens-hole` must be stripped from the CLONE (cloneNode
-    copies the attribute and the inline offsets, so the copy came through with
-    the same band missing).
-  - `.PillDragLens-refractCopy` paints its own face and hairline: a
-    backdrop-filter inside a clipped, transformed layer has almost nothing to
-    sample, so the cloned glass alone came out barely 10% lighter than the
-    scrim and the pill's outline vanished inside the lens.
-    The copy also carries the pill's **live press transform** (read off
-    `style.transform`, which framer wrote this frame — no style flush). Without
-    it the copy sits at the pill's resting size while the original is bloomed
-    ~4.5% larger, and the labels visibly double at the lens edge.
-  - **Material:** `.PillDragLens-glass` on every platform — layered shadows for
-    the convex bulge plus an inner thickness vignette that fakes the pinch, and
-    a chromatic-dispersion `.PillDragLens-rim` for the liquid fringe. The
-    Chromium-only real-refraction layer went with the rest of the SVG glass: it
-    rebuilt and PNG-encoded a displacement map every time the finger crossed to
-    another tab, which is main-thread work in the middle of a gesture.
-  - **Liquid edge bounce:** `overshoot` past an end tab compresses the lens into
-    the wall (`squishX`↓ `squishY`↑) and strains it toward the finger (`nudgeX`)
-    via **very underdamped** framer `useSpring`s (`SQUISH_SPRING`); leaving the
-    edge / releasing lets them wobble back. The deform is written to the lens
-    `transform` **imperatively** (its React className stays constant so drag
-    re-renders can't strip it); the pop-in uses the separate CSS `scale`
-    property, so the two never fight.
-  - **Drop-splat settle — compositor only.** On release the lens rides the
-    standalone CSS `translate` (a transition, **no-overshoot ease** — it must
-    never spring left/right) and `scale` (a **keyframe** animation,
-    `pill-lens-splat`). The shape has to be keyframed: a transition can only
-    overshoot both axes together, which reads as the blob growing past its size
-    and coming back. Squash-and-stretch needs the axes to go OPPOSITE ways —
-    wide+flat on impact (timed to land with the translate), then narrow+tall on
-    the rebound, then neutral. `scale` is a composited property, so the
-    keyframes run on the compositor exactly as the transition did.
-
-    **It is a SETTLE, not an impact.** The deformation is ±5% (measured about
-    the landing target: x 0.992–1.053, y 0.958–1.009) over 560ms, where it was
-    ±14/16% over 420ms. At that amplitude the landing announced itself — the
-    blob visibly splatted and bounced, which is a different EVENT from the one
-    before it (a bead of glass sliding along the bar). A settle is the same
-    motion ending, so the shape only has to acknowledge the arrival. The axes
-    still go opposite ways and the rebound stays a third of the squash so it
-    comes to rest rather than oscillating.
-
-    **The lens DISSOLVES onto the real blob; it does not become one.** It used
-    to paint its own copy of the highlight (`.PillDragLens-blob`) and crossfade
-    the glass to it — and that fill sat ON TOP of the tab, so the landing
-    flashed a solid pill with no icon and no label in it before the real blob
-    appeared underneath. (It was also the wrong colour for a while: a stale
-    `foreground/10` left over from before the blob became
-    `--on-glass-active`, so the lens landed grey and then turned orange — two
-    arrivals.) That layer is gone.
-
-    Instead the REAL blob is revealed on release — `hidden` is now only true
-    while the finger is DRAGGING — and it fades up over 0.34s at the
-    destination, *behind* the row, where a highlight belongs. The glass then
-    fades off it (delayed ~0.22s so the bead stays glass for the whole travel).
-    Because the lens is translucent throughout, the icon and label are never
-    covered. Measured through a landing: blob 0.00 → 0.96 by 250ms while the
-    glass is still 0.92, glass down to 0.03 by 485ms, lens unmounted at 647ms.
-
-    A timer (must outlast the scale's rebound — 620ms against the 560ms
-    animation) unmounts the lens.
-
-    There is no arrival wobble on the handoff any more, and the `settleKey`
-    prop that drove it is gone. It existed to cover the hard cut when the
-    opaque copy was swapped for the real blob; with the crossfade there is no
-    cut, and a wobble after everything has come to rest reads as a second
-    arrival.
-    This used to be framer `animate()` on `left`/`top`/`width`/`height` and it
-    **janked**, for two independent reasons. JS springs tick on the MAIN
-    thread, and the release also fires `router.push` — so the landing competed
-    with a route mount and stalled (the same reason the gravity blob is a CSS
-    transition). And animating left/top/width/height is a layout pass plus a
-    re-rastered `backdrop-filter` every frame on a box that is changing size.
-    Four things keep it cheap now: nothing touches layout, `--settle` drops the
-    glass's `backdrop-filter` outright (it is fading out anyway), the refracted
-    clone is NOT re-cloned on release (`lensPhase` changes then too, so the
-    clone effect is gated on `"drag"`, or a deep clone of the whole pill runs
-    on the landing's first frame), and `--settle` **removes** `-rim` rather
-    than fading it — `mix-blend-mode` cannot be composited on its own, so a
-    blended child anywhere in the subtree keeps the WHOLE lens off the
-    compositor and the landing re-rasterises every frame.
-    The clone is also stripped of the pill's FIVE `backdrop-filter`s (and its
-    ambient specular keyframe) when it is taken. Inside a clipped, transformed
-    layer they have almost nothing to sample — which is why `-refractCopy`
-    paints its own face at all — but they re-sample every frame the lens moves
-    and they block layerisation. That is the single biggest cost the lens used
-    to carry, during the drag as well as the landing.
-    Do **not** put the settle back on a bouncy geometry spring (that was the
-    left/right springing that got removed), and do not put it back on JS.
+- **Hold and slide on the bar** (`PillBarContent` in `components/nav-pill.tsx`)
+  — press on the tab bar and slide along it: the HIGHLIGHT follows the tab
+  under the finger (a `tick` as it crosses one), and letting go opens that
+  tab. A plain tap never activates it (10px slop), and a capture-phase guard
+  swallows the drag's synthesised click. It was a glass LENS (a refracted,
+  squeezed copy of the pill riding over the bar, a liquid edge bounce and a
+  splat on landing), portalled over the bar — removed with the glass (the
+  owner, Dec 2026: "total removal of glass component").
 
 ### The Action Surface — one look for everything you press
 
@@ -4158,7 +3996,7 @@ card above it, so the owner could not tell the actions from the card.
 | Where | Is |
 |---|---|
 | the header's controls | flat `HeaderControl`s, JOINED in a row (`header-controls.tsx`, below) — no glass |
-| the nav bar / sidebar, the calendar panel | the real glass (`GlassContainer`) |
+| the nav bar / sidebar, the calendar panel, the login card | a raised `Surface` (`--on-surface`, a contact shadow) — no glass (Dec 2026) |
 | everything else you press — swipe actions, the preview's actions, `Button` (`outline` / `secondary`), panel actions (`ActionRow`), error and notice buttons | `.control-surface` — a FLAT capsule on `--control`, the palette's third layer: no rim, no shadow, no `backdrop-filter` |
 | the primary act among several (Restore, Reload) | `.control-surface-primary` — the selected-thing fill |
 | delete / sign out | `.control-surface-destructive` |
@@ -4224,7 +4062,7 @@ requirement to have glass buttons and surface anymore."
 | Controls in the actions row | Shape |
 |---|---|
 | one | a CIRCLE (a stadium for a text button) |
-| two | joined: each round on its OUTER side (22px), 10px on the inner, 4px apart |
+| two | joined: each round on its OUTER side (22px), 10px on the inner, 2px apart (the owner, Dec 2026: "smaller gap") |
 | three or more | the same two ends, every one between them a 10px squircle |
 
 - **The shape is the ROW's, not the page's.** Every control is a
@@ -4412,7 +4250,7 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   `<select>` laid over the row opened a different control on every device
   (the wheel on iOS, a sheet on Android, a plain list on a desktop) and like
   nothing else in the app; a Radix Select before that was a web dropdown in a
-  corner. The menu hangs off its control on the glass face (`.menu-surface`),
+  corner. The menu hangs off its control on the menu face (`.menu-surface`),
   one 44px row per option with the chosen one LIT the way the nav lights its
   tab (the selected-thing fill in a STADIUM inset from the menu's edge,
   `rounded-full` whatever the row's height — a two-line row of the duty
@@ -4651,13 +4489,17 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   clear and close (they keep the focus on press, so the blur cannot close it
   under the finger and turn ← into the drawer). While it is open a page's
   large title is in the bar (the panel scrolled past it) and comes back on
-  close if the pilot has not scrolled since. The field GROWS and SHRINKS over
-  `SEARCH_RESIZE_MS` (900ms; the owner: "progressively expand and collapse.
-  Approximately 1 sec"): the layout changes at once and the wrapper's width is
-  animated (WAAPI `flex-basis`) from the width a ResizeObserver last saw to the
-  new one; closing, `data-search-closing` keeps the bar in the search's layout
-  until the field is a circle again, so the actions coming back never push
-  past the row.
+  close if the pilot has not scrolled since. The field GROWS out of where it
+  is and SHRINKS back into where it goes, on BOTH sides at once, by a CLIP
+  (`SEARCH_RESIZE_MS` 340ms — it was 900, then the owner: "reduce timing so it
+  feels smooth while not too slow"; "expand from present position … to the
+  left and right", "collapse from the right and left back into button"): the
+  layout changes once; growing, the real field is clipped to the old box and
+  the clip opens; shrinking, a GHOST of the old field (fixed, over the bar,
+  spanning both boxes) closes its clip onto the new box while the real one
+  waits under it. Measured at 411px: the button 259–303 opens to 68–391 both
+  ways; applied (68–299) closes to 259–303 from both sides. ← and × act on
+  the PRESS (`pressAction`) — one tap closes a focused search.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -4867,7 +4709,7 @@ sweep of custom seeds across the whole hue circle at every depth.
 | What a palette owns | What it does not |
 |---|---|
 | background, cards, popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
-| | the glass: `--on-glass` / `--on-glass-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
+| | the raised surfaces: `--on-surface` / `--on-surface-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
 
 **Every dark half is night-adapted**: a ground at or below L 0.17 and text a
 dimmed off-white (never `#fff`) — a large bright field is what costs a pilot
@@ -5789,8 +5631,8 @@ Each of these was measured or read closely during a performance pass and left
 alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 — and so that anyone who *does* action one knows what they are trading.
 
-- **The glass rim's edge blurs — ACTIONED 9 Nov 2026, on the owner's say,
-  and marked for a possible REVERT.** Each glass surface carried five
+- **(History — the glass is gone since Dec 2026.) The glass rim's edge blurs —
+  ACTIONED 9 Nov 2026.** Each glass surface carried five
   `backdrop-filter`s: the face (`.GlassBlur`) and four edge layers
   (`.GlassEdgeReflection`, `.GlassEmbossReflection`, `.GlassRefraction`,
   `.Highlight`) masked to a ~2px ring but filtering the whole box. A/B on the
@@ -5808,9 +5650,8 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   four layers — they draw nothing but their filter. The painted hairline
   (`.GlassMaterial::before`, the conic) stays; what goes is the 1–2px of
   refracted backdrop inside it. **To revert: delete that rule** (or
-  `git revert` the commit "Glass keeps one blur per surface"); every original
-  declaration was left in place, so nothing else needs restoring. The owner is
-  judging it on device. (The specular DRIFT that used to sit beside this in
+  `git revert` the commit "Glass keeps one blur per surface"). Moot since the
+  glass itself was removed. (The specular DRIFT that used to sit beside this in
   the list was actioned — see "Smoothness" — because it turned out to move
   nothing.)
 - **`dedupingInterval: 0` on every data hook** means the five keep-alive pages
@@ -6109,7 +5950,7 @@ When making changes, be aware of these high-impact files:
 - `hooks/use-page-active.tsx` — Active route context and `usePageActive` hook
 - `hooks/use-detail-panel.tsx` — Detail panel provider (keep-alive route awareness)
 - `components/desktop-layout.tsx` — Responsive app shell (sidebar + detail panel)
-- `components/nav-pill.tsx` — The pill↔sidebar morph, the nav highlight's slide, and the drag lens
+- `components/nav-pill.tsx` — The pill↔sidebar morph, the nav highlight's slide, and hold-and-slide
 - `lib/layout/panel-widths.ts` — the one panel-width budget (single/dual month, detail minimum, split minimum)
 
 **Edge-to-edge shell & chrome** (one number each — changing one moves every panel):
@@ -6118,234 +5959,28 @@ When making changes, be aware of these high-impact files:
   content owes the home indicator), `--panel-gutter` (the shared horizontal
   gutter), and the `html, body` shell itself (clipped, `100dvh` in a tab /
   `100vh` installed)
-- `components/ui/chrome-overlays.tsx` — `ChromeFade`, the one floating-header
-  treatment (progressive blur under a darkening veil)
+- `components/ui/chrome-overlays.tsx` — `ChromeBand` + `SheetCorners`, the one header
+  treatment (a solid band over a rounded page sheet)
 - `components/ui/scroll-indicator.tsx` — the inset scroll indicator (fixed thumb
   in `document.body`, sticky marker as the rubber-band sensor)
 - `components/bottom-edge-blur.tsx` — the home-indicator darkening fade
 
-**Glass system:**
-- `components/ui/glass-container.tsx` — ONE material on every platform: the
-  layered ring stack in `globals.css` (blur + edge reflections + a
-  conic-gradient specular rim). iOS and Android render the same thing.
-
-  There used to be a second, Chromium-only **lens** path — a per-element
-  Snell's-law displacement map + computed rim specular applied through
-  `backdrop-filter: url(#filter)` (`lib/glass/displacement.ts`, adapted from
-  winaviation/liquid-web, MIT). It is **removed**, deliberately, because it
-  made the PWA feel slow rather than crisp:
-  - an SVG backdrop-filter **re-rasterises every frame** the element resizes or
-    scales, so every morph and every press had to swap the lens out for a plain
-    blur and back;
-  - each surface rastered and PNG-encoded a pair of up-to-megapixel maps on the
-    main thread, which needed a geometry cache, a debounce, a radius tag and a
-    cheap stand-in to cover the gap;
-  - and it only ran on Chromium, so a phone and an iPad showed different
-    materials.
-
-  That is a lot of machinery whose whole output is a rim. **Do not reintroduce
-  a platform-conditional material.** If the rim needs more presence, change the
-  ring stack — every device gets it.
-  - **ONE full-face `backdrop-filter`, on `.GlassBlur`.** This is what makes
-    iOS and Android agree. There used to be SIX, stacked on separate elements
-    — `.GlassBlur`, `.BlendLayers`, `.BlendEdge`, `.Contrast`, `.Brightness`
-    and an `invert(0.1)` on `.GlassContent` — each meant to sample the
-    composite of the ones below it. Stacked backdrop-filters are the least
-    interoperable construct in CSS: Blink composes the whole chain, WebKit
-    does not, so the same code gave a warm dark slab on iPad and a flat grey
-    one on a Pixel. Measured in Blink the chain landed on `rgb(71,71,70)` —
-    an R-B warmth of **1**, i.e. neutral grey; one list gives `rgb(40,29,19)`,
-    warmth **21**.
-    A filter *list* on a single element is well-specified; several elements
-    each with their own backdrop-filter is not. Do not add a second one.
-  - **The washing terms are gone deliberately.** `contrast(0.69)` pulled the
-    whole face toward mid-grey (the single biggest grey-maker — 69 units of
-    delta on its own) and `invert(0.1)` lifted the blacks. With the chain
-    collapsed they were no longer cancelled by anything, so the face is now
-    blur + a themed brightness lift + `saturate(1.5)` (the vibrancy term —
-    without it the material reads as frosted film rather than glass).
-  - **A surface OVER A BLUR is more translucent** (`overBlur` →
-    `[data-over-blur]`). The material's opacity exists to stop what is behind
-    it reading through as legible content. Where something else has already
-    blurred and darkened that backdrop — the header's `ChromeFade` band, the
-    mobile sidebar's progressive backdrop, a modal's bottom fade — the work is
-    done before the glass gets there, and a full undercoat on top only buries a
-    backdrop that is unreadable anyway while costing the material its whole
-    point. Only `--glass-base` moves (52% dark / 32% light against the standard
-    82/55); the face blur, the veil, the rim and the specular are untouched, so
-    it is the same material letting more through, not a second material.
-
-    | over a blur | NOT |
-    |---|---|
-    | the DESKTOP pill in pill shape (in the header's `ChromeFade` band) | the mobile bottom pill — `bottom-edge-blur` is a DARKEN with no blur in it, so the flight cards would read straight through the tabs |
-    | | the DESKTOP sidebar — no backdrop at all, it stands beside the content |
-    | the MOBILE nav in sidebar shape (over `SIDEBAR_BACKDROP_BLUR`) | the logbook calendar and its panels, the login page, the import segmented tabs |
-    | | the import dialogs — the review is a plain card (see Things to Avoid) |
-
-    (The header's controls were on the left of this table; they are flat now,
-    no glass — `header-controls.tsx`.)
-
-    The nav is deliberately on BOTH lists, one per shape, and in opposite
-    directions on the two morphs — which is why `background-color` rides the
-    same 320ms clock as the corner radius on `.GlassMaterial::after`. A solid
-    fill is repainted on those frames regardless (the box is resizing), so that
-    costs the fill's colour and not an extra pass.
-  - **Opacity comes from `--glass-base`, presence from `--glass-veil`.** They
-    are two coats on `.GlassMaterial::after` doing different jobs, and the
-    split is load-bearing: the veil is a LIGHTENING paint (warm off-white), so
-    pushing ITS alpha to make the material more opaque turns a dark surface
-    white long before it turns it solid. Opacity that keeps the material's
-    colour has to be a coat of the surface colour itself — hence a
-    card-coloured base under the veil. Currently 0.82 dark / 0.55 light, which
-    with the veil over it lands the face at ~84% / ~86% opaque. The blur, the
-    brightness lift and the saturate still act on the remaining fifth, so it is
-    glass rather than a card with a rim.
-  - **The calendar is the same slab as everything else.** It used to paint
-    `--background` at 0.85 over its own glass, which is why it read as a
-    different, near-solid material from the action buttons and the nav. That
-    overlay is gone; the shared material carries the opacity now.
-  - **Contents ON the glass are SOLID** — `--on-glass-*` in `globals.css`. Only
-    the slab is translucent; the nav's gravity blob, an action button's active
-    highlight, an icon, a label are opaque, the way the controls inside an iOS
-    Control Center tile are. A translucent blob over a translucent slab lets the
-    page through TWICE, so the highlight drifted in tone as the list scrolled
-    underneath it and the icons washed out. Each token is the colour the
-    translucency used to resolve to, mixed once against `--on-glass` (the solid
-    colour the finished face reads as) and then painted flat. **`--on-glass`
-    has to track the real face, not `--card`** — with the veil at 0.11 the face
-    was ~0.276 and the blob landed at 0.292, i.e. invisible on a dark theme.
-    And `--on-glass-fill` is 16%, not the 10% the old `bg-foreground/10`
-    resolved to: that alpha was measured against a nearly transparent slab, so
-    the blob separated by picking up whatever was behind the glass. Painted
-    flat it has to carry the separation itself. The tokens are: `-fill`,
-    `-fill-soft`, `-icon`, `-label`, `-muted`, three weights of accent
-    (`-accent-soft` / `-accent` / `-accent-strong`) because on the calendar they
-    STACK — a range pill, a flight-day chip on it, a today chip on that — and
-    the `-active` pair below. Use these on a glass surface, never
-    `bg-foreground/10` or `text-foreground/50`.
-  - **ONE selected-thing colour: `--on-glass-active` + `--on-glass-active-fg`.**
-    An action button's active state and the nav's gravity blob mean the same
-    thing, so they are one fill, not a grey blob in the nav and a tinted chip
-    in the header. At `--on-glass-accent`'s 18% the chip barely separated from
-    the face; **32%** is a fill you can see is a fill. Its label is a SEPARATE
-    token because `--primary` on a 32% tint of itself is the same hue at a
-    similar lightness — which is precisely why the active button read as barely
-    selected. Measured on the dark theme, ΔL against the fill: **0.25 → 0.46**.
-  - **Nav labels are `--foreground`, the same as an action button's icon.** The
-    action buttons are ghost `Button`s with no colour of their own, so they
-    render at the full foreground; the nav sat two steps down at
-    `--on-glass-icon` (55%) / `--on-glass-label` (72%) and read as a dimmer
-    class of control on the same glass.
-  - **`--glass-veil` is the PAINTED half of the material, and both themes need
-    it.** A backdrop-filter can do nothing over pure black — blurring black is
-    black, saturating it is black, and brightness is multiplicative, so
-    1.25 x 0 is still 0. With the dark veil at `transparent` the slab had no
-    face at all on an empty screen and only its rim showed. Warm off-white
-    lifts it from +16 to +40 luminance over the background while costing
-    essentially none of the colour it picks up over content (measured at 10%:
-    warmth 37 vs 38). Plain white at matching presence drops that to 34 and the
-    material starts reading grey again — do not "simplify" the tint back to
-    white. Currently **0.05 dark / 0.68 light**. The dark veil was thinned from
-    0.11 once `--glass-base` arrived: with an 82% card-coloured undercoat
-    already giving the slab a face, the veil was pure lightening on top of an
-    almost-solid surface and the material came out too pale and too warm for an
-    iOS-dark app. At 0.05 the face lands around oklch **0.21** on the default (Graphite) ground — `--on-glass` is derived from `--card` so it tracks every palette — which is where
-    iOS's own dark chrome sits (systemGray6 `#1C1C1E` → systemGray5 `#2C2C2E`).
-    Do not take it to zero — over pure black the base alone still needs the
-    lift, and that is the whole reason this coat exists.
-  - **`--glass-face-blur` is one blur, not three.** The old stack blurred
-    2px + 2.4px + 0.52px on three elements; sequential Gaussians compose as
-    the root-sum-square, so ONE blur is identical optics for a third of the
-    work. It carries more of the material's presence now that the veil is
-    thinner (4.4px).
-  - **A fine ring under a soft glint.** `--softness` (**2.2px**) drives the
-    edge/emboss/refraction band widths and the specular conic (`--glass-rim`)
-    peaks at **0.52** dark / **0.60** light. Measured: edge **0.586px**,
-    emboss 0.66px, `.Highlight` 0.5px. The dim flanks between the lobes stay
-    dim — that contrast is what makes it a glint rather than an outline.
-
-    **WIDTH and CONTINUITY are separate knobs, and conflating them sent this
-    up to 5px and back.** At 3.4 the ring was thin *and* the conic's flanks
-    were at ~0.05, so three-quarters of the perimeter had no hairline at all;
-    that was read as "too thin" and the width went up alongside the flanks.
-    The flanks were the part actually missing. With them at 0.22 the ring is
-    continuous everywhere, which freed the geometry to come back down — 5 →
-    3.6 → 2.6 → **2.2px**, a finer line than any of them while still drawn the
-    whole way round. `.Highlight`'s padding comes with it (1.25 → **0.6px**): it is
-    the widest of the edge layers, so leaving it would keep the rim's apparent
-    thickness where it was whatever `--softness` says.
-
-    The conic's PEAK is the separate third knob, and it is what "harsh" means:
-    at 1.0 the glint was a hard white catch on a ring this fine, which reads
-    as a chrome bezel rather than as light on glass. **0.52 / 0.60** keeps the
-    lobes visible against flanks of 0.16. Do not take the flanks down with
-    either the width or the peak — they are what hold the continuity.
-  - **Even face:** `.GlassBlur` spans the WHOLE face, corner to corner. It used
-    to be inset by the ring widths, leaving the perimeter a shade darker than
-    the middle — the material read as a grey slab inside a darker frame instead
-    of one even fill (iOS Control Center controls are uniform edge to edge). Do
-    not reintroduce the inset, and do not feather the face outward either —
-    that pulls the tone DOWN at the edges, which is the opposite problem.
-  - **`quiet` drops the EDGE filters while a surface is in motion.** The
-    material carries five `backdrop-filter`s — the face plus four edge layers,
-    three of them masked to a ~2px band but still filtering the whole element
-    box. At rest nothing re-rasterises and that is fine. During the pill↔sidebar
-    morph, which interpolates `left`/`width`/`height`, all five re-read and
-    re-blur every frame on a panel growing to the height of a phone.
-    `[data-quiet]` drops the four edge ones for those 300ms; the face keeps its
-    own, and the rim you actually SEE is unaffected because the conic specular
-    on `.GlassMaterial::before` is a painted background, not a filter. Same
-    trick the drag lens uses on its landing (`--settle`), and the exact opposite
-    of the old `data-morphing` surge: this removes work rather than adding it,
-    and it is a step change rather than an animation.
-  - **`.GlassBlur`'s filter value is CONSTANT — it is never animated.** There
-    used to be a "morph surge": `data-morphing` on the container raised the
-    blur by 6px and the brightness to 1.4 over a 240ms transition, so the
-    material swelled like a merging droplet as the pill and the sidebar
-    merged. It was described as compositor-friendly (one filter value, not a
-    filter graph) and it is not. A `backdrop-filter` is a readback of
-    everything behind the element plus a separable blur, re-rasterised
-    whenever the geometry OR the filter changes — and the morph already
-    interpolates `left`, `width` and `height`, so the readback happens every
-    frame regardless. Animating the radius on top meant the kernel changed
-    every frame too, so nothing in the pass could be reused, for the busiest
-    300ms in the app on the surface a phone user touches most. That was the
-    mobile sidebar's jank.
-
-    The swell cannot be rebuilt compositor-side. A second element carrying the
-    surged filter and fading in is precisely the stacked-backdrop-filter
-    construct that made this material render differently on iOS and Android.
-    The `morphing` prop and the `data-morphing` attribute are GONE with it,
-    rather than left as a hook with nothing behind it.
-  - **The press is tracked on the WINDOW, not the element.** Only
-    `pointerdown` is bound to the glass; everything after it listens on
-    `window` until release. The element stops receiving pointer moves once the
-    finger wanders off it, and — the Android bug — Chrome fires
-    `touchcancel`/`pointercancel` as soon as a move starts to look like a
-    scroll. That used to run `endPress`, so the glow appeared on touch and died
-    the instant the finger moved. A cancel now only drops the bloom and keeps
-    the light; a `CANCEL_GRACE_MS` timer closes it out if no further touch
-    arrives, so a glow can never stick.
-  - **Release ripples.** On lift the light expands from the release point and
-    fades (`.GlassRipple` + `glass-ripple`), keyed so a quick second press
-    restarts it and self-clearing on `animationend`. Deliberately faint — it is
-    a trace of the touch leaving, not an event of its own.
-  - **Press bloom and release settle.** Press grows the control to `BLOOM`
-    (1.045); release passes UNDER 1 to `RELEASE_DIP` and springs back, the way
-    an Apple control lands. `RELEASE_DIP_MS` is how long the dip is HELD, not
-    how deep it goes — the spring lags the target, so at 90ms it only reached
-    0.983 before being pulled back; 140ms lets it actually arrive (measured min
-    0.9722, settled by ~330ms). The NAV PILL gets this too, but only in pill
-    shape: `disableTapFeedback={isSidebarShape}`, because scaling a full-height
-    panel around a scrolling list reads as the layout wobbling, not a press.
-  - **Press glow survives a scroll:** `--glass-press` is set **imperatively**
-    on pointer down/up, not through framer's `whileTap`. A native scroll inside
-    the surface (the sidebar list) steals the pointer and fires
-    `pointercancel`, which ends a tap gesture — so the glow died the instant
-    you started scrolling with your finger still on the glass. `pointercancel`
-    now only drops the bloom/pull (scaling a scrolling surface janks) and
-    `touchmove` keeps feeding the spotlight position until the real lift. The
-    fade lives on `.GlassContent::after`'s `transition`.
+**Raised surfaces (no glass):**
+- `components/ui/surface.tsx` — `Surface`, the ONE raised surface: the nav bar
+  and sidebar (both morphs), the calendar panel (inlined in `LogbookCalendar`'s
+  `panel` mode), the Settings › Navigation preview, the login card. Solid
+  `--on-surface` (derived from `--card`), a contact shadow with a hairline
+  (`--surface-shadow`), the corner a prop. No `backdrop-filter`, no rim, no
+  press bloom.
+- **The glass is GONE** (the owner, Dec 2026: "I want total removal of glass
+  component … remove all glass surface and component"): `GlassContainer`, its
+  five backdrop-filters, the conic specular rim, the press spotlight and
+  ripple, `overBlur` / `quiet`, the drag lens's refraction, the header's
+  `ChromeFade` blur. What painted ON the glass is now `--on-surface-*`
+  (`--on-surface-fill`, `-accent`, `-active`, `-active-fg`, … — the same
+  mixes, renamed), and the selected-thing fill is `--on-surface-active`.
+- The header is the solid `ChromeBand` and the page a rounded sheet — see
+  "Chrome Overlays".
 
 **Dashboard (two pages — `/` the Flight Deck, `/summary`):**
 - `hooks/use-dashboard-view.ts` — which page is showing; a module store, persisted, hydrated in `subscribe`
@@ -6653,18 +6288,10 @@ When making changes, be aware of these high-impact files:
 - Do not move the armed-action timer back inside `SwipeableCard` — it lives in `lib/utils/pending-actions.ts` because a virtualised list recycles rows, and an in-component timer meant scrolling away silently cancelled the deletion. And always pass a **data-derived `id`** to a card that can be armed; the `useId()` fallback changes on recycle and orphans the registry entry
 - Do not move the sidebar's gravity blob back into a non-scrolling overlay translated from a scroll listener — that is a main-thread reaction to a scroll that already happened, so the blob trails the items by a frame. It belongs inside the scroller, where it moves on the compositor; the top band is masked anyway, so there is no overshoot clipping to protect it from
 - Do not give the morph different open and close leads — one `MORPH_LEAD` keeps the two directions exact mirrors, which is what makes the top pill and the bottom pill read as the same animation
-- Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a second layer into `ChromeFade`. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
+- Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a blur back into the header band. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
 - Do not put `width: auto` back on the nav pill — `width` animates alongside `left`/`transform`, and CSS can't interpolate to `auto`, so it snaps on the morph's first frame and the pill resizes before it moves. Keep the measured px endpoint from `usePillWidth` (measured only while settled as a pill, in a ResizeObserver callback)
 - Do not put a spring or a shape back on the nav highlight — it SLIDES (`slideTrack`, ease-out, sampled to WAAPI keyframes so it composites); the stretch-and-squash soft body read as springy on device. And do not move it with a Framer/JS spring: a main-thread tick hitches when a heavy page mounts. For the nav morph, keep the overlapping per-property delays (`morphTransition`) with the **asymmetric** open/close leads (closing collapses height almost fully before it moves — do not make it symmetric or simultaneous), and keep the phase advancing on **both** the fallback timer **and** the *delayed* property's `transitionEnd` (keyed to `propertyName` so the delayed group is never cut). The **pill** content stays hidden until settled (it squishes mid-morph), but the **sidebar** content is intentionally visible + interactive for the whole open span with its opacity timed to the height (reveal + growth = one motion) — do not gate it back on the settled phase (drops taps) or fade it on its own timeline (reads as two motions)
 - Do not add a rule, material or layout that only one engine gets — iOS and Android must render the app identically. In particular do not reintroduce `@supports (-webkit-touch-callout: none)`, the WebKit-only sniff: it silently made Android's date fields shorter and its focused fields slower to take a tap. A vendor-prefixed property paired with the standard one, or inert elsewhere, is fine. The sole exception is the PWA install prompt, where the OS flow itself differs
-- Do not let a press inside a PORTAL start a glass press or arm a swipe row — React bubbles synthetic events through portals along the COMPONENT tree, so a menu a glass button opened (the + menu, the camera's Take / Choose Photo, portalled to `<body>`) delivered its `pointerdown` to the button, which then bloomed and stretched after the finger across the menu. `GlassContainer` and `SwipeableCard` ignore a press whose target is not inside them in the DOM (`currentTarget.contains(target)`)
-- Do not end the glass press on `touchcancel`/`pointercancel` — Chrome fires those the moment a move looks like a scroll, which is what made the Android spotlight die as soon as the finger moved. Track on the window, treat a cancel as bloom-only, and let the grace timer close it out
-- Do not set the dark theme's `--glass-veil` back to `transparent` — a backdrop-filter has nothing to work with over pure black (blur/saturate of black is black; brightness is multiplicative), so the veil is the only thing giving the slab a face on an empty screen. Keep it warm rather than plain white, or the material reads grey over content again
-- Do not animate `.GlassBlur`'s filter VALUE — no transition on it, and no `data-morphing` surge. The nav morph already interpolates `left`/`width`/`height`, so the backdrop readback runs every frame; changing the blur RADIUS on top of that means the kernel changes too and nothing in the pass can be reused, for the busiest 300ms in the app. That was the mobile sidebar's jank. The swell it produced cannot be rebuilt compositor-side — a second element carrying the surged filter is the stacked-backdrop-filter construct below
-- Do not add a second full-face `backdrop-filter` to the glass — `.GlassBlur` carries the only one, as a single filter *list*. Six of them stacked on separate elements is what made the nav pill warm-and-dark on iOS and flat grey on Android: Blink composes the chain, WebKit doesn't, and neither is wrong. Anything the material needs goes into that one list (and the rim layers stay masked to the edge band)
-- Do not give the drag lens's `-refract` layer a `backdrop-filter` instead of its background — the lens is portalled to `<body>` and carries its own `scale`, so it forms a backdrop root and a backdrop-filter there does not sample the pill at all (measured — `blur(10px)` leaves the label underneath perfectly sharp). The layer must paint over the pill it duplicates, or the copy and the original show at once. Cutting the pill out with a mask instead was tried and rejected on the look
-- Do not minify the drag lens's copy uniformly — the squeeze is `scaleY` ONLY, with the row counter-scaled so the labels keep their size and only the control gets shorter. And do not push `LENS_SQUASH` much below 0.84: the counter-scaled row has to fit the copy's box, and the mobile pill's 44px tab item in a 56px bar is what sets that floor (at 0.72 the icons and labels were clipped away entirely)
-- Do not reintroduce an SVG-displacement glass lens (`backdrop-filter: url(#…)`), or any other material that only one engine gets. It was removed on purpose: an SVG backdrop-filter re-rasterises every frame the element resizes or scales, every surface had to raster and PNG-encode megapixel maps on the main thread behind a cache/debounce/stand-in, and Android ended up looking unlike iOS. The owner's verdict was that it made the PWA feel laggy rather than crisp. One ring material, every platform — if the rim needs more presence, change the ring stack
 - Do not delete a user record outright — `deleteEntity` is a **soft delete** into Recently Deleted (30 days) and pushes an UPDATE; only `purgeEntity` writes a tombstone. Push a real delete when the user merely binned it and the row is gone on every device with nothing to restore. The one exception is discrepancies, which are import bookkeeping regenerated by the next report and stay hard. Schedule entries USED to be — that reversed when duties became hand-editable
 - Do not merge the dashboard's two pages back into one, or behind a toggle again. The Flight Deck (`/`) and the Summary (`/summary`) want opposite layouts — an instrument read in two seconds versus a month's review — and one layout serving both is what makes a dashboard a spreadsheet. The Flight Deck is laid out TO the height (no scroll), the Summary is an ordinary scrolling page
 - Do not change a figure in `fdp-tables.ts` without changing `fdp-tables.test.ts` FROM THE REGULATION first — that test transcribes the Fifth Schedule's own numbers, so it is the check ON the tables rather than a copy of them. Same for `rest-period.test.ts` and paragraph 3
@@ -6902,9 +6529,6 @@ When making changes, be aware of these high-impact files:
 - Do not hardcode the header offset anywhere — use `--chrome-top` (or `.pt-chrome` / `.h-chrome-top`). It is the bar (3.25rem: a 4px margin, the 44px controls, a 4px gap) PLUS the status bar, and a bare rem value is exactly how the logbook's search field ended up sliding under the action buttons once the shell stopped insetting itself. `--chrome-bottom` is the matching bottom clearance (nav pill + gesture bar)
 - Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line; `components/bottom-edge-blur.tsx` adds the progressive blur under that line on iOS standalone only (below the nav in z-order so the sidebar and pill stay sharp)
 - Do not leave the cloned pill's `backdrop-filter`s (or `mix-blend-mode` anywhere in the lens subtree) in place during a drag or landing — they re-sample every frame and block layerisation, which is what made the release jank
-- Do not give the drag lens its own copy of the highlight to land on — it is portalled to `<body>`, so an opaque fill there covers the tab's icon and label and the landing flashes a solid pill with nothing in it. The REAL blob is revealed instead (it lives behind the row) and the glass dissolves off it; the lens stays translucent the whole way, so the content is never covered
-- Do not extend the header's band (`ChromeFade`) or its tap-to-top target past `--chrome-top`, and do not let them end at different lines — the bar, the blur and the tap target are ONE band with the action buttons in its middle. A tail below the bar (41px, then 16) and a tap strip 4px beyond the blur made the header's edge unreadable and the tap area too large, and every floating panel under the bar then needed the header to step aside for it
-- Do not put the drag-lens (`.PillDragLens`) release settle back on JS (framer `animate()`) or on layout properties — it must stay CSS `translate` + `scale`, which run on the compositor, because the release also fires `router.push` and a main-thread landing stalls against the route mount. Keep the two easings split (position no overshoot, scale overshoot = the splat), keep `--settle` dropping the glass's `backdrop-filter`, and keep the refract clone effect gated on `lensPhase === "drag"` so a deep clone of the pill never runs on the landing's first frame. Keep it clamped to the tab strip (edge overshoot → the liquid bounce) and keep the handoff timer longer than the rebound (or the last wobble is cut)
 - Do not re-gate the dashboard's meters / FDP chart behind a deferred-animation flag — the blob is compositor-driven now, so they can animate freely
 - Do not turn Recharts' series animation back on (`isAnimationActive` defaults to TRUE on every `Area`/`Bar`/`Line`) — it is a JS rAF loop that commits the whole chart through React every frame: ~120 commits of 430–520 components in the FDP page's first 3s at 4×, and the same again on every zoom and pan step, i.e. through a pinch. A new series takes `isAnimationActive={false}`; the chart's arrival is a compositor fade
 - Do not read computed style or layout in an effect that runs on a navigation's commit (`getComputedStyle(x).transform`, a rect) — the arriving page's DOM is still dirty, so the read is a style recalculation of the whole page. The gravity blob's interrupted-move position came from `getComputedStyle` and cost 312ms at 4× on a sidebar tap to FDP; it is computed from the move's own samples and `currentTime` now
@@ -6968,7 +6592,6 @@ When making changes, be aware of these high-impact files:
 - Do not format a clock time with `formatHHMMDisplay` — that is for durations (which always keep their colon). Points in time go through `formatClockDisplay` so `clockSeparator` governs them all
 - Do not use a flat `bg-black/50` for a modal overlay — use `MODAL_SCRIM`; black at 50% is invisible over a dark app and turns the light theme into grey mush
 - Do not add the sidebar's floating-strip treatment to only one morph — `DesktopPillMorph` and `MobilePillMorph` must both float the toggle/sync strip over the nav with `topInset`, or the scroll-under silently works on desktop and not on a phone. And keep the dissolve mask on the blob overlay as well as the nav (on the OUTER, untranslated element), or the blob stays solid in a band where its own row has faded out
-- Do not let the header veil go solid or lean on blur for the treatment — `ChromeFade` is a **darken with a hint of blur**: the gradient tops out at 50% `--background` and the blur ramp peaks at 2.4px. A solid veil hides the content passing under the status bar (reads as the app stopping there — the web-page-in-a-frame look the edge-to-edge work removed), and a heavy blur smears it into an unreadable band. Text sliding under the bar must stay legible enough to make out roughly what it says
 - Do not re-enable the native scrollbar on an app scroller — iOS draws its indicator across the scroller's whole box, i.e. from the screen edge over the status bar. Scrollers carry `scrollbar-hide` + `components/ui/scroll-indicator.tsx` as the FIRST CHILD; it draws the same affordance inset to `--chrome-top` / `--nav-bottom-offset`, so it starts below the action buttons like a native scroll view's `scrollIndicatorInsets` while content still scrolls under the chrome. At either end it must **compress against the end of its track**, not ride the rubber-band: progress is clamped so the thumb is already parked, and the overscroll distance squashes it (asymptotically, so a hard fling never collapses it to nothing)
 - Do not cache the scroll indicator's scroller box behind a ResizeObserver alone — opening the sidebar SLIDES the main panel across without resizing it (`0..360` → `199..559`), so no observer fires and the thumb stays at the closed layout's right edge, drawing a grey rule down the middle of the flight cards. Re-read the box in the update
 - Do not rely on the cascade's event blocking alone to keep cards still — while a menu is open `SwipeableCard` sets `pointer-events: none` on its root and drops `drag` (`lib/utils/menu-lock.ts`). Intercepting events only covers the events you thought of, in the order an engine happens to send them; removing the row as a hit-test target covers all of them, and the touch still reaches the scroller behind it so the list keeps scrolling. The lock is a COUNTED hold (`setMenuOpen(true)` takes one, `false` releases one): with a single flag, whichever overlay's cleanup ran last decided the answer, so a menu closing as another opened could unlock the rows under the one still up
@@ -6979,13 +6602,7 @@ When making changes, be aware of these high-impact files:
 - Do not bleed a row past the panel edge with a hardcoded `-mx-*` — use `.-mx-panel`, the negative of `--panel-gutter`. A `-mx-4` against the 12px gutter pushed the chip strip 4px past both edges, which is horizontal overflow the root no longer clips (that was the left/right jiggle on currencies and discrepancies)
 - Do not pick a `px-*` by hand for a panel's content wrapper — use `.px-panel` (`--panel-gutter`). The logbook and flight form were at 8px, the sidebar at 12px and the reference/settings pages at 16px, so the three panels visibly disagreed at their edges
 - Do not conflate the two bottom numbers: **content** clears the home indicator by the FULL inset (`--content-bottom-inset`, which `--chrome-bottom` is built from — the platform convention), while the **nav pill and the sidebar** hug it with the tighter `--nav-bottom-offset`. The pill is a floating control that is meant to sit close, and the sidebar runs down the side where the indicator never reaches it; giving content the nav's offset tucks the last row under the indicator
-- Do not add an inline copy of the header gradient — render `ChromeFade` (it now carries the progressive blur + fade as one treatment; an inline gradient silently loses the blur). Do not swap the top/bottom edge treatments: blur belongs to the TOP band only (the bottom band is too short — blur there read as smearing and the owner rejected it; the bottom gets the darkening fade in `bottom-edge-blur.tsx`). And do not paint a `--background` scrim over a translucent glass surface (the sidebar) — mask the content out instead
-- Do not leave `--on-glass` at a guessed value when the material changes — it must equal the colour the FINISHED face reads as (base + veil + the brightened backdrop through the remainder). Get it wrong and everything painted on the glass lands on the wrong side of it: at the old value the nav's gravity blob (0.292) was indistinguishable from the face (0.276) in dark mode
 - Do not name only the anchor month while the calendar is showing two — the header and the month picker both cover the pair
-- Do not give a glass surface `overBlur` because it looks better — it is a claim that something has ALREADY blurred what is behind it, and the two bottom treatments are not the same: the header's `ChromeFade` carries a real progressive blur, `bottom-edge-blur` is a darken with none. The mobile bottom pill over a scrolling logbook is the case that breaks if you get this wrong
-- Do not drive the glass's opacity from `--glass-veil` — that coat is a warm LIGHTENING paint and raising its alpha whitens a dark surface instead of solidifying it. Opacity belongs to `--glass-base`, the card-coloured undercoat; the two are separate on purpose
-- Do not paint an extra background over a glass surface to make one instance more opaque (the calendar did, at `--background` 0.85, and read as a different material from every other glass surface). Change the shared material instead
-- Do not put a translucent fill or a `/NN` text colour on a glass surface — contents ON glass are SOLID (`--on-glass-*`). Only the slab is translucent; a translucent highlight over it shows the page twice and changes tone as the content scrolls underneath
 - Do not send the flight form back to its top when another flight opens — the depth CARRIES from flight to flight (the owner's feedback, Nov 2026: "allows easy comparison between flights"), on a phone's re-mount (the saved offset) and under a desktop's mounted form alike. Only a flight created in the last minute (`FRESH_FLIGHT_MS` — a new one, a Next Leg, a Return) starts at its top, because it is filled from the top. And offer no "USE" while the block is 0:00: a column of "USE 0:00" down an unflown sector offers to copy a zero
 - Do not put a padded `CardContent` in a bare `Card` — the shadcn `Card` carries `py-6 gap-6` of its own, so the two stacked: the currency, discrepancy and duty cards each had ~24px of empty band above their header and below their last line, and every `EmptyState` sat in 72px of top padding. A card whose content brings its own padding takes `py-0 gap-0`
 - Do not turn the currencies page back into a card per currency or put filter chips over it — it is ONE grouped list (`CurrencyCard` is a row), "Needs attention" then "Current", soonest first, and a pilot's ten documents fit one phone screen (measured: 0px overflow at 390×844 and 360×780). A card each was ~210px and five screens of scrolling to learn what runs out next. Thresholds, notes and the auto-update switch are settings OF a currency and live in its editor; past a year the figure is years ("7.9y"), not "2888d". The code under the name is shown only when it says something the name does not (`describesMoreThanCode`, `lib/utils/string.ts` — the dashboard's rule): "Passport / PASSPORT" and "CRM / CRM" were the same word twice
@@ -7017,7 +6634,7 @@ When making changes, be aware of these high-impact files:
 - Do not draw a calendar day as a bare number with a dot, or give a page a calendar of its own — every calendar is `LogbookCalendar`'s bar grid, fed by `useCalendarSpans` and governed by its own Duties switch. Keep a flight without its designator ("248 WMKP", condensed by `text-fit.ts`, never a second typeface), a return pair ONE bar ("248/9 WMKP"), a second line ("248/9" over "WMKP") only where the lane under it is empty, a day's one-line airports kept or dropped together, three lanes a day, every item a tinted bar (bare text ran together) with a flown flight, a simulator and a standby FILLED and every other duty a quiet tint (the flying is what the calendar is for), today a top rule and the chosen day an ink outline above the bars (never a circle), a midnight crossover on HALF of each day, a run of all-day duties ONE bar, and SIX rows of one fixed height in every month
 - Do not group a run of duty days anywhere but `groupDutyRuns` — the calendar and the list each had their own rule, so a day off with a window was "all day" on its card and a half-day bar on the calendar, and two codes sharing a description were one bar but two cards. And do not let the schedule parser give a day off or leave a window: converted to UTC, a Local Base 00:00–23:59 LOFF moved to the previous day
 - Do not split the duties control back into two switches, and do not put a duties button back in the logbook header — it is ONE three-state menu in the calendar's header (`useDutiesView`), default On Calendar
-- Do not paint a calendar bar translucent (`bg-x/20`, `opacity`) or fill another month's days solid — what is ON the glass is solid (`color-mix` into `--on-glass`), and another month's days are a translucent shade the glass shows through. And do not inset the grid from the glass: it runs edge to edge and takes the glass's bottom corners
+- Do not paint a calendar bar translucent (`bg-x/20`, `opacity`) or fill another month's days solid — what is ON the glass is solid (`color-mix` into `--on-surface`), and another month's days are a translucent shade the glass shows through. And do not inset the grid from the glass: it runs edge to edge and takes the glass's bottom corners
 - Do not store a duty period as one record or edit a run day by day — the roster keeps one entry per day (imports, re-import matching, derived ids and para 5 all depend on it), and a run is edited as a PERIOD through `planDutyPeriod`, with its days listed for a one-day change
 - Do not bring back a separate roster page or a List | Roster switch — the roster is the logbook list with its Duties on (`buildLogbookRows`, `useListDuties` — the calendar's switch is its own), one + adds either kind, and a stored "roster" tab goes through `normaliseNavTabs`. A duty card must stay the flight card's exact height (`DutyCardBody` mirrors `FlightCardBody`'s fixed line boxes), or the virtualised list starts correcting its scroll
 - Do not bring back the month-capsule grid or a year stepper in the calendar's month/year picker — it is two wheels, live, closed by the date selector; and in the dual layout it takes the RIGHT pane with the month being chosen still drawn on the left. Keep `WHEEL_ITEM_PX` small enough that the wheel fits a dual pane's grid, or the panel grows (or clips) when it opens
@@ -7054,10 +6671,15 @@ When making changes, be aware of these high-impact files:
 - Do not fire a swipe action on the CLICK alone — the click straight after a swipe is lost on device (Delete took two taps). Actions fire on the lift (`fireOnPointerUp`, default on), and only for a press that started on the button
 - Do not let a menu cross out of the panel its control belongs to — `regionFor` bounds `place` and `placeOver`; and do not drop `from.fill`, or a lit control turns into plain glass on its menu's first frame
 - Do not leave the control visible under a morphing header menu — the control's surface is hidden while the menu is open (`from.hide`, from `controlBox`). Keep its `glyph`, start it from the SURFACE (`[data-hc]`) with its own four corners and fill, never the bare button
-- Do not chase the iPadOS 27 header blur in `ChromeFade` — it is the system's own blur under a web app's top edge, and no page CSS reaches it
 - Do not match a logbook search term exactly — go through `lib/utils/logbook-search.ts` (squashed fields, the route and date forms, the word fallback); and do not split a bare day number off a date in the word fallback
 - Do not open a header menu by SCALING it from its button — a scaled radius is not the button's corner. It is a clip from the button's exact box and radius (`placeOver`'s `from.clip`), with the shadow on a sibling layer
 - Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
+- Do not bring glass back in any form — no `backdrop-filter` surface, no translucent face, no specular rim, no press bloom or spotlight (the owner, Dec 2026: "total removal of glass component"). A raised surface is `Surface` (`--on-surface`, `--surface-shadow`); what is painted on it is `--on-surface-*`, solid
+- Do not blur or veil the header — it is the solid `ChromeBand` (`--chrome`, a palette token) and the page a rounded sheet under it: `SheetCorners` in every panel at `--chrome-top`, and a large-title page's scroller `.chrome-ground` with its content in a `.page-sheet`. A new panel or overlay with the header over it gets its own `SheetCorners` (its box `relative`), and a new large-title container takes `.chrome-ground` and `.page-sheet` the same way. `--chrome` is the status bar's colour too (`groundHex`, the boot script's `theme-color`)
+- Do not animate the header search's WIDTH — it grows and shrinks by a CLIP from its own box (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), so it opens out to both sides from where the button is and closes back into it, ~340ms, with no reflow per frame. And do not set `applied` false in `close()`: a page whose toggle lands a render later read applied → editing for a commit and the field grew before it closed
+- Do not act on the CLICK for a control that acts on a field being typed in (the search's ← and ×) — `pressAction` acts on the press and swallows that press's click (released by the next press, never past it); on the click a focused search took two taps to close
+- Do not anchor the flying title's path on its text's left edge — it is anchored on the text's CENTRE at both ends (`pathAt`), which lie at nearly one radius from the drawer's centre, so the path is a true arc with the angle and radius moving evenly; left-edge anchoring needed a radius held out and let go late, and the title hung, then hurried, near the bar
+- Do not give a menu that grows out of its control a box-shadow beside its clipped face — its lift is a drop shadow on the wrapper (`--menu-drop`, none in the dark), its hairline an inset ring inside the clip; a full-shape shadow round a face still opening showed as dark corners
 - Do not animate the context preview by SCALE again (a `layout`/`layoutId` FLIP, or a `scale` on the card) — it is laid out once at its resting size and moved (`x`/`y`) and revealed (a `clip-path` inset from the row's own box, `round 12px`). A FLIP squashed an empty box on the close and stretched the corners on the open, and put the virtualised rows into framer's measurement pass if a `layoutId` was used. Keep the card at the ROW's width, keep the detail under the closing clip rather than fading it first, unmount on the card's `onAnimationComplete` (never a timer of the close's own length), and anchor on `[data-slot="card"]`, not the row wrapper
 - Do not give the context preview's backdrop a blur — it is a plain darken (`SCRIM`). Full-viewport `backdrop-filter` layers each sample the one below, so the whole stack recomputes every frame their opacity changes, and that landed on exactly the frames the card is travelling. Giving it its own short clock helped and was not enough; the reference implementation this morph was measured against has no blur either. A DIALOG's backdrop keeps its blur — nothing is animating a card behind it
 - **Blur animation rules, app-wide.** Never ANIMATE `backdrop-filter`, `filter`, `mask-image`, `height` or `top` — they are layout- or paint-bound and re-rasterise every frame. Animate `opacity` and `transform` only. Where a progressive blur has to appear or disappear, fade the layers' OPACITY on a SHORT clock of their own (~160ms) rather than the surrounding motion's, so the blur settles before the thing it sits behind has finished moving and the rest of the animation composites a texture that no longer changes. And keep the stack to THREE layers on a full-viewport effect: each layer samples the output of the one below, so it is a chain rather than a sum, and the fourth link is the one a weak mobile GPU shows. `RadialBlurBackdrop` and `SIDEBAR_BACKDROP_BLUR` both follow this; `ChromeFade` is static and does not animate at all
@@ -7156,8 +6778,8 @@ When making changes, be aware of these high-impact files:
 - Do not hand-roll a spinner — waiting is one thing and should look like one thing. `PageLoading` is the route-level state (every `loading.tsx`, the keep-alive Suspense fallback) and `PanelLoading` is the detail-panel one, both in `components/ui/page-loading.tsx`. The aircraft, airports and crew pages each carried an identical copy of a `border-2 border-primary border-t-transparent` ring, so waiting for a pane looked like a different kind of waiting depending on which tab you were on
 - Do not size the mobile bottom pill from `PILL_HEIGHT` — it is `MOBILE_PILL_HEIGHT` (60 against the desktop 44; `--chrome-bottom` clears it with 20px to spare). They are not the same control: one is a row of text tabs in a dense header, the other is the phone's only navigation, aimed at with a thumb
 - Do not give the bottom bar a squarer corner than a stadium — `MOBILE_PILL_RADIUS` is half its own height, the same rule the 44px controls follow; it is a separate constant only because the bar is a different height. A third-of-the-height radius was tried (the proportion the reference tab bars use) and rejected on the look: what reads as a squircle there is CONTINUOUS CURVATURE, not a smaller radius, and a circular arc at that radius is just a rounded rectangle. Drawing the real thing needs `corner-shape`, and a corner shape one engine falls back from would leave iOS and Android with different bars
-- Do not give the gravity blob a colour of its own — it is `--on-glass-active`, THE selected-thing fill, shared with an action button's active state so the nav and the header say "this is the one you are on" the same way. It must stay a mix of two OPAQUE colours: any translucency shows up as the blob letting the page through, which is the one thing it must not do
-- Do not put `--primary` on `--on-glass-active` — a 32% tint of a colour is the same hue at a similar lightness, which is exactly why the active action button read as barely selected. The label is `--on-glass-active-fg`, the primary pushed AWAY from the fill (lighter on dark, darker on light) so it still reads as the accent
+- Do not give the gravity blob a colour of its own — it is `--on-surface-active`, THE selected-thing fill, shared with an action button's active state so the nav and the header say "this is the one you are on" the same way. It must stay a mix of two OPAQUE colours: any translucency shows up as the blob letting the page through, which is the one thing it must not do
+- Do not put `--primary` on `--on-surface-active` — a 32% tint of a colour is the same hue at a similar lightness, which is exactly why the active action button read as barely selected. The label is `--on-surface-active-fg`, the primary pushed AWAY from the fill (lighter on dark, darker on light) so it still reads as the accent
 - Do not close the flight card's `…` cascade on POINTERDOWN — the overlay unmounts mid-gesture and the click that follows lands on the card underneath, so dismissing it also opened the flight. Close on the lift and swallow the synthesised click at the capture phase
 - Do not float a calendar panel over content that is not scrolling under it on purpose — the page reserves its height (`onNaturalHeight` → a spacer on `PANEL_MOTION`, with `overflow-anchor: none` on the scroller), or what sits beneath reads through the glass between the day numbers
 - Do not give a page its own copy of the calendar's wrapper — `CalendarPanel` is the one presentation, and the logbook and the dashboard both render it. They drifted into looking like two different calendars once already (radius, width, glass, dual month, and a duplicate month label in the dashboard's action bar)
@@ -7172,4 +6794,3 @@ When making changes, be aware of these high-impact files:
 - Do not print a four-digit year in the logbook's month label — in dual mode ("Jul – Aug 2026") the left action group grew far enough to reach the centred nav pill
 - Do not bring back the three-panel month carousel. It measured its container height from a ref taken "at rest" that had never been taken on the first entry into dual mode, so the calendar collapsed to 8px, and its end-of-animation handler tested `dataset.animAnchor` against `data-anim-anchor=""` — the empty string, which is falsy — so it never recovered. A dual step moves the pair by TWO months, so there is nothing sliding across to animate
 - Do not compensate the list's scroll when a floating panel OPENS or CLOSES — that push is the whole point of `overflow-anchor: none`. `absorbSpacerDelta` is only for the calendar changing SHAPE while already open, and that commit must also drop the spacer's transition, or an eased spacer drifts against the one-shot correction
-- Do not inset `.GlassBlur` from the face or feather it outward — the fill must be even corner to corner, and `--glass-press` must stay imperative so a scroll's `pointercancel` doesn't kill the spotlight

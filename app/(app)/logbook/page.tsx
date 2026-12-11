@@ -477,7 +477,7 @@ export default function LogbookPage() {
   const hasActiveFilters = searchQuery.trim().length > 0
   const isLoading = dbLoading || !dbReady
 
-  // Action buttons for the desktop floating glass bar — each in its own glass container.
+  // The header's actions (header-controls.tsx).
   // Height h-14 matches the nav pill.
   // Month/year text is inside the first glass group (not a separate one) so month
   // changes only re-render the text node — the glass DOM stays untouched.
@@ -637,7 +637,7 @@ export default function LogbookPage() {
       </HeaderToggleButton>
 
       {/* VIEW, then CREATE — one capsule per role (see the header rule in
-          glass-icon-button.tsx). Import is a page of its own now (Import &
+          header-controls.tsx). Import is a page of its own now (Import &
           Export, the nav), not a button here (the owner, Nov 2026). */}
 
       {/* CREATE. The logbook alone adds a flight in one tap; with the roster's
@@ -673,7 +673,7 @@ export default function LogbookPage() {
   return (
     <div className="h-full relative flex flex-col">
       {/* FLOATING PANEL — the calendar. Absolute so the
-          flight list scrolls behind it (needed for the glass see-through),
+          flight list scrolls behind it (the header band is solid; the list passes under its corners),
           with the list reserving the stack's height in its top spacer. Both
           the calendar's collapse and the list's spacer run on PANEL_MOTION,
           the same duration and curve, so they are one movement rather than a

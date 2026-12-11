@@ -92,7 +92,7 @@ export function PeriodFlights({
       {flights.length > MAX_ROWS && (
         <Link
           href="/logbook"
-          className="mt-1 inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] text-primary transition-colors hover:bg-[var(--on-glass-fill-soft)]"
+          className="mt-1 inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] text-primary transition-colors hover:bg-[var(--on-surface-fill-soft)]"
         >
           All {flights.length} in logbook
           <ArrowUpRight className="h-3 w-3" />
@@ -125,7 +125,7 @@ function FlightRow({
         onClick={() => onOpen(flight.id)}
         aria-current={selected || undefined}
         className={cn(
-          "flex min-h-9 w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs transition-colors hover:bg-[var(--on-glass-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex min-h-9 w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs transition-colors hover:bg-[var(--on-surface-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           selected && "bg-primary/10",
         )}
       >

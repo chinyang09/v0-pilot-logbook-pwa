@@ -44,7 +44,7 @@ export const SPLIT_MIN_PX = SINGLE_MONTH_PX + DETAIL_MIN_PX
  * fixed height, so the single month has its own width, `SINGLE_PANE_PX`.)
  *
  * The number is the dual panel minus the page's `px-2` calendar gutter,
- * halved — the grid runs to the glass's edges, so that is the box a dual pane
+ * halved — the grid runs to the panel's edges, so that is the box a dual pane
  * actually gets:
  *
  *     (600 − 16) / 2 = 292      → 7 columns of ~42px

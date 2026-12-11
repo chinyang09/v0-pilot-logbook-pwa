@@ -527,7 +527,7 @@ export function AirportNewForm({
   )
 
   if (isDetailPanel) {
-    // Detail panel mode: actions live in the floating right-side glass bar,
+    // Detail panel mode: actions live in the header's detail actions,
     // registered above via useRegisterDetailActions. Content scrolls behind
     // the global header (matches AirportDetailPanel layout).
     return <NewAirportPanel>{formContent}</NewAirportPanel>
@@ -551,17 +551,19 @@ function NewAirportPanel({ children }: { children: React.ReactNode }) {
   const { titleRef, spacerRef, onScroll } = useCollapsingTitle(DETAIL_TITLE_KEY, "New Airport")
   return (
     <div className="relative flex h-full flex-col">
-      <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
-        <div className="min-h-[calc(100%+4rem)]">
+        <div className="flex min-h-[calc(100%+4rem)] flex-col">
           <div ref={spacerRef} className="h-chrome-top" />
-          <div className="px-panel pt-4">
+          <div className="px-panel pb-5 pt-4">
             <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold">
               New Airport
             </h2>
           </div>
-          {children}
-          <div className="h-chrome-bottom" />
+          <div className="page-sheet pt-1">
+            {children}
+            <div className="h-chrome-bottom" />
+          </div>
         </div>
       </div>
     </div>

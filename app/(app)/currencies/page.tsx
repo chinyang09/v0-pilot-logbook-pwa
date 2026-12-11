@@ -119,7 +119,7 @@ export default function CurrenciesPage() {
   )
 
   // CREATE, alone — the only thing this page's header does (see the header
-  // rule in glass-icon-button.tsx). There is no Refresh: the list follows
+  // rule in header-controls.tsx). There is no Refresh: the list follows
   // every write and every sync on its own.
   const currencyActions = useMemo(
     () => (

@@ -301,16 +301,15 @@ export const MorphSurface = forwardRef<
     )
   }
   return (
-    <div className="fixed z-[201]" style={{ left: placement.left, top: placement.top, width: placement.width }}>
-      {/* The lift, outside the clip; it arrives with the full shape. */}
-      <motion.div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{ borderRadius: from.radius, boxShadow: "var(--menu-shadow, var(--glass-shadow))" }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: { duration: 0.12, delay: 0.16 } }}
-        exit={{ opacity: 0, transition: { duration: 0.06 } }}
-      />
+    <div
+      className="fixed z-[201]"
+      // The lift is a DROP SHADOW of what is drawn, so it follows the clip as
+      // it opens. It was a box-shadow on a sibling with the full shape, which
+      // showed round the face's still-closed corners as dark corners (the
+      // owner, Dec 2026). None on the dark theme (`--menu-drop`): a dark
+      // shadow on a dark ground reads as a smudge; the hairline separates.
+      style={{ left: placement.left, top: placement.top, width: placement.width, filter: "var(--menu-drop)" }}
+    >
       <motion.div
         ref={ref}
         id={id}
@@ -328,8 +327,10 @@ export const MorphSurface = forwardRef<
           transition: { clipPath: { duration: 0.26, ease: MORPH_EASE } },
         }}
         exit={{ clipPath: from.clip, transition: { clipPath: { duration: 0.2, ease: MORPH_EASE } } }}
-        className={cn("menu-surface relative overflow-y-auto overscroll-contain shadow-none", className)}
-        style={{ maxHeight: placement.maxHeight, borderRadius: from.radius }}
+        className={cn("menu-surface relative overflow-y-auto overscroll-contain", className)}
+        // The hairline INSIDE the face (an inset ring), so the clip cuts it
+        // with the face and never leaves a ring round nothing.
+        style={{ maxHeight: placement.maxHeight, borderRadius: from.radius, boxShadow: "inset 0 0 0 0.5px var(--border)" }}
       >
         {from.fill && (
           // The lit control's colour over the whole face, fading to the menu
@@ -557,14 +558,14 @@ function OptionMenu<T extends string>({
                   className={cn(
                     "relative z-[2] mx-1.5 flex min-h-11 w-[calc(100%-0.75rem)] items-center gap-3 rounded-full px-4 text-left text-[15px] outline-none transition-colors",
                     selected
-                      ? "bg-[var(--on-glass-active)] text-[var(--on-glass-active-fg)]"
-                      : "hover:bg-[var(--on-glass-fill-soft)] focus-visible:bg-[var(--on-glass-fill-soft)] active:bg-[var(--on-glass-fill)]",
+                      ? "bg-[var(--on-surface-active)] text-[var(--on-surface-active-fg)]"
+                      : "hover:bg-[var(--on-surface-fill-soft)] focus-visible:bg-[var(--on-surface-fill-soft)] active:bg-[var(--on-surface-fill)]",
                   )}
                 >
                   <span className="min-w-0 flex-1 py-2.5">
                     <span className={cn("block truncate", selected && "font-semibold")}>{option.label}</span>
                     {option.hint && (
-                      <span className={cn("block truncate text-xs", selected ? "text-[var(--on-glass-active-fg)] opacity-80" : "text-muted-foreground")}>
+                      <span className={cn("block truncate text-xs", selected ? "text-[var(--on-surface-active-fg)] opacity-80" : "text-muted-foreground")}>
                         {option.hint}
                       </span>
                     )}

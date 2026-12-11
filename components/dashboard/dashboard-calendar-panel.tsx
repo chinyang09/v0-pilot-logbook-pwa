@@ -27,7 +27,7 @@ import { useIsDesktop } from "@/hooks/use-is-desktop"
  * expanding "MMM YYYY" label as well, which said the same thing twice and is
  * exactly what the logbook removed.
  *
- * Everything visual — the collapse, the width, the radius, the glass, the dual
+ * Everything visual — the collapse, the width, the radius, the surface, the dual
  * month — comes from the shared `CalendarPanel`, so the two pages cannot drift
  * apart again.
  */

@@ -77,10 +77,9 @@ export function PageContainer({ children, header, className, rightContent, mainR
         // full box, i.e. from the screen edge over the status bar — the inset
         // ScrollIndicator below replaces it, running from under the action
         // buttons like a native scroll view's. overflow-x-hidden: a panel never
-        // scrolls sideways, and glass inside one (a segmented control) reaches
-        // past its own box by its edge-blur margin — on Discrepancies that was
-        // 14px of sideways play under a thumb.
-        className={cn("flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide", className)}
+        // scrolls sideways, and nothing inside one may give it sideways play under
+        // a thumb (glass edge margins once did, 14px on Discrepancies).
+        className={cn("flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide", title && "chrome-ground", className)}
       >
         <ScrollIndicator />
         {/* Spacers, not padding on the scroller. A scroll container's
@@ -92,14 +91,26 @@ export function PageContainer({ children, header, className, rightContent, mainR
             than the panel: a short page could not scroll far enough for its
             title to reach the bar (the owner, Dec 2026: "contents should be
             able to scroll up so title can move up into header"). */}
-        <div className={title ? "min-h-[calc(100%+4rem)]" : "contents"}>
-          <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
-          {title && (
-            <h1 ref={titleRef} data-large-title className="truncate px-panel pt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
-          )}
-          {children}
-          <div className="h-chrome-bottom" />
-        </div>
+        {title ? (
+          // The Claude app's page (the owner, Dec 2026): the large title sits
+          // on the header band's colour, and the page is a SHEET under it
+          // with rounded top corners — which rise into the bar's own corners
+          // (`SheetCorners`) as the title flies up.
+          <div className="flex min-h-[calc(100%+4rem)] flex-col">
+            <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
+            <h1 ref={titleRef} data-large-title className="truncate px-panel pb-5 pt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
+            <div className="page-sheet">
+              {children}
+              <div className="h-chrome-bottom" />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
+            {children}
+            <div className="h-chrome-bottom" />
+          </>
+        )}
       </main>
 
         {/* Right content (e.g., FastScroll) positioned relative to viewport, not scrolling content */}

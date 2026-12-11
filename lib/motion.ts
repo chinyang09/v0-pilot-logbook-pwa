@@ -14,7 +14,7 @@ export const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, ma
 /** Snappier pop-in spring — small elements scaling into view (swipe action buttons). */
 export const POP_SPRING = { stiffness: 700, damping: 24, mass: 0.6 }
 
-/** Light tap-feedback spring (glass containers). */
+/** Light tap-feedback spring . */
 
 /** Bouncy overshoot bezier — gravity blob position, pill scroll re-show. */
 export const OVERSHOOT_BEZIER = "cubic-bezier(0.34, 1.5, 0.64, 1)"

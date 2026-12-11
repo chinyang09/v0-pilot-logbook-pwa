@@ -647,7 +647,7 @@ export default function AircraftPage() {
   const showRecentlyUsed = !debouncedSearchQuery && recentNonFavorites.length > 0
   const showFastScroll = fastScrollItems.length > 1 && !debouncedSearchQuery.trim()
 
-  // Desktop floating glass bar actions — expandable search + glass add button
+  // The header's actions — the search and +
   const picking = selectMode && !!flightId
   const aircraftActions = useMemo(() => (
     <>

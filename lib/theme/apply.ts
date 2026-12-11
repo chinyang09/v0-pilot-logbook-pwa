@@ -25,10 +25,11 @@ interface StoredPalette {
 }
 
 /**
- * The default (Graphite) grounds, for a launch with no stored palette yet.
+ * The default (Graphite) header band colours (`--chrome`, the status bar's),
+ * for a launch with no stored palette yet.
  * `palette.test.ts` pins them to what the generator builds for the default.
  */
-export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#f1f2f4", dark: "#06070a" }
+export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#fdfdfe", dark: "#010102" }
 
 /**
  * Inlined into `<head>` (see `app/layout.tsx`): re-applies the last palette
@@ -37,7 +38,8 @@ export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#f1f2f4", dar
  * cleared site data), and then the default palette in globals.css stands.
  *
  * It also OWNS `<meta name="theme-color">` — the colour Android paints the
- * status bar with — and keeps it on the ground of the mode on screen:
+ * status bar with — and keeps it on the header band's colour (`--chrome`) of
+ * the mode on screen:
  *
  * - The tag is created here, outside React. When Next rendered it from the
  *   layout's `viewport.themeColor`, a client navigation put the static pair
