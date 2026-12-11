@@ -35,9 +35,9 @@ import { AirportNewForm } from "@/components/airport-new-form";
 import { useDebounce } from "@/hooks/use-debounce";
 import { usePageActive } from "@/hooks/use-page-active";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
-import { GlassSearchButton } from "@/components/ui/glass-search-button";
+import { HeaderSearch } from "@/components/ui/header-search";
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
-import { GlassIconButton } from "@/components/ui/glass-icon-button";
+import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 import { lookupAirportOnline } from "@/lib/airports/online-lookup";
 
@@ -579,16 +579,16 @@ export default function AirportsPage() {
   const picking = !!(fieldType && flightId);
   const airportActions = useMemo(() => (
     <>
-      <GlassSearchButton
+      <HeaderSearch
         isOpen={desktopSearchOpen}
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder="Search airports…"
       />
-      <GlassIconButton ariaLabel="Add airport" onClick={handleAddClick}>
+      <HeaderIconButton ariaLabel="Add airport" onClick={handleAddClick}>
         <Plus className="h-5 w-5" />
-      </GlassIconButton>
+      </HeaderIconButton>
     </>
   ), [handleAddClick, searchQuery, desktopSearchOpen]);
 

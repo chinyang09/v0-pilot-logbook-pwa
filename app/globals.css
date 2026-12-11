@@ -1487,70 +1487,27 @@ textarea:focus-within {
   .control-surface.control-surface-inset {
     box-shadow: none;
   }
-  /* FLOATING over live content — the context preview's actions and the `…`
-     cascade, both over the list. Painted opaque they read as a different
-     material from the header capsule a few centimetres above them: the header
-     glass is translucent, so over the preview's scrim it takes on the dimmed
-     list and the circles stayed stark white. This is the glass's own FACE —
-     the same two coats (`--glass-base` + `--glass-veil`) over the same single
-     filter list as `.GlassBlur` — on one element, so there is still exactly one
-     backdrop-filter per control (on a 64px box, which is a small readback).
-
-     It must not sit under an ancestor whose OPACITY animates: that ancestor is
-     a backdrop root, and the blur would sample nothing until the fade ended
-     and then snap on. Fade the control itself. */
+  /* Over LIVE content (the context preview's actions, the `…` cascade):
+     the same flat control, lifted off what is under it by a shadow — no
+     glass (the owner, Dec 2026). */
   .control-surface.control-surface-float {
-    box-shadow: var(--glass-shadow);
-    background-color: var(--glass-base);
-    background-image: linear-gradient(var(--glass-veil), var(--glass-veil));
-    backdrop-filter: blur(var(--glass-face-blur, 4.4px)) brightness(var(--glass-blur-brightness, 1.25)) saturate(1.5);
-  }
-  .control-surface.control-surface-float::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    border-radius: inherit;
-    padding: 1.1px;
-    border: 0 solid transparent;
-    background: var(--glass-rim);
-    mask:
-      linear-gradient(white 0 0) padding-box,
-      linear-gradient(white 0 0) content-box;
-    mask-composite: exclude, exclude;
-    pointer-events: none;
+    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow, var(--glass-shadow));
   }
   .control-surface:active:not(:disabled) {
     background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
   }
-  /* A MENU hung off a control — the option picker (`OptionMenu`). It floats
-     over live content, so it is the glass's own translucent face exactly as
-     `-float` is, with the same rim and shadow; but it is a SURFACE, not a
-     button: `.control-surface:active` would darken the whole panel on every
-     press (`:active` matches the ancestors of the pressed option too). */
+  /* A MENU hung off a control — the option picker (`OptionMenu`). A SURFACE,
+     not a button: `.control-surface:active` would darken the whole panel on
+     every press (`:active` matches the ancestors of the pressed option too). */
   .menu-surface {
+    /* FLAT (the owner, Dec 2026: no glass on the controls or what grows out
+       of them): the popover layer, a hairline and the menu's lift. */
     position: relative;
     isolation: isolate;
     color: var(--foreground);
-    background-color: var(--glass-base);
-    background-image: linear-gradient(var(--glass-veil), var(--glass-veil));
-    backdrop-filter: blur(var(--glass-face-blur, 4.4px)) brightness(var(--glass-blur-brightness, 1.25)) saturate(1.5);
-    box-shadow: var(--menu-shadow, var(--glass-shadow));
+    background-color: var(--popover);
+    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow, var(--glass-shadow));
     border-radius: 18px;
-  }
-  .menu-surface::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    border-radius: inherit;
-    padding: 1.1px;
-    background: var(--glass-rim);
-    mask:
-      linear-gradient(white 0 0) padding-box,
-      linear-gradient(white 0 0) content-box;
-    mask-composite: exclude, exclude;
-    pointer-events: none;
   }
   .control-surface.control-surface-primary {
     background-color: var(--on-glass-active);
@@ -1667,18 +1624,72 @@ textarea:focus-within {
 .header-bar-grid-main > [data-header-title] {
   justify-content: flex-start;
 }
-/* The header SEARCH (`GlassSearchButton`): open, the title steps aside and
+/* The header SEARCH (`HeaderSearch`): open, the title steps aside and
    the actions' cell takes the row; while it is typed in, the other actions
    step aside too and the field is the whole bar but for the leading ←. */
-.header-bar-grid.header-bar-grid-main:has([data-search-mode]) {
+.header-bar-grid.header-bar-grid-main:has([data-search-mode]),
+.header-bar-grid.header-bar-grid-main:has([data-search-closing]) {
   grid-template-columns: max-content 0 minmax(0, 1fr);
 }
-.header-bar-grid-main:has([data-search-mode]) > [data-header-title] {
+.header-bar-grid-main:has([data-search-mode]) > [data-header-title],
+.header-bar-grid-main:has([data-search-closing]) > [data-header-title] {
   visibility: hidden;
   padding: 0;
 }
 [data-header-actions]:has([data-search-mode="editing"]) > :not([data-search-mode]) {
   display: none;
+}
+/* Open, the search is a field of its own, apart from the actions beside it
+   (8px, where the joined buttons are 4px), and as far from the leading
+   button on its left. */
+[data-header-actions] > [data-search-mode] {
+  margin-right: 4px;
+}
+[data-header-actions]:has(> [data-search-mode]),
+[data-header-actions]:has(> [data-search-closing]) {
+  padding-left: 8px;
+}
+
+/*
+ * THE HEADER'S CONTROLS (`components/ui/header-controls.tsx`) — flat, no
+ * glass (the owner, Dec 2026, after the Claude app). One surface each, on the
+ * control layer; the SHAPE is the row's: alone a circle, two joined (round on
+ * the outer side, a small corner on the inner), three or more the same two
+ * ends with squircles between. `:nth-child(… of [data-hc])` counts only the
+ * controls, so an open search field (not a `data-hc`) or a hidden one does
+ * not end the row.
+ */
+.header-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  overflow: hidden;
+  border-radius: 22px;
+  background-color: var(--control);
+  color: var(--foreground);
+  transition: background-color 120ms ease, border-radius 200ms ease;
+}
+.header-control:active:has(:enabled) {
+  background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
+}
+.header-control[data-active] {
+  background-color: var(--on-glass-active);
+  color: var(--on-glass-active-fg);
+}
+[data-header-actions] {
+  column-gap: 4px;
+}
+[data-header-actions] > [data-hc] {
+  border-radius: 10px;
+}
+[data-header-actions] > [data-hc]:nth-child(1 of [data-hc]:not([hidden])) {
+  border-top-left-radius: 22px;
+  border-bottom-left-radius: 22px;
+}
+[data-header-actions] > [data-hc]:nth-last-child(1 of [data-hc]:not([hidden])) {
+  border-top-right-radius: 22px;
+  border-bottom-right-radius: 22px;
 }
 
 /*

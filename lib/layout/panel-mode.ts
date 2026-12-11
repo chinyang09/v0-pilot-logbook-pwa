@@ -119,40 +119,6 @@ export function useIsOverlaySidebarOpen(): boolean {
 }
 
 /**
- * The page on screen wants NO header on a phone — the Flight Deck (the owner,
- * Dec 2026: "I do not want the action buttons area. I would prefer to have the
- * full usable space above"). A COUNTED hold, like the full width, so a page
- * leaving as another arrives cannot drop the newcomer's claim. The shell hides
- * its header band below the split layout while it holds; the page then owes
- * the status bar its own clearance (`--top-inset`).
- */
-let headerlessHolds = 0
-const headerlessListeners = new Set<() => void>()
-
-export function useHeaderless(active: boolean): void {
-  useEffect(() => {
-    if (!active) return
-    headerlessHolds += 1
-    headerlessListeners.forEach((l) => l())
-    return () => {
-      headerlessHolds -= 1
-      headerlessListeners.forEach((l) => l())
-    }
-  }, [active])
-}
-
-export function useIsHeaderless(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      headerlessListeners.add(listener)
-      return () => headerlessListeners.delete(listener)
-    },
-    () => headerlessHolds > 0,
-    () => false
-  )
-}
-
-/**
  * The phone's detail overlay has finished sliding in and COVERS the screen.
  * Set on the push's `animationend`, cleared as it leaves. The Flight Deck sets
  * its open card aside under a flight only once this holds: on a timer the card

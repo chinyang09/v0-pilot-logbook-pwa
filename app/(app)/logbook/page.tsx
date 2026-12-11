@@ -19,8 +19,8 @@ import { mutate } from "swr"
 import { Calendar, Plane, Plus, SearchX } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
-import { GlassContainer } from "@/components/ui/glass-container"
-import { GlassSearchButton } from "@/components/ui/glass-search-button"
+import { cn } from "@/lib/utils"
+import { HeaderSearch } from "@/components/ui/header-search"
 import { pairStart, usePanelDualMonth } from "@/lib/layout/panel-mode"
 import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
@@ -39,7 +39,7 @@ import { isShortcut } from "@/lib/utils/shortcuts"
 import { whenIdle } from "@/lib/utils/idle"
 import { prewarmAirportClocks } from "@/lib/db/stores/reference/airports.store"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { GlassButtonGroup, GlassGroupButton, GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HEADER_BUTTON, HeaderControl, HeaderIconButton, HeaderToggleButton } from "@/components/ui/header-controls"
 
 /** What the header's + offers once the roster's duties are in the list. */
 type AddKind = "" | "flight" | "duty"
@@ -132,7 +132,7 @@ export default function LogbookPage() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const debouncedSearchQuery = useDebounce(searchQuery, 150)
-  /** The header search (`GlassSearchButton`) is open — typing, or applied. */
+  /** The header search (`HeaderSearch`) is open — typing, or applied. */
   const [showSearch, setShowSearch] = useState(false)
   const [showMonthPicker, setShowMonthPicker] = useState(false)
 
@@ -616,7 +616,7 @@ export default function LogbookPage() {
   const logbookActions = useMemo(() => (
     <>
       {/* SEARCH — the left-most action; it takes the bar while typed in. */}
-      <GlassSearchButton
+      <HeaderSearch
         isOpen={showSearch}
         onToggle={toggleSearch}
         value={searchQuery}
@@ -624,28 +624,17 @@ export default function LogbookPage() {
         placeholder="Search flights…"
       />
 
-      <GlassButtonGroup>
-        <GlassGroupButton
-          ariaLabel="Toggle calendar"
-          ariaPressed={showCalendar}
-          active={showCalendar}
-          onClick={() => {
-            toggleCalendar(!showCalendar)
-            setSelectedDate(null)
-            if (showCalendar) setShowMonthPicker(false)
-          }}
-        >
-          <Calendar className="h-5 w-5" />
-        </GlassGroupButton>
-
-        {/* Where duties show is the CALENDAR's control (its header's
-            Duties menu) — the list's duty cards are its third choice. */}
-
-        {/* No month label here. The calendar's own caption names the month and
-            is now what opens the picker, so a second expanding label in the
-            action bar was saying the same thing twice — and it was the thing
-            that grew this group far enough to reach the centred nav pill. */}
-      </GlassButtonGroup>
+      <HeaderToggleButton
+        ariaLabel="Toggle calendar"
+        active={showCalendar}
+        onClick={() => {
+          toggleCalendar(!showCalendar)
+          setSelectedDate(null)
+          if (showCalendar) setShowMonthPicker(false)
+        }}
+      >
+        <Calendar className="h-5 w-5" />
+      </HeaderToggleButton>
 
       {/* VIEW, then CREATE — one capsule per role (see the header rule in
           glass-icon-button.tsx). Import is a page of its own now (Import &
@@ -655,25 +644,25 @@ export default function LogbookPage() {
           duties shown (in the list or on the calendar) it asks which — a
           flight or a duty, from one place. */}
       {dutiesInView ? (
-        <GlassContainer cornerRadius={22} overBlur>
+        <HeaderControl>
           <ChoicePicker<AddKind>
             label="Add"
             value=""
             options={ADD_OPTIONS}
             onValueChange={handleAdd}
             morph
-            className="flex h-11 w-11 items-center justify-center rounded-full text-foreground transition-colors hover:bg-[var(--on-glass-fill-soft)]"
+            className={cn(HEADER_BUTTON, "flex w-11 items-center justify-center")}
           >
             <Plus className="h-5 w-5" />
           </ChoicePicker>
-        </GlassContainer>
+        </HeaderControl>
       ) : (
-        <GlassIconButton
+        <HeaderIconButton
           ariaLabel="Add flight"
           onClick={handleAddFlight}
         >
           <Plus className="h-5 w-5" />
-        </GlassIconButton>
+        </HeaderIconButton>
       )}
     </>
   ), [showCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])

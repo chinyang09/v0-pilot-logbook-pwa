@@ -1422,9 +1422,10 @@ containers: the flight page is laid out TO the available height
 is an ordinary `PageContainer`.
 
 The Summary has its header (`SummaryActions`, `dashboard-actions.tsx`); the
-Flight Deck has NONE on a phone (`useHeaderless`, below): Return to Now is a
-chip in its timeline (`NowChip`), Add Widget and Done float as chips while
-arranging (`DeckChips`). Each has its own sidebar row (DASHBOARD › Flight Deck,
+Flight Deck has the header too — the drawer and nothing else (the owner, Dec
+2026: "flight deck also have drawer button … lower like the rest"): Return
+to Now is a chip in its timeline (`NowChip`), Add Widget and Done float as
+chips while arranging (`DeckChips`). Each has its own sidebar row (DASHBOARD › Flight Deck,
 Summary) and tab choice (`summary`; on a bar without it, the Flight Deck tab
 lights for `/summary`). `useDashboardView` and its toggle are gone.
 
@@ -1918,15 +1919,14 @@ The header's duty MENU and the tile's strip are gone with it. `brief.duty.index`
 is now steps from the DEFAULT duty — 0 now/next, > 0 later, < 0 past — and
 every reader of "is this a later duty" asks `index !== 0`.
 
-**The deck has no header on a phone, and a card takes the GRID's place**
-(the owner, Dec 2026: "I do not want the action buttons area. I would prefer
-to have the full usable space above"; "the card takes over the space of the
-grid. And the timeline is still accessible. Card can be collapsed anytime,
-and another widget can be expanded" — after a tiling window manager):
+**The deck has a header like every page, and a card takes the GRID's place**
+(the owner, Dec 2026: "the card takes over the space of the grid. And the
+timeline is still accessible. Card can be collapsed anytime, and another
+widget can be expanded" — after a tiling window manager):
 
 | | Rule |
 |---|---|
-| no header | `useHeaderless` (`lib/layout/panel-mode.ts`, a counted hold) while the deck is on screen wherever the nav is at the BOTTOM — a phone, and a tablet under 1120px (an iPad upright) while no detail panel is open; the shell hides its header band (`desktop-layout.tsx`) and the page's top is the status bar and 8px (`--top-inset`), not `--chrome-top`. Upright, the header was ~90px of nothing over the timeline (the owner, Dec 2026). A flight opened from a card brings the panel back, and with it the header that carries its Save / Cancel. At 1120px and up the header stays (the nav pill lives there) |
+| the header | the drawer at the top left, as on every page, and the page under `--chrome-top` + `--content-top-gap` like the rest (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
 | chips | `DeckChips` (`dashboard-actions.tsx`), portalled, where the undo toast sits: ADD WIDGET and DONE while arranging, nothing else. Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
 | region card | `WidgetSheet`'s `region` — the grid's box (`[data-bento-scroll]`, read at the tap and on a resize): the card grows from its tile to the grid's place, as tall as the grid and as wide (up to `REGION_MAX_PX` 720, over its tile, inside the grid — the tiles beside it veiled). No scrim over the timeline, no focus trap, no menu lock: the timeline above keeps scrolling and the card reads at its pointer. Collapse is a button in the title bar (`CardTitle`'s `onCollapse`), Escape or Back; it goes back into its tile. Another widget is opened by collapsing and tapping it — a row of the other widgets under the title bar (a dock) was built and taken out (the owner: "I don't need the carousel") |
 
@@ -3276,7 +3276,7 @@ so a card all but gone under the calendar still named the day, and it ignored
 that gap. The day changes as the next card takes over that half, in both
 directions.
 
-**Search is the HEADER's search** (`GlassSearchButton`, Dec 2026 — it was a
+**Search is the HEADER's search** (`HeaderSearch`, Dec 2026 — it was a
 token field in a floating panel under the bar, with chips that ANDed). Typing
 filters live; one query of several words matches when every word is inside
 some field ("TR647 WSSS", below), which is what the stacked chips said.
@@ -3909,7 +3909,7 @@ re-renders).
   **The phone's bottom bar is 12px inside a flight card's edges, up to
   25rem** — `MOBILE_PILL_WIDTH`, `min(calc(100% - 2 * var(--panel-gutter) -
   1.5rem), 25rem)`, 60px tall (`MOBILE_PILL_HEIGHT`, a 56px tab inside —
-  2px of bar round the highlight, `GROUP_ITEM`'s rule; the bar was raised
+  2px of bar round the highlight; the bar was raised
   from 52 on the owner's read on device, Nov 2026), so it keeps one
   proportion to the screen on every phone (it used to hug its tabs, ~330px
   whatever the width; then edge to edge at 56px, which the owner read as too
@@ -3944,7 +3944,7 @@ re-renders).
   the owner, Nov 2026). The bar used to end in a cloud button — 32px of every
   phone's tab width, to show a state that is "fine" nearly always. Now:
 
-  | | the bar's bottom edge (`NavSyncRim`) | the drawer button (`SyncBadge`) — the header's top-left on a phone, the bar's on the headerless Flight Deck and the desktop pill |
+  | | the bar's bottom edge (`NavSyncRim`) | the drawer button (`SyncBadge`) — the header's top-left on a phone, the desktop pill's |
   |---|---|---|
   | synced | nothing | nothing |
   | changes waiting | nothing | their count, amber |
@@ -4157,7 +4157,8 @@ card above it, so the owner could not tell the actions from the card.
 
 | Where | Is |
 |---|---|
-| floating chrome over moving content (header, nav) | the real glass (`GlassContainer`) |
+| the header's controls | flat `HeaderControl`s, JOINED in a row (`header-controls.tsx`, below) — no glass |
+| the nav bar / sidebar, the calendar panel | the real glass (`GlassContainer`) |
 | everything else you press — swipe actions, the preview's actions, `Button` (`outline` / `secondary`), panel actions (`ActionRow`), error and notice buttons | `.control-surface` — a FLAT capsule on `--control`, the palette's third layer: no rim, no shadow, no `backdrop-filter` |
 | the primary act among several (Restore, Reload) | `.control-surface-primary` — the selected-thing fill |
 | delete / sign out | `.control-surface-destructive` |
@@ -4180,13 +4181,11 @@ card above it, so the owner could not tell the actions from the card.
   surface that clips (the swipe panel: the row has to clip, its content slides
   out of it) — drops the shadow, which the row's edge cut off into a grey band
   with a straight bottom on the light theme. `.control-surface-float` — over
-  LIVE content (the context preview's actions, the `…` cascade) — is the
-  glass's own translucent face: `--glass-base` + `--glass-veil` over the
-  `.GlassBlur` filter list, ONE backdrop-filter on a 64px box. Painted opaque
-  there, the circles stayed stark white while the header glass above them took
-  on the dimmed list, which read as a different material. A `-float` control
-  must FADE ITSELF: under an ancestor whose opacity animates (a backdrop root)
-  its blur samples nothing until the fade ends and then snaps on.
+  LIVE content (the context preview's actions, the `…` cascade) — is the same
+  flat control lifted by a hairline and the menu's shadow. It was the glass's
+  translucent face; the owner (Dec 2026): "no requirement to have glass
+  buttons and surface anymore". `.menu-surface` (every menu) is flat too, on
+  `--popover`.
 - The shadow is the glass's own (`--glass-shadow`), not a hard black one —
   and on the LIGHT theme it is a CONTACT shadow (a 0.5px ring, a 1px contact,
   `0 4px 10px -6px`), not a bloom. It was `0 8px 28px` at 10%: ~36px of grey
@@ -4215,20 +4214,36 @@ card above it, so the owner could not tell the actions from the card.
   (settings sections, a time row) — they are navigation, not actions — and
   segmented tabs.
 
-### Header controls — one capsule per role (`glass-icon-button.tsx`)
+### Header controls — flat, and JOINED (`header-controls.tsx`)
 
-| Role | Controls | Capsule |
-|---|---|---|
-| Page switch | Legal / Summary | its own segmented capsule, FIRST |
-| View | search, calendar, date range, period | one group |
-| Tools | import, Quick Check, alerts, read-from-photo | one group |
-| Create | + | ALONE, and LAST |
-| Detail commits | Cancel, Save, Edit; Back | one capsule EACH |
+The owner, Dec 2026, after the Claude app: "Action buttons — when alone, it'll
+be a circle, when there are 2 … [joined], when there's 3 or more … with
+addition buttons between the two buttons but like a squircle. Also no
+requirement to have glass buttons and surface anymore."
 
-It was decided page by page: the logbook put import with search and the
-calendar, the roster put it with Add, the currencies page had Refresh and Add
-as two loose buttons — so a grouping never meant anything. There is no
-Refresh on any page any more (see Things to Avoid).
+| Controls in the actions row | Shape |
+|---|---|
+| one | a CIRCLE (a stadium for a text button) |
+| two | joined: each round on its OUTER side (22px), 10px on the inner, 4px apart |
+| three or more | the same two ends, every one between them a 10px squircle |
+
+- **The shape is the ROW's, not the page's.** Every control is a
+  `HeaderControl` (`data-hc`, `.header-control`: `--control`, 44px, no glass,
+  no rim, no shadow); `[data-header-actions]` (the main region's actions, the
+  desktop detail region's, the phone overlay's) shapes them with
+  `:nth-child(1 of [data-hc])` / `:nth-last-child(1 of [data-hc])`, so an
+  open search field (not a `data-hc`) does not end the row. A page lists its
+  actions in order and says nothing of how they look: `HeaderIconButton`,
+  `HeaderTextButton`, `HeaderToggleButton` (lit while on), or a
+  `HeaderControl` round a menu trigger with `HEADER_BUTTON` (the +, the
+  period, the bell). The leading button (drawer, Back, ←) stands alone, a
+  circle. There are no groups any more (`GlassButtonGroup` is gone).
+- **Order** is still the header rule: SEARCH first, then VIEW (calendar,
+  period), TOOLS (import, Quick Check, alerts, read-from-photo), CREATE (+)
+  last. There is no Refresh on any page (see Things to Avoid).
+- **A menu grows out of the SURFACE** (`controlBox`: the `[data-hc]`, its four
+  corners and its fill), so a joined button's menu starts with its one round
+  side.
 
 ### Unified Settings/Form Layout
 
@@ -4418,20 +4433,18 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   button's shape — its box and its own corner radius, `inset(… round 22px)`
   for a 44px button (`from.clip`) — and keeps THAT radius as it widens, so the
   menu's corners are the control's corners and the button's circle IS the
-  menu's first frame. The shape it starts from is the GLASS CAPSULE the button
-  sits in (`controlBox`): a lone button's capsule, or the capsule's height
-  around a button inside a group — so the bell's menu starts at the top of its
-  capsule, not 2px inside it. The clip's bottom inset is
+  menu's first frame. The shape it starts from is the button's SURFACE
+  (`controlBox`, the `[data-hc]`): its box, each of its four corners — a joined
+  button is round on one side only — and its fill. The clip's bottom inset is
   `calc(100% - <button height>px)` against the menu's REAL height (an estimate
   drew a strip on the first frame when the rows carried hints), and the open
   clip is the same template (`calc(0% - 0px)`) so the two interpolate. It used to scale from the
   button's box, and a scaled radius is a different corner (the owner: "the
   squircle corner doesn't match the button"). The rows arrive a beat later,
   the shadow lives on a sibling layer (a clip would cut it) and arrives with
-  the full shape. The surface is the glass menu face (`.menu-surface`), and the
+  the full shape. The surface is the flat menu face (`.menu-surface`), and the
   CONTROL IT GREW FROM IS HIDDEN while it is open (`from.hide`, opacity 0 —
-  the capsule for a lone button, the button itself inside a group) and
-  restored on unmount. It carries a copy of the button's own face (`glyph` —
+  its surface) and restored on unmount. It carries a copy of the button's own face (`glyph` —
   the icon, or a `ChoicePicker` trigger's children in its classes) that fades
   as the rows arrive and returns as the close lands: the BUTTON becomes the
   menu. The round before painted the menu SOLID to cover the button, which the
@@ -4625,20 +4638,26 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   actions flush RIGHT. The leading button is, in order: ← while the search is
   typed in; a page's own Back (`useRegisterHeaderBack`); Back to Flight Deck;
   else the DRAWER (`openOverlaySidebar` opens the bottom bar's morph, which
-  keeps no drawer of its own — except on the headerless Flight Deck, which has
-  no top-left to hold it, `useShellHeaderless`). At 1120px and up the nav pill
+  keeps no drawer of its own, on any page). At 1120px and up the nav pill
   in the header carries the drawer, and the slot holds only a Back; the main
   region still ends short of the pill.
-- **The header SEARCH** (`GlassSearchButton`; the logbook, aircraft, airports,
-  crew): the LEFT-MOST action. Tapped, the field takes the whole bar, the
-  drawer turns into ←, the other actions and the title step aside
+- **The header SEARCH** (`HeaderSearch`; the logbook, aircraft, airports,
+  crew): the LEFT-MOST action, joined with the rest while idle. Tapped, the
+  field takes the whole bar 8px from the leading button, the drawer turns into
+  ←, the other actions and the title step aside
   (`[data-search-mode="editing"]`); it filters as it is typed; Enter (or the
   keyboard going away) leaves editing — with text the field shrinks with its
   × and the drawer and actions come back (`applied`), empty it closes; ← and ×
   clear and close (they keep the focus on press, so the blur cannot close it
   under the finger and turn ← into the drawer). While it is open a page's
   large title is in the bar (the panel scrolled past it) and comes back on
-  close if the pilot has not scrolled since.
+  close if the pilot has not scrolled since. The field GROWS and SHRINKS over
+  `SEARCH_RESIZE_MS` (900ms; the owner: "progressively expand and collapse.
+  Approximately 1 sec"): the layout changes at once and the wrapper's width is
+  animated (WAAPI `flex-basis`) from the width a ResizeObserver last saw to the
+  new one; closing, `data-search-closing` keeps the bar in the search's layout
+  until the field is a circle again, so the actions coming back never push
+  past the row.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -6158,10 +6177,13 @@ When making changes, be aware of these high-impact files:
 
     | over a blur | NOT |
     |---|---|
-    | header controls (`GlassIconButton`/`GlassButtonGroup`/`GlassSearchButton` — they ARE the `ChromeFade` band by construction) | the mobile bottom pill — `bottom-edge-blur` is a DARKEN with no blur in it, so the flight cards would read straight through the tabs |
-    | the DESKTOP pill in pill shape (same header band) | the DESKTOP sidebar — no backdrop at all, it stands beside the content |
+    | the DESKTOP pill in pill shape (in the header's `ChromeFade` band) | the mobile bottom pill — `bottom-edge-blur` is a DARKEN with no blur in it, so the flight cards would read straight through the tabs |
+    | | the DESKTOP sidebar — no backdrop at all, it stands beside the content |
     | the MOBILE nav in sidebar shape (over `SIDEBAR_BACKDROP_BLUR`) | the logbook calendar and its panels, the login page, the import segmented tabs |
     | | the import dialogs — the review is a plain card (see Things to Avoid) |
+
+    (The header's controls were on the left of this table; they are flat now,
+    no glass — `header-controls.tsx`.)
 
     The nav is deliberately on BOTH lists, one per shape, and in opposite
     directions on the two morphs — which is why `background-color` rides the
@@ -6676,6 +6698,7 @@ When making changes, be aware of these high-impact files:
 - Do not hard-delete a roster duty, and do not let a binned one be matched by `bulkUpsertScheduleEntries` — updating a deleted row silently resurrects a duty the user deleted, the same rule the flight reconciler follows. Every read filters `isLiveEntity`
 - Do not open what is behind a row in a sheet, a dialog or an in-list expansion on a page with a detail panel — it opens IN the detail panel (see "Main / Detail on every page"). The discrepancy resolution was a sheet over the list it was chosen from; account was one long scroll with accordions
 - Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Quick Check
+- Do not start a `PageContainer` page's content closer than `pt-4` under its title — every page is `px-panel pt-4 space-y-4`; the FDP page's `pt-2 space-y-2` put its card hard under the header once its title had gone up into the bar (the owner, Dec 2026: "card is too close to button. Not like the other pages")
 - Do not let an app scroller scroll SIDEWAYS — `PageContainer`, `DetailFormPanel` and the dialog scrollers carry `overflow-x-hidden`. Glass inside one reaches past its own box by its edge-blur margin (`.GlassEdgeReflection`'s negative margin), so a segmented control on Discrepancies gave the page 14px of sideways play. Clip at the scroller, never on the glass, which would cut its shadow
 - Do not listen for `beforeinstallprompt` in a component — the install banner's module captures and spends it at page load, before any page mounts. Read the offer through `useInstallOffer()` (`pwa-install-prompt.tsx`); the account page's own listener never saw an offer, so its Install button only ever showed manual steps
 - Do not put the duty or currency form back in a sheet over the page — a selected duty or currency opens in the DETAIL panel (`DutyDetailPanel` / `CurrencyDetailPanel` on `DetailFormPanel`), beside its list on a tablet and as the overlay on a phone, like a flight or a crew member; a sheet covered the very list it was chosen from. And keep their forms a DRAFT over the live record (`useDraft`), never a copy seeded once — a copy goes stale at the next pull and saving it reverts another device's edit
@@ -6867,8 +6890,8 @@ When making changes, be aware of these high-impact files:
 - Do not give the calendar's collapse and the list spacer separate animations — they share `PANEL_MOTION`, or the panel opens and the list catches up afterwards as a visible second stage. The calendar stays MOUNTED at `height: 0` so its natural height is measurable and the collapse is a px transition the spacer can match
 - Do not make the panel divider draggable again, and do not raise the main panel's `minSize` percent above what 360px needs — the two widths are a toggle, and a free drag flips the calendar's layout mid-gesture
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
-- Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`GlassSearchButton`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
-- Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps a drawer only where there is no header (`useShellHeaderless`). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
+- Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
+- Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
 - Do not animate the route or overlay transitions on more than one curve or with a radius that moves — `--nav-ease`, `--nav-push-ms` / `--nav-pop-ms`, and a static 24px corner over `.page-stage`; keep the overlay's `DETAIL_POP_MS` and the keep-alive `TRANSITION_MS` a little over the CSS durations
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
@@ -6987,7 +7010,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
-- Do not let a panel's title scroll away under the bar, or follow the scroll into it — a panel with a large title publishes it through `useCollapsingTitle` (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`), and the HEADER snaps it: in the page until scrolled HALF the way to the bar, then a copy over the heading (which goes transparent, so a screen reader still reads it) flies to the start of the bar's title cell at 17px in 280ms, along a curve round the drawer — two nested elements, Y on `EASE_IN`, X and scale on `EASE_OUT` going up, mirrored coming down — and back the same way (`components/header-title.tsx`, the owner, Dec 2026: "there is no in between"). Measure it from LAYOUT offsets (`offsetIn`), never a rect: a page sliding in under a route transition must be measured where it will rest, so a page arriving with its title in the bar shows it there from the first frame. Keep the copy above the leading button (`z-[2]`). Keep the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`), or a short page cannot scroll the title home. The landing cell is the middle cell of a `.header-bar-grid`, laid out start-aligned while a title flies (`:has([data-fly])`), so it never lands under a button. The flight form's route row keeps the old "fade" mode
+- Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — polar round the leading button's CENTRE, the radius never inside the button's radius + `ARC_PADDING` until the landing ("a bigger circle but centered off the drawer button center"), the angle linear (a bowed radius made it dip as it set off) — shrinking to 17px at the start of the bar's title cell. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel to the nearer end, so it rides the same path. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`). The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save
 - Do not use a native `<select>` (laid over a row or bare) or a Radix Select for a choice — it is `ChoicePicker`/`OptionMenu`, the app's own menu on the glass face. The platform's control is a different thing on every device and like nothing else in the app. And give the trigger the whole row, never a corner of it
@@ -7030,11 +7053,11 @@ When making changes, be aware of these high-impact files:
 - Do not put a sync button or cloud back in the tab bar — it cost every phone a tab's width. Sync state is the bar's edge (`NavSyncRim`), the sidebar button's badge (`SyncBadge`) and the sidebar strip's words (`SyncStatus`)
 - Do not fire a swipe action on the CLICK alone — the click straight after a swipe is lost on device (Delete took two taps). Actions fire on the lift (`fireOnPointerUp`, default on), and only for a press that started on the button
 - Do not let a menu cross out of the panel its control belongs to — `regionFor` bounds `place` and `placeOver`; and do not drop `from.fill`, or a lit control turns into plain glass on its menu's first frame
-- Do not leave the control visible under a morphing header menu, and do not paint the menu SOLID to hide it — the control is hidden while the menu is open (`from.hide`, from `controlBox`) and the menu keeps the glass face. Keep its `glyph`, its corners at the control's own radius (never a menu radius of its own), and start it from the control's GLASS capsule, not the bare button
+- Do not leave the control visible under a morphing header menu — the control's surface is hidden while the menu is open (`from.hide`, from `controlBox`). Keep its `glyph`, start it from the SURFACE (`[data-hc]`) with its own four corners and fill, never the bare button
 - Do not chase the iPadOS 27 header blur in `ChromeFade` — it is the system's own blur under a web app's top edge, and no page CSS reaches it
 - Do not match a logbook search term exactly — go through `lib/utils/logbook-search.ts` (squashed fields, the route and date forms, the word fallback); and do not split a bare day number off a date in the word fallback
 - Do not open a header menu by SCALING it from its button — a scaled radius is not the button's corner. It is a clip from the button's exact box and radius (`placeOver`'s `from.clip`), with the shadow on a sibling layer
-- Do not group header controls page by page — a header is VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, alone and last), one capsule per role, with a page switch first and detail commits (Cancel / Save / Edit, Back) one capsule each (`glass-icon-button.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
+- Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
 - Do not animate the context preview by SCALE again (a `layout`/`layoutId` FLIP, or a `scale` on the card) — it is laid out once at its resting size and moved (`x`/`y`) and revealed (a `clip-path` inset from the row's own box, `round 12px`). A FLIP squashed an empty box on the close and stretched the corners on the open, and put the virtualised rows into framer's measurement pass if a `layoutId` was used. Keep the card at the ROW's width, keep the detail under the closing clip rather than fading it first, unmount on the card's `onAnimationComplete` (never a timer of the close's own length), and anchor on `[data-slot="card"]`, not the row wrapper
 - Do not give the context preview's backdrop a blur — it is a plain darken (`SCRIM`). Full-viewport `backdrop-filter` layers each sample the one below, so the whole stack recomputes every frame their opacity changes, and that landed on exactly the frames the card is travelling. Giving it its own short clock helped and was not enough; the reference implementation this morph was measured against has no blur either. A DIALOG's backdrop keeps its blur — nothing is animating a card behind it
 - **Blur animation rules, app-wide.** Never ANIMATE `backdrop-filter`, `filter`, `mask-image`, `height` or `top` — they are layout- or paint-bound and re-rasterise every frame. Animate `opacity` and `transform` only. Where a progressive blur has to appear or disappear, fade the layers' OPACITY on a SHORT clock of their own (~160ms) rather than the surrounding motion's, so the blur settles before the thing it sits behind has finished moving and the rest of the animation composites a texture that no longer changes. And keep the stack to THREE layers on a full-viewport effect: each layer samples the output of the one below, so it is a chain rather than a sum, and the fourth link is the one a weak mobile GPU shows. `RadialBlurBackdrop` and `SIDEBAR_BACKDROP_BLUR` both follow this; `ChromeFade` is static and does not animate at all
@@ -7144,7 +7167,7 @@ When making changes, be aware of these high-impact files:
 - Do not animate the gravity blob in the SIDEBAR — it is placed instantly there. The list's metrics re-measure as a route settles and as the panel morphs, and each re-measure was a chance for the spring to re-fire (the "flashes twice" report)
 - Do not carry a flight's OOOI times, takeoffs/landings, signature, lock or import/sync stamps into a derived flight (`deriveFlight`) — those are the record of a specific flight having happened, and copying them forward fabricates a logbook entry
 - Do not judge a virtual list's scroll convergence by `virtualizer.scrollOffset` — it is written by the scroll listener, so reading it in the same tick as `scrollToIndex` always says "unchanged" and the retry loop gives up after one pass
-- Do not put a control taller than `h-10` inside a `GlassButtonGroup`, or give a highlight more than 2px of capsule round it — the group is `h-11` with `px-0.5`, and what goes in it is `GROUP_ITEM` (`h-10`), so its highlight fills the capsule but for a hairline (the owner's ask, Nov 2026: at 4px in the groups and 6px in the nav a highlight read as a smaller thing floating inside its control). The nav bars (a 56px tab in the 60px bar, 40px in the 44px pill) and `SegmentedTabs` (`p-0.5`, `h-10` segments) keep the same 2px. The glass CLIPS, so a taller child had its icon cut off top and bottom (the dashboard's period filter) and made the group wider than it was tall (the alerts bell). The dashboard's period pills are group items too — `h-10`, the selected-thing fill, not 24px solid accent pills
+- Do not give a highlight more than 2px of its control round it — the nav bars (a 56px tab in the 60px bar, 40px in the 44px pill) and `SegmentedTabs` (`p-0.5`, `h-10` segments) keep 2px, so a highlight fills its control but for a hairline (the owner, Nov 2026: at 4–6px a highlight read as a smaller thing floating inside it). The dashboard's period is a header control (`HeaderControl` + `HEADER_BUTTON`), not 24px solid accent pills
 - Do not size the floating controls or the desktop nav pill independently — they are one 44px family (`CONTROL_RADIUS` 22 = half the height, so a pill stays a stadium — the bottom bar follows the same rule at its own height, see `MOBILE_PILL_RADIUS`), the header row is `h-13` to match, and `--chrome-top` is derived from them. They were 56px, which read as oversized next to the platform's own chrome on the same iPad
 - Do not print a four-digit year in the logbook's month label — in dual mode ("Jul – Aug 2026") the left action group grew far enough to reach the centred nav pill
 - Do not bring back the three-panel month carousel. It measured its container height from a ref taken "at rest" that had never been taken on the first entry into dual mode, so the calendar collapsed to 8px, and its end-of-animation handler tested `dataset.animAnchor` against `data-anim-anchor=""` — the empty string, which is falsy — so it never recovered. A dual step moves the pair by TWO months, so there is nothing sliding across to animate

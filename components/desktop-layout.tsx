@@ -9,7 +9,6 @@ import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
 import { isPageTransitionRunning } from "@/lib/layout/page-transition"
 import { setDetailOverlayCovers, setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
-import { useShellHeaderless } from "@/hooks/use-shell-headerless"
 import { HeaderLeading } from "@/components/header-leading"
 import {
   ResizablePanelGroup,
@@ -21,7 +20,7 @@ import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
 import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { ChevronLeft } from "lucide-react"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
 import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
@@ -164,10 +163,6 @@ function AppShellContent({ children }: AppShellProps) {
   const { isOpen: sidebarOpen } = useSidebar()
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
   const mainFullWidth = useIsMainPanelFullWidth()
-  // The Flight Deck has no header band where the nav is at the bottom
-  // (`useHeaderless`): a phone, and a tablet under 1120px while no detail
-  // panel is open (its commits live in the header).
-  const headerless = useShellHeaderless()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
 
@@ -422,8 +417,7 @@ function AppShellContent({ children }: AppShellProps) {
             // `pt-chrome-bar` extends the treatment up over the status bar, so
             // content fades out beneath it instead of stopping at a hard edge.
             "absolute top-0 left-0 right-0 z-[99] flex pt-chrome-bar",
-            showMobileOverlay && "hidden md:flex",
-            headerless && !showMobileOverlay && "hidden"
+            showMobileOverlay && "hidden md:flex"
           )}
           // While the sidebar is up as an OVERLAY (below 1120px), the header is
           // under its backdrop as far as the pilot is concerned: a tap there
@@ -481,6 +475,7 @@ function AppShellContent({ children }: AppShellProps) {
                 <HeaderTitle slot="detail" onClick={scrollDetailToTop} />
                 <div aria-hidden className="h-full" onClick={scrollDetailToTop} />
                 <div
+                  data-header-actions
                   className="flex items-center justify-end gap-2 h-full"
                   onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
                 >
@@ -574,7 +569,7 @@ function AppShellContent({ children }: AppShellProps) {
               onClick={(e) => { if (e.target === e.currentTarget) scrollMobileDetailToTop() }}
             >
               {/* Back button — flush left */}
-              <GlassIconButton
+              <HeaderIconButton
                 ariaLabel="Back"
                 // The provider owns the URL and the history entry it pushed when
                 // this opened, and consumes it with router.back(); rewriting
@@ -583,12 +578,12 @@ function AppShellContent({ children }: AppShellProps) {
                 onClick={backFromDetail}
               >
                   <ChevronLeft className="h-5 w-5" />
-              </GlassIconButton>
+              </HeaderIconButton>
               {/* The record's title once it has scrolled away — centred
                   between Back and the commits, and never under either. */}
               <HeaderTitle slot="detail" onClick={scrollMobileDetailToTop} />
               {/* Detail actions — flush right */}
-              <div className="flex items-center justify-end gap-2">
+              <div data-header-actions className="flex items-center justify-end gap-2">
                 {detailActions}
               </div>
             </div>

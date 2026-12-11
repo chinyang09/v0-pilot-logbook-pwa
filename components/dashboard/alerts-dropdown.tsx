@@ -8,6 +8,7 @@ import { Bell, AlertCircle } from "lucide-react"
 import { createPortal } from "react-dom"
 import { AnimatePresence } from "framer-motion"
 import { Button } from "@/components/ui/button"
+import { HEADER_BUTTON } from "@/components/ui/header-controls"
 import { MorphSurface, controlBox, menuHeight, placeOver, type Placement } from "@/components/ui/option-menu"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useUnresolvedDiscrepancies } from "@/hooks/data/use-discrepancies"
@@ -75,13 +76,13 @@ export function AlertsDropdown() {
         aria-label={`Import notes${count > 0 ? `, ${count}` : ""}`}
         aria-haspopup="menu"
         aria-expanded={placement !== null}
-        className="relative h-10 w-10 rounded-full"
+        className={cn(HEADER_BUTTON, "relative w-11 [&_svg]:!size-5")}
         onClick={() => {
           const el = buttonRef.current
           if (!el) return
-          // Grows out of the bell's own capsule, its corner on the capsule's.
-          const { rect, hide } = controlBox(el)
-          setPlacement(placeOver(rect, count === 0 ? 116 : menuHeight(Math.min(items.length + (count > items.length ? 1 : 0), 9)) + 12, 288, hide))
+          // Grows out of the bell's own surface, its corner on the surface's.
+          const { rect, hide, fill, corners } = controlBox(el)
+          setPlacement(placeOver(rect, count === 0 ? 116 : menuHeight(Math.min(items.length + (count > items.length ? 1 : 0), 9)) + 12, 288, hide, fill, corners))
         }}
       >
         <Bell className="h-5 w-5" />

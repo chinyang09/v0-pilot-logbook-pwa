@@ -16,7 +16,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
-import { GlassTextButton } from "@/components/ui/glass-icon-button"
+import { HeaderTextButton } from "@/components/ui/header-controls"
 import { useRegisterDetailActions } from "@/hooks/use-page-actions"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
@@ -64,10 +64,10 @@ export function DetailFormPanel({
     () =>
       dirty ? (
         <>
-          <GlassTextButton onClick={() => cancelRef.current()}>Cancel</GlassTextButton>
-          <GlassTextButton primary disabled={!canSave || saving} onClick={() => saveRef.current()}>
+          <HeaderTextButton onClick={() => cancelRef.current()}>Cancel</HeaderTextButton>
+          <HeaderTextButton primary disabled={!canSave || saving} onClick={() => saveRef.current()}>
             {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : saveLabel}
-          </GlassTextButton>
+          </HeaderTextButton>
         </>
       ) : null,
     [dirty, canSave, saving, saveLabel]

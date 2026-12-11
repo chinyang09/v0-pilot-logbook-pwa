@@ -3,7 +3,7 @@
 import { Component, useMemo, useState, useEffect, useRef, type ReactNode, type ErrorInfo } from "react"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
@@ -198,12 +198,12 @@ export default function FDPPage() {
   // schedule table, which every write and every sync already does.
   const fdpActions = useMemo(
     () => (
-      <GlassIconButton
+      <HeaderIconButton
         ariaLabel="Legality quick check"
         onClick={() => setQuickCheckOpen((prev) => !prev)}
       >
         <Calculator className={cn("h-5 w-5", quickCheckOpen && "text-primary")} />
-      </GlassIconButton>
+      </HeaderIconButton>
     ),
     [quickCheckOpen]
   )
@@ -212,7 +212,7 @@ export default function FDPPage() {
 
   return (
     <PageContainer title="FDP">
-      <div className="px-panel pt-2 space-y-2">
+      <div className="px-panel pt-4 space-y-4">
         {/* The rolling limits and the duties that make them, on one time
             axis, read at one pointer. */}
         {dutyBlocks.length > 0 ? (

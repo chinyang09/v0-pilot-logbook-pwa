@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -123,9 +123,9 @@ export default function CurrenciesPage() {
   // every write and every sync on its own.
   const currencyActions = useMemo(
     () => (
-      <GlassIconButton ariaLabel="Add currency" onClick={openNew}>
+      <HeaderIconButton ariaLabel="Add currency" onClick={openNew}>
         <Plus className="h-5 w-5" />
-      </GlassIconButton>
+      </HeaderIconButton>
     ),
     [openNew]
   )

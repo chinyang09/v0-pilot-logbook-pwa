@@ -86,7 +86,7 @@ import { usePersonnel } from "@/hooks/data";
 import { nonPicPfRoleOf, reconcilePilotRole, withLoggingPreferences } from "@/lib/utils/roster/pilot-role";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { ImageImportButton } from "@/components/image-import-button";
-import { GlassContainer } from "@/components/ui/glass-container";
+import { HEADER_BUTTON, HeaderControl } from "@/components/ui/header-controls";
 import { SwipeableCard } from "@/components/swipeable-card";
 import { useRegisterDetailActions } from "@/hooks/use-page-actions";
 import { cn } from "@/lib/utils";
@@ -2184,19 +2184,18 @@ function FlightFormImpl({
     return minutesToHHMM((hhmmToMinutes(basis!) - 60 + 1440) % 1440);
   }, [formData.scheduledOut, formData.outTime]);
 
-  // Register detail panel actions for the desktop floating glass bar. A TOOL,
-  // on its own capsule, carrying `overBlur` like every other header control
-  // (it was the one control without it, so it read a shade more solid).
+  // Register detail panel actions for the header: a TOOL, a header control
+  // like every other.
   const detailActions = useMemo(() => {
     return (
-      <GlassContainer cornerRadius={22} overBlur>
+      <HeaderControl>
         <ImageImportButton
           onDataExtracted={handleOCRDataExtracted}
           variant="ghost"
           size="icon"
-          className="h-11 w-11 [&_svg]:!size-5"
+          className={cn(HEADER_BUTTON, "w-11 [&_svg]:!size-5")}
         />
-      </GlassContainer>
+      </HeaderControl>
     );
   }, [handleOCRDataExtracted]);
 

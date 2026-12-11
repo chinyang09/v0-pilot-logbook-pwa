@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { PageContainer } from "@/components/page-container";
 import { PageLoading } from "@/components/ui/page-loading";
-import { GlassTextButton } from "@/components/ui/glass-icon-button";
+import { HeaderTextButton } from "@/components/ui/header-controls";
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
 import { useCrewForm } from "@/hooks/use-crew-form";
@@ -86,10 +86,10 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
     () =>
       isDirty ? (
         <>
-          <GlassTextButton onClick={back}>Cancel</GlassTextButton>
-          <GlassTextButton primary disabled={!canSave || isSaving} onClick={() => saveRef.current()}>
+          <HeaderTextButton onClick={back}>Cancel</HeaderTextButton>
+          <HeaderTextButton primary disabled={!canSave || isSaving} onClick={() => saveRef.current()}>
             {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Save"}
-          </GlassTextButton>
+          </HeaderTextButton>
         </>
       ) : null,
     [isDirty, canSave, isSaving, back]
