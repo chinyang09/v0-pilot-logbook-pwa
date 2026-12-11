@@ -17,10 +17,12 @@ const ARC_PADDING = 14
 const SETTLE_IDLE_MS = 140
 
 interface FlyGeometry {
-  /** The large title's anchor (its text's left edge, at mid-line), relative
-   *  to the bar row, at scroll 0. */
+  /** The large title's CENTRE (its text's middle, at mid-line), relative to
+   *  the bar row, at scroll 0. */
   ax: number
   ay: number
+  /** The title's text width at its own size (unscaled). */
+  w: number
   /** Where it lands: the start of the bar's title cell, and its width. */
   toX: number
   toWidth: number
@@ -30,30 +32,40 @@ interface FlyGeometry {
   /** Scale at the bar, and the scroll at which the title has reached it. */
   scale: number
   distance: number
-  /** The leading button's centre and the arc's least radius round it; null
-   *  where there is no leading button (the path is then straight). */
+  /** The leading button's centre and the least radius round it; null where
+   *  there is no leading button (the path is then straight). */
   arc: { cx: number; cy: number; rMin: number } | null
 }
 
-/** Where the title's anchor is, and its scale, at progress `p` (0 the page, 1 the bar). */
+/**
+ * Where the title's CENTRE is, and its scale, at progress `p` (0 the page,
+ * 1 the bar).
+ *
+ * Both ends are the title's centre — in the page, and landed at the start of
+ * the bar's title cell (`toX` + half its landed width). Measured round the
+ * leading button's centre, the two lie at nearly the SAME distance from it
+ * (~70px for a short title: down and to the right of the drawer, then level
+ * with it to its right), so the path is a true CIRCULAR arc: the angle moves
+ * evenly with the scroll and the radius barely changes. It was anchored on the
+ * text's LEFT edge, which starts close to the button and lands far from it;
+ * the radius then had to be held out by a curve that let go only at the end,
+ * so the title hung and then hurried in near the bar (the owner's "stucked …
+ * especially when it's close to threshold", Dec 2026).
+ */
 function pathAt(g: FlyGeometry, p: number): { x: number; y: number; s: number } {
-  const ex = g.toX
-  const ey = g.baseTop + g.lineHeight / 2
   const s = 1 + (g.scale - 1) * p
+  const ex = g.toX + (g.w * g.scale) / 2
+  const ey = g.baseTop + g.lineHeight / 2
   if (!g.arc) return { x: g.ax + (ex - g.ax) * p, y: g.ay + (ey - g.ay) * p, s }
   const { cx, cy, rMin } = g.arc
-  // Polar round the button's centre: the angle and the radius move together,
-  // the radius never inside the padded circle (a bigger circle, centred on the
-  // button) until the very end, where it lands beside the button. Bowing it
-  // out instead made the title dip as it set off.
   const t0 = Math.atan2(g.ay - cy, g.ax - cx)
   let t1 = Math.atan2(ey - cy, ex - cx)
-  // The short way round (under the button, from below it to its right).
+  // The short way round (from below the button to its right).
   if (t1 - t0 > Math.PI) t1 -= 2 * Math.PI
   else if (t0 - t1 > Math.PI) t1 += 2 * Math.PI
   const r0 = Math.hypot(g.ax - cx, g.ay - cy)
   const r1 = Math.hypot(ex - cx, ey - cy)
-  const r = Math.max(r0 + (r1 - r0) * p, rMin + (r1 - rMin) * p ** 6)
+  const r = Math.max(rMin, r0 + (r1 - r0) * p)
   const t = t0 + (t1 - t0) * p
   return { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t), s }
 }
@@ -64,14 +76,15 @@ function pathAt(g: FlyGeometry, p: number): { x: number; y: number; s: number } 
  * A panel's large title FOLLOWS THE SCROLL into the bar (the owner, Dec
  * 2026): a copy laid over the panel's own heading (which goes transparent,
  * so a screen reader still reads it) travels, as the panel scrolls, along an
- * arc round the leading button's centre — a circle bigger than the button —
- * shrinking to `BAR_TITLE_PX`, to the start of the bar's title cell. Nothing
+ * arc round the leading button's centre — its CENTRE on a circle bigger
+ * than the button (`pathAt`) — shrinking to `BAR_TITLE_PX`, to the start of
+ * the bar's title cell. Nothing
  * snaps while a finger is on the panel. Only once the scroll has come to REST
  * (the finger lifted and the momentum spent, `SETTLE_IDLE_MS`) does a title
  * left part of the way settle: under half way back into the page, past half
  * way into the bar — by scrolling the panel there, so the title rides the
- * same path. The copy is in the header's layer, so it passes OVER the bar's
- * blur rather than under it.
+ * same path. The copy is in the header's layer, so it passes OVER the bar
+ * rather than under it.
  *
  * Per scroll event: one transform written, from a passive listener on the
  * panel's scroller. Nothing re-renders. The geometry is read from LAYOUT
@@ -114,7 +127,7 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
           className="pointer-events-none absolute left-0 top-0 z-[2] will-change-transform"
           style={{ opacity: 0 }}
         >
-          <span className="block origin-[0_50%] truncate whitespace-nowrap">{fly.title}</span>
+          <span className="block origin-center truncate whitespace-nowrap">{fly.title}</span>
         </span>
       ) : (
         <span
@@ -193,9 +206,9 @@ function useFlyingTitle(
       }
       drawn = p
       const at = pathAt(g, p)
-      // The anchor is the inner span's left edge at mid-line (its transform
-      // origin), resting at (toX, the bar's mid-line).
-      inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - (g.baseTop + g.lineHeight / 2)}px) scale(${at.s})`
+      // The anchor is the inner span's centre (its transform origin), laid
+      // out at (toX + w / 2, the bar's mid-line).
+      inner.style.transform = `translate(${at.x - (g.toX + g.w / 2)}px, ${at.y - (g.baseTop + g.lineHeight / 2)}px) scale(${at.s})`
       outer.style.opacity = "1"
       titleEl.style.opacity = "0"
     }
@@ -265,9 +278,14 @@ function useFlyingTitle(
         const radius = Math.max(btn.offsetWidth, btn.offsetHeight) / 2
         arc = { cx: b.left + btn.offsetWidth / 2, cy: b.top + btn.offsetHeight / 2, rMin: radius + ARC_PADDING }
       }
+      inner.style.maxWidth = `${toWidth / scale}px`
+      // Its text's width at its own size (the inner span is shrink-to-fit,
+      // capped where the bar would cut it).
+      const w = Math.min(inner.offsetWidth, titleEl.offsetWidth - pl)
       geo = {
-        ax: t.left + pl,
+        ax: t.left + pl + w / 2,
         ay: y + lineHeight / 2,
+        w,
         toX,
         toWidth,
         baseTop,
@@ -279,7 +297,6 @@ function useFlyingTitle(
       outer.style.left = `${toX}px`
       outer.style.top = `${baseTop}px`
       outer.style.transform = "none"
-      inner.style.maxWidth = `${toWidth / scale}px`
       drawn = -1
       draw()
     }

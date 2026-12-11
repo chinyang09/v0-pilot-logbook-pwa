@@ -24,7 +24,7 @@ import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
 import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
-import { ChromeFade } from "@/components/ui/chrome-overlays"
+import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
 import { HeaderTitle } from "@/components/header-title"
 import { PushSidebar } from "@/components/push-sidebar"
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt"
@@ -410,7 +410,7 @@ function AppShellContent({ children }: AppShellProps) {
         // regions keep clear of it (see `.header-regions` in globals.css).
         data-pill-top={canPushSidebar && !sidebarOpen ? "" : undefined}
       >
-        {/* Header bar — progressive gradient overlay, visible on both mobile and desktop.
+        {/* Header bar — the solid band, visible on both mobile and desktop.
             Hidden on mobile when detail overlay is shown (detail overlay has its own header). */}
         <div
           className={cn(
@@ -431,9 +431,9 @@ function AppShellContent({ children }: AppShellProps) {
           // strip over the status bar is part of it too.
           onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
         >
-          {/* The one floating-header treatment: progressive blur + fade, the
-              height of the bar — no tail below it. */}
-          <ChromeFade side="top" />
+          {/* The header band: solid, the height of the bar — the page is a
+              rounded sheet under it (`SheetCorners` in each panel). */}
+          <ChromeBand />
           <div className="relative z-[1] flex items-center px-4 w-full h-13">
             {/* MAIN region — over the main panel (see `--header-main-w`): the
                 leading button (the drawer, or a Back — `HeaderLeading`), the
@@ -506,6 +506,7 @@ function AppShellContent({ children }: AppShellProps) {
             <ResizablePanel ref={mainPanelHandleRef} defaultSize={35} minSize={20} className="split-main md:min-w-[360px]">
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}
+                <SheetCorners />
               </div>
             </ResizablePanel>
 
@@ -525,7 +526,8 @@ function AppShellContent({ children }: AppShellProps) {
                 by the same md: rule on phones, so it costs nothing there. */}
             {/* 360 = DETAIL_MIN_PX — the detail pane stays at least a phone wide. */}
             <ResizablePanel defaultSize={65} minSize={20} className="split-detail hidden md:block md:min-w-[360px]">
-              <div ref={detailPanelRef} className="h-full">
+              <div ref={detailPanelRef} className="relative h-full">
+                <SheetCorners />
                 {isDesktop ? (
                   <DetailPanelContent />
                 ) : !hydrated ? (
@@ -558,10 +560,10 @@ function AppShellContent({ children }: AppShellProps) {
             if (e.target === e.currentTarget && showMobileOverlay) setDetailOverlayCovers(true)
           }}
         >
-          {/* Mobile detail header bar — gradient overlay with back button + detail actions */}
+          {/* Mobile detail header bar — the solid band, Back and the detail actions */}
           <div className="absolute top-0 left-0 right-0 z-[99] flex pointer-events-none pt-chrome-bar">
-            {/* Same header treatment as the main shell */}
-            <ChromeFade side="top" />
+            {/* Same header band as the main shell */}
+            <ChromeBand />
             <div
               className="header-bar-grid header-bar-grid-balanced relative z-[1] px-4 w-full pointer-events-auto h-13"
               // The bare bar scrolls the record to its top, as the main
@@ -589,6 +591,7 @@ function AppShellContent({ children }: AppShellProps) {
             </div>
           </div>
           <DetailPanelContent />
+          <SheetCorners />
         </div>
         </FreezeDetailPanel>
       )}

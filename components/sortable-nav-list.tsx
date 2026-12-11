@@ -11,14 +11,14 @@
  * A × takes one off (down to two); the destinations not in the bar are chips
  * underneath, a tap adding one at the end (up to four).
  *
- * The preview is a GlassContainer like the real bar, so it is the same
+ * The preview is a `Surface` like the real bar, so it is the same
  * material, height and radius; it is not a link and takes no navigation.
  */
 
 import { Plus, X } from "lucide-react"
 import { Reorder } from "framer-motion"
 import { cn } from "@/lib/utils"
-import { GlassContainer } from "@/components/ui/glass-container"
+import { Surface } from "@/components/ui/surface"
 import { TAB_CONFIG, NAV_TAB_CHOICES } from "@/components/nav-tab-config"
 import { MAX_NAV_TABS, MIN_NAV_TABS } from "@/lib/utils/nav-tabs"
 import { useDesktopPill } from "@/hooks/use-is-desktop"
@@ -47,9 +47,8 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
       {/* The bar itself. Its height, radius and columns are the real bar's:
           60px with a 56px tab on a phone, the 44px pill above it. */}
       <div className={cn("flex", top ? "justify-start" : "justify-center")}>
-        <GlassContainer
+        <Surface
           cornerRadius={top ? 22 : 30}
-          disableTapFeedback
           className={cn(top ? "h-11" : "h-[60px] w-full max-w-[25rem]")}
         >
           <Reorder.Group
@@ -81,7 +80,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
                   {top ? (
                     <span className={cn("flex h-10 w-full items-center justify-center gap-1.5 rounded-full text-sm font-medium text-foreground", canRemove ? "pl-3.5 pr-2" : "px-3.5")}>
                       {tab.label}
-                      {/* Inline in the pill: a corner badge sat on the glass's
+                      {/* Inline in the pill: a corner badge sat on the bar's
                           edge, which clips. */}
                       {canRemove && <RemoveButton label={tab.label} onRemove={() => set(selectedTabs.filter((t) => t !== key))} />}
                     </span>
@@ -100,7 +99,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
               )
             })}
           </Reorder.Group>
-        </GlassContainer>
+        </Surface>
       </div>
 
       <p className="pt-2 text-xs text-muted-foreground">

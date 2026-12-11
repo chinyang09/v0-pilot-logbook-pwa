@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils"
  * | Controls in the row | Shape |
  * |---|---|
  * | one | a CIRCLE (a stadium for a text button) |
- * | two | joined: each round on its OUTER side, a small corner on the inner, a 4px gap |
+ * | two | joined: each round on its OUTER side, a small corner on the inner, a 2px gap |
  * | three or more | the same two ends, and every control between them a squircle |
  *
  * So a page puts its actions in in order and never says how they look.
@@ -35,6 +35,37 @@ import { cn } from "@/lib/utils"
  * There is no Refresh anywhere: every list follows every write and every sync
  * on its own, so it re-read a table to show the same rows.
  */
+/**
+ * Act on the PRESS, not the click, for a control that acts on a field being
+ * typed in (the search's ← and ×). Its pointerdown keeps the focus in the
+ * field (`preventDefault`) and runs the action there and then; the click that
+ * follows is swallowed. Acting on the click, a phone took TWO taps to close a
+ * focused search (the owner, Dec 2026): the first tap's blur ended editing
+ * and turned ← back into the drawer under the finger before its click landed.
+ */
+export function pressAction(action: (() => void) | undefined) {
+  return (e: React.PointerEvent | React.MouseEvent) => {
+    e.preventDefault()
+    if (!action || ("button" in e && e.button !== 0)) return
+    action()
+    // The press's own click lands on whatever is under the finger NOW (the
+    // drawer the ← has turned back into): take it, once.
+    const swallow = (ev: MouseEvent) => {
+      ev.preventDefault()
+      ev.stopPropagation()
+    }
+    // Not past the next PRESS: when the pressed control unmounts no click
+    // may come at all, and the swallow then took the next tap's.
+    const stop = () => {
+      window.removeEventListener("click", swallow, { capture: true })
+      window.removeEventListener("pointerdown", stop, { capture: true })
+    }
+    window.addEventListener("click", swallow, { capture: true, once: true })
+    window.addEventListener("pointerdown", stop, { capture: true })
+    window.setTimeout(stop, 600)
+  }
+}
+
 export function HeaderControl({
   active,
   className,
@@ -64,21 +95,23 @@ export function HeaderIconButton({
   disabled?: boolean
   ariaLabel?: string
   className?: string
-  /** Leave focus where it is on a press — a button that acts on a field being
-   *  typed in (the search's ←) must not blur it first. */
+  /** Act on the PRESS and leave focus where it is (`pressAction`) — a button
+   *  that acts on a field being typed in (the search's ←) must not blur it
+   *  first. A keyboard's Enter / Space still clicks. */
   keepFocus?: boolean
   children: React.ReactNode
 }) {
-  const hold = keepFocus ? (e: React.SyntheticEvent) => e.preventDefault() : undefined
+  const onPress = keepFocus ? pressAction(onClick) : undefined
   return (
     <HeaderControl>
       <Button
         variant="ghost"
         size="icon"
         aria-label={ariaLabel}
-        onClick={onClick}
-        onPointerDown={hold}
-        onMouseDown={hold}
+        // With keepFocus the press acts; a click is then the keyboard's.
+        onClick={keepFocus ? (e) => { if (e.detail === 0) onClick?.() } : onClick}
+        onPointerDown={onPress}
+        onMouseDown={keepFocus ? (e) => e.preventDefault() : undefined}
         disabled={disabled}
         className={cn(HEADER_BUTTON, "w-11 [&_svg]:!size-5", className)}
       >

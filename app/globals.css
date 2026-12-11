@@ -23,7 +23,7 @@
 
    What a palette does NOT own: the status ramp below (met / close / caution /
    not met mean the same thing in every palette), `--destructive`, the other
-   chart series, and the glass material, whose on-glass colours derive from
+   chart series, and the raised surfaces, whose on-surface colours derive from
    `--card` and `--primary`. */
 
 /* Light theme */
@@ -85,6 +85,7 @@
   --status-critical: oklch(0.55 0.17 40);
   --status-error: oklch(0.54 0.2 25);
   --status-info: oklch(0.5 0.1 230);
+  --chrome: oklch(0.995 0.001 260);
 }
 
 /* Dark theme — night-adapted: a low ground and a dimmed off-white for text in
@@ -142,6 +143,7 @@
   --status-critical: oklch(0.73 0.15 58);
   --status-error: oklch(0.64 0.19 25);
   --status-info: oklch(0.68 0.08 230);
+  --chrome: oklch(0.07 0.006 260);
 }
 
 @theme inline {
@@ -322,7 +324,7 @@
   --install-banner-height: 0px;
   /* Where the QUICK-SCROLL rail parks a row — the same 16px below the bar a
      list's first card starts at (`LIST_TOP_GAP`, a page title's spacing). The
-     header's band ends AT the bar (`ChromeFade` has no tail), so a
+     header's band ends AT the bar (`ChromeBand` has no tail), so a
      scrolled-to row lands where the list's top row sits, clear of it. */
   --chrome-clear: calc(var(--chrome-top) + var(--content-top-gap));
   /* The ONE gap between the header's band and the first thing on a page —
@@ -761,699 +763,113 @@ textarea:focus-within {
   -webkit-overflow-scrolling: touch;
 }
 
-/* ─── Liquid Glass UI ─── */
-
-/* The specular rim is anchored at 315deg (top-left). There used to be an
-   "ambient drift": `--glass-specular-angle` was a registered property animated
-   on every .GlassContainer over 60s. It never reached the screen — `--glass-rim`
-   is declared on :root / .dark, and an unregistered custom property resolves
-   its var() where it is DECLARED, so every rim painted "from 315deg" whatever
-   the surface's angle was (measured: angle 297deg → 315deg, painted rim
-   unchanged). What it DID do was force a style recalc of every glass surface's
-   whole subtree on every frame: ~1.8s of every 2s on a 4×-throttled phone,
-   idle, with the logbook open — frames of ~106ms instead of 17. Do not bring
-   an animated custom property back onto a container; if the glint ever has to
-   move, animate a transform on the rim layer itself. */
-
-/* Glass theme tokens. Glass legibility flips with the theme: on the DARK
-   themes the material shows itself through brightness + white edge specular;
-   on the LIGHT (cream) theme white-on-cream vanishes, so the glass reads
-   through a hairline dark rim, a faint warm veil, a stronger float shadow,
-   and less brightness push. */
+/* ─── Raised surfaces — FLAT, no glass ───
+   The nav bar and sidebar, the calendar panel and the login card are raised
+   surfaces (`Surface`, components/ui/surface.tsx): a solid face a step off the
+   ground, a hairline and a contact shadow. They were LIQUID GLASS until Dec
+   2026 — a backdrop blur, four edge refractions and a conic specular rim on
+   every surface — and the owner asked for it gone entirely ("total removal of
+   glass component"). Nothing here has a `backdrop-filter`. */
 :root {
-  /* LIGHT theme — modelled on Apple's light materials (e.g. the iOS GitHub
-     app): a near-solid soft-white surface, the merest hairline, and a WIDE
-     gentle shadow. No brightness push (it whited the glass out on cream) and
-     no bright edge halo. */
-  --glass-blur-brightness: 1.03;
-  --glass-rim:
-    conic-gradient(
-      from 315deg,
-      rgba(255, 255, 255, 0.60) 0deg,
-      rgba(255, 255, 255, 0.33) 30deg,
-      rgba(255, 255, 255, 0.20) 76deg,
-      rgba(255, 255, 255, 0.17) 150deg,
-      rgba(255, 255, 255, 0.42) 180deg,
-      rgba(255, 255, 255, 0.17) 210deg,
-      rgba(255, 255, 255, 0.20) 284deg,
-      rgba(255, 255, 255, 0.33) 330deg,
-      rgba(255, 255, 255, 0.60) 360deg
-    ),
-    linear-gradient(rgba(60, 50, 40, 0.07), rgba(60, 50, 40, 0.07));
-  /* Eased back with the dark veil (0.62 → 0.55) — the raised face blur carries
-     the difference, so the surface is a touch more see-through without losing
-     its separation from cream. */
-  --glass-veil: rgba(255, 255, 255, 0.68);
-  /* Surface undercoat — see the note on `--glass-base` in `.dark`. Light: with
-     the white veil over it the face lands at ~86% opaque. */
-  --glass-base: color-mix(in oklab, var(--card) 55%, transparent);
-  /* Over-a-blur undercoat — see `[data-over-blur]`. The light theme starts
-     thinner, so it steps down proportionally rather than by the same amount. */
-  --glass-base-over-blur: color-mix(in oklab, var(--card) 32%, transparent);
   /* See the dark theme. Lighter here — the light scrim is only 15%, and the
      page behind it is cream, so the same alpha reads as a bruise. */
   --sidebar-scrim: rgba(0, 0, 0, 0.16);
   /* See the dark theme. */
   --modal-scrim-core: rgba(0, 0, 0, 0.14);
-  /* The solid colour the finished face reads as, for anything painted ON the
-     glass. See `--on-glass-*` below. DERIVED from `--card` so it follows the
-     active palette: measured, the light face reads as the card lifted toward
-     white (0.998 against a 0.995 card). */
-  --on-glass: color-mix(in oklab, var(--card), white 40%);
-  /* The label ON `--on-glass-active`. `--primary` itself is the same hue at a
-     similar lightness to its own 32% tint, which is exactly why the active
-     action button read as low-contrast — so this is the primary pushed away
-     from the fill (darker on the light theme, lighter on the dark one) and
-     stays recognisably the accent rather than going neutral. Derived, so it
-     follows the palette's accent. */
-  --on-glass-active-fg: color-mix(in oklab, var(--primary) 78%, black);
-  /* A CONTACT shadow, not a bloom. It was `0 8px 28px` at 10%: on the light
-     ground that reached ~36px past every glass surface, so the open calendar
-     (a 340px slab) cast a grey band under itself and the header capsules and
-     the bottom bar each sat in a smudge. A hairline ring, a 1px contact and a
-     short shadow with a NEGATIVE spread — the spread keeps it inside the
-     surface's footprint, so a big surface does not bloom more than a small
-     one. Reach ~6px below; the rim and the tone step do the separating. */
-  --glass-shadow:
-    0 0 0 0.5px rgba(45, 38, 30, 0.06),
+  /* A raised surface's face, and the colour everything painted ON it is
+     mixed against (`--on-surface-*` below). Derived from `--card` so it
+     follows the palette. */
+  --on-surface: color-mix(in oklab, var(--card), white 40%);
+  /* The label ON `--on-surface-active`: the accent pushed away from its own
+     tint (darker here, lighter on the dark theme) so it still reads. */
+  --on-surface-active-fg: color-mix(in oklab, var(--primary) 78%, black);
+  /* A CONTACT shadow with a hairline, held inside the footprint by a negative
+     spread so a big surface blooms no more than a small one. */
+  --surface-shadow:
+    0 0 0 0.5px rgba(45, 38, 30, 0.08),
     0 1px 2px rgba(45, 38, 30, 0.06),
     0 4px 10px -6px rgba(45, 38, 30, 0.14);
-  /* A MENU is above the page, not on it: a deeper lift, still held inside
-     its footprint by the negative spread. */
+  /* A MENU is above the page, not on it: a deeper lift. */
   --menu-shadow:
     0 0 0 0.5px rgba(45, 38, 30, 0.06),
     0 2px 4px rgba(45, 38, 30, 0.06),
     0 12px 24px -10px rgba(45, 38, 30, 0.22);
-  --glass-edge-filter: blur(var(--total-strength)) brightness(1.03) saturate(1.05);
+  /* The same lift as a FILTER, for a menu that grows out of its control
+     under a clip (`MorphSurface`): a box-shadow drawn beside a clipped face
+     showed as dark corners round a face still opening. A drop shadow follows
+     the clipped shape exactly. */
+  --menu-drop: drop-shadow(0 1px 1px rgba(45, 38, 30, 0.06)) drop-shadow(0 10px 14px rgba(45, 38, 30, 0.14));
 }
 .dark {
-  --glass-blur-brightness: 1.25;
-  /* Top-left / bottom-right specular lobes (see :root note). */
-  /* Glints carried up (0.65 → 0.80 at the lobes) while the ring UNDER them was
-     thinned: a finer edge with a brighter catch reads as a sharper piece of
-     glass, where a thick ring at the same brightness reads as a painted
-     border. The dim flanks stay dim — that contrast is what makes it a glint
-     rather than an outline. */
-  /* A rim you can see ALL THE WAY ROUND, with the glint on top of it.
-     
-     Two rounds got here. First the lobes were spread over ~60° either side of
-     the anchor, which on a small control is most of the perimeter, so the edge
-     read as a painted outline. Then they were pulled in tight — sharper, but
-     the flanks went to ~0.05 and three-quarters of the perimeter had no
-     hairline at all, which is what left it "a way off" from iOS's controls:
-     theirs is visible the whole way round. The lobes stay concentrated (that
-     is what makes it read as light on a curve) and the FLANKS came up to 0.22,
-     so the ring is continuous and the glint sits above it. */
-  --glass-rim: conic-gradient(
-    from 315deg,
-    rgba(255, 255, 255, 0.52) 0deg,
-    rgba(255, 255, 255, 0.29) 30deg,
-    rgba(255, 255, 255, 0.18) 76deg,
-    rgba(255, 255, 255, 0.16) 150deg,
-    rgba(255, 255, 255, 0.38) 180deg,
-    rgba(255, 255, 255, 0.16) 210deg,
-    rgba(255, 255, 255, 0.18) 284deg,
-    rgba(255, 255, 255, 0.29) 330deg,
-    rgba(255, 255, 255, 0.52) 360deg
-  );
-  /* A backdrop-filter can do NOTHING over pure black: blurring black gives
-     black, saturating it gives black, and brightness is multiplicative — 1.25
-     x 0 is still 0. So over an empty dark screen the slab had no face at all
-     and only its rim showed. This veil is the painted, additive part of the
-     material, and it is what iOS Control Center leans on over a dark
-     wallpaper too.
-
-     Warm off-white rather than plain white, and 10% rather than more: over
-     black it lifts the face from +16 to +40 luminance above the background,
-     while over a flight card it costs essentially none of the colour the
-     glass picks up (warmth 37 vs 38 with no veil). Plain white at the same
-     presence (12%) drops that to 34 and the material starts reading grey
-     again — the exact thing the single-filter fix was for.
-
-     Thinned to 0.05 once `--glass-base` arrived. The veil exists to give the
-     slab a face over pure black — with an 82% card-coloured undercoat doing
-     that job, keeping the veil at 0.11 was pure lightening on top of an
-     already-solid surface, and the material came out too pale and too warm
-     against an iOS-dark app. At 0.05 the face lands around oklch 0.23, which
-     is the tone of iOS's own dark chrome (systemGray6 #1C1C1E → systemGray5
-     #2C2C2E). Do not take it to zero — over pure black the base alone still
-     needs the lift, and that is what this coat is for. */
-  --glass-veil: rgba(255, 244, 232, 0.05);
-  /* Surface undercoat, painted UNDER the veil.
-
-     The veil is a LIGHTENING paint — warm off-white — so it cannot be the lever
-     for "make the glass more opaque": pushing its alpha turns a dark surface
-     white long before it turns it solid. Opacity that keeps the material's
-     COLOUR has to come from a coat of the surface colour itself, which is what
-     this is. Card-coloured so a glass panel reads as the same family of
-     surface as a card.
-
-     Dark: 0.82 base under the 0.11 veil leaves the face ~84% opaque (was 11%)
-     — between the old action buttons and the calendar's near-solid 85%, and
-     closer to the calendar, per the owner. The blur, the brightness lift and
-     the saturate still act on the remaining fifth, so it is still glass rather
-     than a card with a rim. */
-  --glass-base: color-mix(in oklab, var(--card) 82%, transparent);
-  /* The undercoat for a surface that sits OVER A BLUR — see
-     `[data-over-blur]` below. Roughly two thirds of the standard coat. */
-  --glass-base-over-blur: color-mix(in oklab, var(--card) 52%, transparent);
   /* The extra darkening laid against the mobile sidebar's edge, on top of the
-     flat MODAL_SCRIM. It replaces a three-layer progressive BLUR — see
-     SIDEBAR_BACKDROP_RAMP in nav-pill — so it has to carry that stack's whole
-     sense of depth on its own, which is why it is heavier than the scrim under
-     it rather than a token nudge. */
+     flat MODAL_SCRIM (see SIDEBAR_BACKDROP_RAMP in nav-pill). */
   --sidebar-scrim: rgba(0, 0, 0, 0.42);
-  /* The core of a modal's radial darkening, laid over the flat MODAL_SCRIM.
-     Replaces a three-layer radial progressive blur — see RadialBlurBackdrop. */
+  /* The core of a modal's radial darkening, over the flat MODAL_SCRIM. */
   --modal-scrim-core: rgba(0, 0, 0, 0.34);
-  /* The colour the FINISHED face reads as — base + veil + the brightened
-     backdrop showing through the remaining fifth. It is NOT `--card`: get it
-     wrong and everything painted on the glass lands on the wrong side of it.
-     With the veil at 0.11 the face was ~0.276 and the blob (0.292) was
-     indistinguishable from it on a dark theme, which is exactly what the
-     owner saw. Derived from `--card` so it follows the palette — measured,
-     the dark face reads as the card plus ~5% white (0.212 on a 0.17 card), at
-     every depth the generator offers. */
-  --on-glass: color-mix(in oklab, var(--card), white 5%);
-  /* See the light theme: the label on `--on-glass-active`, pushed clear of the
-     fill it sits on. */
-  --on-glass-active-fg: color-mix(in oklab, var(--primary) 70%, white);
-  --glass-shadow:
-    inset 0 -1px 1px rgba(0, 0, 0, 0.10),
-    0 2px 6px rgba(0, 0, 0, 0.10),
-    0 14px 36px -14px rgba(0, 0, 0, 0.28);
-  --menu-shadow: var(--glass-shadow);
-  --glass-edge-filter: blur(var(--total-strength)) brightness(1.2) saturate(1.2);
+  --on-surface: color-mix(in oklab, var(--card), white 5%);
+  --on-surface-active-fg: color-mix(in oklab, var(--primary) 70%, white);
+  /* On a dark ground a dark shadow reads as a dark smudge round the surface
+     (the owner's "dark corners", Dec 2026): a light hairline separates it. */
+  --surface-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.07),
+    0 2px 6px rgba(0, 0, 0, 0.10);
+  --menu-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.08),
+    0 8px 20px -8px rgba(0, 0, 0, 0.35);
+  --menu-drop: none;
 }
 
-/* ─── Contents ON a glass surface are painted SOLID ───
-   Only the SLAB is translucent. Anything sitting on it — the nav's gravity
-   blob, an action button's active highlight, an icon, a label — is opaque, the
-   way the controls inside an iOS Control Center tile are. A translucent blob
-   over a translucent slab lets the page show through TWICE, so the highlight
-   drifted in tone as the list scrolled underneath and the icons washed out.
-
-   Each token is the colour that translucency USED to resolve to, mixed once
-   against `--on-glass` (the solid colour the finished face reads as) and then
-   painted flat. Same look over an empty screen, and now the same look over
-   anything else. Use these instead of `bg-foreground/10` / `text-foreground/50`
-   on any glass surface. */
+/* ─── Contents ON a raised surface are painted SOLID ───
+   Each token is a colour mixed once against `--on-surface` and painted flat.
+   Use these instead of `bg-foreground/10` / `text-foreground/50` on a raised
+   surface. */
 :root,
 .dark {
-  /* 16% rather than the 10% the old `bg-foreground/10` resolved to: that alpha
-     was measured against a nearly transparent slab, so the blob picked up
-     whatever was behind the glass and separated by accident. Painted flat on a
-     solid face it has to carry the separation itself. */
-  --on-glass-fill: color-mix(in oklab, var(--foreground) 16%, var(--on-glass));
-  --on-glass-fill-soft: color-mix(in oklab, var(--foreground) 7%, var(--on-glass));
+  --on-surface-fill: color-mix(in oklab, var(--foreground) 16%, var(--on-surface));
+  --on-surface-fill-soft: color-mix(in oklab, var(--foreground) 7%, var(--on-surface));
   /* Three weights of the accent fill, because on the calendar they STACK: a
-     range pill, a flight-day chip on top of it, a today chip on top of that.
-     Translucent they layered into a darker tone at each level; solid they need
-     the levels spelled out, or the upper chip vanishes into the pill. */
-  --on-glass-accent-soft: color-mix(in oklab, var(--primary) 12%, var(--on-glass));
-  --on-glass-accent: color-mix(in oklab, var(--primary) 18%, var(--on-glass));
-  --on-glass-accent-strong: color-mix(in oklab, var(--primary) 28%, var(--on-glass));
-  --on-glass-faint: color-mix(in oklab, var(--foreground) 22%, var(--on-glass));
-  --on-glass-icon: color-mix(in oklab, var(--foreground) 55%, var(--on-glass));
-  --on-glass-label: color-mix(in oklab, var(--foreground) 72%, var(--on-glass));
-  --on-glass-muted: color-mix(in oklab, var(--muted-foreground) 70%, var(--on-glass));
-  /* THE selected-thing fill on glass. An action button's active state and the
-     nav's gravity blob are the same idea — "this is the one you are on" — so
-     they are one colour, not a grey blob in the nav and a tinted chip in the
-     header. At `--on-glass-accent`'s 18% the chip barely separated from the
-     face; 32% is a fill you can see is a fill. It is a mix of two OPAQUE
-     colours, so it stays opaque — the blob must never let the page through. */
-  --on-glass-active: color-mix(in oklab, var(--primary) 32%, var(--on-glass));
+     range, a flight-day chip on it, a today chip on that. */
+  --on-surface-accent-soft: color-mix(in oklab, var(--primary) 12%, var(--on-surface));
+  --on-surface-accent: color-mix(in oklab, var(--primary) 18%, var(--on-surface));
+  --on-surface-accent-strong: color-mix(in oklab, var(--primary) 28%, var(--on-surface));
+  --on-surface-faint: color-mix(in oklab, var(--foreground) 22%, var(--on-surface));
+  --on-surface-icon: color-mix(in oklab, var(--foreground) 55%, var(--on-surface));
+  --on-surface-label: color-mix(in oklab, var(--foreground) 72%, var(--on-surface));
+  --on-surface-muted: color-mix(in oklab, var(--muted-foreground) 70%, var(--on-surface));
+  /* THE selected-thing fill — the nav's highlight, a lit header control, a
+     menu's chosen row. A mix of two OPAQUE colours, so it stays opaque. */
+  --on-surface-active: color-mix(in oklab, var(--primary) 32%, var(--on-surface));
 }
 
-.GlassContainer {
+.Surface {
   --corner-radius: 24px;
-  --base-strength: 24px;
-  --extra-blur: 2px;
-  /* Drives the rim band widths below. Lower = a finer edge; the material's
-     presence comes from the veil and the face, not from a thick ring — and the
-     specular glint carries the edge, so the ring under it can stay fine.
-
-     WIDTH and CONTINUITY are separate problems, and conflating them is what
-     sent this up to 5.0 and back. At 3.4 the rim was thin AND the conic's
-     flanks were at ~0.05, so three-quarters of the perimeter had no hairline
-     at all — the fix was read as "too thin" and the width went up with the
-     flanks. The flanks are the part that was actually missing: at 0.22 the
-     ring is continuous, which frees the GEOMETRY to come back down. 3.6px
-     draws a finer line than 5.0 did while still drawing it all the way
-     round. Do not take the flanks down with it. */
-  --softness: 2.2px;
-  --tint-amount: 0;
-  --tint-saturation: 2;
-  --tint-hue: 180deg;
-  /* The face's single blur. Was three separate blurs on three elements
-     (2 + 2.4 + 0.52); sequential Gaussians compose as the root-sum-square,
-     so ONE blur is the same optics for a third of the work. Carried up from
-     3.2px: with the veil thinned the face leans more on the blur for its
-     presence, which is the more glass-like of the two ways to get it. */
-  --glass-face-blur: 4.4px;
-  --total-strength: calc(var(--base-strength) + var(--extra-blur));
-  /* The reflective edge band. Widened relative to `--softness` (0.08 → 0.13)
-     so the rim itself has body — the previous ratio drew a hairline so fine
-     that only the specular glint was really visible on it. */
-  --edge-width: calc(0.3px + (var(--softness) * 0.13));
-  --emboss-width: calc(var(--softness) * 0.30);
-  --refraction-width: calc(var(--softness) * 0.24);
   position: relative;
-  overflow: visible;
   pointer-events: none;
 }
-
-.GlassContent {
+.SurfaceContent {
   position: relative;
   display: block;
-  z-index: 100;
   overflow: hidden;
   border-radius: var(--corner-radius);
   pointer-events: auto;
-  /* Liquid glass float: themed shadow set (see the glass theme tokens below —
-     light mode needs a stronger shadow to read on cream; dark modes keep it
-     soft). Radius transitions so the pill↔sidebar corner change (28↔20)
-     flows instead of snapping. NOTE: no surface sheen — a white wash over the
-     glass face reads as haze on the near-black themes (owner feedback); the
-     only white light on the glass is the edge specular. */
+  background-color: var(--on-surface);
+  box-shadow: var(--surface-shadow);
+  /* The pill ↔ sidebar corner change flows rather than snaps. */
   transition: border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: var(--glass-shadow);
 }
-
-/* Touch spotlight — a soft glow anchored to the FINGER (GlassContainer sets
-   --press-x/--press-y imperatively on pointer down/move, and --glass-press
-   0→1), so the light tracks a hold-and-drag across the surface like Apple's
-   controls. Paints over the content on purpose: the press lightens the label
-   too. Its own EMPTY element, not GlassContent::after: a pseudo-element can
-   only inherit those properties from GlassContent, which hands them to every
-   child too — so each write restyled the glass's whole subtree. */
-.GlassSpotlight {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  border-radius: inherit;
-  background: radial-gradient(
-    130px circle at var(--press-x, 50%) var(--press-y, 45%),
-    rgba(255, 255, 255, 0.60),
-    rgba(255, 255, 255, 0.14) 55%,
-    transparent 78%
-  );
-  opacity: calc(var(--glass-press, 0) * 0.22);
-  /* --glass-press is set imperatively by GlassContainer (framer's whileTap
-     ended the glow the moment a scroll cancelled the pointer), so the fade
-     lives here instead. */
-  transition: opacity 200ms ease;
-}
-
-/* Release ripple — the spotlight leaves WITH the finger rather than fading
-   where it stood: a soft ring expands from the lift point and dissolves.
-   Centred on the release coordinates via left/top plus the -50% translate, so
-   it grows outward in every direction from exactly where the touch ended.
-   Clipped to the surface by GlassContent's overflow. */
-.GlassRipple {
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  width: 34px;
-  height: 34px;
-  margin-left: -17px;
-  margin-top: -17px;
-  border-radius: 9999px;
-  /* Kept faint and soft-edged — the ripple is a trace of the touch leaving,
-     not an event in its own right. */
-  background: radial-gradient(
-    circle,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(255, 255, 255, 0.06) 50%,
-    rgba(255, 255, 255, 0) 74%
-  );
-  animation: glass-ripple 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes glass-ripple {
-  from {
-    transform: scale(0.5);
-    opacity: 0.5;
-  }
-  to {
-    /* Wide enough to clear a nav pill; the surface clips whatever overhangs. */
-    transform: scale(9);
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .GlassRipple {
-    animation-duration: 1ms;
+  .SurfaceContent {
+    transition: none;
   }
-}
-
-/* A nav layer that is stowed while the other shape shows — the pill's tab
-   row while it is a sidebar, the sidebar's list while it is a pill.
-
-   `content-visibility: hidden`, not `visibility: hidden` + `pointer-events:
-   none`. Both of those INHERIT, so flipping them inline restyled the layer's
-   whole subtree on every open and close (~170 elements, 53–93ms at a 4×
-   throttle) for a layer that was about to be invisible anyway. A skipped
-   subtree is not restyled, hit-tested or focusable. The fallback is for an
-   engine without it, and hides the layer just the same. */
-.nav-stowed {
-  content-visibility: hidden;
-}
-@supports not (content-visibility: hidden) {
-  .nav-stowed {
-    visibility: hidden;
-    pointer-events: none;
-  }
-}
-
-/* The sidebar's top band: whatever scrolls under the drawer/sync icons is
-   frosted, strongest at the very top and clear by the bottom of the band, so
-   the list reads as emerging rather than being cut off at a line.
-
-   ONE element with ONE filter list. A true multi-stop progressive blur means
-   stacking several blurred layers with staggered masks, which is exactly the
-   construct that made the glass render differently on iOS and Android — a
-   single masked blur gets the same read without the interop hazard. */
-.SidebarTopBlur {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  backdrop-filter: blur(7px);
-  mask-image: linear-gradient(
-    to bottom,
-    black 0,
-    black 42%,
-    rgba(0, 0, 0, 0.55) 72%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    black 0,
-    black 42%,
-    rgba(0, 0, 0, 0.55) 72%,
-    transparent 100%
-  );
-}
-
-.GlassMaterial {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: visible;
-  pointer-events: none;
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
-}
-
-.GlassMaterial::after {
-  content: "";
-  display: block;
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow: hidden;
-  border-radius: var(--corner-radius);
-  /* The material's PAINTED component — the part that does not come from the
-     backdrop. Both themes need it, for opposite reasons: light so the slab
-     separates from cream, dark so it has a face at all over black (a
-     backdrop-filter has nothing to work with there).
-
-     TWO coats, and they do different jobs: `--glass-base` is the surface-
-     coloured undercoat that carries the material's OPACITY, `--glass-veil` the
-     warm lift over it that carries its optical presence. Keep them separate —
-     driving opacity from the veil alone whitens a dark surface instead of
-     solidifying it. */
-  background-color: var(--glass-base, transparent);
-  background-image: linear-gradient(var(--glass-veil, transparent), var(--glass-veil, transparent));
-  /* `background-color` rides the same clock as the radius because the nav
-     changes BOTH across the pill↔sidebar morph: its corners, and — since the
-     pill and the sidebar sit over different things — which undercoat it wants.
-     A solid fill is repainted on those frames regardless (the box is
-     resizing), so this costs the fill's colour, not an extra pass. */
-  transition:
-    border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/**
- * QUIET MODE — drop the edge filters while the surface is in motion.
- *
- * The glass carries five `backdrop-filter`s: the face (`.GlassBlur`) and four
- * edge layers, three of which are masked to a ~2px band but still run their
- * filter over the WHOLE element box. That is fine at rest, where nothing
- * re-rasterises. It is not fine during the pill↔sidebar morph, which
- * interpolates `left`, `width` and `height` — so every one of those five is
- * re-read and re-blurred every frame, on a panel growing to the full height of
- * a phone, for the busiest 300ms in the app.
- *
- * While `data-quiet` is set, the four EDGE filters are dropped and the face
- * keeps its own. What is lost for those 300ms is the edge reflection and the
- * refracted band — subtleties measured in single pixels, on a surface that is
- * moving fast. What is NOT lost is the rim you actually see: the conic
- * specular on `.GlassMaterial::before` is a painted background, not a filter,
- * so the hairline is continuous the whole way through.
- *
- * This is the same trick the drag lens already uses on its landing (`--settle`
- * drops the glass's backdrop-filter outright while it fades). It is the
- * opposite of the old `data-morphing` surge, which ANIMATED a filter value
- * across these frames and was the mobile sidebar's jank: this removes work
- * rather than adding it, and it is a step change rather than an animation, so
- * there is nothing per-frame about it.
- */
-.GlassContainer[data-quiet="true"] .GlassEdgeReflection,
-.GlassContainer[data-quiet="true"] .GlassEmbossReflection,
-.GlassContainer[data-quiet="true"] .GlassRefraction,
-.GlassContainer[data-quiet="true"] .Highlight {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-/**
- * A glass surface that sits OVER A BLUR can afford to be more see-through.
- *
- * The material's opacity exists to keep whatever is behind it from reading
- * through as legible content. Where the backdrop has ALREADY been blurred and
- * darkened by something else — the header's `ChromeFade` band, the mobile
- * sidebar's progressive backdrop, a modal's blur — that work is done before
- * the glass gets there, and a thick undercoat on top only buries a backdrop
- * that is already unreadable. It also costs the material its whole point: a
- * surface you can see the app through.
- *
- * So the OPACITY is the part that varies, not the blur, the veil or the rim —
- * the face keeps its colour and its edge and simply lets more through. Only
- * `--glass-base` moves (see the note on it: the veil is a lightening coat and
- * cannot carry opacity without whitening a dark surface).
- *
- * This is opt-IN and per-surface, because "is there a blur under this?" is a
- * fact about where a surface is rendered, not about the material:
- *
- *   over a blur   header controls · the desktop pill (in the header band) ·
- *                 the mobile sidebar (over its backdrop) · a modal's footer
- *                 controls (over a bottom `ChromeFade`)
- *   NOT           the mobile bottom pill (the bottom edge treatment is a
- *                 DARKEN, with no blur) · the desktop sidebar (no backdrop —
- *                 it sits alongside content) · the logbook calendar and its
- *                 panels · the login page
- *
- * The nav is deliberately both, one per shape, and in opposite directions on
- * the two morphs — hence the transition above.
- */
-.GlassContainer[data-over-blur="true"] {
-  --glass-base: var(--glass-base-over-blur);
-}
-
-.GlassMaterial > div {
-  position: absolute;
-  inset: 0;
-  box-sizing: border-box;
-  border-radius: var(--corner-radius);
-  z-index: 2;
-  overflow: hidden;
-  /* Corners morph in step with .GlassContent (pill 28 ↔ sidebar 20). */
-  transition: border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.GlassMaterial .GlassEdgeReflection {
-  z-index: 4;
-  margin: calc(var(--total-strength) * -1);
-  border-radius: calc(var(--corner-radius) + var(--total-strength));
-  /* Themed: the light theme mutes this ring's brightness — at 1.2 it painted
-     a pale halo box around circular buttons on cream. */
-  backdrop-filter: var(--glass-edge-filter, blur(var(--total-strength)) brightness(1.2) saturate(1.2));
-  padding: var(--edge-width);
-  border: var(--total-strength) solid transparent;
-  mask:
-    linear-gradient(white 0 0) padding-box,
-    linear-gradient(white 0 0) content-box;
-  mask-composite: exclude, exclude;
-}
-
-.GlassMaterial .GlassEmbossReflection {
-  backdrop-filter: blur(calc(var(--total-strength) * 1.5)) invert(0.25) brightness(1.11) saturate(1.2) hue-rotate(-10deg) contrast(2.3);
-  padding: var(--emboss-width);
-  border: 0 solid transparent;
-  mask:
-    linear-gradient(white 0 0) padding-box,
-    linear-gradient(white 0 0) content-box;
-  mask-composite: exclude, exclude;
-}
-
-.GlassMaterial .GlassRefraction {
-  backdrop-filter: invert(0.1) brightness(1.2) contrast(1.5);
-  padding: var(--refraction-width);
-  border: calc(var(--emboss-width)) solid transparent;
-  mask:
-    linear-gradient(white 0 0) padding-box,
-    linear-gradient(white 0 0) content-box;
-  mask-composite: exclude, exclude;
-}
-
-.GlassMaterial .GlassBlur {
-  /* THE face — the one and only backdrop-filter on it.
-     
-     This used to be one of SIX full-face `backdrop-filter` layers stacked on
-     separate elements (blur, blur, blur+contrast+saturate, contrast(0.69),
-     brightness(0.99), and an invert(0.1) on .GlassContent), each meant to
-     sample the composite of the ones below. Stacked backdrop-filters are the
-     least interoperable construct in CSS: Blink composes the whole chain,
-     WebKit does not, so the SAME code rendered a warm dark slab on iOS and a
-     flat neutral grey one on Android. Measured in Blink, the chain landed on
-     rgb(71,71,70) — R-B warmth of 1, i.e. literally grey.
-     
-     Everything now happens in one filter list on one element, which IS
-     well-specified, and the terms that fought each other are gone:
-     contrast(0.69) pulled the whole face toward mid-grey (the single biggest
-     grey-maker, worth 69 units of delta on its own) and invert(0.1) lifted
-     the blacks. What is left is the material as described — a blur, a lift
-     off near-black, and the vibrancy term that lets the colour behind come
-     through. Same list, same result, both engines: rgb(40,29,19), warmth 21.
-     
-     saturate(1.5) is the vibrancy: real glass intensifies the colour behind
-     it, and without it the material reads as frosted film. Brightness is
-     themed — dark pushes 1.25 so the surface lifts off near-black; light
-     stays near 1.03 (a strong push on cream whites the glass out entirely).
-
-     The VALUE IS CONSTANT — nothing here transitions, and there is no longer a
-     `data-morphing` surge raising the blur to +6px and the brightness to 1.4
-     for the length of the pill↔sidebar morph.
-
-     A `backdrop-filter` is a readback of everything behind the element plus a
-     separable blur, and it is re-rasterised whenever either the geometry or
-     the filter changes. The morph already changes the geometry every frame —
-     `left`, `width` and `height` all interpolate — so the readback is
-     unavoidable there. Animating the RADIUS on top of that meant the blur's
-     kernel changed every frame as well, so no part of the pass could be
-     reused, on the busiest 300ms in the app and on the surface a phone user
-     touches most. That was the mobile sidebar's jank.
-
-     What was lost is a 300ms garnish on a panel that is simultaneously
-     growing from a 56px pill to the full height of the screen. What was
-     gained is a constant kernel for the whole morph. The swell cannot be
-     rebuilt compositor-side: a second element carrying the surged filter and
-     fading in is exactly the stacked-backdrop-filter construct that made this
-     material render differently on iOS and Android (see above). */
-  backdrop-filter: blur(var(--glass-face-blur)) brightness(var(--glass-blur-brightness, 1.25)) saturate(1.5);
-  /* Spans the WHOLE face, corner to corner. It used to be inset by the ring
-     widths, which left the perimeter a shade darker than the middle — the
-     material read as a grey slab sitting inside a darker frame instead of one
-     even fill (iOS Control Center controls are uniform edge to edge). */
-  border-radius: var(--corner-radius);
-  margin: 0;
-}
-
-/* GlassContainer::before removed — invert effect moved to .GlassContent
-   backdrop-filter to prevent white flash during transitions */
-
-
-.GlassMaterial::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 11;
-  display: block;
-  border-radius: var(--corner-radius);
-  padding: 1.1px;
-  border: 0 solid transparent;
-  /* Angular specular rim — a CSS approximation of the physically computed
-     specular map (liquid-web/kube: rim brightness ∝ |edge normal · light|²,
-     light at ~60°). The |cos| term produces symmetric DOUBLE lobes — glints
-     at the upper-right and lower-left shoulders fading through dim flanks —
-     which is how real liquid glass edges read, not a lit top / dark bottom.
-     Themed: the light theme underlays a warm hairline so the edge is visible
-     on cream (white-only vanishes there); dark themes are additive white
-     only. See the glass theme tokens above. */
-  background: var(--glass-rim);
-  transition: border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  /* backdrop-filter removed — invert(0.15) on pseudo-element border ring
-     caused white flash during visibility/opacity transitions */
-  mask:
-    linear-gradient(white 0 0) padding-box,
-    linear-gradient(white 0 0) content-box;
-  mask-composite: exclude, exclude;
-}
-
-.GlassMaterial .Highlight {
-  z-index: 12;
-  display: block;
-  border-radius: var(--corner-radius);
-  /* A narrow band with a slight blur: the rim visibly BENDS the backdrop
-     under the specular glint (Apple's edge is refracted light, not a painted
-     line). The angular white conic (--glass-rim) sits above this. Thinned
-     with `--softness` — it is the widest of the edge layers, so leaving it
-     at 1.25px would have kept the rim's apparent thickness where it was. */
-  padding: 0.5px;
-  border: 0 solid transparent;
-  backdrop-filter: blur(1px) brightness(1.25) contrast(1.5) saturate(1.35);
-  mask:
-    linear-gradient(white 0 0) padding-box,
-    linear-gradient(white 0 0) content-box;
-  mask-composite: exclude, exclude;
-}
-
-/**
- * RIM BLURS OFF — the owner's call, 9 Nov 2026. TO REVERT: delete this rule.
- *
- * The four edge layers above draw NOTHING but their `backdrop-filter` (no
- * background, masked to a ~2px ring), so hiding them leaves each glass surface
- * with ONE blur, its face (`.GlassBlur`). Measured at 4× on the owner's
- * logbook (390×844): 22 blur layers on screen → 6, and frames over 33ms
- * during the sidebar open 16 → 8, close 6 → 2, calendar open 13 → 6, close
- * 10 → 1 — nearly all of what removing EVERY blur bought (9 / 2 / 4 / 1).
- * Scrolling was already 60fps either way. The rim you see stays: the specular
- * hairline is `.GlassMaterial::before`, a painted conic, not one of these.
- * What goes is the 1–2px of refracted backdrop inside that hairline.
- *
- * The rules above are left exactly as they were so the revert is this one
- * rule, and `data-quiet` (which drops the same four during the nav morph)
- * still does its job if it comes back.
- */
-.GlassMaterial .GlassEdgeReflection,
-.GlassMaterial .GlassEmbossReflection,
-.GlassMaterial .GlassRefraction,
-.GlassMaterial .Highlight {
-  display: none;
 }
 
 /**
  * THE ACTION SURFACE — what a thing you can PRESS looks like, everywhere.
  *
- * The header controls and the nav are glass capsules; the context preview's
- * actions, the `…` cascade and the swipe panel's buttons were `bg-secondary`
- * rectangles — the same flat slab as the flight card they sat beside, so the
- * preview's action row read as more card. The rule is now ONE pairing:
- *
- *   a thing you press  → a CAPSULE (or circle) on the glass control face
+ *   a thing you press  → a CAPSULE (or circle) on the control layer
  *   a thing you read   → a rounded RECTANGLE on the card surface
  *
- * This is the glass material's PAINTED half — the face colour it finishes at
- * (`--on-glass`) and its specular rim (`--glass-rim`, the same mask as
- * `.GlassMaterial::before`) — without a single `backdrop-filter`. Where it is
- * used the backdrop is a scrim, a list row or a panel, so a blur would add
- * nothing visible and cost a readback per button on exactly the frames these
- * pop in. Floating chrome over moving content keeps the real glass.
+ * Flat: no glass, no rim, no `backdrop-filter`.
  *
  *   .control-surface               neutral action
  *   .control-surface-primary       the primary action (the selected-thing fill)
@@ -1466,12 +882,9 @@ textarea:focus-within {
 @layer components {
   /* THE CONTROL LAYER (Nov 2026). A thing you press is a flat capsule on
      `--control`, the palette's third layer — a generated tone a visible step
-     off the card and the ground, in every palette and both modes. It used to
-     be the glass face's painted half (`--on-glass`) with the glass's rim and
-     shadow, and that face measured 1.01:1 against a light card: white on
-     white, told apart only by a masked conic rim and a drop shadow on every
-     button. Tone does that job alone; the rim and the shadow stay where the
-     surface really FLOATS (`-float`, `.menu-surface`, the glass chrome). */
+     off the card and the ground, in every palette and both modes. Tone tells
+     the layers apart; a shadow stays only where the
+     surface really FLOATS (`-float`, `.menu-surface`). */
   .control-surface {
     position: relative;
     isolation: isolate;
@@ -1491,7 +904,7 @@ textarea:focus-within {
      the same flat control, lifted off what is under it by a shadow — no
      glass (the owner, Dec 2026). */
   .control-surface.control-surface-float {
-    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow, var(--glass-shadow));
+    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow);
   }
   .control-surface:active:not(:disabled) {
     background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
@@ -1506,12 +919,12 @@ textarea:focus-within {
     isolation: isolate;
     color: var(--foreground);
     background-color: var(--popover);
-    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow, var(--glass-shadow));
+    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow);
     border-radius: 18px;
   }
   .control-surface.control-surface-primary {
-    background-color: var(--on-glass-active);
-    color: var(--on-glass-active-fg);
+    background-color: var(--on-surface-active);
+    color: var(--on-surface-active-fg);
   }
   .control-surface.control-surface-destructive {
     background-color: var(--destructive);
@@ -1521,28 +934,6 @@ textarea:focus-within {
     background-color: color-mix(in oklab, var(--destructive), black 15%);
   }
 }
-
-/* Reduced motion: disable heavy backdrop-filters and touch animations */
-@media (prefers-reduced-motion: reduce) {
-  .GlassContent,
-  .GlassMaterial,
-  .GlassMaterial > div,
-  .GlassMaterial::before,
-  .GlassMaterial::after {
-    backdrop-filter: none !important;
-  }
-  .GlassContainer,
-  .GlassContent,
-  .GlassMaterial > div,
-  .GlassMaterial::before,
-  .GlassMaterial::after {
-    transition: none !important;
-  }
-  .GlassContainer {
-    animation: none !important;
-  }
-}
-
 
 /*
  * A page that takes the whole width (`useMainPanelFullWidth`, the FDP chart):
@@ -1627,12 +1018,10 @@ textarea:focus-within {
 /* The header SEARCH (`HeaderSearch`): open, the title steps aside and
    the actions' cell takes the row; while it is typed in, the other actions
    step aside too and the field is the whole bar but for the leading ←. */
-.header-bar-grid.header-bar-grid-main:has([data-search-mode]),
-.header-bar-grid.header-bar-grid-main:has([data-search-closing]) {
+.header-bar-grid.header-bar-grid-main:has([data-search-mode]) {
   grid-template-columns: max-content 0 minmax(0, 1fr);
 }
-.header-bar-grid-main:has([data-search-mode]) > [data-header-title],
-.header-bar-grid-main:has([data-search-closing]) > [data-header-title] {
+.header-bar-grid-main:has([data-search-mode]) > [data-header-title] {
   visibility: hidden;
   padding: 0;
 }
@@ -1640,13 +1029,13 @@ textarea:focus-within {
   display: none;
 }
 /* Open, the search is a field of its own, apart from the actions beside it
-   (8px, where the joined buttons are 4px), and as far from the leading
-   button on its left. */
+   (6px, where the joined buttons are 2px), and 8px from the leading button
+   on its left. It grows and shrinks by a CLIP (header-search.tsx), so the
+   layout changes once and nothing reflows while it moves. */
 [data-header-actions] > [data-search-mode] {
   margin-right: 4px;
 }
-[data-header-actions]:has(> [data-search-mode]),
-[data-header-actions]:has(> [data-search-closing]) {
+[data-header-actions]:has(> [data-search-mode]) {
   padding-left: 8px;
 }
 
@@ -1674,11 +1063,42 @@ textarea:focus-within {
   background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
 }
 .header-control[data-active] {
-  background-color: var(--on-glass-active);
-  color: var(--on-glass-active-fg);
+  background-color: var(--on-surface-active);
+  color: var(--on-surface-active-fg);
 }
 [data-header-actions] {
-  column-gap: 4px;
+  column-gap: 2px;
+}
+/* ─── The header band and the page sheet (the Claude app, Dec 2026) ───
+   The bar is SOLID `--chrome` (`ChromeBand`); the page under it is a sheet on
+   `--background` with rounded top corners. `.sheet-corners` (`SheetCorners`)
+   draws those corners at `--chrome-top` as two `--chrome` fillets, so what
+   scrolls under the bar passes through a rounded mouth. A page with a large
+   title paints the title's band in `--chrome` (`.chrome-ground` on the
+   scroller — half and half, so a rubber-band at either end shows the colour
+   that belongs there) and opens its `.page-sheet` under the title; scrolled,
+   the sheet's own corners rise into the fillets and the two become one. */
+:root {
+  --sheet-radius: 22px;
+}
+.chrome-band {
+  background-color: var(--chrome);
+}
+.chrome-ground {
+  background: linear-gradient(var(--chrome) 50%, var(--background) 50%);
+}
+.page-sheet {
+  flex: 1 1 auto;
+  background-color: var(--background);
+  border-top-left-radius: var(--sheet-radius);
+  border-top-right-radius: var(--sheet-radius);
+}
+.sheet-corners {
+  top: var(--chrome-top);
+  height: var(--sheet-radius);
+  background:
+    radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 0.75px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 0.75px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
 }
 [data-header-actions] > [data-hc] {
   border-radius: 10px;
@@ -1719,9 +1139,9 @@ textarea:focus-within {
 .wheel-fill {
   background-color: color-mix(in oklab, var(--muted) 40%, var(--card));
 }
-/* On a glass panel: the solid on-glass fill — opaque, for the same reason. */
-.wheel-fill-glass {
-  background-color: var(--on-glass-fill);
+/* On a raised panel: the solid on-surface fill — opaque, for the same reason. */
+.wheel-fill-panel {
+  background-color: var(--on-surface-fill);
 }
 
 /* Inset row divider — a 1px line aligned with the row's px-4 content (iOS
@@ -1773,220 +1193,6 @@ textarea:focus-within {
    fought the drag-lens hold-and-slide. Suppress it on every nav link. */
 [data-nav-link] {
   -webkit-touch-callout: none;
-}
-
-/* ─── Nav pill drag lens ───
-   The iPadOS tab-bar "hold and slide" bubble. It overhangs the pill's edges
-   and follows the finger 1:1 (geometry written imperatively, no CSS lag). On
-   release the lens SHRINKS + MORPHS into the grey gravity-blob: framer springs
-   its left/top/width/height onto the chosen tab while --settle crossfades the
-   glass child out and the grey child in — then the real blob is swapped in at
-   the same spot, invisibly. Fixed-positioned via a portal (the pill clips its
-   own overflow). Animation classes (--on / --settle) are set imperatively; the
-   React className stays constant so drag re-renders can't strip them. */
-.PillDragLens {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 110;
-  pointer-events: none;
-  border-radius: 999px;
-  opacity: 0;
-  scale: 0.7;
-  /* An explicit identity, so the settle's `translate` has a length to
-     interpolate FROM rather than the keyword `none`. */
-  translate: 0 0;
-  /* The pop-in and the landing animate via CSS; the follow-the-finger geometry
-     is written imperatively. */
-  transition:
-    opacity 0.16s ease,
-    scale 0.28s cubic-bezier(0.34, 1.5, 0.64, 1);
-}
-.PillDragLens--on {
-  opacity: 1;
-  scale: 1;
-}
-.PillDragLens-glass,
-.PillDragLens-rim {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-/* The lens material, on every platform: layered shadows fake the convex look —
-   bright top+bottom bulges (the glass swell) and an inner thickness vignette
-   that darkens toward the rim, reading as the pill being pinched through the
-   glass. */
-.PillDragLens-glass {
-  backdrop-filter: saturate(1.7) brightness(1.12);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.34),
-    inset 0 14px 18px -14px rgba(255, 255, 255, 0.55),
-    inset 0 -14px 18px -14px rgba(255, 255, 255, 0.30),
-    inset 0 0 22px rgba(0, 0, 0, 0.07),
-    0 6px 18px rgba(0, 0, 0, 0.20);
-  transition: opacity 0.26s ease;
-}
-/* The refracted image: a copy of the tab strip, clipped to the lens and
-   scaled about its centre so the pill is smaller INSIDE the lens and untouched
-   outside it. Engine-independent by construction — one composited transform,
-   no filter, nothing to rasterise. */
-.PillDragLens-refract {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-  /* The refracted image has to COVER the pill it is a copy of, or you see both
-     at once and it reads as a ghost rather than a lens.
-
-     A blur can't do that job here: the lens is portalled to <body> and carries
-     its own scale, so it forms a backdrop root and its backdrop-filter never
-     samples the pill at all (verified — with the copy hidden, the label under
-     the lens is perfectly sharp). So the layer carries the page's own
-     background instead, which hides the original and gives the squeezed copy
-     something to sit on. Themed, so it works in both.
-
-     Plain page background, no lift: the squeezed PILL is what lifts the middle
-     of the lens, and it can only read as a pill if the space above and below it
-     is darker. Adding a white wash here flattened the two together and the
-     control's rounded top and bottom disappeared inside the lens. */
-  background: color-mix(in oklab, var(--background) 94%, transparent);
-  transition: opacity 0.26s ease;
-}
-.PillDragLens-refractInner {
-  position: absolute;
-  inset: 0;
-  /* The lens fills this box, so its centre IS the lens centre — which is the
-     point the squeeze pulls toward. */
-  transform-origin: 50% 50%;
-  /* ONE axis. A bar of glass lying across the pill makes the control shorter,
-     not smaller — the row inside the copy is counter-scaled so the labels keep
-     their true size (see LENS_SQUASH). Nothing moves horizontally, so the copy
-     stays aligned with the real pill and the lens edge reads as continuous. */
-  transform: scaleY(var(--lens-squash, 0.72));
-  will-change: transform;
-}
-.PillDragLens-refractCopy {
-  position: absolute;
-  overflow: hidden;
-  /* The pill's own radius. This sits inside the scaled wrapper, so it shrinks
-     with everything else and the copy keeps the control's proportions. */
-  border-radius: 28px;
-  /* An explicit face and hairline. The clone brings its own glass, but a
-     backdrop-filter inside a clipped, transformed layer has almost nothing to
-     sample, so on its own the copy came out barely 10% lighter than what is
-     behind it and the pill's rounded top and bottom vanished inside the lens.
-     This is what makes the whole control — not just its labels — read as being
-     under the glass. */
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent);
-}
-
-/* Chromatic dispersion fringe on the rim — the liquid-glass rainbow edge.
-   A conic gradient masked to a 1px border ring, screened over the material. */
-.PillDragLens-rim {
-  padding: 1.25px;
-  background: conic-gradient(
-    from 210deg,
-    rgba(255, 120, 120, 0.55),
-    rgba(120, 165, 255, 0.55),
-    rgba(140, 255, 210, 0.45),
-    rgba(255, 200, 120, 0.5),
-    rgba(255, 120, 120, 0.55)
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  mix-blend-mode: screen;
-  opacity: 0.7;
-  transition: opacity 0.34s ease;
-}
-/* The landing. `translate` and `scale` are separate CSS properties, so each
-   gets its OWN easing: position eases in with NO overshoot (the lens must never
-   spring left/right) while the shape overshoots and rebounds — that is the
-   splat. Both are compositor properties, so the landing keeps running at full
-   frame rate even though the release also kicks off a route change and the main
-   thread is busy mounting the next page. */
-.PillDragLens--settle {
-  transition:
-    translate 0.36s cubic-bezier(0.36, 0.12, 0.22, 1),
-    opacity 0.34s ease;
-  /* The shape is KEYFRAMED, not transitioned. A transition can only overshoot
-     both axes together, which reads as "grew past its size and came back" —
-     the blob getting bigger and smaller, not a body landing. Squash-and-
-     stretch needs the axes to go OPPOSITE ways: wide+flat on impact, then
-     narrow+tall on the rebound, then neutral. `scale` is a composited
-     property, so the keyframes run on the compositor exactly like the
-     transition did. */
-  animation: pill-lens-splat 0.56s cubic-bezier(0.36, 0.12, 0.22, 1) forwards;
-}
-/* The deformation is deliberately SMALL — 5%, where it used to be 14/16%.
-   At that amplitude the landing was an impact: the blob visibly splatted and
-   bounced, which is a different event from the one that came before it (a
-   bead of glass sliding along the bar). A settle is the same motion ending,
-   so the shape only has to acknowledge the arrival, not announce it. The axes
-   still go OPPOSITE ways — that is what separates a squash from "grew and
-   shrank" — and the rebound is a third of the squash so it comes to rest
-   rather than oscillating. */
-@keyframes pill-lens-splat {
-  0% {
-    scale: 1 1;
-  }
-  /* Impact — timed to land with the translate (0.36s of 0.56s ≈ 64%). */
-  64% {
-    scale: calc(var(--lens-to-x, 1) * 1.05) calc(var(--lens-to-y, 1) * 0.955);
-  }
-  84% {
-    scale: calc(var(--lens-to-x, 1) * 0.983) calc(var(--lens-to-y, 1) * 1.018);
-  }
-  100% {
-    scale: var(--lens-to-x, 1) var(--lens-to-y, 1);
-  }
-}
-/* The dissolve. The lens does NOT paint the highlight itself — it used to,
-   and that opaque fill sat ON TOP of the tab's icon and label, so the landing
-   flashed a solid pill with nothing in it before the real blob took over
-   underneath. The real blob (which lives BEHIND the row, where a highlight
-   belongs) fades up instead, and the glass goes off it.
-
-   Delayed so the bead is still glass for the whole travel and only leaves as
-   it comes to rest. */
-.PillDragLens--settle .PillDragLens-glass {
-  opacity: 0;
-  transition: opacity 0.34s ease 0.22s;
-}
-.PillDragLens--settle .PillDragLens-refract {
-  opacity: 0;
-}
-/* The rim is REMOVED, not faded. `mix-blend-mode` cannot be composited on its
-   own, so a blended child anywhere in the subtree keeps the whole lens off the
-   compositor — the landing then re-rasterises every frame, which is exactly
-   the jank this animation cannot afford (it runs while a route mounts). It is
-   a 1px chromatic fringe on a bubble that is disappearing; nobody sees it go. */
-.PillDragLens--settle .PillDragLens-rim {
-  display: none;
-}
-/* Drop the per-frame work for the landing. A backdrop-filter on a box that is
-   being scaled re-samples and re-blurs the backdrop every frame, and the
-   refracted copy is a clone of the whole pill — both for layers that are
-   fading out anyway. The refract goes quickly (it is the detailed one); the
-   glass keeps its shadows so the bubble still reads as it leaves. */
-.PillDragLens--settle .PillDragLens-glass {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.PillDragLens--settle .PillDragLens-refract {
-  transition: opacity 0.3s ease 0.2s;
-}
-@media (prefers-reduced-motion: reduce) {
-  .PillDragLens {
-    display: none;
-  }
 }
 
 /* ─── The palette editor's sliders (Settings › Appearance) ───

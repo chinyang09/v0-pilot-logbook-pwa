@@ -3,7 +3,7 @@
  * switcher, the Quick Check's mode, the discrepancy tabs, the add-aircraft
  * mode, and the custom palette's vividness and depth.
  *
- * On the ACTION SURFACE (`.control-surface`, the glass face's painted half),
+ * On the ACTION SURFACE (`.control-surface`, the control layer),
  * so it reads as the same material as the header controls without carrying
  * the glass's backdrop-filters into every panel it sits in. The active
  * segment is marked by a sliding indicator driven by a CSS `transform`
@@ -97,7 +97,7 @@ export function SegmentedTabs<T extends string>({
         {indicator && (
           <span
             aria-hidden
-            className="absolute inset-y-0.5 left-0 rounded-full bg-[var(--on-glass-accent)] transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none"
+            className="absolute inset-y-0.5 left-0 rounded-full bg-[var(--on-surface-accent)] transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none"
             style={{
               width: indicator.w,
               transform: `translateX(${indicator.x}px)`,
@@ -131,7 +131,7 @@ export function SegmentedTabs<T extends string>({
                 <span
                   className={cn(
                     "ml-1 tabular-nums",
-                    active ? "text-primary" : "text-[var(--on-glass-muted)]"
+                    active ? "text-primary" : "text-[var(--on-surface-muted)]"
                   )}
                 >
                   {tab.count}

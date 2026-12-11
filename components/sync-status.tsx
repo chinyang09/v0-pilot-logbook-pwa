@@ -183,6 +183,6 @@ export function SyncBadge() {
     return <span className={cn(base, "bg-[var(--status-pending-fill)] text-background")}>{pending > 99 ? "99+" : pending}</span>
   if (status === "error") return <span className={cn(base, "bg-[var(--status-pending-fill)] text-background")}>!</span>
   if (status === "offline")
-    return <span className="pointer-events-none absolute right-0 top-0 h-2 w-2 rounded-full bg-muted-foreground ring-2 ring-[var(--on-glass)]" />
+    return <span className="pointer-events-none absolute right-0 top-0 h-2 w-2 rounded-full bg-muted-foreground ring-2 ring-[var(--on-surface)]" />
   return null
 }

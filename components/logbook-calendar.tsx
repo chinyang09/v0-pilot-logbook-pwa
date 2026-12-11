@@ -35,9 +35,9 @@ interface LogbookCalendarProps {
   onSwipeStart?: () => void;
   onInteractionEnd?: () => void;
   className?: string;
-  /** Render as a glass component with liquid glass layers */
-  glass?: boolean;
-  /** Corner radius for glass mode (default 20) */
+  /** Render on its own raised panel (`Surface`'s face) */
+  panel?: boolean;
+  /** Corner radius for panel mode (default 20) */
   cornerRadius?: number;
   /** Switch between calendar day grid and month/year picker */
   view?: "calendar" | "monthYear";
@@ -59,8 +59,8 @@ interface LogbookCalendarProps {
    *  rangeEnd, cells in the range are tinted. Independent of selectedDate. */
   rangeStart?: string | null;
   rangeEnd?: string | null;
-  /** Optional content rendered above the calendar grid, inside the glass
-   *  material when glass mode is active. Use for a date range label etc. */
+  /** Optional content rendered above the calendar grid, inside the panel
+   *  when panel mode is active. Use for a date range label etc. */
   header?: React.ReactNode;
   /**
    * Makes each pane's month caption the control that opens the month/year
@@ -130,8 +130,8 @@ const WEEK_ROWS = 6;
 
 /**
  * Every item is a BAR, and a bar is SOLID: its hue mixed into the colour the
- * glass face reads as (`--on-glass`), so nothing behind the calendar shows
- * through it — the calendar is glass, what is written on it is not (the
+ * panel's face (`--on-surface`), so the bars read as solid colours on the
+ * panel — (the
  * owner's rule).
  *
  * TWO WEIGHTS, by what the logbook is FOR. It is a flight log; the duties are
@@ -164,7 +164,7 @@ const HUE = {
   sim: "oklch(0.704 0.14 182.5)", // teal-500
 } as const;
 
-const solid = (hue: string, pct: number) => `color-mix(in oklab, ${hue} ${pct}%, var(--on-glass))`;
+const solid = (hue: string, pct: number) => `color-mix(in oklab, ${hue} ${pct}%, var(--on-surface))`;
 
 interface Tone {
   /** Ink: a utility class, or (`color`) a value. */
@@ -202,9 +202,9 @@ function barTone(tone: BarTone, quiet = false): Tone {
   const t = barToneFull(tone);
   if (!quiet) return t;
   // Outside the month: the same hue, as a tint, its words muted — never
-  // translucent, which let the glass through the bar.
+  // translucent, which let the panel through the bar.
   return {
-    className: "text-[var(--on-glass-muted)] font-medium",
+    className: "text-[var(--on-surface-muted)] font-medium",
     background: t.loud || t.ring ? t.background.replace(/(\d+)%/, () => "10%") : t.background.replace(/(\d+)%/, () => "7%"),
     loud: false,
   };
@@ -226,7 +226,7 @@ function barToneFull(tone: BarTone): Tone {
       return { className: "text-teal-950", background: solid(HUE.sim, 88), loud: true };
     default:
       return {
-        className: "text-[var(--on-glass-active-fg)]",
+        className: "text-[var(--on-surface-active-fg)]",
         background: solid("var(--primary)", 14),
         ring: "var(--primary)",
         loud: false,
@@ -236,7 +236,7 @@ function barToneFull(tone: BarTone): Tone {
 
 /** The gap a bar leaves at each end it does not continue past: 3px between neighbours. */
 const BAR_INSET_PX = 1.5;
-/** How far the grid keeps clear of the glass's rim on the sides it reaches. */
+/** How far the grid keeps clear of the panel's edge on the sides it reaches. */
 const RIM_CLEAR_PX = 2;
 /** A bar's horizontal padding, each side. */
 const BAR_PAD_PX = 2;
@@ -339,7 +339,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
       onSwipeStart,
       onInteractionEnd,
       className,
-      glass = false,
+      panel = false,
       cornerRadius = 20,
       view = "calendar",
       onMonthSelect,
@@ -754,7 +754,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
               infinite
               optionItemHeight={WHEEL_ITEM_PX}
               visibleCount={20}
-              classNames={wheelClassNames("start", false, glass ? "glass" : "card")}
+              classNames={wheelClassNames("start", false, panel ? "panel" : "card")}
             />
           </div>
           <div className="flex-[2]">
@@ -766,7 +766,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
               }}
               optionItemHeight={WHEEL_ITEM_PX}
               visibleCount={20}
-              classNames={wheelClassNames("end", true, glass ? "glass" : "card")}
+              classNames={wheelClassNames("end", true, panel ? "panel" : "card")}
             />
           </div>
         </WheelPickerWrapper>
@@ -784,15 +784,15 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     const renderDayGrid = (
       days: { date: Date; dateStr: string; isCurrentMonth: boolean }[],
       keyPrefix = "",
-      /** Which of the glass's bottom corners this grid reaches (a dual pane reaches one). */
+      /** Which of the panel's bottom corners this grid reaches (a dual pane reaches one). */
       edges: { left: boolean; right: boolean } = { left: true, right: true }
     ) => {
       const weeks = layoutsFor(days);
       const rowHeight = DAY_LINE_PX + LANES * LANE_PX + ROW_PAD_PX;
-      // The grid runs to the glass's edges, so its bottom corners ARE the
-      // glass's: a lit corner cell is clipped to the material's own curve.
+      // The grid runs to the panel's edges, so its bottom corners ARE the
+      // panel's: a lit corner cell is clipped to the material's own curve.
       const last = weeks.length - 1;
-      // The grid stops RIM_CLEAR_PX short of the glass on the sides it
+      // The grid stops RIM_CLEAR_PX short of the panel's edge on the sides it
       // reaches, so the material's rim — a ~2px ring painted under the
       // contents — is never covered: a duty bar running off a week row, a
       // range's fill or the chosen day at the edge used to sit right over it,
@@ -819,13 +819,13 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
             {DAYS.map((day) => (
               <div
                 key={day}
-                className="text-center text-[9px] font-medium leading-3 text-[var(--on-glass-label)] uppercase tracking-wider"
+                className="text-center text-[9px] font-medium leading-3 text-[var(--on-surface-label)] uppercase tracking-wider"
               >
                 {day}
               </div>
             ))}
           </div>
-          {/* Edge to edge: a GLASS calendar, not a calendar laid on glass. The
+          {/* Edge to edge: a PANEL calendar, not a calendar laid on a panel. The
               bottom corners are the material's own, so a lit corner cell
               (today, a range end, next month's days) follows its curve. */}
           <div
@@ -863,27 +863,27 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                         tabIndex={dayInfo.dateStr === tabStop && isCurrentMonth ? 0 : -1}
                         onClick={() => handleDateClick(dayInfo.dateStr, isCurrentMonth)}
                         className={cn(
-                          "relative flex h-full min-w-0 items-start justify-between border-t border-[var(--on-glass-fill)] px-1 text-left transition-colors",
+                          "relative flex h-full min-w-0 items-start justify-between border-t border-[var(--on-surface-fill)] px-1 text-left transition-colors",
                           // The focus outline INSIDE the day: the app's
                           // default sits 2px outside, which the row's paint
                           // containment and the next day cut off.
                           "focus-visible:outline-offset-[-3px]",
                           col > 0 && "border-l",
                           // Another month's days are SHADED, not painted: a
-                          // translucent darkening the glass still shows
+                          // translucent darkening the panel still shows
                           // through. Dark enough to read as "not this month"
                           // at a glance, not a slab.
                           !isCurrentMonth && "bg-black/[0.14] dark:bg-black/[0.45]",
                           // A chosen PERIOD (the dashboard) is the accent; its
                           // ends the selected-thing fill.
-                          isInRange && "bg-[var(--on-glass-accent)]",
-                          isRangeEnd && "bg-[var(--on-glass-active)]",
+                          isInRange && "bg-[var(--on-surface-accent)]",
+                          isRangeEnd && "bg-[var(--on-surface-active)]",
                           // TODAY: a soft accent wash under an accent rule
                           // across the top of the day (below) — no badge.
-                          isToday && !isInRange && !isRangeEnd && !isSelected && "bg-[var(--on-glass-accent-soft)]",
+                          isToday && !isInRange && !isRangeEnd && !isSelected && "bg-[var(--on-surface-accent-soft)]",
                           // The chosen DAY: a light lift here, and an INK
                           // outline drawn OVER its bars (below the bars layer).
-                          isSelected && !isRangeEnd && "bg-[var(--on-glass-fill-soft)]",
+                          isSelected && !isRangeEnd && "bg-[var(--on-surface-fill-soft)]",
                         )}
                         style={{ borderRadius: cornerRadiusOf(w, col) }}
                       >
@@ -900,20 +900,20 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                             // in the selected-thing ink.
                             "text-[10px] leading-3 tabular-nums",
                             isToday
-                              ? "font-bold text-[var(--on-glass-active-fg)]"
+                              ? "font-bold text-[var(--on-surface-active-fg)]"
                               : isSelected && !isRangeEnd
                                 ? "font-bold text-foreground"
                                 : isRangeEnd
-                                  ? "font-bold text-[var(--on-glass-active-fg)]"
+                                  ? "font-bold text-[var(--on-surface-active-fg)]"
                                   : isCurrentMonth
-                                    ? "font-medium text-[var(--on-glass-label)]"
-                                    : "text-[var(--on-glass-faint)]",
+                                    ? "font-medium text-[var(--on-surface-label)]"
+                                    : "text-[var(--on-surface-faint)]",
                           )}
                         >
                           {dayInfo.date.getDate()}
                         </span>
                         {hidden > 0 && (
-                          <span className="text-[9px] font-semibold leading-3 text-[var(--on-glass-muted)]">
+                          <span className="text-[9px] font-semibold leading-3 text-[var(--on-surface-muted)]">
                             +{hidden}
                           </span>
                         )}
@@ -960,7 +960,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                             : full,
                         ];
                     // Outside the month: the same bar, quieter — never
-                    // translucent, which let the glass through it.
+                    // translucent, which let the panel through it.
                     const tone = barTone(bar.span.tone, dim);
                     return (
                       <div
@@ -1009,7 +1009,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                   // The chosen day's outline, ABOVE the bars so a bar running
                   // through the day cannot hide it. INK, not the accent — an
                   // accent outline is a flight still to fly — and at full
-                  // contrast, where a grey fill on grey glass was as good as
+                  // contrast, where a grey fill on a grey panel was as good as
                   // nothing.
                   const col = week.days.findIndex((d) => d.isCurrentMonth && d.dateStr === selectedDate);
                   if (col < 0 || (!!rangeStart && (selectedDate === rangeStart || selectedDate === rangeEnd))) return null;
@@ -1049,9 +1049,9 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
       </>
     );
 
-    /** A dual pane: half the glass, the right one ruled off from the left. */
+    /** A dual pane: half the panel, the right one ruled off from the left. */
     const paneClass = (i: number) =>
-      cn("relative min-w-0", i === 1 && "border-l border-[var(--on-glass-fill)]");
+      cn("relative min-w-0", i === 1 && "border-l border-[var(--on-surface-fill)]");
 
     /**
      * The month(s) for an arbitrary anchor, with no animation state on them —
@@ -1086,7 +1086,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     // one ("Dec 2026 – Jan 2027", which "Dec – Jan 27" would put in the
     // wrong year).
     const monthTitle = (() => {
-      const year = (y: number) => <span className="font-normal text-[var(--on-glass-label)]">{y}</span>;
+      const year = (y: number) => <span className="font-normal text-[var(--on-surface-label)]">{y}</span>;
       if (!dualMonth) {
         return (
           <>
@@ -1134,14 +1134,14 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
             aria-label="Select month"
             aria-expanded={headerActive}
             className={cn(
-              "-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-full px-1.5 text-[17px] leading-none text-foreground transition-colors hover:bg-[var(--on-glass-fill-soft)]",
+              "-ml-1.5 flex h-7 min-w-0 items-center gap-1 rounded-full px-1.5 text-[17px] leading-none text-foreground transition-colors hover:bg-[var(--on-surface-fill-soft)]",
               hit
             )}
           >
             <span className="truncate">{monthTitle}</span>
             <ChevronDown
               className={cn(
-                "h-4 w-4 shrink-0 text-[var(--on-glass-muted)] transition-transform",
+                "h-4 w-4 shrink-0 text-[var(--on-surface-muted)] transition-transform",
                 headerActive && "rotate-180"
               )}
             />
@@ -1155,7 +1155,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
               type="button"
               onClick={onToday}
               className={cn(
-                "h-7 rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-[var(--on-glass-fill-soft)]",
+                "h-7 rounded-full px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-[var(--on-surface-fill-soft)]",
                 hit
               )}
             >
@@ -1172,8 +1172,8 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
               "flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors",
               hit,
               dutiesView !== "off"
-                ? "bg-[var(--on-glass-active)] text-[var(--on-glass-active-fg)]"
-                : "text-[var(--on-glass-muted)] hover:bg-[var(--on-glass-fill-soft)]"
+                ? "bg-[var(--on-surface-active)] text-[var(--on-surface-active-fg)]"
+                : "text-[var(--on-surface-muted)] hover:bg-[var(--on-surface-fill-soft)]"
             )}
           >
             <Briefcase className="size-3.5" aria-hidden />
@@ -1345,31 +1345,17 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
       </div>
     );
 
-    if (glass) {
+    if (panel) {
+      // The calendar panel's flat raised surface (`Surface`'s face, inlined):
+      // it was glass until Dec 2026.
       return (
         <div
-          className={cn("GlassContainer", className)}
+          className={cn("Surface", className)}
           style={{ "--corner-radius": `${cornerRadius}px` } as React.CSSProperties}
         >
-          {/* No extra tint here. The calendar used to paint `--background` at
-              0.85 over its own glass, which is why it read as a different,
-              near-solid material from every other glass surface in the app.
-              The shared material now carries that opacity itself
-              (`--glass-base`), so this panel is the same slab as the action
-              buttons and the nav — one glass, everywhere. */}
-          <div className={cn("GlassContent", "flex flex-col w-full pb-0")}>
+          <div className={cn("SurfaceContent", "flex flex-col w-full pb-0")}>
             {header && <div className="relative">{header}</div>}
             {activeContent}
-          </div>
-          {/* Keep in step with `GlassContainer` — this is the same material,
-              inlined. `GlassBlur` is the face and holds the only full-face
-              backdrop-filter; the rest are masked to the rim. */}
-          <div className="GlassMaterial">
-            <div className="GlassEdgeReflection" />
-            <div className="GlassEmbossReflection" />
-            <div className="GlassRefraction" />
-            <div className="GlassBlur" />
-            <div className="Highlight" />
           </div>
         </div>
       );

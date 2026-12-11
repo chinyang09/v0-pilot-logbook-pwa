@@ -124,7 +124,7 @@ export function AlertsDropdown() {
                           <Link
                             href="/discrepancies"
                             onClick={openNotes}
-                            className="relative z-[2] flex items-start gap-2 rounded-xl px-2 py-2 hover:bg-[var(--on-glass-fill-soft)] focus-visible:bg-[var(--on-glass-fill-soft)]"
+                            className="relative z-[2] flex items-start gap-2 rounded-xl px-2 py-2 hover:bg-[var(--on-surface-fill-soft)] focus-visible:bg-[var(--on-surface-fill-soft)]"
                           >
                             <AlertCircle
                               className={cn(
@@ -146,7 +146,7 @@ export function AlertsDropdown() {
                           <Link
                             href="/discrepancies"
                             onClick={openNotes}
-                            className="relative z-[2] block rounded-xl px-2 py-2 text-center text-xs text-primary hover:bg-[var(--on-glass-fill-soft)]"
+                            className="relative z-[2] block rounded-xl px-2 py-2 text-center text-xs text-primary hover:bg-[var(--on-surface-fill-soft)]"
                           >
                             All {count} notes
                           </Link>

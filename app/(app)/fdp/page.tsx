@@ -194,7 +194,7 @@ export default function FDPPage() {
   useMainPanelFullWidth(!quickCheckOpen)
 
   // Header actions: the Quick Check, a TOOL — one capsule (see the header
-  // rule in glass-icon-button.tsx). There is no Refresh: it re-read the
+  // rule in header-controls.tsx). There is no Refresh: it re-read the
   // schedule table, which every write and every sync already does.
   const fdpActions = useMemo(
     () => (

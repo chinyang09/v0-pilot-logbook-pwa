@@ -2,16 +2,15 @@
 
 import type React from "react"
 import { useState, useEffect, useRef, useCallback, memo, useMemo } from "react"
-import { createPortal } from "react-dom"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
-import { useReducedMotion, useSpring } from "framer-motion"
+import { useReducedMotion } from "framer-motion"
 import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { OVERSHOOT_BEZIER, SETTLE_BEZIER, MORPH_EASE } from "@/lib/motion"
-import { GlassContainer, glassSpotlight } from "@/components/ui/glass-container"
+import { Surface } from "@/components/ui/surface"
 import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { setOverlaySidebarOpen } from "@/lib/layout/panel-mode"
@@ -45,7 +44,7 @@ const PILL_HEIGHT = 44 // h-11
  * They are not the same control at the same size: the desktop pill is a row of
  * text tabs in a dense header, the phone's is the app's primary navigation and
  * the only one, with an icon over a label and a thumb rather than a cursor
- * aiming at it. 60px holds a 48px tab with 6px of glass above and below —
+ * aiming at it. 60px holds a 56px tab with 2px of bar above and below —
  * raised from 52 on the owner's read on device (Nov 2026) that the bar was
  * cramped; at 56 an earlier round had read it as too big, when it was also
  * full-width.
@@ -365,10 +364,7 @@ function GravityIndicator({
         // finishes). Only the box's SIZE eases, on the slide's own clock, so a
         // wider tab and the move land together.
         // Opacity eases even when `instant` is set, because `instant` is about
-        // PLACEMENT. The drag lens's release un-hides the blob at the
-        // destination and then dissolves the glass off it, so a hard 0→1 here
-        // would pop the highlight in under a bead that is still flying; over
-        // 0.34s it comes up as the lens arrives.
+        // PLACEMENT.
         transition: [
           ...(reduce || instant
             ? []
@@ -379,15 +375,15 @@ function GravityIndicator({
     >
       <div
         ref={blobRef}
-        // `--on-glass-active` — the SAME fill an action button gets when it is
+        // `--on-surface-active` — the SAME fill an action button gets when it is
         // the active option. The blob and that chip say the same thing ("this
         // is the one you are on"), so a grey blob here and a tinted chip in
         // the header read as two different systems.
         //
-        // Opaque, like everything painted on glass: it sits on a translucent
+        // Opaque, like everything painted on a surface: it sits on the bar's
         // slab, so a translucent fill lets the page through twice and the
         // highlight changes tone as the list scrolls underneath it.
-        className={cn("h-full w-full rounded-full bg-[var(--on-glass-active)]", className)}
+        className={cn("h-full w-full rounded-full bg-[var(--on-surface-active)]", className)}
       />
     </div>
   )
@@ -395,18 +391,6 @@ function GravityIndicator({
 
 // ─── Shared pill bar content ─────────────────────────────────
 
-/** Very underdamped so the drag lens BOUNCES like liquid — off the end tabs and
- *  on the drop-splat settle (a springier squash-and-stretch rebound). */
-const SQUISH_SPRING = { stiffness: 600, damping: 10, mass: 0.85 }
-
-/** Extra height beyond the pill — the drag lens overhangs top and bottom by
- *  half this. Only a little: the lens is a bead lying ON the bar, not a bubble
- *  floating over it, and everything it overhangs is covered by the refraction
- *  layer's page-coloured fill. */
-const LENS_OVERHANG = 10
-/** Extra width beyond the tab — keeps the bubble a horizontal stadium, not a
- *  circle, over narrow tabs (matches Apple's tab-bar lens proportions). */
-const LENS_PAD_X = 26
 /**
  * The mobile sidebar's backdrop is a PROGRESSIVE DARKEN — no blur.
  *
@@ -433,27 +417,6 @@ const SIDEBAR_BACKDROP_RAMP =
   "linear-gradient(to right, var(--sidebar-scrim) 0%, transparent 58%)"
 
 
-/**
- * How much the PILL is squeezed inside the lens — vertically ONLY.
- *
- * A horizontal bar of glass lying across the pill compresses it along one axis:
- * the control gets shorter, it does not get smaller. The copy's content is
- * counter-scaled by 1/this, so the labels keep their true size and shape while
- * the control around them squashes — which is what makes it read as the SAME
- * pill seen through glass rather than a smaller pill drawn on top.
- *
- * (It used to be a uniform `scale(0.82)`, which shrank the text too. That
- * reads as a minifying lens held well above the bar, not as glass resting on
- * it.)
- *
- * How far it can go is set by the CONTENT, not by taste: the counter-scaled row
- * still has to fit inside the copy's box, which is the pill's true height. The
- * mobile pill's tab item is 48px inside a 60px bar, so 48 / 0.84 ≈ 57px — just
- * inside. Squeeze harder and the icons and labels get clipped by the copy's own
- * edge, which is what a first pass at 0.72 did: the labels vanished inside the
- * lens entirely.
- */
-const LENS_SQUASH = 0.84
 
 /**
  * Shared pill bar row — used in both desktop and mobile collapsed states.
@@ -482,155 +445,56 @@ const PillBarContent = memo(function PillBarContent({
   const router = useRouter()
   const reduce = useReducedMotion()
 
-  // ── Drag lens (iPadOS tab-bar style): hold and slide along the pill and a
-  // clear glass bubble — TALLER than the pill, so it rides over its edges —
-  // follows the finger 1:1 (no snapping mid-drag). The nearest tab's label
-  // pre-highlights and the grey blob hides. On RELEASE the lens itself
-  // SHRINKS + MORPHS into the grey highlight blob — a compositor-only landing
-  // (CSS `translate` + `scale`, a crossfade swapping its glass material for
-  // the blob's grey), landing exactly where the real blob sits — then the real
-  // blob is swapped in invisibly. A plain tap never activates
-  // it (10px slop). Rendered through a portal — the pill's GlassContent clips
-  // overflow, and the lens must overhang it. The lens's animation classes
-  // (--on / --settle) are managed IMPERATIVELY and its React className stays
-  // constant, so drag re-renders can't strip them.
-  const lensRef = useRef<HTMLDivElement | null>(null)
-  /** Scaled about the lens centre — this is what squeezes the copy. */
-  const refractInnerRef = useRef<HTMLDivElement | null>(null)
-  /** Holds the cloned tab strip, positioned to sit exactly over the real one. */
-  const refractCopyRef = useRef<HTMLDivElement | null>(null)
-  const [lensPhase, setLensPhase] = useState<"idle" | "drag" | "settle">("idle")
-  /** Bumped when the drag lens hands the blob back — see GravityIndicator. */
-  const [lensIndex, setLensIndex] = useState(-1)
-  // Chromium-only real refraction map — the backdrop (the pill) genuinely
-  // MINIFIES through the lens's bezel, like Apple's glass. Generated once when
-  // the drag starts (Safari keeps null → the CSS convex material fallback).
+  // ── Hold and slide: press on the bar and slide along it, and the
+  // highlight follows the tab under the finger; let go and that tab opens.
+  // A plain tap never activates it (10px slop). It was a glass LENS riding
+  // over the bar (a refracted copy of the pill, a liquid edge bounce, a
+  // splat on landing) — gone with the glass (the owner, Dec 2026: "total
+  // removal of glass component"). The highlight itself is the feedback now.
+  const [dragIndex, setDragIndex] = useState(-1)
   const suppressClickRef = useRef(false)
-  const lastPtRef = useRef({ x: 0, y: 0 })
-  /** Pending lens frame — see applyLens. 0 when nothing is queued. */
-  const lensRafRef = useRef(0)
-  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // The pill's GlassContainer — its finger-tracking spotlight is driven
-  // imperatively while the lens has pointer capture (its own move handler
-  // stops firing, so the glow would otherwise freeze).
-  const glassRootRef = useRef<HTMLElement | null>(null)
   const dragRef = useRef<{
     startX: number
     active: boolean
     nearest: number
-    base: { left: number; top: number; width: number; height: number }
-    /** The whole glass pill, which is what the lens shows a smaller copy of. */
-    pill: { left: number; top: number; width: number; height: number }
-    rects: { left: number; top: number; width: number; height: number }[]
+    left: number
+    centres: number[]
   } | null>(null)
 
-  // Liquid edge-bounce deformation. Pushing the lens against the first/last tab
-  // COMPRESSES it into the wall (scaleX↓, scaleY↑) and strains it toward the
-  // finger; leaving the edge or releasing lets these underdamped springs
-  // overshoot back to neutral — a water-like wobble. Written to the lens's
-  // `transform` imperatively; the pop-in uses the separate CSS `scale`
-  // property, so the two never fight.
-  const squishX = useSpring(1, SQUISH_SPRING)
-  const squishY = useSpring(1, SQUISH_SPRING)
-  const nudgeX = useSpring(0, SQUISH_SPRING)
-  useEffect(() => {
-    const write = () => {
-      const lens = lensRef.current
-      if (!lens) return
-      lens.style.transform = `translateX(${nudgeX.get()}px) scale(${squishX.get()}, ${squishY.get()})`
+  const handleLensDown = useCallback((e: React.PointerEvent) => {
+    if (reduce) return
+    const el = tabsRef.current
+    if (!el) return
+    const base = el.getBoundingClientRect()
+    dragRef.current = {
+      startX: e.clientX,
+      active: false,
+      nearest: -1,
+      left: base.left,
+      centres: Array.from(el.querySelectorAll<HTMLElement>("[data-grav-item]")).map((it) => {
+        const r = it.getBoundingClientRect()
+        return r.left - base.left + r.width / 2
+      }),
     }
-    const unsub = [squishX.on("change", write), squishY.on("change", write), nudgeX.on("change", write)]
-    return () => unsub.forEach((u) => u())
-  }, [squishX, squishY, nudgeX])
+  }, [reduce])
 
-
-  /**
-   * Snapshot the live tab strip into the lens. Re-taken when the lens crosses
-   * to another tab so the copy shows the same pre-highlight the real strip
-   * does — it is a few icons and labels, nothing like the raster the old
-   * displacement map rebuilt on the same event.
-   */
-  useEffect(() => {
-    const host = refractCopyRef.current
-    // The whole glass pill, not just the tab strip: the lens has to show the
-    // control's rounded top and bottom edges shrunk too, or the labels look
-    // shrunk while the pill around them doesn't and the illusion breaks.
-    const source = tabsRef.current?.closest(".GlassContainer") as HTMLElement | null
-    // Only while DRAGGING. This is a deep clone of the whole pill plus a layout
-    // pass, and `lensPhase` also changes on RELEASE — so the settle used to
-    // rebuild the copy synchronously on the very frame the landing starts, and
-    // then throw it away as it faded. That hitch was the first thing you saw of
-    // the morph into the blob.
-    if (!host || !source || lensPhase !== "drag") return
-    host.replaceChildren()
-    const clone = source.cloneNode(true) as HTMLElement
-    clone.style.width = "100%"
-    clone.style.height = "100%"
-    // The live pill blooms under the finger; the copy must not inherit that
-    // frozen transform on top of the lens's own scaling.
-    clone.style.transform = "none"
-    clone.setAttribute("aria-hidden", "true")
-    clone.removeAttribute("id")
-    clone.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"))
-    // Strip the cloned glass's FIVE backdrop-filters. They are the single most
-    // expensive thing the lens carried: inside a clipped, transformed layer
-    // they have almost nothing to sample (which is why -refractCopy paints its
-    // own face at all), yet they re-sample every frame the lens moves or
-    // scales AND they stop the lens being promoted to a plain composited
-    // layer — so the landing was re-rasterising a text-laden subtree while the
-    // main thread mounted a route.
-    clone.querySelectorAll<HTMLElement>(".GlassMaterial > div").forEach((n) => {
-      n.style.backdropFilter = "none"
-      n.style.setProperty("-webkit-backdrop-filter", "none")
-    })
-    // The wrapper squeezes the copy vertically; counter-scale the row inside it
-    // so only the CONTROL gets shorter and the labels keep their true size and
-    // shape. Squashing the glyphs too is what made the old uniform-scale lens
-    // read as a smaller pill rather than the same one under glass.
-    const row = clone.querySelector<HTMLElement>("[data-pill-row]")
-    if (row) {
-      row.style.transformOrigin = "50% 50%"
-      row.style.transform = `scaleY(${1 / LENS_SQUASH})`
-    }
-    host.appendChild(clone)
-  }, [lensPhase, lensIndex])
-
-  /**
-   * Place the lens from `lastPtRef`, ONCE PER FRAME.
-   *
-   * This used to run straight off `pointermove`, and it read the glass root's
-   * rect (for the spotlight) at the END — after nine writes to `left`/`top`/
-   * `width`/`height` on the lens and its refraction copy. A layout READ after
-   * layout WRITES forces the browser to flush and recompute layout
-   * synchronously, and it did so on every pointer event of the one gesture in
-   * the app that has to feel like it is stuck to the finger. On a 120Hz panel
-   * that is twice a frame, and pointer events arrive coalesced besides.
-   *
-   * So: one pass per frame, and inside it every READ happens before any WRITE.
-   * Same values, same 1:1 follow — the finger cannot outrun a frame.
-   */
-  const applyLens = useCallback(() => {
-    lensRafRef.current = 0
-    const { x: clientX, y: clientY } = lastPtRef.current
-    const lens = lensRef.current
+  const handleLensMove = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
-    if (!lens || !drag || drag.rects.length === 0) return
-
-    // ── READS, all of them, before a single write ──
-    // The glass root's live box (for the spotlight) and the transform framer
-    // wrote this frame (for the refraction copy). `style.transform` is an
-    // inline read, so it forces nothing; the rect is the only real layout read
-    // in the pass, and taking it here means it never flushes our own writes.
-    const gr = glassRootRef.current
-    const grRect = gr?.getBoundingClientRect()
-    const grTransform = gr?.style.transform ?? ""
-
-    const rects = drag.rects
-    const localX = Math.max(0, Math.min(drag.base.width, clientX - drag.base.left))
+    if (!drag || drag.centres.length === 0) return
+    if (!drag.active) {
+      if (Math.abs(e.clientX - drag.startX) < 10) return
+      drag.active = true
+      try {
+        tabsRef.current?.setPointerCapture(e.pointerId)
+      } catch {
+        // capture can fail if the pointer is already gone — the drag still tracks
+      }
+    }
+    const x = e.clientX - drag.left
     let nearest = 0
     let best = Infinity
-    rects.forEach((r, i) => {
-      const d = Math.abs(localX - (r.left + r.width / 2))
+    drag.centres.forEach((c, i) => {
+      const d = Math.abs(x - c)
       if (d < best) {
         best = d
         nearest = i
@@ -638,158 +502,15 @@ const PillBarContent = memo(function PillBarContent({
     })
     if (nearest !== drag.nearest) {
       drag.nearest = nearest
-      setLensIndex(nearest)
+      haptic("tick")
+      setDragIndex(nearest)
     }
-    const r = rects[nearest]
-    const w = r.width + LENS_PAD_X
-    // Sized and centred on the PILL. It used to use the tab strip's height,
-    // which is shorter than the control — the minified copy then sat with ~7px
-    // of clearance and looked like a crop rather than something under glass.
-    const h = drag.pill.height + LENS_OVERHANG
-    // Clamp the lens CENTRE to the first/last tab centres so the bubble never
-    // leaves the tab strip. The finger's pull PAST an end tab has nowhere to
-    // go — it becomes `overshoot`, which drives the liquid edge bounce.
-    const firstCenter = drag.base.left + rects[0].left + rects[0].width / 2
-    const lastCenter =
-      drag.base.left + rects[rects.length - 1].left + rects[rects.length - 1].width / 2
-    const centerX = Math.max(firstCenter, Math.min(lastCenter, clientX))
-    const overshoot = clientX - centerX // signed; 0 unless past an end tab
-    // Pure finger follow (1:1) via direct px writes — no CSS transition on
-    // geometry, so it never lags or snaps. The release spring is framer.
-    const lensLeft = centerX - w / 2
-    const lensTop = drag.pill.top + drag.pill.height / 2 - h / 2
-    lens.style.width = `${w}px`
-    lens.style.height = `${h}px`
-    lens.style.left = `${lensLeft}px`
-    lens.style.top = `${lensTop}px`
-
-    // The refraction: a copy of the pill laid exactly over the real one, then
-    // squeezed VERTICALLY about the LENS CENTRE. Nothing moves horizontally,
-    // so the copy stays aligned with the original and the lens edge reads as
-    // continuous — the control just gets shorter inside the lens.
-    //
-    // A copy rather than a displacement filter because this has to look the
-    // same on both engines: `backdrop-filter: url(#…)` is Chromium-only, and
-    // the map it needs was what made the gesture stutter. This is one
-    // composited transform.
-    //
-    // `drag.pill` is the pill's UNTRANSFORMED box (taken at pointerdown, before
-    // the press bloom lands), so the copy carries the pill's live transform on
-    // top of it — the same translate+scale framer is writing inline while the
-    // finger is down. Without it the copy sits at the pill's resting size while
-    // the original is bloomed ~4.5% larger, and the labels visibly double at
-    // the lens edge. Read off the inline style, not getComputedStyle: framer
-    // wrote it this frame, so there's no style flush to force.
-    const copy = refractCopyRef.current
-    if (copy) {
-      copy.style.left = `${drag.pill.left - lensLeft}px`
-      copy.style.top = `${drag.pill.top - lensTop}px`
-      copy.style.width = `${drag.pill.width}px`
-      copy.style.height = `${drag.pill.height}px`
-      copy.style.transform = grTransform
-    }
-
-    // Liquid wall: compress into the edge + strain toward the finger. The
-    // underdamped springs make leaving the edge / releasing bounce back.
-    const t = Math.min(Math.abs(overshoot) / 90, 1)
-    squishX.set(1 - t * 0.16)
-    squishY.set(1 + t * 0.12)
-    nudgeX.set(Math.sign(overshoot) * t * 12)
-
-    // The pill's spotlight follows the finger too — written here rather than in
-    // its own helper so it shares this pass's single rect read.
-    const spot = glassSpotlight(gr)
-    if (spot && grRect) {
-      spot.style.setProperty("--press-x", `${clientX - grRect.left}px`)
-      spot.style.setProperty("--press-y", `${clientY - grRect.top}px`)
-    }
-  }, [squishX, squishY, nudgeX])
-
-  /** Move handler: record the point, let the frame do the work. */
-  const positionLens = useCallback((clientX: number, clientY: number) => {
-    lastPtRef.current = { x: clientX, y: clientY }
-    if (lensRafRef.current) return
-    lensRafRef.current = requestAnimationFrame(applyLens)
-  }, [applyLens])
-
-  /** Apply immediately — for the portal mount, which must be placed before the
-   *  reveal on the next frame rather than a frame after it. */
-  const positionLensNow = useCallback(() => {
-    if (lensRafRef.current) {
-      cancelAnimationFrame(lensRafRef.current)
-      lensRafRef.current = 0
-    }
-    applyLens()
-  }, [applyLens])
-
-  // Portal mount: position immediately from the live drag state, then reveal
-  // on the next frame so the pop-in transition fires from the base styles.
-  const lensMountRef = useCallback((node: HTMLDivElement | null) => {
-    lensRef.current = node
-    const drag = dragRef.current
-    if (!node || !drag) return
-    positionLensNow()
-    requestAnimationFrame(() => node.classList.add("PillDragLens--on"))
-  }, [positionLensNow])
-
-  const handleLensDown = useCallback((e: React.PointerEvent) => {
-    if (reduce || lensPhase === "settle") return
-    const el = tabsRef.current
-    if (!el) return
-    const base = el.getBoundingClientRect()
-    lastPtRef.current = { x: e.clientX, y: e.clientY }
-    glassRootRef.current = (el.closest(".GlassContainer") as HTMLElement) ?? null
-    const pillRect = (glassRootRef.current ?? el).getBoundingClientRect()
-    dragRef.current = {
-      startX: e.clientX,
-      active: false,
-      nearest: -1,
-      base: { left: base.left, top: base.top, width: base.width, height: base.height },
-      pill: {
-        left: pillRect.left,
-        top: pillRect.top,
-        width: pillRect.width,
-        height: pillRect.height,
-      },
-      rects: Array.from(el.querySelectorAll<HTMLElement>("[data-grav-item]")).map((it) => {
-        const r = it.getBoundingClientRect()
-        return { left: r.left - base.left, top: r.top - base.top, width: r.width, height: r.height }
-      }),
-    }
-  }, [reduce, lensPhase])
-
-  const handleLensMove = useCallback((e: React.PointerEvent) => {
-    const drag = dragRef.current
-    if (!drag) return
-    if (!drag.active) {
-      if (Math.abs(e.clientX - drag.startX) < 10) return
-      drag.active = true
-      setLensPhase("drag")
-      // Take over the pill's spotlight — its own move handler is about to stop.
-      glassSpotlight(glassRootRef.current)?.style.setProperty("--glass-press", "1")
-      try {
-        tabsRef.current?.setPointerCapture(e.pointerId)
-      } catch {
-        // capture can fail if the pointer is already gone — lens still tracks
-      }
-    }
-    positionLens(e.clientX, e.clientY)
-  }, [positionLens])
+  }, [])
 
   const handleLensEnd = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
     dragRef.current = null
-    // A queued frame would re-place the lens from the last drag point, on top
-    // of the release settle. (`applyLens` bails on a null `dragRef` anyway —
-    // this just avoids the wasted frame.)
-    if (lensRafRef.current) {
-      cancelAnimationFrame(lensRafRef.current)
-      lensRafRef.current = 0
-    }
-    // Fade the pill spotlight back out. Kill the horizontal strain INSTANTLY
-    // (jump, not set) so releasing never springs the lens left/right.
-    glassSpotlight(glassRootRef.current)?.style.setProperty("--glass-press", "0")
-    nudgeX.jump(0)
+    setDragIndex(-1)
     if (!drag?.active) return
     // Swallow the click synthesised at the end of the drag; the timeout clears
     // the flag if pointer capture already ate the click (so the NEXT tap works).
@@ -797,73 +518,13 @@ const PillBarContent = memo(function PillBarContent({
     setTimeout(() => {
       suppressClickRef.current = false
     }, 150)
-
-    const lens = lensRef.current
-    if (e.type === "pointercancel" || drag.nearest < 0 || !lens) {
-      squishX.jump(1)
-      squishY.jump(1)
-      setLensPhase("idle")
-      setLensIndex(-1)
-      return
-    }
-
-    // Release = a slime drop, seen bird's-eye: the lens descends straight onto
-    // the tab and lands with a squash-and-stretch. The --settle crossfade swaps
-    // glass → the grey blob underneath, so the handoff to the real blob is
-    // invisible.
-    //
-    // It rides `translate` + `scale` — the standalone CSS properties, each with
-    // its OWN transition — so the whole landing is a compositor animation and
-    // the two halves keep their separate characters: position with no
-    // overshoot (it must never spring left/right), shape with one, which is the
-    // splat. Splitting them is only possible because they are separate
-    // properties; a single `transform` could not carry two easings.
-    //
-    // It used to be framer `animate()` on left/top/width/height. Both halves of
-    // that were wrong for this moment: JS springs tick on the MAIN thread, and
-    // the release also fires `router.push`, so the landing was competing with a
-    // route mount and visibly stalled — the same reason the gravity blob is a
-    // CSS transition. And animating left/top/width/height means a layout pass
-    // AND a re-rastered backdrop-filter every frame, on a box that is changing
-    // size. Nothing here touches layout now.
-    setLensPhase("settle")
-    const r = drag.rects[drag.nearest]
-    const lensW = parseFloat(lens.style.width) || r.width
-    const lensH = parseFloat(lens.style.height) || r.height
-    const dx = drag.base.left + r.left + r.width / 2 - (parseFloat(lens.style.left) + lensW / 2)
-    const dy = drag.base.top + r.top + r.height / 2 - (parseFloat(lens.style.top) + lensH / 2)
-    // Hand the shape over to `scale`: the springs' job (the edge bounce) is
-    // done, and leaving them mid-flight would have them writing `transform` on
-    // the main thread underneath the landing.
-    squishX.jump(1)
-    squishY.jump(1)
-    lens.style.transform = "none"
-    // The splat keyframes read these; `scale` itself is left to the animation
-    // (an animation outranks inline style, but setting both invites confusion).
-    lens.style.setProperty("--lens-to-x", `${r.width / lensW}`)
-    lens.style.setProperty("--lens-to-y", `${r.height / lensH}`)
-    lens.classList.add("PillDragLens--settle")
-    lens.style.translate = `${dx}px ${dy}px`
+    if (e.type === "pointercancel" || drag.nearest < 0) return
     const href = tabHref(tabs[drag.nearest])
     if (href) router.push(href, { scroll: false })
-    // Outlast the splat's rebound before handing off to the real blob, or the
-    // last of the squash gets cut.
-    if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
-    settleTimerRef.current = setTimeout(() => {
-      setLensPhase("idle")
-      setLensIndex(-1)
-      // No arrival wobble here any more. It existed to cover the hard cut
-      // when the lens's opaque copy was swapped for the real blob; the blob is
-      // now already in place and lit, and a wobble after everything has come
-      // to rest reads as a second arrival.
-    }, 620)
-  }, [tabs, router, squishX, squishY, nudgeX])
+  }, [tabs, router])
 
-  useEffect(() => () => {
-    if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
-  }, [])
-
-  const lensActive = lensPhase !== "idle"
+  const lensActive = dragIndex >= 0
+  const lensIndex = dragIndex
 
   return (
     <div
@@ -916,20 +577,10 @@ const PillBarContent = memo(function PillBarContent({
       >
         <GravityIndicator
           containerRef={tabsRef}
-          // While the lens is up the blob tracks the tab UNDER IT, instantly.
-          // It is invisible then, so the move costs nothing to look at — and it
-          // means that when the lens fades the blob is already exactly where
-          // the lens landed. Left on the old active tab it would spring across
-          // the whole bar the moment the route caught up, which is the
-          // left-and-right springing that made the landing look mechanical.
+          // While a finger slides along the bar the highlight follows the
+          // tab under it; let go and the route catches up to where it is.
           activeIndex={lensActive && lensIndex >= 0 ? lensIndex : activeIndex}
           revision={tabs.join(",")}
-          // Hidden only while the finger is DRAGGING. On release it fades up
-          // at the destination, behind the row, so the glass dissolves onto a
-          // highlight that already has the icon and label on it. The lens used
-          // to paint its own opaque copy instead, which sat OVER the content.
-          hidden={lensPhase === "drag"}
-          instant={lensActive}
         />
         {tabs.map((tabKey, i) => {
           const tab = TAB_CONFIG[tabKey]
@@ -956,7 +607,7 @@ const PillBarContent = memo(function PillBarContent({
                   className={cn(
                     "flex w-full items-center justify-center h-10 px-3.5 rounded-full text-sm font-medium transition-colors",
                     highlighted
-                      ? "text-[var(--on-glass-active-fg)]"
+                      ? "text-[var(--on-surface-active-fg)]"
                       : "text-foreground"
                   )}
                 >
@@ -972,7 +623,7 @@ const PillBarContent = memo(function PillBarContent({
                     // widening its column.
                     "flex w-full min-w-0 flex-col items-center justify-center gap-1 h-14 px-0.5 rounded-full transition-colors",
                     highlighted
-                      ? "text-[var(--on-glass-active-fg)]"
+                      ? "text-[var(--on-surface-active-fg)]"
                       : "text-foreground"
                   )}
                 >
@@ -985,42 +636,6 @@ const PillBarContent = memo(function PillBarContent({
         })}
       </div>
 
-      {/* Drag lens portal — fixed-positioned so it can overhang the pill
-          (GlassContent clips its own overflow). The convex `-glass` material
-          is the lens on every platform: an inner thickness vignette fakes the
-          pinch, and the chromatic `-rim` adds the liquid dispersion fringe.
-          Both fade to the grey child (--settle) as the lens morphs into the
-          blob.
-
-          `-refract` is the actual refraction: a clipped copy of the pill,
-          squeezed VERTICALLY about the lens centre over a layer carrying the
-          page's own background (which covers the original — see globals.css).
-          The control is visibly SHORTER inside the lens and unchanged outside
-          it, the way a bar of glass lying across it would compress it, while
-          the labels keep their true size.
-
-          This replaced a Chromium-only displacement map applied through
-          `backdrop-filter: url(#…)`. Same effect, both engines, and it is one
-          composited transform instead of a megapixel raster rebuilt every time
-          the finger crossed to another tab. */}
-      {lensActive &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div ref={lensMountRef} aria-hidden className="PillDragLens">
-            <div className="PillDragLens-glass" />
-            <div className="PillDragLens-refract">
-              <div
-                ref={refractInnerRef}
-                className="PillDragLens-refractInner"
-                style={{ "--lens-squash": LENS_SQUASH } as React.CSSProperties}
-              >
-                <div ref={refractCopyRef} className="PillDragLens-refractCopy" />
-              </div>
-            </div>
-            <div className="PillDragLens-rim" />
-          </div>,
-          document.body
-        )}
 
       {/* Sync status along the bar's bottom edge — no slot of its own. */}
       <NavSyncRim radius={mode === "desktop" ? PILL_HEIGHT / 2 : MOBILE_PILL_RADIUS} />
@@ -1066,12 +681,6 @@ function SidebarTopStrip({ onToggle }: { onToggle: () => void }) {
           ?.scrollTo({ top: 0, behavior: "smooth" })
       }}
     >
-      {/* Frosts whatever is passing underneath. Masked so the blur is
-          strongest at the very top and gone by the bottom of the band, which
-          is what makes it read as content emerging rather than a hard edge.
-          One element, one filter list — see globals.css on why the glass
-          itself must never go back to stacking these. */}
-      <div aria-hidden className="SidebarTopBlur" />
       {/* The sync state in WORDS, and the manual sync — the bar shows it as a
           badge and an edge, and this is the room for what they mean. */}
       <SyncStatus className="relative -ml-1" />
@@ -1114,7 +723,7 @@ const SidebarNav = memo(function SidebarNav({
   /**
    * The dissolve as the list passes under the floating toggle/sync strip — the
    * same read as the main panel's header fade. A painted scrim can't be used
-   * here: the panel is translucent glass, so the content is masked out rather
+   * here: the panel is a raised surface, so the content is masked out rather
    * than covered up.
    *
    * A plain ramp across the whole inset, so an item travelling under the icons
@@ -1186,12 +795,12 @@ const SidebarNav = memo(function SidebarNav({
                 {/* ONE line, like the rows under it: "Duty & Compliance" at
                     the old 12px wide-tracked caps wrapped onto two centred
                     lines in the 191px panel. */}
-                <span className="min-w-0 truncate whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.02em] text-[var(--on-glass-muted)]">
+                <span className="min-w-0 truncate whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.02em] text-[var(--on-surface-muted)]">
                   {section.label}
                 </span>
                 <ChevronDown
                   className={cn(
-                    "h-4 w-4 shrink-0 text-[var(--on-glass-muted)] transition-transform duration-200",
+                    "h-4 w-4 shrink-0 text-[var(--on-surface-muted)] transition-transform duration-200",
                     isCollapsed && "-rotate-90"
                   )}
                 />
@@ -1245,11 +854,11 @@ const SidebarNavItem = memo(function SidebarNavItem({
         "relative z-[1] flex items-center gap-3 px-3 py-2 rounded-full text-sm transition-[background-color,color,scale] duration-150",
         "active:scale-[0.98]",
         isActive
-          ? "text-[var(--on-glass-active-fg)] font-medium"
-          : "text-foreground hover:bg-[var(--on-glass-fill-soft)]"
+          ? "text-[var(--on-surface-active-fg)] font-medium"
+          : "text-foreground hover:bg-[var(--on-surface-fill-soft)]"
       )}
     >
-      <span className={cn("flex-shrink-0 [&_svg]:!size-5", isActive ? "text-[var(--on-glass-active-fg)]" : "text-foreground")}>
+      <span className={cn("flex-shrink-0 [&_svg]:!size-5", isActive ? "text-[var(--on-surface-active-fg)]" : "text-foreground")}>
         {icon}
       </span>
       {/* ONE line, always. The active weight is wider than the resting one,
@@ -1595,7 +1204,7 @@ function DesktopPillMorph({
   const transition = morphTransition(phase, DUR, LEAD, "top, left, transform, width")
   // Reveal the sidebar list in lock-step with the growing/shrinking HEIGHT
   // (drawer clip), not on its own opacity timeline — otherwise the list fades
-  // while the glass is still resizing and you see two separate motions. Height
+  // while the panel is still resizing and you see two separate motions. Height
   // is delayed by LEAD on open, leads (delay 0) on close.
   const heightDelay = phase === "opening" ? LEAD : 0
   const contentTransition =
@@ -1621,26 +1230,10 @@ function DesktopPillMorph({
       style={style}
       onTransitionEnd={handleTransitionEnd}
     >
-        <GlassContainer
+        <Surface
           cornerRadius={isSidebarShape ? 20 : 22}
           className="h-full"
           contentClassName="h-full !overflow-hidden !flex !flex-col"
-          // In PILL shape the nav is a control and behaves like one: it blooms
-          // under the finger and settles back like every other glass button.
-          // As the SIDEBAR it doesn't — scaling a full-height panel around a
-          // scrolling list reads as the layout wobbling, not as a press.
-          disableTapFeedback={isSidebarShape}
-          spotlight
-          // As a PILL it sits in the header's ChromeFade band with the action
-          // buttons, so it can be as thin as they are. As the desktop SIDEBAR
-          // it has no backdrop at all — it stands beside the content rather
-          // than over it — so there it keeps the full undercoat. The mobile
-          // morph below is the exact reverse, which is why the material's
-          // background-color transitions.
-          overBlur={!isSidebarShape}
-          // The edge filters cost five backdrop readbacks a frame while the
-          // panel is resizing — see the [data-quiet] rule in globals.css.
-          quiet={phase === "opening" || phase === "closing"}
         >
           {/* Pill bar — always visible */}
           <div
@@ -1689,7 +1282,7 @@ function DesktopPillMorph({
               <SidebarTopStrip onToggle={onToggleSidebar} />
             </div>
           </div>
-        </GlassContainer>
+        </Surface>
     </div>
   )
 }
@@ -1801,7 +1394,7 @@ function MobilePillMorph({
       ? `transform ${prefersReducedMotion ? 0 : 300}ms ${OVERSHOOT_BEZIER}`
       : morphTransition(phase, DUR, LEAD, "left, transform, width")
   // Sidebar content reveal timed to the height (drawer), so growth + reveal are
-  // one motion instead of the list fading while the glass is still expanding.
+  // one motion instead of the list fading while the panel is still expanding.
   const heightDelay = phase === "opening" ? LEAD : 0
   const contentTransition =
     phase === "opening" || phase === "closing"
@@ -1857,25 +1450,10 @@ function MobilePillMorph({
         style={style}
         onTransitionEnd={handleTransitionEnd}
       >
-        <GlassContainer
+        <Surface
           cornerRadius={isSidebarShape ? 20 : MOBILE_PILL_RADIUS}
           className="h-full"
           contentClassName="h-full !overflow-hidden !flex !flex-col"
-          // In PILL shape the nav is a control and behaves like one: it blooms
-          // under the finger and settles back like every other glass button.
-          // As the SIDEBAR it doesn't — scaling a full-height panel around a
-          // scrolling list reads as the layout wobbling, not as a press.
-          disableTapFeedback={isSidebarShape}
-          spotlight
-          // The reverse of the desktop morph. As the SIDEBAR this sits over
-          // SIDEBAR_BACKDROP_RAMP, which has already darkened the page, so
-          // the panel can be see-through. As the bottom PILL it sits directly
-          // over the list — the bottom edge treatment is a DARKEN with no blur
-          // in it — so it keeps the full undercoat or the flight cards read
-          // straight through the tabs.
-          overBlur={isSidebarShape}
-          // See the desktop morph above.
-          quiet={phase === "opening" || phase === "closing"}
         >
           {/* Pill bar — visible when collapsed */}
           <div
@@ -1925,7 +1503,7 @@ function MobilePillMorph({
               <SidebarTopStrip onToggle={() => dismissSidebar()} />
             </div>
           </div>
-        </GlassContainer>
+        </Surface>
       </div>
     </>
   )

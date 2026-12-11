@@ -11,7 +11,7 @@
  *
  * What a palette does NOT touch: the status ramp (green / yellow / orange /
  * red mean met / close / caution / not met on the legal page, whatever the
- * accent) and the glass material, whose on-glass colours are derived from
+ * accent) and the raised surfaces, whose on-surface colours are derived from
  * `--card` and `--primary` in globals.css.
  *
  * Pure — no DOM. `lib/theme/apply.ts` is the browser half.
@@ -245,13 +245,17 @@ export const PALETTE_TOKENS = [
   "sidebar-border",
   "sidebar-ring",
   "control",
+  "chrome",
 ] as const
 
 export type PaletteToken = (typeof PALETTE_TOKENS)[number]
 
 export interface GeneratedPalette {
   tokens: Record<PaletteToken, string>
-  /** The ground as #rrggbb, for the browser/OS chrome (`theme-color`). */
+  /**
+   * The HEADER BAND's colour (`--chrome`) as #rrggbb, for the browser/OS
+   * chrome (`theme-color`): the status bar is the top of the band.
+   */
   groundHex: string
   /** The resolved colours, for previews and tests. */
   colors: { background: Oklch; card: Oklch; control: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
@@ -270,6 +274,10 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
   const ink = (l: number): Oklch => toGamut({ l, c: Math.min(groundC * 0.5, 0.014), h: gh })
 
   let background: Oklch, card: Oklch, popover: Oklch, raised: Oklch, border: Oklch, sidebar: Oklch, control: Oklch
+  // The header band (`--chrome`), after the Claude app (the owner, Dec 2026):
+  // a solid bar a step DARKER than the ground in the dark, the card's white
+  // in the light, with the page a rounded sheet under it.
+  let chrome: Oklch
   let foreground: Oklch, secondaryForeground: Oklch, muted: Oklch
   if (dark) {
     const base = DEPTH_L[seed.depth]
@@ -282,6 +290,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     control = surface(card.l + 0.065, 1.1)
     border = surface(card.l + 0.085, 1.1)
     sidebar = surface(base + 0.02)
+    chrome = surface(Math.max(0, base - 0.06))
     // Dimmed off-white: a large field of #fff is what costs dark adaptation.
     foreground = ink(0.9)
     secondaryForeground = ink(0.82)
@@ -297,6 +306,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     control = surface(0.925)
     border = surface(0.885)
     sidebar = surface(0.982)
+    chrome = card
     foreground = ink(0.22)
     secondaryForeground = ink(0.32)
     muted = ensureContrast(ink(0.47), [card, raised, background], 4.5, -1)
@@ -358,11 +368,12 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     "sidebar-border": css(border),
     "sidebar-ring": css(primary),
     control: css(control),
+    chrome: css(chrome),
   }
 
   return {
     tokens,
-    groundHex: toHex(background),
+    groundHex: toHex(chrome),
     colors: { background, card, control, foreground, muted, primary, primaryForeground },
   }
 }
@@ -385,7 +396,7 @@ export function paletteStylesheet(seed: PaletteSeed): string {
   )
 }
 
-/** The grounds as hex, for `<meta name="theme-color">` in each mode. */
+/** The header band's colour as hex, for `<meta name="theme-color">` in each mode. */
 export function paletteGroundHex(seed: PaletteSeed): Record<ThemeMode, string> {
   return { light: generatePalette(seed, "light").groundHex, dark: generatePalette(seed, "dark").groundHex }
 }

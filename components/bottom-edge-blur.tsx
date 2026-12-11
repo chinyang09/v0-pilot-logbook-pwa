@@ -8,8 +8,7 @@ import { useEffect, useState } from "react"
  * under the indicator dims out instead of colliding with it. A progressive
  * BLUR was tried here first and looked wrong (the owner's call): at 25–34px
  * tall the blur band reads as smearing rather than depth, so the bottom gets
- * the darken only; the blur treatment lives at the TOP, in `ChromeFade`,
- * where the band is tall enough to read as a bar.
+ * the darken only. (The top is a solid band now, `ChromeBand`.)
  *
  * iOS standalone only: it keys off a real bottom safe-area inset in an
  * installed app. Android's window already excludes its gesture bar and

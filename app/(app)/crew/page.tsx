@@ -522,7 +522,7 @@ export default function CrewPage() {
 
   const showFastScroll = !debouncedSearchQuery && fastScrollItems.length > 1;
 
-  // Desktop floating glass bar actions — expandable search + glass add button
+  // The header's actions — the search and +
   const crewActions = useMemo(() => (
     <>
       <HeaderSearch

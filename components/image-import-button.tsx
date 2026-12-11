@@ -198,7 +198,7 @@ function PhotoSourceMenu({
     dismiss()
   }
   const row =
-    "relative z-[2] flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 text-[15px] hover:bg-[var(--on-glass-fill-soft)] active:bg-[var(--on-glass-fill)]"
+    "relative z-[2] flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 text-[15px] hover:bg-[var(--on-surface-fill-soft)] active:bg-[var(--on-surface-fill)]"
   return createPortal(
     <AnimatePresence>
       {at && (

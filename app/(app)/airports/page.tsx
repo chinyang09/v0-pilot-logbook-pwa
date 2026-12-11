@@ -575,7 +575,7 @@ export default function AirportsPage() {
 
   const showFastScroll = fastScrollItems.length > 1 && !debouncedSearchQuery.trim();
 
-  // Desktop floating glass bar actions — expandable search + glass add button
+  // The header's actions — the search and +
   const picking = !!(fieldType && flightId);
   const airportActions = useMemo(() => (
     <>
