@@ -3,21 +3,33 @@
 import { useLayoutEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import { DETAIL_TITLE_KEY, useHeaderTitle, type HeaderTitleEntry } from "@/lib/layout/header-title"
-import { isPageTransitionRunning, subscribePageTransition } from "@/lib/layout/page-transition"
+import { subscribePageTransition } from "@/lib/layout/page-transition"
+import { getHeaderSearch, subscribeHeaderSearch } from "@/lib/layout/header-chrome"
 
 /** The size the title lands at in the bar. */
 const BAR_TITLE_PX = 17
+/** The snap between the page and the bar — the Claude app's: quick, no
+ *  in-between. */
+const SNAP_MS = 280
+/** Slow to start / quick to start. The two axes run on opposite curves so the
+ *  title travels round the drawer button rather than through it: rising into
+ *  the bar it moves ACROSS first and up last; coming back down, down first
+ *  and back across last. */
+const EASE_IN = "cubic-bezier(0.6, 0, 0.9, 0.45)"
+const EASE_OUT = "cubic-bezier(0.05, 0.6, 0.35, 1)"
 
 interface FlyGeometry {
   /** The large title's text box, relative to the bar row, at scroll 0. */
   x: number
   y: number
-  width: number
   lineHeight: number
-  /** Where it lands: the start and end of the bar's title cell. */
+  /** Where it lands: the start of the bar's title cell, and its width. */
   toX: number
   toWidth: number
-  /** Scale at the bar, and the scroll that takes it there. */
+  /** The landed line box's top: centred on the bar. */
+  baseTop: number
+  /** Scale at the bar, and the scroll at which the title has reached it —
+   *  the snap happens at half of it. */
   scale: number
   distance: number
 }
@@ -25,21 +37,25 @@ interface FlyGeometry {
 /**
  * The header's title cell — the middle cell of a `.header-bar-grid`.
  *
- * A panel's large title RISES INTO THE BAR as the panel scrolls (the owner,
- * Dec 2026, after the Claude app: the title never goes up under the bar).
- * The header draws it: a copy laid exactly over the panel's own heading
- * (which goes transparent, so a screen reader still reads it), that moves
- * up with the scroll, shrinks to `BAR_TITLE_PX` and slides to the start of
- * the bar's title cell — next to the buttons on its left — arriving when its
- * centre reaches the bar's centre, and staying there. The copy is in the
+ * A panel's large title is IN THE PAGE or IN THE BAR — never in between (the
+ * owner, Dec 2026, after the Claude app). Scrolled past HALF the way to the
+ * bar it SNAPS up into it: a copy laid over the panel's own heading (which
+ * goes transparent, so a screen reader still reads it) shrinks to
+ * `BAR_TITLE_PX` and travels to the start of the bar's title cell, beside the
+ * drawer, along a curve round it (`EASE_IN` / `EASE_OUT` on two nested
+ * elements, Y on the outer, X and the scale on the inner). Scrolled back
+ * under half way it snaps back down the same curve the other way round, and
+ * the page's heading takes over again where it now stands. The copy is in the
  * header's layer, so it passes OVER the bar's blur rather than under it.
  *
- * Per scroll event: one transform (and a max-width), from a passive listener
- * on the panel's scroller. Nothing re-renders. The geometry is read in a
- * ResizeObserver callback, never mid-commit, and again whenever the title,
- * the bar or the cell changes size (a button appearing beside it moves the
- * cell). A heading not laid out yet (a kept-alive page still being revealed)
- * is retried on the next frames, and until then the panel's own heading shows.
+ * Per scroll event: one comparison, from a passive listener on the panel's
+ * scroller. Nothing re-renders. The geometry is read from LAYOUT offsets
+ * (`offsetTop`/`offsetLeft`, which ignore transforms), in a ResizeObserver
+ * callback and when a route transition starts — so a page sliding in under a
+ * transition is measured where it will rest, and a page that arrives with its
+ * title already in the bar shows it there from the transition's first frame.
+ * While the header search is open the title is put in the bar (the panel is
+ * scrolled past it), and brought back when the search closes.
  *
  * A "fade" entry (the flight form's route row) keeps the old behaviour: a
  * small copy centred in the cell, fading in once the row has scrolled away.
@@ -70,10 +86,11 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
           // where the last one stood.
           key={`${slot === "main" ? pathname : ""}|${fly.title}`}
           ref={flyRef}
-          className="pointer-events-none absolute left-0 top-0 origin-[0_50%] truncate whitespace-nowrap"
+          // Above the leading button: in flight it passes over it, never under.
+          className="pointer-events-none absolute left-0 top-0 z-[2]"
           style={{ opacity: 0 }}
         >
-          {fly.title}
+          <span className="block origin-[0_50%] truncate whitespace-nowrap">{fly.title}</span>
         </span>
       ) : (
         <span
@@ -87,114 +104,222 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
   )
 }
 
+/** Layout position (transforms ignored) of an element relative to an ancestor. */
+function offsetIn(el: HTMLElement, ancestor: HTMLElement): { left: number; top: number } {
+  const chain = (node: HTMLElement) => {
+    let left = 0
+    let top = 0
+    let n: HTMLElement | null = node
+    while (n) {
+      left += n.offsetLeft
+      top += n.offsetTop
+      n = n.offsetParent as HTMLElement | null
+    }
+    return { left, top }
+  }
+  const a = chain(el)
+  const b = chain(ancestor)
+  return { left: a.left - b.left, top: a.top - b.top }
+}
+
+/** The translate / scale an element is drawn at now (mid-animation included). */
+function drawnAt(el: HTMLElement): { x: number; y: number; s: number } {
+  const t = getComputedStyle(el).transform
+  if (!t || t === "none") return { x: 0, y: 0, s: 1 }
+  const m = new DOMMatrixReadOnly(t)
+  return { x: m.m41, y: m.m42, s: m.m11 }
+}
+
 function useFlyingTitle(
   fly: HeaderTitleEntry | null,
   cellRef: React.RefObject<HTMLDivElement | null>,
   flyRef: React.RefObject<HTMLSpanElement | null>,
-  followsRoutes: boolean,
+  isMain: boolean,
 ) {
   const titleEl = fly?.titleEl ?? null
   const scroller = fly?.scroller ?? null
+  const title = fly?.title ?? ""
 
   useLayoutEffect(() => {
-    const span = flyRef.current
+    const outer = flyRef.current
+    const inner = outer?.firstElementChild as HTMLElement | null
     const cell = cellRef.current
-    if (!titleEl || !scroller || !span || !cell) return
+    if (!titleEl || !scroller || !outer || !inner || !cell) return
 
     let geo: FlyGeometry | null = null
-    let last = ""
+    /** Where the title is: in the bar, or in the page (null: not decided). */
+    let inBar: boolean | null = null
+    let anims: Animation[] = []
     let retry = 0
     let tries = 0
+    /** The scroll the panel was at when the search put the title in the bar. */
+    let beforeSearch: number | null = null
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-    const hide = () => {
-      geo = null
-      last = ""
-      span.style.opacity = "0"
+    const stop = () => {
+      for (const a of anims) a.cancel()
+      anims = []
+    }
+    /** The copy as it sits in the bar. */
+    const placeInBar = (g: FlyGeometry) => {
+      outer.style.transform = "none"
+      inner.style.transform = `scale(${g.scale})`
+    }
+    const showInBar = (g: FlyGeometry) => {
+      stop()
+      placeInBar(g)
+      outer.style.opacity = "1"
+      titleEl.style.opacity = "0"
+    }
+    const showInPage = () => {
+      stop()
+      outer.style.opacity = "0"
       titleEl.style.opacity = ""
     }
+    /** The offsets that put the copy over the page's heading as it stands. */
+    const overHeading = (g: FlyGeometry) => ({
+      dx: g.x - g.toX,
+      dy: g.y - scroller.scrollTop - g.baseTop,
+    })
 
-    const apply = () => {
+    const snap = (toBar: boolean) => {
+      const g = geo
+      if (!g) return
+      inBar = toBar
+      if (reduced.matches) {
+        if (toBar) showInBar(g)
+        else showInPage()
+        return
+      }
+      const { dx, dy } = overHeading(g)
+      // From wherever it is drawn now — a snap can turn round mid-flight.
+      const running = anims.length > 0
+      const fromOuter = running ? drawnAt(outer).y : toBar ? dy : 0
+      const fromInner = running ? drawnAt(inner) : toBar ? { x: dx, y: 0, s: 1 } : { x: 0, y: 0, s: g.scale }
+      stop()
+      outer.style.opacity = "1"
+      titleEl.style.opacity = "0"
+      const timing = (easing: string): KeyframeAnimationOptions => ({ duration: SNAP_MS, easing })
+      if (toBar) {
+        placeInBar(g)
+        anims = [
+          outer.animate([{ transform: `translateY(${fromOuter}px)` }, { transform: "none" }], timing(EASE_IN)),
+          inner.animate(
+            [{ transform: `translateX(${fromInner.x}px) scale(${fromInner.s})` }, { transform: `scale(${g.scale})` }],
+            timing(EASE_OUT),
+          ),
+        ]
+      } else {
+        outer.style.transform = `translateY(${dy}px)`
+        inner.style.transform = `translateX(${dx}px) scale(1)`
+        anims = [
+          outer.animate([{ transform: `translateY(${fromOuter}px)` }, { transform: `translateY(${dy}px)` }], timing(EASE_OUT)),
+          inner.animate(
+            [{ transform: `translateX(${fromInner.x}px) scale(${fromInner.s})` }, { transform: `translateX(${dx}px) scale(1)` }],
+            timing(EASE_IN),
+          ),
+        ]
+        // Landed over the heading: the heading takes over, where it now is.
+        anims[1].onfinish = () => {
+          if (inBar === false) showInPage()
+        }
+      }
+    }
+
+    const decide = () => {
       if (!geo) return
+      const half = geo.distance / 2
       const top = scroller.scrollTop
-      const p = geo.distance > 0 ? Math.min(1, Math.max(0, top / geo.distance)) : 1
-      // Up with the content until it reaches the bar (down with it through a
-      // rubber-band), then held there.
-      const ty = -Math.min(top, geo.distance)
-      const s = 1 + (geo.scale - 1) * p
-      const tx = (geo.toX - geo.x) * p
-      const key = `${tx.toFixed(2)}|${ty.toFixed(2)}|${s.toFixed(4)}`
-      if (key === last) return
-      last = key
-      span.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${s})`
-      span.style.maxWidth = `${geo.width + (geo.toWidth / geo.scale - geo.width) * p}px`
+      // A pixel of hysteresis, so resting on the line cannot flicker.
+      const want = inBar ? top > half - 1 : top > half + 1
+      if (inBar === null) {
+        inBar = want
+        if (want) showInBar(geo)
+        else showInPage()
+      } else if (want !== inBar) {
+        snap(want)
+      }
     }
 
     const measure = () => {
       cancelAnimationFrame(retry)
-      // While a route transition slides the page, its heading carries the
-      // title (it moves with the page); the copy takes over when it lands.
-      if (followsRoutes && isPageTransitionRunning()) {
-        hide()
-        return
-      }
-      const row = span.offsetParent as HTMLElement | null
-      const t = titleEl.getBoundingClientRect()
-      if (!row || !titleEl.isConnected || t.width === 0 || t.height === 0) {
-        hide()
+      const row = outer.offsetParent as HTMLElement | null
+      if (!row || !titleEl.isConnected || titleEl.offsetWidth === 0 || titleEl.offsetHeight === 0) {
+        geo = null
+        inBar = null
+        showInPage()
         if (tries++ < 30) retry = requestAnimationFrame(measure)
         return
       }
       tries = 0
       ro.observe(row)
-      const r = row.getBoundingClientRect()
-      const c = cell.getBoundingClientRect()
       const cs = getComputedStyle(titleEl)
       const cc = getComputedStyle(cell)
       const pl = parseFloat(cs.paddingLeft) || 0
-      const pr = parseFloat(cs.paddingRight) || 0
       const pt = parseFloat(cs.paddingTop) || 0
       const fontSize = parseFloat(cs.fontSize) || BAR_TITLE_PX
       const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.25
-      span.style.fontSize = cs.fontSize
-      span.style.fontWeight = cs.fontWeight
-      span.style.lineHeight = `${lineHeight}px`
-      span.style.letterSpacing = cs.letterSpacing
-      span.style.left = "0px"
-      span.style.top = "0px"
-      const x = t.left - r.left + pl
-      const y = t.top - r.top + pt + scroller.scrollTop
-      span.style.left = `${x}px`
-      span.style.top = `${y}px`
-      const toX = c.left - r.left + (parseFloat(cc.paddingLeft) || 0)
-      const toWidth = Math.max(0, c.width - (parseFloat(cc.paddingLeft) || 0) - (parseFloat(cc.paddingRight) || 0))
+      inner.style.fontSize = cs.fontSize
+      inner.style.fontWeight = cs.fontWeight
+      inner.style.lineHeight = `${lineHeight}px`
+      inner.style.letterSpacing = cs.letterSpacing
+      const t = offsetIn(titleEl, row)
+      const c = offsetIn(cell, row)
+      const scale = Math.min(1, BAR_TITLE_PX / fontSize)
+      const toX = c.left + (parseFloat(cc.paddingLeft) || 0)
+      const toWidth = Math.max(0, cell.offsetWidth - (parseFloat(cc.paddingLeft) || 0) - (parseFloat(cc.paddingRight) || 0))
+      const rowH = row.offsetHeight
+      // `offsetTop` is layout: the heading's place at scroll 0.
+      const y = t.top + pt
+      const baseTop = rowH / 2 - lineHeight / 2
       geo = {
-        x,
+        x: t.left + pl,
         y,
-        width: Math.max(0, t.width - pl - pr),
         lineHeight,
         toX,
         toWidth,
-        scale: Math.min(1, BAR_TITLE_PX / fontSize),
-        distance: Math.max(0, y + lineHeight / 2 - r.height / 2),
+        baseTop,
+        scale,
+        distance: Math.max(0, y + lineHeight / 2 - rowH / 2),
       }
-      last = ""
-      apply()
-      // The handover, in one frame: the copy over the heading, the heading clear.
-      span.style.opacity = "1"
-      titleEl.style.opacity = "0"
+      outer.style.left = `${toX}px`
+      outer.style.top = `${baseTop}px`
+      inner.style.maxWidth = `${toWidth / scale}px`
+      if (inBar && anims.length === 0) placeInBar(geo)
+      decide()
+    }
+
+    /** The header search puts the title in the bar while it is open. */
+    const onSearch = () => {
+      const g = geo
+      const active = !!getHeaderSearch()?.active
+      if (!g) return
+      if (active && beforeSearch === null) {
+        beforeSearch = scroller.scrollTop
+        if (scroller.scrollTop < g.distance) scroller.scrollTo({ top: g.distance, behavior: "smooth" })
+      } else if (!active && beforeSearch !== null) {
+        const back = beforeSearch
+        beforeSearch = null
+        // Only if the reader has not scrolled since.
+        if (back < g.distance && Math.abs(scroller.scrollTop - g.distance) < 4) {
+          scroller.scrollTo({ top: back, behavior: "smooth" })
+        }
+      }
     }
 
     const ro = new ResizeObserver(measure)
     ro.observe(titleEl)
     ro.observe(cell)
-    scroller.addEventListener("scroll", apply, { passive: true })
-    const unsubscribe = followsRoutes ? subscribePageTransition(measure) : () => {}
+    scroller.addEventListener("scroll", decide, { passive: true })
+    const unsubscribeRoute = isMain ? subscribePageTransition(measure) : () => {}
+    const unsubscribeSearch = isMain ? subscribeHeaderSearch(onSearch) : () => {}
     return () => {
-      unsubscribe()
+      unsubscribeRoute()
+      unsubscribeSearch()
       ro.disconnect()
       cancelAnimationFrame(retry)
-      scroller.removeEventListener("scroll", apply)
-      hide()
+      scroller.removeEventListener("scroll", decide)
+      showInPage()
     }
-  }, [titleEl, scroller, cellRef, flyRef, followsRoutes])
+  }, [titleEl, scroller, title, cellRef, flyRef, isMain])
 }

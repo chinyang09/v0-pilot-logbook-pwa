@@ -206,7 +206,7 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 }
 
 /** How long each kind runs, its exit included (globals.css `.page-*`). */
-const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 340, pop: 300, fade: 260 }
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 310, pop: 330, fade: 260 }
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
@@ -355,6 +355,9 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       outgoing.classList.add(`page-${kind}-out`)
     }
     incoming.classList.add(`page-${kind}-in`)
+    // The darker ground round a page that shrinks or slides (`.page-stage`).
+    const staged = kind !== "fade"
+    if (staged) stack.classList.add("page-stage")
     setPageTransitionRunning(true)
     let done = false
     const settle = () => {
@@ -362,6 +365,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       done = true
       window.clearTimeout(timer)
       incoming.classList.remove(`page-${kind}-in`)
+      if (staged) stack.classList.remove("page-stage")
       if (outgoing) {
         outgoing.classList.remove(`page-${kind}-out`)
         if (!leavingKept) outgoing.remove()

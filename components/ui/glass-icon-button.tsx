@@ -61,14 +61,19 @@ export function GlassIconButton({
   disabled,
   ariaLabel,
   className,
+  keepFocus,
   children,
 }: {
   onClick?: () => void
   disabled?: boolean
   ariaLabel?: string
   className?: string
+  /** Leave focus where it is on a press — a button that acts on a field being
+   *  typed in (the search's ←) must not blur it first. */
+  keepFocus?: boolean
   children: React.ReactNode
 }) {
+  const hold = keepFocus ? (e: React.SyntheticEvent) => e.preventDefault() : undefined
   return (
     <GlassContainer cornerRadius={CONTROL_RADIUS} overBlur>
       <Button
@@ -76,6 +81,8 @@ export function GlassIconButton({
         size="icon"
         aria-label={ariaLabel}
         onClick={onClick}
+        onPointerDown={hold}
+        onMouseDown={hold}
         disabled={disabled}
         className={cn("h-11 w-11 rounded-full [&_svg]:!size-5", className)}
       >

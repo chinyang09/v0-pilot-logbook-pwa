@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { PageContainer } from "@/components/page-container";
 import { PageLoading } from "@/components/ui/page-loading";
-import { GlassIconButton, GlassTextButton } from "@/components/ui/glass-icon-button";
+import { GlassTextButton } from "@/components/ui/glass-icon-button";
+import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
 import { useCrewForm } from "@/hooks/use-crew-form";
 import { CrewFormBody } from "@/components/crew-form-body";
-import { ChevronLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { assignCrewToFlight } from "@/lib/db";
 import { syncService } from "@/lib/sync";
@@ -78,8 +79,9 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
   const back = useCallback(() => router.back(), [router]);
   const canSave = !!formData.name.trim();
 
-  // Back while untouched; Cancel + Save once something is typed — the same
-  // header a detail form carries.
+  // Back in the leading slot always; Cancel + Save once something is typed —
+  // the same header a detail form carries.
+  useRegisterHeaderBack({ label: "Back", onBack: back }, true);
   const actions = useMemo(
     () =>
       isDirty ? (
@@ -89,11 +91,7 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
             {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Save"}
           </GlassTextButton>
         </>
-      ) : (
-        <GlassIconButton ariaLabel="Back" onClick={back}>
-          <ChevronLeft className="h-5 w-5" />
-        </GlassIconButton>
-      ),
+      ) : null,
     [isDirty, canSave, isSaving, back]
   );
   useRegisterMainActions(actions, true);

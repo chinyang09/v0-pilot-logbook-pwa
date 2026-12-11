@@ -20,7 +20,6 @@ import {
   Trash2,
   ChevronRight,
   Star,
-  ChevronLeft,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,6 +37,7 @@ import { CrewDetailPanel } from "@/components/crew-detail-panel";
 import { usePageActive } from "@/hooks/use-page-active";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
 import { GlassSearchButton } from "@/components/ui/glass-search-button";
+import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
 import { GlassIconButton } from "@/components/ui/glass-icon-button";
 import { PanelLoading } from "@/components/ui/page-loading";
 
@@ -525,14 +525,6 @@ export default function CrewPage() {
   // Desktop floating glass bar actions — expandable search + glass add button
   const crewActions = useMemo(() => (
     <>
-      {/* Picking for a flight: the way back to it comes first. This page is
-          also the tab, and without it nothing said the list was a choice or
-          how to leave it but the system back gesture. */}
-      {fieldType && (
-        <GlassIconButton ariaLabel="Back to the flight" onClick={() => router.back()}>
-          <ChevronLeft className="h-5 w-5" />
-        </GlassIconButton>
-      )}
       <GlassSearchButton
         isOpen={desktopSearchOpen}
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
@@ -544,9 +536,13 @@ export default function CrewPage() {
         <Plus className="h-5 w-5" />
       </GlassIconButton>
     </>
-  ), [handleAddCrew, searchQuery, desktopSearchOpen, fieldType, router]);
+  ), [handleAddCrew, searchQuery, desktopSearchOpen]);
 
   useRegisterMainActions(crewActions, isActive);
+  // Picking for a flight: the way back to it is the header's leading button —
+  // this page is also the tab, and without it nothing said the list was a
+  // choice or how to leave it but the system back gesture.
+  useRegisterHeaderBack(fieldType ? { label: "Back to the flight", onBack: () => router.back() } : null, isActive);
 
   return (
     <PageContainer

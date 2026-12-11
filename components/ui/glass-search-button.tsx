@@ -1,10 +1,10 @@
 "use client"
 
 import { SEARCH_INPUT_PROPS } from "@/lib/utils/input-props"
-import { useRef, useEffect, useCallback } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Search, X } from "lucide-react"
 import { GlassContainer } from "@/components/ui/glass-container"
-import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { setHeaderSearch } from "@/lib/layout/header-chrome"
 
 interface GlassSearchButtonProps {
   isOpen: boolean
@@ -14,18 +14,24 @@ interface GlassSearchButtonProps {
   placeholder?: string
 }
 
+/** Keep focus in the field: a press on a control beside it must not blur it. */
+const holdFocus = (e: React.SyntheticEvent) => e.preventDefault()
+
 /**
- * Expandable liquid-glass search button — part of the glass header-control
- * system (see glass-icon-button.tsx). Collapsed it matches GlassIconButton
- * (56px pill, full glass material); tapping CSS-transitions it into a full
- * search bar.
+ * The header's search (the owner, Dec 2026, after the Claude app). The LEFT-
+ * MOST of a page's actions, in three states:
  *
- * Uses CSS max-width transition instead of JS-driven spring animation to avoid
- * iOS layout reflow jank. The max-width change is GPU-friendly and doesn't
- * trigger the continuous reflows that Framer Motion width animation does.
+ * | State | Looks | |
+ * |---|---|---|
+ * | idle | a 44px glass circle with the icon | a tap starts editing |
+ * | editing | the field takes the WHOLE bar; the drawer turns into ← (it closes the search); the other actions and the title step aside | filters as it is typed |
+ * | applied | the keyboard gone, the field a little shorter with its ×; the drawer and the other actions back | a tap edits again; × clears and closes |
  *
- * Mobile: expands to full available width (flex: 1 on parent).
- * Desktop: expands to 240px (sits next to the [+] button).
+ * Enter (or the keyboard going away) leaves editing: with text it is
+ * APPLIED, empty it closes. The page owns `isOpen` (open = editing or
+ * applied) and the text; the editing half is this control's. The layout is
+ * the header grid's (`.header-bar-grid-main:has([data-search-mode])` in
+ * globals.css); the leading ← reads `setHeaderSearch`.
  */
 export function GlassSearchButton({
   isOpen,
@@ -35,108 +41,121 @@ export function GlassSearchButton({
   placeholder = "Search…",
 }: GlassSearchButtonProps) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const isDesktop = useIsDesktop()
+  // Open is the page's; applied (out of editing, text kept) is this
+  // control's, and a search that closes forgets it.
+  const [applied, setApplied] = useState(false)
+  const [prevOpen, setPrevOpen] = useState(isOpen)
+  if (prevOpen !== isOpen) {
+    setPrevOpen(isOpen)
+    if (!isOpen) setApplied(false)
+  }
+  const mode = !isOpen ? null : applied ? "applied" : "editing"
 
-  // Auto-focus input after CSS transition completes.
-  // Use transitionend listener for precise timing instead of arbitrary timeout.
-  const containerRef = useRef<HTMLDivElement>(null)
+  // Opened (by the icon, or a shortcut): into the field at once — a frame
+  // later, once it is laid out in the bar, or iOS refuses to raise the
+  // keyboard for a box of no width.
+  const opened = mode !== null
   useEffect(() => {
-    if (!isOpen) return
-    const el = containerRef.current
-    if (!el) return
+    if (!opened) return
+    const id = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(id)
+  }, [opened])
 
-    const onEnd = (e: TransitionEvent) => {
-      if (e.propertyName === "max-width") {
-        inputRef.current?.focus()
-      }
-    }
-    el.addEventListener("transitionend", onEnd)
-
-    // Safety fallback if transition doesn't fire (e.g. reduced motion)
-    const fallback = setTimeout(() => inputRef.current?.focus(), 350)
-
-    return () => {
-      el.removeEventListener("transitionend", onEnd)
-      clearTimeout(fallback)
-    }
-  }, [isOpen])
-
-  const handleClose = useCallback(() => {
+  const close = useCallback(() => {
     inputRef.current?.blur()
+    setApplied(false)
     onChange("")
-    onToggle()
-  }, [onChange, onToggle])
+    if (isOpen) onToggle()
+  }, [isOpen, onChange, onToggle])
+
+  // The leading slot's ← and the title's state follow this one.
+  const tokenRef = useRef<symbol | null>(null)
+  useEffect(() => {
+    const token = (tokenRef.current ??= Symbol("search"))
+    setHeaderSearch(token, { editing: mode === "editing", active: mode !== null, close })
+  }, [mode, close])
+  useEffect(() => {
+    const token = tokenRef.current
+    return () => {
+      if (token) setHeaderSearch(token, null)
+    }
+  }, [])
+
+  /** Out of editing: applied with text, closed without. */
+  const finishEditing = useCallback(() => {
+    if (!isOpen) return
+    if (value.trim()) setApplied(true)
+    else close()
+  }, [isOpen, value, close])
 
   return (
     <div
-      ref={containerRef}
-      // An open search takes the header region's whole width — the title
-      // that would share it steps aside (`.header-bar-grid:has(...)`).
-      data-search-open={isOpen || undefined}
-      // NO overflow-hidden here: the glass material's shadow, rim, and the
-      // press bloom/stretch transform must escape this box (clipping them
-      // drew a hard rectangle around the collapsed circle). The inner search
-      // row is clipped by GlassContent's own rounded overflow instead.
+      // `data-search-mode` is what the header grid lays itself out by.
+      data-search-mode={mode ?? undefined}
+      className="min-w-0"
       style={{
-        maxWidth: isOpen ? (isDesktop ? 240 : "100vw") : 44,
-        // Liquid/bounce: an overshoot easing makes the bar spring open/closed.
-        // Kept as a CSS max-width transition (GPU-friendly) to avoid the iOS
-        // reflow jank that a JS width spring causes.
-        transition: "max-width 0.4s cubic-bezier(0.34, 1.3, 0.64, 1)",
-        flex: !isDesktop && isOpen ? 1 : undefined,
-        // Collapsed it must be exactly as wide as it is tall or it is a stadium,
-        // not a circle, and it stops matching the other action buttons.
-        minWidth: !isDesktop && isOpen ? 0 : 44,
-        willChange: isOpen ? "max-width" : undefined,
+        // Open, it takes the room the grid gives the actions' cell; idle it
+        // is exactly as wide as it is tall, so it is a circle like its
+        // neighbours.
+        flex: mode ? "1 1 0%" : "none",
+        width: mode ? undefined : 44,
       }}
     >
       {/* A header control, so it sits in the ChromeFade band — see overBlur. */}
       <GlassContainer cornerRadius={22} overBlur>
-        <div className="flex items-center h-11 relative">
-          {/* Search icon — always visible, acts as button when collapsed */}
-          <button
-            type="button"
-            onClick={isOpen ? undefined : onToggle}
-            aria-label="Search"
-            aria-expanded={isOpen}
-            tabIndex={isOpen ? -1 : 0}
-            className="absolute left-0 top-0 h-11 w-11 flex items-center justify-center flex-shrink-0"
-            style={{ pointerEvents: isOpen ? "none" : "auto" }}
-          >
-            <Search className="h-5 w-5" />
-          </button>
-
-          {/* Expanded content — always rendered, fades in/out */}
-          <div
-            className="flex items-center gap-2 pl-11 pr-3.5 w-full transition-opacity duration-150"
-            style={{
-              opacity: isOpen ? 1 : 0,
-              pointerEvents: isOpen ? "auto" : "none",
-            }}
-          >
-            <input
-              ref={inputRef}
-              type="text"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              placeholder={placeholder}
-              aria-label={placeholder}
-              {...SEARCH_INPUT_PROPS}
-              tabIndex={isOpen ? 0 : -1}
-              className="flex-1 bg-transparent text-base outline-none min-w-0 placeholder:text-[var(--on-glass-muted)]"
-            />
+        <div className="relative flex h-11 items-center">
+          {mode === null ? (
             <button
               type="button"
-              onClick={handleClose}
-              tabIndex={isOpen ? 0 : -1}
-              aria-label="Close search"
-              // The icon is 16px; the padding takes the target to 32 and the
-              // negative margin keeps the icon where it was.
-              className="-m-2 flex-shrink-0 p-2 text-muted-foreground hover:text-foreground transition-colors"
+              onClick={onToggle}
+              aria-label="Search"
+              aria-expanded={false}
+              className="flex h-11 w-11 flex-shrink-0 items-center justify-center"
             >
-              <X className="h-4 w-4" />
+              <Search className="h-5 w-5" />
             </button>
-          </div>
+          ) : (
+            <div className="flex w-full min-w-0 items-center gap-2 pl-3.5 pr-3">
+              <Search className="h-[18px] w-[18px] flex-shrink-0 text-[var(--on-glass-icon)]" aria-hidden />
+              <input
+                ref={inputRef}
+                type="text"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                onFocus={() => setApplied(false)}
+                onBlur={finishEditing}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    // The keyboard goes; blur does the rest.
+                    e.currentTarget.blur()
+                  } else if (e.key === "Escape") {
+                    e.preventDefault()
+                    close()
+                  }
+                }}
+                enterKeyHint="search"
+                placeholder={placeholder}
+                aria-label={placeholder}
+                {...SEARCH_INPUT_PROPS}
+                className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[var(--on-glass-muted)]"
+              />
+              {value && (
+                <button
+                  type="button"
+                  onPointerDown={holdFocus}
+                  onMouseDown={holdFocus}
+                  onClick={close}
+                  aria-label="Clear search"
+                  // The icon is 16px; the padding takes the target to 32 and
+                  // the negative margin keeps the icon where it was.
+                  className="-m-2 flex-shrink-0 p-2 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </GlassContainer>
     </div>
