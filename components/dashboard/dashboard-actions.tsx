@@ -8,7 +8,7 @@ import { DASHBOARD_TILES, addTile, useEnabledTiles, type DashboardTile } from "@
 import { WIDGET_HINT, WIDGET_TITLE } from "./flight/details"
 import { showToast } from "@/lib/utils/undo-toast"
 
-import { GlassButtonGroup, GlassGroupButton } from "@/components/ui/glass-icon-button"
+import { HEADER_BUTTON, HeaderControl, HeaderToggleButton } from "@/components/ui/header-controls"
 import {
   PERIOD_PRESETS,
   useDashboardPeriod,
@@ -31,19 +31,17 @@ const PERIOD_OPTIONS: Array<MenuOption<string>> = PERIOD_PRESETS.map((p) => ({
   hint: PERIOD_HINTS[p.value],
 }))
 
-/** A group button that opens a menu: an icon over a small label, like the period's. */
+/** A header button that opens a menu: an icon over a small label, like the period's. */
 const MENU_BUTTON = cn(
-  "flex h-10 min-w-10 flex-col items-center justify-center rounded-full px-2 text-foreground transition-colors",
-  "hover:bg-[var(--on-glass-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+  HEADER_BUTTON,
+  "flex flex-col items-center justify-center px-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 )
 
 /**
- * The FLIGHT DECK's chips — it has no header (the owner, Dec 2026: "For flight
- * deck on mobile I do not want the action buttons area. I would prefer to have
- * the full usable space above"). What the header carried floats over the foot
- * of the grid instead, where the undo toast sits, and only when it has
- * something to do: Add Widget · Done, only while arranging (a long press on a
- * tile enters Arrange). Return to Now is a chip in the TIMELINE itself
+ * The FLIGHT DECK's chips — its header carries only the drawer, so what it
+ * does floats over the foot of the grid, where the undo toast sits, and only
+ * when it has something to do: Add Widget · Done, only while arranging (a long
+ * press on a tile enters Arrange). Return to Now is a chip in the TIMELINE itself
  * (`NowChip`): floated here it hid the tiles and an open card (the owner).
  *
  * The briefing button went with the header: a leg's briefing is reached from
@@ -138,15 +136,14 @@ export function SummaryActions() {
   const filterLabel = period.kind === "preset" ? resolved.shortLabel : "Custom"
   return (
     <>
-      <GlassButtonGroup>
-        <GlassGroupButton
-          ariaLabel="Date range"
-          ariaPressed={showCalendar}
-          active={showCalendar || period.kind === "custom"}
-          onClick={() => setShowCalendar(!showCalendar)}
-        >
-          <Calendar className="h-5 w-5" />
-        </GlassGroupButton>
+      <HeaderToggleButton
+        ariaLabel="Date range"
+        active={showCalendar || period.kind === "custom"}
+        onClick={() => setShowCalendar(!showCalendar)}
+      >
+        <Calendar className="h-5 w-5" />
+      </HeaderToggleButton>
+      <HeaderControl>
         <ChoicePicker
           label="Period"
           value={activePreset ?? "custom"}
@@ -158,10 +155,10 @@ export function SummaryActions() {
           <SlidersHorizontal className="h-[15px] w-[15px]" aria-hidden />
           <span className="mt-0.5 text-[10px] font-semibold leading-none tabular-nums">{filterLabel}</span>
         </ChoicePicker>
-      </GlassButtonGroup>
-      <GlassButtonGroup>
+      </HeaderControl>
+      <HeaderControl>
         <AlertsDropdown />
-      </GlassButtonGroup>
+      </HeaderControl>
     </>
   )
 }

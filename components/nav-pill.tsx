@@ -19,7 +19,6 @@ import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { navSections, navHrefs } from "@/components/nav-sections"
-import { useShellHeaderless } from "@/hooks/use-shell-headerless"
 import { onOpenOverlaySidebar } from "@/lib/layout/header-chrome"
 import { NavSyncRim, SyncBadge, SyncStatus, describeSync, useSyncState } from "@/components/sync-status"
 import { haptic } from "@/lib/utils/haptics"
@@ -480,7 +479,6 @@ const PillBarContent = memo(function PillBarContent({
 }) {
   const tabsRef = useRef<HTMLDivElement>(null)
   const activeIndex = activeTabIndex(tabs, pathname)
-  const headerless = useShellHeaderless()
   const router = useRouter()
   const reduce = useReducedMotion()
 
@@ -873,18 +871,17 @@ const PillBarContent = memo(function PillBarContent({
       className={cn(
         // px-0.5: a highlight sits 2px inside the bar's edge, the inset every
         // capsule with a highlight in it uses (`HIGHLIGHT_INSET` in
-        // glass-icon-button.tsx). It was 6px, and the highlight read as a
+        // header-controls.tsx). It was 6px, and the highlight read as a
         // smaller thing floating inside the bar rather than filling its slot.
         "relative flex items-center px-0.5",
         // The bottom bar is the taller of the two — see MOBILE_PILL_HEIGHT.
         mode === "desktop" ? "h-11" : "h-15"
       )}
     >
-      {/* Sidebar toggle — the bar's one bookend, carrying the sync badge.
-          On a phone the drawer is the HEADER's top-left button now (the
-          Claude app's bar, the owner, Dec 2026); the bar keeps it only where
-          there is no header to hold it — the Flight Deck. */}
-      {(mode === "desktop" || headerless) && <SidebarToggle onClick={onToggleSidebar} label="Open sidebar" />}
+      {/* Sidebar toggle — the desktop pill's bookend, carrying the sync
+          badge. On a phone the drawer is the HEADER's top-left button (the
+          Claude app's bar, the owner, Dec 2026), on every page. */}
+      {mode === "desktop" && <SidebarToggle onClick={onToggleSidebar} label="Open sidebar" />}
 
       {/* Tabs — equally spaced, fill remaining space. The gravity blob sits
           behind the labels and stretches between tabs as the route changes.

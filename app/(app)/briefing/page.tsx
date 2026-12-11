@@ -17,7 +17,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter, useSearchParams } from "next/navigation"
 import { Building2, ChevronRight, CloudSun, FileText, FileUp, MapPinned, ScrollText } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { PageLoading } from "@/components/ui/page-loading"
@@ -110,9 +110,9 @@ function BriefingPage() {
   )
   const actions = useMemo(
     () => (
-      <GlassIconButton ariaLabel="Import a briefing PDF" disabled={busy} onClick={pick}>
+      <HeaderIconButton ariaLabel="Import a briefing PDF" disabled={busy} onClick={pick}>
         <FileUp />
-      </GlassIconButton>
+      </HeaderIconButton>
     ),
     [busy, pick],
   )

@@ -8,8 +8,8 @@ import { PageLoading } from "@/components/ui/page-loading"
 import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS, refreshAllData } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useDesktopPill, useIsDesktop } from "@/hooks/use-is-desktop"
-import { useHeaderless, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
+import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { FlightForm } from "@/components/flight-form"
 import { syncService } from "@/lib/sync"
 
@@ -53,16 +53,6 @@ export default function Dashboard() {
   // whole width — a selection remembered from then is no flight.
   const flightId = selectedId && !selectedId.startsWith("w:") ? selectedId : null
   useMainPanelFullWidth(isActive && !flightId)
-  // No header wherever the nav is at the BOTTOM — a phone, and a tablet under
-  // 1120px (an iPad upright): the deck takes the screen from the status bar
-  // down, and what the header carried floats as chips (`DeckChips`). Upright
-  // the header band was ~90px of nothing over the timeline (the owner, Dec
-  // 2026: no white space between the last row and the nav at either end). A
-  // flight opened from a card brings the detail panel — and its Save and
-  // Cancel in the header — back.
-  const navAtTop = useDesktopPill()
-  const headerless = !isDesktop || (!navAtTop && !flightId)
-  useHeaderless(isActive && headerless)
   // The pathname moves in the same render as the selection; the active-route
   // store a commit later. Gating on both stops a navigation away from writing
   // the ARRIVING page's selection into this page's panel for a frame.
@@ -102,17 +92,11 @@ export default function Dashboard() {
 
   // Laid out to the height rather than scrolled into: the chrome offsets are
   // padding on a full-height flex column, and the panel takes what is left.
-  // On a phone there is no header, so the top is the status bar and 8px; in
-  // the split layout it is the chrome PLUS the gap every page leaves under it
-  // (`--content-top-gap`, 16px).
+  // Under the header like every page (the owner, Dec 2026: the deck has the
+  // drawer too, "lower like the rest"): the chrome PLUS the gap every page
+  // leaves under it (`--content-top-gap`, 16px).
   return (
-    <div
-      className={
-        !headerless
-          ? "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-[var(--deck-bottom)]"
-          : "flex h-full min-h-0 flex-col px-panel pt-[calc(var(--top-inset)+0.5rem)] pb-[var(--deck-bottom)]"
-      }
-    >
+    <div className="flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-[var(--deck-bottom)]">
       <FlightDashboard className="min-h-0" />
       <DeckChips active={isActive && onDashboard} />
     </div>

@@ -16,7 +16,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { Bug, ChevronDown, Lightbulb, MessageSquarePlus, Plus, SlidersHorizontal, CloudOff, Trash2 } from "lucide-react"
 import { SwipeableCard } from "@/components/swipeable-card"
 import { PageContainer } from "@/components/page-container"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -207,9 +207,9 @@ export default function FeedbackPage() {
 
   const actions = useMemo(
     () => (
-      <GlassIconButton ariaLabel="New report" onClick={openNew}>
+      <HeaderIconButton ariaLabel="New report" onClick={openNew}>
         <Plus className="h-5 w-5" />
-      </GlassIconButton>
+      </HeaderIconButton>
     ),
     [openNew],
   )

@@ -11,7 +11,7 @@
  * device and like none of the rest of the app.
  *
  * It is a pull-down MENU hung off the control that opened it, the way an iOS
- * menu hangs off its button: the glass's own face (`.menu-surface`), one
+ * menu hangs off its button: a flat floating face (`.menu-surface`), one
  * 44px row per option, a check beside the chosen one. It opens downward from
  * the control and flips upward when there is no room below; it is clamped to
  * the viewport and scrolls inside itself when the list is long.
@@ -68,17 +68,15 @@ export interface Placement {
     /** The control's corner radius — the menu keeps it, so the corners match. */
     radius: number
     /**
-     * What to take off screen while the menu is up: the control's own glass
-     * capsule (a button alone in it) or the button (one of a group). The menu
-     * IS the control for that time — translucent glass over the real one
-     * showed the button through it.
+     * What to take off screen while the menu is up: the control's surface
+     * (`data-hc`). The menu IS the control for that time.
      */
     hide?: HTMLElement
     /**
      * The control's own FILL when it has one (the calendar's Duties, lit while
      * duties show): the growing surface starts in that colour and turns into
      * the menu's face as it widens, so the control changes colour WITH the
-     * menu instead of a lit button becoming plain glass on the first frame.
+     * menu instead of a lit button becoming the plain face on the first frame.
      */
     fill?: string
   }
@@ -89,38 +87,32 @@ function setOpacity(el: HTMLElement, value: string) {
   el.style.opacity = value
 }
 
-/** Anything with a box: a DOMRect, or one built from the control's glass. */
+/** Anything with a box: a DOMRect, or one built from the control's surface. */
 export type Box = Pick<DOMRect, "left" | "top" | "width" | "height" | "right" | "bottom">
 
 /**
  * The box a header menu grows from, and what it stands in for.
  *
- * A header control is a button inside a glass capsule. A button ALONE in its
- * capsule (the +) is the capsule: the menu starts as the capsule and hides it.
- * A button in a GROUP (the bell, the camera, the period) starts as the
- * capsule's HEIGHT around the button — the bell is a 40px circle 2px inside
- * a 44px capsule, so a menu started from the button sat 2px below its own bar
- * (the owner: "not lined up") — and hides only the button. A control in
- * anything taller than a bar (the calendar's Duties) is its own box.
+ * A header control is a button on its own flat surface (`data-hc`,
+ * `HeaderControl`): the menu starts as that SURFACE — its box, each of its
+ * corners (a joined button is round on its outer side only) and its fill —
+ * and hides it while open. A control on no such surface (the calendar's
+ * Duties) is its own box.
  */
-export function controlBox(el: HTMLElement): { rect: Box; hide: HTMLElement; fill?: string } {
-  const r = el.getBoundingClientRect()
-  const glass = el.closest<HTMLElement>(".GlassContainer")
-  const g = glass?.getBoundingClientRect()
-  // Read in the TAP (never mid-commit): a lit control's fill, which the
-  // growing menu starts in.
-  const bg = getComputedStyle(el).backgroundColor
+export function controlBox(el: HTMLElement): { rect: Box; hide: HTMLElement; fill?: string; corners?: string } {
+  const surface = el.closest<HTMLElement>("[data-hc]")
+  const target = surface && surface.getBoundingClientRect().height <= 56 ? surface : el
+  const rect = target.getBoundingClientRect()
+  // Read in the TAP (never mid-commit): the fill the growing menu starts in,
+  // and the corners it starts with.
+  const cs = getComputedStyle(target)
+  const bg = cs.backgroundColor
   const fill = bg && !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(bg) && !bg.endsWith(" / 0)") ? bg : undefined
-  if (!glass || !g || g.height > 56) return { rect: r, hide: el, fill }
-  if (g.width <= r.width + 8) return { rect: g, hide: glass }
-  const pad = Math.max(0, (g.height - r.height) / 2)
-  const left = r.left - pad
-  const width = r.width + pad * 2
-  return {
-    rect: { left, top: g.top, width, height: g.height, right: left + width, bottom: g.top + g.height },
-    hide: el,
-    fill,
-  }
+  const corner = (v: string) => `${Math.min(parseFloat(v) || 0, rect.height / 2)}px`
+  const corners = surface
+    ? [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map(corner).join(" ")
+    : undefined
+  return { rect, hide: target, fill, corners }
 }
 
 /**
@@ -175,7 +167,9 @@ export function placeOver(
   estimatedHeight: number,
   width = MIN_W,
   hide?: HTMLElement,
-  fill?: string
+  fill?: string,
+  /** The control's four corners (`controlBox`) — a joined button is round on one side only. */
+  corners?: string
 ): Placement {
   const { left: lo, right: hi } = regionFor(rect)
   const vh = window.innerHeight
@@ -218,7 +212,7 @@ export function placeOver(
       // estimate of it: rows with a second line (the period's "Last 7 days")
       // made the menu taller than estimated, and the first frame was the
       // button with a strip hanging down below it.
-      clip: `inset(0px ${r}px calc(100% - ${rect.height}px) ${l}px round ${radius}px)`,
+      clip: `inset(0px ${r}px calc(100% - ${rect.height}px) ${l}px round ${corners ?? `${radius}px ${radius}px ${radius}px ${radius}px`})`,
       box: { left: l, top: 0, width: rect.width, height: rect.height },
       radius,
       hide,
@@ -323,15 +317,14 @@ export const MorphSurface = forwardRef<
         role={role}
         aria-label={label}
         onKeyDown={onKeyDown}
-        // The glass's own face — the same material as the control — with the
-        // control itself taken off screen (`from.hide`), so nothing shows
-        // through: the control grows into the menu. Its corner is the
-        // CONTROL's radius all the way (22 for a 44px button), so the menu's
-        // corner over the control's corner is the same curve.
+        // The menu's face, with the control itself taken off screen
+        // (`from.hide`): the control grows into the menu. It starts with the
+        // control's own four corners (a joined button is round on one side)
+        // and opens to the control's full radius (22 for a 44px button).
         initial={{ clipPath: from.clip }}
         animate={{
           // The same template as the start's, so it interpolates term by term.
-          clipPath: `inset(0px 0px calc(0% - 0px) 0px round ${from.radius}px)`,
+          clipPath: `inset(0px 0px calc(0% - 0px) 0px round ${from.radius}px ${from.radius}px ${from.radius}px ${from.radius}px)`,
           transition: { clipPath: { duration: 0.26, ease: MORPH_EASE } },
         }}
         exit={{ clipPath: from.clip, transition: { clipPath: { duration: 0.2, ease: MORPH_EASE } } }}
@@ -423,8 +416,8 @@ export function ChoicePicker<T extends string>({
     const el = triggerRef.current
     if (!el || disabled) return
     if (morph) {
-      const { rect, hide, fill } = controlBox(el)
-      setPlacement(placeOver(rect, menuHeight(options.length), undefined, hide, fill))
+      const { rect, hide, fill, corners } = controlBox(el)
+      setPlacement(placeOver(rect, menuHeight(options.length), undefined, hide, fill, corners))
     } else {
       setPlacement(place(el.getBoundingClientRect(), options.length + 1, align))
     }

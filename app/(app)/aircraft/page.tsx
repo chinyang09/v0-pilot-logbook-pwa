@@ -41,9 +41,9 @@ import { submitAircraftToServer } from "@/lib/submissions/submit"
 import { SwipeableCard } from "@/components/swipeable-card"
 import { usePageActive } from "@/hooks/use-page-active"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { GlassSearchButton } from "@/components/ui/glass-search-button"
+import { HeaderSearch } from "@/components/ui/header-search"
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
-import { GlassIconButton } from "@/components/ui/glass-icon-button"
+import { HeaderIconButton } from "@/components/ui/header-controls"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 
 // Memoized swipeable aircraft card (matches crew card pattern)
@@ -651,16 +651,16 @@ export default function AircraftPage() {
   const picking = selectMode && !!flightId
   const aircraftActions = useMemo(() => (
     <>
-      <GlassSearchButton
+      <HeaderSearch
         isOpen={desktopSearchOpen}
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder="Search aircraft…"
       />
-      <GlassIconButton ariaLabel="Add aircraft" onClick={handleAddClick}>
+      <HeaderIconButton ariaLabel="Add aircraft" onClick={handleAddClick}>
         <Plus className="h-5 w-5" />
-      </GlassIconButton>
+      </HeaderIconButton>
     </>
   ), [handleAddClick, searchQuery, desktopSearchOpen])
 

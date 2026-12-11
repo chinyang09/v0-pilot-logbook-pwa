@@ -137,8 +137,8 @@ export function ImageImportButton({
           // The menu grows out of the button's capsule, its corner on the
           // capsule's (`controlBox`, `placeOver`) — two rows under a heading.
           if (el) {
-            const { rect, hide } = controlBox(el)
-            setMenuAt(placeOver(rect, menuHeight(2), 208, hide))
+            const { rect, hide, fill, corners } = controlBox(el)
+            setMenuAt(placeOver(rect, menuHeight(2), 208, hide, fill, corners))
           }
         }}
       >

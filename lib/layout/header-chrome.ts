@@ -81,7 +81,7 @@ export function useHeaderBack(): HeaderBack | null {
 // ─── The header search ─────────────────────────────────────
 
 /**
- * The search in the header (`GlassSearchButton`): idle (an icon among the
+ * The search in the header (`HeaderSearch`): idle (an icon among the
  * actions), EDITING (the field takes the bar, the drawer turns into ←, the
  * other actions step aside) or APPLIED (the keyboard gone, the field a little
  * shorter with its ×, the actions back). `close` clears it and returns it to

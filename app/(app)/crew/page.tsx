@@ -36,9 +36,9 @@ import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
 import { usePageActive } from "@/hooks/use-page-active";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
-import { GlassSearchButton } from "@/components/ui/glass-search-button";
+import { HeaderSearch } from "@/components/ui/header-search";
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
-import { GlassIconButton } from "@/components/ui/glass-icon-button";
+import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 
 // Memoized crew card to prevent unnecessary re-renders during virtualization
@@ -525,16 +525,16 @@ export default function CrewPage() {
   // Desktop floating glass bar actions — expandable search + glass add button
   const crewActions = useMemo(() => (
     <>
-      <GlassSearchButton
+      <HeaderSearch
         isOpen={desktopSearchOpen}
         onToggle={() => setDesktopSearchOpen(prev => !prev)}
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder="Search crew…"
       />
-      <GlassIconButton ariaLabel="Add crew member" onClick={handleAddCrew}>
+      <HeaderIconButton ariaLabel="Add crew member" onClick={handleAddCrew}>
         <Plus className="h-5 w-5" />
-      </GlassIconButton>
+      </HeaderIconButton>
     </>
   ), [handleAddCrew, searchQuery, desktopSearchOpen]);
 

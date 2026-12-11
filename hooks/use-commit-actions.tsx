@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Loader2 } from "lucide-react"
-import { GlassTextButton } from "@/components/ui/glass-icon-button"
+import { HeaderTextButton } from "@/components/ui/header-controls"
 
 /**
  * A form's Cancel | Save pair for the header bar — the new-aircraft and
@@ -30,10 +30,10 @@ export function useCommitActions({
   return useMemo(
     () => (
       <>
-        <GlassTextButton onClick={() => cancelRef.current()}>Cancel</GlassTextButton>
-        <GlassTextButton primary disabled={!canSave} onClick={() => saveRef.current()}>
+        <HeaderTextButton onClick={() => cancelRef.current()}>Cancel</HeaderTextButton>
+        <HeaderTextButton primary disabled={!canSave} onClick={() => saveRef.current()}>
           {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : "Save"}
-        </GlassTextButton>
+        </HeaderTextButton>
       </>
     ),
     [canSave, saving],
