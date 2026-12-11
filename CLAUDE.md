@@ -3417,25 +3417,46 @@ nothing to step aside, and the hook and the mask are gone.
   `--chrome` from the top of the screen to `--chrome-top`, rendered by the main
   shell's header and the phone's detail overlay (`desktop-layout.tsx`).
   `--chrome` is a PALETTE token (`lib/theme/palette.ts`): a step DARKER than
-  the ground in the dark (Graphite: oklch 0.07 on a 0.13 ground), the card's
-  white in the light, so the header controls (`--control`) read on it in
-  both. `SheetCorners` (`.sheet-corners`, two radial-gradient fillets of
-  `--chrome`, `--sheet-radius` 22px) sits at `--chrome-top` in EACH panel —
-  the main panel, the detail panel, the overlay — so whatever scrolls under
-  the bar passes through a rounded mouth, and a split layout rounds each
-  panel's own corners. A page with a large title (`PageContainer`,
-  `DetailFormPanel`, `NewAirportPanel`) paints its scroller `.chrome-ground`
-  (`--chrome` over its top half, the ground under its bottom half, so a
-  rubber-band at either end shows the colour that belongs there), sets the
-  title on it (`pb-5` under the title) and opens its content in a
-  `.page-sheet` (the ground, rounded top): unscrolled, the sheet starts under
-  the title; scrolled, its own corners rise into the fillets and the two
-  become one. A page without a large title (the logbook, the flight form,
-  the Flight Deck) is all sheet: the fillets alone round its top.
+  the ground in the dark, the card's white in the light, so the header
+  controls (`--control`) read on it in both. Measured off the owner's video
+  of the Claude app (Dec 2026 — "the header/action bar region color is darker
+  compared to the sheet … ours too hard to tell in dark mode"): band #0a0a0a
+  (L 0.145), sheet #141414 (L 0.19), controls #2e2e2e (L 0.30) — and Graphite
+  is now exactly that (`DEPTH_L` deep 0.19, `CHROME_STEP` 0.045, the control
+  0.31). It was 0.07 on 0.13: sRGB 1 against 7, one black on a phone.
+  `SheetCorners` (`.sheet-corners`, two radial-gradient fillets of
+  `--chrome`, `--sheet-radius` 27px — the reference's corner) sits at
+  `--chrome-top` in EACH panel — the main panel (inside the shell's HEADER on
+  a phone, so it travels with a route transition), the detail panel, the
+  overlay — so whatever scrolls under the bar passes through a rounded mouth,
+  and a split layout rounds each panel's own corners. The sheet has a
+  HAIRLINE along its top and round its corners (`--sheet-edge`, the border
+  token; the reference's is one device pixel): on a `.page-sheet` an INSET
+  shadow (it follows the radius and tapers down the sides), on the fillets a
+  ring in the gradient and a 0.5px line between them — hidden (drawn in
+  `--chrome`) while a panel's large title still stands over its sheet
+  (`html[data-title-open-main|detail]`, set by `header-title.tsx`), where it
+  would be a line across the title. A page with a large title
+  (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`) paints its scroller
+  `.chrome-ground` (`--chrome` over its top half, the ground under its bottom
+  half, so a rubber-band at either end shows the colour that belongs there),
+  sets the title on it and opens its content in a `.page-sheet` (the ground,
+  rounded top): unscrolled, the sheet starts under the title; scrolled, its
+  own corners rise into the fillets and the two become one. A page without a
+  large title (the logbook, the flight form, the Flight Deck) is all sheet:
+  the fillets alone round its top.
+
+  **The spacing is the reference's, measured** (a phone, css px): the bar is
+  `--bar-h` 4rem — 10px, the 44px controls, 10px (it was 4 / 44 / 4; 3.25rem
+  stays from 720px up, where the nav pill shares the row) — so `--chrome-top`
+  is the status bar + 64. The large title is 28.8px (`text-[1.8rem]`,
+  `leading-[1.2]`), 3px under the band (`pt-[3px]`, ~20px from the controls'
+  foot to its capitals), 16px from the edge (`px-4`, the drawer's edge), and
+  12px over the sheet (`pb-3`).
 
   `--chrome` is also the status bar's colour: the palette's `groundHex` (the
   name stayed) is the band's hex, and the boot script points
-  `<meta name="theme-color">` at it (`DEFAULT_GROUND` #010102 / #fdfdfe;
+  `<meta name="theme-color">` at it (`DEFAULT_GROUND` #090a0d / #fdfdfe;
   `manifest.json` and `offline.html` carry the same).
 
   It replaced `ChromeFade` — a progressive blur under a darkening veil — and
@@ -4459,17 +4480,27 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   (`LeavingSnapshot` clones it in a layout-effect cleanup, which runs before
   React removes its nodes, noting its scroll offsets — a copy starts at the
   top). A second navigation settles the first at once. Reduced motion: fades.
-  The MOTION is the Claude app's (Dec 2026 — the owner: "snappy … navigating
-  to — slide in. Navigating out … a slide with reduced opacity and scaled down
-  size, before scaling up to full size and full opacity"): ONE curve
-  (`--nav-ease`, 0.2 0 0 1), push 280ms — in from the right, the page left
-  drifts a fifth left and dims; pop 300ms — the page left slides 16% right,
-  shrinks to 0.9 and fades, the page returned to grows from 0.92 and half
-  opacity — over a darker STAGE (`.page-stage`) with 24px corners (static:
-  animated, a radius repaints the page each frame). The phone's DETAIL
-  overlay moves the same way, and so does the page UNDER it
-  (`.behind-push` / `.behind-pop` on the content area, desktop-layout.tsx),
-  except when the overlay comes or goes with a route change.
+  The MOTION is the Claude app's, measured frame by frame off the owner's
+  video (Dec 2026): a push 400ms on Material's emphasized decelerate
+  (`--nav-push-ease`, 0.05 0.7 0.1 1 — nine tenths in within ~100ms, then a
+  long settle), in from the right, the page left drifting a quarter left and
+  dimming; a pop — the page left shrinks to 0.9, drifts 10% right and is gone
+  in 200ms (`--nav-pop-out-ms`), the page returned to WAITS at 0.9 and half
+  opacity while it goes, then grows back (`nav-pop-in`, 450ms: held for its
+  first 35%, then `--nav-ease`) — over a darker STAGE (`.page-stage`) with
+  24px corners (static: animated, a radius repaints the page each frame). On
+  a PHONE the HEADER goes with its page, as the reference moves the whole
+  screen: `HeaderSnapshot` (the shell header's FIRST child) copies the header
+  in a layout-effect cleanup of the route-changing commit — before the
+  header's own children change — and the copy rides in the leaving page
+  (`takeLeavingHeader`); the shell's header (`[data-shell-header]`) takes the
+  arriving page's animation, scaled about the PAGE's centre (`--page-origin`).
+  On a pop or a fade the leaving page is raised to z-99 so it stays over the
+  arriving header. Beside a detail panel the header spans both panels and
+  stays put. The phone's DETAIL overlay moves the same way (it carries its
+  own header), and so does the page UNDER it (`.behind-push` /
+  `.behind-pop` on the content area, desktop-layout.tsx), except when the
+  overlay comes or goes with a route change.
 - **The header is the Claude app's bar** (Dec 2026; `HeaderLeading`,
   `lib/layout/header-chrome.ts`, `.header-bar-grid-main`): ONE leading button
   at the top LEFT, the title from the start of what is left, the page's
@@ -4487,19 +4518,25 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   keyboard going away) leaves editing — with text the field shrinks with its
   × and the drawer and actions come back (`applied`), empty it closes; ← and ×
   clear and close (they keep the focus on press, so the blur cannot close it
-  under the finger and turn ← into the drawer). While it is open a page's
-  large title is in the bar (the panel scrolled past it) and comes back on
-  close if the pilot has not scrolled since. The field GROWS out of where it
-  is and SHRINKS back into where it goes, on BOTH sides at once, by a CLIP
-  (`SEARCH_RESIZE_MS` 340ms — it was 900, then the owner: "reduce timing so it
-  feels smooth while not too slow"; "expand from present position … to the
-  left and right", "collapse from the right and left back into button"): the
-  layout changes once; growing, the real field is clipped to the old box and
-  the clip opens; shrinking, a GHOST of the old field (fixed, over the bar,
-  spanning both boxes) closes its clip onto the new box while the real one
-  waits under it. Measured at 411px: the button 259–303 opens to 68–391 both
-  ways; applied (68–299) closes to 259–303 from both sides. ← and × act on
-  the PRESS (`pressAction`) — one tap closes a focused search.
+  under the finger and turn ← into the drawer). The motion is the Claude
+  app's, measured off the owner's video (Dec 2026), all on ONE clock
+  (`HEADER_MOTION_MS` 300ms, `HEADER_EASE` 0.2 0 0 1, `lib/motion.ts`):
+  opening, the field grows out of the WHOLE action group — its right edge on
+  the row's right edge, its LEFT edge travelling out to 8px from the leading
+  button, the icon and placeholder carried along by it — while the panel
+  scrolls (`animateScrollTop`, never the browser's smooth scroll, which has a
+  clock of its own) so the large title rises into the bar UNDER the field
+  (the field is z-3 over the title's copy; the title cell is not hidden);
+  closing, the reverse: a GHOST of the field closes its left edge back onto
+  the group, its contents riding the edge, and fades over its last 30% onto
+  the joined buttons under it, while the title comes back down out of the
+  bar — only if the pilot has not scrolled since. Editing, the field runs to
+  the row's edge (no margin); applied it is 4px short of the actions beside
+  it. The layout changes once; what moves is a CLIP (and a transform on the
+  contents). ← and × act on the PRESS (`pressAction`) — one tap closes a
+  focused search; and `close` runs once per opening (`closingRef`) — its blur
+  closed it a second time with a stale `isOpen`, which RE-OPENED a search
+  closed by a mouse click on ←.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -4711,7 +4748,8 @@ sweep of custom seeds across the whole hue circle at every depth.
 | background, cards, popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
 | | the raised surfaces: `--on-surface` / `--on-surface-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
 
-**Every dark half is night-adapted**: a ground at or below L 0.17 and text a
+**Every dark half is night-adapted**: a header band (the status bar's
+colour) at or below L 0.19, a ground (the sheet) at or below L 0.23, and text a
 dimmed off-white (never `#fff`) — a large bright field is what costs a pilot
 their dark adaptation. Night Ops is the extreme: a `black` ground and a red
 accent.
@@ -6519,14 +6557,14 @@ When making changes, be aware of these high-impact files:
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
-- Do not animate the route or overlay transitions on more than one curve or with a radius that moves — `--nav-ease`, `--nav-push-ms` / `--nav-pop-ms`, and a static 24px corner over `.page-stage`; keep the overlay's `DETAIL_POP_MS` and the keep-alive `TRANSITION_MS` a little over the CSS durations
+- Do not animate the route or overlay transitions with a radius that moves, or with timings of their own — `--nav-push-ease` / `--nav-push-ms` for a push, `--nav-pop-out-ms` and `nav-pop-in` (held, then `--nav-ease`) for a pop, a static 24px corner over `.page-stage`; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated about `--page-origin`); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
 - Do not derive the sidebar's open height from `window.innerHeight` — use `calc(100% - …)`, which for a fixed element resolves against `body` (its containing block, via the transform above), the compensated shell. The measured version came out taller than the visible page on iPad Safari in portrait and overshot both ends. Subtract BOTH safe-area insets: one morph is top-anchored and the other bottom-anchored, and each still has to clear the other end
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
 - Do not add `pb-safe` to page content — a scroller gets its bottom clearance ONCE, from `--chrome-bottom` (via `.pb-chrome` / `.h-chrome-bottom`), and that value already carries the inset. Page wrappers used to add `pb-safe` inside a container that had it too, which on iOS meant a dead strip of ~96px plus TWO home-indicator insets at the end of every list — the "the bottom is padded" bug. One clearance per scroller, declared in one place
-- Do not hardcode the header offset anywhere — use `--chrome-top` (or `.pt-chrome` / `.h-chrome-top`). It is the bar (3.25rem: a 4px margin, the 44px controls, a 4px gap) PLUS the status bar, and a bare rem value is exactly how the logbook's search field ended up sliding under the action buttons once the shell stopped insetting itself. `--chrome-bottom` is the matching bottom clearance (nav pill + gesture bar)
+- Do not hardcode the header offset anywhere — use `--chrome-top` (or `.pt-chrome` / `.h-chrome-top`). It is the bar (`--bar-h`: 4rem on a phone — 10px, the 44px controls, 10px, the Claude app's; 3.25rem from 720px) PLUS the status bar, and a bare rem value is exactly how the logbook's search field ended up sliding under the action buttons once the shell stopped insetting itself. `--chrome-bottom` is the matching bottom clearance (nav pill + gesture bar)
 - Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line; `components/bottom-edge-blur.tsx` adds the progressive blur under that line on iOS standalone only (below the nav in z-order so the sidebar and pill stay sharp)
 - Do not leave the cloned pill's `backdrop-filter`s (or `mix-blend-mode` anywhere in the lens subtree) in place during a drag or landing — they re-sample every frame and block layerisation, which is what made the release jank
 - Do not re-gate the dashboard's meters / FDP chart behind a deferred-animation flag — the blob is compositor-driven now, so they can animate freely
@@ -6539,7 +6577,7 @@ When making changes, be aware of these high-impact files:
 - Do not give `SwipeableCard` action panels horizontal padding — the panel must collapse to 0 width when closed (the left gap comes from `openWidth`/`justify-end`), otherwise a sliver of the action button peeks at the card edge
 - Do not put row dividers as a full-width `border-b` — use the inset `.row-divider` class so the line aligns with the `px-4` text
 - Do not give inline form inputs a visible box — keep `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none` so they blend with the row (and `md:text-base` so the font doesn't shrink in edit mode)
-- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (ground ≤ L 0.17, text never `#fff`), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
+- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
 - Do not fetch anything to choose, edit or restore a palette, and do not apply the stored palette before the preferences row has loaded — the boot script has already painted it from localStorage, and applying the in-memory default first flashes Graphite on every launch
 
 **Report import:**
@@ -6596,7 +6634,7 @@ When making changes, be aware of these high-impact files:
 - Do not cache the scroll indicator's scroller box behind a ResizeObserver alone — opening the sidebar SLIDES the main panel across without resizing it (`0..360` → `199..559`), so no observer fires and the thumb stays at the closed layout's right edge, drawing a grey rule down the middle of the flight cards. Re-read the box in the update
 - Do not rely on the cascade's event blocking alone to keep cards still — while a menu is open `SwipeableCard` sets `pointer-events: none` on its root and drops `drag` (`lib/utils/menu-lock.ts`). Intercepting events only covers the events you thought of, in the order an engine happens to send them; removing the row as a hit-test target covers all of them, and the touch still reaches the scroller behind it so the list keeps scrolling. The lock is a COUNTED hold (`setMenuOpen(true)` takes one, `false` releases one): with a single flag, whichever overlay's cleanup ran last decided the answer, so a menu closing as another opened could unlock the rows under the one still up
 - Do not move the scroll indicator's thumb back INSIDE the scroller — it is a `position: fixed` element in `document.body`, placed against the scroller's cached box. It lived on a sticky anchor inside the scroller once, with its drift measured and cancelled per frame: that pinned correctly while a finger dragged, but the rubber-band RELEASE is compositor-animated and the correction runs on the main thread from coalesced scroll events, so the track visibly snapped back with the bounce. Nothing inside the scroller can win that race. The zero-height sticky marker that remains is only a rubber-band **sensor** (its drift is the bounce distance for engines that clamp `scrollTop`) and is read at the TOP only — at the bottom it stays pinned, so measuring there returns the whole scrolled distance and collapses the thumb
-- Do not let the logbook's first card butt against the chrome, or start it lower than any other page — `LIST_TOP_GAP` is `--content-top-gap` (16px), where every page's title starts (measured: 68 against `--chrome-top` 52 on every page). It is DROPPED while the search or the calendar is open: that panel's own bottom edge is the separation there, and the gap read as slack hanging off the calendar (measured: first card at 415, exactly the calendar's bottom)
+- Do not let the logbook's first card butt against the chrome, or start it lower than any other page — `LIST_TOP_GAP` is `--content-top-gap` (16px) under the band (a large title sits closer, 3px under it, as the Claude app's). It is DROPPED while the search or the calendar is open: that panel's own bottom edge is the separation there, and the gap read as slack hanging off the calendar (measured: first card at 415, exactly the calendar's bottom)
 - Do not give a page's content its own bottom padding on top of the shared clearance — one clearance per scroller, from `--chrome-bottom` (`.pb-chrome` / `.h-chrome-bottom`), and a card list's per-row gap belongs on the row's TOP (`pt-1`), never its bottom. A trailing per-row gap stacks on the spacer and lands that panel's last row lower than every other panel's (the logbook, aircraft, airports and crew lists each had one; the logbook's 8px is subtracted from its spacer because its wrapper padding can't move)
 - Do not let ANY scroller chain its overscroll to the document — every app scroller carries `overscroll-contain`, so a flick that reaches the end of a list can never reach the page. Together with the clipped shell above that is what removed the "free play" where a page with nothing to scroll still moved and carried the fixed action buttons off screen. Verified by sampling `scrollHeight − clientHeight` on the document continuously through load: 0 on every route, in both axes
 - Do not bleed a row past the panel edge with a hardcoded `-mx-*` — use `.-mx-panel`, the negative of `--panel-gutter`. A `-mx-4` against the 12px gutter pushed the chip strip 4px past both edges, which is horizontal overflow the root no longer clips (that was the left/right jiggle on currencies and discrepancies)
@@ -6627,7 +6665,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
-- Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — polar round the leading button's CENTRE, the radius never inside the button's radius + `ARC_PADDING` until the landing ("a bigger circle but centered off the drawer button center"), the angle linear (a bowed radius made it dip as it set off) — shrinking to 17px at the start of the bar's title cell. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel to the nearer end, so it rides the same path. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`). The flight form's route row keeps the old "fade" mode
+- Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — measured off the owner's video of the Claude app: UP evenly with the scroll, ACROSS and SMALLER on an ease-out cubic of the same progress (`across`), so it goes out to the right first and then up into the bar — shrinking to 17px at the start of the bar's title cell, scaled about its top-left. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel (`animateScrollTop`, `SETTLE_MS`): into the bar when MORE THAN HALF of it is in the header area (`overHalfIn` — its middle above the bar's foot; the owner's rule), else back into the page. Its progress runs over the scroll at which the SHEET meets the band (`.page-sheet`), not the title's own rise. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`). The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save
 - Do not use a native `<select>` (laid over a row or bare) or a Radix Select for a choice — it is `ChoicePicker`/`OptionMenu`, the app's own menu on the glass face. The platform's control is a different thing on every device and like nothing else in the app. And give the trigger the whole row, never a corner of it
@@ -6676,9 +6714,9 @@ When making changes, be aware of these high-impact files:
 - Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
 - Do not bring glass back in any form — no `backdrop-filter` surface, no translucent face, no specular rim, no press bloom or spotlight (the owner, Dec 2026: "total removal of glass component"). A raised surface is `Surface` (`--on-surface`, `--surface-shadow`); what is painted on it is `--on-surface-*`, solid
 - Do not blur or veil the header — it is the solid `ChromeBand` (`--chrome`, a palette token) and the page a rounded sheet under it: `SheetCorners` in every panel at `--chrome-top`, and a large-title page's scroller `.chrome-ground` with its content in a `.page-sheet`. A new panel or overlay with the header over it gets its own `SheetCorners` (its box `relative`), and a new large-title container takes `.chrome-ground` and `.page-sheet` the same way. `--chrome` is the status bar's colour too (`groundHex`, the boot script's `theme-color`)
-- Do not animate the header search's WIDTH — it grows and shrinks by a CLIP from its own box (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), so it opens out to both sides from where the button is and closes back into it, ~340ms, with no reflow per frame. And do not set `applied` false in `close()`: a page whose toggle lands a render later read applied → editing for a commit and the field grew before it closed
+- Do not animate the header search's WIDTH — it grows and shrinks by a CLIP (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), its contents carried by a transform with the travelling edge, idle measured as the whole ACTION GROUP (`readBox(el, true)`), so it opens out of the actions and closes back into them, on `HEADER_MOTION_MS`, with no reflow per frame. Do not set `applied` false in `close()` (a page whose toggle lands a render later read applied → editing for a commit), and do not let `close` run twice for one opening (`closingRef`: its blur's `finishEditing` toggled the page again and re-opened the search). And do not hide the flying title while the search is open — the field covers it, and it must be there to rise under the field
 - Do not act on the CLICK for a control that acts on a field being typed in (the search's ← and ×) — `pressAction` acts on the press and swallows that press's click (released by the next press, never past it); on the click a focused search took two taps to close
-- Do not anchor the flying title's path on its text's left edge — it is anchored on the text's CENTRE at both ends (`pathAt`), which lie at nearly one radius from the drawer's centre, so the path is a true arc with the angle and radius moving evenly; left-edge anchoring needed a radius held out and let go late, and the title hung, then hurried, near the bar
+- Do not move the flying title along an arc, or settle it at half the SCROLL — it rises with the scroll and goes across on an ease-out cubic (`pathAt`, as the reference does), and settles by where it IS: into the bar with more than half of it in the header area (`overHalfIn`). And do not scroll a panel for the header with the browser's smooth scroll — `animateScrollTop`, on the header's one clock
 - Do not give a menu that grows out of its control a box-shadow beside its clipped face — its lift is a drop shadow on the wrapper (`--menu-drop`, none in the dark), its hairline an inset ring inside the clip; a full-shape shadow round a face still opening showed as dark corners
 - Do not animate the context preview by SCALE again (a `layout`/`layoutId` FLIP, or a `scale` on the card) — it is laid out once at its resting size and moved (`x`/`y`) and revealed (a `clip-path` inset from the row's own box, `round 12px`). A FLIP squashed an empty box on the close and stretched the corners on the open, and put the virtualised rows into framer's measurement pass if a `layoutId` was used. Keep the card at the ROW's width, keep the detail under the closing clip rather than fading it first, unmount on the card's `onAnimationComplete` (never a timer of the close's own length), and anchor on `[data-slot="card"]`, not the row wrapper
 - Do not give the context preview's backdrop a blur — it is a plain darken (`SCRIM`). Full-viewport `backdrop-filter` layers each sample the one below, so the whole stack recomputes every frame their opacity changes, and that landed on exactly the frames the card is travelling. Giving it its own short clock helped and was not enough; the reference implementation this morph was measured against has no blur either. A DIALOG's backdrop keeps its blur — nothing is animating a card behind it

@@ -56,8 +56,19 @@ describe("palette presets", () => {
   it("keep the dark theme night-adapted: a low ground and no pure white text", () => {
     for (const preset of PALETTE_PRESETS) {
       const { colors } = generatePalette(preset.seed, "dark")
-      expect(colors.background.l).toBeLessThanOrEqual(0.17)
+      expect(colors.background.l).toBeLessThanOrEqual(0.23)
       expect(colors.foreground.l).toBeLessThan(0.95)
+    }
+  })
+
+  it("draw the dark header band a visible step under the sheet (the Claude app's 0.145 / 0.19)", () => {
+    const { colors } = generatePalette(presetById(DEFAULT_PALETTE_ID)!.seed, "dark")
+    expect(colors.chrome.l).toBeCloseTo(0.145, 2)
+    expect(colors.background.l).toBeCloseTo(0.19, 2)
+    for (const preset of PALETTE_PRESETS) {
+      const { colors: c } = generatePalette(preset.seed, "dark")
+      expect(c.background.l - c.chrome.l).toBeGreaterThanOrEqual(0.0449)
+      expect(c.chrome.l).toBeLessThanOrEqual(0.19)
     }
   })
 })

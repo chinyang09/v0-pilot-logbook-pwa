@@ -104,6 +104,32 @@ export function snapshotLeavingPage(el: HTMLElement | null): void {
   snapshot = { el: copy, scrolls, at: Date.now() }
 }
 
+let headerSnapshot: { el: HTMLElement; at: number } | null = null
+
+/**
+ * A copy of the shell's HEADER as the route changes — taken in the same
+ * commit as the page's (`HeaderSnapshot`, a layout-effect cleanup that runs
+ * before the header's own children change), so on a phone it can leave WITH
+ * the page it headed, as the Claude app's screens do.
+ */
+export function snapshotLeavingHeader(el: HTMLElement | null): void {
+  if (!el?.isConnected) return
+  const copy = el.cloneNode(true) as HTMLElement
+  copy.removeAttribute("data-shell-header")
+  copy.setAttribute("aria-hidden", "true")
+  copy.setAttribute("inert", "")
+  copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"))
+  headerSnapshot = { el: copy, at: Date.now() }
+}
+
+/** The leaving header's copy, once (null when there is none, or it is stale). */
+export function takeLeavingHeader(): HTMLElement | null {
+  const s = headerSnapshot
+  headerSnapshot = null
+  if (!s || Date.now() - s.at > 1000) return null
+  return s.el
+}
+
 /** The snapshot of the page that just left, placed in `parent`, once. */
 export function takeLeavingSnapshot(parent: HTMLElement): HTMLElement | null {
   const s = snapshot

@@ -98,7 +98,7 @@ export function PageContainer({ children, header, className, rightContent, mainR
           // (`SheetCorners`) as the title flies up.
           <div className="flex min-h-[calc(100%+4rem)] flex-col">
             <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
-            <h1 ref={titleRef} data-large-title className="truncate px-panel pb-5 pt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
+            <h1 ref={titleRef} data-large-title className="truncate px-4 pb-3 pt-[3px] text-[1.8rem] font-bold leading-[1.2] tracking-tight">{title}</h1>
             <div className="page-sheet">
               {children}
               <div className="h-chrome-bottom" />

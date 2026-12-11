@@ -92,32 +92,32 @@
    EVERY palette (a large field of #fff is what costs dark adaptation). */
 .dark {
   /* palette:dark */
-  --control: oklch(0.25 0.007 260);
-  --background: oklch(0.13 0.006 260);
+  --control: oklch(0.31 0.007 260);
+  --background: oklch(0.19 0.006 260);
   --foreground: oklch(0.9 0.003 260);
-  --card: oklch(0.185 0.007 260);
+  --card: oklch(0.245 0.007 260);
   --card-foreground: oklch(0.9 0.003 260);
-  --popover: oklch(0.195 0.007 260);
+  --popover: oklch(0.255 0.007 260);
   --popover-foreground: oklch(0.9 0.003 260);
   --primary: oklch(0.74 0.13 258);
   --primary-foreground: oklch(0.16 0.04 258);
   --ring: oklch(0.74 0.13 258);
-  --secondary: oklch(0.23 0.007 260);
+  --secondary: oklch(0.29 0.007 260);
   --secondary-foreground: oklch(0.82 0.003 260);
-  --muted: oklch(0.23 0.007 260);
+  --muted: oklch(0.29 0.007 260);
   --muted-foreground: oklch(0.66 0.003 260);
-  --accent: oklch(0.23 0.007 260);
+  --accent: oklch(0.29 0.007 260);
   --accent-foreground: oklch(0.9 0.003 260);
-  --border: oklch(0.27 0.007 260);
-  --input: oklch(0.23 0.007 260);
+  --border: oklch(0.33 0.007 260);
+  --input: oklch(0.29 0.007 260);
   --chart-1: oklch(0.74 0.13 258);
-  --sidebar: oklch(0.15 0.006 260);
+  --sidebar: oklch(0.21 0.006 260);
   --sidebar-foreground: oklch(0.9 0.003 260);
   --sidebar-primary: oklch(0.74 0.13 258);
   --sidebar-primary-foreground: oklch(0.16 0.04 258);
-  --sidebar-accent: oklch(0.23 0.007 260);
+  --sidebar-accent: oklch(0.29 0.007 260);
   --sidebar-accent-foreground: oklch(0.9 0.003 260);
-  --sidebar-border: oklch(0.27 0.007 260);
+  --sidebar-border: oklch(0.33 0.007 260);
   --sidebar-ring: oklch(0.74 0.13 258);
   /* A red FILL dark enough to carry its light label (5.8:1); red TEXT is the
      lighter `--destructive-text` below. At 0.6 the "Sign Out of All Devices"
@@ -143,7 +143,7 @@
   --status-critical: oklch(0.73 0.15 58);
   --status-error: oklch(0.64 0.19 25);
   --status-info: oklch(0.68 0.08 230);
-  --chrome: oklch(0.07 0.006 260);
+  --chrome: oklch(0.145 0.006 260);
 }
 
 @theme inline {
@@ -310,9 +310,11 @@
      hardcoded rem value somewhere is exactly how the search field ended up
      sliding under the action buttons.
 
-     3.25rem = the controls' 4px top margin + their 44px height + a 4px gap.
-     It was 4rem when they were 56px tall. */
-  --chrome-top: calc(3.25rem + var(--top-inset));
+     The bar is `--bar-h`: on a phone 4rem — 10px, the 44px controls, 10px —
+     measured off the Claude app (Dec 2026; it was 4px / 44 / 4); beside a
+     detail panel 3.25rem, where the nav pill shares the row. */
+  --bar-h: 4rem;
+  --chrome-top: calc(var(--bar-h) + var(--top-inset));
   /* The status bar's inset as the app UNDER the install/update banner sees
      it. Normally the real inset; while the banner is up it is 0, because the
      banner is the topmost thing on screen and has already cleared the status
@@ -328,8 +330,9 @@
      scrolled-to row lands where the list's top row sits, clear of it. */
   --chrome-clear: calc(var(--chrome-top) + var(--content-top-gap));
   /* The ONE gap between the header's band and the first thing on a page —
-     a page's large title (`PageContainer`, `DetailFormPanel`: pt-4), the
-     logbook's first card (`LIST_TOP_GAP`), the legal dashboard's surface.
+     the logbook's first card (`LIST_TOP_GAP`), the legal dashboard's surface.
+     A page's large title is set closer, 3px under the band (the Claude
+     app's: `PageContainer`, `DetailFormPanel`).
      The lists and the dashboard were 20px under titled pages' 16, so the
      logbook opened visibly lower than the tab beside it. */
   --content-top-gap: 1rem;
@@ -378,6 +381,11 @@
      owner, Dec 2026: no "ugly white space between last row from bottom
      nav"). `--chrome-bottom` left ~24px there. */
   --deck-bottom: calc(var(--nav-bottom-offset) + 60px + 0.5rem);
+}
+@media (min-width: 720px) {
+  :root {
+    --bar-h: 3.25rem;
+  }
 }
 
 /* Prefer the `h-chrome-*` SPACERS over these padding utilities inside a
@@ -664,8 +672,15 @@ textarea:focus-within {
    `.behind-pop` on the page under it). Reduced motion: short fades. */
 :root {
   --nav-ease: cubic-bezier(0.2, 0, 0, 1);
-  --nav-push-ms: 280ms;
-  --nav-pop-ms: 300ms;
+  /* Measured off the Claude app frame by frame (Dec 2026): a push is nine
+     tenths in within ~100ms and settles over the rest — Material's
+     "emphasized decelerate". */
+  --nav-push-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --nav-push-ms: 400ms;
+  /* A pop: the page leaving shrinks, drifts right and is gone in ~200ms; the
+     page under it waits, small and dim, while it goes, then grows back. */
+  --nav-pop-out-ms: 200ms;
+  --nav-pop-ms: 450ms;
   --page-stage: color-mix(in oklch, var(--background), var(--foreground) 16%);
 }
 .dark {
@@ -675,9 +690,13 @@ textarea:focus-within {
   background-color: var(--page-stage) !important;
 }
 @keyframes nav-push-in { from { transform: translate3d(100%, 0, 0); } }
-@keyframes nav-push-out { to { transform: translate3d(-20%, 0, 0); } }
-@keyframes nav-pop-in { from { transform: scale(0.92); opacity: 0.5; } }
-@keyframes nav-pop-out { to { transform: translate3d(16%, 0, 0) scale(0.9); opacity: 0; } }
+@keyframes nav-push-out { to { transform: translate3d(-25%, 0, 0); } }
+@keyframes nav-pop-in {
+  0% { transform: scale(0.9); opacity: 0.5; animation-timing-function: linear; }
+  35% { transform: scale(0.9); opacity: 0.55; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes nav-pop-out { to { transform: translate3d(10%, 0, 0) scale(0.9); opacity: 0; } }
 @keyframes nav-dim-in { from { opacity: 0; } to { opacity: 0.18; } }
 @keyframes detail-fade-in { from { opacity: 0; } }
 @keyframes detail-fade-out { to { opacity: 0; } }
@@ -686,23 +705,23 @@ textarea:focus-within {
 
 .detail-push,
 .page-push-in {
-  animation: nav-push-in var(--nav-push-ms) var(--nav-ease) backwards;
+  animation: nav-push-in var(--nav-push-ms) var(--nav-push-ease) backwards;
   box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25);
 }
 .behind-push,
 .page-push-out {
-  animation: nav-push-out var(--nav-push-ms) var(--nav-ease) forwards;
+  animation: nav-push-out var(--nav-push-ms) var(--nav-push-ease) forwards;
 }
 .behind-push { animation-fill-mode: none; }
 .detail-pop,
 .page-pop-out {
-  animation: nav-pop-out var(--nav-pop-ms) var(--nav-ease) both;
+  animation: nav-pop-out var(--nav-pop-out-ms) var(--nav-ease) both;
   border-radius: 24px;
   overflow: clip;
 }
 .behind-pop,
 .page-pop-in {
-  animation: nav-pop-in var(--nav-pop-ms) var(--nav-ease) backwards;
+  animation: nav-pop-in var(--nav-pop-ms) backwards;
   border-radius: 24px;
   overflow: clip;
 }
@@ -714,9 +733,22 @@ textarea:focus-within {
   z-index: 100;
   background: #000;
   pointer-events: none;
-  animation: nav-dim-in var(--nav-push-ms) var(--nav-ease) forwards;
+  animation: nav-dim-in var(--nav-push-ms) var(--nav-push-ease) forwards;
 }
 .behind-push::after { animation-fill-mode: none; opacity: 0; }
+/* On a phone the HEADER travels with the page (the Claude app's push and pop
+   move the whole screen): the shell's header takes the arriving page's
+   animation, scaled about the page's centre (`--page-origin`), and a copy
+   of the leaving header rides in the leaving page (`KeepAlivePages`). Only
+   its top is rounded — under it is the page it heads. */
+[data-shell-header].page-push-in,
+[data-shell-header].page-pop-in,
+[data-shell-header].page-fade-in {
+  transform-origin: var(--page-origin, 50% 50%);
+}
+[data-shell-header].page-pop-in {
+  border-radius: 24px 24px 0 0;
+}
 .detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
 .detail-fade-leave { animation: detail-fade-out 160ms ease-in both; }
 .page-fade-in { animation: page-fade-in 220ms var(--nav-ease) 40ms backwards; }
@@ -1022,8 +1054,13 @@ textarea:focus-within {
   grid-template-columns: max-content 0 minmax(0, 1fr);
 }
 .header-bar-grid-main:has([data-search-mode]) > [data-header-title] {
-  visibility: hidden;
   padding: 0;
+}
+/* The flying title stays: it rises into the bar UNDER the field as the field
+   grows over it (the Claude app), and is covered by it while open. Only the
+   small "fade" title steps aside. */
+.header-bar-grid-main:has([data-search-mode]) > [data-header-title]:not([data-fly]) {
+  visibility: hidden;
 }
 [data-header-actions]:has([data-search-mode="editing"]) > :not([data-search-mode]) {
   display: none;
@@ -1033,6 +1070,13 @@ textarea:focus-within {
    on its left. It grows and shrinks by a CLIP (header-search.tsx), so the
    layout changes once and nothing reflows while it moves. */
 [data-header-actions] > [data-search-mode] {
+  position: relative;
+  z-index: 3;
+}
+/* Editing, the field runs to the row's right edge, over where the other
+   actions were (the Claude app); applied, the actions beside it are back,
+   6px from it. */
+[data-header-actions] > [data-search-mode="applied"] {
   margin-right: 4px;
 }
 [data-header-actions]:has(> [data-search-mode]) {
@@ -1079,7 +1123,12 @@ textarea:focus-within {
    that belongs there) and opens its `.page-sheet` under the title; scrolled,
    the sheet's own corners rise into the fillets and the two become one. */
 :root {
-  --sheet-radius: 22px;
+  /* Measured off the Claude app (Dec 2026): a ~27px corner, and a hairline
+     — one device pixel — along the sheet's top and round its corners, which
+     is what tells the sheet from the band in the dark. */
+  --sheet-radius: 27px;
+  --sheet-edge: var(--border);
+  --corner-edge: var(--sheet-edge);
 }
 .chrome-band {
   background-color: var(--chrome);
@@ -1087,18 +1136,38 @@ textarea:focus-within {
 .chrome-ground {
   background: linear-gradient(var(--chrome) 50%, var(--background) 50%);
 }
+/* The hairline is an INSET shadow, so it follows the corners and tapers to
+   nothing down the sides, as the reference's does. */
 .page-sheet {
   flex: 1 1 auto;
   background-color: var(--background);
   border-top-left-radius: var(--sheet-radius);
   border-top-right-radius: var(--sheet-radius);
+  box-shadow: inset 0 0.5px 0 0 var(--sheet-edge);
 }
 .sheet-corners {
   top: var(--chrome-top);
   height: var(--sheet-radius);
   background:
-    radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 0.75px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
-    radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 0.75px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
+    radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 1px), var(--corner-edge) calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 1px), var(--corner-edge) calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
+}
+.sheet-corners::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--sheet-radius);
+  right: var(--sheet-radius);
+  height: 0.5px;
+  background: var(--corner-edge);
+}
+/* While a panel's large title still stands over its sheet, the band runs on
+   down behind the title (`.chrome-ground`), so the docked edge's hairline
+   would be a line across the title: it shows once the sheet has risen to
+   the band (`header-title.tsx` sets the attribute). */
+html[data-title-open-main] .sheet-corners[data-slot="main"],
+html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
+  --corner-edge: var(--chrome);
 }
 [data-header-actions] > [data-hc] {
   border-radius: 10px;
