@@ -6,6 +6,13 @@ import { ActiveRouteProvider, KeepAlivePageScope } from "@/hooks/use-page-active
 import { PageLoading } from "@/components/ui/page-loading"
 import { ErrorScreen } from "@/components/ui/error-screen"
 import { type KeepAliveRouteKey } from "@/components/keep-alive-routes"
+import {
+  decidePageTransition,
+  setPageTransitionRunning,
+  snapshotLeavingPage,
+  takeLeavingSnapshot,
+  type PageTransitionKind,
+} from "@/lib/layout/page-transition"
 
 /**
  * Error boundary for lazy-loaded persistent pages.
@@ -179,6 +186,28 @@ function routeKeyFromPathname(pathname: string | null): string {
  * and breaking virtualizer measurements. visibility:hidden keeps elements
  * in the layout tree, preserving scroll positions and container dimensions.
  */
+/**
+ * Copies the page Next is about to take away, for it to slide out
+ * (`snapshotLeavingPage`). A layout-effect cleanup: it runs in the commit
+ * that changes the route, BEFORE React removes the old page's nodes — on a
+ * route change this component's cleanup comes before its sibling's subtree
+ * is mutated, and on the wrapper's removal children are visited first.
+ */
+function LeavingSnapshot({ routeKey }: { routeKey: string }) {
+  // Its own (hidden) node finds the page: the wrapper's ref is not attached
+  // yet when a child's layout effect first runs, and is detached first on
+  // the wrapper's removal.
+  const markerRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const host = markerRef.current?.parentElement ?? null
+    return () => snapshotLeavingPage(host)
+  }, [routeKey])
+  return <span ref={markerRef} hidden />
+}
+
+/** How long each kind runs, its exit included (globals.css `.page-*`). */
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 340, pop: 300, fade: 260 }
+
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
   return `${document.documentElement.className}|${document.getElementById("oooi-palette")?.textContent ?? ""}`
@@ -285,6 +314,75 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     preloadKeepAlivePages()
   }, [])
 
+  // PAGE TRANSITIONS (the owner, Dec 2026: like the Claude app on Android).
+  // Run before paint in the commit that changed the route: the arriving page
+  // slides or fades in, the leaving one out — a kept-alive page held visible
+  // for the length of it, any other page as the copy taken as it left
+  // (`LeavingSnapshot`). Transform and opacity only, on the compositor; the
+  // previous one is settled at once if another navigation comes first.
+  const childrenWrapRef = useRef<HTMLDivElement>(null)
+  const lastKeyRef = useRef(routeKey)
+  const settleRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    const prev = lastKeyRef.current
+    if (prev === routeKey) return
+    lastKeyRef.current = routeKey
+    settleRef.current?.()
+    const stack = stackRef.current
+    if (!stack) return
+    const decided = decidePageTransition(prev, routeKey)
+    const kind: PageTransitionKind = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "fade" : decided
+    const incoming = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
+    const leavingKept = prev in PERSISTENT_PAGES
+    const outgoing = leavingKept ? (pageElsRef.current.get(prev) ?? null) : takeLeavingSnapshot(stack)
+    if (!incoming) {
+      if (!leavingKept) outgoing?.remove()
+      return
+    }
+    if (outgoing) {
+      if (leavingKept) {
+        outgoing.style.visibility = "visible"
+        outgoing.style.contentVisibility = "visible"
+      } else {
+        outgoing.removeAttribute("style")
+        outgoing.className = "absolute inset-0 flex flex-col bg-background"
+        outgoing.setAttribute("aria-hidden", "true")
+      }
+      // Under the arriving page on a push, over it on a pop and a fade.
+      outgoing.style.zIndex = kind === "push" ? "0" : "2"
+      outgoing.style.pointerEvents = "none"
+      outgoing.setAttribute("inert", "")
+      outgoing.classList.add(`page-${kind}-out`)
+    }
+    incoming.classList.add(`page-${kind}-in`)
+    setPageTransitionRunning(true)
+    let done = false
+    const settle = () => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      incoming.classList.remove(`page-${kind}-in`)
+      if (outgoing) {
+        outgoing.classList.remove(`page-${kind}-out`)
+        if (!leavingKept) outgoing.remove()
+        else {
+          // As React last left it — unless the pilot is already back on it.
+          const shown = lastKeyRef.current === prev
+          outgoing.style.visibility = shown ? "visible" : "hidden"
+          outgoing.style.contentVisibility = shown ? "visible" : "hidden"
+          outgoing.style.zIndex = shown ? "1" : "0"
+          outgoing.style.pointerEvents = shown ? "auto" : "none"
+          outgoing.removeAttribute("inert")
+        }
+      }
+      if (settleRef.current === settle) settleRef.current = null
+      setPageTransitionRunning(false)
+    }
+    const timer = window.setTimeout(settle, TRANSITION_MS[kind])
+    settleRef.current = settle
+  }, [routeKey])
+  useEffect(() => () => settleRef.current?.(), [])
+
   // Focus management: blur elements inside hidden pages on route change
   const prevRouteRef = useRef(routeKey)
   useEffect(() => {
@@ -336,7 +434,8 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
 
         {/* Non-persistent routes: render Next.js children normally */}
         {!isPersistent && (
-          <div className="absolute inset-0 flex flex-col bg-background" style={{ zIndex: 1 }}>
+          <div ref={childrenWrapRef} className="absolute inset-0 flex flex-col bg-background" style={{ zIndex: 1 }}>
+            <LeavingSnapshot routeKey={routeKey} />
             {children}
           </div>
         )}

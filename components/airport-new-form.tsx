@@ -553,14 +553,16 @@ function NewAirportPanel({ children }: { children: React.ReactNode }) {
     <div className="relative flex h-full flex-col">
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
-        <div ref={spacerRef} className="h-chrome-top" />
-        <div className="px-panel pt-4">
-          <h2 ref={titleRef} className="px-1 text-xl font-semibold">
-            New Airport
-          </h2>
+        <div className="min-h-[calc(100%+4rem)]">
+          <div ref={spacerRef} className="h-chrome-top" />
+          <div className="px-panel pt-4">
+            <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold">
+              New Airport
+            </h2>
+          </div>
+          {children}
+          <div className="h-chrome-bottom" />
         </div>
-        {children}
-        <div className="h-chrome-bottom" />
       </div>
     </div>
   )

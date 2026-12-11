@@ -47,6 +47,10 @@ if the branch has none open, or let the push update the open one; a branch
 whose PR has merged gets a NEW one for the commits since. The owner does not
 need to ask each time — this line is the standing request.
 
+**Open it and leave it — do not watch it** (the owner, Dec 2026: "Do not
+initiate to track PR, just create PR will do"): no PR-activity subscription
+and no scheduled check-ins after opening one, unless the owner asks for it.
+
 ### Testing
 
 **Vitest** is configured (`vitest.config.ts`, devDependency) and the suite must
@@ -2141,7 +2145,13 @@ instead (`header: "label"`), so no name appears twice.
   flight opens in a transition, and set aside on the tap the card left the
   bare deck showing for the frames before it arrived (the owner's "flash";
   measured, none now). On a phone, where the flight SLIDES IN over it
-  (`.detail-push`), not until the slide has covered it (`coveredId`, 340ms).
+  (`.detail-push`), not until the slide has ENDED (`useDetailOverlayCovers`,
+  set on the overlay's `animationend`; 1.5s safety net) — on a timer (340ms)
+  a slow phone started the slide late, the card went first, and the deck
+  showed through with the tile's place empty (the owner, Dec 2026; measured at
+  6× CPU: the slide ended at ~620ms). Set aside, its tile is DRAWN again
+  (`tileUnderCard`): a desktop showed an empty place in the grid beside the
+  flight, and the deck sliding away under a page a card led to showed a hole.
 - **A page a card leads to has a Back** (`hooks/use-deck-return.ts`; the
   owner, Nov 2026: only the flight form allowed a return). An installed iOS
   app has no back gesture or button, so a card's title-bar link (FDP ›, Currencies ›,
@@ -4580,7 +4590,26 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   only, a shadow on its leading edge), a fade under reduced motion. Leaving,
   it stays mounted for the slide, `inert`, holding the record it showed
   (`FreezeDetailPanel` keeps the panel's two contexts as they were, because
-  the selection is already cleared by then).
+  the selection is already cleared by then). One that comes or goes WITH a
+  route change (a picker opened from the flight form, the Back from it)
+  FADES instead (`.detail-fade-enter` / `-leave`): the page under it is
+  sliding too, and a slide over a slide read as two moves.
+- **Route changes TRANSITION** (`KeepAlivePages`, `lib/layout/page-transition.ts`;
+  the owner, Dec 2026: "other navigations do not have page transition", after
+  the Claude app on Android). A page reached FROM another (`push` — a Flight
+  Deck card's section, the briefing from a flight, a picker, `/crew/new`)
+  slides in from the right over the one it came from, which drifts a quarter
+  left and dims; going back to it (`pop`) is the reverse; between top-level
+  destinations (the tabs, the sidebar) a 220ms fade-through. Decided by what
+  the caller SAID (`setNextPageTransition` just before navigating —
+  `markDeckReturn` says push, `goBackToDeck` pop), else a return to the page
+  the last push came from (the system back included), else the paths' depth,
+  else a fade. Run in a layout effect, before the first paint of the new
+  route, transform and opacity only: a kept-alive page leaving is held
+  visible (and `inert`) for the length of it; any other page leaves as a COPY
+  (`LeavingSnapshot` clones it in a layout-effect cleanup, which runs before
+  React removes its nodes, noting its scroll offsets — a copy starts at the
+  top). A second navigation settles the first at once. Reduced motion: fades.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -6729,6 +6758,8 @@ When making changes, be aware of these high-impact files:
 - Do not close and re-grow a card for a flight opened from it — the sheet is `suspended` under the flight and shown again as it was, and only once the flight is on screen (`behind.seen`), never on the tap
 - Do not travel the deck timeline with the browser's smooth scroll (`scrollTo({ behavior: "smooth" })`) — a touch during a native scroll animation only stops it and the phone swallows the tap; the travel is the strip's own rAF animation, stopped by the pilot's press, wheel or key
 - Do not unmount the phone's detail overlay the frame its selection clears — it pops out (`.detail-pop`), mounted and `inert`, with its contexts held (`FreezeDetailPanel`); and animate it by transform only
+- Do not set the Flight Deck's card aside under a flight on a timer — wait for the overlay's slide to END (`useDetailOverlayCovers`); and draw the card's tile whenever the card is set aside (`tileUnderCard`), or an empty place shows in the grid
+- Do not navigate to a page that is "reached from" another without `setNextPageTransition("push")` where depth cannot tell (two top-level paths), and do not animate a route change with anything but transform and opacity — `KeepAlivePages` holds the leaving kept-alive page visible for the slide, or slides a COPY of any other page (`LeavingSnapshot`); never cache Next's `children` for it
 - Do not give the FDP page colours of its own — `fdp-colors.ts` is the palette's tokens (ink for what happened, the accent for what is scheduled, the status colours for limits), and an SVG takes a token through `style`, never a presentation attribute
 - Do not reset the Flight Deck's timeline or chosen duty when the page is shown again — it keeps its place. And do not let a duty with a sector not on blocks end at its plan, or at any time of the clock's: `upcomingPlannedDuties` keeps it, `withRunningDuties` draws it on to now and `fdpEndOf` keeps it active until the IN, a live landing, the next duty's report or a day past the plan (`runningUntilMs`, the one rule) — or the pointer passes on to the next duty mid-flight
 - Do not key the FDP pipeline's cache on a count and a max timestamp — key it on the input arrays themselves (`computeFDPResult`); a timestamp the edit does not raise is a stale result
@@ -6925,7 +6956,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
-- Do not let a panel's title scroll away with nothing in its place — a panel with a large title publishes it through `useCollapsingTitle` (`PageContainer` and `DetailFormPanel` already do), and the header carries it. And never place a header title absolutely over the row: it is the middle cell of a `.header-bar-grid`, which gives the buttons their width first, so it can neither cover a button nor be covered by one
+- Do not let a panel's title scroll away under the bar — a panel with a large title publishes it through `useCollapsingTitle` (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`), and the HEADER draws it RISING into the bar with the scroll: a copy over the heading (which goes transparent, so a screen reader still reads it), up with the content, shrinking to 17px and sliding to the start of the bar's title cell after the buttons on its left, arriving when its centre meets the bar's and held there (`components/header-title.tsx`, the owner, Dec 2026, after the Claude app). One transform per scroll event from a passive listener, geometry read in a ResizeObserver; during a route transition the page's own heading carries it (it moves with the page) and the copy takes over when it lands. Keep the content at least a title's rise taller than the panel (`min-h-[calc(100%+4rem)]`), or a short page cannot scroll the title home. The landing cell is the middle cell of a `.header-bar-grid`, laid out start-aligned while a title flies (`:has([data-fly])`), so it never lands under a button. The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save
 - Do not use a native `<select>` (laid over a row or bare) or a Radix Select for a choice — it is `ChoicePicker`/`OptionMenu`, the app's own menu on the glass face. The platform's control is a different thing on every device and like nothing else in the app. And give the trigger the whole row, never a corner of it

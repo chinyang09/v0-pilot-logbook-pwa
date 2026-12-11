@@ -19,7 +19,8 @@
  * user picking a mode.
  */
 
-"use client";
+"use client"
+import { setNextPageTransition } from "@/lib/layout/page-transition";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { extractDocuments } from "@/lib/utils/parsers/extractors";
@@ -350,6 +351,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         if (files.length === 0) {
           setBusy(false);
           onResetPicker();
+          setNextPageTransition("push");
           router.push(`/briefing?id=${encodeURIComponent(r.id)}`);
           return;
         }

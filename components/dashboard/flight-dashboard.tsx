@@ -72,6 +72,7 @@ import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useDetailOverlayCovers } from "@/lib/layout/panel-mode"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
 import { flightBriefingId } from "@/lib/briefing/ids"
@@ -824,12 +825,23 @@ export function FlightDashboard({ className }: { className?: string }) {
     return () => window.clearTimeout(id)
   }, [popping])
   const [coveredId, setCoveredId] = React.useState<string | null>(null)
+  // Covered once the slide has ENDED (`useDetailOverlayCovers`, set on its
+  // `animationend`), never on a timer: a slow phone started the slide late,
+  // and the card went before the flight had covered it — the deck showed
+  // through with the tile's place empty (the owner, Dec 2026). A safety net
+  // in case no animation runs.
+  const overlayCovers = useDetailOverlayCovers()
   React.useEffect(() => {
     if (!behind?.seen) return
-    // `.detail-push`'s 320ms, and a frame.
-    const id = window.setTimeout(() => setCoveredId(behind.flightId), isDesktop ? 0 : 340)
+    const id = window.setTimeout(() => setCoveredId(behind.flightId), isDesktop || overlayCovers ? 0 : 1500)
     return () => window.clearTimeout(id)
-  }, [behind, isDesktop])
+  }, [behind, isDesktop, overlayCovers])
+  // Set aside, the card is invisible — so its tile is drawn again, or a
+  // desktop showed an empty place in the grid beside the flight, and the deck
+  // sliding away under a page the card led to showed a hole where the tile
+  // was (the card is set aside off the deck's route, `WidgetSheet`'s `active`).
+  const cardAside = behind?.seen === true && coveredId === behind.flightId
+  const tileUnderCard = !cardAside && isActive && pathname === "/"
 
   // Each tile's face, built once per model: opening a card sets this page's
   // state, and rebuilding every face then (the flights strip, the airport
@@ -875,12 +887,12 @@ export function FlightDashboard({ className }: { className?: string }) {
     sheet && AT_POINTER_DAY.has(sheet.id) && pointerMs !== null ? briefAtDay(brief, displayDayKey(pointerMs, zulu), utcDayOf(pointerMs)) : brief
   const tile = (id: WidgetId, size: TileSize) =>
     AT_POINTER_DAY.has(id) ? (
-      <PointerDayTile id={id} brief={brief} size={faceSizeOf(size)} fill={fillsRoom(faceSizeOf(size))} hidden={sheet?.id === id} onOpen={open} />
+      <PointerDayTile id={id} brief={brief} size={faceSizeOf(size)} fill={fillsRoom(faceSizeOf(size))} hidden={sheet?.id === id && tileUnderCard} onOpen={open} />
     ) : (
     id === "limits" ? (
       <LiveTone id={id} brief={brief} fallback={tint[id] ?? null}>
         {(tone) => (
-          <Widget id={id} label={WIDGET_TITLE[id]} hidden={sheet?.id === id} onOpen={open} tone={tone} className="flex-1">
+          <Widget id={id} label={WIDGET_TITLE[id]} hidden={sheet?.id === id && tileUnderCard} onOpen={open} tone={tone} className="flex-1">
             {faceFor(id, faceSizeOf(size))}
           </Widget>
         )}
@@ -889,7 +901,7 @@ export function FlightDashboard({ className }: { className?: string }) {
     <Widget
       id={id}
       label={WIDGET_TITLE[id]}
-      hidden={sheet?.id === id}
+      hidden={sheet?.id === id && tileUnderCard}
       onOpen={open}
       tone={tint[id] ?? null}
       className="flex-1"
@@ -982,7 +994,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's
           // "flash", Nov 2026).
-          suspended={behind?.seen === true && coveredId === behind.flightId}
+          suspended={cardAside}
           under={!isDesktop && (flightOver || popping)}
         />
         )}

@@ -88,12 +88,18 @@ export function PageContainer({ children, header, className, rightContent, mainR
             WebKit, which strands the last row under the nav pill; an in-flow
             element is always counted. The top one keeps the first row clear of
             the floating header + status bar, and content slides under both. */}
-        <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
-        {title && (
-          <h1 ref={titleRef} className="px-panel pt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
-        )}
-        {children}
-        <div className="h-chrome-bottom" />
+        {/* With a title, the content is always at least a title's rise taller
+            than the panel: a short page could not scroll far enough for its
+            title to reach the bar (the owner, Dec 2026: "contents should be
+            able to scroll up so title can move up into header"). */}
+        <div className={title ? "min-h-[calc(100%+4rem)]" : "contents"}>
+          <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
+          {title && (
+            <h1 ref={titleRef} data-large-title className="truncate px-panel pt-4 text-[1.75rem] font-bold leading-tight tracking-tight">{title}</h1>
+          )}
+          {children}
+          <div className="h-chrome-bottom" />
+        </div>
       </main>
 
         {/* Right content (e.g., FastScroll) positioned relative to viewport, not scrolling content */}

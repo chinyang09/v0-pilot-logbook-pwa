@@ -1,0 +1,119 @@
+/**
+ * Which way a route change moves (the owner, Dec 2026: page transitions like
+ * the Claude app's on Android). Three kinds, drawn by `KeepAlivePages`:
+ *
+ * | kind | when | looks |
+ * |---|---|---|
+ * | `push` | a page reached FROM another (a Flight Deck card's section, the briefing from a flight, `/crew/new`) | slides in from the right over the page it came from, which drifts left and dims |
+ * | `pop` | back to the page a push came from (Back, the system back, or a tab to it) | the reverse |
+ * | `fade` | between top-level destinations (the tabs, the sidebar) | a quick fade-through |
+ *
+ * Decided by, in order: what the caller SAID (`setNextPageTransition`, just
+ * before navigating — `markDeckReturn` says push, `goBackToDeck` pop); a return
+ * to the page the last push came from; then the depth of the two paths
+ * (`/crew/new` is deeper than `/crew`); else a fade.
+ */
+
+export type PageTransitionKind = "push" | "pop" | "fade"
+
+/** A stated kind is for the navigation that follows it, not one much later. */
+const STATED_FOR_MS = 2000
+
+let stated: { kind: PageTransitionKind; at: number } | null = null
+/** The pushes still open, innermost last: going back to `from` from `to` is a pop. */
+const pushes: { from: string; to: string }[] = []
+
+export function setNextPageTransition(kind: PageTransitionKind): void {
+  stated = { kind, at: Date.now() }
+}
+
+function depth(path: string): number {
+  return Math.max(1, path.split("/").filter(Boolean).length)
+}
+
+/** The kind of the route change from `prev` to `next` (route keys, no query). */
+export function decidePageTransition(prev: string, next: string): PageTransitionKind {
+  const said = stated && Date.now() - stated.at < STATED_FOR_MS ? stated.kind : null
+  stated = null
+  let open = -1
+  for (let i = pushes.length - 1; i >= 0; i--) {
+    if (pushes[i].to === prev && pushes[i].from === next) {
+      open = i
+      break
+    }
+  }
+  let kind: PageTransitionKind
+  if (said) kind = said
+  else if (open >= 0) kind = "pop"
+  else if (depth(next) > depth(prev)) kind = "push"
+  else if (depth(next) < depth(prev)) kind = "pop"
+  else kind = "fade"
+  if (kind === "push") {
+    pushes.push({ from: prev, to: next })
+    if (pushes.length > 20) pushes.shift()
+  } else if (kind === "pop") {
+    if (open >= 0) pushes.splice(open)
+  } else {
+    // A tab is a fresh start: nothing is "behind" it any more.
+    pushes.length = 0
+  }
+  return kind
+}
+
+/* ── A transition running, for the header's flying title ───────────────── */
+
+let running = false
+const listeners = new Set<() => void>()
+
+export function setPageTransitionRunning(next: boolean): void {
+  if (next === running) return
+  running = next
+  listeners.forEach((l) => l())
+}
+
+export function isPageTransitionRunning(): boolean {
+  return running
+}
+
+export function subscribePageTransition(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/* ── The page that is leaving, when it is not kept alive ────────────────── */
+
+const SCROLLERS = "main, [class*='overflow-y-auto'], [class*='overflow-auto'], [class*='overflow-y-scroll']"
+
+let snapshot: { el: HTMLElement; scrolls: [number, number][]; at: number } | null = null
+
+/**
+ * A copy of a page Next is about to unmount — taken while it is still in the
+ * document (a layout-effect cleanup runs before its host node is removed) —
+ * so it can slide out as the next page slides in. Its scroll offsets are
+ * noted, because a copy starts at the top.
+ */
+export function snapshotLeavingPage(el: HTMLElement | null): void {
+  if (!el?.isConnected) return
+  const scrolls: [number, number][] = []
+  el.querySelectorAll<HTMLElement>(SCROLLERS).forEach((n, i) => {
+    if (n.scrollTop > 0) scrolls.push([i, n.scrollTop])
+  })
+  const copy = el.cloneNode(true) as HTMLElement
+  // The header was drawing its title; the copy shows its own.
+  copy.querySelectorAll<HTMLElement>("[data-large-title]").forEach((h) => (h.style.opacity = ""))
+  snapshot = { el: copy, scrolls, at: Date.now() }
+}
+
+/** The snapshot of the page that just left, placed in `parent`, once. */
+export function takeLeavingSnapshot(parent: HTMLElement): HTMLElement | null {
+  const s = snapshot
+  snapshot = null
+  if (!s || Date.now() - s.at > 1000) return null
+  parent.appendChild(s.el)
+  const nodes = s.el.querySelectorAll<HTMLElement>(SCROLLERS)
+  for (const [i, top] of s.scrolls) {
+    const n = nodes[i]
+    if (n) n.scrollTop = top
+  }
+  return s.el
+}

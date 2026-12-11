@@ -82,9 +82,12 @@ export function DetailFormPanel({
     <div className="relative flex h-full flex-col">
       <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
+        {/* At least a title's rise taller than the panel, so the title can
+            always reach the bar (as `PageContainer`). */}
+        <div className="min-h-[calc(100%+4rem)]">
         <div ref={spacerRef} className="h-chrome-top" />
         <div className="space-y-4 px-panel pt-4">
-          <h2 ref={titleRef} className="px-1 text-xl font-semibold">
+          <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold">
             {title}
           </h2>
           {/* ONE line under the title: an error, else why Save is not
@@ -107,6 +110,7 @@ export function DetailFormPanel({
           {children}
         </div>
         <div className="h-chrome-bottom" />
+        </div>
       </div>
     </div>
   )

@@ -4,15 +4,17 @@
  * A panel names itself with a large title at the top of its scroller
  * (`PageContainer`'s `title`, `DetailFormPanel`'s heading). Scrolled away it
  * was gone, so a reader halfway down Settings was back to not knowing where
- * they were. The native answer is the collapsing title: once the large one
- * passes under the bar, a small copy appears IN the bar.
+ * they were. The answer is the collapsing title: as the panel scrolls, the
+ * large title rises into the bar, shrinking and sliding to the bar's start,
+ * and stays there — it never goes up under the bar (the owner, Dec 2026,
+ * after the Claude app).
  *
  * The large title lives inside a page and the bar lives in the shell, outside
  * every page's tree, so the two meet here: a module store the panel writes and
  * the header reads through `useSyncExternalStore` (the same shape as
- * `useDBReady` / `useIsDesktop`). Only the header's title cell subscribes, and
- * a panel writes only when its title crosses the bar, so scrolling costs a
- * comparison per event and nothing re-renders.
+ * `useDBReady` / `useIsDesktop`). Only the header's title cell subscribes; a
+ * panel writes on mount, and the header follows the scroll itself (a passive
+ * listener writing one transform), so scrolling re-renders nothing.
  *
  * Keyed by slot: the MAIN panel's entry by the page's pathname (keep-alive
  * pages stay mounted behind the active one, each holding its own entry, and
@@ -24,8 +26,19 @@ import { useSyncExternalStore } from "react"
 
 export interface HeaderTitleEntry {
   title: string
-  /** The large title has scrolled under the bar, so the bar carries it. */
+  /**
+   * "fly": the panel's large title (`titleEl`) RISES into the bar as the
+   * panel scrolls — the header draws it, moving and shrinking with the
+   * scroll, and it stays there (`components/header-title.tsx`). "fade": a
+   * small copy fades in once `collapsed` (the flight form, whose "title" is
+   * its route row, not a heading).
+   */
+  mode: "fly" | "fade"
+  /** "fade" only: the large title has scrolled under the bar. */
   collapsed: boolean
+  /** "fly" only: the large title, and the scroller it rides in. */
+  titleEl: HTMLElement | null
+  scroller: HTMLElement | null
   /** Whoever wrote it — a panel clears only its own entry on unmount. */
   owner: symbol
 }
@@ -41,7 +54,16 @@ function emit() {
 
 export function setHeaderTitle(key: string, entry: HeaderTitleEntry) {
   const prev = entries.get(key)
-  if (prev && prev.title === entry.title && prev.collapsed === entry.collapsed && prev.owner === entry.owner) return
+  if (
+    prev &&
+    prev.title === entry.title &&
+    prev.mode === entry.mode &&
+    prev.collapsed === entry.collapsed &&
+    prev.titleEl === entry.titleEl &&
+    prev.scroller === entry.scroller &&
+    prev.owner === entry.owner
+  )
+    return
   entries.set(key, entry)
   emit()
 }
