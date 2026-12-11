@@ -8,7 +8,8 @@ import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-deskto
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
-import { setPanelDualMonth, useIsHeaderless, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { isPageTransitionRunning } from "@/lib/layout/page-transition"
+import { setDetailOverlayCovers, setPanelDualMonth, useIsHeaderless, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -170,6 +171,7 @@ function DeckReturnButton() {
  *   < 720px: Mobile — single panel + bottom pill + overlay sidebar
  */
 function AppShellContent({ children }: AppShellProps) {
+  const shellPathname = usePathname()
   const { selectedId, backFromDetail, selectionExplicit } = useDetailPanel()
   const isDesktop = useIsDesktop()
   const hydrated = useHydrated()
@@ -350,10 +352,24 @@ function AppShellContent({ children }: AppShellProps) {
   // showed (`FreezeDetailPanel`) — the selection is already gone by then.
   const [overlayShownBefore, setOverlayShownBefore] = useState(showMobileOverlay)
   const [overlayLeaving, setOverlayLeaving] = useState(false)
+  // A detail that comes or goes WITH a route change (a picker opened from the
+  // form, the Back from it) FADES instead: the page under it is itself
+  // sliding (`KeepAlivePages`), and a slide over a slide read as two moves.
+  const [overlayPath, setOverlayPath] = useState(shellPathname)
+  const [overlayFade, setOverlayFade] = useState(false)
   if (overlayShownBefore !== showMobileOverlay) {
     setOverlayShownBefore(showMobileOverlay)
     setOverlayLeaving(!showMobileOverlay && !isDesktop)
+    setOverlayFade(overlayPath !== shellPathname || isPageTransitionRunning())
+    setOverlayPath(shellPathname)
+  } else if (!showMobileOverlay && !overlayLeaving && overlayPath !== shellPathname) {
+    setOverlayPath(shellPathname)
   }
+  // Covering only once the push has ENDED (`onAnimationEnd` below); not as
+  // soon as it leaves.
+  useEffect(() => {
+    if (!showMobileOverlay) setDetailOverlayCovers(false)
+  }, [showMobileOverlay])
   useEffect(() => {
     if (!overlayLeaving) return
     const id = window.setTimeout(() => setOverlayLeaving(false), DETAIL_POP_MS)
@@ -520,9 +536,14 @@ function AppShellContent({ children }: AppShellProps) {
           // the shell: `inset-0` slid the overlay's header under it.
           className={cn(
             "fixed inset-x-0 bottom-0 top-[var(--install-banner-height)] z-[55] bg-background md:hidden",
-            showMobileOverlay ? "detail-push" : "detail-pop pointer-events-none",
+            showMobileOverlay
+              ? overlayFade ? "detail-fade-enter" : "detail-push"
+              : cn(overlayFade ? "detail-fade-leave" : "detail-pop", "pointer-events-none"),
           )}
           inert={!showMobileOverlay}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget && showMobileOverlay) setDetailOverlayCovers(true)
+          }}
         >
           {/* Mobile detail header bar — gradient overlay with back button + detail actions */}
           <div className="absolute top-0 left-0 right-0 z-[99] flex pointer-events-none pt-chrome-bar">

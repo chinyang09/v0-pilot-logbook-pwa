@@ -1,4 +1,5 @@
-"use client";
+"use client"
+import { setNextPageTransition } from "@/lib/layout/page-transition";
 
 import type React from "react";
 
@@ -817,7 +818,10 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
 
     const router = useRouter();
     const handleBriefing = useCallback(
-      (flight: FlightLog) => router.push(`/briefing?id=${encodeURIComponent(flightBriefingId(flight))}`),
+      (flight: FlightLog) => {
+        setNextPageTransition("push")
+        router.push(`/briefing?id=${encodeURIComponent(flightBriefingId(flight))}`)
+      },
       [router],
     );
 

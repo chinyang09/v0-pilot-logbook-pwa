@@ -1,6 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+import { setNextPageTransition } from "@/lib/layout/page-transition"
 
 /**
  * The way back to the Flight Deck from a page one of its cards led to (the
@@ -32,6 +33,8 @@ const subscribe = (l: () => void) => {
 export function markDeckReturn(href: string): void {
   const path = href.split(/[?#]/)[0] || "/"
   if (path === "/") return
+  // A page reached from the deck slides in over it.
+  setNextPageTransition("push")
   lengthAtMark = typeof window === "undefined" ? 0 : window.history.length
   if (target === path) return
   target = path
@@ -61,6 +64,7 @@ export function clearDeckReturn(): void {
 export function goBackToDeck(router: { back: () => void; push: (href: string, opts?: { scroll?: boolean }) => void }): void {
   const straightBehind = typeof window !== "undefined" && window.history.length === lengthAtMark + 1
   clearDeckReturn()
+  setNextPageTransition("pop")
   if (straightBehind) router.back()
   else router.push("/", { scroll: false })
 }

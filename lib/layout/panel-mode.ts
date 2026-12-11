@@ -151,3 +151,30 @@ export function useIsHeaderless(): boolean {
     () => false
   )
 }
+
+/**
+ * The phone's detail overlay has finished sliding in and COVERS the screen.
+ * Set on the push's `animationend`, cleared as it leaves. The Flight Deck sets
+ * its open card aside under a flight only once this holds: on a timer the card
+ * vanished before a slow phone's slide had covered it, and the empty tile
+ * showed through (the owner, Dec 2026).
+ */
+let detailOverlayCovers = false
+const coverListeners = new Set<() => void>()
+
+export function setDetailOverlayCovers(next: boolean): void {
+  if (next === detailOverlayCovers) return
+  detailOverlayCovers = next
+  coverListeners.forEach((l) => l())
+}
+
+export function useDetailOverlayCovers(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      coverListeners.add(listener)
+      return () => coverListeners.delete(listener)
+    },
+    () => detailOverlayCovers,
+    () => false
+  )
+}

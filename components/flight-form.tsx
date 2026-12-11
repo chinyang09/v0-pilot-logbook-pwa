@@ -13,6 +13,7 @@ import { formatDay, formatDayAt, isWithinADayOfToday } from "@/lib/utils/date";
 import { haptic } from "@/lib/utils/haptics";
 import { useDayKey } from "@/hooks/use-day-key";
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title";
+import { setNextPageTransition } from "@/lib/layout/page-transition";
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title";
 import {
   ChevronDown,
@@ -1760,7 +1761,7 @@ function FlightFormImpl({
     titleRef: identityEndRef,
     spacerRef: titleSpacerRef,
     onScroll: onScrollTitle,
-  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, headerTitle, scrollContainerRef);
+  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, headerTitle, scrollContainerRef, "fade");
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLElement>) => {
       handleScrollSave();
@@ -1937,6 +1938,7 @@ function FlightFormImpl({
     const params = new URLSearchParams();
     params.set("field", field);
     params.set("flightId", formData.id);
+    setNextPageTransition("push");
     router.push(`/airports?${params.toString()}`);
   };
 
@@ -1948,6 +1950,7 @@ function FlightFormImpl({
     params.set("select", "true");
     params.set("field", "aircraftReg");
     params.set("flightId", formData.id);
+    setNextPageTransition("push");
     router.push(`/aircraft?${params.toString()}`);
   };
 
@@ -1958,6 +1961,7 @@ function FlightFormImpl({
     const params = new URLSearchParams();
     params.set("field", field);
     params.set("flightId", formData.id);
+    setNextPageTransition("push");
     router.push(`/crew?${params.toString()}`);
   };
 

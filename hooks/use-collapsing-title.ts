@@ -4,29 +4,27 @@ import { useCallback, useEffect, useRef, useState, type RefObject, type UIEvent 
 import { clearHeaderTitle, setHeaderTitle } from "@/lib/layout/header-title"
 
 /**
- * Publishes a panel's large title to the header once it has scrolled under the
- * bar (see `lib/layout/header-title.ts`).
+ * Publishes a panel's large title to the header (see
+ * `lib/layout/header-title.ts`).
  *
  * - `titleRef` goes on the large title, `spacerRef` on the scroller's
- *   `h-chrome-top` spacer — the one element whose bottom edge IS the bar's
- *   lower edge at rest. Both move with the scroll, so the distance between
- *   their bottoms is how far the panel has to scroll before the title is under
- *   the bar, whatever the status bar, the install banner or the font size.
- * - That distance is measured in a ResizeObserver callback (after the
- *   browser's own layout, never mid-commit), and only re-measured when one of
- *   the two changes size.
- * - `onScroll` then costs one comparison per event, and writes to the store
- *   only when the answer flips.
- *
- * A panel with no large title can still name itself: `titleRef` goes on
- * whatever stops identifying it once scrolled away (the flight form's route
- * row), and `scroller` names the scroller where the spacer is not its direct
- * child.
+ *   `h-chrome-top` spacer (its parent is the scroller, unless `scrollerRef`
+ *   names it).
+ * - "fly" (the default): the entry carries the title element and its
+ *   scroller, and the HEADER does the rest — it draws the title over the
+ *   panel's own, follows the scroll, and lifts it into the bar
+ *   (`components/header-title.tsx`). The panel does nothing per scroll.
+ * - "fade": for a panel whose "title" is not a heading (the flight form's
+ *   route row). Once that element has scrolled under the bar a small copy
+ *   fades in; the distance is measured in a ResizeObserver callback and
+ *   `onScroll` costs one comparison per event, writing only when the answer
+ *   flips.
  */
 export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
   key: string | null,
   title: string | undefined,
   scrollerRef?: RefObject<HTMLElement | null>,
+  mode: "fly" | "fade" = "fly",
 ) {
   const [owner] = useState(() => Symbol("header-title"))
   const titleRef = useRef<T>(null)
@@ -34,42 +32,62 @@ export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
   const thresholdRef = useRef<number | null>(null)
   const collapsedRef = useRef(false)
 
+  const publish = useCallback(
+    (collapsed: boolean) => {
+      if (!key || !title) return
+      const titleEl = mode === "fly" ? titleRef.current : null
+      const scroller = mode === "fly" ? (scrollerRef?.current ?? scrollParentOf(spacerRef.current)) : null
+      setHeaderTitle(key, { title, mode, collapsed, titleEl, scroller, owner })
+    },
+    [key, title, mode, owner, scrollerRef]
+  )
+
   const evaluate = useCallback(
     (scrollTop: number) => {
       const threshold = thresholdRef.current
-      if (!key || !title || threshold == null) return
+      if (mode !== "fade" || !key || !title || threshold == null) return
       // Collapsed once the bulk of the title is under the bar — the last few
       // pixels are the descenders, and waiting for them reads as a lag.
       const collapsed = scrollTop > threshold - 8
       if (collapsed === collapsedRef.current) return
       collapsedRef.current = collapsed
-      setHeaderTitle(key, { title, collapsed, owner })
+      publish(collapsed)
     },
-    [key, title, owner]
+    [mode, key, title, publish]
   )
 
   useEffect(() => {
     if (!key || !title) return
-    setHeaderTitle(key, { title, collapsed: collapsedRef.current, owner })
+    publish(collapsedRef.current)
     return () => clearHeaderTitle(key, owner)
-  }, [key, title, owner])
+  }, [key, title, owner, publish])
 
   useEffect(() => {
+    if (mode !== "fade") return
     const titleEl = titleRef.current
     const spacer = spacerRef.current
     if (!titleEl || !spacer || !key || !title) return
     const ro = new ResizeObserver(() => {
       thresholdRef.current = titleEl.getBoundingClientRect().bottom - spacer.getBoundingClientRect().bottom
       // A restored scroll position may already be past it.
-      const scroller = scrollerRef?.current ?? spacer.parentElement
+      const scroller = scrollerRef?.current ?? scrollParentOf(spacer)
       if (scroller) evaluate(scroller.scrollTop)
     })
     ro.observe(titleEl)
     ro.observe(spacer)
     return () => ro.disconnect()
-  }, [key, title, evaluate, scrollerRef])
+  }, [mode, key, title, evaluate, scrollerRef])
 
   const onScroll = useCallback((e: UIEvent<HTMLElement>) => evaluate(e.currentTarget.scrollTop), [evaluate])
 
   return { titleRef, spacerRef, onScroll }
+}
+
+/** The nearest ancestor that scrolls vertically (the spacer may sit in a wrapper). */
+function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
+  for (let n = el?.parentElement ?? null; n; n = n.parentElement) {
+    const y = getComputedStyle(n).overflowY
+    if (y === "auto" || y === "scroll") return n
+  }
+  return null
 }
