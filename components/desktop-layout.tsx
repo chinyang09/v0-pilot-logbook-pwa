@@ -7,7 +7,7 @@ import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-deskto
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
-import { isPageTransitionRunning, snapshotLeavingHeader } from "@/lib/layout/page-transition"
+import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
 import { setDetailOverlayCovers, setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import {
@@ -338,7 +338,9 @@ function AppShellContent({ children }: AppShellProps) {
   const [overlayFade, setOverlayFade] = useState(false)
   if (overlayShownBefore !== showMobileOverlay) {
     setOverlayShownBefore(showMobileOverlay)
-    setOverlayLeaving(!showMobileOverlay && !isDesktop)
+    // A back the browser animated itself (Android's predictive back) has
+    // already shown the page under it: nothing more to draw.
+    setOverlayLeaving(!showMobileOverlay && !isDesktop && !peekUAVisualTransition())
     setOverlayFade(overlayPath !== shellPathname || isPageTransitionRunning())
     setOverlayPath(shellPathname)
   } else if (!showMobileOverlay && !overlayLeaving && overlayPath !== shellPathname) {
@@ -356,29 +358,25 @@ function AppShellContent({ children }: AppShellProps) {
   }, [overlayLeaving])
 
   // The page UNDER the phone's detail overlay moves with it, as a phone's own
-  // navigation does (the Claude app): it drifts left and dims as the detail
-  // slides in, and grows back from 92% as the detail slides away
-  // (`.behind-push` / `.behind-pop`, over the darker stage). Not when the
-  // overlay comes or goes with a route change — the route's own transition
-  // moves the page then.
+  // navigation does (the Claude app): 10% left and out as the detail comes in
+  // from 10% to the right, and back the other way as it goes
+  // (`.behind-push` / `.behind-pop`). Not when the overlay comes or goes with
+  // a route change — the route's own transition moves the page then — or with
+  // a back the browser animated itself.
   const behindShownRef = useRef(showMobileOverlay)
   useLayoutEffect(() => {
     const was = behindShownRef.current
     behindShownRef.current = showMobileOverlay
     if (was === showMobileOverlay || isDesktop || overlayFade) return
+    if (!showMobileOverlay && consumeUAVisualTransition()) return
     const area = contentAreaRef.current
-    const stage = shellRef.current
-    if (!area || !stage) return
+    if (!area) return
     const cls = showMobileOverlay ? "behind-push" : "behind-pop"
     area.classList.remove("behind-push", "behind-pop")
-    stage.classList.add("page-stage")
     area.classList.add(cls)
-    const done = () => {
-      area.classList.remove(cls)
-      stage.classList.remove("page-stage")
-    }
-    // The push's and the pop's own lengths (globals.css: 400 / 450ms).
-    const id = window.setTimeout(done, showMobileOverlay ? 430 : 480)
+    const done = () => area.classList.remove(cls)
+    // The slide's own length (globals.css: 300ms).
+    const id = window.setTimeout(done, 330)
     return () => {
       window.clearTimeout(id)
       done()

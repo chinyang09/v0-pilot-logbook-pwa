@@ -29,7 +29,7 @@ interface StoredPalette {
  * for a launch with no stored palette yet.
  * `palette.test.ts` pins them to what the generator builds for the default.
  */
-export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#fdfdfe", dark: "#090a0d" }
+export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#eeeff0", dark: "#090a0d" }
 
 /**
  * Inlined into `<head>` (see `app/layout.tsx`): re-applies the last palette

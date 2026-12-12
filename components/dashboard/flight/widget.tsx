@@ -437,6 +437,27 @@ export function WidgetSheet({
 }) {
   // Away from the page, or under a flight: kept, hidden, out of reach.
   const aside = suspended || !active
+  // Away from the PAGE it leaves and comes back WITH the page — the page's own
+  // crossfade (`.deck-card-away` / `.deck-card-back`, the route's timings),
+  // not hidden on the frame the route changed while the deck under it was
+  // still fading out (the owner, Dec 2026: "expanded widget card doesn't have
+  // any transition"). A return is marked for one transition's length.
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  // A card that MOUNTS away from its page has nothing to fade out of.
+  const [startedActive] = React.useState(active)
+  const wasActiveRef = React.useRef(active)
+  React.useLayoutEffect(() => {
+    const was = wasActiveRef.current
+    wasActiveRef.current = active
+    const el = rootRef.current
+    if (!el || was === active || !active) return
+    el.classList.add("deck-card-back")
+    const id = window.setTimeout(() => el.classList.remove("deck-card-back"), 400)
+    return () => {
+      window.clearTimeout(id)
+      el.classList.remove("deck-card-back")
+    }
+  }, [active])
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
     closeRef.current = onClose
@@ -654,7 +675,14 @@ export function WidgetSheet({
   return createPortal(
     // Leaving, it takes no taps: the page it led to is already under it.
     <div
-      className={cn("fixed inset-0", under ? "z-[54]" : inRegion ? "z-[90]" : "z-[210]", inRegion && "pointer-events-none", (leaving || aside) && "pointer-events-none", aside && "invisible")}
+      ref={rootRef}
+      className={cn(
+        "fixed inset-0",
+        under ? "z-[54]" : inRegion ? "z-[90]" : "z-[210]",
+        inRegion && "pointer-events-none",
+        (leaving || aside) && "pointer-events-none",
+        suspended || (!active && !startedActive) ? "invisible" : !active && "deck-card-away",
+      )}
       inert={aside || undefined}
     >
       <motion.div

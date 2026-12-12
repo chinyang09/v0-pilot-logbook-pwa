@@ -32,7 +32,9 @@ function expectReadable(seed: PaletteSeed, mode: ThemeMode) {
   // rim: a card stands off the ground, and a control off the card. Measured
   // as a lightness step (oklch L, perceptual) — the WCAG ratio's flare term
   // flattens every difference near black, where an OLED ground lives.
-  expect(Math.abs(colors.card.l - colors.background.l), `card/bg ${ctx}`).toBeGreaterThanOrEqual(0.03)
+  // In the light a card is white on a near-white sheet (the Claude app's)
+  // and its hairline does the rest; in the dark the step is the whole cue.
+  expect(Math.abs(colors.card.l - colors.background.l), `card/bg ${ctx}`).toBeGreaterThanOrEqual(mode === "dark" ? 0.03 : 0.015)
   expect(Math.abs(colors.control.l - colors.card.l), `control/card ${ctx}`).toBeGreaterThanOrEqual(0.06)
   expect(contrast(colors.primary, colors.control), `primary/control ${ctx}`).toBeGreaterThanOrEqual(4.5)
   // Text on a control is the body text, at full reading contrast.
@@ -69,6 +71,21 @@ describe("palette presets", () => {
       const { colors: c } = generatePalette(preset.seed, "dark")
       expect(c.background.l - c.chrome.l).toBeGreaterThanOrEqual(0.0449)
       expect(c.chrome.l).toBeLessThanOrEqual(0.19)
+    }
+  })
+
+  it("put the header's buttons a step LIGHTER than the band, in both themes (the Claude app's)", () => {
+    for (const preset of PALETTE_PRESETS) {
+      for (const mode of MODES) {
+        const { colors: c } = generatePalette(preset.seed, mode)
+        expect(c.chromeControl.l - c.chrome.l, `${preset.name} ${mode}`).toBeGreaterThanOrEqual(0.045)
+        expect(contrast(c.foreground, c.chromeControl)).toBeGreaterThanOrEqual(7)
+      }
+      const light = generatePalette(preset.seed, "light").colors
+      // Light: band #f0eeec, sheet #f9f9f6, buttons white.
+      expect(light.chrome.l).toBeCloseTo(0.951, 2)
+      expect(light.background.l).toBeCloseTo(0.982, 2)
+      expect(light.chromeControl.l).toBeGreaterThan(0.99)
     }
   })
 })

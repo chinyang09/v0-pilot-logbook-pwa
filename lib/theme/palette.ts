@@ -258,6 +258,7 @@ export const PALETTE_TOKENS = [
   "sidebar-ring",
   "control",
   "chrome",
+  "chrome-control",
 ] as const
 
 export type PaletteToken = (typeof PALETTE_TOKENS)[number]
@@ -270,7 +271,7 @@ export interface GeneratedPalette {
    */
   groundHex: string
   /** The resolved colours, for previews and tests. */
-  colors: { background: Oklch; card: Oklch; control: Oklch; chrome: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
+  colors: { background: Oklch; card: Oklch; control: Oklch; chrome: Oklch; chromeControl: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
 }
 
 export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedPalette {
@@ -287,9 +288,13 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
 
   let background: Oklch, card: Oklch, popover: Oklch, raised: Oklch, border: Oklch, sidebar: Oklch, control: Oklch
   // The header band (`--chrome`), after the Claude app (the owner, Dec 2026):
-  // a solid bar a step DARKER than the ground in the dark, the card's white
-  // in the light, with the page a rounded sheet under it.
+  // a solid bar a step DARKER than the ground in both themes, with the page
+  // a rounded sheet under it.
   let chrome: Oklch
+  // A button ON the band (`--chrome-control`, the header's controls and its
+  // search field). The Claude app's are a step LIGHTER than the band in both
+  // themes: #2e2e2e on #0a0a0a, white on #f0eeec.
+  let chromeControl: Oklch
   let foreground: Oklch, secondaryForeground: Oklch, muted: Oklch
   if (dark) {
     const base = DEPTH_L[seed.depth]
@@ -303,22 +308,28 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     border = surface(card.l + 0.085, 1.1)
     sidebar = surface(base + 0.02)
     chrome = surface(Math.max(0, base - CHROME_STEP[seed.depth]))
+    chromeControl = control
     // Dimmed off-white: a large field of #fff is what costs dark adaptation.
     foreground = ink(0.9)
     secondaryForeground = ink(0.82)
     muted = ensureContrast(ink(0.66), [card, raised], 4.5, 1)
   } else {
-    // iOS's grouped ground (#F2F2F7 sits at L 0.962): white cards on it read
-    // as cards without a shadow to lift them.
-    background = surface(0.962)
-    card = surface(0.995, 0.4)
+    // The Claude app's light theme, measured (Dec 2026): a band #f0eeec
+    // (L 0.951) over a sheet #f9f9f6 (0.982), the header's buttons and the
+    // text bar WHITE on them — the ground LIGHTER than the band and the
+    // buttons lighter than both, as in the dark. Cards are white on the sheet
+    // with a hairline (`--border`), which is what tells them apart now.
+    background = surface(0.982)
+    card = surface(1, 0.4)
     popover = card
     raised = surface(0.945)
-    // Below the ground as well as the card, so a button reads as one on both.
-    control = surface(0.925)
+    // A control ON a card or the sheet — the text bar's own grey buttons
+    // (#ededea, L 0.94): below the sheet and the card alike.
+    control = surface(0.94)
     border = surface(0.885)
-    sidebar = surface(0.982)
-    chrome = card
+    sidebar = surface(0.99)
+    chrome = surface(0.951)
+    chromeControl = card
     foreground = ink(0.22)
     secondaryForeground = ink(0.32)
     muted = ensureContrast(ink(0.47), [card, raised, background], 4.5, -1)
@@ -381,12 +392,13 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     "sidebar-ring": css(primary),
     control: css(control),
     chrome: css(chrome),
+    "chrome-control": css(chromeControl),
   }
 
   return {
     tokens,
     groundHex: toHex(chrome),
-    colors: { background, card, control, chrome, foreground, muted, primary, primaryForeground },
+    colors: { background, card, control, chrome, chromeControl, foreground, muted, primary, primaryForeground },
   }
 }
 
