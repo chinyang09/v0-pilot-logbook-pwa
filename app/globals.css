@@ -29,12 +29,12 @@
 /* Light theme */
 :root {
   /* palette:light */
-  --control: oklch(0.925 0.002 260);
-  --background: oklch(0.962 0.002 260);
+  --control: oklch(0.94 0.002 260);
+  --background: oklch(0.982 0.002 260);
   --foreground: oklch(0.22 0.001 260);
-  --card: oklch(0.995 0.001 260);
+  --card: oklch(1 0 260);
   --card-foreground: oklch(0.22 0.001 260);
-  --popover: oklch(0.995 0.001 260);
+  --popover: oklch(1 0 260);
   --popover-foreground: oklch(0.22 0.001 260);
   --primary: oklch(0.49 0.183 258);
   --primary-foreground: oklch(0.985 0.004 258);
@@ -48,7 +48,7 @@
   --border: oklch(0.885 0.002 260);
   --input: oklch(0.945 0.002 260);
   --chart-1: oklch(0.49 0.183 258);
-  --sidebar: oklch(0.982 0.002 260);
+  --sidebar: oklch(0.99 0.002 260);
   --sidebar-foreground: oklch(0.22 0.001 260);
   --sidebar-primary: oklch(0.49 0.183 258);
   --sidebar-primary-foreground: oklch(0.985 0.004 258);
@@ -85,7 +85,8 @@
   --status-critical: oklch(0.55 0.17 40);
   --status-error: oklch(0.54 0.2 25);
   --status-info: oklch(0.5 0.1 230);
-  --chrome: oklch(0.995 0.001 260);
+  --chrome: oklch(0.951 0.002 260);
+  --chrome-control: oklch(1 0 260);
 }
 
 /* Dark theme — night-adapted: a low ground and a dimmed off-white for text in
@@ -144,6 +145,7 @@
   --status-error: oklch(0.64 0.19 25);
   --status-info: oklch(0.68 0.08 230);
   --chrome: oklch(0.145 0.006 260);
+  --chrome-control: oklch(0.31 0.007 260);
 }
 
 @theme inline {
@@ -167,6 +169,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-control: var(--control);
+  --color-chrome-control: var(--chrome-control);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -650,114 +653,84 @@ textarea:focus-within {
   to   { transform: translateY(var(--cal-step-y, 0)); opacity: 0; }
 }
 
-/* NAVIGATION MOTION — the Claude app on Android (the owner, Dec 2026: "it is
-   snappy. Navigating to — slide in. Navigating out from detail to main or
-   back button, it is a slide with reduced opacity and scaled down size,
-   before scaling up to full size and full opacity"). One curve for all of it,
-   quick to start and long to settle; transform and opacity only, on the
-   compositor.
+/* NAVIGATION MOTION — the Claude app on Android, measured frame by frame off
+   the owner's screen recording (Dec 2026, a 120Hz capture with touches shown).
+   Everything is FAST: a tab switch is over in ~70ms, a push or a pop in ~100.
 
    | | the page arriving | the page leaving |
    |---|---|---|
-   | push | slides in from the right | drifts a fifth left and dims |
-   | pop | grows from 92%, out of the dark | slides a little right, shrinks and fades |
-   | fade (tab to tab) | fades in, a hair under full size | fades out |
+   | push | in from 10% to the right, fading in (~90ms) | out 10% to the left, fading out |
+   | pop (back) | in from 10% to the left, fading in | out 10% to the right, fading out |
+   | fade (tab to tab) | fades in (~70ms), in place | fades out (~60ms) |
 
-   While a push or pop runs, what shows round a shrunk page is the STAGE — a
-   darker ground (`.page-stage`), so the page reads as a card lifted off it;
-   a page in a pop has rounded corners for the same reason (a static radius:
-   animated, it repaints the page every frame). Used by the route changes
-   (`KeepAlivePages`) and by the phone's detail overlay (desktop-layout.tsx:
-   `.detail-push` / `.detail-pop` on the overlay, `.behind-push` /
-   `.behind-pop` on the page under it). Reduced motion: short fades. */
+   The slide is a SHARED AXIS: both pages move the same short way on one
+   curve (Material's emphasized decelerate — most of it in the first frames)
+   while they crossfade. Header and page move as one on a phone. Used by the
+   route changes (`KeepAlivePages`) and by the phone's detail overlay
+   (desktop-layout.tsx: `.detail-push` / `.detail-pop` on the overlay,
+   `.behind-push` / `.behind-pop` on the page under it). Transform and opacity
+   only, on the compositor. Reduced motion: the fades alone. */
 :root {
   --nav-ease: cubic-bezier(0.2, 0, 0, 1);
-  /* Measured off the Claude app frame by frame (Dec 2026): a push is nine
-     tenths in within ~100ms and settles over the rest — Material's
-     "emphasized decelerate". */
-  --nav-push-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --nav-push-ms: 400ms;
-  /* A pop: the page leaving shrinks, drifts right and is gone in ~200ms; the
-     page under it waits, small and dim, while it goes, then grows back. */
-  --nav-pop-out-ms: 200ms;
-  --nav-pop-ms: 450ms;
-  --page-stage: color-mix(in oklch, var(--background), var(--foreground) 16%);
+  --nav-axis-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --nav-axis-ms: 300ms;
+  --nav-axis-shift: 10%;
+  --nav-cross-ms: 90ms;
+  --nav-tab-in-ms: 70ms;
+  --nav-tab-out-ms: 60ms;
 }
-.dark {
-  --page-stage: color-mix(in oklch, var(--background), black 70%);
-}
-.page-stage {
-  background-color: var(--page-stage) !important;
-}
-@keyframes nav-push-in { from { transform: translate3d(100%, 0, 0); } }
-@keyframes nav-push-out { to { transform: translate3d(-25%, 0, 0); } }
-@keyframes nav-pop-in {
-  0% { transform: scale(0.9); opacity: 0.5; animation-timing-function: linear; }
-  35% { transform: scale(0.9); opacity: 0.55; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
-  100% { transform: none; opacity: 1; }
-}
-@keyframes nav-pop-out { to { transform: translate3d(10%, 0, 0) scale(0.9); opacity: 0; } }
-@keyframes nav-dim-in { from { opacity: 0; } to { opacity: 0.18; } }
+@keyframes nav-from-right { from { transform: translate3d(var(--nav-axis-shift), 0, 0); } }
+@keyframes nav-from-left { from { transform: translate3d(calc(-1 * var(--nav-axis-shift)), 0, 0); } }
+@keyframes nav-to-left { to { transform: translate3d(calc(-1 * var(--nav-axis-shift)), 0, 0); } }
+@keyframes nav-to-right { to { transform: translate3d(var(--nav-axis-shift), 0, 0); } }
+@keyframes nav-fade-in { from { opacity: 0; } }
+@keyframes nav-fade-out { to { opacity: 0; } }
 @keyframes detail-fade-in { from { opacity: 0; } }
 @keyframes detail-fade-out { to { opacity: 0; } }
-@keyframes page-fade-in { from { opacity: 0; transform: scale(0.985); } }
-@keyframes page-fade-out { to { opacity: 0; } }
 
 .detail-push,
 .page-push-in {
-  animation: nav-push-in var(--nav-push-ms) var(--nav-push-ease) backwards;
-  box-shadow: -12px 0 32px -8px rgb(0 0 0 / 0.25);
+  animation:
+    nav-from-right var(--nav-axis-ms) var(--nav-axis-ease) backwards,
+    nav-fade-in var(--nav-cross-ms) linear backwards;
 }
 .behind-push,
 .page-push-out {
-  animation: nav-push-out var(--nav-push-ms) var(--nav-push-ease) forwards;
+  animation:
+    nav-to-left var(--nav-axis-ms) var(--nav-axis-ease) forwards,
+    nav-fade-out var(--nav-cross-ms) linear forwards;
 }
+/* Under the overlay, the page goes back to itself once covered. */
 .behind-push { animation-fill-mode: none; }
-.detail-pop,
-.page-pop-out {
-  animation: nav-pop-out var(--nav-pop-out-ms) var(--nav-ease) both;
-  border-radius: 24px;
-  overflow: clip;
-}
 .behind-pop,
 .page-pop-in {
-  animation: nav-pop-in var(--nav-pop-ms) backwards;
-  border-radius: 24px;
-  overflow: clip;
+  animation:
+    nav-from-left var(--nav-axis-ms) var(--nav-axis-ease) backwards,
+    nav-fade-in var(--nav-cross-ms) linear backwards;
 }
-.behind-push::after,
-.page-push-out::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 100;
-  background: #000;
-  pointer-events: none;
-  animation: nav-dim-in var(--nav-push-ms) var(--nav-push-ease) forwards;
+.detail-pop,
+.page-pop-out {
+  animation:
+    nav-to-right var(--nav-axis-ms) var(--nav-axis-ease) forwards,
+    nav-fade-out var(--nav-cross-ms) linear forwards;
 }
-.behind-push::after { animation-fill-mode: none; opacity: 0; }
 /* On a phone the HEADER travels with the page (the Claude app's push and pop
    move the whole screen): the shell's header takes the arriving page's
-   animation, scaled about the page's centre (`--page-origin`), and a copy
-   of the leaving header rides in the leaving page (`KeepAlivePages`). Only
-   its top is rounded — under it is the page it heads. */
-[data-shell-header].page-push-in,
-[data-shell-header].page-pop-in,
-[data-shell-header].page-fade-in {
-  transform-origin: var(--page-origin, 50% 50%);
-}
-[data-shell-header].page-pop-in {
-  border-radius: 24px 24px 0 0;
-}
+   animation, and a copy of the leaving header rides in the leaving page
+   (`KeepAlivePages`). */
+/* The Flight Deck's open card leaves and comes back with its page: it fades
+   out on the route's own crossfade, then is hidden, and fades back in. */
+@keyframes deck-card-away { to { opacity: 0; visibility: hidden; } }
+.deck-card-away { animation: deck-card-away var(--nav-cross-ms) linear forwards; }
+.deck-card-back { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
 .detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
 .detail-fade-leave { animation: detail-fade-out 160ms ease-in both; }
-.page-fade-in { animation: page-fade-in 220ms var(--nav-ease) 40ms backwards; }
-.page-fade-out { animation: page-fade-out 120ms linear forwards; }
+.page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }
+.page-fade-out { animation: nav-fade-out var(--nav-tab-out-ms) linear forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .detail-push, .page-push-in, .behind-pop, .page-pop-in, .page-fade-in { animation: detail-fade-in 150ms ease-out backwards; }
-  .detail-pop, .page-pop-out { animation: detail-fade-out 150ms ease-in both; }
-  .behind-push, .page-push-out { animation: none; }
-  .behind-push::after, .page-push-out::after { display: none; }
+  .detail-push, .page-push-in, .behind-pop, .page-pop-in { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
+  .detail-pop, .page-pop-out, .behind-push, .page-push-out { animation: nav-fade-out var(--nav-cross-ms) linear forwards; }
+  .behind-push { animation-fill-mode: none; }
 }
 
 /* Sidebar width variable */
@@ -817,10 +790,13 @@ textarea:focus-within {
   --on-surface-active-fg: color-mix(in oklab, var(--primary) 78%, black);
   /* A CONTACT shadow with a hairline, held inside the footprint by a negative
      spread so a big surface blooms no more than a small one. */
+  /* The Claude app's TEXT BAR, measured (Dec 2026): a white face, a hairline
+     (#dcdcdc on white, three-quarters of a pixel) and a soft shadow that
+     reaches ~9px below it and ~3px to the sides. The nav bar, the calendar
+     and a floating control take it. */
   --surface-shadow:
-    0 0 0 0.5px rgba(45, 38, 30, 0.08),
-    0 1px 2px rgba(45, 38, 30, 0.06),
-    0 4px 10px -6px rgba(45, 38, 30, 0.14);
+    0 0 0 0.75px rgba(0, 0, 0, 0.13),
+    0 2px 8px rgba(0, 0, 0, 0.07);
   /* A MENU is above the page, not on it: a deeper lift. */
   --menu-shadow:
     0 0 0 0.5px rgba(45, 38, 30, 0.06),
@@ -936,7 +912,7 @@ textarea:focus-within {
      the same flat control, lifted off what is under it by a shadow — no
      glass (the owner, Dec 2026). */
   .control-surface.control-surface-float {
-    box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow);
+    box-shadow: var(--surface-shadow);
   }
   .control-surface:active:not(:disabled) {
     background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
@@ -1099,12 +1075,19 @@ textarea:focus-within {
   height: 2.75rem;
   overflow: hidden;
   border-radius: 22px;
-  background-color: var(--control);
+  /* A step LIGHTER than the band in both themes (the Claude app's: white on
+     #f0eeec, #2e2e2e on #0a0a0a) — not the card's `--control`. */
+  background-color: var(--chrome-control);
   color: var(--foreground);
   transition: background-color 120ms ease, border-radius 200ms ease;
 }
 .header-control:active:has(:enabled) {
-  background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
+  background-color: color-mix(in oklab, var(--chrome-control), var(--foreground) 8%);
+}
+/* The search, button or field, does not light up under a press (the Claude
+   app's): the field is where the finger rests while typing. */
+.header-control[data-search]:active:has(:enabled) {
+  background-color: var(--chrome-control);
 }
 .header-control[data-active] {
   background-color: var(--on-surface-active);

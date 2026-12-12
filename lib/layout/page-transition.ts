@@ -4,9 +4,15 @@
  *
  * | kind | when | looks |
  * |---|---|---|
- * | `push` | a page reached FROM another (a Flight Deck card's section, the briefing from a flight, `/crew/new`) | slides in from the right over the page it came from, which drifts left and dims |
+ * | `push` | a page reached FROM another (a Flight Deck card's section, the briefing from a flight, `/crew/new`) | in from 10% to the right, crossfading with the page it came from, which goes 10% left |
  * | `pop` | back to the page a push came from (Back, the system back, or a tab to it) | the reverse |
- * | `fade` | between top-level destinations (the tabs, the sidebar) | a quick fade-through |
+ * | `fade` | between top-level destinations (the tabs, the sidebar) | a ~70ms crossfade |
+ *
+ * A back the BROWSER already animated (Android's predictive back gesture in
+ * Chrome: `PopStateEvent.hasUAVisualTransition`) draws nothing of ours —
+ * the page under the gesture is already on screen when the route changes, and
+ * a second animation after the system's was the swipe and the button looking
+ * different.
  *
  * Decided by, in order: what the caller SAID (`setNextPageTransition`, just
  * before navigating — `markDeckReturn` says push, `goBackToDeck` pop); a return
@@ -58,6 +64,35 @@ export function decidePageTransition(prev: string, next: string): PageTransition
     pushes.length = 0
   }
   return kind
+}
+
+/* ── A back the browser animated itself ─────────────────────────────────── */
+
+let uaTransitionAt = 0
+if (typeof window !== "undefined") {
+  // Capture, so it is noted before the router's own popstate listener runs
+  // and renders the page it goes back to.
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      uaTransitionAt = (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition ? Date.now() : 0
+    },
+    true,
+  )
+}
+const UA_TRANSITION_FOR_MS = 1000
+
+/** Whether the route change now being drawn came from a back the browser
+ *  animated itself (a predictive back gesture) — read without using it up. */
+export function peekUAVisualTransition(): boolean {
+  return uaTransitionAt > 0 && Date.now() - uaTransitionAt < UA_TRANSITION_FOR_MS
+}
+
+/** The same, used up: the route change has been drawn. */
+export function consumeUAVisualTransition(): boolean {
+  const ua = peekUAVisualTransition()
+  uaTransitionAt = 0
+  return ua
 }
 
 /* ── A transition running, for the header's flying title ───────────────── */
@@ -128,6 +163,11 @@ export function takeLeavingHeader(): HTMLElement | null {
   headerSnapshot = null
   if (!s || Date.now() - s.at > 1000) return null
   return s.el
+}
+
+/** Forget the leaving page's copy (a change drawn without a transition). */
+export function discardLeavingSnapshot(): void {
+  snapshot = null
 }
 
 /** The snapshot of the page that just left, placed in `parent`, once. */

@@ -4016,8 +4016,8 @@ card above it, so the owner could not tell the actions from the card.
 
 | Where | Is |
 |---|---|
-| the header's controls | flat `HeaderControl`s, JOINED in a row (`header-controls.tsx`, below) — no glass |
-| the nav bar / sidebar, the calendar panel, the login card | a raised `Surface` (`--on-surface`, a contact shadow) — no glass (Dec 2026) |
+| the header's controls | flat `HeaderControl`s on `--chrome-control`, JOINED in a row (`header-controls.tsx`, below) — no glass, no shadow |
+| the nav bar / sidebar, the calendar panel, the login card | a raised `Surface` (`--on-surface`, `--surface-shadow`) — no glass (Dec 2026). In the light the shadow is the Claude app's TEXT BAR, measured (Dec 2026): a white face, a ¾px hairline (#dcdcdc on white), and a soft shadow reaching ~9px below and ~3px to the sides. `.control-surface-float` takes the same |
 | everything else you press — swipe actions, the preview's actions, `Button` (`outline` / `secondary`), panel actions (`ActionRow`), error and notice buttons | `.control-surface` — a FLAT capsule on `--control`, the palette's third layer: no rim, no shadow, no `backdrop-filter` |
 | the primary act among several (Restore, Reload) | `.control-surface-primary` — the selected-thing fill |
 | delete / sign out | `.control-surface-destructive` |
@@ -4029,8 +4029,14 @@ card above it, so the owner could not tell the actions from the card.
   in oklch L). They measured 1.05:1 card-on-ground and 1.01:1 button-on-card
   in the light theme — white on white — so a masked conic rim and a drop
   shadow on every button and card were all that told them apart: the noise the
-  owner asked to cut. Light is iOS's grouped look (white cards on a 0.962
-  ground, grey controls below both). Cards carry a hairline border and NO
+  owner asked to cut. Light is the Claude app's, measured (Dec 2026): a band
+  #f0eeec (L 0.951) over a sheet #f9f9f6 (0.982), white cards on the sheet
+  told apart by their hairline (the test asks card/ground ≥ 0.015 in the
+  light, 0.03 in the dark), grey controls (#ededea, 0.94) on cards, and the
+  header's buttons WHITE on the band (`--chrome-control` — the palette's
+  fourth tone: a button on the BAND, a step lighter than it in both themes,
+  #2e2e2e on #0a0a0a in the dark; the owner: "our button is darker while
+  background is lighter"). Cards carry a hairline border and NO
   shadow; the dashboard's blocks are solid `bg-card` (they were `bg-card/70`
   with a shadow, which belonged to no layer). The rim and the glass shadow
   stay only where a surface really FLOATS: `-float`, `.menu-surface`, the
@@ -4455,9 +4461,11 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   explicit path
 - **The phone's detail overlay is PUSHED and POPPED** (`.detail-push` /
   `.detail-pop`, `desktop-layout.tsx`; Dec 2026 — it appeared and vanished in
-  one frame): it slides in from the right on the open and back out to it on
-  any close — Back, the system back, a delete — on the compositor (transform
-  only, a shadow on its leading edge), a fade under reduced motion. Leaving,
+  one frame): it comes in from 10% to the right, crossfading, on the open and
+  goes back out that way on any close — Back, the system back, a delete — on
+  the compositor (the route's own push and pop, below), a fade under reduced
+  motion. A close the BROWSER animated (a predictive back gesture) draws
+  nothing (`peekUAVisualTransition`). Leaving,
   it stays mounted for the slide, `inert`, holding the record it showed
   (`FreezeDetailPanel` keeps the panel's two contexts as they were, because
   the selection is already cleared by then). One that comes or goes WITH a
@@ -4481,20 +4489,25 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   React removes its nodes, noting its scroll offsets — a copy starts at the
   top). A second navigation settles the first at once. Reduced motion: fades.
   The MOTION is the Claude app's, measured frame by frame off the owner's
-  video (Dec 2026): a push 400ms on Material's emphasized decelerate
-  (`--nav-push-ease`, 0.05 0.7 0.1 1 — nine tenths in within ~100ms, then a
-  long settle), in from the right, the page left drifting a quarter left and
-  dimming; a pop — the page left shrinks to 0.9, drifts 10% right and is gone
-  in 200ms (`--nav-pop-out-ms`), the page returned to WAITS at 0.9 and half
-  opacity while it goes, then grows back (`nav-pop-in`, 450ms: held for its
-  first 35%, then `--nav-ease`) — over a darker STAGE (`.page-stage`) with
-  24px corners (static: animated, a radius repaints the page each frame). On
+  120Hz screen recording with touches shown (Dec 2026), and it is FAST: a
+  push is a SHARED AXIS — the page arriving comes in from 10% to the right
+  and the page leaving goes 10% left on one curve (`--nav-axis-ease`,
+  Material's emphasized decelerate, 300ms) while they CROSSFADE in ~90ms
+  (`--nav-cross-ms`); a pop the mirror (in from the left, out to the right);
+  a tab a ~70ms crossfade in place (`--nav-tab-in-ms` / `-out-ms`). No
+  scale, no stage, no corners — the first round's 400ms full-width slide and
+  shrinking pop were read off a slower recording. A back the BROWSER already
+  animated (Android's predictive back gesture: `PopStateEvent.
+  hasUAVisualTransition`, noted in a capture listener before the router's)
+  draws nothing of ours (`consumeUAVisualTransition`) — the system shows the
+  page under the gesture, and ours after it made the swipe and the Back
+  button look different (the owner's report). On
   a PHONE the HEADER goes with its page, as the reference moves the whole
   screen: `HeaderSnapshot` (the shell header's FIRST child) copies the header
   in a layout-effect cleanup of the route-changing commit — before the
   header's own children change — and the copy rides in the leaving page
   (`takeLeavingHeader`); the shell's header (`[data-shell-header]`) takes the
-  arriving page's animation, scaled about the PAGE's centre (`--page-origin`).
+  arriving page's animation.
   On a pop or a fade the leaving page is raised to z-99 so it stays over the
   arriving header. Beside a detail panel the header spans both panels and
   stays put. The phone's DETAIL overlay moves the same way (it carries its
@@ -4521,22 +4534,28 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   under the finger and turn ← into the drawer). The motion is the Claude
   app's, measured off the owner's video (Dec 2026), all on ONE clock
   (`HEADER_MOTION_MS` 300ms, `HEADER_EASE` 0.2 0 0 1, `lib/motion.ts`):
-  opening, the field grows out of the WHOLE action group — its right edge on
-  the row's right edge, its LEFT edge travelling out to 8px from the leading
-  button, the icon and placeholder carried along by it — while the panel
+  opening, the field grows out of its OWN BUTTON on both sides — its left
+  edge out to 8px from the leading button, its right edge out to the row's,
+  over the other actions as they fade (~60ms, copies left where they stood:
+  `fadeBesideOut`), the icon carried by the left edge and the placeholder
+  fading in from a quarter to a half of the way — while the panel
   scrolls (`animateScrollTop`, never the browser's smooth scroll, which has a
   clock of its own) so the large title rises into the bar UNDER the field
   (the field is z-3 over the title's copy; the title cell is not hidden);
-  closing, the reverse: a GHOST of the field closes its left edge back onto
-  the group, its contents riding the edge, and fades over its last 30% onto
-  the joined buttons under it, while the title comes back down out of the
+  closing, the reverse: a GHOST of the field closes both edges back onto the
+  button, its text gone in the first quarter, its icon riding the left edge,
+  the other actions fading back in from 40% to 70% (`fadeBesideIn`), the
+  ghost fading over its last quarter onto the button under it, while the
+  title comes back down out of the
   bar — only if the pilot has not scrolled since. Editing, the field runs to
   the row's edge (no margin); applied it is 4px short of the actions beside
   it. The layout changes once; what moves is a CLIP (and a transform on the
   contents). ← and × act on the PRESS (`pressAction`) — one tap closes a
   focused search; and `close` runs once per opening (`closingRef`) — its blur
   closed it a second time with a stale `isOpen`, which RE-OPENED a search
-  closed by a mouse click on ←.
+  closed by a mouse click on ←. The search never LIGHTS UP under a press
+  (`.header-control[data-search]:active`): it is where the finger rests while
+  typing, and the Claude app's field stays white.
 - **A detail opened FROM ANOTHER PAGE goes back to that page** (`backFromDetail`,
   the phone overlay's Back). The crew card's "Seat and logged role" opens
   `/settings?selected=logging`, a note's Open flight `/logbook?selected=<id>`;
@@ -4747,6 +4766,11 @@ sweep of custom seeds across the whole hue circle at every depth.
 |---|---|
 | background, cards, popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
 | | the raised surfaces: `--on-surface` / `--on-surface-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
+
+**The header band is a step DARKER than the sheet in both themes, and its
+buttons a step LIGHTER than the band** (`--chrome`, `--chrome-control`;
+`palette.test.ts` pins both, light at the Claude app's 0.951 / 0.982 /
+white).
 
 **Every dark half is night-adapted**: a header band (the status bar's
 colour) at or below L 0.19, a ground (the sheet) at or below L 0.23, and text a
@@ -6557,7 +6581,7 @@ When making changes, be aware of these high-impact files:
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
-- Do not animate the route or overlay transitions with a radius that moves, or with timings of their own — `--nav-push-ease` / `--nav-push-ms` for a push, `--nav-pop-out-ms` and `nav-pop-in` (held, then `--nav-ease`) for a pop, a static 24px corner over `.page-stage`; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated about `--page-origin`); a new header child that must not be copied goes AFTER `HeaderSnapshot`
+- Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 300ms) under a ~90ms crossfade, a tab a ~70ms crossfade, measured off the Claude app at 120Hz; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
@@ -6714,7 +6738,9 @@ When making changes, be aware of these high-impact files:
 - Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
 - Do not bring glass back in any form — no `backdrop-filter` surface, no translucent face, no specular rim, no press bloom or spotlight (the owner, Dec 2026: "total removal of glass component"). A raised surface is `Surface` (`--on-surface`, `--surface-shadow`); what is painted on it is `--on-surface-*`, solid
 - Do not blur or veil the header — it is the solid `ChromeBand` (`--chrome`, a palette token) and the page a rounded sheet under it: `SheetCorners` in every panel at `--chrome-top`, and a large-title page's scroller `.chrome-ground` with its content in a `.page-sheet`. A new panel or overlay with the header over it gets its own `SheetCorners` (its box `relative`), and a new large-title container takes `.chrome-ground` and `.page-sheet` the same way. `--chrome` is the status bar's colour too (`groundHex`, the boot script's `theme-color`)
-- Do not animate the header search's WIDTH — it grows and shrinks by a CLIP (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), its contents carried by a transform with the travelling edge, idle measured as the whole ACTION GROUP (`readBox(el, true)`), so it opens out of the actions and closes back into them, on `HEADER_MOTION_MS`, with no reflow per frame. Do not set `applied` false in `close()` (a page whose toggle lands a render later read applied → editing for a commit), and do not let `close` run twice for one opening (`closingRef`: its blur's `finishEditing` toggled the page again and re-opened the search). And do not hide the flying title while the search is open — the field covers it, and it must be there to rise under the field
+- Do not animate the header search's WIDTH — it grows and shrinks by a CLIP (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), its contents carried by a transform with the travelling edge, idle measured as the search BUTTON's own box (`readBox`) so it opens out of its button on both sides and closes back into it, the other actions fading (`fadeBesideOut` from boxes read on the tap — the open hides them in the same commit — and `fadeBesideIn`), on `HEADER_MOTION_MS`, with no reflow per frame. Do not give the search a pressed state (`[data-search]`). Do not set `applied` false in `close()` (a page whose toggle lands a render later read applied → editing for a commit), and do not let `close` run twice for one opening (`closingRef`: its blur's `finishEditing` toggled the page again and re-opened the search). And do not hide the flying title while the search is open — the field covers it, and it must be there to rise under the field
+- Do not put a header button on `--control` — buttons on the band are `--chrome-control`, a step LIGHTER than the band (white in the light), where `--control` is the grey of a button on a card
+- Do not hide the Flight Deck's open card in the frame its page is left — it fades out with the page (`.deck-card-away`) and back in with it (`.deck-card-back`); only a card set aside under a flight, or one mounted away from its page, is simply `invisible`
 - Do not act on the CLICK for a control that acts on a field being typed in (the search's ← and ×) — `pressAction` acts on the press and swallows that press's click (released by the next press, never past it); on the click a focused search took two taps to close
 - Do not move the flying title along an arc, or settle it at half the SCROLL — it rises with the scroll and goes across on an ease-out cubic (`pathAt`, as the reference does), and settles by where it IS: into the bar with more than half of it in the header area (`overHalfIn`). And do not scroll a panel for the header with the browser's smooth scroll — `animateScrollTop`, on the header's one clock
 - Do not give a menu that grows out of its control a box-shadow beside its clipped face — its lift is a drop shadow on the wrapper (`--menu-drop`, none in the dark), its hairline an inset ring inside the clip; a full-shape shadow round a face still opening showed as dark corners

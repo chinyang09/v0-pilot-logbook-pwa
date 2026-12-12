@@ -12,6 +12,8 @@ import {
   snapshotLeavingPage,
   takeLeavingSnapshot,
   takeLeavingHeader,
+  consumeUAVisualTransition,
+  discardLeavingSnapshot,
   type PageTransitionKind,
 } from "@/lib/layout/page-transition"
 
@@ -207,7 +209,9 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 }
 
 /** How long each kind runs, its exit included (globals.css `.page-*`). */
-const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 430, pop: 480, fade: 260 }
+/** A little over each kind's CSS (globals.css, "NAVIGATION MOTION"): the
+ *  slide's 300ms, the tab crossfade's 70ms. */
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 330, pop: 330, fade: 100 }
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
@@ -332,6 +336,13 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     const stack = stackRef.current
     if (!stack) return
     const decided = decidePageTransition(prev, routeKey)
+    // A back the browser has already animated (Android's predictive back):
+    // the page is simply there, as the gesture showed it.
+    if (consumeUAVisualTransition()) {
+      takeLeavingHeader()
+      discardLeavingSnapshot()
+      return
+    }
     const kind: PageTransitionKind = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "fade" : decided
     const incoming = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
     const leavingKept = prev in PERSISTENT_PAGES
@@ -369,15 +380,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       outgoing.classList.add(`page-${kind}-out`)
     }
     incoming.classList.add(`page-${kind}-in`)
-    if (headerTravels && header) {
-      // Scaled about the PAGE's centre, so header and page grow as one.
-      const h = stackSizeRef.current?.height ?? window.innerHeight
-      header.style.setProperty("--page-origin", `50% ${h / 2}px`)
-      header.classList.add(`page-${kind}-in`)
-    }
-    // The darker ground round a page that shrinks or slides (`.page-stage`).
-    const staged = kind !== "fade"
-    if (staged) stack.classList.add("page-stage")
+    if (headerTravels && header) header.classList.add(`page-${kind}-in`)
     setPageTransitionRunning(true)
     let done = false
     const settle = () => {
@@ -385,12 +388,8 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       done = true
       window.clearTimeout(timer)
       incoming.classList.remove(`page-${kind}-in`)
-      if (headerTravels && header) {
-        header.classList.remove(`page-${kind}-in`)
-        header.style.removeProperty("--page-origin")
-      }
+      if (headerTravels && header) header.classList.remove(`page-${kind}-in`)
       leavingHeader?.remove()
-      if (staged) stack.classList.remove("page-stage")
       if (outgoing) {
         outgoing.classList.remove(`page-${kind}-out`)
         if (!leavingKept) outgoing.remove()

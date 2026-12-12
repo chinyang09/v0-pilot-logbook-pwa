@@ -22,6 +22,9 @@ interface HeaderSearchProps {
  * scrolling the title into the bar runs on too.
  */
 const SEARCH_RESIZE_MS = HEADER_MOTION_MS
+/** The other actions fade out as the field starts to grow (~50ms in the
+ *  Claude app), and back in from the middle of its shrink. */
+const ACTIONS_OUT_MS = 60
 const SEARCH_EASE = HEADER_EASE
 /** The field's corner — the 44px control's own radius. */
 const R = 22
@@ -29,12 +32,67 @@ const R = 22
 type Box = { left: number; top: number; width: number; height: number }
 /** The ghost of the field as it was, shrinking into where it now is. */
 type Ghost = { box: Box; from: Box; to: Box; toIdle: boolean; value: string; key: number }
+/** An action beside the search, as it stood at rest — to fade out in place. */
+type Beside = { el: HTMLElement; box: Box; radius: string }
 
 const contains = (outer: Box, inner: Box) =>
   inner.left >= outer.left - 1 && inner.left + inner.width <= outer.left + outer.width + 1
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+}
+
+/** A box, from an element's rect. */
+function readBox(el: HTMLElement): Box {
+  const r = el.getBoundingClientRect()
+  return { left: r.left, top: r.top, width: r.width, height: r.height }
+}
+
+/** The actions beside the search, as they stand — read at rest (the open
+ *  hides them in the same commit), so they can fade out where they were. */
+function besideOf(wrap: HTMLElement | null): Beside[] {
+  const row = wrap?.parentElement
+  if (!row) return []
+  return Array.from(row.children)
+    .filter((c): c is HTMLElement => c instanceof HTMLElement && c !== wrap && c.hasAttribute("data-hc"))
+    .map((el) => ({ el, box: readBox(el), radius: getComputedStyle(el).borderRadius }))
+}
+
+/** Open: the actions as they stood fade out where they were (copies — the
+ *  real ones are already laid out of the row). The field's grow is the Claude
+ *  app's: out of its OWN button on both sides, over the actions as they go. */
+function fadeBesideOut(saved: Beside[]): void {
+  for (const { el, box, radius } of saved) {
+    if (!el.isConnected) continue
+    const copy = el.cloneNode(true) as HTMLElement
+    copy.removeAttribute("data-hc")
+    copy.setAttribute("aria-hidden", "true")
+    copy.setAttribute("inert", "")
+    Object.assign(copy.style, {
+      position: "fixed",
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      margin: "0",
+      borderRadius: radius,
+      zIndex: "100",
+      pointerEvents: "none",
+    })
+    document.body.appendChild(copy)
+    const a = copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ACTIONS_OUT_MS, easing: "linear", fill: "forwards" })
+    a.onfinish = a.oncancel = () => copy.remove()
+  }
+}
+
+/** Closed: the actions are back in the row, under the field closing onto its
+ *  button; they fade in from the middle of the shrink. */
+function fadeBesideIn(wrap: HTMLElement): void {
+  for (const { el } of besideOf(wrap)) {
+    el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.7 }, { opacity: 1 }], {
+      duration: SEARCH_RESIZE_MS,
+    })
+  }
 }
 
 /** Keep focus in the field: a press on a control beside it must not blur it. */
@@ -147,15 +205,7 @@ export function HeaderSearch({
   const lastValue = useRef(value)
   const [ghost, setGhost] = useState<Ghost | null>(null)
   const ghostKey = useRef(0)
-  /** The field's box — or, idle, the box of the ACTIONS from the search
-   *  button to the row's right edge: the field grows out of the whole group
-   *  and shrinks back into it, as the Claude app's does (its left edge
-   *  travelling, its right edge on the row's). */
-  const readBox = (el: HTMLElement, idle: boolean): Box => {
-    const r = el.getBoundingClientRect()
-    const right = idle ? (el.parentElement?.getBoundingClientRect().right ?? r.right) : r.right
-    return { left: r.left, top: r.top, width: Math.max(r.width, right - r.left), height: r.height }
-  }
+  const besideRef = useRef<Beside[]>([])
   useLayoutEffect(() => {
     const el = wrapRef.current
     const prevMode = lastMode.current
@@ -165,13 +215,19 @@ export function HeaderSearch({
     lastValue.current = value
     if (!el || prevMode === mode) return
     const from = lastBox.current
-    const to = readBox(el, mode === null)
+    const to = readBox(el)
     lastBox.current = to
     if (!from || prefersReducedMotion()) return
     el.getAnimations().forEach((a) => a.cancel())
+    if (prevMode === null) {
+      fadeBesideOut(besideRef.current)
+      besideRef.current = []
+    }
+    if (mode === null) fadeBesideIn(el)
     if (contains(to, from)) {
-      // Grow: from the old box, out — its contents (the icon, the text)
-      // carried along by the left edge, as a field that is pulled open.
+      // Grow: from the old box, out on both sides — its contents (the icon)
+      // carried along by the left edge, the placeholder fading in once the
+      // field is half open, as the Claude app's.
       const l = Math.max(0, from.left - to.left)
       const r = Math.max(0, to.left + to.width - (from.left + from.width))
       const timing = { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE }
@@ -180,6 +236,11 @@ export function HeaderSearch({
         timing,
       )
       if (l > 0) fieldRef.current?.animate([{ transform: `translateX(${l}px)` }, { transform: "none" }], timing)
+      if (prevMode === null) {
+        inputRef.current?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1, offset: 0.55 }, { opacity: 1 }], {
+          duration: SEARCH_RESIZE_MS,
+        })
+      }
     } else if (prevMode) {
       // Shrink: the field as it was closes onto where it now is. The ghost
       // spans both boxes (the button can sit a few px past the field's
@@ -202,7 +263,7 @@ export function HeaderSearch({
     const el = wrapRef.current
     if (!el) return
     const ro = new ResizeObserver(() => {
-      lastBox.current = readBox(el, modeRef.current === null)
+      lastBox.current = readBox(el)
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -220,10 +281,15 @@ export function HeaderSearch({
     const shift = to.left - from.left
     const content = g.firstElementChild as HTMLElement | null
     if (shift > 0) content?.animate([{ transform: "none" }, { transform: `translateX(${shift}px)` }], timing)
-    // Back into the actions: the joined buttons are under it, in place, and
-    // show through as it lands.
+    // The text goes first — gone within a quarter of the shrink.
+    g.querySelector<HTMLElement>("[data-ghost-text]")?.animate([{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }], {
+      duration: SEARCH_RESIZE_MS,
+      fill: "forwards",
+    })
+    // Back into its button: the button is under it, in place, and shows
+    // through as it lands.
     if (ghost.toIdle) {
-      g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: SEARCH_RESIZE_MS, fill: "forwards" })
+      g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: SEARCH_RESIZE_MS, fill: "forwards" })
     }
     const done = () => setGhost((cur) => (cur?.key === ghost.key ? null : cur))
     anim.onfinish = done
@@ -238,6 +304,7 @@ export function HeaderSearch({
       // the search is one of the joined action buttons (`data-hc`).
       data-search-mode={mode ?? undefined}
       data-hc={mode ? undefined : ""}
+      data-search=""
       className="header-control min-w-0"
       style={{
         // Open, it takes the room the grid gives the actions' cell; idle it
@@ -253,7 +320,10 @@ export function HeaderSearch({
         {mode === null ? (
           <button
             type="button"
-            onClick={onToggle}
+            onClick={() => {
+              besideRef.current = besideOf(wrapRef.current)
+              onToggle()
+            }}
             aria-label="Search"
             aria-expanded={false}
             className="flex h-11 w-11 flex-shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -311,8 +381,11 @@ export function HeaderSearch({
           <div
             ref={ghostRef}
             aria-hidden
-            className="header-control pointer-events-none fixed z-[100]"
-            style={{ left: ghost.box.left, top: ghost.box.top, width: ghost.box.width, height: ghost.box.height }}
+            className="header-control pointer-events-none"
+            // Inline: `.header-control` is unlayered CSS and sets `position:
+            // relative`, which beats a `fixed` utility — the ghost sat at the
+            // foot of the page, and the close showed no field at all.
+            style={{ position: "fixed", zIndex: 100, left: ghost.box.left, top: ghost.box.top, width: ghost.box.width, height: ghost.box.height }}
           >
             {ghost.from.width > 60 ? (
               <div
@@ -320,10 +393,10 @@ export function HeaderSearch({
                 style={{ marginLeft: ghost.from.left - ghost.box.left, width: ghost.from.width }}
               >
                 <Search className="h-[18px] w-[18px] flex-shrink-0 text-muted-foreground" />
-                <span className={ghost.value ? "min-w-0 flex-1 truncate text-base" : "min-w-0 flex-1 truncate text-base text-muted-foreground"}>
+                <span data-ghost-text className={ghost.value ? "min-w-0 flex-1 truncate text-base" : "min-w-0 flex-1 truncate text-base text-muted-foreground"}>
                   {ghost.value || placeholder}
                 </span>
-                {ghost.value && <X className="h-4 w-4 flex-shrink-0 text-muted-foreground" />}
+                {ghost.value && <X data-ghost-text className="h-4 w-4 flex-shrink-0 text-muted-foreground" />}
               </div>
             ) : (
               <div className="flex h-11 w-11 items-center justify-center" style={{ marginLeft: ghost.from.left - ghost.box.left }}>
