@@ -187,6 +187,8 @@ export interface Fr24Routes {
   "flight/details": Fr24LiveFlightDetails
   /** A flight-tracking page's state for an ICAO callsign, as JSON TEXT (`lib/lookup/flightaware.ts` reads it). Server-side only — not a door route. */
   "flight/track": { ident: string; state: string }
+  /** A flight's own record (`lib/lookup/flightview.ts`), the service's JSON as TEXT. Server-side only — not a door route. */
+  "flight/view": { json: string }
   live: Fr24LiveFlight[]
   "airline/fleet": Fr24Fleet
   "airline/routes": Fr24AirlineRoutes

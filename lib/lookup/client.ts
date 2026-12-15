@@ -188,9 +188,14 @@ export const lookup = {
     q: { number: string; date: string; out: string; dep?: string; tz?: number; icao?: string },
     signal?: AbortSignal,
   ) => lookupGet("flight/times", q, signal),
-  /** That flight's gates, terminals and belt — "" until published. */
-  flightGates: (number: string, date: string, out?: string, signal?: AbortSignal) =>
-    lookupGet("flight/gates", { number, date, out }, signal),
+  /**
+   * That flight's gates, terminals and belt — "" until published — and its
+   * rotation. `onward` also scans the departures after it for the flight its
+   * aeroplane goes on to (the duty's last leg); without it only the return an
+   * outbound pairs with is tried.
+   */
+  flightGates: (number: string, date: string, out?: string, signal?: AbortSignal, onward?: boolean) =>
+    lookupGet("flight/gates", { number, date, out, ...(onward ? { onward: "1" } : {}) }, signal),
   /**
    * Where an aeroplane is before `at` (ISO UTC; now when omitted): the flight
    * bringing it in — landed, airborne or not yet left, and its arrival gate —

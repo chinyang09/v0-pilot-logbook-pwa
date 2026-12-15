@@ -34,3 +34,10 @@ export function describesMoreThanCode(description: string | undefined, code: str
   if (!d || !c) return false
   return !d.includes(c) && !c.includes(d)
 }
+
+/** "9VTNG" → "9V-TNG". Singapore's marks; any other is left as written. */
+export function dashRegistration(reg: string): string {
+  const r = reg.trim().toUpperCase()
+  if (!r || r.includes("-")) return r
+  return /^9V[A-Z0-9]{3}$/.test(r) ? `9V-${r.slice(2)}` : r
+}

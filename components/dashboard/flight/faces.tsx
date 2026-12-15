@@ -154,9 +154,8 @@ export function legLine(
     }
   }
   if (i === duty.legs.length - 1) {
-    // Changi's terminal "0" on our arrival: the aeroplane NIGHT-STOPS before
-    // its next flight (the owner, Nov 2026) — said first, it decides how the
-    // aeroplane is left.
+    // The aeroplane NIGHT-STOPS before its next flight (the owner, Nov 2026) —
+    // said first, it decides how the aeroplane is left.
     const stop = nightStopAfter(brief, i)
     const onward = duty.lookups?.onward
     const o = onward?.status === "done" ? onwardLines(onward.whereabouts, sep) : null
@@ -168,19 +167,29 @@ export function legLine(
   return null
 }
 
+/** On the ground this long before its next flight, the aeroplane is parked for the night. */
+export const NIGHT_STOP_GAP_MIN = 6 * 60
+
 /**
- * The aeroplane night-stops after leg `i`: Changi's own record gives the
- * arrival terminal "0" when it is parked for the night before its next
- * flight (the owner, Nov 2026: "if icargo returns terminal 0, it means it is
- * a night stop for the next connecting flight"). Only a Singapore arrival —
- * that is the record that says so.
+ * The aeroplane night-stops after leg `i`: its next flight — the
+ * registration's own list (`onward`), else the departure whose record names
+ * ours as its inbound (`onwardDeparture`) — leaves `NIGHT_STOP_GAP_MIN` or
+ * more after we arrive. It was Changi's terminal "0" (the owner, Nov 2026:
+ * "if icargo returns terminal 0, it means it is a night stop"), until that
+ * record went in Dec 2026; this reads the same fact at any airport.
  */
 export function nightStopAfter(brief: FlightBrief, i: number): boolean {
   const f = brief.duty.legs[i]
-  const g = f ? brief.duty.lookups?.gates[f.id] : undefined
-  if (g?.status !== "done") return false
-  const at = g.gates.arrival
-  return (at.airport === "SIN" || at.airport === "WSSS") && at.terminal.trim() === "0"
+  const arrive = brief.duty.times[i]?.arriveMs ?? null
+  if (!f || arrive === null) return false
+  const w = brief.duty.lookups?.onward
+  const g = brief.duty.lookups?.gates[f.id]
+  const next =
+    (w?.status === "done" ? w.whereabouts.next?.scheduledDeparture : null) ??
+    (g?.status === "done" ? g.gates.onwardDeparture : null) ??
+    null
+  const nextMs = next ? Date.parse(next) : NaN
+  return Number.isFinite(nextMs) && nextMs - arrive >= NIGHT_STOP_GAP_MIN * 60_000
 }
 
 /** The inbound aeroplane's arrival gate — where ours is parked for the turn; "" until published. */
@@ -1368,13 +1377,10 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   }
   // The gates and the times are the ticket's, beside their airports
   // (`LegTicket`) — said once. A row is left only for what a chip cannot say:
-  // a STAND where no gate is published, and why a gate is EXPECTED (the one
-  // across a short turn, `acrossTurns`).
+  // why a gate is EXPECTED (the one across a short turn, `acrossTurns`).
   const turn = duty.info?.legGates[i]
-  if (!gates?.departure.gate && gates?.departure.stand) rows.push({ label: "Departure", value: `Stand ${gates.departure.stand}` })
-  else if (!gates?.departure.gate && turn?.depFrom && turn.dep) rows.push({ label: "Departure", value: `Gate ${turn.dep}`, sub: `Expected · ${turn.depFrom} arrives there` })
-  if (!gates?.arrival.gate && gates?.arrival.stand) rows.push({ label: "Arrival", value: `Stand ${gates.arrival.stand}` })
-  else if (!gates?.arrival.gate && turn?.arrFrom && turn.arr) rows.push({ label: "Arrival", value: `Gate ${turn.arr}`, sub: `Expected · ${turn.arrFrom} leaves from it` })
+  if (!gates?.departure.gate && turn?.depFrom && turn.dep) rows.push({ label: "Departure", value: `Gate ${turn.dep}`, sub: `Expected · ${turn.depFrom} arrives there` })
+  if (!gates?.arrival.gate && turn?.arrFrom && turn.arr) rows.push({ label: "Arrival", value: `Gate ${turn.arr}`, sub: `Expected · ${turn.arrFrom} leaves from it` })
   return rows
 }
 

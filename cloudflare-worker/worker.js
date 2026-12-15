@@ -119,6 +119,7 @@ const CACHE_TTL = {
   "/aircraft/flights": 600,
   "/flight": 600,
   "/flight/track": 300,
+  "/flight/view": 120,
   "/search": 3600,
   "/airline/fleet": 86400,
   "/airline/routes": 86400,
@@ -216,6 +217,7 @@ const ROUTES = {
   "/flight": handleFlightHistory,
   "/flight/details": handleFlightDetails,
   "/flight/track": handleFlightTrack,
+  "/flight/view": handleFlightView,
   "/live": handleLive,
   "/airline/fleet": handleAirlineFleet,
   "/airline/routes": handleAirlineRoutes,
@@ -236,6 +238,7 @@ const ROUTE_DOCS = {
   "/flight?number=TR600&page=1&limit=25": "flight history for a flight number",
   "/flight/details?id=<fr24 id>": "one live flight",
   "/flight/track?ident=TGW561": "a flight-tracking page's state for an ICAO callsign (its flights about 12 days back), as JSON text",
+  "/flight/view?number=TR288&date=2026-12-15&dep=SIN": "a flight's own record (gates, belt, block times, the inbound flight) on the LOCAL date of its departure, as JSON text",
   "/live?reg=9V-TNL": "live positions (reg | airline | type | bounds=N,S,W,E)",
   "/airline/fleet?iata=TR": "an airline's fleet by type (iata= or icao=)",
   "/airline/routes?iata=TR": "every airport pair an airline flies",
@@ -488,6 +491,52 @@ async function handleFlightTrack(url, log) {
   const end = html.indexOf("</script>", at)
   const state = html.slice(at + mark.length, end < 0 ? undefined : end).trim().replace(/;\s*$/, "")
   return found({ ident, state }, "track-page")
+}
+
+/** The headers the flight-record service's own flight page sends. */
+const FLIGHT_RECORD_HEADERS = {
+  accept: "*/*",
+  "accept-language": "en-GB",
+  "content-type": "text/json",
+  origin: "https://www.flightview.com",
+  referer: "https://www.flightview.com/",
+  "user-agent": BROWSER_HEADERS["user-agent"],
+}
+
+/**
+ * A flight's own record (`lib/lookup/flightview.ts` reads it), for when the
+ * service refuses the app's servers. Only this one request is made — the
+ * Worker builds the URL from validated parts, it passes nothing through.
+ * @type {Handler}
+ */
+async function handleFlightView(url, log) {
+  const number = (url.searchParams.get("number") || "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+  const m = /^([A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4}[A-Z]?)$/.exec(number)
+  const date = url.searchParams.get("date") || ""
+  const dep = (url.searchParams.get("dep") || "").toUpperCase()
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return bad("number= and date=YYYY-MM-DD are required")
+  if (dep && !/^[A-Z]{3}$/.test(dep)) return bad("dep= must be an IATA code")
+  const target = `https://app-api.flightview.com/api/v2/flight/${m[1]}/${m[2]}?departureDate=${date}${dep ? `&departureAirport=${dep}` : ""}`
+  const started = Date.now()
+  /** @param {Partial<Attempt>} a */
+  const record = (a) =>
+    log.push({ name: "flight-record", url: target, ok: false, status: 0, ms: Date.now() - started, contentType: "", bytes: 0, challenged: false, ...a })
+  /** @type {Response} */
+  let res
+  try {
+    res = await fetch(target, { headers: FLIGHT_RECORD_HEADERS })
+  } catch (err) {
+    record({ error: errorText(err) })
+    return failed(log)
+  }
+  const text = await res.text()
+  const contentType = res.headers.get("content-type") || ""
+  if (!res.ok || !text.trimStart().startsWith("{") || !text.includes('"flight"')) {
+    record({ status: res.status, contentType, bytes: text.length, challenged: !res.ok, error: res.ok ? "not the flight record" : `HTTP ${res.status}` })
+    return failed(log)
+  }
+  record({ ok: true, status: res.status, contentType, bytes: text.length })
+  return found({ json: text }, "flight-record")
 }
 
 /** @type {Handler} */
