@@ -60,9 +60,10 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
   // 1. Every leg's gates — whose flight carries the registration assigned to
   //    it on the day, where a source has it.
   const gateAnswers = await Promise.all(
-    legs.map(async (f): Promise<[string, GateState] | null> => {
+    legs.map(async (f, i): Promise<[string, GateState] | null> => {
       if (normalizeFlightNumber(f.flightNumber || "").length < 3 || !f.date) return null
-      const answer = await lookup.flightGates(f.flightNumber, f.date, f.scheduledOut || undefined)
+      // The last leg's onward flight is looked for among the departures after it.
+      const answer = await lookup.flightGates(f.flightNumber, f.date, f.scheduledOut || undefined, undefined, i === legs.length - 1)
       return [f.id, answer.ok ? { status: "done", gates: answer.data } : { status: answer.status === 404 ? "missing" : "failed" }]
     }),
   )
@@ -73,7 +74,7 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
   }
 
   // 2. A leg still without one: the flights its aeroplane connects with — the
-  //    one bringing it in and the one taking it on, as the airport's rotation
+  //    one bringing it in and the one taking it on, as the flight's own record
   //    names them — asked for THEIR registration (the same aeroplane).
   const viaConnection: Record<string, { registration: string; via: string }> = {}
   await Promise.all(

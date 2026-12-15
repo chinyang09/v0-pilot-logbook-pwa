@@ -1,0 +1,270 @@
+/**
+ * A flight's own record from a flight-status service's data API — the
+ * replacement for Changi's flight enquiry (`icargo.net`), which stopped
+ * answering in Dec 2026 ("Invalid path"). The owner, Dec 2026: "the
+ * objective is to replace AND improve on what we have existing with icargo".
+ *
+ * What it is, measured 15 Dec 2026:
+ *
+ * | | |
+ * |---|---|
+ * | request | `GET /v2/flight/<airline>/<number>?departureDate=YYYY-MM-DD[&departureAirport=SIN]` — JSON, no session. It answers what the service's own flight page asks with that page's headers; a bare request is 403 |
+ * | date | the LOCAL date of the departure at its origin |
+ * | reach | ten days back (and more), weeks ahead on the schedule; gates appear on the day |
+ * | two legs | a number flown twice that day answers `flights: [...]` and no `flight` — asked again with `departureAirport` |
+ * | none | `{ flight: null, emptyResults: true }` |
+ * | times | "13:08, Dec 15", LOCAL at that end, no year — the end's `…DateTime` carries the offset and the year |
+ * | gives | status; gate, terminal at each end, the baggage belt; scheduled, estimated; ONE actual time per end, the latest event (OUT, then OFF in its place; ON, then "IN"); the type ("32N", "Airbus A320neo"); and `previousFlight` — the flight this aeroplane flies in on, at ANY airport |
+ * | its times | checked against the status page's four recorded times (14–15 Dec 2026): OFF and ON to the minute; its arrival "at gate" time is the IN at CGK and the LANDING at DPS (05:03Z where the IN was 05:07Z) — so OUT and IN from it are ESTIMATES (`flightViewTimes`) |
+ * | lacks | the registration, the stand, the onward flight (worked out: `isOnwardOf`) |
+ *
+ * Read by NAME, never by position; an answer that is not that JSON REJECTS,
+ * so "no such flight" is never confused with "could not ask". Pinned on real
+ * answers in `__tests__/fixtures/flightview/`. Server-side only (the door):
+ * no CORS for another origin.
+ */
+
+import type { FlightTimesRecord, FlightTimesStatus } from "./flightstats"
+
+export const FLIGHTVIEW_API = "https://app-api.flightview.com/api"
+const SITE = "https://www.flightview.com"
+
+/** The headers the service's own flight page sends. */
+export const FLIGHTVIEW_HEADERS: Record<string, string> = {
+  accept: "*/*",
+  "accept-language": "en-GB",
+  "content-type": "text/json",
+  origin: SITE,
+  referer: `${SITE}/`,
+  "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+}
+
+export interface FlightViewEnd {
+  /** IATA code. */
+  airport: string
+  gate: string
+  terminal: string
+  /** ISO UTC, null where not given. */
+  scheduled: string | null
+  estimated: string | null
+  /** OUT at the departure, IN at the arrival — recorded. */
+  gateTime: string | null
+  /** OFF at the departure, ON at the arrival — recorded. */
+  runwayTime: string | null
+  /** The end's UTC offset in minutes, as the record gives it; null when it gives none. */
+  offsetMinutes: number | null
+}
+
+export interface FlightViewFlight {
+  /** "TR288". */
+  flightNumber: string
+  status: FlightTimesStatus
+  /** The service's own word: "Arrived", "In Air", "Scheduled"… */
+  statusText: string
+  departure: FlightViewEnd
+  arrival: FlightViewEnd & { baggage: string }
+  /** IATA equipment code, "32N"; "" when not given. */
+  aircraftType: string
+  aircraftName: string
+  /** The flight the aeroplane flies in on: its number, local departure date and origin. */
+  previousFlight: { flightNumber: string; date: string; departure: string } | null
+}
+
+export type FlightViewAnswer =
+  | { kind: "found"; flight: FlightViewFlight }
+  /** The number flies more than one leg that day: ask again with one of these origins. */
+  | { kind: "legs"; departures: string[] }
+  | { kind: "none" }
+
+const MONTHS: Record<string, number> = {
+  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+}
+
+/** "+08:00" off "2026-12-15T13:08:00+08:00" → 480; null without one. */
+function offsetOf(dateTime: unknown): number | null {
+  const m = typeof dateTime === "string" ? /([+-])(\d{2}):(\d{2})$/.exec(dateTime) : null
+  if (!m) return /Z$/.test(String(dateTime ?? "")) ? 0 : null
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+}
+
+/**
+ * "13:08, Dec 15" at `offsetMin`, its year the one that puts it nearest
+ * `nearMs` (a Dec 31 departure lands Jan 1) → ISO UTC.
+ */
+export function flightViewTimeToIso(text: unknown, offsetMin: number | null, nearMs: number): string | null {
+  if (typeof text !== "string" || offsetMin === null || !Number.isFinite(nearMs)) return null
+  const m = /^(\d{1,2}):(\d{2}),\s*([A-Z][a-z]{2})\s+(\d{1,2})$/.exec(text.trim())
+  if (!m || MONTHS[m[3]] === undefined) return null
+  const year = new Date(nearMs).getUTCFullYear()
+  let best: number | null = null
+  for (const y of [year - 1, year, year + 1]) {
+    const ms = Date.UTC(y, MONTHS[m[3]], Number(m[4]), Number(m[1]), Number(m[2])) - offsetMin * 60_000
+    if (best === null || Math.abs(ms - nearMs) < Math.abs(best - nearMs)) best = ms
+  }
+  return best === null ? null : new Date(best).toISOString()
+}
+
+const STATUS: [RegExp, FlightTimesStatus][] = [
+  [/cancel/i, "cancelled"],
+  [/divert|return/i, "diverted"],
+  [/arriv|landed/i, "landed"],
+  [/depart|in air|en ?route|airborne/i, "airborne"],
+  [/schedul|delay|on time|expected/i, "scheduled"],
+]
+
+function statusOf(text: string): FlightTimesStatus {
+  for (const [re, s] of STATUS) if (re.test(text)) return s
+  return "unknown"
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "")
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
+
+function endOf(raw: Record<string, unknown>, side: "departure" | "arrival"): FlightViewEnd {
+  const dateTime = raw[side === "departure" ? "departureDateTime" : "arrivalDateTime"]
+  const offset = offsetOf(dateTime)
+  const near = typeof dateTime === "string" ? Date.parse(dateTime) : NaN
+  const t = (k: string) => flightViewTimeToIso(raw[k], offset, near)
+  return {
+    airport: str(raw.airportCode).toUpperCase(),
+    gate: str(raw.gate),
+    terminal: str(raw.terminal),
+    scheduled: t("scheduledTime"),
+    estimated: t("estimatedTime"),
+    gateTime: t(side === "departure" ? "outGateTime" : "inGateTime"),
+    runwayTime: t(side === "departure" ? "offGroundTime" : "onGroundTime"),
+    offsetMinutes: offset,
+  }
+}
+
+/** The number off the title "Tigerair (TR) 288" → "TR288". */
+function numberOf(raw: Record<string, unknown>): string {
+  const title = str(obj(raw.titles)?.main)
+  const m = /\(([A-Z0-9]{2})\)\s*(\d+[A-Z]?)\s*$/.exec(title)
+  return m ? `${m[1]}${m[2]}` : ""
+}
+
+/**
+ * The service's answer read. Throws on anything that is not its answer, so a
+ * page or an error is never taken for "no such flight".
+ */
+export function parseFlightViewAnswer(json: unknown): FlightViewAnswer {
+  const root = obj(json)
+  if (!root || !("flight" in root) || !Array.isArray(root.flights)) throw new Error("Flight record answered something else")
+  const raw = obj(root.flight)
+  if (!raw) {
+    const departures = [...new Set(root.flights.map((f) => str(obj(f)?.departureAirportCode).toUpperCase()).filter(Boolean))]
+    return departures.length ? { kind: "legs", departures } : { kind: "none" }
+  }
+  const dep = endOf(obj(raw.departure) ?? {}, "departure")
+  const arrRaw = obj(raw.arrival) ?? {}
+  const statusText = str(raw.flightStatus)
+  const aircraft = obj(raw.aircraft)
+  const prev = obj(raw.previousFlight)
+  const prevNumber = prev ? `${str(prev.airlineCode).toUpperCase()}${str(prev.flightNumber)}` : ""
+  return {
+    kind: "found",
+    flight: {
+      flightNumber: numberOf(raw),
+      status: statusOf(statusText),
+      statusText,
+      departure: dep,
+      arrival: { ...endOf(arrRaw, "arrival"), baggage: str(arrRaw.baggage) },
+      aircraftType: str(aircraft?.code),
+      aircraftName: str(aircraft?.name),
+      previousFlight:
+        prev && /^[A-Z0-9]{2}\d+/.test(prevNumber)
+          ? { flightNumber: prevNumber, date: str(prev.departureDate), departure: str(prev.departureAirport).toUpperCase() }
+          : null,
+    },
+  }
+}
+
+/** "TR0288" / "tr 288" → ["TR", "288"]; null for anything else. */
+function splitNumber(number: string): [string, string] | null {
+  const m = /^([A-Z][A-Z0-9]|[0-9][A-Z])0*(\d+[A-Z]?)$/.exec(number.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+  return m ? [m[1], m[2]] : null
+}
+
+/** The request path for `number` departing on a LOCAL date, optionally from one airport. */
+export function flightViewPath(number: string, localDate: string, departure?: string): string | null {
+  const parts = splitNumber(number)
+  if (!parts || !/^\d{4}-\d{2}-\d{2}$/.test(localDate)) return null
+  const dep = departure && /^[A-Z]{3}$/i.test(departure) ? `&departureAirport=${departure.toUpperCase()}` : ""
+  return `/v2/flight/${parts[0]}/${parts[1]}?departureDate=${localDate}${dep}`
+}
+
+/**
+ * Ask for one flight. Resolves to its record, the legs it flies that day, or
+ * none; rejects when the answer could not be read. With `departure` given, a
+ * two-leg answer is resolved by asking again for that leg.
+ */
+export async function fetchFlightView(
+  number: string,
+  localDate: string,
+  departure?: string,
+  timeoutMs = 7000,
+  fetchImpl: typeof fetch = fetch,
+): Promise<FlightViewAnswer> {
+  const path = flightViewPath(number, localDate, departure)
+  if (!path) return { kind: "none" }
+  const res = await fetchImpl(`${FLIGHTVIEW_API}${path}`, { headers: FLIGHTVIEW_HEADERS, signal: AbortSignal.timeout(timeoutMs) })
+  if (!res.ok) throw new Error(`Flight record answered ${res.status}`)
+  const json = await res.json().catch(() => {
+    throw new Error("Flight record answered something else")
+  })
+  return parseFlightViewAnswer(json)
+}
+
+/**
+ * The LOCAL date of an instant at an offset in minutes; the UTC date when the
+ * offset is unknown.
+ */
+export function localDateAt(ms: number, offsetMin: number | null): string {
+  return new Date(ms + (offsetMin ?? 0) * 60_000).toISOString().slice(0, 10)
+}
+
+/**
+ * `candidate` is the flight our aeroplane goes on to after `ours`: it names
+ * ours — number, origin and local departure date where both say — as its
+ * inbound. A day's TR289 names that day's TR288, not ours of the day before.
+ */
+export function isOnwardOf(candidate: FlightViewFlight, ours: { flightNumber: string; departure: string; date?: string }): boolean {
+  const p = candidate.previousFlight
+  const a = p && splitNumber(p.flightNumber)
+  const b = splitNumber(ours.flightNumber)
+  if (!p || !a || !b || a[0] !== b[0] || a[1] !== b[1]) return false
+  if (p.departure && ours.departure && p.departure !== ours.departure.toUpperCase()) return false
+  return !p.date || !ours.date || p.date === ours.date
+}
+
+/**
+ * The record as the logbook's tracked-times record (`FlightTimesRecord`): OFF
+ * and ON RECORDED; OUT and IN only ESTIMATES (`derived`) — its arrival "at
+ * gate" time is the landing at an airport without gate times, and a recorded
+ * time from the status page always beats it (`mergeFlightTimes`). No
+ * registration — the service gives none.
+ */
+export function flightViewTimes(f: FlightViewFlight): FlightTimesRecord {
+  return {
+    flightNumber: f.flightNumber,
+    departure: f.departure.airport,
+    arrival: f.arrival.airport,
+    departureIcao: "",
+    arrivalIcao: "",
+    scheduledOut: f.departure.scheduled,
+    scheduledIn: f.arrival.scheduled,
+    out: f.departure.gateTime,
+    off: f.departure.runwayTime,
+    on: f.arrival.runwayTime,
+    in: f.arrival.gateTime,
+    estimatedOut: f.departure.estimated,
+    estimatedIn: f.arrival.estimated,
+    status: f.status,
+    registration: "",
+    departureGate: f.departure.gate,
+    arrivalGate: f.arrival.gate,
+    baggage: f.arrival.baggage,
+    derived: [...(f.departure.gateTime ? (["out"] as const) : []), ...(f.arrival.gateTime ? (["in"] as const) : [])],
+  }
+}

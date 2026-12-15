@@ -49,8 +49,6 @@ export interface GateInfo {
   airport: string
   gate: string
   terminal: string
-  /** The parking stand — only the airport's own record carries it. */
-  stand?: string
 }
 
 export interface FlightGates {
@@ -58,21 +56,23 @@ export interface FlightGates {
   departure: GateInfo
   arrival: GateInfo & { baggage: string }
   /**
-   * Where the gates came from: the airport's own record (Changi, for a SIN
-   * end), the tracked flight, the airport boards, or nowhere yet.
+   * Where the gates came from: the flight's own record (`flightview.ts`, any
+   * airport), the tracked flight, the airport boards, or nowhere yet.
    */
   source: "airport" | "live" | "board" | "none"
   /**
-   * The rotation as the airport has it (Changi, for a SIN end): the flight
-   * this departure's aeroplane arrives on, and the one this arrival's goes on
-   * to. "" where unknown.
+   * The rotation: the flight this aeroplane flies in on (the record's own
+   * `previousFlight`), and the one it goes on to (the departure whose record
+   * names ours as its inbound — `onwardFlight` in composite.ts). "" where
+   * unknown; `onwardDeparture` is the onward's scheduled OUT, ISO UTC.
    */
   inboundFlight?: string
   onwardFlight?: string
+  onwardDeparture?: string | null
   /**
    * The flight's movement as the sources see it NOW, ISO UTC or null: the
-   * airport's own record for a Singapore end (Changi's estimated / actual
-   * block times), else the tracker's. What makes the dashboard react to a
+   * flight's own record (its estimated and recorded block times), else the
+   * tracker's. What makes the dashboard react to a
    * delay — an estimated arrival later than the schedule moves the duty's
    * estimated IN (`estimateDutyIn`).
    */
@@ -84,7 +84,7 @@ export interface FlightTimesLive {
   actualDeparture: string | null
   estimatedArrival: string | null
   actualArrival: string | null
-  /** Who said it: the airport's record, or the tracker. */
+  /** Who said it: the flight's own record, or the tracker. */
   source: "airport" | "tracker"
 }
 

@@ -85,7 +85,7 @@ describe("flight/times past the status page's reach", () => {
     vi.useRealTimers()
   })
 
-  it("asks only the tracking page, by the airline's ICAO callsign, and answers its estimates as such", async () => {
+  it("asks the tracking page by the airline's ICAO callsign when the record has nothing, and answers its estimates as such", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-11-30T07:00:00Z"))
     const urls: string[] = []
@@ -97,7 +97,9 @@ describe("flight/times past the status page's reach", () => {
       }),
     )
     const answer = await runCompositeRoute("flight/times", { number: "TR561", date: "2026-11-21", out: "21:55", dep: "DVO", tz: "480", icao: "TGW" })
-    expect(urls).toEqual(["https://www.flightaware.com/live/flight/TGW561"])
+    // The flight's own record is asked first (it answers nothing here), then
+    // the tracking page by callsign — and nothing else.
+    expect(urls.filter((u) => !u.includes("app-api.flightview.com") && !u.includes("/flight/view?"))).toEqual(["https://www.flightaware.com/live/flight/TGW561"])
     expect(answer).toMatchObject({
       ok: true,
       source: "track-page",
@@ -125,7 +127,8 @@ describe("flight/times past the status page's reach", () => {
       }),
     )
     const answer = await runCompositeRoute("flight/times", { number: "TR561", date: "2026-11-21", out: "21:55", tz: "480", icao: "TGW" })
-    expect(urls[1]).toContain("gw.test/flight/track?ident=TGW561")
+    const tracking = urls.filter((u) => u.includes("flightaware.com") || u.includes("/flight/track"))
+    expect(tracking[1]).toContain("gw.test/flight/track?ident=TGW561")
     expect(answer).toMatchObject({ ok: true, data: { off: "2026-11-21T22:42:00.000Z", status: "landed" } })
     vi.unstubAllEnvs()
   })

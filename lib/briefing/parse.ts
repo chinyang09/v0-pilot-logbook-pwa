@@ -19,7 +19,7 @@
  *   can lose.
  */
 
-import { dashRegistration } from "@/lib/lookup/changi"
+import { dashRegistration } from "@/lib/utils/string"
 import type {
   Briefing,
   BriefingAlternate,

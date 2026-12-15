@@ -230,26 +230,108 @@ describe("flight/suggest and flight/gates", () => {
     expect(calls.some((c) => c.startsWith("/airport/schedule"))).toBe(false)
   })
 
-  it("takes a Singapore end from Changi's own record — gate, stand, aeroplane and inbound — over the boards", async () => {
-    const changiPage = readFileSync(path.join(__dirname, "fixtures/changi/tr288-departure-17nov.html"), "utf8")
-    answers["icargo/do/searchFlight"] = () => new Response(changiPage, { status: 200 })
+  const record = (name: string) => readFileSync(path.join(__dirname, "fixtures/flightview", name), "utf8")
+  const recordJson = (name: string, over: (f: Record<string, unknown>) => void = () => {}) => {
+    const body = JSON.parse(record(name))
+    over(body.flight)
+    return () => new Response(JSON.stringify(body), { status: 200 })
+  }
+  const dec15 = {
+    scheduledDeparture: "2026-12-15T02:25:00.000Z",
+    scheduledArrival: "2026-12-15T05:25:00.000Z",
+    destination: end("DPS", "WADD"),
+  }
+
+  it("takes the flight's own record — gates, belt, block times and the inbound — over the boards, at any airport", async () => {
+    answers["api/v2/flight/TR/288"] = recordJson("tr288-arrived.json")
     answers["airport/schedule:departures"] = () => page([flight({ origin: end("", "", { gate: "D41", terminal: "1" }) })])
-    answers.flight = () => page([flight({ registration: "" })])
     const answer = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-10-30" })
     expect(answer).toMatchObject({
       ok: true,
+      source: "flight-record",
       data: {
         source: "airport",
-        departure: { airport: "SIN", gate: "C16", stand: "C16" },
-        flight: { registration: "9V-TNG" },
-        inboundFlight: "TR733",
+        departure: { airport: "SIN", gate: "C19", terminal: "1" },
+        arrival: { baggage: "4" },
+        inboundFlight: "TR135",
+        times: { actualDeparture: "2026-12-15T02:47:00.000Z", actualArrival: "2026-12-15T05:08:00.000Z", source: "airport" },
       },
     })
-    // Asked by the Singapore date of the scheduled departure.
-    expect(calls).toContain("/icargo/do/searchFlight")
+    // Asked by the departure's local date at its origin.
+    expect(calls).toContain("/api/v2/flight/TR/288?departureDate=2026-10-30&departureAirport=SIN")
   })
 
-  it("carries the live times: the tracker's, and the airport's own for a Singapore end", async () => {
+  it("asks the gateway when the record refuses the app's servers", async () => {
+    answers["api/v2/flight/TR/288"] = () => new Response("Forbidden", { status: 403 })
+    answers["flight/view"] = () => json({ ok: true, source: "flight-record", data: { json: record("tr288-arrived.json") } })
+    const answer = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-10-30" })
+    expect(answer).toMatchObject({ ok: true, data: { departure: { gate: "C19" }, inboundFlight: "TR135" } })
+    expect(calls).toContain("/flight/view?number=TR288&date=2026-10-30&dep=SIN")
+  })
+
+  it("finds the onward flight: the return that names ours as its inbound", async () => {
+    answers.flight = () => page([flight(dec15)])
+    answers["api/v2/flight/TR/288"] = recordJson("tr288-arrived.json")
+    answers["api/v2/flight/TR/289"] = recordJson("tr289-departed.json")
+    const answer = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-12-15" })
+    expect(answer).toMatchObject({ ok: true, data: { onwardFlight: "TR289", onwardDeparture: "2026-12-15T06:25:00.000Z" } })
+    expect(calls).toContain("/api/v2/flight/TR/289?departureDate=2026-12-15&departureAirport=DPS")
+    // Not a return of another day's TR288.
+    answers["api/v2/flight/TR/289"] = recordJson("tr289-departed.json", (f) => ((f.previousFlight as Record<string, unknown>).departureDate = "2026-12-14"))
+    const other = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-12-15" })
+    expect(other.ok && other.data.onwardFlight).toBe("")
+  })
+
+  it("with onward=1, scans the airline's departures after a leg back into base for the one we are the inbound of", async () => {
+    answers.flight = () =>
+      page([
+        flight({
+          flightNumber: "TR289",
+          origin: end("DPS", "WADD"),
+          destination: end("SIN", "WSSS"),
+          scheduledDeparture: "2026-12-15T06:25:00.000Z",
+          scheduledArrival: "2026-12-15T09:20:00.000Z",
+        }),
+      ])
+    answers["api/v2/flight/TR/289"] = recordJson("tr289-departed.json")
+    answers["airport/schedule:departures"] = () =>
+      page([
+        flight({ flightNumber: "SQ1", scheduledDeparture: "2026-12-15T10:00:00.000Z" }),
+        flight({ flightNumber: "TR300", scheduledDeparture: "2026-12-15T10:00:00.000Z" }),
+        flight({ flightNumber: "TR302", scheduledDeparture: "2026-12-15T11:00:00.000Z" }),
+        flight({ flightNumber: "TR304", scheduledDeparture: "2026-12-15T23:00:00.000Z" }),
+      ])
+    answers["api/v2/flight/TR/302"] = recordJson("tr288-scheduled.json", (f) => {
+      f.previousFlight = { airlineCode: "TR", flightNumber: 289, departureDate: "2026-12-15", departureAirport: "DPS" }
+    })
+    answers["api/v2/flight/TR/300"] = recordJson("tr288-scheduled.json")
+    const answer = await runCompositeRoute("flight/gates", { number: "TR289", date: "2026-12-15", onward: "1" })
+    expect(answer).toMatchObject({ ok: true, data: { onwardFlight: "TR302", arrival: { gate: "C16" }, inboundFlight: "TR288" } })
+    // Only the airline's, and only those leaving within six hours of our arrival.
+    expect(calls.some((c) => c.includes("/SQ/1?"))).toBe(false)
+    expect(calls.some((c) => c.includes("/TR/304?"))).toBe(false)
+    // Without onward=1 an odd number (a return) asks nothing more.
+    calls.length = 0
+    const plain = await runCompositeRoute("flight/gates", { number: "TR289", date: "2026-12-15" })
+    expect(plain.ok && plain.data.onwardFlight).toBe("")
+    expect(calls.some((c) => c.includes("/TR/302?"))).toBe(false)
+  })
+
+  it("logs a flight from the record's times ten days back — OFF recorded, IN an estimate", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-15T12:00:00Z"))
+    try {
+      answers["api/v2/flight/TR/288"] = recordJson("tr288-arrived.json")
+      const answer = await runCompositeRoute("flight/times", { number: "TR288", date: "2026-12-15", out: "02:25", dep: "SIN", tz: "480" })
+      // OFF recorded; the arrival time only an estimate of the IN.
+      expect(answer).toMatchObject({ ok: true, data: { off: "2026-12-15T02:47:00.000Z", in: "2026-12-15T05:08:00.000Z", derived: ["in"] } })
+      expect(answer.ok && answer.source).toContain("flight-record")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("carries the live times: the tracker's, and the flight's own record's", async () => {
     answers["flight/details"] = () =>
       json({ ok: true, source: "clickhandler", data: flight({ origin: end("SIN", "WSSS", { gate: "D40" }), estimatedArrival: "2026-10-30T09:20:00.000Z", actualDeparture: "2026-10-30T02:50:00.000Z" }) })
     answers.flight = () => page([flight({ live: true })])
@@ -257,8 +339,7 @@ describe("flight/suggest and flight/gates", () => {
       ok: true,
       data: { times: { actualDeparture: "2026-10-30T02:50:00.000Z", estimatedArrival: "2026-10-30T09:20:00.000Z", source: "tracker" } },
     })
-    const changiPage = readFileSync(path.join(__dirname, "fixtures/changi/tr288-departure-17nov.html"), "utf8")
-    answers["icargo/do/searchFlight"] = () => new Response(changiPage, { status: 200 })
+    answers["api/v2/flight/TR/288"] = () => new Response(record("tr288-arrived.json"), { status: 200 })
     answers.flight = () => page([flight()])
     const answer = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-10-30" })
     expect(answer.ok && answer.data.times?.source).toBe("airport")
