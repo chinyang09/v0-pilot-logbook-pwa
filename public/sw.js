@@ -67,6 +67,92 @@ async function trimCache(name, max) {
 const trimDynamicCache = () => trimCache(DYNAMIC_CACHE, DYNAMIC_CACHE_MAX_ENTRIES)
 const trimAssetCache = () => trimCache(ASSET_CACHE, ASSET_CACHE_MAX_ENTRIES)
 
+// ---------------------------------------------------------------------------
+// A cached PAGE is only as good as the files it names.
+//
+// Pages are served cache-first, and Vercel's production domain serves only the
+// CURRENT deploy's /_next/static files. A cached page whose scripts this worker
+// does not hold names files that have gone: after two deploys between launches
+// the app opened blank (measured: five core chunks 404, nothing on screen for
+// over a minute), and a route chunk missing later turned a tab switch into a
+// chunk error and a reload. So a page is served from the cache only when every
+// script and stylesheet it names is cached too, and a new page is stored only
+// once its files are — a cached page and its files always belong together.
+// ---------------------------------------------------------------------------
+const ASSET_RE = /(?:\/_next\/)?static\/(?:chunks|css)\/[^"'\\\s)?#]+\.(?:js|css)/g
+
+/** Every script and stylesheet a page (or a page payload) names, as /_next/ paths. */
+function assetsOf(text) {
+  const out = new Set()
+  for (const m of text.matchAll(ASSET_RE)) out.add("/_next/" + m[0].replace(/^\/_next\//, ""))
+  return [...out]
+}
+
+/** Those of `urls` this worker cannot serve. */
+async function missingAssets(urls) {
+  const assets = await caches.open(ASSET_CACHE)
+  const dynamic = await caches.open(DYNAMIC_CACHE)
+  const held = await Promise.all(urls.map(async (u) => !!((await assets.match(u)) || (await dynamic.match(u)))))
+  return urls.filter((_, i) => !held[i])
+}
+
+/** Fetch the files of `urls` not yet cached, four at a time. True when all are cached. */
+async function cacheAssets(urls) {
+  const missing = await missingAssets(urls)
+  if (missing.length === 0) return true
+  const cache = await caches.open(ASSET_CACHE)
+  let next = 0
+  let ok = true
+  const worker = async () => {
+    while (next < missing.length) {
+      const url = missing[next++]
+      try {
+        const response = await fetch(url, { credentials: "same-origin" })
+        if (response.ok) await cache.put(url, response)
+        else ok = false
+      } catch {
+        ok = false
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()])
+  trimAssetCache()
+  return ok
+}
+
+/**
+ * Store a fetched page — its files FIRST, and the page only if every one of
+ * them arrived, so the cache never holds a page it cannot start.
+ */
+async function storePage(keys, response) {
+  if (!response.ok || response.redirected) return null
+  const html = await response.text()
+  if (!(await cacheAssets(assetsOf(html)))) return null
+  const headers = new Headers(response.headers)
+  headers.delete("Vary")
+  const cache = await caches.open(STATIC_CACHE)
+  for (const key of keys) {
+    await cache.put(key, new Response(html, { status: response.status, statusText: response.statusText, headers }))
+  }
+  return html
+}
+
+/** The build a page belongs to — the router's `"b"` in its inline payload. */
+function buildIdOf(html) {
+  return /\\?"b\\?":\\?"([A-Za-z0-9_-]+)\\?"/.exec(html)?.[1] ?? null
+}
+
+/** `fetch`, abandoned after `ms` — for a network-first read with a cached fallback. */
+function fetchWithin(request, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms)
+    fetch(request).then(
+      (r) => { clearTimeout(timer); resolve(r) },
+      (e) => { clearTimeout(timer); reject(e) },
+    )
+  })
+}
+
 // Dynamic routes whose page shell is identical for all IDs (client-rendered).
 // We cache one shell instance and serve it for any matching request.
 const DYNAMIC_SHELL_ROUTES = [
@@ -499,58 +585,59 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Strategy 5: Page navigations - CACHE FIRST with network update (offline-first!)
+  // — but only for a cached page whose files are all here (see `storePage`).
   if (isNavigationRequest(request)) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(STATIC_CACHE)
         const urlObj = new URL(request.url)
         const pathname = urlObj.pathname
+        const keys = pathname !== request.url ? [request, pathname] : [request]
 
-        // Try to get from cache first
-        let cachedResponse = await cache.match(request)
+        const cachedResponse = (await cache.match(request)) || (await cache.match(pathname))
 
-        // Also try matching by pathname (for different URL formats)
-        if (!cachedResponse) {
-          cachedResponse = await cache.match(pathname)
-        }
-
-        // If we have a cached response, return it immediately
-        // and update the cache in the background
         if (cachedResponse) {
-          // Background update (stale-while-revalidate)
-          fetch(request)
-            .then(async (networkResponse) => {
-              if (networkResponse.ok && !networkResponse.redirected) {
-                // Only cache successful, non-redirect responses
-                await cache.put(request, networkResponse.clone())
-                // Also cache by pathname for easier matching
-                if (pathname !== request.url) {
-                  await cache.put(pathname, networkResponse)
-                }
-              }
-            })
-            .catch(() => {
-              // Network failed, but we already returned cached version
-            })
-
+          const cachedHtml = await cachedResponse.clone().text()
+          const missing = await missingAssets(assetsOf(cachedHtml))
+          if (missing.length === 0) {
+            // Coherent: start from the cache, refresh it in the background.
+            // A refresh that brings a NEWER build tells the page: this launch
+            // runs the old one, and the router answers the first page payload
+            // of the new build with a full reload — better taken now, before
+            // the pilot has touched anything, than on their first tab tap.
+            event.waitUntil(
+              (async () => {
+                const html = await storePage(keys, await fetch(request))
+                const was = buildIdOf(cachedHtml)
+                const now = html && buildIdOf(html)
+                if (!was || !now || was === now) return
+                const client = event.resultingClientId && (await self.clients.get(event.resultingClientId))
+                const targets = client ? [client] : await self.clients.matchAll({ type: "window" })
+                for (const c of targets) c.postMessage({ type: "CACHED_BUILD", build: now })
+              })().catch(() => {}),
+            )
+            return cachedResponse
+          }
+          // The cached page names files this worker does not hold — after a
+          // deploy, files the server no longer has either. Ask the network.
+          try {
+            const networkResponse = await fetchWithin(request, 4000)
+            if (networkResponse.ok && !networkResponse.redirected) {
+              event.waitUntil(storePage(keys, networkResponse.clone()).catch(() => {}))
+              return networkResponse
+            }
+          } catch {
+            // Offline or slow: the cached page is the best there is.
+          }
           return cachedResponse
         }
 
         // No cache - try network
         try {
           const networkResponse = await fetch(request)
-
-          // Cache successful HTML responses for future offline use
           if (networkResponse.ok && !networkResponse.redirected) {
-            const responseToCache = networkResponse.clone()
-            // Cache both by full URL and pathname
-            cache.put(request, responseToCache.clone())
-            if (pathname !== request.url) {
-              cache.put(pathname, responseToCache)
-            }
-            console.log("[SW] Cached page:", pathname)
+            event.waitUntil(storePage(keys, networkResponse.clone()).catch(() => {}))
           }
-
           return networkResponse
         } catch (e) {
           // Network failed, no cache - show offline page
@@ -564,6 +651,28 @@ self.addEventListener("fetch", (event) => {
 
           // Last resort - offline page
           return getOfflineFallback()
+        }
+      })()
+    )
+    return
+  }
+
+  // Strategy 5.5: page payloads (the router's RSC requests) - NETWORK FIRST.
+  // A payload carries its build's id, and the router answers one from another
+  // build with a full page RELOAD — so a payload cached by an earlier deploy
+  // and served first turned the first tap after an update into a reload.
+  // The router keeps what it fetched for the life of the page (`staleTimes`),
+  // so this is asked about once per page per launch, mostly at idle.
+  if (isRSCRequest(request) && new URL(url).origin === self.location.origin) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(DYNAMIC_CACHE)
+        try {
+          const response = await fetchWithin(request, 4000)
+          if (response.ok) cache.put(request, response.clone()).then(() => trimDynamicCache())
+          return response
+        } catch {
+          return (await cache.match(request)) || new Response("Offline", { status: 503 })
         }
       })()
     )
@@ -618,6 +727,27 @@ async function notifyClientsToSync() {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") {
     self.skipWaiting()
+  }
+
+  // The files the page loaded before this worker controlled it (the first
+  // visit) or from the browser's own cache: kept so its cached page can start.
+  if (event.data?.type === "CACHE_ASSETS" && Array.isArray(event.data.urls)) {
+    const urls = event.data.urls.filter((u) => typeof u === "string" && u.startsWith("/_next/static/"))
+    event.waitUntil(cacheAssets(urls).catch(() => {}))
+  }
+
+  // Which build the page cached for `path` belongs to — asked by a page as it
+  // starts, so a launch that ran an older build than the one now cached can
+  // move to it before the pilot touches anything (see NEW_BUILD_CACHED).
+  if (event.data?.type === "WHICH_BUILD" && typeof event.data.path === "string") {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(STATIC_CACHE)
+        const cached = await cache.match(event.data.path)
+        const build = cached ? buildIdOf(await cached.text()) : null
+        event.source?.postMessage({ type: "CACHED_BUILD", build })
+      })().catch(() => {}),
+    )
   }
 
   // Allow clients to request cache updates
@@ -697,10 +827,7 @@ async function cachePages(pages) {
         credentials: "same-origin",
         headers: { Accept: "text/html" },
       })
-      if (response.ok && !response.redirected) {
-        await cache.put(page, response)
-        console.log("[SW] Runtime cached:", page)
-      }
+      if (await storePage([page], response)) console.log("[SW] Runtime cached:", page)
     } catch (e) {
       console.warn("[SW] Failed to cache:", page, e)
     }

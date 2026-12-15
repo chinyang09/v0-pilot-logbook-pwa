@@ -29,6 +29,22 @@ function getServerSnapshot() {
   return false
 }
 
+const AUTO_RELOAD_KEY = "ooo:sw-build-reload-at"
+
+/**
+ * The build this page is running — the router's `"b"` in its inline payload.
+ * Read off the inline script tags: the payload array itself (`__next_f`) is
+ * emptied once the page has started.
+ */
+function runningBuildId(): string | null {
+  for (const sc of Array.from(document.scripts)) {
+    if (sc.src) continue
+    const m = /\\?"b\\?":\\?"([A-Za-z0-9_-]+)\\?"/.exec(sc.textContent ?? "")
+    if (m) return m[1]
+  }
+  return null
+}
+
 /** Call once from ServiceWorkerRegister to initialize SW lifecycle */
 export function initServiceWorker() {
   if (initialized || typeof window === "undefined" || !("serviceWorker" in navigator)) return
@@ -84,8 +100,61 @@ export function initServiceWorker() {
       console.error("[SW] Registration failed:", error)
     })
 
+  // Hand the worker the files this page started from. On a first visit (no
+  // worker yet) and whenever the browser's own cache answered, they never
+  // passed through it — and a cached page is served only while every file it
+  // names is held (`storePage` in sw.js), so without this the next launch
+  // could not start from the cache. Once, at idle, after the worker is ready.
+  void navigator.serviceWorker.ready.then((reg) => {
+    const send = () => {
+      const urls = new Set<string>()
+      for (const e of performance.getEntriesByType("resource")) {
+        const u = new URL(e.name, location.href)
+        if (u.origin === location.origin && u.pathname.startsWith("/_next/static/") && /\.(js|css)$/.test(u.pathname)) urls.add(u.pathname)
+      }
+      document.querySelectorAll<HTMLScriptElement>("script[src]").forEach((sc) => {
+        const u = new URL(sc.src, location.href)
+        if (u.origin === location.origin && u.pathname.startsWith("/_next/static/")) urls.add(u.pathname)
+      })
+      if (urls.size) reg.active?.postMessage({ type: "CACHE_ASSETS", urls: [...urls] })
+    }
+    if ("requestIdleCallback" in window) window.requestIdleCallback(send, { timeout: 10_000 })
+    else setTimeout(send, 5_000)
+  })
+
+  // A launch served from the cache runs the build the cache held, while the
+  // worker fetches the current one behind it. The router answers the first
+  // page payload of a newer build with a full RELOAD, so the pilot's first tab
+  // tap after a deploy was a reload. Once the worker holds a complete newer
+  // build, take that reload NOW — only while nothing has been touched yet, in
+  // the first seconds of a launch, and at most once a minute.
+  let touched = false
+  const markTouched = () => {
+    touched = true
+  }
+  window.addEventListener("pointerdown", markTouched, { capture: true, once: true })
+  window.addEventListener("keydown", markTouched, { capture: true, once: true })
+  const running = runningBuildId()
+  const onCachedBuild = (build: unknown) => {
+    if (typeof build !== "string" || !running || build === running) return
+    if (touched || performance.now() > 30_000) return
+    try {
+      const last = Number(sessionStorage.getItem(AUTO_RELOAD_KEY) || 0)
+      if (Date.now() - last < 60_000) return
+      sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()))
+    } catch {
+      return
+    }
+    console.warn("[SW] a newer build is cached — moving to it before first use")
+    window.location.reload()
+  }
+  void navigator.serviceWorker.ready.then((reg) => {
+    reg.active?.postMessage({ type: "WHICH_BUILD", path: location.pathname })
+  })
+
   // Listen for sync messages from service worker
   navigator.serviceWorker.addEventListener("message", async (event) => {
+    if (event.data?.type === "CACHED_BUILD") onCachedBuild(event.data.build)
     if (event.data?.type === "SYNC_REQUIRED") {
       const { syncService } = await import("@/lib/sync")
       await syncService.forceSyncNow()

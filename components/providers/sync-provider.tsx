@@ -83,12 +83,16 @@ async function repairAirportCodes(): Promise<void> {
  * after every cycle is safe and cheap — one keyed read when there is nothing
  * left to carry.
  */
-async function migrateSettings(): Promise<void> {
+async function migrateSettings(): Promise<boolean> {
   try {
-    if (await migrateLegacyPreferences()) console.warn("[Sync] carried this device's settings up to the account")
+    if (await migrateLegacyPreferences()) {
+      console.warn("[Sync] carried this device's settings up to the account")
+      return true
+    }
   } catch (error) {
     console.error("[Sync] settings migration failed:", error)
   }
+  return false
 }
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
@@ -144,9 +148,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           // Continue regardless - offline mode still works.
         }
         // After the pull, so the rows patched are the ones the server has.
-        await migrateSettings()
-        await repairStoredFlights()
-        await refreshAllData()
+        // The caches are refreshed only when a repair or the migration wrote
+        // something: the pull refreshes them itself when it brought anything
+        // (`onDataChanged`), and an unconditional pass here re-read every
+        // table in the busiest seconds of a launch — exactly when the pilot
+        // taps their first tab.
+        const migrated = await migrateSettings()
+        const repaired = await repairStoredFlights()
+        if (migrated || repaired > 0) await refreshAllData()
         void repairAirportCodes()
         void closeTrackedFlights()
       })()

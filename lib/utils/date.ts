@@ -161,6 +161,37 @@ export function dayKeyOfDate(now: Date): string {
   return `${local}|${utc}`
 }
 
+/**
+ * The UTC midnight of a "YYYY-MM-DD", in ms — `Date.parse(\`${ymd}T00:00:00Z\`)`
+ * without the string parse. The duty pipeline turns every duty's date into a
+ * day number inside loops over the whole roster (each rolling window, each
+ * day ahead), and parsing an ISO string there was ~130ms of a cold start at a
+ * 4× throttle. Anything not in that exact form goes through `Date.parse`, so
+ * the answer (NaN included) is always the same as before.
+ */
+export function utcMidnightMs(ymd: string): number {
+  if (ymd.length === 10 && ymd.charCodeAt(4) === 45 && ymd.charCodeAt(7) === 45) {
+    let y = 0, m = 0, d = 0, ok = true
+    for (let i = 0; i < 10; i++) {
+      if (i === 4 || i === 7) continue
+      const c = ymd.charCodeAt(i) - 48
+      if (c < 0 || c > 9) { ok = false; break }
+      if (i < 4) y = y * 10 + c
+      else if (i < 7) m = m * 10 + c
+      else d = d * 10 + c
+    }
+    // Date.UTC rolls an impossible date over (Feb 30) where the string parse
+    // answers NaN; leave those to the parse.
+    if (ok && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m)) return Date.UTC(y, m - 1, d)
+  }
+  return Date.parse(`${ymd}T00:00:00Z`)
+}
+
+function daysInMonth(y: number, m: number): number {
+  if (m === 2) return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28
+  return m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31
+}
+
 /** The UTC "YYYY-MM-DD" half of a `useDayKey()` key ("" before it is known). */
 export function utcDayOfKey(dayKey: string): string {
   return dayKey.split("|")[1] ?? ""
