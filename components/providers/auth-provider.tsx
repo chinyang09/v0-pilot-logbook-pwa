@@ -11,6 +11,10 @@ import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { classifySessionResponse, type SessionVerdict } from "@/lib/auth/shared/session-verdict"
 import { AppStatusOverlay } from "@/components/app-status-overlay"
 import { appConfirm } from "@/lib/utils/app-alert"
+import { everyWhileVisible } from "@/lib/utils/visible-interval"
+import { checkStorageOnLaunch, requestPersistentStorage } from "@/lib/storage/durability"
+import { whenIdle } from "@/lib/utils/idle"
+import { runningBuildId } from "@/hooks/use-service-worker"
 
 /**
  * Ask the server whether the session cookie is still good.
@@ -43,23 +47,6 @@ const OFFLINE_PAGES = [
   "/currencies", "/discrepancies", "/fdp", "/recently-deleted", "/feedback", "/briefing", "/summary", "/import",
 ]
 
-/**
- * Ask the browser to keep this origin's storage. Without it IndexedDB is
- * "best effort": Safari in a tab wipes it after 7 days without a visit and
- * Chrome evicts under storage pressure — and the sync queue, i.e. every edit
- * not yet pushed, lives there. Installed PWAs are usually granted it; asking
- * is free and silent, and the answer is only logged.
- */
-async function requestPersistentStorage(): Promise<void> {
-  try {
-    const storage = typeof navigator !== "undefined" ? navigator.storage : undefined
-    if (!storage?.persist || (await storage.persisted?.())) return
-    const granted = await storage.persist()
-    if (!granted) console.log("[Auth] persistent storage not granted - data may be evicted under pressure")
-  } catch {
-    // Best effort.
-  }
-}
 async function authFetch<T>(input: string, init: RequestInit, read: (res: Response) => Promise<T>): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), AUTH_FETCH_TIMEOUT_MS)
@@ -544,9 +531,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", onVisible)
     // Only while the app is on screen: a hidden tab gains nothing from a
     // network round trip every 4 minutes, and coming back runs `onVisible`.
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") checkSession({ force: true })
-    }, 240_000)
+    // Stopped outright while hidden, so it does not wake the app either.
+    const stopInterval = everyWhileVisible(() => checkSession({ force: true }), 240_000)
 
     // Initial check shortly after mount/login.
     checkSession({ force: true })
@@ -557,7 +543,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", onOnline)
       window.removeEventListener("auth:unauthorized", onUnauthorized)
       document.removeEventListener("visibilitychange", onVisible)
-      window.clearInterval(interval)
+      stopInterval()
     }
   }, [user])
 
@@ -614,18 +600,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(localSession)
           setIsLoading(false)
 
-          void requestPersistentStorage()
-          // Proactively cache pages in background for offline access
-          if ("serviceWorker" in navigator) {
-            navigator.serviceWorker.ready.then((registration) => {
-              if (registration.active) {
-                registration.active.postMessage({
-                  type: "CACHE_PAGES",
-                  pages: OFFLINE_PAGES,
-                })
-              }
-            })
-          }
+          // Keep the storage, and check the offline cache — re-fetching only
+          // what is missing or of another build, not every page every launch.
+          // At idle, a few seconds in: the launch's own work comes first.
+          window.setTimeout(() => whenIdle(() => void checkStorageOnLaunch(OFFLINE_PAGES, runningBuildId()), 5000), 3000)
           return
         }
 

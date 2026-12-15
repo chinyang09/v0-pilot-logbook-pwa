@@ -6,11 +6,17 @@
 
 import type { OcrLine } from "./core"
 
-type Reply = { id: number; ok: true; lines?: OcrLine[] } | { id: number; ok: false; error: string }
+type Reply =
+  | { id: number; ok: true; lines?: OcrLine[] }
+  | { id: number; ok: false; error: string }
+  | { loaded: true }
 
 let worker: Worker | null = null
 let workerBroken = false
 let nextId = 0
+// Started only to fetch the engine's code (`warmDeviceEngineCode`) and asked
+// nothing since: stopped once its code has loaded.
+let warmOnly = false
 const waiting = new Map<number, { resolve: (lines: OcrLine[]) => void; reject: (error: Error) => void }>()
 
 function failAll(error: Error) {
@@ -31,6 +37,17 @@ function getWorker(): Worker | null {
     return null
   }
   worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+    if ("loaded" in data) {
+      // The code is fetched — and held by the service worker for offline.
+      // An idle engine thread kept for the whole session (ONNX Runtime's
+      // JavaScript in its own heap) is memory for nothing; the camera
+      // starts a new one, from the cache, when it is wanted.
+      if (warmOnly && waiting.size === 0) {
+        worker?.terminate()
+        worker = null
+      }
+      return
+    }
     const entry = waiting.get(data.id)
     if (!entry) return
     waiting.delete(data.id)
@@ -52,6 +69,7 @@ function getWorker(): Worker | null {
 function ask(message: { type: "prime" } | { type: "read"; file: Blob }): Promise<OcrLine[]> | null {
   const w = getWorker()
   if (!w) return null
+  warmOnly = false
   const id = ++nextId
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
@@ -94,5 +112,6 @@ export async function readOnDevice(file: Blob): Promise<OcrLine[]> {
  * The worker is started and left idle; it loads no models until asked.
  */
 export function warmDeviceEngineCode(): void {
-  getWorker()
+  if (worker) return
+  if (getWorker()) warmOnly = true
 }

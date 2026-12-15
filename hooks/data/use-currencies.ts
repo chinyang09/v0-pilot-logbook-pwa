@@ -6,7 +6,7 @@ import {
   getAllCurrenciesWithStatus,
   type CurrencyWithStatus,
 } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
+import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
 
 /** One empty list, so "no data yet" is the same reference every render. */
@@ -20,7 +20,7 @@ async function fetchCurrencies(): Promise<CurrencyWithStatus[]> {
   if (!ready) return []
   const currencies = await getAllCurrenciesWithStatus()
   console.log("[Currencies] Fetched from IndexedDB:", currencies.length)
-  return currencies
+  return keepUnchangedRows(CACHE_KEYS.currencies, currencies)
 }
 
 /**

@@ -1,6 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+import { everyWhileVisible } from "@/lib/utils/visible-interval"
 
 // Module-level singleton state
 let updateAvailable = false
@@ -36,7 +37,7 @@ const AUTO_RELOAD_KEY = "ooo:sw-build-reload-at"
  * Read off the inline script tags: the payload array itself (`__next_f`) is
  * emptied once the page has started.
  */
-function runningBuildId(): string | null {
+export function runningBuildId(): string | null {
   for (const sc of Array.from(document.scripts)) {
     if (sc.src) continue
     const m = /\\?"b\\?":\\?"([A-Za-z0-9_-]+)\\?"/.exec(sc.textContent ?? "")
@@ -93,7 +94,7 @@ export function initServiceWorker() {
         lastCheck = Date.now()
         void reg.update()
       }
-      setInterval(check, HOUR)
+      everyWhileVisible(check, HOUR)
       document.addEventListener("visibilitychange", check)
     })
     .catch((error) => {

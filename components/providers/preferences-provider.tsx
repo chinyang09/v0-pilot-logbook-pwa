@@ -4,6 +4,7 @@ import type React from "react"
 import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useTheme } from "next-themes"
 import { getUserPreferences, saveUserPreferences } from "@/lib/db"
+import { deepEqual } from "@/lib/utils/structural-share"
 import { syncService } from "@/lib/sync/sync-service"
 import { resolveSeed } from "@/lib/theme/palette"
 import { applyPalette } from "@/lib/theme/apply"
@@ -121,14 +122,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   // and not while an edit of ours is still waiting to be written, or the
   // reload would put the old value back on screen until it lands.
   useEffect(() => {
-    return syncService.onDataChanged(() => {
+    return syncService.onDataChanged((changed) => {
+      // Only a change to the settings record can move them — and a new
+      // object here re-renders everything that reads the preferences, the
+      // hidden pages included, on every sync of anything.
+      if (changed && !changed.has("settings")) return
       if (debounceRef.current) return
       getUserPreferences()
         .then((prefs) => {
           if (!prefs || debounceRef.current) return
           setPreferences((prev) => {
             const next = resolve(prefs, () => prev.display.theme)
-            return {
+            const merged = {
               ...next,
               display: {
                 ...next.display,
@@ -137,6 +142,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
                 customPalette: prev.display.customPalette,
               },
             }
+            return deepEqual(prev, merged) ? prev : merged
           })
         })
         .catch(() => {})

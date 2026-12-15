@@ -5,7 +5,7 @@
  */
 
 // Core utilities
-export { CACHE_KEYS, useDBReady, refreshAllData, checkDBReady } from "./use-db"
+export { CACHE_KEYS, useDBReady, refreshAllData, refreshChangedData, checkDBReady } from "./use-db"
 
 // Domain hooks
 export { useFlights } from "./use-flights"

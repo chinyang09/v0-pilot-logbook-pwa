@@ -180,13 +180,43 @@ interface RoundTripResponse {
 const BROADCAST_CHANNEL = "oooi-sync"
 const SYNC_LOCK = "oooi-sync"
 
+/**
+ * Told after a sync wrote to the device: which collections it touched, or
+ * null when that is not known (another tab's older build, a full resync).
+ */
+export type DataChangedListener = (changed: ReadonlySet<string> | null, ids?: ChangedIds) => void
+
+/**
+ * The records a sync wrote, per collection — so a list can be PATCHED with
+ * those rows instead of read whole again. A collection missing here, or
+ * mapped to null (too many to be worth it), is re-read whole.
+ */
+export type ChangedIds = ReadonlyMap<string, ReadonlySet<string> | null>
+
+/** Past this many rows of one collection, re-reading it whole is as cheap. */
+const PATCH_ROWS_MAX = 100
+
 class SyncService {
   private status: SyncStatus = "offline"
   private listeners: Set<(status: SyncStatus) => void> = new Set()
   // Single-flight guard: concurrent triggers coalesce onto the in-flight sync
   // and await its real result, instead of returning a misleading no-op.
   private inFlight: Promise<SyncRunResult> | null = null
-  private onDataChangedCallbacks: Set<() => void> = new Set()
+  private onDataChangedCallbacks: Set<DataChangedListener> = new Set()
+  // What this cycle wrote on the device: the collections it pulled into or
+  // pushed from, "aircraftReference" for the shared pool, or ALL (null) after
+  // a full resync wiped the tables. Handed to `onDataChanged` so a pull of one
+  // crew card does not re-read every flight.
+  private changed: Set<string> | null = new Set()
+  private changedIds = new Map<string, Set<string> | null>()
+
+  private noteChanged(collection: string, ids: readonly string[]) {
+    this.changed?.add(collection)
+    if (this.changedIds.get(collection) === null) return
+    const set = this.changedIds.get(collection) ?? new Set<string>()
+    for (const id of ids) set.add(id)
+    this.changedIds.set(collection, set.size > PATCH_ROWS_MAX ? null : set)
+  }
   // Registered by the auth provider; called once on a 401 to silently refresh
   // the session before retrying the sync.
   private reauthHandler: (() => Promise<boolean>) | null = null
@@ -208,7 +238,17 @@ class SyncService {
       if (typeof BroadcastChannel !== "undefined") {
         this.channel = new BroadcastChannel(BROADCAST_CHANNEL)
         this.channel.onmessage = (e) => {
-          if ((e.data as { type?: string })?.type === "changed") this.notifyDataChanged(false)
+          const msg = e.data as { type?: string; collections?: unknown; ids?: unknown }
+          if (msg?.type !== "changed") return
+          const list = Array.isArray(msg.collections) ? msg.collections.filter((c): c is string => typeof c === "string") : null
+          // Another tab's rows: patched here too, when it said which.
+          const ids = new Map<string, Set<string> | null>()
+          if (msg.ids && typeof msg.ids === "object") {
+            for (const [c, v] of Object.entries(msg.ids as Record<string, unknown>)) {
+              ids.set(c, Array.isArray(v) ? new Set(v.filter((x): x is string => typeof x === "string")) : null)
+            }
+          }
+          this.notifyDataChanged(false, list ? new Set(list) : null, ids)
         }
       }
     }
@@ -321,16 +361,18 @@ class SyncService {
     return () => this.listeners.delete(listener)
   }
 
-  onDataChanged(callback: () => void): () => void {
+  onDataChanged(callback: DataChangedListener): () => void {
     this.onDataChangedCallbacks.add(callback)
     return () => this.onDataChangedCallbacks.delete(callback)
   }
 
-  private notifyDataChanged(broadcast = true) {
-    this.onDataChangedCallbacks.forEach((cb) => cb())
+  private notifyDataChanged(broadcast = true, changed: ReadonlySet<string> | null = null, ids: ChangedIds = new Map()) {
+    this.onDataChangedCallbacks.forEach((cb) => cb(changed, ids))
     if (broadcast) {
       try {
-        this.channel?.postMessage({ type: "changed" })
+        const idList: Record<string, string[] | null> = {}
+        for (const [c, v] of ids) idList[c] = v ? [...v] : null
+        this.channel?.postMessage({ type: "changed", collections: changed ? [...changed] : null, ids: idList })
       } catch {
         // A closed channel is not worth failing a sync over.
       }
@@ -407,6 +449,8 @@ class SyncService {
 
     try {
       this.got401 = false
+      this.changed = new Set()
+      this.changedIds = new Map()
       result = await this.runCycle(correlationId)
 
       // If the session expired mid-sync, refresh it once via the registered
@@ -423,7 +467,8 @@ class SyncService {
       }
 
       const refPulled = await this.maybePullAircraftReference(session.userId)
-      if (result.pushed > 0 || result.pulled > 0 || refPulled > 0) this.notifyDataChanged()
+      if (refPulled > 0) this.changed?.add("aircraftReference")
+      if (result.pushed > 0 || result.pulled > 0 || refPulled > 0) this.notifyDataChanged(true, this.changed, this.changedIds)
     } catch (error) {
       console.error(`[Sync ${correlationId}] error:`, error)
       result = { ...result, ok: false }
@@ -490,7 +535,11 @@ class SyncService {
 
       // Only show "syncing" for real work — a background "anything new?" that
       // comes back empty should not flash the indicator every half minute.
-      if (batch.length > 0 || state.knownSeq === 0) this.setStatus("syncing")
+      // A FIRST pull is real work: no seq known AND no sync ever completed
+      // (an account with nothing on the server never records a seq, and
+      // "knownSeq === 0" alone lit the indicator, and redrew the nav, on
+      // every 15-second poll for as long as the account stayed empty).
+      if (batch.length > 0 || (state.knownSeq === 0 && since === 0)) this.setStatus("syncing")
       if (batch.length > 0) await bumpSyncAudit("pushAttempted", batch.length)
 
       let response: { ok: boolean; status: number; data: RoundTripResponse | null }
@@ -555,6 +604,7 @@ class SyncService {
       if (data.requiresFullResync) {
         console.log(`[Sync ${correlationId}] full resync required - clearing data (queue preserved)`)
         await userDb.clearDataTablesForResync()
+        this.changed = null
         await resetAllCollectionCursors(SYNC_COLLECTIONS)
         await setRoundTripSyncState({ tombSeq: 0, knownSeq: 0 })
         await setLastSyncTime(0)
@@ -615,6 +665,7 @@ class SyncService {
       const records = (change?.records ?? []).filter((r) => r && typeof r.id === "string")
       const deletions = (change?.deletions ?? []).filter((id) => typeof id === "string")
       if (records.length === 0 && deletions.length === 0) continue
+      this.noteChanged(collection, [...records.map((r) => r.id as string), ...deletions])
 
       const normalize = COLLECTION_HANDLERS[collection].normalize as (r: ServerRecord) => ServerRecord
       const table = userDb[collection] as unknown as {
@@ -671,6 +722,7 @@ class SyncService {
       const original = byId.get(itemResult.queueItemId)
       if (!original) continue
       answered.add(original.id)
+      this.noteChanged(original.collection, [(original.data as { id: string }).id])
       const recordId = (original.data as { id: string }).id
 
       if (itemResult.success) {

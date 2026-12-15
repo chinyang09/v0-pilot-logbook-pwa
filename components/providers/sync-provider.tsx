@@ -3,7 +3,7 @@
 import type React from "react"
 import { useEffect, useRef } from "react"
 import { syncService } from "@/lib/sync"
-import { refreshAllData } from "@/hooks/data"
+import { refreshAllData, refreshChangedData } from "@/hooks/data"
 import {
   migrateLegacyPreferences,
   repairFlightTimezones,
@@ -14,6 +14,7 @@ import {
 import { applyRecentBriefingAircraft } from "@/lib/briefing/apply-aircraft"
 import { fillTrackedTimes, onTrackedTimesRequest } from "@/lib/lookup/fill-tracked-times"
 import { useAuth } from "@/components/providers/auth-provider"
+import { everyWhileVisible } from "@/lib/utils/visible-interval"
 
 /** One pass per sign-in or launch; each repair is idempotent and never fatal. */
 async function repairStoredFlights(): Promise<number> {
@@ -168,9 +169,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
 
   // Keep app caches in sync with background pulls, independent of auth state.
   useEffect(() => {
-    const unsubscribe = syncService.onDataChanged(() => {
-      console.log("[App] Data changed - refreshing all caches")
-      refreshAllData()
+    const unsubscribe = syncService.onDataChanged((changed, ids) => {
+      console.log("[App] Data changed - refreshing", changed ? [...changed].join(", ") || "nothing" : "all caches")
+      void refreshChangedData(changed, ids)
       void migrateSettings()
     })
     return unsubscribe
@@ -184,12 +185,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     const tick = () => {
       if (document.visibilityState === "visible" && navigator.onLine) void closeTrackedFlights()
     }
-    const timer = window.setInterval(tick, TRACKED_EVERY_MS)
+    const stopTimer = everyWhileVisible(tick, TRACKED_EVERY_MS)
     document.addEventListener("visibilitychange", tick)
     window.addEventListener("online", tick)
     const off = onTrackedTimesRequest(() => void closeTrackedFlights(true))
     return () => {
-      window.clearInterval(timer)
+      stopTimer()
       document.removeEventListener("visibilitychange", tick)
       window.removeEventListener("online", tick)
       off()

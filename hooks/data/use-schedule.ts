@@ -6,7 +6,7 @@ import {
   getAllScheduleEntries,
   type ScheduleEntry,
 } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
+import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
 
 /** One empty list, so "no data yet" is the same reference every render. */
@@ -20,7 +20,7 @@ async function fetchScheduleEntries(): Promise<ScheduleEntry[]> {
   if (!ready) return []
   const entries = await getAllScheduleEntries()
   console.log("[Schedule] Fetched from IndexedDB:", entries.length)
-  return entries
+  return keepUnchangedRows(CACHE_KEYS.schedule, entries)
 }
 
 /**

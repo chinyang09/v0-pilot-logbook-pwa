@@ -7,7 +7,7 @@ import {
   getUnresolvedDiscrepancies,
   type Discrepancy,
 } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
+import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 
 /** One empty list, so "no data yet" is the same reference every render. */
 const NONE: never[] = []
@@ -20,7 +20,7 @@ async function fetchDiscrepancies(): Promise<Discrepancy[]> {
   if (!ready) return []
   const discrepancies = await getAllDiscrepancies()
   console.log("[Discrepancies] Fetched from IndexedDB:", discrepancies.length)
-  return discrepancies
+  return keepUnchangedRows(CACHE_KEYS.discrepancies, discrepancies)
 }
 
 /**

@@ -2,11 +2,25 @@
 
 import { useSyncExternalStore } from "react"
 import { mutate } from "swr"
-import { initializeDB } from "@/lib/db"
+import { cache as swrCache } from "swr/_internal"
+import { shareUnchanged } from "@/lib/utils/structural-share"
+import { keyNeedsRefresh } from "@/lib/utils/refresh-keys"
+import { initializeDB, userDb, type FlightLog } from "@/lib/db"
+import { patchFlightList } from "@/lib/utils/flight-sort"
 
 /**
  * SWR cache keys for data hooks
  */
+/**
+ * A list read back from IndexedDB with every unchanged row kept as the object
+ * already in the cache (`shareUnchanged`), so a sync or a write that touched
+ * one row redraws that row's card and nothing else.
+ */
+export function keepUnchangedRows<T extends { id: string }>(key: string, next: T[]): T[] {
+  const prev = (swrCache.get(key) as { data?: unknown } | undefined)?.data
+  return shareUnchanged(Array.isArray(prev) ? (prev as T[]) : null, next)
+}
+
 export const CACHE_KEYS = {
   flights: "idb:flights",
   aircraft: "idb:aircraft",
@@ -151,6 +165,46 @@ export function useDBReady() {
 
 /** Coalesces overlapping refreshes — see `refreshAllData`. */
 let refreshInFlight: Promise<unknown> | null = null
+
+/**
+ * Refresh what a sync changed: the lists of the collections it wrote, and
+ * every derived key. A pull of one crew card no longer re-reads six hundred
+ * flights (and, before `keepUnchangedRows`, redrew every card showing one).
+ */
+export async function refreshChangedData(
+  changed: ReadonlySet<string> | null,
+  ids?: ReadonlyMap<string, ReadonlySet<string> | null>,
+): Promise<void> {
+  if (!changed) {
+    await refreshAllData()
+    return
+  }
+  // The flights the sync wrote, read and put in place; the other ~600 rows
+  // stay as they are (re-reading the table to find one changed flight was
+  // most of a background pull's main-thread time: the read's deserialising
+  // and the garbage after it). Falls back to the whole read when it cannot.
+  const flightIds = ids?.get("flights")
+  const patched = changed.has("flights") && flightIds ? await patchCachedRows(CACHE_KEYS.flights, flightIds) : false
+  await mutate((key) => (patched && key === CACHE_KEYS.flights ? false : keyNeedsRefresh(key, changed)))
+}
+
+/**
+ * Put the given flights, as now stored, into the cached flight list, in list
+ * order; a row now binned or gone leaves it. False when there is no list to
+ * patch (nothing has read it) or the read failed — the caller re-reads it.
+ */
+async function patchCachedRows(key: string, ids: ReadonlySet<string>): Promise<boolean> {
+  const prev = (swrCache.get(key) as { data?: unknown } | undefined)?.data
+  if (!Array.isArray(prev)) return false
+  try {
+    const rows = await userDb.flights.bulkGet([...ids])
+    const next = patchFlightList(prev as FlightLog[], ids, rows)
+    if (next !== prev) await mutate(key, next, { revalidate: false })
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * Refresh every cached IndexedDB-backed collection.

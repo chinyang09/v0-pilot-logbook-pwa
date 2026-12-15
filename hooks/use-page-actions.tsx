@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useState,
   useLayoutEffect,
@@ -11,6 +12,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from "react"
+import { usePageHiddenRef } from "@/hooks/use-page-active"
 
 /**
  * The action buttons the shell's header row renders for the active page.
@@ -130,6 +132,35 @@ function useRegisterActions(
 export function useRegisterMainActions(actions: ReactNode, isActive: boolean) {
   const { setMainActions } = useContext(PageActionsSettersContext) ?? defaultSetters
   useRegisterActions(actions, isActive, setMainActions)
+}
+
+/**
+ * `useRegisterMainActions` for a KEPT-ALIVE page, without the page having to
+ * render when it is hidden or shown: the buttons go in and out of the header
+ * from the route store's subscription (`usePageHiddenRef`), in the same layout
+ * phase the store publishes in, so they still arrive with the page. Passing
+ * `usePageActive()`'s boolean made the whole logbook render once more every
+ * time the pilot left it (~19 components) only to take its buttons down.
+ */
+export function useRegisterMainActionsWhileShown(actions: ReactNode) {
+  const { setMainActions: set } = useContext(PageActionsSettersContext) ?? defaultSetters
+  const actionsRef = useRef(actions)
+  const ownRef = useRef<ReactNode>(null)
+  const put = useCallback(() => {
+    ownRef.current = actionsRef.current
+    set(actionsRef.current)
+  }, [set])
+  const clear = useCallback(() => {
+    const own = ownRef.current
+    ownRef.current = null
+    set((current) => (current === own ? null : current))
+  }, [set])
+  const hiddenRef = usePageHiddenRef((hidden) => (hidden ? clear() : put()))
+  useLayoutEffect(() => {
+    actionsRef.current = actions
+    if (!hiddenRef.current) put()
+  }, [actions, put, hiddenRef])
+  useLayoutEffect(() => clear, [clear])
 }
 
 export function useRegisterDetailActions(actions: ReactNode, isActive: boolean) {

@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/components/providers/theme-provider"
 import { OCRModelsPreloader } from "@/components/ocr-models-preloader"
 import { AppAlertHost } from "@/components/ui/app-alert-host"
 import { PALETTE_BOOT_SCRIPT } from "@/lib/theme/apply"
+import { STARTUP_IMAGES } from "@/lib/pwa/startup-images"
 import "./globals.css"
 
 export const metadata: Metadata = {
@@ -23,6 +24,10 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: "black-translucent",
     title: "OOOI",
+    // The app's empty frame per device, so iOS shows it between the tap on
+    // the icon and the first paint instead of a white screen
+    // (scripts/generate-startup-images.mjs).
+    startupImage: STARTUP_IMAGES,
   },
   icons: {
     icon: "/icon-192.png",
@@ -64,8 +69,8 @@ export default function RootLayout({
         {/* The chosen palette, back on screen before the first paint — from
             localStorage, so it needs no network (see lib/theme/apply.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PALETTE_BOOT_SCRIPT }} />
-        {/* Windows tile color */}
-        <meta name="msapplication-TileColor" content="#05080B" />
+        {/* Windows tile colour: the header band, as theme-color. */}
+        <meta name="msapplication-TileColor" content="#090a0d" />
         {/* Inter is the single app typeface (sans + numbers). */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

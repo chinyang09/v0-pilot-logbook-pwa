@@ -3,7 +3,7 @@
 import { useCallback } from "react"
 import useSWR from "swr"
 import { getAllFlights, type FlightLog } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
+import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
 
 /** One empty list, so "no data yet" is the same reference every render. */
@@ -21,7 +21,7 @@ async function fetchFlights(): Promise<FlightLog[]> {
   if (!ready) return []
   const flights = await getAllFlights()
   console.log("[Flights] Fetched from IndexedDB:", flights.length)
-  return flights
+  return keepUnchangedRows(CACHE_KEYS.flights, flights)
 }
 
 /**
