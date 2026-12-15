@@ -1,5 +1,6 @@
 "use client"
 
+import { usePageActive } from "@/hooks/use-page-active"
 import * as React from "react"
 import { useRunwayInUse } from "@/hooks/use-runway-in-use"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
@@ -36,7 +37,11 @@ export function useAirportRunways(brief: FlightBrief, icao: string, metarRaw: st
   )
   const fallback = React.useMemo(() => runwayEndsFrom(info?.runways ?? []), [info])
   const a = brief.airports.get(icao)
-  const inUse = useRunwayInUse(a && hasCoordinates(a) ? a : null, geometry, fallback, reading && brief.traffic)
+  // The traffic is read only while the Flight Deck is on screen — asked here,
+  // not carried on the brief: as a field of the brief, the page being shown or
+  // hidden rebuilt the brief and redrew every tile.
+  const onScreen = usePageActive("/")
+  const inUse = useRunwayInUse(a && hasCoordinates(a) ? a : null, geometry, fallback, reading && onScreen)
   const c = metarRaw ? metarConditions(metarRaw) : null
   const shown = runwayShown(ends, c?.windDir ?? null, c?.windKt, inUse)
   return { geometry, ends, inUse, ...shown }

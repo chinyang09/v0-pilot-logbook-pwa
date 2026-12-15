@@ -35,7 +35,12 @@ export const viewport: Viewport = {
   // the mode ON SCREEN, which only the page knows (the app's own light/dark,
   // not the OS's), and a tag Next renders is put back to these static values
   // on every client navigation. PALETTE_BOOT_SCRIPT creates and owns the tag.
-  colorScheme: "dark light",
+  // No `colorScheme` either: Next puts its `<meta name="color-scheme">` back
+  // on client navigations, and Chrome takes a re-inserted color-scheme meta as
+  // a PLATFORM COLOUR change — a style recalculation of the whole document
+  // (~2,000 elements, 77–180ms at a 4× throttle on every return to the Flight
+  // Deck). next-themes sets `color-scheme` on <html> itself before the first
+  // paint, and globals.css carries the fallback.
   width: "device-width",
   initialScale: 1,
   // No page zoom — the owner's call (Nov 2026): the PWA should behave like a

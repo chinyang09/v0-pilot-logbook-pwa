@@ -22,7 +22,7 @@ import {
   Star,
 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { mutate } from "swr";
 import { CACHE_KEYS } from "@/hooks/data";
@@ -34,7 +34,7 @@ import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/u
 import { useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
-import { usePageActive } from "@/hooks/use-page-active";
+import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
 import { HeaderSearch } from "@/components/ui/header-search";
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
@@ -176,7 +176,7 @@ const NEW_SENTINEL = "__new__";
 
 export default function CrewPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = usePageSearchParams();
   const fieldType = searchParams.get("field");
   const returnUrl = searchParams.get("return") || "/logbook";
   const flightId = searchParams.get("flightId");

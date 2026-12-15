@@ -21,7 +21,7 @@ import { syncService } from "@/lib/sync";
 import { submitAirportToServer } from "@/lib/submissions/submit";
 import { Star, Plus, MapPin, Loader2 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-scroll";
@@ -33,7 +33,7 @@ import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
 import { AirportNewForm } from "@/components/airport-new-form";
 import { useDebounce } from "@/hooks/use-debounce";
-import { usePageActive } from "@/hooks/use-page-active";
+import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active";
 import { useRegisterMainActions } from "@/hooks/use-page-actions";
 import { HeaderSearch } from "@/components/ui/header-search";
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
@@ -118,7 +118,7 @@ const NEW_SENTINEL = "__new__";
 
 export default function AirportsPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const searchParams = usePageSearchParams();
   const fieldType = searchParams.get("field");
   const flightId = searchParams.get("flightId");
   const isDesktop = useIsDesktop();

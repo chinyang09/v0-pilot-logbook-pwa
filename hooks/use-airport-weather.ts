@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react"
 import useSWR from "swr"
+import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { lookup } from "@/lib/lookup/client"
 import type { WeatherAnswer } from "@/lib/weather/types"
 
@@ -20,6 +21,8 @@ import type { WeatherAnswer } from "@/lib/weather/types"
  */
 export function useAirportWeather(stations: readonly string[], active: boolean) {
   const key = active && stations.length > 0 ? `lookup:wx:${stations.join(",")}` : null
+  // Paused, not switched off, behind another tab (`useHiddenPause`).
+  const pause = useHiddenPause()
   const { data, error, isLoading, mutate } = useSWR<WeatherAnswer>(
     key,
     async () => {
@@ -33,8 +36,10 @@ export function useAirportWeather(stations: readonly string[], active: boolean) 
       dedupingInterval: 5 * 60_000,
       refreshInterval: 10 * 60_000,
       keepPreviousData: true,
+      ...pause.swr,
     },
   )
+  useRevalidateOnReturn(pause, mutate, 10 * 60_000)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshFailed, setRefreshFailed] = useState(false)
   const refresh = useCallback(() => {

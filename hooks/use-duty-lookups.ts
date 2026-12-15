@@ -21,6 +21,7 @@
 
 import { useCallback, useMemo } from "react"
 import useSWR from "swr"
+import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { useFlights } from "@/hooks/data"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber, type FlightGates } from "@/lib/lookup/flight-suggest"
@@ -129,14 +130,15 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
 
 const shiftDay = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
-export function useDutyLookups(atMs: number | null, opts: { active: boolean; fast?: boolean }) {
+export function useDutyLookups(atMs: number | null, opts: { fast?: boolean } = {}) {
   const { flights } = useFlights()
   const legs = useMemo(() => (atMs === null ? NO_FLIGHTS : dutyFlights(flights ?? NO_FLIGHTS, atMs)), [flights, atMs])
   // The key names what is asked, so a leg renumbered, re-tailed or pushed
-  // back (the inbound moves to the next leg) asks again. No key while
-  // inactive: a hidden page asks nothing.
+  // back (the inbound moves to the next leg) asks again. A hidden page asks
+  // nothing: the lookup is PAUSED there (`useHiddenPause`), its answer kept.
+  const pause = useHiddenPause()
   const key =
-    opts.active && legs.length > 0
+    legs.length > 0
       ? `lookup:duty:${legs
           .map(
             (f) =>
@@ -152,7 +154,9 @@ export function useDutyLookups(atMs: number | null, opts: { active: boolean; fas
     // every five minutes within three hours of the duty and on it, where a
     // delay (the estimated IN, `FlightGates.times`) moves by the minute.
     refreshInterval: (opts.fast ? 5 : 15) * 60_000,
+    ...pause.swr,
   })
+  useRevalidateOnReturn(pause, mutate, (opts.fast ? 5 : 15) * 60_000)
   const refresh = useCallback(() => void mutate(), [mutate])
   return {
     legs,

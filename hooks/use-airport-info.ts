@@ -1,6 +1,7 @@
 "use client"
 
 import useSWR from "swr"
+import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { AIRPORT_INFO_MAX_IDS } from "@/lib/weather/airport-info"
 import { lookup } from "@/lib/lookup/client"
 import type { AirportInfo } from "@/lib/weather/airport-info"
@@ -64,7 +65,9 @@ const NONE: Record<string, AirportInfo | null> = {}
 
 export function useAirportInfo(icaos: readonly string[], enabled: boolean): Record<string, AirportInfo | null> {
   const ids = [...new Set(icaos.map((i) => i.toUpperCase()))].sort()
-  const { data } = useSWR(enabled && ids.length ? `lookup:airport-info:${ids.join(",")}` : null, () => fetchInfo(ids), {
+  // Paused, not switched off, behind another tab (`useHiddenPause`).
+  const pause = useHiddenPause()
+  const { data, mutate } = useSWR(enabled && ids.length ? `lookup:airport-info:${ids.join(",")}` : null, () => fetchInfo(ids), {
     revalidateOnFocus: false,
     // A failed ask is asked again (a cold function or a slow source), and so
     // is an answer that left an airport out — until every one is in. Neither
@@ -75,6 +78,8 @@ export function useAirportInfo(icaos: readonly string[], enabled: boolean): Reco
     // Short: a kept answer costs no request (`fetchInfo` reads the device
     // first), and an hour's dedupe swallowed the refresh above.
     dedupingInterval: 10_000,
+    ...pause.swr,
   })
+  useRevalidateOnReturn(pause, mutate, 30 * 60_000)
   return data ?? NONE
 }

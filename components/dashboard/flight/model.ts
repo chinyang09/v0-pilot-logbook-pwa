@@ -121,8 +121,6 @@ export interface FlightBrief {
   airportInfo: Record<string, AirportInfo | null>
   /** Runway geometry (thresholds, true headings) by ICAO — OurAirports; undefined while asked, null when it has none. */
   runways: Record<string, RunwayGeo[] | null>
-  /** Whether the live traffic is read for the runways in use — the page on screen. */
-  traffic: boolean
   weather: WeatherState
   /** The airport the weather tile shows — where the duty goes next. */
   weatherStation: string | null

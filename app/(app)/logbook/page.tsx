@@ -33,8 +33,7 @@ import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { insertFlightSorted } from "@/lib/utils/flight-sort"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { useSearchParams } from "next/navigation"
-import { usePageActive } from "@/hooks/use-page-active"
+import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active"
 import { isShortcut } from "@/lib/utils/shortcuts"
 import { whenIdle } from "@/lib/utils/idle"
 import { prewarmAirportClocks } from "@/lib/db/stores/reference/airports.store"
@@ -63,7 +62,7 @@ function inSamePair(anchorMonth: number, anchorYear: number, month: number, year
 const LIST_TOP_GAP = 16
 
 export default function LogbookPage() {
-  const searchParams = useSearchParams()
+  const searchParams = usePageSearchParams()
   const { isReady: dbReady, isLoading: dbLoading } = useDBReady()
 
   const { flights, isLoading: flightsLoading, refresh: refreshFlights } = useFlights()

@@ -22,7 +22,6 @@
  */
 
 import * as React from "react"
-import { usePathname } from "next/navigation"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAircraftRecords } from "@/hooks/data/use-aircraft-records"
 import { useFlights } from "@/hooks/data/use-flights"
@@ -31,7 +30,7 @@ import { useCurrencies } from "@/hooks/data/use-currencies"
 import { currencySummary } from "@/lib/utils/dashboard/currency-summary"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
 import { usePilotStatus } from "@/hooks/data/use-pilot-status"
-import { usePageActive } from "@/hooks/use-page-active"
+import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
 import { useDayKey } from "@/hooks/use-day-key"
 import { flushSync } from "react-dom"
 import { useDutyLookups } from "@/hooks/use-duty-lookups"
@@ -288,7 +287,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // waited for the scroll to stop. The duty changes only as the pointer
   // crosses into another, so it is one render per duty crossed.
   const chosenId = useChosenDuty()
-  const pathname = usePathname()
+  const routeShown = useRouteShown()
   const isActive = usePageActive("/", () => {
     setArranging(false)
   })
@@ -461,7 +460,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   const lookupsClose = dutyAtMs !== null && !standby && Math.abs(dutyAtMs - now) <= LOOKUP_WINDOW_MS
   // Within three hours of it, or on it, a delay moves by the minute: ask more often.
   const lookupsFast = dutyAtMs !== null && (current || Math.abs(dutyAtMs - now) <= 3 * 3600_000)
-  const lookups = useDutyLookups(lookupsClose ? dutyAtMs : null, { active: isActive, fast: lookupsFast })
+  const lookups = useDutyLookups(lookupsClose ? dutyAtMs : null, { fast: lookupsFast })
   // The duty's estimated IN: the logbook's times, then the sources' live ones.
   const estimateNow = current ? nowMinute * 60_000 : null
   const estimate = React.useMemo(() => {
@@ -560,16 +559,16 @@ export function FlightDashboard({ className }: { className?: string }) {
   const airports = useAirportsByIcao(stations)
   // Runways for every airport of the duty — the airport card draws the one in
   // use; kept on the device 30 days, so this is rarely a request.
-  const airportInfo = useAirportInfo(stations, isActive && stations.length > 0)
+  const airportInfo = useAirportInfo(stations, stations.length > 0)
   // Their thresholds, for telling the runway in USE from the traffic.
-  const runways = useRunways(stations, isActive && stations.length > 0)
+  const runways = useRunways(stations, stations.length > 0)
 
   /* ── Weather ─────────────────────────────────────────────────────────── */
   // Live, whatever the duty's distance (the owner: "pull real time weather
   // instead of waiting"): the METAR is now; a TAF is read over the duty's
   // times once they are within its reach.
   const weatherClose = stations.length > 0
-  const wx = useAirportWeather(stations, isActive && weatherClose)
+  const wx = useAirportWeather(stations, weatherClose)
   // The airport the weather tile shows: where the duty is going next.
   const weatherStation = React.useMemo(() => {
     if (standby) return stations[0] ?? null
@@ -678,6 +677,15 @@ export function FlightDashboard({ className }: { className?: string }) {
         : formatZulu(ms, display),
     [display],
   )
+  // Stable while the display settings are: the timeline takes them as props,
+  // and made inside `brief` they were new functions every time ANY of its
+  // inputs moved — a lookup answering redrew the timeline and its rolling
+  // digits along with the tiles.
+  const clock = React.useCallback((ms: number) => formatInstant(ms, display, zone), [display, zone])
+  const day = React.useCallback(
+    (ms: number) => formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
+    [display, zone],
+  )
   const pref = display?.airportIdentifier
   const iataOf = React.useMemo(() => {
     const m = new Map<string, string>()
@@ -728,17 +736,14 @@ export function FlightDashboard({ className }: { className?: string }) {
       planned,
       airportInfo,
       runways,
-      // The runway in use is NOW, like the METAR — read whatever the duty's distance.
-      traffic: isActive,
       weather,
       weatherStation,
       code: (icao: string, iata?: string) =>
         getAirportDisplayCode(icao, iata || iataOf.get((icao || "").toUpperCase()), pref) || icao,
-      clock: (ms: number) => formatInstant(ms, display, zone),
-      day: (ms: number) =>
-        formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
+      clock,
+      day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, zone, isActive, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the
@@ -841,7 +846,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // sliding away under a page the card led to showed a hole where the tile
   // was (the card is set aside off the deck's route, `WidgetSheet`'s `active`).
   const cardAside = behind?.seen === true && coveredId === behind.flightId
-  const tileUnderCard = !cardAside && isActive && pathname === "/"
+  const tileUnderCard = !cardAside && isActive && routeShown
 
   // Each tile's face, built once per model: opening a card sets this page's
   // state, and rebuilding every face then (the flights strip, the airport
@@ -989,7 +994,7 @@ export function FlightDashboard({ className }: { className?: string }) {
           // The deck's own route, read with the page's commit: the card is set
           // aside in the same frame the next page arrives (the active-route
           // store follows a commit later).
-          active={isActive && pathname === "/"}
+          active={isActive && routeShown}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's

@@ -204,6 +204,32 @@ export function ensureAirportDatabase(): Promise<void> {
 /**
  * Get airports from cache or load from local public folder
  */
+/** The fields ~29k rows repeat: a few hundred zones, countries and states. */
+const INTERNED_FIELDS = ["tz", "country", "state", "city"] as const
+
+/**
+ * One copy of each repeated string across the whole table, in place. A row
+ * read from IndexedDB is a fresh copy of every string it holds, so the table
+ * in memory carried ~29k copies of "Asia/Singapore"-like time zones, countries
+ * and states.
+ * Exported for its test.
+ */
+export function internAirportStrings<T extends Partial<Record<(typeof INTERNED_FIELDS)[number], unknown>>>(rows: T[]): T[] {
+  const seen = new Map<string, string>()
+  for (const row of rows) {
+    for (const key of INTERNED_FIELDS) {
+      const v = row[key]
+      if (typeof v !== "string") continue
+      // Strings compare by VALUE, so there is no telling a copy from the kept
+      // one: every later occurrence is simply pointed at the first.
+      const kept = seen.get(v)
+      if (kept === undefined) seen.set(v, v)
+      else (row as Record<string, unknown>)[key] = kept
+    }
+  }
+  return rows
+}
+
 export async function getAirportDatabase(): Promise<Airport[]> {
   try {
     const storedVersion = await referenceDb.getMetadata("airport_version")
@@ -212,13 +238,13 @@ export async function getAirportDatabase(): Promise<Airport[]> {
     // Check if cache is valid
     if (storedVersion === DATA_VERSION && count > 0) {
       airportsSeeded = true
-      return await referenceDb.airports.toArray()
+      return internAirportStrings(await referenceDb.airports.toArray())
     }
 
     // Fetch from public/airports.min.json
     console.log("[Airport DB] Cache miss or update. Loading local file...")
     await seedFromSource()
-    return await referenceDb.airports.toArray()
+    return internAirportStrings(await referenceDb.airports.toArray())
   } catch (error) {
     console.error("[Airport DB] Critical failure:", error)
     return []
