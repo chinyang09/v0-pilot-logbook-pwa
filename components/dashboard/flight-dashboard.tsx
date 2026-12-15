@@ -30,7 +30,7 @@ import { useCurrencies } from "@/hooks/data/use-currencies"
 import { currencySummary } from "@/lib/utils/dashboard/currency-summary"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
 import { usePilotStatus } from "@/hooks/data/use-pilot-status"
-import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
+import { usePageHiddenRef } from "@/hooks/use-page-active"
 import { useDayKey } from "@/hooks/use-day-key"
 import { flushSync } from "react-dom"
 import { useDutyLookups } from "@/hooks/use-duty-lookups"
@@ -56,7 +56,7 @@ import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
 import { getAirportByIcao, getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress } from "@/lib/db/stores/reference/airports.store"
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
-import { useTick } from "./flight/instruments"
+import { usePageTick } from "./flight/instruments"
 import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
@@ -275,7 +275,9 @@ function PointerDayBody({ brief, render }: { brief: FlightBrief; render: (b: Fli
   return <>{render(b)}</>
 }
 
-export function FlightDashboard({ className }: { className?: string }) {
+// Memoised: its page re-renders as the deck hides and comes back (the full
+// width, the chips), and nothing it is handed changes then.
+export const FlightDashboard = React.memo(function FlightDashboard({ className }: { className?: string }) {
   // The duty under the timeline's pointer (null: the default, in progress or
   // next). Coming back to the page keeps it, and the timeline where it was
   // left (the owner, Nov 2026: "it needs to remember last position") —
@@ -287,10 +289,6 @@ export function FlightDashboard({ className }: { className?: string }) {
   // waited for the scroll to stop. The duty changes only as the pointer
   // crosses into another, so it is one render per duty crossed.
   const chosenId = useChosenDuty()
-  const routeShown = useRouteShown()
-  const isActive = usePageActive("/", () => {
-    setArranging(false)
-  })
   // The tiles' EDGES are judged where the pointer comes to rest.
   const pointerMs = useDeckSettled()
   const order = useTileOrder()
@@ -344,7 +342,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // not inside a tile.
   const fillsRoom = (size: TileSize) => grid !== "narrow" || size.rows >= 1.5
   const arranging = useArranging()
-  const now = useTick(isActive)
+  const now = usePageTick()
   const { preferences } = usePreferences()
   const display = preferences?.display
   const authority = preferences?.logging?.authority ?? "CAAS"
@@ -748,7 +746,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the
   // card opened, they landed after its morph and the card grew at the end.
-  useDutyAlternates(brief, isActive && legs.length > 0)
+  useDutyAlternates(brief, legs.length > 0)
 
   /* ── Opening a widget ────────────────────────────────────────────────── */
   // The tile is hidden for its card's whole life: the card's surface covers
@@ -808,11 +806,26 @@ export function FlightDashboard({ className }: { className?: string }) {
   // page left behind closes it.
   const { selectedId } = useDetailPanel()
   const [behind, setBehind] = React.useState<{ flightId: string; seen: boolean } | null>(null)
+  // Whether the page is on screen is read WITHOUT rendering it
+  // (`usePageHiddenRef`): as `usePageActive` / `useRouteShown` here, the deck
+  // rendered once more each time it hid — its root, the grid, every tile and
+  // the timeline (60 components) — for answers nothing on screen showed. Only
+  // an open card is drawn differently off the page (set aside, its tile
+  // drawn), so `away` changes only while one is open.
+  const sheetOpenRef = React.useRef(false)
+  const [away, setAway] = React.useState(false)
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden) setArranging(false)
+    // Leaving the page drops the flight's hold; the card itself is kept, set
+    // aside until the pilot is back (`WidgetSheet`'s `active`).
+    else setBehind((b) => (b ? null : b))
+    setAway((was) => (sheetOpenRef.current || was ? hidden : was))
+  })
+  React.useLayoutEffect(() => {
+    sheetOpenRef.current = sheet !== null
+  }, [sheet])
   if (behind && !behind.seen && selectedId === behind.flightId) setBehind({ ...behind, seen: true })
   if (behind?.seen && !selectedId) setBehind(null)
-  // Leaving the page drops the flight's hold; the card itself is kept, set
-  // aside until the pilot is back (`WidgetSheet`'s `active`).
-  if (behind && !isActive) setBehind(null)
   // On a phone the flight SLIDES IN over the card (`.detail-push`): the card
   // stays until it is covered, or the bare deck showed through the slide.
   const isDesktop = useIsDesktop()
@@ -846,7 +859,7 @@ export function FlightDashboard({ className }: { className?: string }) {
   // sliding away under a page the card led to showed a hole where the tile
   // was (the card is set aside off the deck's route, `WidgetSheet`'s `active`).
   const cardAside = behind?.seen === true && coveredId === behind.flightId
-  const tileUnderCard = !cardAside && isActive && routeShown
+  const tileUnderCard = !cardAside && !away
 
   // Each tile's face, built once per model: opening a card sets this page's
   // state, and rebuilding every face then (the flights strip, the airport
@@ -927,7 +940,6 @@ export function FlightDashboard({ className }: { className?: string }) {
         clock={brief.clock}
         day={brief.day}
         otherClock={otherClock}
-        active={isActive}
         height={timelinePx || 112}
       />
       <div className="h-2 shrink-0" />
@@ -991,10 +1003,9 @@ export function FlightDashboard({ className }: { className?: string }) {
           }}
           onClose={() => setSheet(null)}
           region={sheet.region}
-          // The deck's own route, read with the page's commit: the card is set
-          // aside in the same frame the next page arrives (the active-route
-          // store follows a commit later).
-          active={isActive && routeShown}
+          // Off the deck's route the card is set aside — in the same frame the
+          // next page arrives (the store's commit lands before it paints).
+          active={!away}
           // Set aside only once the flight is ON SCREEN: the flight opens in
           // a transition, and hidden on the tap the card left the bare deck
           // showing for the frames before the flight arrived (the owner's
@@ -1007,5 +1018,4 @@ export function FlightDashboard({ className }: { className?: string }) {
       )}
     </div>
   )
-}
-
+})

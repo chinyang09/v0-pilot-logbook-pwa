@@ -13,6 +13,7 @@ import { FirstSyncSplash } from "@/components/first-sync-splash"
 import { UndoToastHost } from "@/components/undo-toast"
 import { FeedbackOutbox } from "@/components/feedback-outbox"
 import { StorageNotice } from "@/components/storage-notice"
+import { CacheJanitor } from "@/components/cache-janitor"
 
 function AppLayoutContent({ children }: { children: React.ReactNode }) {
   return (
@@ -22,6 +23,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <UndoToastHost />
       <FeedbackOutbox />
       <StorageNotice />
+      <CacheJanitor />
     </AppShell>
   )
 }

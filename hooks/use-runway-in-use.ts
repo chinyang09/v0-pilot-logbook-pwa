@@ -1,6 +1,7 @@
 "use client"
 
 import useSWR from "swr"
+import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { lookup } from "@/lib/lookup/client"
 import { addObservations, classifyTraffic, FINAL_NM, summarise, type Observation, type RunwaysInUse } from "@/lib/runways/in-use"
 import { isPlaced, type RunwayGeo } from "@/lib/runways/parse"
@@ -37,7 +38,10 @@ export function useRunwayInUse(
   const usable = placed || fallbackEnds.length > 0
   const where = at ? `${at.latitude.toFixed(3)},${at.longitude.toFixed(3)}` : ""
   const key = at && usable ? `lookup:rwy-in-use:${where}:${placed ? "thr" : "ref"}` : null
-  const { data } = useSWR(
+  // Paused behind another tab, not switched off: the answer is kept and the
+  // feed asked again on return once it is older than its refresh.
+  const pause = useHiddenPause()
+  const { data, mutate } = useSWR(
     key,
     async () => {
       const p = { lat: at!.latitude, lon: at!.longitude }
@@ -50,7 +54,8 @@ export function useRunwayInUse(
       SEEN.set(where, kept)
       return summarise(kept, now)
     },
-    { refreshInterval: REFRESH_MS, revalidateOnFocus: false, dedupingInterval: 45_000 },
+    { refreshInterval: REFRESH_MS, revalidateOnFocus: false, dedupingInterval: 45_000, ...pause.swr },
   )
+  useRevalidateOnReturn(pause, mutate, REFRESH_MS)
   return data
 }

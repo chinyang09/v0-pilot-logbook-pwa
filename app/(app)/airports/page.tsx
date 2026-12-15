@@ -12,10 +12,10 @@ import {
   hasExactAirportCodeMatch,
   toggleAirportFavorite,
   getAirportByIcao,
-  getAirportByICAO,
   updateFlight,
   addCustomAirport,
-  type Airport,
+  toAirportListRow,
+  type AirportListRow,
 } from "@/lib/db";
 import { syncService } from "@/lib/sync";
 import { submitAirportToServer } from "@/lib/submissions/submit";
@@ -43,7 +43,7 @@ import { lookupAirportOnline } from "@/lib/airports/online-lookup";
 
 // Memoized airport card to prevent unnecessary re-renders during virtualization
 interface AirportCardProps {
-  airport: Airport;
+  airport: AirportListRow;
   isRecent?: boolean;
   isSelected?: boolean;
   onSelect: (icao: string) => void;
@@ -112,8 +112,14 @@ const AirportCard = memo(function AirportCard({
   );
 });
 
+/** The same list row with its favourite flipped — absent, never `false`, when off. */
+function toggledFavorite(a: AirportListRow): AirportListRow {
+  const { isFavorite, ...rest } = a;
+  return isFavorite ? rest : { ...rest, isFavorite: true };
+}
+
 /** Transient selection id for the mobile create overlay (never persisted). */
-const RAIL_LETTER = (a: Airport) => (a.isFavorite ? null : railLetter(a.icao));
+const RAIL_LETTER = (a: AirportListRow) => (a.isFavorite ? null : railLetter(a.icao));
 const NEW_SENTINEL = "__new__";
 
 export default function AirportsPage() {
@@ -234,13 +240,17 @@ export default function AirportsPage() {
   const recentAirports = useMemo(() => {
     if (flights.length === 0 || airports.length === 0) return [];
     const recentIcaoList = recentlyUsedKeys(flights, (f) => [f.departureIcao?.toUpperCase(), f.arrivalIcao?.toUpperCase()]);
-    // Indexed lookup, not a scan. This was `airports.find(…)` per recent code —
-    // up to ten passes over the whole ~10k reference table, each uppercasing
-    // every row, inside a memo that re-runs whenever `flights` changes (so:
-    // after every sync).
-    return recentIcaoList
-      .map((icao) => getAirportByICAO(airports, icao))
-      .filter((a): a is Airport => !!a && !a.isFavorite);
+    // ONE pass over the list for the handful of codes wanted. It was a
+    // code → airport index (`getAirportByICAO`), a 29k-entry map kept for the
+    // life of the list (~0.5MB) to answer about ten lookups; before that,
+    // `airports.find(…)` per code. Stored codes are uppercase already.
+    const wanted = new Map(recentIcaoList.map((icao, i) => [icao, i]));
+    const found: AirportListRow[] = new Array(recentIcaoList.length);
+    for (const a of airports) {
+      const i = wanted.get(a.icao);
+      if (i !== undefined && found[i] === undefined) found[i] = a;
+    }
+    return found.filter((a): a is AirportListRow => !!a && !a.isFavorite);
   }, [flights, airports]);
 
   /**
@@ -252,7 +262,7 @@ export default function AirportsPage() {
    * usually a handful of entries.
    */
   const favoriteAirports = useMemo(
-    () => airports.filter((a: Airport) => a.isFavorite),
+    () => airports.filter((a) => a.isFavorite),
     [airports]
   );
 
@@ -390,7 +400,7 @@ export default function AirportsPage() {
           onBack={() => setSelectedAirportIcao(null)}
           onToggleFavorite={(ic) =>
             mutateAirports((prev) =>
-              prev.map((a) => (a.icao === ic ? { ...a, isFavorite: !a.isFavorite } : a))
+              prev.map((a) => (a.icao === ic ? toggledFavorite(a) : a))
             )
           }
         />
@@ -436,9 +446,7 @@ export default function AirportsPage() {
     await toggleAirportFavorite(icao);
     // Optimistically update local state so UI reflects the change immediately
     mutateAirports((prev) =>
-      prev.map((a) =>
-        a.icao === icao ? { ...a, isFavorite: !a.isFavorite } : a
-      )
+      prev.map((a) => (a.icao === icao ? toggledFavorite(a) : a))
     );
   }, [mutateAirports]);
 
@@ -476,7 +484,7 @@ export default function AirportsPage() {
       }
 
       // Optimistically add to local state (sync, like aircraft page does)
-      mutateAirports((prev) => [...prev, newAirport]);
+      mutateAirports((prev) => [...prev, toAirportListRow(newAirport)]);
       setFr24Result(null);
 
       if (fieldType && flightId) {
@@ -516,7 +524,7 @@ export default function AirportsPage() {
           creatingRef.current = false;
           const airport = await getAirportByIcao(icao);
           if (airport) {
-            mutateAirports((prev) => [...prev, airport]);
+            mutateAirports((prev) => [...prev, toAirportListRow(airport)]);
           }
           setSelectedAirportIcao(icao);
         }}
@@ -529,7 +537,7 @@ export default function AirportsPage() {
                 onBack={() => setSelectedAirportIcao(null)}
                 onToggleFavorite={(ic) =>
                   mutateAirports((prev) =>
-                    prev.map((a) => (a.icao === ic ? { ...a, isFavorite: !a.isFavorite } : a))
+                    prev.map((a) => (a.icao === ic ? toggledFavorite(a) : a))
                   )
                 }
               />
@@ -623,7 +631,7 @@ export default function AirportsPage() {
                 {favoriteAirports.length > 0 && (
                   <PinnedSection kind="favorites">
                     {favoriteAirports
-                      .map((a: Airport) => (
+                      .map((a) => (
                         <AirportCard
                           key={a.icao}
                           airport={a}
@@ -638,7 +646,7 @@ export default function AirportsPage() {
                 {/* Recent Section (excluding favorites, which are shown above) */}
                 {recentAirports.length > 0 && (
                   <PinnedSection kind="recent">
-                    {recentAirports.map((a: Airport) => (
+                    {recentAirports.map((a) => (
                         <AirportCard
                           key={a.icao}
                           airport={a}

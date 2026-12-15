@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airport table's interned strings changing nothing (`airport-intern.test.ts`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -2972,7 +2972,7 @@ attributes each rendered fiber to the page it sits in). 4×, 600 flights,
   retries it by itself while the page is up), so what is shown is as fresh
   as before.
 - **The deck's model does not change with the page's visibility**: the
-  traffic gate is asked by the runway hook (`usePageActive("/")`), not carried
+  traffic gate is the runway hook's own pause (`useRunwayInUse`), not carried
   on `brief`; `useTick` writes a new `now` only when the MINUTE moves (coming
   back within the minute wrote a fresh millisecond stamp); `brief.clock` /
   `brief.day` are stable callbacks and `DeckTimeline` is memoised, so a lookup
@@ -2982,20 +2982,82 @@ attributes each rendered fiber to the page it sits in). 4×, 600 flights,
   re-inserted color-scheme meta as a PLATFORM COLOUR change — a style
   recalculation of the whole document, hidden pages included. next-themes
   sets `color-scheme` on <html>; globals.css has the fallback.
-- **The airport table interns its repeated strings** (`internAirportStrings`):
-  each row read from IndexedDB is a fresh copy of its time zone, country,
-  state and city — ~29k copies of a few hundred values.
+- **The airports list shares its repeated strings** (`toAirportListRow`'s
+  `seen`): each row read from IndexedDB is a fresh copy of its city and
+  country — ~29k copies of a few thousand values.
 
-Measured and LEFT: the heap is ~16MB with the main tabs visited, ~26MB with
-the airport list too, and two-thirds of the first figure is compiled
-JavaScript, not data. A page still re-renders ONCE as it hides (its own
-`isActive` flips: the deck ~60 components, the logbook ~19). Returning to the
+Measured and LEFT: the heap is ~16MB with the main tabs visited, and
+two-thirds of it is compiled JavaScript, not data. Returning to the
 deck still restyles ~1,600 elements (both pages are on screen for the
 crossfade) — `content-visibility: auto` on the tiles would not help, they are
 all on screen. Vercel's Skew Protection is not available on the project's
 plan (Hobby), and even where it is it keeps an old deployment for a limited
 window while a PWA can sit unopened for days — the worker's coherent cache
 and the launch-time move to the new build stay either way.
+
+A ninth pass (Dec 2026, the owner: lazy-load more, trim the airports list,
+cut the hide render, keep a days-long session from growing). 4×, 600 flights,
+390×844, production build:
+
+| | Before | After |
+|---|---|---|
+| heap with the airports list loaded | +8.7MB | +6.4MB |
+| the Flight Deck hiding / returning | 60 / 109–182 components | 10 / 11 |
+
+- **The airports list holds SLIM rows** (`AirportListRow`, `getAirportList`):
+  the codes it is searched by and the two lines its card shows, as fresh
+  literals (one hidden class, properties in the object — a row from
+  IndexedDB keeps them in a separate backing store) with no key for "not a
+  favourite". It held the whole stored row — id, state, coordinates,
+  elevation, zone — ~5MB for ~29k airports, to draw cards that read five
+  fields; measured 5.0 → 3.2MB. Everything that needs an airport's position
+  or zone asks the table by key (the detail panel, the flight form's
+  `useAirportByIcao` — which no longer answers from the list). The recent
+  airports are found in ONE pass over the list, not through a 29k-entry
+  code index kept for its life (~0.5MB) to answer ten lookups.
+- **Visibility is read WITHOUT rendering wherever all it does is start, stop
+  or pause** (`usePageHiddenRef`: a ref and a callback off the active-route
+  store). `usePageTick` stops the deck's clock behind another tab,
+  `useHiddenPause` / `useRevalidateOnReturn` pause and re-ask its lookups,
+  `useHeldWhileHidden` reads the store without subscribing (and takes a
+  value that moved while away on return, rendering only then), the runway
+  traffic and the alternates pause as the other lookups do, the timeline
+  follows the clock only because the clock stands still while hidden, and
+  `FlightDashboard` is memoised. As `usePageActive` / `useRouteShown` /
+  `useSyncExternalStore` each of those flipped the deck's root as it hid, and
+  the grid, every tile and the timeline rendered once more for nothing on
+  screen. Only an open card is drawn differently off the page (set aside,
+  its tile drawn): `away` changes only while one is open.
+- **SWR forgets the answers nobody is reading** (`trimIdleSWRCache`,
+  `CacheJanitor`, every 5 minutes and when the app goes to the background).
+  The deck's lookups are keyed by the duty's airports and a briefing by its
+  id (~65KB each), so a session spent scrolling the timeline through duties,
+  or opening briefings, kept every answer it had ever had. Only keys made
+  from what is on screen (`lookup:`, `idb:briefing:`,
+  `idb:aircraft-records:`) and read by NO mounted hook are dropped (a paused
+  hook behind another tab is mounted), keeping the 24 most recently asked.
+- **The worker's asset cache holds about three builds, never dropping a file
+  a cached page names** (`trimAssetCache`, `ASSET_CACHE_MAX_ENTRIES` 600 —
+  a build is ~160 files). At 1200 it kept seven builds of stale chunks, and
+  plain FIFO would have dropped first the very files that did NOT change
+  between deploys (a hashed file keeps its first entry).
+
+Measured and LEFT this pass:
+
+- **Prefetching every nav route at idle costs ~0.13MB** (blocked in an A/B:
+  14.9 → 14.8MB) and is what makes a first visit instant: kept.
+- **Rounding a list's row height to keep the virtualizer's numbers small**
+  saves nothing: its per-row `{start, size, end}` objects share ONE shape
+  across every list, and once any list (the logbook) holds a fractional
+  height V8 boxes the numbers of all of them.
+- **The logbook still renders ~19 components as it hides** (`usePageActive`
+  gates its keys, its reveal and its header actions). Cheap; its own pass.
+- **~120 navigations with a 3-hour background between every six** (60
+  simulated hours): DOM nodes and listeners flat (2,719 / 663); the heap
+  16.5 → 20.8MB, levelling off (+0.4MB over the last 15 hours), and between
+  hour 15 and hour 60 its growth is compiled code (+1.05MB — V8 optimising
+  what has become hot, which it bounds and flushes) and one FDP result's
+  worth of duties for the days the clock moved through. No leak.
 
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
@@ -5987,6 +6049,10 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   dynamic FIFO.** A hit never re-puts, so the oldest entries were the
   framework and main-app chunks, and a month of per-flight pages evicted them:
   an offline cold start then got cached HTML and a 503 for main-app.js.
+  It holds about three builds (600 entries; a build is ~160 files), trimmed
+  oldest first to 90% — but never a file a cached page names
+  (`trimAssetCache`): a file unchanged across deploys keeps its FIRST entry,
+  so plain FIFO would drop exactly the files every page still starts from.
 - **A cached page is served only with ALL its files** (`assetsOf`,
   `missingAssets`, `storePage` in `sw.js`, Dec 2026). Pages are cache-first
   and Vercel's production domain serves only the CURRENT deploy's
@@ -6955,6 +7021,10 @@ When making changes, be aware of these high-impact files:
 - Do not close `setSelectedId` / `backFromDetail` over the route — read it through `routeRef`; a new identity per navigation re-rendered every kept-alive list's rows
 - Do not read `usePathname()`, `useSearchParams()` or the current route's selection inside a kept-alive page — `useRouteShown`, `usePageSearchParams` and the scoped `useDetailPanel` (`KeepAliveDetailPanel`) answer for that page alone, or every navigation re-renders every hidden page
 - Do not give a lookup a null key while its page is hidden — pause it (`useHiddenPause`, spread into the SWR options) and ask again on return only when stale (`useRevalidateOnReturn`); and do not put a page's visibility, or a `now` finer than the minute, into a model every tile reads
+- Do not put whole airport rows back in the airports list, or answer a lookup that needs a position or a zone from it — the list is `AirportListRow` (codes, name, city, country, favourite) and everything else asks the table by key. And do not build a code index over the whole list to find a handful of airports
+- Do not read a kept-alive page's visibility with a rendering hook (`usePageActive`, `useRouteShown`, `useSyncExternalStore` on the store) where all it does is start, stop or pause something — `usePageHiddenRef`, `usePageTick`, `useHiddenPause`; render on visibility only what is DRAWN differently off the page
+- Do not let SWR keys made from what is on screen grow without a bound — a new family of them takes one of `swr-trim.ts`'s prefixes; and never drop a key a mounted hook reads
+- Do not trim the worker's asset cache by age alone — `trimAssetCache` keeps every file a cached page names
 - Do not render a `<meta name="color-scheme">` (Next's `viewport.colorScheme`) — Next re-inserts metadata on client navigations and Chrome restyles the whole document for it; `color-scheme` is set on <html> by next-themes and by globals.css
 - Do not parse a "YYYY-MM-DD" with `new Date(s + "T00:00:00Z")` / `Date.parse` inside a loop over duties or days — `utcMidnightMs`
 - Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"

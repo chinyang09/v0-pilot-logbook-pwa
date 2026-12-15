@@ -9,9 +9,13 @@ const MODELS_CACHE = `skylog-models-${CACHE_VERSION}`
 // per-flight pages and RSC payloads pushed them out — after which an offline
 // cold start got cached HTML and a 503 for main-app.js, i.e. a blank app.
 const ASSET_CACHE = `skylog-assets-${CACHE_VERSION}`
-// Generous: one build is a few hundred chunks at most, and FIFO drops older
-// builds' chunks first because the current build's were inserted after them.
-const ASSET_CACHE_MAX_ENTRIES = 1200
+// A build is ~160 files (Dec 2026), so this holds about three builds' worth.
+// It was 1200: seven builds of stale chunks, ~35MB of the storage quota, kept
+// for no page that could ask for them. The trim never drops a file a cached
+// PAGE names (`trimAssetCache`), so the current build's start-up files stay
+// however old their entries are — a hashed file that did not change between
+// deploys keeps its FIRST entry, and plain FIFO would drop it first.
+const ASSET_CACHE_MAX_ENTRIES = 600
 
 // OCR model files for offline support (critical for offline OCR functionality)
 const OCR_MODEL_FILES = [
@@ -65,7 +69,35 @@ async function trimCache(name, max) {
   }
 }
 const trimDynamicCache = () => trimCache(DYNAMIC_CACHE, DYNAMIC_CACHE_MAX_ENTRIES)
-const trimAssetCache = () => trimCache(ASSET_CACHE, ASSET_CACHE_MAX_ENTRIES)
+
+/**
+ * Trim the asset cache, oldest first, to 90% of its cap (so the next few puts
+ * do not each trim again) — never dropping a file a cached page names.
+ */
+async function trimAssetCache() {
+  try {
+    const cache = await caches.open(ASSET_CACHE)
+    const keys = await cache.keys()
+    if (keys.length <= ASSET_CACHE_MAX_ENTRIES) return
+    const keep = new Set()
+    const pages = await caches.open(STATIC_CACHE)
+    for (const request of await pages.keys()) {
+      const response = await pages.match(request)
+      if (response && (response.headers.get("content-type") || "").includes("text/html")) {
+        for (const asset of assetsOf(await response.text())) keep.add(asset)
+      }
+    }
+    let excess = keys.length - Math.floor(ASSET_CACHE_MAX_ENTRIES * 0.9)
+    for (const request of keys) {
+      if (excess <= 0) break
+      if (keep.has(new URL(request.url).pathname)) continue
+      await cache.delete(request)
+      excess--
+    }
+  } catch (e) {
+    // Trimming is best-effort — never let it surface.
+  }
+}
 
 // ---------------------------------------------------------------------------
 // A cached PAGE is only as good as the files it names.
