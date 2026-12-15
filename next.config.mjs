@@ -65,6 +65,16 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // The client router keeps each page's server payload this long. Every page
+  // is a client-rendered shell whose payload never changes within a build,
+  // so there is nothing to refetch — but at the defaults (5 min static, 0
+  // dynamic) a tab switch after a few minutes away waited on a round trip to
+  // the server first: ~350ms on a 300ms link, seconds on a phone whose radio
+  // had gone to sleep in the background. Kept for the life of the page; a new
+  // build arrives with the reload the update banner asks for.
+  experimental: {
+    staleTimes: { dynamic: 60 * 60 * 24, static: 60 * 60 * 24 * 30 },
+  },
   // PROFILE_BUILD=1 only: ship source maps so a CPU profile names functions.
   productionBrowserSourceMaps: process.env.PROFILE_BUILD === "1",
   compiler: {

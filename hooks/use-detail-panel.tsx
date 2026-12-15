@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo, startTransition, type ReactNode } from "react"
+import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, useInsertionEffect, useRef, useMemo, startTransition, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { KEEPALIVE_DETAIL_ROUTES } from "@/components/keep-alive-routes"
 
@@ -286,7 +286,21 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     saveSelection(currentBase, null)
   }, [searchParams, currentBase, pathname])
 
+  // The route, read through a ref so `setSelectedId` and `backFromDetail` keep
+  // ONE identity for the life of the app. Closed over directly, they changed
+  // on every navigation — and every kept-alive list hands them to its
+  // memoised rows (through `onEdit` / `onDelete`), so each tab switch
+  // re-rendered every visible flight card twice (~490 components at a time)
+  // on the page being left. Written in an INSERTION effect: it runs before
+  // every layout effect of the commit, so a child that selects in its own
+  // layout effect on arriving already sees the new route.
+  const routeRef = useRef({ currentBase, pathname, searchParams, router })
+  useInsertionEffect(() => {
+    routeRef.current = { currentBase, pathname, searchParams, router }
+  }, [currentBase, pathname, searchParams, router])
+
   const setSelectedId = useCallback((id: string | null, opts?: SetSelectedIdOptions) => {
+    const { currentBase, pathname, searchParams, router } = routeRef.current
     const explicit = opts?.explicit !== false
     backClearedRef.current = false
 
@@ -353,9 +367,10 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     if (!id?.startsWith("__")) {
       saveSelection(currentBase, id)
     }
-  }, [currentBase, pathname, router, searchParams])
+  }, [])
 
   const backFromDetail = useCallback(() => {
+    const { currentBase, router } = routeRef.current
     if (arrivedBaseRef.current !== currentBase) {
       setSelectedId(null)
       return
@@ -370,7 +385,7 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     pushedBaseRef.current = null
     clearOnLeaveRef.current = currentBase
     router.back()
-  }, [currentBase, router, setSelectedId])
+  }, [setSelectedId])
 
   // Re-sync ?selected= into the URL when returning to a keep-alive tab whose
   // EXPLICIT selection survived in state (tab navigation links carry no query,

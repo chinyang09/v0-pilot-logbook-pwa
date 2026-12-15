@@ -24,6 +24,7 @@ import type {
 import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
+import { utcMidnightMs } from "@/lib/utils/date"
 import { scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
 import {
   acclimatisedOffsetsAtEachDuty,
@@ -1418,8 +1419,7 @@ export function includesLocalNight(
 
 /** Convert YYYY-MM-DD to days since a reference for absolute comparison */
 function dateToDays(dateStr: string): number {
-  const d = new Date(dateStr + "T00:00:00Z")
-  return Math.floor(d.getTime() / 86400000)
+  return Math.floor(utcMidnightMs(dateStr) / 86400000)
 }
 
 /** The UTC day number of an instant — the same scale as `dateToDays`. */

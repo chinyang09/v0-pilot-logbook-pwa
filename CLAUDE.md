@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -2902,6 +2902,48 @@ frame ~10% cheaper overall. What a frame still costs is the tiles re-reading
 the pointer (the duty and limits faces each minute crossed — at a fling's
 speed, every frame), the label's roll, and the chart stepping its grid.
 
+A seventh pass (Dec 2026, the owner: "navigating between pages at times causes
+delay and lag. Especially on first open and after prolong use or prolong
+background") measured what the earlier passes could not: a real network, a
+deploy between launches, and a page left for hours (a skewed `Date`, the page
+frozen with `Page.setWebLifecycleState`). 4×, 600 flights, 390×844:
+
+| | Before | After |
+|---|---|---|
+| a tab switch after 5+ minutes away, 300ms link, no worker cache | waited on the server: ~350ms (seconds on a phone whose radio slept) | 40–70ms, no request |
+| first launch after two deploys | BLANK: five core chunks 404, nothing on screen | the cached build, then moved to the new one in its first second |
+| first tab tap after a deploy | a full page reload | 60–120ms |
+| cold start, long tasks until settled | 1066ms (worst 457) | 552ms (worst 187) |
+| leaving the logbook | every visible card re-rendered twice (~490 components a pass) | ~150 components |
+
+- **The router keeps every page's payload for the life of the page**
+  (`experimental.staleTimes` in `next.config.mjs`). At the defaults (5 min
+  static, 0 dynamic) the first tab switch after a few minutes away asked the
+  server for the page's payload and waited for it — and fired a prefetch storm
+  (ten requests on one tap). Every page here is a client shell whose payload
+  never changes within a build.
+- **The worker's page cache is COHERENT** (see "PWA Details").
+- **`setSelectedId` and `backFromDetail` keep one identity**
+  (`use-detail-panel.tsx`, the route read through a ref set in an insertion
+  effect). Closed over the route, they changed on every navigation, and the
+  lists hand them to their memoised rows through `onEdit` / `onDelete`.
+- **A stored date's day number is read off its digits** (`utcMidnightMs`,
+  `lib/utils/date.ts`): `dateToDays` in the FDP calculator and the limits
+  detail parsed an ISO string inside loops over the whole roster — ~130ms of a
+  cold start at 4×; the cold start's busy time went 2.3s → 1.4s.
+- **A launch refreshes the caches only when it wrote something** — the
+  initial sync's pull refreshes them itself (`onDataChanged`); the
+  unconditional pass after the repairs re-read every table in the seconds the
+  pilot taps their first tab.
+
+Measured and LEFT: returning to the Flight Deck still costs ~150ms at 4×,
+nearly all of it the browser restyling and laying out the ~1,600 elements the
+page unskips (the deck timeline's `scrollLeft` read in `placeAt` is where that
+layout is forced — moving it only moves the cost). A resume after six hours
+costs ~400ms of long tasks spread over ~7s (one coalesced sync, the session
+check, the lookups re-asked) — no burst worth staggering. Heap after 45 more
+navigations: 16.0 → 18.9MB, listeners flat.
+
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
 fibers mounting, mostly framer `motion` and Radix. The first Dashboard visit
@@ -4465,6 +4507,11 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   (the dashboard) always clear it
 - Each persistent page re-syncs its detail panel via its `usePageActive` callback (`syncDetailPanel`)
 - Selections stored in `sessionStorage` for restoration across full page reloads
+- `setSelectedId` and `backFromDetail` are STABLE for the life of the app —
+  the route is read through `routeRef` (written in an insertion effect, so a
+  child's layout effect in the same commit sees the new route). Do not put the
+  route back in their dependencies: every kept-alive list passes them to its
+  memoised rows, and each navigation re-rendered all of them
 - `setSelectedId(id, { explicit: false })` is for **programmatic** selections
   (e.g. settings auto-selecting a section to fill the desktop panel): it skips
   the `?selected=` URL write and the explicit-selection flag, both of which
@@ -4961,6 +5008,11 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
   (`compiler.removeConsole`, keeping `error`/`warn`) — don't rely on `console.log`
   side effects, and use `console.error`/`console.warn` for anything that must
   surface in production
+- **The client router never refetches a page within its life**
+  (`experimental.staleTimes`: dynamic a day, static 30 days). Every page is a
+  client-rendered shell whose server payload is fixed per build; a new build
+  arrives by a reload. Do not lower these — at the defaults a tab switch after
+  five minutes waited on the server
 - **FDP pipeline results are memoized at module level** (`hooks/data/use-fdp-data.ts`
   → `computeFDPResult`): the dashboard isn't keep-alive, so its `useMemo` dies on
   every navigation — the module cache makes re-mounts a cache hit. It is keyed
@@ -5882,6 +5934,31 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   dynamic FIFO.** A hit never re-puts, so the oldest entries were the
   framework and main-app chunks, and a month of per-flight pages evicted them:
   an offline cold start then got cached HTML and a 503 for main-app.js.
+- **A cached page is served only with ALL its files** (`assetsOf`,
+  `missingAssets`, `storePage` in `sw.js`, Dec 2026). Pages are cache-first
+  and Vercel's production domain serves only the CURRENT deploy's
+  `/_next/static` files, so a cached page whose scripts the worker did not hold
+  opened BLANK after two deploys between launches (measured: five core chunks
+  404, nothing on screen). Now a page is served from the cache only when every
+  script and stylesheet it names is cached; otherwise the network is asked
+  first (4s), the cached page the fallback. A page is STORED — the background
+  refresh, `CACHE_PAGES` — only after its files are, so the cache never holds
+  a page it cannot start. The page also hands the worker the files it started
+  from (`CACHE_ASSETS`, at idle): on a first visit, before the worker
+  controlled it, none of them passed through the worker.
+- **A launch that ran an older build moves to the new one before first use.**
+  The router answers a page payload from another build with a full RELOAD, so
+  after a deploy the first tab tap reloaded the app. When the background
+  refresh stores a page of a NEWER build, the worker says so (`CACHED_BUILD`,
+  also the answer to the page's `WHICH_BUILD` as it starts), and the page
+  reloads onto it — only before anything has been touched, in the first 30s,
+  at most once a minute (`ooo:sw-build-reload-at`). Measured: the move lands
+  inside the first second, and no tap reloads after it.
+- **Page payloads (RSC requests) are NETWORK-FIRST** (4s, the cache the
+  offline fallback). Served cache-first, a payload from an earlier deploy
+  turned the first tap into that reload. The router keeps what it fetched for
+  the life of the page (`staleTimes`), so this is about one request per page
+  per launch, mostly the idle prefetch.
 - **The catch-all caches SAME-ORIGIN only.**
 - **The Inter stylesheet is fetched `crossOrigin="anonymous"`** — CORS mode, so
   the SW can cache it; a no-cors response is opaque and was never stored.
@@ -6820,6 +6897,10 @@ When making changes, be aware of these high-impact files:
 - Do not go back to `@gutenye/ocr-node` / `ocr-browser` — their plumbing recognised the keypad, pulled in 10MB of opencv.js for the browser, and had no way to stop early. The models are the same; `lib/ocr/engine/core.ts` is the plumbing, once for both runtimes
 - Do not load a cross-origin resource without CORS (`crossOrigin="anonymous"`, or a CORP header from its server) — every response carries `Cross-Origin-Embedder-Policy: require-corp` so the OCR engine can run multi-threaded, and a no-cors cross-origin image, script or iframe is now BLOCKED, not merely opaque. Do not drop the COOP/COEP headers to get one working, and do not switch to `credentialless` (Safari lacks it, so the platforms would diverge)
 - Do not call `skipWaiting()` on install or reload on every `controllerchange` — a new worker waits for the user's "Update"; and do not put `/_next/static` back in the trimmed dynamic cache
+- Do not serve a cached page whose files the worker does not hold, or store a page before its files — `missingAssets` / `storePage` in `sw.js`; after two deploys such a page opened blank. And do not serve a page payload (RSC) cache-first: one from another build makes the router reload the whole app
+- Do not lower `experimental.staleTimes` or let the client router refetch a page it already holds — the first tab switch after five minutes away waited on a server round trip
+- Do not close `setSelectedId` / `backFromDetail` over the route — read it through `routeRef`; a new identity per navigation re-rendered every kept-alive list's rows
+- Do not parse a "YYYY-MM-DD" with `new Date(s + "T00:00:00Z")` / `Date.parse` inside a loop over duties or days — `utcMidnightMs`
 - Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"
 - Do not read "today" in a memo keyed only on data — a dashboard left open overnight froze its recency and its period. Depend on `useDayKey()`
 - Do not let recency read as met on or after its lapse date, whatever the counts say, and do not count a flight exactly 90 days back — `lapseIso` is the first day NOT current

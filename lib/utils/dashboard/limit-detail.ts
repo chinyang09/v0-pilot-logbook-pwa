@@ -12,12 +12,13 @@
  */
 
 import { calculateRollingStats } from "@/lib/utils/roster/fdp-calculator"
+import { utcMidnightMs } from "@/lib/utils/date"
 import { DEFAULT_FTL_LIMITS, type DutyPeriod, type FTLLimits } from "@/types/entities/roster.types"
 
 export type LimitId = "duty-14" | "duty-28" | "flight-28" | "flight-365"
 
 const DAY = 86_400_000
-const dayMs = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`)
+const dayMs = utcMidnightMs
 const utcDay = (ms: number) => Math.floor(ms / DAY) * DAY
 
 interface Window {
