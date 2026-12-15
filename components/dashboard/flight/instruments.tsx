@@ -14,6 +14,7 @@
 
 import { formatDayAt } from "@/lib/utils/date"
 import * as React from "react"
+import { usePageHiddenRef } from "@/hooks/use-page-active"
 import { TriangleAlert, OctagonAlert, Info } from "lucide-react"
 
 import { formatDutyClock, formatRestSpan, restMinimumText, type SectorLeg } from "@/lib/utils/dashboard/duty-status"
@@ -97,31 +98,61 @@ export function useTick(active: boolean): number {
   const [now, setNow] = React.useState(() => Date.now())
   React.useEffect(() => {
     if (!active) return
-    let interval = 0
-    // Catch up first — the tab may have been away for hours — then align to
-    // the next minute boundary and hold to it. Nothing on this page is shown
-    // to the second, so a 1Hz tick re-rendered the whole panel sixty times for
-    // every change a reader could actually see.
-    //
-    // Both are timeout CALLBACKS rather than a synchronous write, which is
-    // what keeps this out of the compiler's set-state-in-effect rule.
-    //
-    // A new value only when the MINUTE moved: the page coming back within the
-    // minute it left wrote a fresh millisecond stamp, which rebuilt every
-    // model reading `now` and redrew every tile on the Flight Deck.
-    const tick = () => setNow((prev) => (Math.floor(prev / 60_000) === Math.floor(Date.now() / 60_000) ? prev : Date.now()))
-    const catchUp = window.setTimeout(tick, 0)
-    const align = window.setTimeout(() => {
-      tick()
-      interval = window.setInterval(tick, 60_000)
-    }, 60_000 - (Date.now() % 60_000))
-    return () => {
-      window.clearTimeout(catchUp)
-      window.clearTimeout(align)
-      if (interval) window.clearInterval(interval)
-    }
+    return startMinuteTicks(setNow)
   }, [active])
   return now
+}
+
+/**
+ * `useTick` for a kept-alive page: ticking while the page is shown, stopped
+ * behind another tab — and neither hiding nor returning renders the page
+ * (`usePageHiddenRef`). As `useTick(isActive)` the flag's flip re-rendered the
+ * Flight Deck's root, and with it the deck, each time it hid. On return it
+ * catches up at once; a return within the same minute changes nothing.
+ */
+export function usePageTick(): number {
+  const [now, setNow] = React.useState(() => Date.now())
+  const stopRef = React.useRef<(() => void) | null>(null)
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    stopRef.current?.()
+    stopRef.current = hidden ? null : startMinuteTicks(setNow)
+  })
+  React.useEffect(() => {
+    if (!hiddenRef.current) stopRef.current = startMinuteTicks(setNow)
+    return () => {
+      stopRef.current?.()
+      stopRef.current = null
+    }
+  }, [hiddenRef])
+  return now
+}
+
+/**
+ * Catch up first — the tab may have been away for hours — then align to the
+ * next minute boundary and hold to it. Nothing on these pages is shown to the
+ * second, so a 1Hz tick re-rendered the whole panel sixty times for every
+ * change a reader could actually see.
+ *
+ * Both are timeout CALLBACKS rather than a synchronous write, which is what
+ * keeps this out of the compiler's set-state-in-effect rule.
+ *
+ * A new value only when the MINUTE moved: the page coming back within the
+ * minute it left wrote a fresh millisecond stamp, which rebuilt every model
+ * reading `now` and redrew every tile on the Flight Deck. Returns the stop.
+ */
+function startMinuteTicks(setNow: React.Dispatch<React.SetStateAction<number>>): () => void {
+  let interval = 0
+  const tick = () => setNow((prev) => (Math.floor(prev / 60_000) === Math.floor(Date.now() / 60_000) ? prev : Date.now()))
+  const catchUp = window.setTimeout(tick, 0)
+  const align = window.setTimeout(() => {
+    tick()
+    interval = window.setInterval(tick, 60_000)
+  }, 60_000 - (Date.now() % 60_000))
+  return () => {
+    window.clearTimeout(catchUp)
+    window.clearTimeout(align)
+    if (interval) window.clearInterval(interval)
+  }
 }
 
 /* ── Master annunciator ──────────────────────────────────────────────────── */

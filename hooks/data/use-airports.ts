@@ -2,31 +2,30 @@
 
 import { useCallback, useEffect, useState, type SetStateAction } from "react"
 import {
-  getAirportDatabase,
+  getAirportList,
   getAirportsRevision,
   getAirportByIcao,
-  getAirportByICAO,
   ensureAirportDatabase,
   isAirportTableSeeded,
   onAirportSeedProgress,
   type Airport,
+  type AirportListRow,
 } from "@/lib/db"
 
 /**
- * Hook for airport database (direct load without SWR)
- * Used for airport selection screens
+ * The airports LIST — every stored airport in the slim shape the list draws
+ * and searches (`AirportListRow`), not the whole row. Only the airports page
+ * reads it; anything that needs an airport's position or zone asks by key.
  *
- * The loaded database is cached at module scope so that components which mount
- * after the first load (e.g. the flight form re-opening when switching sections)
- * get the data synchronously on their first render — preventing a flicker where
- * timezone-derived fields (UTC offsets) briefly compute from an empty database.
+ * The loaded list is cached at module scope, so a page that mounts again has it
+ * on its first render instead of an empty list and a re-read.
  */
-let airportDbCache: Airport[] | null = null
+let airportDbCache: AirportListRow[] | null = null
 /** The store revision `airportDbCache` was read at. -1 = never loaded. */
 let airportDbCacheRevision = -1
 
 export function useAirportDatabase() {
-  const [airports, setAirports] = useState<Airport[]>(() => airportDbCache ?? [])
+  const [airports, setAirports] = useState<AirportListRow[]>(() => airportDbCache ?? [])
   const [isLoading, setIsLoading] = useState(!airportDbCache)
   const [error, setError] = useState<Error | null>(null)
 
@@ -40,8 +39,8 @@ export function useAirportDatabase() {
         // Captured BEFORE the read: a write that lands while we are loading
         // must leave the cache looking stale, not falsely current.
         const revisionAtLoad = getAirportsRevision()
-        const data = await getAirportDatabase()
-        airportDbCache = data as unknown as Airport[]
+        const data = await getAirportList()
+        airportDbCache = data
         airportDbCacheRevision = revisionAtLoad
 
         if (mounted) {
@@ -80,9 +79,9 @@ export function useAirportDatabase() {
     }
   }, [])
 
-  const mutate = useCallback((updater: SetStateAction<Airport[]>) => {
+  const mutate = useCallback((updater: SetStateAction<AirportListRow[]>) => {
     setAirports((prev) => {
-      const next = typeof updater === "function" ? (updater as (p: Airport[]) => Airport[])(prev) : updater
+      const next = typeof updater === "function" ? (updater as (p: AirportListRow[]) => AirportListRow[])(prev) : updater
       // Keep the module cache coherent with local mutations (e.g. adding a custom airport)
       airportDbCache = next
       return next
@@ -117,9 +116,9 @@ export function useAirportSeedProgress(active: boolean): number | null {
  * The flight form used `useAirportDatabase` to find its departure and arrival,
  * so the first flight opened after every cold start read and deserialised the
  * whole ~29k-row table on the main thread to answer two primary-key lookups.
- * This answers from the in-memory list when something else (the airports page)
- * has already loaded it at the current revision, then from a small per-code
- * cache, and otherwise with one `get` on the primary key.
+ * This answers from a small per-code cache, and otherwise with one `get` on
+ * the primary key. (The airports page's list holds slim rows — no position or
+ * zone — so it is no answer here.)
  *
  * It still makes sure the table is SEEDED (`ensureAirportDatabase`, which never
  * reads it back) — the flight form is where a new install's seed starts — and
@@ -133,7 +132,6 @@ let icaoLookupsRevision = -1
 function peekAirport(code: string): Airport | null | undefined {
   if (!code) return null
   const revision = getAirportsRevision()
-  if (airportDbCache && airportDbCacheRevision === revision) return getAirportByICAO(airportDbCache, code) ?? null
   if (icaoLookupsRevision !== revision) {
     icaoLookups.clear()
     icaoLookupsRevision = revision

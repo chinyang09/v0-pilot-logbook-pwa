@@ -79,8 +79,6 @@ export interface DeckTimelineProps {
   day: (ms: number) => string
   /** The OTHER clock at an instant — home base (SGT) beside Zulu, Zulu beside local — for the pointer's label. */
   otherClock?: (ms: number) => string
-  /** The page is on screen: the timeline follows the clock only then. */
-  active: boolean
   /** Its height, px — one row of the deck's grid. */
   height: number
 }
@@ -99,7 +97,7 @@ const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia
 // Memoised: the page re-renders whenever its model moves (a lookup answering,
 // a tile's data), and the strip — every mark, bar and rolling digit of the
 // pointer's label — has nothing to redraw for that unless its own props moved.
-export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, active, height }: DeckTimelineProps) {
+export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, height }: DeckTimelineProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(0)
   React.useLayoutEffect(() => {
@@ -300,9 +298,13 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
     else placeAt(pointerRef.current ?? nowRef.current)
   }, [placeAt, placeAnchor])
   // Following the clock: a minute's tick moves the strip under the pointer.
+  // `now` stands still behind another tab (the page's clock stops,
+  // `usePageTick`), so this follows only while the page is on screen — and
+  // the page hiding is no prop change here (it was an `active` flag, which
+  // redrew the strip and its rolling digits each time the deck hid).
   React.useLayoutEffect(() => {
-    if (pointerRef.current === null && active) placeAt(now)
-  }, [now, active, placeAt])
+    if (pointerRef.current === null) placeAt(now)
+  }, [now, placeAt])
   // The header's Now (and coming back to the page): home, ONCE per request —
   // smoothly where the strip is on screen (the scroll's own rest snaps it to
   // now), at once where it is not. It used to answer every request ever made

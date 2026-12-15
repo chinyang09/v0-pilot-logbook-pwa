@@ -202,49 +202,65 @@ export function ensureAirportDatabase(): Promise<void> {
 }
 
 /**
- * Get airports from cache or load from local public folder
+ * What the airports LIST holds per airport: the code it is listed and
+ * searched by, and the two lines its card shows.
+ *
+ * The page used to hold the whole stored row — id, state, coordinates,
+ * elevation and time zone too — for ~29k airports, about 5MB, to draw cards
+ * that read five of them. Nothing on the list needs the rest: the detail
+ * panel, the flight form and every lookup ask the table by key
+ * (`getAirportByIcao`). Measured in the browser: 5.0MB → 3.2MB for the table.
  */
-/** The fields ~29k rows repeat: a few hundred zones, countries and states. */
-const INTERNED_FIELDS = ["tz", "country", "state", "city"] as const
-
-/**
- * One copy of each repeated string across the whole table, in place. A row
- * read from IndexedDB is a fresh copy of every string it holds, so the table
- * in memory carried ~29k copies of "Asia/Singapore"-like time zones, countries
- * and states.
- * Exported for its test.
- */
-export function internAirportStrings<T extends Partial<Record<(typeof INTERNED_FIELDS)[number], unknown>>>(rows: T[]): T[] {
-  const seen = new Map<string, string>()
-  for (const row of rows) {
-    for (const key of INTERNED_FIELDS) {
-      const v = row[key]
-      if (typeof v !== "string") continue
-      // Strings compare by VALUE, so there is no telling a copy from the kept
-      // one: every later occurrence is simply pointed at the first.
-      const kept = seen.get(v)
-      if (kept === undefined) seen.set(v, v)
-      else (row as Record<string, unknown>)[key] = kept
-    }
-  }
-  return rows
+export type AirportListRow = {
+  icao: string
+  iata: string
+  name: string
+  city: string
+  country: string
+  /** Absent, not `false`, when not a favourite — a key costs a slot per row. */
+  isFavorite?: true
 }
 
-export async function getAirportDatabase(): Promise<Airport[]> {
+/**
+ * One row in the list's shape. A fresh literal, so every row shares one
+ * hidden class with its properties in the object (a row read from IndexedDB
+ * keeps them in a separate backing store), and city and country — repeated
+ * across thousands of rows, and a fresh copy in every row IndexedDB returns —
+ * are pointed at one copy each through `seen`.
+ */
+export function toAirportListRow(a: Airport, seen?: Map<string, string>): AirportListRow {
+  const shared = (v: string) => {
+    if (!seen || !v) return v
+    const kept = seen.get(v)
+    if (kept !== undefined) return kept
+    seen.set(v, v)
+    return v
+  }
+  const row: AirportListRow = {
+    icao: a.icao,
+    iata: a.iata || "",
+    name: a.name || "",
+    city: shared(a.city || ""),
+    country: shared(a.country || ""),
+  }
+  if (a.isFavorite) row.isFavorite = true
+  return row
+}
+
+/** Every stored airport in the list's shape (seeding the table first if it never was). */
+export async function getAirportList(): Promise<AirportListRow[]> {
   try {
     const storedVersion = await referenceDb.getMetadata("airport_version")
     const count = await referenceDb.airports.count()
-
-    // Check if cache is valid
     if (storedVersion === DATA_VERSION && count > 0) {
       airportsSeeded = true
-      return internAirportStrings(await referenceDb.airports.toArray())
+    } else {
+      console.log("[Airport DB] Cache miss or update. Loading local file...")
+      await seedFromSource()
     }
-
-    // Fetch from public/airports.min.json
-    console.log("[Airport DB] Cache miss or update. Loading local file...")
-    await seedFromSource()
-    return internAirportStrings(await referenceDb.airports.toArray())
+    const seen = new Map<string, string>()
+    // The stored rows are garbage once mapped: only the slim ones stay.
+    return (await referenceDb.airports.toArray()).map((a) => toAirportListRow(a, seen))
   } catch (error) {
     console.error("[Airport DB] Critical failure:", error)
     return []
@@ -258,11 +274,13 @@ export async function getAirportDatabase(): Promise<Airport[]> {
 /**
  * Search airports with scoring
  */
-export function searchAirports(airports: Airport[], query: string, limit = 10): Airport[] {
+type Searchable = Pick<Airport, "icao" | "iata" | "name" | "city">
+
+export function searchAirports<T extends Searchable>(airports: T[], query: string, limit = 10): T[] {
   if (!query) return []
 
   const q = query.toLowerCase().trim()
-  const matches: Array<{ airport: Airport; score: number }> = []
+  const matches: Array<{ airport: T; score: number }> = []
 
   for (const airport of airports) {
     let score = 0
@@ -296,7 +314,7 @@ export function searchAirports(airports: Airport[], query: string, limit = 10): 
  * Check if any airport has an exact ICAO or IATA code match for the query.
  * Used to determine if FR24 online search should be triggered.
  */
-export function hasExactAirportCodeMatch(airports: Airport[], query: string): boolean {
+export function hasExactAirportCodeMatch(airports: Pick<Airport, "icao" | "iata">[], query: string): boolean {
   if (!query) return false
   const q = query.toUpperCase().trim()
   return airports.some((a) => a.icao === q || (a.iata && a.iata === q))
@@ -459,14 +477,15 @@ export async function prewarmAirportClocks(icaos: string[]): Promise<void> {
  * `find` returns the FIRST match, so a duplicate code must not overwrite the
  * entry already in the map.
  */
-const icaoIndexes = new WeakMap<Airport[], Map<string, Airport>>()
-const iataIndexes = new WeakMap<Airport[], Map<string, Airport>>()
+type Coded = { icao: string; iata?: string }
+const icaoIndexes = new WeakMap<Coded[], Map<string, Coded>>()
+const iataIndexes = new WeakMap<Coded[], Map<string, Coded>>()
 
-function codeIndex(
-  cache: WeakMap<Airport[], Map<string, Airport>>,
-  airports: Airport[],
-  code: (a: Airport) => string | undefined,
-): Map<string, Airport> {
+function codeIndex<T extends Coded>(
+  cache: WeakMap<Coded[], Map<string, Coded>>,
+  airports: T[],
+  code: (a: T) => string | undefined,
+): Map<string, T> {
   let index = cache.get(airports)
   if (!index) {
     index = new Map()
@@ -478,17 +497,17 @@ function codeIndex(
     }
     cache.set(airports, index)
   }
-  return index
+  return index as Map<string, T>
 }
 
 /**
  * @deprecated Use getAirportByIcao instead
  */
-export const getAirportByICAO = (airports: Airport[], icao: string) =>
+export const getAirportByICAO = <T extends Coded>(airports: T[], icao: string) =>
   codeIndex(icaoIndexes, airports, (a) => a.icao).get(icao.toUpperCase())
 
 /**
  * @deprecated Use getAirportByIata instead
  */
-export const getAirportByIATA = (airports: Airport[], iata: string) =>
+export const getAirportByIATA = <T extends Coded>(airports: T[], iata: string) =>
   codeIndex(iataIndexes, airports, (a) => a.iata).get(iata.toUpperCase())

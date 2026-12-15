@@ -240,28 +240,60 @@ export function usePageSearchParams(): URLSearchParams {
 export function useHeldWhileHidden<T>(value: T): T {
   const routeKey = useContext(KeepAlivePageContext)
   const store = useContext(ActiveRouteContext)
-  const hidden = useSyncExternalStore(
-    routeKey && store ? store.subscribe : noopSubscribe,
-    () => (routeKey && store ? store.get() !== routeKey : false),
-    () => (routeKey && store ? store.initial !== routeKey : false),
-  )
+  // Read off the store, not subscribed to: the page hiding or coming back is
+  // no reason to render it here. Subscribed (`useSyncExternalStore`), every
+  // component reading data re-rendered on each hide — the Flight Deck's root
+  // with them, which redrew its grid and tiles for an unchanged value.
+  const hidden = routeKey && store ? store.get() !== routeKey : false
   // State, updated DURING render (React's "storing information from previous
   // renders" pattern) rather than a ref written in render or an effect that
   // would hand the hidden page one render of the live value first.
   const [held, setHeld] = useState(value)
   if (!hidden && held !== value) setHeld(value)
+  // Coming back: a value that moved while the page was away is taken now — a
+  // render only when it did.
+  const latest = useRef(value)
+  useLayoutEffect(() => {
+    latest.current = value
+  })
+  usePageHiddenRef((nowHidden) => {
+    if (!nowHidden) setHeld(latest.current)
+  })
   return hidden ? held : value
 }
 
-/** True while this component's kept-alive page is behind another tab; false outside one. */
-export function usePageHidden(): boolean {
+/**
+ * This component's kept-alive page being hidden or shown again, WITHOUT
+ * rendering it: a ref holding the answer, and `onChange(hidden)` called as it
+ * changes (from the active-route store's commit, before the frame paints).
+ *
+ * `usePageActive` (and `useSyncExternalStore` on the store) re-render the component on every hide
+ * and every return, and on the Flight Deck that was the page's root — the
+ * whole deck rendered once more as it hid (60 components) for answers nothing
+ * on screen showed. Read visibility through this wherever all it does is
+ * start, stop or pause something; keep the rendering hooks for what is DRAWN
+ * differently. Outside a kept-alive page the answer is always "shown".
+ */
+export function usePageHiddenRef(onChange?: (hidden: boolean) => void): { readonly current: boolean } {
   const routeKey = useContext(KeepAlivePageContext)
   const store = useContext(ActiveRouteContext)
-  return useSyncExternalStore(
-    routeKey && store ? store.subscribe : noopSubscribe,
-    () => (routeKey && store ? store.get() !== routeKey : false),
-    () => (routeKey && store ? store.initial !== routeKey : false),
-  )
+  const hiddenRef = useRef(routeKey && store ? store.get() !== routeKey : false)
+  const onChangeRef = useRef(onChange)
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange
+  })
+  useLayoutEffect(() => {
+    if (!routeKey || !store) return
+    const check = () => {
+      const hidden = store.get() !== routeKey
+      if (hidden === hiddenRef.current) return
+      hiddenRef.current = hidden
+      onChangeRef.current?.(hidden)
+    }
+    check() // whatever moved between the render and this commit
+    return store.subscribe(check)
+  }, [routeKey, store, hiddenRef])
+  return hiddenRef
 }
 
 /**
@@ -274,38 +306,59 @@ export function usePageHidden(): boolean {
  * asks again on return only when the answer is older than it should be, so
  * what is shown is as fresh as it ever was.
  *
+ * None of it renders the component: hiding and returning only flip what SWR
+ * asks (`isPaused`) and, on return, may ask again (`usePageHiddenRef`).
+ *
  * Spread `swr` into the SWR options; pass the result to `useRevalidateOnReturn`
  * with the hook's `mutate`.
  */
 export function useHiddenPause() {
-  const hidden = usePageHidden()
-  const hiddenRef = useRef(hidden)
-  const lastAnswerAt = useRef(0)
-  useLayoutEffect(() => {
-    hiddenRef.current = hidden
-  }, [hidden])
-  // A failure is an answer too, for this purpose: SWR retries an error by
-  // itself while the page is up, and asking again on every return as well
-  // only re-rendered the page for an answer that was not coming.
-  const [swr] = useState(() => ({
-    isPaused: () => hiddenRef.current,
-    onSuccess: () => {
-      lastAnswerAt.current = Date.now()
-    },
-    onError: () => {
-      lastAnswerAt.current = Date.now()
-    },
-  }))
-  return { hidden, lastAnswerAt, swr }
+  // One object for the life of the hook, so the SWR options and the return
+  // hook below see the same functions on every render.
+  const [pause] = useState(() => {
+    let lastAnswerAt = 0
+    let onShown: (() => void) | null = null
+    return {
+      /** When the last answer (or failure) came, epoch ms. */
+      lastAnswerAt: () => lastAnswerAt,
+      /** What to do when the page is shown again (`useRevalidateOnReturn`). */
+      whenShown: (fn: (() => void) | null) => {
+        onShown = fn
+      },
+      shown: () => onShown?.(),
+      // A failure is an answer too, for this purpose: SWR retries an error by
+      // itself while the page is up, and asking again on every return as well
+      // only re-rendered the page for an answer that was not coming.
+      swr: {
+        isPaused: () => false,
+        onSuccess: () => {
+          lastAnswerAt = Date.now()
+        },
+        onError: () => {
+          lastAnswerAt = Date.now()
+        },
+      },
+    }
+  })
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden) pause.shown()
+  })
+  // SWR asks `isPaused` before every revalidation; it reads the ref then.
+  const [swr] = useState(() => ({ ...pause.swr, isPaused: () => hiddenRef.current }))
+  return { ...pause, swr }
 }
 
 /** On coming back to the page, ask again if the last answer is older than `staleMs`. */
 export function useRevalidateOnReturn(pause: ReturnType<typeof useHiddenPause>, revalidate: () => unknown, staleMs: number) {
-  const wasHidden = useRef(pause.hidden)
-  const { hidden, lastAnswerAt } = pause
-  useEffect(() => {
-    const came = wasHidden.current && !hidden
-    wasHidden.current = hidden
-    if (came && Date.now() - lastAnswerAt.current > staleMs) void revalidate()
-  }, [hidden, lastAnswerAt, revalidate, staleMs])
+  const revalidateRef = useRef(revalidate)
+  useLayoutEffect(() => {
+    revalidateRef.current = revalidate
+  })
+  const { whenShown, lastAnswerAt } = pause
+  useLayoutEffect(() => {
+    whenShown(() => {
+      if (Date.now() - lastAnswerAt() > staleMs) void revalidateRef.current()
+    })
+    return () => whenShown(null)
+  }, [whenShown, lastAnswerAt, staleMs])
 }
