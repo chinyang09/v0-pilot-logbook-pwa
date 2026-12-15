@@ -105,10 +105,15 @@ export function useTick(active: boolean): number {
     //
     // Both are timeout CALLBACKS rather than a synchronous write, which is
     // what keeps this out of the compiler's set-state-in-effect rule.
-    const catchUp = window.setTimeout(() => setNow(Date.now()), 0)
+    //
+    // A new value only when the MINUTE moved: the page coming back within the
+    // minute it left wrote a fresh millisecond stamp, which rebuilt every
+    // model reading `now` and redrew every tile on the Flight Deck.
+    const tick = () => setNow((prev) => (Math.floor(prev / 60_000) === Math.floor(Date.now() / 60_000) ? prev : Date.now()))
+    const catchUp = window.setTimeout(tick, 0)
     const align = window.setTimeout(() => {
-      setNow(Date.now())
-      interval = window.setInterval(() => setNow(Date.now()), 60_000)
+      tick()
+      interval = window.setInterval(tick, 60_000)
     }, 60_000 - (Date.now() % 60_000))
     return () => {
       window.clearTimeout(catchUp)

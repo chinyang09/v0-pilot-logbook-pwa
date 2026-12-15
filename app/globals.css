@@ -3,6 +3,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The UA's own colours (form controls, scrollbars) follow the app's mode.
+   next-themes also sets it inline on <html>; this is the fallback. NOT a
+   <meta name="color-scheme">: Next re-inserts metadata tags on client
+   navigations, and Chrome restyles the whole document for that (layout.tsx). */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
 /* Shared values */
 :root {
   --radius: 0.5rem;

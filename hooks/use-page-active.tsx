@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -157,9 +158,64 @@ function noopSubscribe() {
  * mount, so providing it never re-renders anything.
  */
 const KeepAlivePageContext = createContext<string | null>(null)
+/** Whether this page's route is the pathname — in the SAME commit as the
+ *  route change (the active-route store answers a commit later). */
+const RouteShownContext = createContext(true)
+/** This page's own query string: the live one while it is shown, the one it
+ *  had when it was left while it is hidden. */
+const PageSearchContext = createContext<string | null>(null)
 
-export function KeepAlivePageScope({ routeKey, children }: { routeKey: string; children: ReactNode }) {
-  return <KeepAlivePageContext.Provider value={routeKey}>{children}</KeepAlivePageContext.Provider>
+/**
+ * The scope round one kept-alive page. Rendered again on every navigation (the
+ * stack is), but its children are the same element, so only what CHANGED for
+ * this page reaches it: whether it is shown, and its own query string — held
+ * while hidden, so another page's `?selected=` or a tab switch elsewhere is no
+ * change here. Pages read the route through these (`useRouteShown`,
+ * `usePageSearchParams`) rather than `usePathname()` / `useSearchParams()`:
+ * those are contexts every navigation changes, and a hidden page reading them
+ * re-rendered on every tab switch the pilot made anywhere else.
+ */
+export function KeepAlivePageScope({
+  routeKey,
+  shown = true,
+  search = "",
+  children,
+}: {
+  routeKey: string
+  shown?: boolean
+  search?: string
+  children: ReactNode
+}) {
+  const [held, setHeld] = useState(search)
+  if (shown && held !== search) setHeld(search)
+  const own = shown ? search : held
+  return (
+    <KeepAlivePageContext.Provider value={routeKey}>
+      <RouteShownContext.Provider value={shown}>
+        <PageSearchContext.Provider value={own}>{children}</PageSearchContext.Provider>
+      </RouteShownContext.Provider>
+    </KeepAlivePageContext.Provider>
+  )
+}
+
+/**
+ * True while this kept-alive page's route is the one in the address bar —
+ * flipped in the commit that changes the route, as `usePathname() === key`
+ * was, but re-rendering only the two pages it flips for. Outside a kept-alive
+ * page, true.
+ */
+export function useRouteShown(): boolean {
+  return useContext(RouteShownContext)
+}
+
+/**
+ * A kept-alive page's own search params (see `KeepAlivePageScope`). The same
+ * object while the query string is unchanged, so it can sit in a dependency
+ * list.
+ */
+export function usePageSearchParams(): URLSearchParams {
+  const search = useContext(PageSearchContext) ?? ""
+  return useMemo(() => new URLSearchParams(search), [search])
 }
 
 /**
@@ -195,4 +251,61 @@ export function useHeldWhileHidden<T>(value: T): T {
   const [held, setHeld] = useState(value)
   if (!hidden && held !== value) setHeld(value)
   return hidden ? held : value
+}
+
+/** True while this component's kept-alive page is behind another tab; false outside one. */
+export function usePageHidden(): boolean {
+  const routeKey = useContext(KeepAlivePageContext)
+  const store = useContext(ActiveRouteContext)
+  return useSyncExternalStore(
+    routeKey && store ? store.subscribe : noopSubscribe,
+    () => (routeKey && store ? store.get() !== routeKey : false),
+    () => (routeKey && store ? store.initial !== routeKey : false),
+  )
+}
+
+/**
+ * An online lookup inside a kept-alive page, PAUSED while the page is hidden
+ * rather than switched off. Its key used to go null behind another tab: the
+ * answer emptied (every tile on the Flight Deck redrew with nothing in it) and
+ * came back on return as a fresh mount — validating, then answering — so the
+ * deck rendered itself several times over in the seconds after the pilot came
+ * back to it. Paused, it keeps its answer and its key; `useRevalidateOnReturn`
+ * asks again on return only when the answer is older than it should be, so
+ * what is shown is as fresh as it ever was.
+ *
+ * Spread `swr` into the SWR options; pass the result to `useRevalidateOnReturn`
+ * with the hook's `mutate`.
+ */
+export function useHiddenPause() {
+  const hidden = usePageHidden()
+  const hiddenRef = useRef(hidden)
+  const lastAnswerAt = useRef(0)
+  useLayoutEffect(() => {
+    hiddenRef.current = hidden
+  }, [hidden])
+  // A failure is an answer too, for this purpose: SWR retries an error by
+  // itself while the page is up, and asking again on every return as well
+  // only re-rendered the page for an answer that was not coming.
+  const [swr] = useState(() => ({
+    isPaused: () => hiddenRef.current,
+    onSuccess: () => {
+      lastAnswerAt.current = Date.now()
+    },
+    onError: () => {
+      lastAnswerAt.current = Date.now()
+    },
+  }))
+  return { hidden, lastAnswerAt, swr }
+}
+
+/** On coming back to the page, ask again if the last answer is older than `staleMs`. */
+export function useRevalidateOnReturn(pause: ReturnType<typeof useHiddenPause>, revalidate: () => unknown, staleMs: number) {
+  const wasHidden = useRef(pause.hidden)
+  const { hidden, lastAnswerAt } = pause
+  useEffect(() => {
+    const came = wasHidden.current && !hidden
+    wasHidden.current = hidden
+    if (came && Date.now() - lastAnswerAt.current > staleMs) void revalidate()
+  }, [hidden, lastAnswerAt, revalidate, staleMs])
 }

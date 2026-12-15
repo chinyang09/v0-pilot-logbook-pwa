@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useRef, memo, Suspense, lazy, Component, type ReactNode, type ErrorInfo } from "react"
-import { usePathname } from "next/navigation"
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo, Suspense, lazy, Component, type ReactNode, type ErrorInfo } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
 import { ActiveRouteProvider, KeepAlivePageScope } from "@/hooks/use-page-active"
+import { KeepAliveDetailPanel } from "@/hooks/use-detail-panel"
 import { PageLoading } from "@/components/ui/page-loading"
 import { ErrorScreen } from "@/components/ui/error-screen"
 import { type KeepAliveRouteKey } from "@/components/keep-alive-routes"
@@ -136,20 +137,38 @@ function preloadKeepAlivePages() {
  */
 const KeepAlivePage = memo(function KeepAlivePage({
   routeKey,
+  shown,
+  search,
 }: {
   routeKey: KeepAliveRouteKey
+  /** This page's route is the pathname (same commit as the route change). */
+  shown: boolean
+  /** The current query string; the scope holds this page's own while hidden. */
+  search: string
 }) {
   const PageComponent = PERSISTENT_PAGES[routeKey]
-  return (
-    <PageErrorBoundary>
-      {/* Lets the data hooks hold their last value while this page is hidden
-          behind another tab (`useHeldWhileHidden`). */}
-      <KeepAlivePageScope routeKey={routeKey}>
+  // The page ELEMENT is made once: `shown` and `search` reach the page through
+  // the scope's contexts, so a re-render here (two pages per navigation) does
+  // not re-render the page itself.
+  const page = useMemo(
+    () => (
+      <KeepAliveDetailPanel routeKey={routeKey}>
         {/* Shared spinner instead of a blank pane while the lazy chunk loads on
             the first visit to this tab. */}
         <Suspense fallback={<PageLoading />}>
           <PageComponent />
         </Suspense>
+      </KeepAliveDetailPanel>
+    ),
+    [PageComponent, routeKey],
+  )
+  return (
+    <PageErrorBoundary>
+      {/* Lets the data hooks hold their last value while this page is hidden
+          behind another tab (`useHeldWhileHidden`), and gives the page its own
+          route answers (`useRouteShown`, `usePageSearchParams`). */}
+      <KeepAlivePageScope routeKey={routeKey} shown={shown} search={search}>
+        {page}
       </KeepAlivePageScope>
     </PageErrorBoundary>
   )
@@ -220,6 +239,7 @@ function themeSignature(): string {
 
 export function KeepAlivePages({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const search = useSearchParams()?.toString() ?? ""
   const routeKey = routeKeyFromPathname(pathname)
   const isPersistent = routeKey in PERSISTENT_PAGES
 
@@ -455,7 +475,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
                 zIndex: isActive ? 1 : 0,
               }}
             >
-              <KeepAlivePage routeKey={key as KeepAliveRouteKey} />
+              <KeepAlivePage routeKey={key as KeepAliveRouteKey} shown={key === routeKey} search={search} />
             </div>
           )
         })}

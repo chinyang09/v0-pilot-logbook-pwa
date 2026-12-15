@@ -54,6 +54,9 @@ const DetailPanelContext = createContext<DetailPanelContextType | null>(null)
  * at 4× on closing a Settings section, Dec 2026 audit).
  */
 const DetailContentContext = createContext<ReactNode | null>(null)
+/** Every route's selection, for `KeepAliveDetailPanel` to read its own page's. */
+type Selections = { selections: Record<string, string | null>; explicitBases: Record<string, boolean> }
+const DetailSelectionsContext = createContext<Selections | null>(null)
 
 const SELECTION_STORAGE_KEY = "detail-panel-selections"
 
@@ -455,11 +458,44 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     [setDetailContent, selectedId, setSelectedId, backFromDetail, selectionExplicit],
   )
 
+  const all = useMemo(() => ({ selections, explicitBases }), [selections, explicitBases])
+
   return (
     <DetailPanelContext.Provider value={value}>
-      <DetailContentContext.Provider value={detailContent}>{children}</DetailContentContext.Provider>
+      <DetailSelectionsContext.Provider value={all}>
+        <DetailContentContext.Provider value={detailContent}>{children}</DetailContentContext.Provider>
+      </DetailSelectionsContext.Provider>
     </DetailPanelContext.Provider>
   )
+}
+
+/**
+ * Inside a KEPT-ALIVE page, `useDetailPanel()` answers with THAT page's own
+ * selection rather than the current route's. While the page is on screen the
+ * two are the same thing (its route IS the current one); while it is hidden,
+ * another page's selection is nothing to it. Read off the current route, every
+ * navigation changed the value for all six retained pages — the hidden Flight
+ * Deck and logbook re-rendered their roots and everything under them on each
+ * tab switch the pilot made anywhere else (measured: ~34 and ~13 components a
+ * switch). The functions are the provider's own, stable for the life of the app.
+ */
+export function KeepAliveDetailPanel({ routeKey, children }: { routeKey: string; children: ReactNode }) {
+  const base = useContext(DetailPanelContext)
+  const all = useContext(DetailSelectionsContext)
+  const selectedId = all?.selections[routeKey] ?? null
+  const selectionExplicit = !!all?.explicitBases[routeKey] && selectedId !== null
+  const setDetailContent = base?.setDetailContent
+  const setSelectedId = base?.setSelectedId
+  const backFromDetail = base?.backFromDetail
+  const value = useMemo(
+    () =>
+      setDetailContent && setSelectedId && backFromDetail
+        ? { setDetailContent, selectedId, setSelectedId, backFromDetail, selectionExplicit }
+        : null,
+    [setDetailContent, selectedId, setSelectedId, backFromDetail, selectionExplicit],
+  )
+  if (!value) return <>{children}</>
+  return <DetailPanelContext.Provider value={value}>{children}</DetailPanelContext.Provider>
 }
 
 // Default no-op values for when used outside provider (e.g., SSR, mobile)

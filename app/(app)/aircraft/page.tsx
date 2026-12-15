@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react"
 import { recentlyUsedKeys } from "@/lib/utils/recently-used"
 import type React from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-calibrated-row"
 import { Plane, Loader2, Star, Plus, Trash2, ChevronRight } from "lucide-react"
@@ -39,7 +39,7 @@ import { AircraftNewForm } from "@/components/aircraft-new-form"
 import { cn } from "@/lib/utils"
 import { submitAircraftToServer } from "@/lib/submissions/submit"
 import { SwipeableCard } from "@/components/swipeable-card"
-import { usePageActive } from "@/hooks/use-page-active"
+import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { HeaderSearch } from "@/components/ui/header-search"
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
@@ -165,7 +165,7 @@ const NEW_SENTINEL = "__new__"
 
 export default function AircraftPage() {
   const router = useRouter()
-  const searchParams = useSearchParams()
+  const searchParams = usePageSearchParams()
   const selectMode = searchParams.get("select") === "true"
   const flightId = searchParams.get("flightId")
   const isDesktop = useIsDesktop()

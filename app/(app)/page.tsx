@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect } from "react"
-import { usePathname } from "next/navigation"
 import { mutate } from "swr"
 
 import { PageLoading } from "@/components/ui/page-loading"
@@ -13,7 +12,7 @@ import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { FlightForm } from "@/components/flight-form"
 import { syncService } from "@/lib/sync"
 
-import { usePageActive } from "@/hooks/use-page-active"
+import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
 import { whenIdle } from "@/lib/utils/idle"
 import { DeckChips } from "@/components/dashboard/dashboard-actions"
 import { FlightDashboard } from "@/components/dashboard/flight-dashboard"
@@ -56,7 +55,7 @@ export default function Dashboard() {
   // The pathname moves in the same render as the selection; the active-route
   // store a commit later. Gating on both stops a navigation away from writing
   // the ARRIVING page's selection into this page's panel for a frame.
-  const onDashboard = usePathname() === "/"
+  const onDashboard = useRouteShown()
   useEffect(() => {
     // Keep-alive: a hidden dashboard must not write the panel another page owns.
     if (!isActive || !onDashboard) return

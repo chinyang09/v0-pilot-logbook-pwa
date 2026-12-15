@@ -1,6 +1,7 @@
 "use client"
 
 import useSWR from "swr"
+import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { lookup } from "@/lib/lookup/client"
 import type { RunwayGeo } from "@/lib/runways/parse"
 
@@ -57,11 +58,15 @@ const NONE: Record<string, RunwayGeo[] | null> = {}
 
 export function useRunways(icaos: readonly string[], enabled: boolean): Record<string, RunwayGeo[] | null> {
   const ids = [...new Set(icaos.map((i) => i.toUpperCase()))].sort()
-  const { data } = useSWR(enabled && ids.length ? `lookup:runways:${ids.join(",")}` : null, () => fetchRunways(ids), {
+  // Paused, not switched off, behind another tab (`useHiddenPause`).
+  const pause = useHiddenPause()
+  const { data, mutate } = useSWR(enabled && ids.length ? `lookup:runways:${ids.join(",")}` : null, () => fetchRunways(ids), {
     revalidateOnFocus: false,
     errorRetryCount: 4,
     errorRetryInterval: 5_000,
     dedupingInterval: 10_000,
+    ...pause.swr,
   })
+  useRevalidateOnReturn(pause, mutate, 30 * 60_000)
   return data ?? NONE
 }

@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airport table's interned strings changing nothing (`airport-intern.test.ts`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -2936,13 +2936,66 @@ frozen with `Page.setWebLifecycleState`). 4×, 600 flights, 390×844:
   unconditional pass after the repairs re-read every table in the seconds the
   pilot taps their first tab.
 
-Measured and LEFT: returning to the Flight Deck still costs ~150ms at 4×,
-nearly all of it the browser restyling and laying out the ~1,600 elements the
-page unskips (the deck timeline's `scrollLeft` read in `placeAt` is where that
-layout is forced — moving it only moves the cost). A resume after six hours
-costs ~400ms of long tasks spread over ~7s (one coalesced sync, the session
-check, the lookups re-asked) — no burst worth staggering. Heap after 45 more
-navigations: 16.0 → 18.9MB, listeners flat.
+A resume after six hours costs ~300–400ms of long tasks spread over ~7s (one
+coalesced sync, the session check, the lookups re-asked) — no burst worth
+staggering.
+
+An eighth pass (Dec 2026, the owner: "as fast as native", "reduce memory
+bloat to the minimum and remove unnecessary re-renders") counted renders PER
+KEPT-ALIVE PAGE on every switch and while idle (a devtools-hook harness that
+attributes each rendered fiber to the page it sits in). 4×, 600 flights,
+390×844, production build:
+
+| | Before | After |
+|---|---|---|
+| a hidden page during a switch between two OTHER pages | the deck ~34 components, the logbook ~13 | none |
+| the deck hiding / returning | 108 / 256–372 components | 60 / ~245 |
+| every switch | a whole-document style recalc (~2,000 elements) on some | none |
+| → Flight Deck, → logbook, → FDP (long tasks) | 152–160, 115–134, 94ms | 90–114, 81–89, 57ms |
+| heap with the airport list loaded | +10.7MB | +8.6MB |
+
+- **A kept-alive page reads the route through its SCOPE**
+  (`KeepAlivePageScope`): `useRouteShown()` instead of `usePathname() === key`,
+  `usePageSearchParams()` instead of `useSearchParams()` (its own query string,
+  held while hidden), and `useDetailPanel()` answers with the page's OWN
+  selection (`KeepAliveDetailPanel`). The pathname, the search params and the
+  current route's selection are contexts every navigation changes, so the
+  hidden deck and logbook re-rendered their roots on every switch the pilot
+  made anywhere else.
+- **A lookup behind another tab is PAUSED, not switched off**
+  (`useHiddenPause`, `useRevalidateOnReturn`): its key went null while hidden,
+  so the deck's weather, runways, airport info and gates emptied as it hid
+  (every tile redrew with nothing) and came back on return as fresh mounts —
+  validating, then answering, the deck rendering itself several times over.
+  Paused it keeps its answer; on return it asks again only when the answer is
+  older than its own refresh interval (a failure counts as an answer: SWR
+  retries it by itself while the page is up), so what is shown is as fresh
+  as before.
+- **The deck's model does not change with the page's visibility**: the
+  traffic gate is asked by the runway hook (`usePageActive("/")`), not carried
+  on `brief`; `useTick` writes a new `now` only when the MINUTE moves (coming
+  back within the minute wrote a fresh millisecond stamp); `brief.clock` /
+  `brief.day` are stable callbacks and `DeckTimeline` is memoised, so a lookup
+  answering no longer redraws the strip and its rolling digits.
+- **No `<meta name="color-scheme">`** (`viewport.colorScheme` is gone): Next
+  re-inserts metadata tags on client navigations, and Chrome takes a
+  re-inserted color-scheme meta as a PLATFORM COLOUR change — a style
+  recalculation of the whole document, hidden pages included. next-themes
+  sets `color-scheme` on <html>; globals.css has the fallback.
+- **The airport table interns its repeated strings** (`internAirportStrings`):
+  each row read from IndexedDB is a fresh copy of its time zone, country,
+  state and city — ~29k copies of a few hundred values.
+
+Measured and LEFT: the heap is ~16MB with the main tabs visited, ~26MB with
+the airport list too, and two-thirds of the first figure is compiled
+JavaScript, not data. A page still re-renders ONCE as it hides (its own
+`isActive` flips: the deck ~60 components, the logbook ~19). Returning to the
+deck still restyles ~1,600 elements (both pages are on screen for the
+crossfade) — `content-visibility: auto` on the tiles would not help, they are
+all on screen. Vercel's Skew Protection is not available on the project's
+plan (Hobby), and even where it is it keeps an old deployment for a limited
+window while a PWA can sit unopened for days — the worker's coherent cache
+and the launch-time move to the new build stay either way.
 
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
@@ -6900,6 +6953,9 @@ When making changes, be aware of these high-impact files:
 - Do not serve a cached page whose files the worker does not hold, or store a page before its files — `missingAssets` / `storePage` in `sw.js`; after two deploys such a page opened blank. And do not serve a page payload (RSC) cache-first: one from another build makes the router reload the whole app
 - Do not lower `experimental.staleTimes` or let the client router refetch a page it already holds — the first tab switch after five minutes away waited on a server round trip
 - Do not close `setSelectedId` / `backFromDetail` over the route — read it through `routeRef`; a new identity per navigation re-rendered every kept-alive list's rows
+- Do not read `usePathname()`, `useSearchParams()` or the current route's selection inside a kept-alive page — `useRouteShown`, `usePageSearchParams` and the scoped `useDetailPanel` (`KeepAliveDetailPanel`) answer for that page alone, or every navigation re-renders every hidden page
+- Do not give a lookup a null key while its page is hidden — pause it (`useHiddenPause`, spread into the SWR options) and ask again on return only when stale (`useRevalidateOnReturn`); and do not put a page's visibility, or a `now` finer than the minute, into a model every tile reads
+- Do not render a `<meta name="color-scheme">` (Next's `viewport.colorScheme`) — Next re-inserts metadata on client navigations and Chrome restyles the whole document for it; `color-scheme` is set on <html> by next-themes and by globals.css
 - Do not parse a "YYYY-MM-DD" with `new Date(s + "T00:00:00Z")` / `Date.parse` inside a loop over duties or days — `utcMidnightMs`
 - Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"
 - Do not read "today" in a memo keyed only on data — a dashboard left open overnight froze its recency and its period. Depend on `useDayKey()`

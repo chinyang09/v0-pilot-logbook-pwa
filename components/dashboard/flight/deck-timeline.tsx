@@ -96,7 +96,10 @@ const MINOR_FADE_FROM_PX = 20
 const WHEEL_ZOOM = 0.01
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
-export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, active, height }: DeckTimelineProps) {
+// Memoised: the page re-renders whenever its model moves (a lookup answering,
+// a tile's data), and the strip — every mark, bar and rolling digit of the
+// pointer's label — has nothing to redraw for that unless its own props moved.
+export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock, day, otherClock, active, height }: DeckTimelineProps) {
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(0)
   React.useLayoutEffect(() => {
@@ -783,7 +786,7 @@ export function DeckTimeline({ blocks, selectable, selectedId, now, zulu, clock,
       </div>
     </div>
   )
-}
+})
 
 /**
  * "Now" at the top corner of the strip on the side now lies, while the pointer
