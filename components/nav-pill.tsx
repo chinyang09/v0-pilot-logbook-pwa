@@ -9,7 +9,7 @@ import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
-import { PANEL_EASE_CSS, PANEL_MS, SETTLE_BEZIER, MORPH_EASE, TAP_MS, tapEase } from "@/lib/motion"
+import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, tapEase } from "@/lib/motion"
 import { Surface } from "@/components/ui/surface"
 import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -358,20 +358,12 @@ function GravityIndicator({
         transform: target ? `translate(${target.left}px, ${target.top}px)` : undefined,
         width: target?.width,
         height: target?.height,
-        // `transform` is deliberately NOT in this list — the slide above owns
-        // it, and a CSS transition on the same property would race the WAAPI
-        // animation to the same endpoint (the inline value is already the
-        // target, so the animation simply falls back onto it when it
-        // finishes). Only the box's SIZE eases, on the slide's own clock, so a
-        // wider tab and the move land together.
-        // Opacity eases even when `instant` is set, because `instant` is about
-        // PLACEMENT.
-        transition: [
-          ...(reduce || instant
-            ? []
-            : [`width ${SLIDE_MS}ms ${SETTLE_BEZIER}`, `height ${SLIDE_MS}ms ${SETTLE_BEZIER}`]),
-          ...(reduce ? [] : ["opacity 0.34s ease"]),
-        ].join(", ") || "none",
+        // Only OPACITY transitions: the slide above owns `transform`, and the
+        // size is set at once — the tabs are equal columns, so a move never
+        // changes it (an eased `width`/`height` was a layout per frame for
+        // nothing). Opacity eases even when `instant` is set, because
+        // `instant` is about PLACEMENT.
+        transition: reduce ? "none" : "opacity 0.34s ease",
       }}
     >
       <div

@@ -15,30 +15,28 @@
 
 import { useMemo } from "react";
 
-import { useDesktopPill, useIsDesktop } from "@/hooks/use-is-desktop";
-import { useSidebar } from "@/hooks/use-sidebar-context";
-import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths";
+import { usePushedBy } from "@/components/push-sidebar";
+import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { usePushShift } from "@/hooks/use-push-shift";
 
-export function useContentRegionStyle(): {
+export function useContentRegionStyle(ref: React.RefObject<HTMLElement | null>): {
   style: React.CSSProperties;
   isDesktop: boolean;
 } {
   const isDesktop = useIsDesktop();
-  const canPushSidebar = useDesktopPill();
-  const { isOpen: sidebarOpen } = useSidebar();
+  // Travels with the content as the sidebar pushes it — on a transform, the
+  // way the content area does (`usePushShift`), never a transitioned `left`.
+  const pushedTo = usePushedBy();
+  const pushedBy = usePushShift(ref, isDesktop ? pushedTo : 0);
   const style = useMemo<React.CSSProperties>(() => {
-    const pushedBy = canPushSidebar && sidebarOpen ? SIDEBAR_WIDTH_PX : 0;
     return isDesktop
       ? {
           top: "calc(var(--install-banner-height) + var(--chrome-top))",
           bottom: "var(--chrome-bottom)",
           left: `calc(${pushedBy}px + var(--panel-gutter))`,
           right: "var(--panel-gutter)",
-          // Travels with the content as the sidebar pushes it, rather than
-          // snapping across after it (PushSidebar's own transition).
-          transition: "left 200ms cubic-bezier(0.25, 0.1, 0.25, 1)",
         }
       : { top: "var(--install-banner-height)", left: 0, right: 0, bottom: 0 };
-  }, [isDesktop, canPushSidebar, sidebarOpen]);
+  }, [isDesktop, pushedBy]);
   return { style, isDesktop };
 }

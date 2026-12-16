@@ -3523,6 +3523,13 @@ exactly what the logbook removed for saying the same thing twice, and it was
 what grew the left action group into the centred nav pill. The dashboard still
 had it.
 
+**It is the TOP OF THE SHEET** (the owner, Dec 2026: "edge to edge … so it
+forms a smooth continuation"): no side inset, the sheet's colour
+(`.calendar-sheet` sets `--on-surface` to `--background`, and the
+`--on-surface-*` mixes are re-declared on it so they mix against that face),
+its top corners the sheet's radius under the band's fillets, its bottom
+corners the panel's 20px with the surface shadow over the list.
+
 The calendar stays MOUNTED, its box at `height: 0` while closed so its natural
 height is always measurable, and `onNaturalHeight` reports it — which is what the
 logbook's list spacer reserves, and the dashboard's summary too
@@ -3742,10 +3749,17 @@ nothing to step aside, and the hook and the mask are gone.
   HAIRLINE along its top and round its corners (`--sheet-edge`, the border
   token; the reference's is one device pixel): on a `.page-sheet` an INSET
   shadow (it follows the radius and tapers down the sides), on the fillets a
-  ring in the gradient and a 0.5px line between them — hidden (drawn in
-  `--chrome`) while a panel's large title still stands over its sheet
-  (`html[data-title-open-main|detail]`, set by `header-title.tsx`), where it
-  would be a line across the title. A page with a large title
+  ring in the gradient and a 0.5px line between them. While a panel's large
+  title still stands over its sheet (`html[data-title-open-main|detail]`, set
+  by `header-title.tsx`) the fillets are NOT DRAWN at all (`visibility:
+  hidden`): the sheet's own top is the edge then, below the band. Drawn (their
+  hairline in `--chrome`, the round before), they sat over the sheet's corners
+  as it rose its last few pixels — its border vanished as the title settled
+  into the bar — and their line crossed the flying title (the owner's "single
+  pixel line" through "FDP", Dec 2026). They take over the frame the sheet
+  reaches the band, exactly where its corners are. On a phone the shell
+  header's fillets sit UNDER its row (`z-0`), so the flying title (in the row)
+  passes over them. A page with a large title
   (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`) paints its scroller
   `.chrome-ground` (`--chrome` over its top half, the ground under its bottom
   half, so a rubber-band at either end shows the colour that belongs there),
@@ -4123,11 +4137,23 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   box takes its height at once; the deck card's lift is a sibling shadow
   layer that FADES, not an animated `box-shadow`; a pager's height is set at
   once; no control transitions its `box-shadow` or `border-radius`. The
-  exceptions, all kept on purpose because a transform version showed a blank
-  strip or a reflow jump: the desktop sidebar's push (`width`), the region
-  sheet's `left`, the nav pill ↔ sidebar morph (left / width / height), the
-  deck card's surface (a fixed, self-contained box), and a menu's / the
-  header search's `clip-path`.
+  desktop sidebar's PUSH is a transform (Dec 2026, `usePushShift`,
+  `hooks/use-push-shift.ts`): the spacer takes its width ONCE and the content
+  area (and the signature pad's region) slides — opening, it keeps its old
+  layout and slides across, its far edge passing off the screen as it did,
+  and takes the new layout as the slide ends; closing, it takes the new layout
+  at once and slides home from where it stood. No blank strip either way
+  (filmed), laid out twice instead of every frame. The nav highlight's size
+  no longer eases (the tabs are equal columns). The exceptions left are
+  SHAPE reveals a transform cannot draw without a visible change — a scaled
+  box stretches its corners, its hairline and its text: the nav pill ↔
+  sidebar morph (left / width / height on one fixed box), the deck card's
+  surface (a fixed, self-contained box) and a menu's / the header search's
+  `clip-path`. Measured at 4× (Dec 2026): a menu or the search opens with 3–4
+  layouts in all (~5ms), the deck card ~20 small layouts (~16ms over the whole
+  open), the morph ~25 (~1–2ms each, 10–20 dirty objects). What the sidebar
+  toggle DID cost was a whole-app restyle — see "Things to Avoid" on
+  `data-pill-top`: closing it went 205 → 56ms of style.
 - **Nothing animates in on a cold boot or a resume.** An entrance runs only
   when its state CHANGES after mount, decided during render (the
   "adjust state while rendering" pattern, never an effect that adds a class a
@@ -6229,6 +6255,14 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   `reloadOnTakeover`), never on the FIRST install's `clients.claim` — that
   restarted a new user's registration or passkey ceremony once the OCR models
   had downloaded. A worker already waiting at load shows the update banner.
+- **Update answers the TAP** (`applyServiceWorkerUpdate`; the owner, Dec 2026:
+  "clicking update doesn't collapse the banner and not sure if there's any
+  update"). The banner goes at once and a toast says "Updating…"; the new
+  worker is told to take over and the page reloads on `controllerchange`, on
+  its `activated`, or after 4s, whichever is first — and straight away when
+  no worker is waiting (another tab already activated it, which is what left
+  the tap doing nothing). After the reload, "Updated to the latest version"
+  (`announceUpdated`, a sessionStorage flag).
 - **`/_next/static` chunks live in `ASSET_CACHE`, apart from the 150-entry
   dynamic FIFO.** A hit never re-puts, so the oldest entries were the
   framework and main-app chunks, and a month of per-flight pages evicted them:
@@ -7303,7 +7337,12 @@ When making changes, be aware of these high-impact files:
 - Do not bring back the three-panel month carousel. It measured its container height from a ref taken "at rest" that had never been taken on the first entry into dual mode, so the calendar collapsed to 8px, and its end-of-animation handler tested `dataset.animAnchor` against `data-anim-anchor=""` — the empty string, which is falsy — so it never recovered. A dual step moves the pair by TWO months, so there is nothing sliding across to animate
 - Do not compensate the list's scroll when a floating panel OPENS or CLOSES — that push is the whole point of `overflow-anchor: none`. `absorbSpacerDelta` is only for the calendar changing SHAPE while already open, and that commit must also drop the spacer's transition, or an eased spacer drifts against the one-shot correction
 - Do not put a JS spring (framer `type: "spring"`, a damped oscillator, a rAF physics loop) on any motion — use the tweens and curves in `lib/motion.ts` (`SPRING` / `EXIT` / `POP_SPRING` are tweens, `PANEL_*`, `TAP_*`, `EXIT_MS`), or the matching CSS variables
-- Do not animate a layout or paint property (`width`, `height`, `top`, `left`, `margin`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter`) — `transform` and `opacity` only; a bar is `scaleX`, a lift is a shadow layer's opacity, a height is set at once. The documented exceptions (Motion rules) are the only ones
+- Do not animate a layout or paint property (`width`, `height`, `top`, `left`, `margin`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter`) — `transform` and `opacity` only; a bar is `scaleX`, a lift is a shadow layer's opacity, a height is set at once, and anything the sidebar pushes moves with `usePushShift`. The documented shape reveals (Motion rules) are the only exceptions
+- Do not set an inherited custom property (or toggle an attribute a rule turns into one) on an element that holds the pages — `.header-regions`, the app shell, `<html>` — when only the header reads it: it restyles every element of every kept-alive page. `--main-panel-w`, `--header-main-w` and `--detail-pill-clear` live on the shell header (`.header-regions > [data-shell-header]`); on the area, the sidebar toggle restyled ~1,370 elements twice
+- Do not draw the sheet's fillets while a large title stands over the sheet (`data-title-open-*` hides them), and do not put the shell header's fillets above its row — they covered the sheet's corners as it docked and crossed the flying title
+- Do not let the Update button wait silently on a worker that may never come — collapse the banner, toast, and reload on takeover, activation, a 4s fallback, or at once with nothing waiting
+- Do not give a fast-scroll label a fixed width narrower than its text — a year ("'26") bold and scaled ran off the screen; the items are `min-w-5` and the logbook's year rail sits 6px inside the edge (`YEAR_RAIL_RESERVE` 32px)
+- Do not inset the calendar panel from the sheet or give it a colour of its own — it is the top of the sheet (`.calendar-sheet`)
 - Do not start an entrance animation from an effect after mount, or run one on a cold boot or a resume — decide it during render from a CHANGE of state (`overlayArrived`, `Disclosure`'s `opened`, the calendar's `phase`), and give a keyframe entrance `backwards` fill
 - Do not leave `will-change` on an element at rest — set it when the motion starts, clear it when it ends
 - Do not mount the whole flight form in one commit — the sections under the first screen mount in `LOWER_STAGES` commits a task apart (`lowerStage`); keep the visible-or-not decision in the first frame's rAF (before it paints) so nothing pops in on screen, and do not defer when the restored depth is past `LOWER_DEFER_MAX_DEPTH_PX`. And do not let the form's live query hand back a fresh copy of the same write (`sameWrite`) — it re-renders the whole form on every open

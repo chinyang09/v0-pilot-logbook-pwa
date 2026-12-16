@@ -26,7 +26,8 @@ import { NavPill } from "@/components/nav-pill"
 import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
 import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
 import { HeaderTitle } from "@/components/header-title"
-import { PushSidebar } from "@/components/push-sidebar"
+import { PushSidebar, usePushedBy } from "@/components/push-sidebar"
+import { usePushShift } from "@/hooks/use-push-shift"
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt"
 import { usePageActions } from "@/hooks/use-page-actions"
 import { mutate } from "swr"
@@ -293,12 +294,20 @@ function AppShellContent({ children }: AppShellProps) {
   // layout, and without a React render for a value only CSS reads.
   const contentAreaRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
+  // The open sidebar pushes the content area across on a transform; the
+  // spacer beside it takes its width once (`usePushShift`).
+  const pushedBy = usePushedBy()
+  const pushLayout = usePushShift(contentAreaRef, isDesktop ? pushedBy : 0)
   useEffect(() => {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
     if (!isDesktop || !panel || !area) return
+    // On the HEADER, the one thing that reads it: set on the content area (the
+    // whole app under it) a custom property, which inherits, restyled every
+    // page on each resize.
+    const header = area.querySelector<HTMLElement>(":scope > [data-shell-header]") ?? area
     const ro = new ResizeObserver(([entry]) => {
-      area.style.setProperty("--main-panel-w", `${Math.round(entry.contentRect.width)}px`)
+      header.style.setProperty("--main-panel-w", `${Math.round(entry.contentRect.width)}px`)
     })
     ro.observe(panel)
     return () => ro.disconnect()
@@ -403,7 +412,7 @@ function AppShellContent({ children }: AppShellProps) {
           scroller (`.pt-chrome`) and on the header's gradient below. */}
       <div className="flex-1 min-h-0 flex">
       {/* Push sidebar — desktop only, pushes the whole panel group right */}
-      {isDesktop && <PushSidebar />}
+      {isDesktop && <PushSidebar width={pushLayout} />}
 
       {/* Main content area with resizable panels */}
       <div
@@ -443,7 +452,7 @@ function AppShellContent({ children }: AppShellProps) {
               transition moves them with the page under it (`KeepAlivePages`
               animates the header with the page); beside a detail panel each
               panel keeps its own. */}
-          {!isDesktop && <SheetCorners slot="main" />}
+          {!isDesktop && <SheetCorners slot="main" className="z-0" />}
           <div className="relative z-[1] flex items-center px-4 w-full h-[var(--bar-h)]">
             {/* MAIN region — over the main panel (see `--header-main-w`): the
                 leading button (the drawer, or a Back — `HeaderLeading`), the
