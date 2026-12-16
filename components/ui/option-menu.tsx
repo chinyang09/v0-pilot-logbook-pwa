@@ -32,6 +32,7 @@ import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, use
 import { createPortal } from "react-dom"
 import { AnimatePresence, motion } from "framer-motion"
 import { cn } from "@/lib/utils"
+import { EXIT_MS, PANEL_EASE, PANEL_MS } from "@/lib/motion"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 
 export interface MenuOption<T extends string> {
@@ -224,7 +225,8 @@ export function placeOver(
 /** The height a menu of `rows` 44px rows under a heading will come out at. */
 export const menuHeight = (rows: number) => rows * ROW_H + 40
 
-const MORPH_EASE = [0.2, 0.9, 0.3, 1] as const
+// The motion rules (lib/motion.ts): a menu growing is a panel arriving.
+const MORPH_EASE = PANEL_EASE
 
 /**
  * The menu face, placed and animated.
@@ -285,7 +287,7 @@ export const MorphSurface = forwardRef<
         onKeyDown={onKeyDown}
         initial={{ opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1, transition: { duration: 0.16, ease: MORPH_EASE } }}
-        exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.16, ease: MORPH_EASE } }}
+        exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.15, ease: MORPH_EASE } }}
         className={cn("menu-surface fixed z-[201] overflow-y-auto overscroll-contain", className)}
         style={{
           left: placement.left,
@@ -324,9 +326,9 @@ export const MorphSurface = forwardRef<
         animate={{
           // The same template as the start's, so it interpolates term by term.
           clipPath: `inset(0px 0px calc(0% - 0px) 0px round ${from.radius}px ${from.radius}px ${from.radius}px ${from.radius}px)`,
-          transition: { clipPath: { duration: 0.26, ease: MORPH_EASE } },
+          transition: { clipPath: { duration: PANEL_MS / 1000, ease: MORPH_EASE } },
         }}
-        exit={{ clipPath: from.clip, transition: { clipPath: { duration: 0.2, ease: MORPH_EASE } } }}
+        exit={{ clipPath: from.clip, transition: { clipPath: { duration: EXIT_MS / 1000, ease: MORPH_EASE } } }}
         className={cn("menu-surface relative overflow-y-auto overscroll-contain", className)}
         // The hairline INSIDE the face (an inset ring), so the clip cuts it
         // with the face and never leaves a ring round nothing.
@@ -341,7 +343,7 @@ export const MorphSurface = forwardRef<
             className="pointer-events-none absolute inset-0"
             style={{ background: from.fill }}
             initial={{ opacity: 1 }}
-            animate={{ opacity: 0, transition: { duration: 0.24, ease: MORPH_EASE } }}
+            animate={{ opacity: 0, transition: { duration: PANEL_MS / 1000, ease: MORPH_EASE } }}
             exit={{ opacity: 1, transition: { duration: 0.16, ease: MORPH_EASE } }}
           />
         )}

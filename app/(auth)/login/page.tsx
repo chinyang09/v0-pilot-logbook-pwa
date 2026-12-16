@@ -21,6 +21,10 @@ import { base64URLEncode, base64URLDecode } from "@/lib/auth/server/webauthn"
 import { useAuth } from "@/components/providers/auth-provider"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { motion, AnimatePresence } from "framer-motion"
+import { POP_SPRING, TAP_EASE, TAP_MS } from "@/lib/motion"
+
+/** A step of the sign-in replacing the last: the tap rule (lib/motion.ts). */
+const STEP = { duration: TAP_MS / 1000, ease: TAP_EASE }
 import { Surface } from "@/components/ui/surface"
 import { BorderGlide } from "@/components/ui/border-glide"
 
@@ -64,12 +68,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [passkeySupported, setPasskeySupported] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [mounted, setMounted] = useState(false)
   const [totpStatus, setTotpStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   // Connectivity, tracked reactively so the offline notice appears and clears
   // without a reload. `navigator.onLine` is read post-mount to avoid a
@@ -595,12 +594,8 @@ export default function LoginPage() {
     // which a browser toolbar showing or hiding does not change — and a short
     // screen (a phone in landscape) gets a compact header instead.
     <div className="min-h-full flex flex-col items-center px-4 pt-[clamp(1rem,12vh,7rem)] pb-[max(1rem,env(safe-area-inset-bottom))] [@media(max-height:500px)]:pt-3">
-      <motion.div
-        className="w-full max-w-md"
-        initial={{ opacity: 0, y: 20 }}
-        animate={mounted ? { opacity: 1, y: 0 } : {}}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-      >
+      {/* No entrance on a cold start: the sign-in card is simply there. */}
+      <div className="w-full max-w-md">
         {/* OOOI Branding */}
         <div className="flex flex-col items-center mb-8 [@media(max-height:500px)]:mb-3">
           <h1 className="text-5xl font-bold text-white tracking-[0.3em] mb-1 [@media(max-height:500px)]:text-3xl">
@@ -612,7 +607,7 @@ export default function LoginPage() {
         </div>
 
         {/* Step content with animated transitions */}
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           {/* Initial Step */}
           {step === "initial" && (
             <motion.div
@@ -621,7 +616,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2 text-center">
@@ -705,7 +700,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="py-12 text-center">
@@ -725,7 +720,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2">
@@ -799,7 +794,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2">
@@ -865,7 +860,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2">
@@ -955,7 +950,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2 text-center">
@@ -997,14 +992,14 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.3, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="py-12 text-center">
                   <motion.div
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 200, damping: 15, delay: 0.1 }}
+                    transition={{ ...POP_SPRING, delay: 0.1 }}
                   >
                     <div className="w-16 h-16 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto mb-4">
                       <CheckCircle2 className="h-8 w-8 text-emerald-400" />
@@ -1025,7 +1020,7 @@ export default function LoginPage() {
               initial="initial"
               animate="animate"
               exit="exit"
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              transition={STEP}
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2 text-center">
@@ -1066,7 +1061,7 @@ export default function LoginPage() {
             </motion.div>
           )}
         </AnimatePresence>
-      </motion.div>
+      </div>
     </div>
   )
 }

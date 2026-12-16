@@ -17,6 +17,7 @@
 
 import { Plus, X } from "lucide-react"
 import { Reorder } from "framer-motion"
+import { SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { Surface } from "@/components/ui/surface"
 import { TAB_CONFIG, NAV_TAB_CHOICES } from "@/components/nav-tab-config"
@@ -74,7 +75,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
                   // panel (the swipe rows' rule).
                   style={{ touchAction: "pan-y" }}
                   whileDrag={{ scale: 1.06, zIndex: 3 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  transition={SPRING}
                   className="relative flex min-w-0 cursor-grab active:cursor-grabbing"
                 >
                   {top ? (

@@ -61,7 +61,7 @@ export function WheelSheet({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="w-full max-w-md rounded-2xl bg-card animate-in slide-in-from-bottom duration-300"
+        className="w-full max-w-md rounded-2xl bg-card animate-in slide-in-from-bottom duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">

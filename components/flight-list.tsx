@@ -51,8 +51,7 @@ import { deriveFlight, type DeriveKind } from "@/lib/utils/derive-flight";
 import { insertFlightSorted } from "@/lib/utils/flight-sort";
 import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-calibrated-row";
 import { useFlipPush } from "@/hooks/use-flip-push";
-import { PANEL_MS } from "@/components/calendar-panel";
-import { MORPH_EASE } from "@/lib/motion";
+import { EXIT_MS, PANEL_EASE, PANEL_MS } from "@/components/calendar-panel";
 import { logbookNowIndex } from "@/lib/utils/logbook-now";
 import type { ScheduleEntry } from "@/types/entities/roster.types";
 import { DutyCardBody } from "@/components/duty-card-body";
@@ -479,7 +478,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     // The panels above push the list on a transform, not a height (see hook).
-    const { spacerRef, pushedRef } = useFlipPush(topSpacerTransition !== "none", PANEL_MS, MORPH_EASE);
+    const { spacerRef, pushedRef } = useFlipPush(topSpacerTransition !== "none", PANEL_MS, PANEL_EASE, EXIT_MS);
     const isExternalScrollRef = useRef(false);
     const lastDetectedFlightRef = useRef<string | null>(null);
     const [activeYearKey, setActiveYearKey] = useState<string | undefined>(undefined);
@@ -956,10 +955,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
             onMouseDown={handleTouchStart}
             onWheel={handleWheelStart}
           >
-            <div
-              style={{ height: topSpacerHeight, transition: topSpacerTransition }}
-              className={topSpacerTransition ? undefined : "transition-[height] duration-300 ease-in-out"}
-            />
+            <div style={{ height: topSpacerHeight }} />
             {headerContent}
             <div className="px-panel pt-2">
               {emptyState ?? (
@@ -1115,7 +1111,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           {/* FastScroll rail (year-based navigation) - positioned in visible area below calendar/header */}
           {hasYearRail && (
             <div
-              className="absolute right-0 bottom-0 z-40 flex items-center pointer-events-none transition-[top] duration-300 ease-in-out"
+              className="absolute right-0 bottom-0 z-40 flex items-center pointer-events-none"
               style={{ top: topSpacerHeight }}
             >
               <div className="pointer-events-auto">

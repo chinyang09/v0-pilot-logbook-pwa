@@ -20,42 +20,27 @@
  * ── Why the calendar is always MOUNTED ──────────────────────────────────────
  *
  * Collapsed to `height: 0` rather than conditionally rendered, so its natural
- * height is always measurable and the collapse is a plain px transition. The
- * logbook's flight list reserves that exact height in its top spacer and runs
- * it on the SAME `PANEL_MOTION` string, so the panel opening and the list being
- * pushed are one movement instead of two curves side by side. `onNaturalHeight`
- * is what feeds that.
+ * height is always measurable. It does NOT animate its height (a layout of
+ * the panel on every frame): the box takes its new height in one layout and
+ * the calendar SLIDES on a transform — down out from under the header as it
+ * opens (`PANEL_MS`), back up as it closes (`EXIT_MS`), the box keeping its
+ * height until the slide is over. The list it pushes moves on the same clock
+ * and curve (`useFlipPush`), so the calendar's foot and the list's top are one
+ * edge. `onNaturalHeight` is what feeds that.
  */
 
 import * as React from "react"
 
 import { LogbookCalendar, type CalendarHandle } from "@/components/logbook-calendar"
+import { cn } from "@/lib/utils"
 import { MONTH_PANE_PX, SINGLE_PANE_PX } from "@/lib/layout/panel-widths"
-import { MORPH_EASE } from "@/lib/motion"
+import { EXIT_MS, PANEL_EASE_CSS, PANEL_MS } from "@/lib/motion"
 
 /** ONE clock for the panel and anything reserving space for it. */
-export const PANEL_MS = 300
-export const PANEL_MOTION = `height ${PANEL_MS}ms ${MORPH_EASE}`
-
-/**
- * A collapsing panel's content, STOWED once the collapse has finished: hidden
- * (still laid out, so its natural height stays measurable) until it opens
- * again. Collapsed to 0px and clipped, the calendar's and the search field's
- * contents were still painted for two panels nobody could see.
- */
-export function useStowedWhenClosed(open: boolean) {
-  const [settled, setSettled] = React.useState(!open)
-  const onTransitionEnd = React.useCallback(
-    (e: React.TransitionEvent) => {
-      if (e.target !== e.currentTarget || e.propertyName !== "height") return
-      setSettled(!open)
-    },
-    [open],
-  )
-  const contentStyle: React.CSSProperties | undefined =
-    !open && settled ? { visibility: "hidden" } : undefined
-  return { onTransitionEnd, contentStyle }
-}
+export { PANEL_MS, EXIT_MS }
+export const PANEL_EASE = PANEL_EASE_CSS
+/** A spacer marker: "push me" (anything but "none"). No height is ever transitioned. */
+export const PANEL_MOTION = `transform ${PANEL_MS}ms ${PANEL_EASE_CSS}`
 
 type CalendarProps = React.ComponentProps<typeof LogbookCalendar>
 
@@ -82,7 +67,9 @@ export interface CalendarPanelProps
   splitLayout?: boolean
 }
 
-export const CalendarPanel = React.forwardRef<CalendarHandle, CalendarPanelProps>(
+// Memoised: the logbook re-renders on every selection (each flight opened),
+// and redrawing the month grid for it cost ~5ms of every open at a 4× throttle.
+export const CalendarPanel = React.memo(React.forwardRef<CalendarHandle, CalendarPanelProps>(
   function CalendarPanel(
     { open, monthYearView = false, onNaturalHeight, splitLayout, ...calendar },
     ref,
@@ -112,16 +99,23 @@ export const CalendarPanel = React.forwardRef<CalendarHandle, CalendarPanelProps
       return () => observer.disconnect()
     }, [onNaturalHeight])
 
-    const stow = useStowedWhenClosed(open)
+    // Opening / closing slide, from the change of `open` (never on mount: a
+    // panel that starts open is simply there).
+    const [phase, setPhase] = React.useState<"open" | "opening" | "closing" | "closed">(open ? "open" : "closed")
+    const [shownOpen, setShownOpen] = React.useState(open)
+    if (shownOpen !== open) {
+      setShownOpen(open)
+      setPhase(open ? "opening" : "closing")
+    }
+    const onAnimationEnd = (e: React.AnimationEvent) => {
+      if (e.target !== e.currentTarget) return
+      setPhase((p) => (p === "closing" ? "closed" : p === "opening" ? "open" : p))
+    }
 
     return (
       <div
         className="overflow-hidden"
-        onTransitionEnd={stow.onTransitionEnd}
-        style={{
-          height: open ? naturalHeight : 0,
-          transition: PANEL_MOTION,
-        }}
+        style={{ height: phase === "closed" ? 0 : naturalHeight }}
         aria-hidden={!open}
         // Collapsed to 0px but still MOUNTED (its height has to stay
         // measurable), so without `inert` a keyboard user tabbed through 42
@@ -129,7 +123,17 @@ export const CalendarPanel = React.forwardRef<CalendarHandle, CalendarPanelProps
         // reader while leaving them focusable, which is worse than either.
         inert={!open}
       >
-        <div ref={contentRef} className="px-2 pb-2" style={stow.contentStyle}>
+        <div
+          ref={contentRef}
+          className={cn("px-2 pb-2", phase === "opening" && "cal-panel-in", phase === "closing" && "cal-panel-out")}
+          onAnimationEnd={onAnimationEnd}
+          style={{
+            ["--cal-h" as string]: `${naturalHeight}px`,
+            // Stowed once closed: still laid out (its height stays
+            // measurable), never painted.
+            visibility: phase === "closed" ? "hidden" : undefined,
+          }}
+        >
           <LogbookCalendar
             ref={ref}
             // Transparent INSIDE the panel — the surrounding surface is the
@@ -150,4 +154,4 @@ export const CalendarPanel = React.forwardRef<CalendarHandle, CalendarPanelProps
       </div>
     )
   },
-)
+))

@@ -97,7 +97,7 @@ export function SegmentedTabs<T extends string>({
         {indicator && (
           <span
             aria-hidden
-            className="absolute inset-y-0.5 left-0 rounded-full bg-[var(--on-surface-accent)] transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none"
+            className="absolute inset-y-0.5 left-0 rounded-full bg-[var(--on-surface-accent)] transition-transform duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
             style={{
               width: indicator.w,
               transform: `translateX(${indicator.x}px)`,

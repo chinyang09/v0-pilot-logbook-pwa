@@ -512,10 +512,10 @@ export function Timeline({
         )}
         <span
           className={cn(
-            "absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 motion-reduce:transition-none",
+            "absolute inset-0 origin-left rounded-full transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
             RAMP[tone].fill,
           )}
-          style={{ width: `${pct(nowMs)}%` }}
+          style={{ transform: `scaleX(${pct(nowMs) / 100})` }}
           aria-hidden="true"
         />
       </div>

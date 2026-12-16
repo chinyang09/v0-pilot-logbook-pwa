@@ -140,8 +140,8 @@ export function ImportStatusDialog({
                 the shadcn Progress default reads as a form control here. */}
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
               <div
-                className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none"
-                style={{ width: `${Math.max(2, progress.percent)}%` }}
+                className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${Math.max(2, progress.percent) / 100})` }}
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-3">

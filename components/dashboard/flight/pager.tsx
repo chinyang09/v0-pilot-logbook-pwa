@@ -170,23 +170,16 @@ export function Pager({
   // window takes the page on show's height, so a short page does not leave
   // the tallest one's height under it. Read in a ResizeObserver, never in a commit.
   const [height, setHeight] = React.useState<number | null>(null)
-  const [settled, setSettled] = React.useState(false)
-  const settledRef = React.useRef(false)
   React.useEffect(() => {
     if (fill || count < 2) return
     const el = track.current?.children[page] as HTMLElement | undefined
     if (!el) return
+    // Taken at once, not eased: a height is not animated (a layout of the card
+    // on every frame — lib/motion.ts). The page itself has already slid into
+    // place on its transform.
     const ro = new ResizeObserver(([entry]) => {
       const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
       setHeight((prev) => (prev !== null && Math.abs(prev - h) < 0.5 ? prev : h))
-      // The FIRST height is where the window starts, not a change to animate:
-      // eased in, it moved everything under the pager for 300ms after a card
-      // opened — after the shared morph had measured it (the dots landed and
-      // then slid 21px).
-      if (!settledRef.current) {
-        settledRef.current = true
-        requestAnimationFrame(() => setSettled(true))
-      }
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -281,7 +274,7 @@ export function Pager({
         className={
           fill
             ? "flex min-h-0 flex-1 flex-col"
-            : cn("overflow-clip", settled && "transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]")
+            : "overflow-clip"
         }
         style={!fill && height !== null ? { height } : undefined}
         // The window a page sits in — what it adds to the card's height now (`useFoldToFit`).
@@ -289,7 +282,7 @@ export function Pager({
       >
         <div
           ref={track}
-          className={cn("flex transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]", fill ? "min-h-0 flex-1" : "items-start")}
+          className={cn("flex transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]", fill ? "min-h-0 flex-1" : "items-start")}
           style={{ transform: `translateX(${-page * 100}%)` }}
         >
           {Array.from({ length: count }, (_, i) => (

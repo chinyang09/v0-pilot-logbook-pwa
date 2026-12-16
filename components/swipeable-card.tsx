@@ -8,13 +8,12 @@ import {
   motion,
   useDragControls,
   useMotionValue,
-  useSpring,
   useTransform,
   type MotionValue,
   type PanInfo,
 } from "framer-motion"
 import { cn } from "@/lib/utils"
-import { SPRING, POP_SPRING } from "@/lib/motion"
+import { EXIT, SPRING } from "@/lib/motion"
 import { CountdownConfirmButton } from "@/components/ui/countdown-confirm-button"
 import {
   armPendingAction,
@@ -235,7 +234,7 @@ function variantClasses(variant?: SwipeAction["variant"]): string {
 }
 
 /**
- * A single revealed action button that scales/pops in (with spring) as the card
+ * A single revealed action button that scales/pops in as the card
  * is dragged open, staggered by its position. Rests at opacity 0 when closed so
  * nothing peeks at the card's edge. A tap fires the action (or, for a
  * hold-to-confirm action, asks the parent to show the confirm overlay).
@@ -258,13 +257,13 @@ function SwipeActionButton({
   // 0 (hidden) → 1 (fully revealed) across this button's stagger window —
   // negative x for a trailing button, positive for a leading one.
   const reveal = useTransform(x, (v) => Math.min(1, Math.max(0, (v - startX) / (endX - startX))))
-  // Capped at 1: POP_SPRING overshoots (~10%), and a button that fills the
-  // row's height grew past the panel's clip at the peak — its top and bottom
-  // were sliced flat on every reveal. The pop is the rise from 0.4 and the
-  // fade; the overshoot only ever showed as clipping.
-  const popScale = useSpring(useTransform(reveal, [0, 1], [0.4, 1]), POP_SPRING)
-  const scale = useTransform(popScale, (v) => Math.min(v, 1))
-  const opacity = useSpring(reveal, POP_SPRING)
+  // The pop is the rise from 0.4 and the fade, read straight off the reveal:
+  // the row's own motion (the finger, then the settle's tween) is the clock.
+  // It went through a spring each, a rAF loop on every frame of a swipe — and
+  // the spring's overshoot only ever showed as the button clipped by the
+  // panel.
+  const scale = useTransform(reveal, [0, 1], [0.4, 1])
+  const opacity = reveal
   const onLift = action.fireOnPointerUp !== false && !action.holdToConfirm
   // The press must START here: a swipe released with the finger over this
   // button is a pointerup on it with no pointerdown, and must not fire it.
@@ -502,15 +501,16 @@ export function SwipeableCard({
   const movedRef = useRef(false)
 
   const settle = useCallback(
-    (target: number, velocity = 0) => {
+    (target: number) => {
       if (target !== 0) {
         setActive(true)
         listenOutside()
         openRow = { id: cardId.current, el: containerRef.current }
       } else if (openRow?.id === cardId.current) openRow = null
+      // A tween on the panel curve (opening) or the exit (shutting), not a
+      // spring: no physics loop, and what is shutting clears at once.
       animate(x, target, {
-        ...SPRING,
-        velocity,
+        ...(target === 0 ? EXIT : SPRING),
         onComplete: () => {
           if (target === 0) {
             setActive(false)
@@ -585,7 +585,7 @@ export function SwipeableCard({
         if (Math.abs(x.get()) < 0.5) return
         if (openRow?.id === cardId.current) openRow = null
         animate(x, 0, {
-          ...SPRING,
+          ...EXIT,
           onComplete: () => {
             setActive(false)
             disarm()
@@ -670,11 +670,11 @@ export function SwipeableCard({
       const velocity = info.velocity.x
       if (current > 0) {
         const shouldOpenLead = leadWidth > 0 && (current > leadWidth / 2 || velocity > 500)
-        settle(shouldOpenLead ? leadWidth : 0, velocity)
+        settle(shouldOpenLead ? leadWidth : 0)
         return
       }
       const shouldOpen = openWidth > 0 && (-current > openWidth / 2 || velocity < -500)
-      settle(shouldOpen ? -openWidth : 0, velocity)
+      settle(shouldOpen ? -openWidth : 0)
     },
     [openWidth, leadWidth, settle, x]
   )
@@ -872,7 +872,7 @@ export function SwipeableCard({
       >
         <div
           className={cn(
-            "relative overflow-hidden bg-card transition-[background-color,border-radius] duration-150",
+            "relative overflow-hidden bg-card transition-colors duration-150",
             isCard && "rounded-lg",
             !isCard && active && "rounded-lg bg-secondary"
           )}
@@ -882,7 +882,7 @@ export function SwipeableCard({
               distinguishable from an already-white completed card). */}
           <div
             className={cn(
-              "transition-[filter] duration-300",
+              // At once — a filter is not animated (paint on every frame).
               confirmingAction && "grayscale blur-[1.5px]"
             )}
           >

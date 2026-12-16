@@ -194,8 +194,9 @@ function MagnitudeRow({
   const bar = (
     <div className="h-[3px] w-full overflow-hidden rounded-full bg-primary/15">
       <div
-        className="h-full rounded-full bg-primary transition-[width] duration-500 motion-reduce:transition-none"
-        style={{ width: `${Math.min(100, Math.max(0, fraction * 100))}%` }}
+        // A scale, not a width: transform only (lib/motion.ts).
+        className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        style={{ transform: `scaleX(${Math.min(1, Math.max(0, fraction))})` }}
       />
     </div>
   )

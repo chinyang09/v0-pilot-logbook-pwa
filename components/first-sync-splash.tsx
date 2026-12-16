@@ -75,7 +75,7 @@ export function FirstSyncSplash() {
   // splash, live and tappable, on both the phone and the iPad layouts.
   return (
     <div className="fixed inset-0 z-[130] flex flex-col items-center justify-center bg-background safe-area-inset">
-      <div className="flex flex-col items-center animate-in fade-in slide-in-from-bottom-3 duration-700">
+      <div className="flex flex-col items-center">
         {/* OOOI brand */}
         <h1 className="text-5xl font-bold tracking-[0.3em] text-foreground">OOOI</h1>
         <p className="mt-1.5 text-[0.65rem] tracking-[0.5em] uppercase text-muted-foreground">

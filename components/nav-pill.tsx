@@ -9,7 +9,7 @@ import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
-import { OVERSHOOT_BEZIER, SETTLE_BEZIER, MORPH_EASE } from "@/lib/motion"
+import { PANEL_EASE_CSS, PANEL_MS, SETTLE_BEZIER, MORPH_EASE, TAP_MS, tapEase } from "@/lib/motion"
 import { Surface } from "@/components/ui/surface"
 import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -184,15 +184,16 @@ function SidebarToggle({ onClick, label, badge = true }: { onClick: () => void; 
  * highlight actually IS, computed from these samples and the animation's
  * clock rather than read back from the DOM (see the effect below).
  */
-const SLIDE_MS = 300
+// A tap moving the highlight: the tap rule (lib/motion.ts). It was 300ms.
+const SLIDE_MS = TAP_MS
 const SLIDE_SAMPLES = 24
 
 function slideTrack(): number[] {
   const xs: number[] = []
   for (let i = 0; i <= SLIDE_SAMPLES; i++) {
     const t = i / SLIDE_SAMPLES
-    // easeOutQuart: quick away, a long soft landing.
-    xs.push(1 - Math.pow(1 - t, 4))
+    // The tap curve: quick away, a soft landing.
+    xs.push(tapEase(t))
   }
   return xs
 }
@@ -1391,7 +1392,7 @@ function MobilePillMorph({
   // full height, bottom-left. In the pill state only `transform` animates.
   const transition =
     phase === "pill"
-      ? `transform ${prefersReducedMotion ? 0 : 300}ms ${OVERSHOOT_BEZIER}`
+      ? `transform ${prefersReducedMotion ? 0 : PANEL_MS}ms ${PANEL_EASE_CSS}`
       : morphTransition(phase, DUR, LEAD, "left, transform, width")
   // Sidebar content reveal timed to the height (drawer), so growth + reveal are
   // one motion instead of the list fading while the panel is still expanding.

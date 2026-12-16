@@ -54,7 +54,6 @@ export function ScrollIndicator() {
       // Under the floating chrome (header z-99, nav pill z-100) and every
       // dialog, so it can never sit on top of a modal.
       "z-index:30",
-      "will-change:transform",
     ].join(";")
     document.body.appendChild(thumb)
 
@@ -210,9 +209,13 @@ export function ScrollIndicator() {
       thumb.style.transform = `translateY(${y}px)`
       thumb.style.height = `${thumbH}px`
       thumb.style.opacity = "1"
+      // A layer of its own only while it shows (the rules: will-change only
+      // while it moves).
+      thumb.style.willChange = "transform"
       window.clearTimeout(hideTimer)
       hideTimer = window.setTimeout(() => {
         thumb.style.opacity = "0"
+        thumb.style.willChange = ""
         visible = false
         // An end that never arrived (an element removed mid-transition) must
         // not leave every later fling following the box.

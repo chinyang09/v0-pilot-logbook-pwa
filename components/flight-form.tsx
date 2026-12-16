@@ -6,6 +6,8 @@ import type React from "react";
 import { ScrollIndicator } from "@/components/ui/scroll-indicator";
 
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useId, startTransition, memo, Fragment } from "react";
+import { flushSync } from "react-dom";
+import { Disclosure } from "@/components/ui/disclosure";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { userDb } from "@/lib/db/user-db";
@@ -401,6 +403,47 @@ const PICKER_FIELDS: ReadonlySet<string> = new Set([
 // empty data while useLiveQuery resolves asynchronously, briefly showing blank
 // times before snapping to the real values. Cleared when the PWA is closed.
 const flightDataCache = new Map<string, FlightLog>();
+
+/**
+ * Two copies of a flight from the same write of its row: the list's copy and
+ * the one the form's query reads. Every write moves `updatedAt` (a pull writes
+ * the server's), so equal stamps are equal rows.
+ */
+function sameWrite(a: Partial<FlightLog>, b: Partial<FlightLog>): boolean {
+  return (
+    a.id === b.id &&
+    a.updatedAt === b.updatedAt &&
+    a.serverSeq === b.serverSeq &&
+    a.syncStatus === b.syncStatus &&
+    a.deletedAt === b.deletedAt
+  );
+}
+
+/** Where a mounting form restores its depth from (see the scroll restore). */
+const SCROLL_STORAGE_KEY = "flight-form-scroll";
+/**
+ * A saved depth the first screen (the FLIGHT section and the screen's height
+ * of room under it) can always be restored to without the sections below.
+ */
+const LOWER_DEFER_MAX_DEPTH_PX = 400;
+/** The groups the sections under the first screen mount in: crew and time; duty and landings; the rest. */
+const LOWER_STAGES = 3;
+
+/**
+ * Whether a form mounting now may leave the sections under its first screen
+ * for a beat later: only when the depth it will restore is within reach of
+ * the first screen — a deeper one needs the whole form to scroll to.
+ */
+function mayDeferLowerSections(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const saved = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    const depth = saved ? Number(saved.split("|")[1]) : 0;
+    return !Number.isFinite(depth) || depth <= LOWER_DEFER_MAX_DEPTH_PX;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Seed the cache before the panel mounts.
@@ -854,13 +897,56 @@ function FlightFormImpl({
   // Scroll position preservation across picker navigation
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
+  // --- The sections under the first screen mount a beat after it ---
+  // Opening a flight mounted all ~50 rows in the task the tap started; on a
+  // phone everything under the FLIGHT section is below the screen. They
+  // render in a TRANSITION once the first screen is laid out — unless the
+  // screen already shows where they start (a tablet's tall panel), when they
+  // are rendered before that frame paints, so nothing ever pops in on screen.
+  const [lowerStage, setLowerStage] = useState(() => (mayDeferLowerSections() ? 0 : LOWER_STAGES));
+  const lowerSentinelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (lowerStage !== 0) return;
+    const scroller = scrollContainerRef.current;
+    const sentinel = lowerSentinelRef.current;
+    if (!scroller || !sentinel) return;
+    // Decided in the first frame's animation callback: it runs before that
+    // frame's paint, so a synchronous render from it still lands in the frame
+    // and nothing ever pops in on screen. The read is that frame's own
+    // layout, taken early, not an extra one.
+    const raf = requestAnimationFrame(() => {
+      const visible = sentinel.getBoundingClientRect().top < scroller.getBoundingClientRect().bottom;
+      if (visible) flushSync(() => setLowerStage(LOWER_STAGES));
+      else startTransition(() => setLowerStage(1));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [lowerStage]);
+  // The rest a group at a time, a task apart: one commit of all of them was
+  // a ~55ms task at a 4× throttle (a commit cannot be sliced).
+  useEffect(() => {
+    if (lowerStage < 1 || lowerStage >= LOWER_STAGES) return;
+    const id = setTimeout(() => startTransition(() => setLowerStage((n) => Math.min(LOWER_STAGES, n + 1))), 0);
+    return () => clearTimeout(id);
+  }, [lowerStage]);
+
   // --- useLiveQuery for reactive flight data (both desktop and mobile) ---
   // `undefined` while the query is in flight, `null` once it has answered
   // "no such row" — the two used to read the same, so a flight id that is not
   // on this device left the panel blank forever.
+  //
+  // It answers with the CACHED copy when the row is that same write (and
+  // starts from it): the hook re-renders only when its answer is a different
+  // object, and an equal copy re-rendered the whole form on every open — and
+  // on every re-run of the query that changed nothing.
   const liveFlight = useLiveQuery(
-    async () => (flightIdProp ? (await userDb.flights.get(flightIdProp)) ?? null : undefined),
-    [flightIdProp]
+    async () => {
+      if (!flightIdProp) return undefined;
+      const row = (await userDb.flights.get(flightIdProp)) ?? null;
+      const cached = flightDataCache.get(flightIdProp);
+      return row && cached && sameWrite(row, cached) ? cached : row;
+    },
+    [flightIdProp],
+    flightIdProp ? flightDataCache.get(flightIdProp) : undefined
   );
 
   // Resolve which flight data to use
@@ -960,6 +1046,11 @@ function FlightFormImpl({
     if (editingFlightInitializedRef.current === resolvedFlight.id) return;
 
     editingFlightInitializedRef.current = resolvedFlight.id;
+    // Already showing THIS write of the row — the list's copy, seeded from
+    // the cache (`primeFlightCache`). Replacing it with the equal copy the
+    // live query read re-rendered the whole form twice on every open (once
+    // for the copy, once more as the calculations were laid over it again).
+    if (sameWrite(formDataRef.current, resolvedFlight)) return;
     setFormData(resolvedFlight);
     setManualOverrides(resolvedFlight.manualOverrides || {});
     // Re-init only on flight identity change. Depending on the full
@@ -1096,7 +1187,13 @@ function FlightFormImpl({
   const soloWarning = soloConflict({ ...formData, pilotRole: formPilotRole });
   const soloImpossible = requiresTwoPilots(formData.aircraftType);
 
+  const lowerMounted = lowerStage >= 1;
   const calculatedFields = useMemo(() => {
+    // Not before the sections under the first screen are mounted: the only
+    // figures shown from it (night and day) are in them, and the per-minute
+    // night calculation was ~9ms of a first open at a 4× throttle. It runs in
+    // the render that mounts them, a beat later, and writes what differs then.
+    if (!lowerMounted) return null;
     // A simulator derives nothing from its OUT/IN: its duration is
     // `simulatedInstrumentTime`, and a block time computed here was written
     // back on every open — four hours of block, and four of SIC from it,
@@ -1306,12 +1403,14 @@ function FlightFormImpl({
     formData.entryType,
     formData.isSimulator,
     preferences.autoFill,
+    lowerMounted,
   ]);
 
   // Update form with calculated values (respecting manual overrides).
   // Only update fields whose values actually changed — returning prev when nothing
   // changed lets React bail out of the re-render entirely (Object.is short-circuit).
   useEffect(() => {
+    if (!calculatedFields) return;
     setFormData((prev) => {
       const updates: Partial<FlightLog> = {};
 
@@ -1698,7 +1797,6 @@ function FlightFormImpl({
     [updateField, markManualOverride, manualOverrides]
   );
 
-  const SCROLL_STORAGE_KEY = "flight-form-scroll";
 
   // Whether scroll has already been restored for the current mount. Restore runs
   // once, then the user scrolls freely. A fresh mount (e.g. switching back into
@@ -2528,6 +2626,11 @@ function FlightFormImpl({
           </SwipeableRow>
         </div>
 
+        {/* Everything under the FLIGHT section is under the first screen
+            on a phone: it mounts a beat after it, in three commits
+            (`lowerStage`). */}
+        {lowerStage >= 1 && (
+        <>
         {/* CREW Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
@@ -2679,10 +2782,10 @@ function FlightFormImpl({
 
               <TimeDisplayRow
                 label="Night"
-                value={formData.nightTime || calculatedFields.nightTime || "00:00"}
+                value={formData.nightTime || calculatedFields?.nightTime || "00:00"}
                 secondaryLabel="Day"
                 secondaryValue={
-                  formData.dayTime || calculatedFields.dayTime || "00:00"
+                  formData.dayTime || calculatedFields?.dayTime || "00:00"
                 }
               />
 
@@ -2772,6 +2875,10 @@ function FlightFormImpl({
         {/* A positioning sector was not flown by this pilot: no role, no
             landings, no approaches to record. */}
         {entryKind !== "positioning" && (
+        <>
+        </>
+        )}
+        {lowerStage >= 2 && (
         <>
         {/* DUTY Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
@@ -2872,6 +2979,10 @@ function FlightFormImpl({
           />
         </div>
 
+        </>
+        )}
+        {lowerStage >= 3 && (
+        <>
         {/* APPROACHES Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
@@ -3006,17 +3117,14 @@ function FlightFormImpl({
                   />
                 </button>
               </div>
-              <div
+              <Disclosure
+                open={signatureSectionOpen}
                 id={signatureSectionId}
                 role="region"
                 aria-labelledby={`${signatureSectionId}-trigger`}
                 inert={!signatureSectionOpen}
-                className={cn(
-                  "grid text-sm transition-[grid-template-rows] duration-200 ease-out",
-                  signatureSectionOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                )}
+                className="text-sm"
               >
-              <div className="min-h-0 overflow-hidden">
               <div className="px-4 pb-4 pt-0">
                 {/* Signing happens FULL SCREEN. A signature is a drawing, and
                     it was being collected in a 120px strip at the bottom of a
@@ -3051,10 +3159,16 @@ function FlightFormImpl({
                   <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                 </button>
               </div>
-              </div>
-              </div>
+              </Disclosure>
           </div>
         </div>
+        </>
+        )}
+        {lowerStage < LOWER_STAGES && (
+          // A screen's height of nothing, so the scroller is as tall as
+          // a scroll restore within the first screen needs.
+          <div ref={lowerSentinelRef} aria-hidden className="h-dvh" />
+        )}
       </div>
 
       <SignatureDialog

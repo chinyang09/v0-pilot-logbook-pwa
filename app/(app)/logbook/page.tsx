@@ -294,6 +294,39 @@ export default function LogbookPage() {
     [],
   )
 
+  // Stable, so the calendar (memoised) is not redrawn by every render of the
+  // page — a selection change, i.e. every flight opened, used to redraw it.
+  const showMonthPickerRef = useRef(showMonthPicker)
+  useLayoutEffect(() => {
+    showMonthPickerRef.current = showMonthPicker
+  }, [showMonthPicker])
+  const handleCalendarHeaderPress = useCallback(() => {
+    // While the wheels are up the month being chosen is the LEFT pane,
+    // whatever its parity; closing them snaps a pair back to its
+    // odd|even phase (as the dashboard does), or the next step moves
+    // Feb–Mar to Apr–May and every pair after it is out of phase.
+    if (showMonthPickerRef.current && dualMonthRef.current) {
+      const current = selectedMonthRef.current
+      const next = { year: current.year, month: pairStart(current.month) }
+      if (next.month !== current.month) {
+        selectedMonthRef.current = next
+        setSelectedMonth(next)
+      }
+    }
+    setShowMonthPicker((v) => !v)
+  }, [])
+  const handleCalendarMonthSelect = useCallback(
+    (year: number, month: number) => {
+      // Live: the wheels move the calendar and the list as they settle,
+      // and the date selector closes the picker.
+      setSelectedMonth({ year, month })
+      selectedMonthRef.current = { year, month }
+      syncSourceRef.current = "calendar"
+      handleCalendarMonthChange(year, month)
+    },
+    [handleCalendarMonthChange],
+  )
+
   const handleFlightScroll = useCallback(
     (topFlight: TopRow | null) => {
       if (!topFlight) return
@@ -716,29 +749,8 @@ export default function LogbookPage() {
           dualMonth={dualMonth}
           splitLayout={isSplitLayout}
           monthYearView={showMonthPicker}
-          onHeaderPress={() => {
-            // While the wheels are up the month being chosen is the LEFT pane,
-            // whatever its parity; closing them snaps a pair back to its
-            // odd|even phase (as the dashboard does), or the next step moves
-            // Feb–Mar to Apr–May and every pair after it is out of phase.
-            if (showMonthPicker && dualMonth) {
-              const current = selectedMonthRef.current
-              const next = { year: current.year, month: pairStart(current.month) }
-              if (next.month !== current.month) {
-                selectedMonthRef.current = next
-                setSelectedMonth(next)
-              }
-            }
-            setShowMonthPicker((v) => !v)
-          }}
-          onMonthSelect={(year, month) => {
-            // Live: the wheels move the calendar and the list as they settle,
-            // and the date selector closes the picker.
-            setSelectedMonth({ year, month })
-            selectedMonthRef.current = { year, month }
-            syncSourceRef.current = "calendar"
-            handleCalendarMonthChange(year, month)
-          }}
+          onHeaderPress={handleCalendarHeaderPress}
+          onMonthSelect={handleCalendarMonthSelect}
         />
       </div>
 

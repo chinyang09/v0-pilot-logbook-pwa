@@ -2,9 +2,8 @@
 
 import * as React from "react"
 
-import { CalendarPanel, PANEL_MS } from "@/components/calendar-panel"
+import { CalendarPanel, EXIT_MS, PANEL_EASE, PANEL_MS } from "@/components/calendar-panel"
 import { useFlipPush } from "@/hooks/use-flip-push"
-import { MORPH_EASE } from "@/lib/motion"
 import { useFlights } from "@/hooks/data/use-flights"
 import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import { pairStart, usePanelDualMonth } from "@/lib/layout/panel-mode"
@@ -149,7 +148,7 @@ export function DashboardCalendarSpacer({ height, children }: { height: number; 
   const { showCalendar } = useDashboardPeriod()
   // The page under it is slid on a transform (useFlipPush), not re-laid out
   // per frame by an animated height — the logbook's rule.
-  const { spacerRef, pushedRef } = useFlipPush(true, PANEL_MS, MORPH_EASE)
+  const { spacerRef, pushedRef } = useFlipPush(true, PANEL_MS, PANEL_EASE, EXIT_MS)
   return (
     <>
       <div ref={spacerRef} aria-hidden style={{ height: showCalendar ? height : 0 }} />
