@@ -141,6 +141,29 @@ export function usePageTick(): number {
  * reading `now` and redrew every tile on the Flight Deck. Returns the stop.
  */
 function startMinuteTicks(setNow: React.Dispatch<React.SetStateAction<number>>): () => void {
+  // Only while the app is on screen. Behind the home screen an installed app
+  // keeps its timers (Chrome slows them to a minute — exactly this clock's
+  // pace), so the Flight Deck redrew itself every minute nobody was looking;
+  // returning catches up at once.
+  let stop: (() => void) | null = null
+  const sync = () => {
+    const visible = document.visibilityState === "visible"
+    if (visible && !stop) stop = tickEachMinute(setNow)
+    else if (!visible && stop) {
+      stop()
+      stop = null
+    }
+  }
+  sync()
+  document.addEventListener("visibilitychange", sync)
+  return () => {
+    document.removeEventListener("visibilitychange", sync)
+    stop?.()
+    stop = null
+  }
+}
+
+function tickEachMinute(setNow: React.Dispatch<React.SetStateAction<number>>): () => void {
   let interval = 0
   const tick = () => setNow((prev) => (Math.floor(prev / 60_000) === Math.floor(Date.now() / 60_000) ? prev : Date.now()))
   const catchUp = window.setTimeout(tick, 0)

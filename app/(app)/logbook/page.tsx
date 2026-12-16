@@ -33,11 +33,11 @@ import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { insertFlightSorted } from "@/lib/utils/flight-sort"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active"
+import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active"
 import { isShortcut } from "@/lib/utils/shortcuts"
 import { whenIdle } from "@/lib/utils/idle"
 import { prewarmAirportClocks } from "@/lib/db/stores/reference/airports.store"
-import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions"
 import { HEADER_BUTTON, HeaderControl, HeaderIconButton, HeaderToggleButton } from "@/components/ui/header-controls"
 
 /** What the header's + offers once the roster's duties are in the list. */
@@ -157,7 +157,16 @@ export default function LogbookPage() {
       void prewarmAirportClocks(recent.flatMap((f) => [f.departureIcao, f.arrivalIcao]))
     }, 4000)
   }, [flights])
-  const isActive = usePageActive("/logbook", refreshFlightsWhenIdle)
+  // Hidden or shown WITHOUT a render (`usePageHiddenRef`): everything that
+  // changes with it here starts, stops or reads something — a refresh on
+  // return, the reveal below, the keys, the header's buttons. Read as
+  // `usePageActive`, leaving the logbook rendered it once more for nothing.
+  const revealRef = useRef<() => void>(() => {})
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (hidden) return
+    refreshFlightsWhenIdle()
+    revealRef.current()
+  })
   const calendarRef = useRef<CalendarHandle>(null)
   const flightListRef = useRef<FlightListRef>(null)
   const calendarContainerRef = useRef<HTMLDivElement>(null)
@@ -396,13 +405,22 @@ export default function LogbookPage() {
   // commit has painted, so the visibility check reads a clean layout.
   const revealedRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!isActive || !selectedFlightId || revealedRef.current === selectedFlightId) return
-    const id = selectedFlightId
-    const t = window.setTimeout(() => {
-      if (flightListRef.current?.revealFlight(id)) revealedRef.current = id
-    }, 0)
-    return () => window.clearTimeout(t)
-  }, [isActive, selectedFlightId, flights])
+    let t = 0
+    const reveal = () => {
+      if (hiddenRef.current || !selectedFlightId || revealedRef.current === selectedFlightId) return
+      const id = selectedFlightId
+      window.clearTimeout(t)
+      t = window.setTimeout(() => {
+        if (flightListRef.current?.revealFlight(id)) revealedRef.current = id
+      }, 0)
+    }
+    revealRef.current = reveal
+    reveal()
+    return () => {
+      revealRef.current = () => {}
+      window.clearTimeout(t)
+    }
+  }, [hiddenRef, selectedFlightId, flights])
 
   // Handle flight selection from list
   // Sets selectedId which the AppShell renders as:
@@ -585,9 +603,8 @@ export default function LogbookPage() {
   // the list for each. Only while this page is the one on screen: it is
   // keep-alive, and a hidden logbook must not answer another page's keys.
   useEffect(() => {
-    if (!isActive) return
     const onKey = (e: KeyboardEvent) => {
-      if (!isShortcut(e)) return
+      if (hiddenRef.current || !isShortcut(e)) return
       if (e.key === "/") {
         if (!showSearch) toggleSearch()
       } else if (e.key === "n" || e.key === "N") {
@@ -610,7 +627,7 @@ export default function LogbookPage() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [isActive, showSearch, toggleSearch, handleAddFlight, selectedFlightId, filteredFlights, filteredDuties, setSelectedFlightId, isSplitLayout])
+  }, [hiddenRef, showSearch, toggleSearch, handleAddFlight, selectedFlightId, filteredFlights, filteredDuties, setSelectedFlightId, isSplitLayout])
 
   const logbookActions = useMemo(() => (
     <>
@@ -667,7 +684,7 @@ export default function LogbookPage() {
   ), [showCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
 
   // Register actions for the desktop floating bar
-  useRegisterMainActions(logbookActions, isActive)
+  useRegisterMainActionsWhileShown(logbookActions)
 
   return (
     <div className="h-full relative flex flex-col">

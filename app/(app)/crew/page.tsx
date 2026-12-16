@@ -34,10 +34,10 @@ import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/u
 import { useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
-import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active";
-import { useRegisterMainActions } from "@/hooks/use-page-actions";
+import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active";
+import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions";
 import { HeaderSearch } from "@/components/ui/header-search";
-import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
+import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome";
 import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 
@@ -204,7 +204,13 @@ export default function CrewPage() {
 
   // Only sync detail panel when this page is active — prevents hidden pages from
   // overwriting the active page's detail content when shared selectedId changes.
-  const isActive = usePageActive("/crew")
+  // Read without rendering (`usePageHiddenRef`): as `usePageActive()` the
+  // page rendered once more every time the pilot left it, only to stop
+  // syncing a panel it no longer owned. Shown again, it re-syncs at once.
+  const syncRef = useRef<() => void>(() => {});
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden) syncRef.current();
+  });
 
   const sortedPersonnel = useMemo(() => {
     return [...personnel].sort((a, b) => {
@@ -361,7 +367,7 @@ export default function CrewPage() {
   const creatingRef = useRef<false | { sel: string | null }>(false);
 
   const syncDetailPanel = useCallback(() => {
-    if (!isActive) return;
+    if (hiddenRef.current) return;
     if (fieldType) return;
     if (creatingRef.current) {
       const sel = selectedCrewId ?? null;
@@ -399,10 +405,11 @@ export default function CrewPage() {
     } else {
       setDetailContent(null);
     }
-  }, [isActive, fieldType, selectedCrewId, selectedCrew, sortedPersonnel, isLoading, setDetailContent, setSelectedCrewId]);
+  }, [hiddenRef, fieldType, selectedCrewId, selectedCrew, sortedPersonnel, isLoading, setDetailContent, setSelectedCrewId]);
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
+    syncRef.current = syncDetailPanel;
     syncDetailPanel();
   }, [syncDetailPanel]);
 
@@ -538,11 +545,11 @@ export default function CrewPage() {
     </>
   ), [handleAddCrew, searchQuery, desktopSearchOpen]);
 
-  useRegisterMainActions(crewActions, isActive);
+  useRegisterMainActionsWhileShown(crewActions);
   // Picking for a flight: the way back to it is the header's leading button —
   // this page is also the tab, and without it nothing said the list was a
   // choice or how to leave it but the system back gesture.
-  useRegisterHeaderBack(fieldType ? { label: "Back to the flight", onBack: () => router.back() } : null, isActive);
+  useRegisterHeaderBackWhileShown(fieldType ? { label: "Back to the flight", onBack: () => router.back() } : null);
 
   return (
     <PageContainer

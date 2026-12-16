@@ -198,6 +198,12 @@ export function KeepAlivePageScope({
   )
 }
 
+/** The kept-alive page this component is inside (its route key), else null.
+ *  Constant for the mount: reading it never re-renders anything. */
+export function useKeepAlivePageKey(): string | null {
+  return useContext(KeepAlivePageContext)
+}
+
 /**
  * True while this kept-alive page's route is the one in the address bar —
  * flipped in the commit that changes the route, as `usePathname() === key`

@@ -27,6 +27,7 @@
  */
 
 import type { FlightLog } from "@/types/entities/flight.types";
+import { deepEqual } from "@/lib/utils/structural-share"
 
 /**
  * `scheduledOut` is OPTIONAL so a projection of a flown flight can be sorted by
@@ -88,4 +89,24 @@ export function insertFlightSorted<T extends SortableFlight>(flights: T[], fligh
   if (at === -1) next.push(flight);
   else next.splice(at, 0, flight);
   return next;
+}
+
+/**
+ * `flights` (in list order) with the rows `ids` names replaced by `rows` as
+ * now stored — each put in its place, a binned or missing one left out — and
+ * every other row kept as the same object. The same array when nothing moved.
+ */
+export function patchFlightList<T extends SortableFlight & { id: string; deletedAt?: number | null }>(
+  flights: T[],
+  ids: ReadonlySet<string>,
+  rows: readonly (T | undefined)[],
+): T[] {
+  let next = flights.filter((f) => !ids.has(f.id))
+  for (const row of rows) {
+    if (!row || row.deletedAt != null) continue
+    const old = flights.find((f) => f.id === row.id)
+    next = insertFlightSorted(next, old && deepEqual(old, row) ? old : row)
+  }
+  if (next.length === flights.length && next.every((f, i) => f === flights[i])) return flights
+  return next
 }

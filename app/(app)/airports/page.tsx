@@ -33,10 +33,10 @@ import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
 import { AirportNewForm } from "@/components/airport-new-form";
 import { useDebounce } from "@/hooks/use-debounce";
-import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active";
-import { useRegisterMainActions } from "@/hooks/use-page-actions";
+import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active";
+import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions";
 import { HeaderSearch } from "@/components/ui/header-search";
-import { useRegisterHeaderBack } from "@/lib/layout/header-chrome";
+import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome";
 import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 import { lookupAirportOnline } from "@/lib/airports/online-lookup";
@@ -170,11 +170,17 @@ export default function AirportsPage() {
 
   // Only sync detail panel when this page is active — prevents hidden pages from
   // overwriting the active page's detail content when shared selectedId changes.
-  const isActive = usePageActive("/airports")
+  // Read without rendering (`usePageHiddenRef`): as `usePageActive()` the
+  // page rendered once more every time the pilot left it, only to stop
+  // syncing a panel it no longer owned. Shown again, it re-syncs at once.
+  const syncRef = useRef<() => void>(() => {});
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden) syncRef.current();
+  });
   // Only while it is on screen: the page is kept alive, and a seed it started
   // runs on while the pilot is elsewhere — each chunk re-rendered the hidden
   // page (~290 components, ~116 times over a new install's seed).
-  const seedProgress = useAirportSeedProgress(waitingForTable && isActive);
+  const seedProgress = useAirportSeedProgress(waitingForTable);
 
   // Sort all airports: favorites first, then alphabetical by ICAO
   const allSortedAirports = useMemo(() => {
@@ -366,7 +372,7 @@ export default function AirportsPage() {
   const creatingRef = useRef<false | { sel: string | null }>(false);
 
   const syncDetailPanel = useCallback(() => {
-    if (!isActive) return;
+    if (hiddenRef.current) return;
     if (fieldType) return;
     if (creatingRef.current) {
       const sel = selectedAirportIcao ?? null;
@@ -408,10 +414,11 @@ export default function AirportsPage() {
     } else {
       setDetailContent(null);
     }
-  }, [isActive, fieldType, selectedAirportIcao, selectedAirport, allSortedAirports, isLoading, setDetailContent, setSelectedAirportIcao, mutateAirports]);
+  }, [hiddenRef, fieldType, selectedAirportIcao, selectedAirport, allSortedAirports, isLoading, setDetailContent, setSelectedAirportIcao, mutateAirports]);
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
+    syncRef.current = syncDetailPanel;
     syncDetailPanel();
   }, [syncDetailPanel]);
 
@@ -600,11 +607,11 @@ export default function AirportsPage() {
     </>
   ), [handleAddClick, searchQuery, desktopSearchOpen]);
 
-  useRegisterMainActions(airportActions, isActive);
+  useRegisterMainActionsWhileShown(airportActions);
   // Picking for a flight: the way back to it is the header's leading button —
   // this page is also the tab, and without it nothing said the list was a
   // choice or how to leave it but the system back gesture.
-  useRegisterHeaderBack(picking ? { label: "Back to the flight", onBack: () => router.back() } : null, isActive);
+  useRegisterHeaderBackWhileShown(picking ? { label: "Back to the flight", onBack: () => router.back() } : null);
 
   return (
     <PageContainer

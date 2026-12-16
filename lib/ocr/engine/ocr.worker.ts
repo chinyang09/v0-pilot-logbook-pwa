@@ -17,7 +17,10 @@ import { primeBrowserModels, readImageInBrowser } from "./browser"
 
 // Fetch ONNX Runtime's JavaScript as soon as the worker starts — that is what
 // `warmDeviceEngineCode` relies on to have it cached before an offline photo.
-void import("onnxruntime-web").catch(() => {})
+// Said once loaded, so a worker started only for that can be stopped.
+void import("onnxruntime-web")
+  .then(() => (self as unknown as { postMessage: (m: unknown) => void }).postMessage({ loaded: true }))
+  .catch(() => {})
 
 type Request = { id: number; type: "prime" } | { id: number; type: "read"; file: Blob }
 

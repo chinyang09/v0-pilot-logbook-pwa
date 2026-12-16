@@ -230,13 +230,9 @@ self.addEventListener("install", (event) => {
       console.log("[SW] Starting OCR models precache...")
       for (const modelPath of OCR_MODEL_FILES) {
         try {
-          const response = await fetch(modelPath, { credentials: "same-origin" })
-          if (response.ok) {
-            await modelsCache.put(modelPath, response)
-            console.log("[SW] Cached OCR model:", modelPath)
-          } else {
-            console.warn("[SW] Failed to fetch OCR model:", modelPath, response.status)
-          }
+          const outcome = await refreshModel(modelsCache, modelPath)
+          if (outcome === "fetched") console.log("[SW] Cached OCR model:", modelPath)
+          else if (outcome === "failed") console.warn("[SW] Failed to fetch OCR model:", modelPath)
         } catch (e) {
           console.warn("[SW] Failed to precache OCR model:", modelPath, e)
         }
@@ -782,6 +778,19 @@ self.addEventListener("message", (event) => {
     )
   }
 
+  // A launch's check of the offline cache, in place of re-fetching every
+  // page each time (`CACHE_PAGES`, which a signed-in launch used to send:
+  // fifteen pages and the shells over the network on every start). Puts back
+  // only what is MISSING — the browser may have evicted part of the storage —
+  // or a page of another build than the one the app is running, and answers
+  // with what it found. `trim` also trims the caches now (storage is tight).
+  if (event.data?.type === "HEAL_CACHES") {
+    event.waitUntil(healCaches(event.data).then(
+      (report) => event.source?.postMessage({ type: "CACHES_HEALED", ...report }),
+      () => {},
+    ))
+  }
+
   // Allow clients to request cache updates
   if (event.data?.type === "CACHE_PAGES") {
     const pages = event.data.pages || CACHEABLE_ROUTES
@@ -848,6 +857,86 @@ self.addEventListener("message", (event) => {
     )
   }
 })
+
+/**
+ * Fetch an OCR file into the models cache only when it CHANGED. Every update
+ * of this worker ran the install again, and the install downloaded all five
+ * files (~16MB) whatever the cache held: the server sends them with no
+ * long-lived caching, and the browser's own HTTP cache rarely keeps 12MB.
+ * Asked with the cached copy's ETag, an unchanged file is a 304 and costs
+ * nothing; one that changed (a new onnxruntime-web build copies a new runtime
+ * to the same URL, and it must match the code loading it) is fetched.
+ */
+async function refreshModel(cache, path) {
+  const cached = await cache.match(path)
+  const etag = cached?.headers.get("ETag")
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: etag ? { "If-None-Match": etag } : {},
+  })
+  if (response.status === 304 && cached) return "unchanged"
+  if (!response.ok) return "failed"
+  await cache.put(path, response)
+  return "fetched"
+}
+
+/** See HEAL_CACHES. Every step is best effort; a failure leaves the rest. */
+async function healCaches({ pages, build, trim }) {
+  const report = { precache: 0, models: 0, pages: 0, shells: 0, trimmed: false }
+  if (trim) {
+    await trimAssetCache()
+    await trimDynamicCache()
+    report.trimmed = true
+  }
+  const staticCache = await caches.open(STATIC_CACHE)
+  for (const asset of PRECACHE_ASSETS) {
+    if (await staticCache.match(asset)) continue
+    try {
+      const response = await fetch(asset, { cache: "reload" })
+      if (response.ok) {
+        await staticCache.put(asset, response)
+        report.precache++
+      }
+    } catch {}
+  }
+  const modelsCache = await caches.open(MODELS_CACHE)
+  for (const modelPath of OCR_MODEL_FILES) {
+    if (await modelsCache.match(modelPath)) continue
+    try {
+      const response = await fetch(modelPath, { credentials: "same-origin" })
+      if (response.ok) {
+        await modelsCache.put(modelPath, response)
+        report.models++
+      }
+    } catch {}
+  }
+  const stale = []
+  for (const page of Array.isArray(pages) ? pages : []) {
+    if (typeof page !== "string" || !page.startsWith("/")) continue
+    const cached = await staticCache.match(page)
+    if (!cached) stale.push(page)
+    else if (build && buildIdOf(await cached.text()) !== build) stale.push(page)
+  }
+  for (const page of stale) {
+    try {
+      const response = await fetch(page, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      if (await storePage([page], response)) report.pages++
+    } catch {}
+  }
+  for (const route of DYNAMIC_SHELL_ROUTES) {
+    const html = await staticCache.match(route.htmlCacheKey)
+    if (html && (!build || buildIdOf(await html.text()) === build) && (await staticCache.match(route.rscCacheKey))) continue
+    try {
+      const htmlResp = await fetch(route.shellUrl, { credentials: "same-origin", headers: { Accept: "text/html" } })
+      if (htmlResp.ok && !htmlResp.redirected) await staticCache.put(route.htmlCacheKey, await cloneWithoutVary(htmlResp))
+      const rscResp = await fetch(route.shellUrl, { credentials: "same-origin", headers: { RSC: "1", "Next-Router-Prefetch": "1" } })
+      if (rscResp.ok) await staticCache.put(route.rscCacheKey, await cloneWithoutVary(rscResp))
+      report.shells++
+    } catch {}
+  }
+  return report
+}
 
 // Function to cache pages (called after successful auth)
 async function cachePages(pages) {

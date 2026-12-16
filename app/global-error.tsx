@@ -16,7 +16,7 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backgroundColor: "#05080B",
+          backgroundColor: "#121417", // the dark sheet (--background, Graphite)
           color: "#e5e5e5",
           fontFamily:
             'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',

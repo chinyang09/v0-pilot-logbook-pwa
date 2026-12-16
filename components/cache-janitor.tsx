@@ -9,6 +9,7 @@
 
 import { useEffect } from "react"
 import { trimIdleSWRCache } from "@/lib/utils/swr-trim"
+import { everyWhileVisible } from "@/lib/utils/visible-interval"
 
 const EVERY_MS = 5 * 60_000
 
@@ -20,10 +21,10 @@ export function CacheJanitor() {
     const onHide = () => {
       if (document.visibilityState === "hidden") trim()
     }
-    const timer = window.setInterval(trim, EVERY_MS)
+    const stopTimer = everyWhileVisible(trim, EVERY_MS)
     document.addEventListener("visibilitychange", onHide)
     return () => {
-      window.clearInterval(timer)
+      stopTimer()
       document.removeEventListener("visibilitychange", onHide)
     }
   }, [])

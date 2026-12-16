@@ -3,7 +3,7 @@
 import { useCallback } from "react"
 import useSWR from "swr"
 import { getAllPersonnel, type Personnel } from "@/lib/db"
-import { useDBReady, CACHE_KEYS, checkDBReady } from "./use-db"
+import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
 
 /** One empty list, so "no data yet" is the same reference every render. */
@@ -17,7 +17,7 @@ async function fetchPersonnel(): Promise<Personnel[]> {
   if (!ready) return []
   const personnel = await getAllPersonnel()
   console.log("[Crew] Fetched from IndexedDB:", personnel.length)
-  return personnel
+  return keepUnchangedRows(CACHE_KEYS.personnel, personnel)
 }
 
 /**

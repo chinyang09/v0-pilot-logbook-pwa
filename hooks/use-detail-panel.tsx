@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, useInsertionEffect, useRef, useMemo, startTransition, type ReactNode } from "react"
+import { createContext, useContext, useState, useCallback, useEffect, useInsertionEffect, useRef, useMemo, startTransition, type ReactNode } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { KEEPALIVE_DETAIL_ROUTES } from "@/components/keep-alive-routes"
 
@@ -164,9 +164,11 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     return urlSelected ? { ...stored, [currentBase]: urlSelected } : stored
   })
 
-  // Layout effects run before any passive effect, so a page's mount effect
-  // calling `setDetailContent` already sees the base it belongs to.
-  useLayoutEffect(() => {
+  // An INSERTION effect: it runs before every layout effect of the commit, so
+  // a page that sets its content from the route store's subscription (a
+  // layout effect in a child, which runs before this provider's own layout
+  // effects) already sees the base it belongs to — as does a mount effect.
+  useInsertionEffect(() => {
     baseRef.current = currentBase
   }, [currentBase])
   const setDetailContent = useCallback((content: ReactNode | null) => {

@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -495,6 +495,12 @@ trigger — and runs the re-read through `whenIdle` (`lib/utils/idle.ts`), never
 inside the tab switch: the logbook's was a read of every flight, a deep compare
 and a render on the frame the page was meant to appear in, and the dashboard's
 was `refreshAllData`, i.e. every table.
+
+After a sync it is `refreshChangedData(changed, ids)`: only the lists of
+the collections the sync wrote, the flight list PATCHED with the rows it
+names, every key not tied to one collection as before (`keyNeedsRefresh`) —
+a full `refreshAllData` only when what changed is not known (a full resync,
+an older build in another tab).
 
 `refreshAllData` (`hooks/data/use-db.ts`) also **coalesces**: concurrent callers
 share one in-flight pass, so a provider refresh landing on the same tick as a
@@ -3050,14 +3056,106 @@ Measured and LEFT this pass:
   saves nothing: its per-row `{start, size, end}` objects share ONE shape
   across every list, and once any list (the logbook) holds a fractional
   height V8 boxes the numbers of all of them.
-- **The logbook still renders ~19 components as it hides** (`usePageActive`
-  gates its keys, its reveal and its header actions). Cheap; its own pass.
+- **The logbook still renders ~19 components as it hides** — since done
+  (tenth pass: 5).
 - **~120 navigations with a 3-hour background between every six** (60
   simulated hours): DOM nodes and listeners flat (2,719 / 663); the heap
   16.5 → 20.8MB, levelling off (+0.4MB over the last 15 hours), and between
   hour 15 and hour 60 its growth is compiled code (+1.05MB — V8 optimising
   what has become hot, which it bounds and flushes) and one FDP result's
   worth of duties for the days the clock moved through. No leak.
+
+A tenth pass (Dec 2026, the owner: offline durability, off-main-thread work,
+battery, the last hide render, a launch screen). 4×, 600 flights, 390×844,
+production build; a sync from "another device" mocked at `/api/sync`:
+
+| | Before | After |
+|---|---|---|
+| a pull of ONE changed flight, idle on the logbook | 277ms of long tasks; logbook 696 / hidden deck 87 / shell 55 components | 60–68ms; 26 / 9 / 26 |
+| the same during a logbook fling | 218ms, worst frame 133ms | 81ms, 83ms |
+| the logbook hiding | 19 components | 5 (its keep-alive wrappers) |
+| a signed-in launch, offline pages | 15 pages + the shells fetched every launch | only the missing or older-build ones |
+| a service-worker update, OCR models | ~16MB re-downloaded | a 304 per file unless it changed |
+
+- **A list read back keeps every unchanged row's OBJECT**
+  (`keepUnchangedRows` → `shareUnchanged`, `lib/utils/structural-share.ts`,
+  in every list fetcher of `hooks/data/`). IndexedDB hands back new objects
+  each read, so one remote edit redrew every visible flight card; now a
+  row's identity changes exactly when its content does, and an unchanged
+  list is the same array.
+- **A sync says WHAT it wrote** (`onDataChanged((changed, ids) => …)`: the
+  collections, and up to 100 ids each). `refreshChangedData` re-reads only
+  the lists of those collections (`keyNeedsRefresh`,
+  `lib/utils/refresh-keys.ts` — a key not mapped to one collection is
+  re-read after every sync, as before) and PATCHES the flight list with the
+  rows it names (`patchFlightList`) instead of reading ~600 flights to find
+  one — that read's deserialising and garbage were most of what was left.
+  Another tab hears the same through the BroadcastChannel.
+- **The preferences reload only on a settings change, and keep their object
+  when equal.** Every sync of anything set a new preferences object, which
+  re-renders everything reading them — the hidden deck included.
+- **The logbook reads its visibility without rendering** (`usePageHiddenRef`
+  for the refresh on return, the reveal and the keys;
+  `useRegisterMainActionsWhileShown` for its header buttons, registered from
+  the route store's subscription in the same layout phase). The aircraft,
+  airports and crew pages too (eleventh pass, below).
+- **No timer wakes the app while it is hidden** (`everyWhileVisible`,
+  `lib/utils/visible-interval.ts`: the session check, the tracked-times
+  check, the worker's update check, the cache trim), and the Flight Deck's
+  minute clock stops while the app is hidden (`startMinuteTicks`): a hidden
+  installed app keeps its timers at about one a minute, which was the
+  deck's own pace — it redrew every minute nobody was looking. SWR's
+  refresh intervals already pause while hidden.
+- **The idle sync poll no longer lights the indicator.** "First pull" was
+  `knownSeq === 0`, which an account with nothing on the server keeps for
+  ever — the nav redrew twice on every 15-second poll. It is now no seq AND
+  no completed sync (`since === 0`).
+- **The OCR warm-up's worker stops once it has fetched the engine's code**
+  (`{ loaded: true }` from `ocr.worker.ts`; `warmOnly` in `device.ts`): it
+  was left idle for the whole session with ONNX Runtime's JavaScript in its
+  own heap. The camera starts a new one, from the worker's cache.
+
+Measured and LEFT this pass:
+
+- **Moving the sync or the FDP pipeline into a Web Worker.** With the above,
+  a background pull costs 60–80ms at 4× and touches one card; the pipeline
+  is ~25ms at 1× for 1,500 flights (~100ms at 4×) and now runs only when a
+  flight actually changed. In a worker its answer would arrive a turn late
+  (a frame of the deck without its duties) and every flight would be
+  structured-cloned across; Dexie would hold a second connection to every
+  table. Not worth it at these numbers — re-measure if a logbook grows past
+  several thousand flights.
+- **`DecompressionStream`** — nothing the client downloads is gzip it has to
+  unpack itself: HTTP compression already carries the airport file, which is
+  parsed in its own worker.
+- **GPU**: three `will-change` uses, all moving layers; every rAF loop ends
+  with its gesture or animation; the one infinite CSS animation is the sync
+  sweep, only while syncing. Nothing to cut.
+
+An eleventh pass (Dec 2026) finished the hide render on the other three
+list pages. 4×, 600 flights, 390×844, production build:
+
+| | Before | After |
+|---|---|---|
+| leaving Crew / Airports / Aircraft | 10 / 12 / 18 components | 6 each (the keep-alive wrappers) |
+| a navigation anywhere, per hidden list page | 2 (`PageContainer`, `ScrollIndicator`) | 0 |
+
+- **Their visibility is read without rendering**: the detail panel's sync
+  bails while hidden (`hiddenRef`) and is run again from the route store's
+  callback when the page is shown (`syncRef`); the header actions are
+  `useRegisterMainActionsWhileShown`, a picker's "Back to the flight"
+  `useRegisterHeaderBackWhileShown` (`header-chrome.ts`), and the airport
+  seed's progress holds its reports while the page is hidden
+  (`useAirportSeedProgress` catches up on return).
+- **The detail panel learns a content's route in an INSERTION effect**
+  (`baseRef` in `DetailPanelProvider`): a page now sets its panel from the
+  store's callback, a child layout effect that runs before the provider's
+  layout effects, and tagged with the route being left the content was
+  cleared by the provider's route-change reset.
+- **`PageContainer` takes its route from the keep-alive scope**
+  (`useKeepAlivePageKey`); `usePathname()` there, read only for a mount-time
+  key, re-rendered every hidden list page and its scroll indicator on every
+  navigation.
 
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
@@ -6085,6 +6183,35 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   `auth-provider.tsx`), not just the five list tabs.
 - **`navigator.storage.persist()` is requested** at sign-in and boot. Without
   it IndexedDB — and the sync queue in it — is best-effort and evictable.
+- **A launch CHECKS the offline cache instead of re-filling it**
+  (`checkStorageOnLaunch`, `lib/storage/durability.ts`, at idle a few
+  seconds in, online only): persistence asked, the storage estimate logged,
+  and `HEAL_CACHES` to the worker (`healCaches`) — it puts back a precache
+  file, an OCR model, a page or a shell only when MISSING (the browser may
+  have evicted part of the storage) or, for a page, of another build than
+  the one running, and trims the caches when storage is at 80% of the quota.
+  A signed-in launch used to send `CACHE_PAGES`: every offline page and the
+  shells over the network on every start. `CACHE_PAGES` is still sent once
+  after a sign-in. A wiped IndexedDB heals by itself (no cursors → a full
+  pull).
+- **An OCR model is re-downloaded only when it CHANGED** (`refreshModel` in
+  sw.js, asked with the cached copy's ETag). The install ran on every worker
+  update and fetched all five files (~16MB) whatever the cache held; the
+  runtime files must still follow a new onnxruntime-web, which is why they
+  are re-asked rather than skipped.
+- **iOS launch screens** (`apple-touch-startup-image`,
+  `scripts/generate-startup-images.mjs` → `public/splash/`,
+  `lib/pwa/startup-images.ts`, `appleWebApp.startupImage`): the app's EMPTY
+  FRAME per device — the header band (`#090a0d`, `--chrome`, the status
+  bar's colour) down to where the bar ends (the top inset + `--bar-h`) and
+  the sheet (`#121417`, `--background`) with its rounded top corners — so
+  the first paint lands on the same picture rather than after a white
+  screen. 22 devices × 2 orientations, ~187KB. The default palette's dark
+  half: regenerate after changing it, and add a new iPhone's size to the
+  table (one missing gets the white screen). Android's splash is the
+  manifest's `background_color`, the sheet `#121417`; its status bar
+  `theme_color`, the band. The stale `#05080B` (the tile colour, the global
+  error page) is gone.
 - **The offline OCR engine's code is fetched while online** (`warmBrowserOCR`,
   at idle, after a 3s floor — it starts the OCR worker, which pulls its own
   chunk and ONNX Runtime's JavaScript), and a failed load is retried rather
@@ -7025,6 +7152,14 @@ When making changes, be aware of these high-impact files:
 - Do not read a kept-alive page's visibility with a rendering hook (`usePageActive`, `useRouteShown`, `useSyncExternalStore` on the store) where all it does is start, stop or pause something — `usePageHiddenRef`, `usePageTick`, `useHiddenPause`; render on visibility only what is DRAWN differently off the page
 - Do not let SWR keys made from what is on screen grow without a bound — a new family of them takes one of `swr-trim.ts`'s prefixes; and never drop a key a mounted hook reads
 - Do not trim the worker's asset cache by age alone — `trimAssetCache` keeps every file a cached page names
+- Do not hand a list hook freshly read rows without `keepUnchangedRows` — every memoised row then redraws on every refresh; and do not re-read a whole table after a sync that named the rows it wrote (`refreshChangedData`, `patchFlightList`)
+- Do not set a context value (the preferences above all) to a new object when nothing in it changed — everything reading it redraws, hidden pages included
+- Do not leave a `setInterval` running while the app is hidden — `everyWhileVisible`; and stop a page clock with the document's visibility as well as the page's
+- Do not re-fetch every offline page on launch, or an OCR model the cache holds unchanged — `HEAL_CACHES` puts back only what is missing or of another build, `refreshModel` asks with the ETag
+- Do not change the default dark palette's band or sheet without regenerating the iOS launch images (`scripts/generate-startup-images.mjs`)
+- Do not read `usePathname()` in a component every kept-alive page renders (`PageContainer`) — inside a kept-alive page the route is `useKeepAlivePageKey()`; and do not register a kept-alive page's header Back or actions on `usePageActive()`'s boolean — `useRegisterHeaderBackWhileShown` / `useRegisterMainActionsWhileShown`
+- Do not record which route a detail content belongs to in a LAYOUT effect of the provider — a page sets its panel from the route store's callback, a child layout effect that runs first; `baseRef` is an insertion effect
+- Do not count days between two local midnights with `Math.ceil(ms / day)` — a summer-time change makes one of them 25 hours; round
 - Do not render a `<meta name="color-scheme">` (Next's `viewport.colorScheme`) — Next re-inserts metadata on client navigations and Chrome restyles the whole document for it; `color-scheme` is set on <html> by next-themes and by globals.css
 - Do not parse a "YYYY-MM-DD" with `new Date(s + "T00:00:00Z")` / `Date.parse` inside a loop over duties or days — `utcMidnightMs`
 - Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"

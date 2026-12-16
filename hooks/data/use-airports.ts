@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useState, type SetStateAction } from "react"
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react"
+import { usePageHiddenRef } from "@/hooks/use-page-active"
 import {
   getAirportList,
   getAirportsRevision,
@@ -94,18 +95,29 @@ export function useAirportDatabase() {
 /**
  * How far a running seed has got, 0..1 — null until the first report. Only
  * listens while `active`, which is while a screen is actually waiting on it.
+ *
+ * Inside a kept-alive page it reports nothing while the page is hidden and
+ * catches up when it is shown (`usePageHiddenRef`), without the page having
+ * to render on its visibility: the airports page passed `usePageActive()`
+ * into `active`, and so rendered once more every time it was left.
  */
 export function useAirportSeedProgress(active: boolean): number | null {
   const [fraction, setFraction] = useState<number | null>(null)
+  const latest = useRef<number | null>(null)
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden && latest.current !== null) setFraction(latest.current)
+  })
   useEffect(() => {
     if (!active) return
     // Whole percent: that is all the screen prints, and a report per 250-row
     // chunk is a re-render per chunk otherwise.
     return onAirportSeedProgress((done) => {
       const pct = Math.round(done * 100) / 100
+      latest.current = pct
+      if (hiddenRef.current) return
       setFraction((prev) => (prev === pct ? prev : pct))
     })
-  }, [active])
+  }, [active, hiddenRef])
   return active ? fraction : null
 }
 

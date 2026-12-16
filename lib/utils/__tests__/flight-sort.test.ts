@@ -20,6 +20,7 @@ import {
   compareFlights,
   effectiveOutTime,
   insertFlightSorted,
+  patchFlightList,
   sortFlights,
 } from "../flight-sort";
 import type { FlightLog } from "@/types/entities/flight.types";
@@ -174,4 +175,44 @@ describe("insertFlightSorted", () => {
     insertFlightSorted(existing, flight({ id: "new", date: "2026-07-31" }));
     expect(ids(existing)).toEqual(before);
   });
+});
+
+describe("patchFlightList", () => {
+  const base = () =>
+    sortFlights([
+      flight({ id: "a", date: "2026-08-03" }),
+      flight({ id: "b", date: "2026-08-02" }),
+      flight({ id: "c", date: "2026-08-01" }),
+    ])
+
+  it("replaces a changed row in place and keeps every other row's object", () => {
+    const list = base()
+    const changed = { ...list[1], remarks: "edited" }
+    const out = patchFlightList(list, new Set(["b"]), [changed])
+    expect(ids(out)).toEqual(["a", "b", "c"])
+    expect(out[0]).toBe(list[0])
+    expect(out[1]).toBe(changed)
+    expect(out[2]).toBe(list[2])
+  })
+
+  it("moves a row whose date changed to its new place", () => {
+    const list = base()
+    const out = patchFlightList(list, new Set(["c"]), [{ ...list[2], date: "2026-08-04" }])
+    expect(ids(out)).toEqual(["c", "a", "b"])
+  })
+
+  it("adds a new row, and drops one binned or gone", () => {
+    const list = base()
+    const out = patchFlightList(list, new Set(["d", "a", "b"]), [
+      flight({ id: "d", date: "2026-08-02", outTime: "09:00" }),
+      { ...list[0], deletedAt: 5 },
+      undefined,
+    ])
+    expect(ids(out)).toEqual(["d", "c"])
+  })
+
+  it("is the same array when the rows read back unchanged", () => {
+    const list = base()
+    expect(patchFlightList(list, new Set(["a"]), [{ ...list[0] }])).toBe(list)
+  })
 });

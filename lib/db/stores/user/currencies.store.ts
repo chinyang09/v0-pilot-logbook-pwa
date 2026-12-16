@@ -37,7 +37,10 @@ export function getCurrencyStatus(currency: Currency): CurrencyWithStatus {
   expiryDate.setHours(0, 0, 0, 0)
 
   const diffTime = expiryDate.getTime() - today.getTime()
-  const daysRemaining = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  // ROUNDED, not ceiled: both ends are local midnights, and a summer-time
+  // change between them makes the span 23 or 25 hours a day — ceiled, 25 read
+  // as one more day left than the document has.
+  const daysRemaining = Math.round(diffTime / (1000 * 60 * 60 * 24))
 
   let status: CurrencyStatus
   if (daysRemaining < 0) {

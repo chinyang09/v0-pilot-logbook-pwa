@@ -46,7 +46,7 @@ export function trimIdleSWRCache(keep = KEEP_IDLE_ENTRIES): number {
       unknown,
       Record<string, unknown>,
     ]
-    const drop = idleKeysToDrop(cache.keys() as IterableIterator<string>, (key) => (revalidators[key]?.length ?? 0) > 0 || key in fetching)
+    const drop = idleKeysToDrop(cache.keys() as IterableIterator<string>, (key) => (revalidators[key]?.length ?? 0) > 0 || key in fetching, keep)
     for (const key of drop) cache.delete(key)
     return drop.length
   } catch {
