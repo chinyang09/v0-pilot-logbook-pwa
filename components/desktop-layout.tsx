@@ -76,7 +76,7 @@ function detailPlaceholder(pathname: string | null): string {
 }
 
 /** The phone's detail overlay's pop — `.detail-pop` in globals.css, and a little over. */
-const DETAIL_POP_MS = 330
+const DETAIL_POP_MS = 210
 
 function DetailPanelContent() {
   const { selectedId, setSelectedId } = useDetailPanel()
@@ -336,8 +336,12 @@ function AppShellContent({ children }: AppShellProps) {
   // sliding (`KeepAlivePages`), and a slide over a slide read as two moves.
   const [overlayPath, setOverlayPath] = useState(shellPathname)
   const [overlayFade, setOverlayFade] = useState(false)
+  // Whether it ARRIVED (was opened after the shell mounted): a deep link or
+  // a reload that opens on a record shows it in place, with no push.
+  const [overlayArrived, setOverlayArrived] = useState(false)
   if (overlayShownBefore !== showMobileOverlay) {
     setOverlayShownBefore(showMobileOverlay)
+    if (showMobileOverlay) setOverlayArrived(true)
     // A back the browser animated itself (Android's predictive back) has
     // already shown the page under it: nothing more to draw.
     setOverlayLeaving(!showMobileOverlay && !isDesktop && !peekUAVisualTransition())
@@ -375,8 +379,8 @@ function AppShellContent({ children }: AppShellProps) {
     area.classList.remove("behind-push", "behind-pop")
     area.classList.add(cls)
     const done = () => area.classList.remove(cls)
-    // The slide's own length (globals.css: 300ms).
-    const id = window.setTimeout(done, 330)
+    // The slide's own length (globals.css: --panel-ms in, --exit-ms out).
+    const id = window.setTimeout(done, 270)
     return () => {
       window.clearTimeout(id)
       done()
@@ -558,7 +562,7 @@ function AppShellContent({ children }: AppShellProps) {
           className={cn(
             "fixed inset-x-0 bottom-0 top-[var(--install-banner-height)] z-[55] bg-background md:hidden",
             showMobileOverlay
-              ? overlayFade ? "detail-fade-enter" : "detail-push"
+              ? !overlayArrived ? undefined : overlayFade ? "detail-fade-enter" : "detail-push"
               : cn(overlayFade ? "detail-fade-leave" : "detail-pop", "pointer-events-none"),
           )}
           inert={!showMobileOverlay}

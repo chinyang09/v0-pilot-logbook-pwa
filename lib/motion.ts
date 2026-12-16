@@ -1,27 +1,39 @@
 /**
- * The app's shared motion vocabulary. Every spring/bezier used for interactive
- * motion lives here so the whole UI moves with the same physics — don't scatter
- * new literals across components.
+ * The app's shared motion vocabulary. Every curve and duration used for
+ * interactive motion lives here so the whole UI moves the same way — don't
+ * scatter new literals across components.
  *
- * NOTE: the gravity nav indicator and the pill↔sidebar morph must stay on CSS
- * transitions (compositor-driven — a JS spring hitches when a heavy page
- * mounts), so the beziers below are exported as CSS strings for them.
+ * THE RULES (the owner, Dec 2026):
+ *
+ * | | curve | length |
+ * |---|---|---|
+ * | a drawer or panel arriving (a sheet, a pushed page, a menu growing) | `PANEL_EASE` — cubic-bezier(0.22, 1, 0.36, 1) | `PANEL_MS` 240 (220–280) |
+ * | a tap, a small shift, a button popping in | `TAP_EASE` — cubic-bezier(0.2, 0, 0, 1) | `TAP_MS` 140 (120–160) |
+ * | anything LEAVING | the same curve | `EXIT_MS` 180 (150–200) — shorter, so what goes clears at once |
+ *
+ * No JS spring loops: a time-based animation is one of these tweens (framer
+ * runs a tween on `transform` / `opacity` as a WAAPI animation where it can).
+ * Animate `transform` and `opacity` only. Respect reduced motion.
  */
+export const PANEL_EASE_CSS = "cubic-bezier(0.22, 1, 0.36, 1)"
+export const PANEL_EASE = [0.22, 1, 0.36, 1] as const
+export const PANEL_MS = 240
+export const TAP_EASE_CSS = "cubic-bezier(0.2, 0, 0, 1)"
+export const TAP_EASE = [0.2, 0, 0, 1] as const
+export const TAP_MS = 140
+export const EXIT_MS = 180
 
-/** Primary snap/settle spring — swipe rows, sheet settles. */
-export const SPRING = { type: "spring" as const, stiffness: 520, damping: 42, mass: 0.9 }
+/** A panel's settle — swipe rows coming to rest, sheets, cards. (Was a spring.) */
+export const SPRING = { type: "tween" as const, duration: PANEL_MS / 1000, ease: PANEL_EASE }
 
-/** Snappier pop-in spring — small elements scaling into view (swipe action buttons). */
-export const POP_SPRING = { stiffness: 700, damping: 24, mass: 0.6 }
+/** A panel or element leaving. */
+export const EXIT = { type: "tween" as const, duration: EXIT_MS / 1000, ease: PANEL_EASE }
 
-/** Light tap-feedback spring . */
+/** Small elements popping into view (swipe action buttons, menu tiles). (Was a spring.) */
+export const POP_SPRING = { type: "tween" as const, duration: TAP_MS / 1000, ease: TAP_EASE }
 
-/** Bouncy overshoot bezier — gravity blob position, pill scroll re-show. */
-export const OVERSHOOT_BEZIER = "cubic-bezier(0.34, 1.5, 0.64, 1)"
-
-/** Ease-out that settles slightly faster than the overshoot (size trailing position → stretch). */
-export const SETTLE_BEZIER = "cubic-bezier(0.22, 1, 0.36, 1)"
-
+/** Ease-out for a highlight or a size following its place. */
+export const SETTLE_BEZIER = PANEL_EASE_CSS
 
 /**
  * Ease for the nav pill ↔ sidebar morph geometry — an even accelerate/
@@ -38,20 +50,25 @@ export const SETTLE_BEZIER = "cubic-bezier(0.22, 1, 0.36, 1)"
 export const MORPH_EASE = "cubic-bezier(0.4, 0.02, 0.2, 1)"
 
 /** Enter/exit transition for list items (filter changes, add/remove). */
-export const LIST_ITEM_TRANSITION = { duration: 0.18, ease: [0.22, 1, 0.36, 1] as const }
+export const LIST_ITEM_TRANSITION = { duration: EXIT_MS / 1000, ease: PANEL_EASE }
 
 /**
- * The HEADER's motion — the large title into the bar and back, the search
- * field growing out of the actions and back into them, and the panel
- * scrolling with them (measured off the Claude app, Dec 2026: ~300ms, quick
- * to start and long to settle). One curve and one duration, so the field,
- * the title and the sheet under them move as one.
+ * The HEADER's motion — the large title settling into the bar or back, the
+ * search field growing out of its button and back into it, and the panel
+ * scrolling with them. One curve and one duration, so the field, the title
+ * and the sheet under them move as one: the panel rule (it was the Claude
+ * app's measured ~300ms on cubic-bezier(0.2, 0, 0, 1)).
  */
-export const HEADER_MOTION_MS = 300
-export const HEADER_EASE = "cubic-bezier(0.2, 0, 0, 1)"
+export const HEADER_MOTION_MS = 260
+export const HEADER_EASE = PANEL_EASE_CSS
 
 /** `HEADER_EASE` as a function of time (0–1), for motion driven in JS. */
 export function headerEase(t: number): number {
+  return cubicBezier(0.22, 1, 0.36, 1, t)
+}
+
+/** `TAP_EASE` as a function of time (0–1), for keyframes sampled in JS. */
+export function tapEase(t: number): number {
   return cubicBezier(0.2, 0, 0, 1, t)
 }
 

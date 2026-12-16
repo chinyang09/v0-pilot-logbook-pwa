@@ -2817,7 +2817,9 @@ A second round measured the interactions the first one had not:
   every flight sort and duty loop, and `split` allocated per call.
 - **No Radix Accordion/Collapsible for content that mounts OPEN** — it measures
   with `getBoundingClientRect` in a layout effect. The signature section is a
-  plain disclosure (a grid-rows transition, nothing to measure).
+  `Disclosure` (`components/ui/disclosure.tsx`): its rows take their height at
+  once (0fr → 1fr, no transition — nothing to measure, no layout per frame) and
+  its content fades and rises in, only when it OPENS after mount.
 
 A third round counted COMMITS per navigation (a commit hook that only descends
 into subtrees whose children changed — a bailed-out fiber keeps the flags of
@@ -3157,9 +3159,44 @@ list pages. 4×, 600 flights, 390×844, production build:
   key, re-rendered every hidden list page and its scroll indicator on every
   navigation.
 
-Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
-but in yielding slices after the tap has painted. The rest is the form's ~300
-fibers mounting, mostly framer `motion` and Radix. The first Dashboard visit
+A twelfth pass (Dec 2026, the owner: "fix the opening-a-flight lag too")
+took OPENING A FLIGHT. 4×, 390×844, production build, settled flights (their
+derived figures as the form computes them), against origin/main on the same
+harness (`openflight.cjs`, eight opens, two runs each):
+
+| | Before | After |
+|---|---|---|
+| a flight opened (not the first), long tasks | 50–111ms each, mean 60–71ms | 0 on most opens, mean 17–26ms |
+| tap → the form painted | 129–176ms | 86–156ms |
+| the first flight of a session | 185–228ms | 178–203ms |
+
+- **The sections under the first screen mount after it** (`lowerStage`,
+  `flight-form.tsx`). On a phone everything under the FLIGHT section is below
+  the screen; it mounts in three commits a task apart (crew and time; duty
+  and landings; the rest), as transitions — one commit of all of them was a
+  ~55ms task, and a commit cannot be sliced. Decided in the first frame's
+  animation callback, BEFORE that frame paints: where the screen already
+  shows where they start (a tall tablet panel) they render synchronously
+  there, so nothing ever pops in on screen. Not deferred when the depth to
+  restore is past the first screen (`LOWER_DEFER_MAX_DEPTH_PX`, 400 — the
+  depth carries from flight to flight), which needs the whole form to scroll
+  to. A placeholder a screen tall keeps the scroller as tall as a restore
+  within the first screen needs. The night-time calculation waits for the
+  first group (`calculatedFields` is `null` before it — its only shown figures
+  are in the TIME section), ~9ms of a first open.
+- **The live query answers with the CACHED copy when it is the same write**
+  (`sameWrite`: id, `updatedAt`, `serverSeq`, `syncStatus`, `deletedAt`), and
+  starts from it (`useLiveQuery`'s default). Dexie's hook re-renders only when
+  its answer is a different object, and the equal copy it read re-rendered the
+  whole form on every open — and again on every re-run of the query that
+  changed nothing. The re-seed effect skips an equal copy too: replacing the
+  list's copy with the query's re-rendered the form twice more.
+- **The logbook's calendar is memoised** (`CalendarPanel`, its handlers
+  `useCallback`): the page re-renders on every selection, and the month grid
+  redrew for each flight opened (~5ms at 4×).
+
+The first open of a session is mostly the form's code running for the first
+time (compiled on first use) — left. The first Dashboard visit
 runs the FDP pipeline (~250ms of that 4× figure is `createDutyPeriodsFromFlights`
 and the pilot-status model). Back-from-flight is a `popstate`, which React
 renders synchronously by design.
@@ -3486,8 +3523,8 @@ exactly what the logbook removed for saying the same thing twice, and it was
 what grew the left action group into the centred nav pill. The dashboard still
 had it.
 
-The calendar stays MOUNTED and collapsed to `height: 0` so its natural height
-is always measurable, and `onNaturalHeight` reports it — which is what the
+The calendar stays MOUNTED, its box at `height: 0` while closed so its natural
+height is always measurable, and `onNaturalHeight` reports it — which is what the
 logbook's list spacer reserves, and the dashboard's summary too
 (`DashboardCalendarSpacer`). **Both pages PUSH their content; neither floats
 the calendar over it.** The dashboard's used to float, and the period's hero
@@ -3527,13 +3564,18 @@ the header, Dec 2026 — "The header", below). Two things make that work:
   the calendar's cost: measured at 4×, calendar open 9 → 3 frames over 33ms,
   close 4 → 1, paint 329 → 154ms. The dashboard's summary spacer does the
   same. `absorbSpacerDelta`'s no-animation case passes `animate: false`.
-- **`PANEL_MOTION` — one clock.** The calendar's collapse and the list's push
-  run the same 300ms on `MORPH_EASE`. They used to be a
-  framer spring and a CSS transition of a different duration, which read as
-  two stages: the panel opening, then the list catching up. The calendar is
-  therefore always MOUNTED and collapsed to `height: 0` (rather than
-  conditionally rendered), so its natural height is always measurable and the
-  collapse is a plain px transition the spacer can match exactly.
+- **One clock, and no height animated** (Dec 2026, the motion rules). The
+  calendar's box takes its height in ONE layout and the calendar SLIDES on a
+  transform (`.cal-panel-in` / `.cal-panel-out`, `--cal-h`): down out from
+  under the header opening (`PANEL_MS` 240 on the panel curve), back up
+  closing (`EXIT_MS` 180), the box keeping its height until the slide ends
+  (`phase` in `CalendarPanel`, `onAnimationEnd`; under reduced motion the
+  animation is 1ms so the end still fires). The list it pushes moves on the
+  same clock and curve (`useFlipPush(…, PANEL_MS, PANEL_EASE, EXIT_MS)` —
+  growing on the panel time, shrinking on the exit), so the calendar's foot
+  and the list's top are one edge. It was a 300ms height transition on
+  `MORPH_EASE` (a layout of the panel on every frame). Stowed (`visibility:
+  hidden`) once closed; never animated on a mount that starts open.
 
 **The calendar follows the list by the row at least HALF on screen**
 (`FlightList`'s `handleScroll`: the first row whose card midpoint is at or
@@ -3984,8 +4026,8 @@ re-renders).
   fling mounts a dozen a frame (up to 47ms of a frame at 4×, gone).
 - **Gesture:** `drag="x"` with `dragDirectionLock` + `touchAction: "pan-y"` — a
   vertical gesture scrolls the list natively and never fights the horizontal
-  swipe. Release settles to open/closed with a spring (`SPRING`); a fast flick
-  opens via velocity.
+  swipe. Release settles open on the panel curve (`SPRING`, a 240ms tween) and
+  shut on the 180ms exit (`EXIT`); a fast flick opens via velocity.
 - **Actions** (`SwipeAction[]`): `onClick` receives the BUTTON's own box, so an
   action that opens something can anchor it to itself (the flight card's `…`),
   and `keepOpen` leaves the panel up afterwards — for an action that reveals
@@ -3998,7 +4040,8 @@ re-renders).
   fires. Rendered
   as **separate CAPSULES on the action surface** (`.control-surface`; a
   destructive one red) that
-  **scale/pop in** (spring, staggered, trailing first) and fill the row height.
+  **scale/pop in** read straight off the drag (staggered, trailing first — no
+  spring of their own) and fill the row height.
   Buttons rest at `opacity 0` when closed so nothing peeks at the edge. The
   trailing button sits **flush** with the card's right edge; the left gap comes
   from `openWidth` via `justify-end` (the panel has no padding, so it collapses
@@ -4060,6 +4103,46 @@ re-renders).
 
 ### Motion Primitives & Navigation Animation
 
+**The motion rules** (the owner, Dec 2026 — "natural, flash-free,
+low-resource"), one table in `lib/motion.ts` and the same values as CSS
+variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
+`--exit-ms`):
+
+| | Curve | Length |
+|---|---|---|
+| a drawer, a panel, a card, a page | `PANEL_EASE` cubic-bezier(0.22, 1, 0.36, 1) | `PANEL_MS` 240 (220–280) |
+| a tap, a highlight, a micro-shift | `TAP_EASE` cubic-bezier(0.2, 0, 0, 1) | `TAP_MS` 140 |
+| an exit | the panel curve | `EXIT_MS` 180 — the outgoing view clears first |
+
+- **No spring loops.** framer's `SPRING` / `EXIT` / `POP_SPRING` are TWEENS on
+  those curves (the names stayed so every caller changed at once); nothing
+  ticks a JS physics loop. The header's motion is the panel curve at 260ms
+  (`HEADER_MOTION_MS`).
+- **Only `transform` and `opacity` animate.** A bar fills by `scaleX`
+  (`origin-left`), never `width`; the calendar slides on a transform while its
+  box takes its height at once; the deck card's lift is a sibling shadow
+  layer that FADES, not an animated `box-shadow`; a pager's height is set at
+  once; no control transitions its `box-shadow` or `border-radius`. The
+  exceptions, all kept on purpose because a transform version showed a blank
+  strip or a reflow jump: the desktop sidebar's push (`width`), the region
+  sheet's `left`, the nav pill ↔ sidebar morph (left / width / height), the
+  deck card's surface (a fixed, self-contained box), and a menu's / the
+  header search's `clip-path`.
+- **Nothing animates in on a cold boot or a resume.** An entrance runs only
+  when its state CHANGES after mount, decided during render (the
+  "adjust state while rendering" pattern, never an effect that adds a class a
+  frame late): the phone's detail overlay (`overlayArrived`), a `Disclosure`
+  (`opened`), the calendar (`phase`), the login card (none at all —
+  `AnimatePresence initial={false}`), the first-sync splash (none). A keyframe
+  entrance carries `backwards` fill so its first frame is its start.
+- **`will-change` only while moving** — the flying title sets it while it
+  travels and clears it at rest, the scroll indicator while its thumb shows.
+  None is left in a stylesheet for an element at rest.
+- **Reduced motion** is a fade or nothing everywhere; a keyframe that must
+  still END (the calendar) runs for 1ms so its `animationend` fires.
+- Ambient motion (the sync sweep, a spinner) runs only while it means
+  something and is skipped off screen (`content-visibility` on a hidden page).
+
 - **`components/ui/countdown-confirm-button.tsx`** (`CountdownConfirmButton`) —
   the shared confirm control, used by the swipe confirm overlay and the account
   page's "Sign out of all devices". Built on `hooks/use-countdown-confirm.ts` (a
@@ -4079,7 +4162,7 @@ re-renders).
   `.totp-success` box-shadow.
 - **Nav highlight** (`GravityIndicator` in `components/nav-pill.tsx`) — the
   active-tab/item highlight (pill bar + bottom nav + sidebar). It SLIDES to
-  its tab: one eased move (`slideTrack`, ease-out over `SLIDE_MS` 300), sampled
+  its tab: one eased move (`slideTrack`, the tap curve over `SLIDE_MS` = `TAP_MS` 140), sampled
   into WAAPI `transform` keyframes with linear easing, and no shape at all. It
   was a soft body — two damped oscillators, one for the travel and one for a
   stretch-and-squash that rang down after landing — and the owner read it on
@@ -4763,8 +4846,10 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   The MOTION is the Claude app's, measured frame by frame off the owner's
   120Hz screen recording with touches shown (Dec 2026), and it is FAST: a
   push is a SHARED AXIS — the page arriving comes in from 10% to the right
-  and the page leaving goes 10% left on one curve (`--nav-axis-ease`,
-  Material's emphasized decelerate, 300ms) while they CROSSFADE in ~90ms
+  and the page leaving goes 10% left on one curve (`--nav-axis-ease`, the
+  panel curve: 240ms arriving, the leaving page on the 180ms exit — the
+  motion rules, Dec 2026; it was Material's emphasized decelerate at 300ms
+  both ways) while they CROSSFADE in ~90ms
   (`--nav-cross-ms`); a pop the mirror (in from the left, out to the right);
   a tab a ~70ms crossfade in place (`--nav-tab-in-ms` / `-out-ms`). No
   scale, no stage, no corners — the first round's 400ms full-width slide and
@@ -4805,7 +4890,8 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   clear and close (they keep the focus on press, so the blur cannot close it
   under the finger and turn ← into the drawer). The motion is the Claude
   app's, measured off the owner's video (Dec 2026), all on ONE clock
-  (`HEADER_MOTION_MS` 300ms, `HEADER_EASE` 0.2 0 0 1, `lib/motion.ts`):
+  (`HEADER_MOTION_MS` 260ms, `HEADER_EASE` the panel curve — the motion
+  rules, Dec 2026; it was the Claude app's 300ms on 0.2 0 0 1 — `lib/motion.ts`):
   opening, the field grows out of its OWN BUTTON on both sides — its left
   edge out to 8px from the leading button, its right edge out to the row's,
   over the other actions as they fade (~60ms, copies left where they stood:
@@ -6555,8 +6641,9 @@ When making changes, be aware of these high-impact files:
   12px)` → `inset(0 0 calc(0% - 0px) 0 round 12px)`, that starts as exactly
   the row and opens downward over the detail. So the first frame IS the row,
   and nothing is ever scaled — the header menus' technique (a clip from the
-  control's own shape), which the owner judged right. ONE spring for both
-  (`OPEN` 0.42s, bounce 0.12; `CLOSE` 0.32s, no bounce). The card's height is
+  control's own shape), which the owner judged right. ONE tween for both
+  (`OPEN` the panel curve at 240ms, `CLOSE` the 180ms exit — the motion
+  rules; it was a spring, 0.42s with a little bounce). The card's height is
   read by a ResizeObserver; until it lands the card sits on the row, clipped
   to it, so there is no blank frame. The detail rises in a beat behind the
   clip's edge on the open and STAYS while the clip closes over it — fading it
@@ -6913,13 +7000,13 @@ When making changes, be aware of these high-impact files:
 - Do not wire a detail's Back to `setSelectedId(null)` — that closes onto the CURRENT page's list, and a detail opened from another page (a link carrying `?selected=`) must go back to the page it came from. The overlay's Back is `backFromDetail`; a link that opens another page's detail needs nothing more than its `?selected=`
 - Do not open a detail with a REPLACE — an explicit open must PUSH, or the system back gesture skips the whole section instead of closing the detail. Decide "is it already open" from the URL, not the stored selection (a section keeps its selection while closed). And do not make the "re-sync `?selected=`" effect unconditional: it runs in the same commit as both the open and the back-clear, and will replace the pushed entry / put the param straight back
 - Do not remove `overflow-anchor: none` from the logbook scroller — growing the top spacer is how the floating panels push the list, and scroll anchoring exists to cancel exactly that (it bumps `scrollTop` to keep the view still). With it on, the calendar only pushed the list when it was already scrolled to the top, and the compensating adjustment read as a downward scroll that hid the nav pill
-- Do not leave a collapsed panel's content painting — the calendar and the logbook's search are mounted at `height: 0` (their natural height must stay measurable), and clipped to nothing their GLASS was still composited: ten backdrop-filters on the logbook for two panels nobody could see. `useStowedWhenClosed` (`calendar-panel.tsx`) hides the content (`visibility`, so it is still laid out) once the collapse has finished, and shows it on the commit that opens it
-- Do not give the calendar's collapse and the list spacer separate animations — they share `PANEL_MOTION`, or the panel opens and the list catches up afterwards as a visible second stage. The calendar stays MOUNTED at `height: 0` so its natural height is measurable and the collapse is a px transition the spacer can match
+- Do not leave a collapsed panel's content painting — the calendar is mounted at `height: 0` (its natural height must stay measurable); `CalendarPanel` hides its content (`visibility`, so it is still laid out) once the close has finished, and shows it on the commit that opens it
+- Do not give the calendar's slide and the list's push separate clocks — both are `PANEL_MS` on the panel curve growing and `EXIT_MS` shrinking, or the panel opens and the list catches up afterwards as a visible second stage. And do not animate the calendar's height again: its box takes its height at once and the calendar slides on a transform
 - Do not make the panel divider draggable again, and do not raise the main panel's `minSize` percent above what 360px needs — the two widths are a toggle, and a free drag flips the calendar's layout mid-gesture
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
-- Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 300ms) under a ~90ms crossfade, a tab a ~70ms crossfade, measured off the Claude app at 120Hz; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
+- Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~70ms crossfade; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
@@ -7215,3 +7302,9 @@ When making changes, be aware of these high-impact files:
 - Do not print a four-digit year in the logbook's month label — in dual mode ("Jul – Aug 2026") the left action group grew far enough to reach the centred nav pill
 - Do not bring back the three-panel month carousel. It measured its container height from a ref taken "at rest" that had never been taken on the first entry into dual mode, so the calendar collapsed to 8px, and its end-of-animation handler tested `dataset.animAnchor` against `data-anim-anchor=""` — the empty string, which is falsy — so it never recovered. A dual step moves the pair by TWO months, so there is nothing sliding across to animate
 - Do not compensate the list's scroll when a floating panel OPENS or CLOSES — that push is the whole point of `overflow-anchor: none`. `absorbSpacerDelta` is only for the calendar changing SHAPE while already open, and that commit must also drop the spacer's transition, or an eased spacer drifts against the one-shot correction
+- Do not put a JS spring (framer `type: "spring"`, a damped oscillator, a rAF physics loop) on any motion — use the tweens and curves in `lib/motion.ts` (`SPRING` / `EXIT` / `POP_SPRING` are tweens, `PANEL_*`, `TAP_*`, `EXIT_MS`), or the matching CSS variables
+- Do not animate a layout or paint property (`width`, `height`, `top`, `left`, `margin`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter`) — `transform` and `opacity` only; a bar is `scaleX`, a lift is a shadow layer's opacity, a height is set at once. The documented exceptions (Motion rules) are the only ones
+- Do not start an entrance animation from an effect after mount, or run one on a cold boot or a resume — decide it during render from a CHANGE of state (`overlayArrived`, `Disclosure`'s `opened`, the calendar's `phase`), and give a keyframe entrance `backwards` fill
+- Do not leave `will-change` on an element at rest — set it when the motion starts, clear it when it ends
+- Do not mount the whole flight form in one commit — the sections under the first screen mount in `LOWER_STAGES` commits a task apart (`lowerStage`); keep the visible-or-not decision in the first frame's rAF (before it paints) so nothing pops in on screen, and do not defer when the restored depth is past `LOWER_DEFER_MAX_DEPTH_PX`. And do not let the form's live query hand back a fresh copy of the same write (`sameWrite`) — it re-renders the whole form on every open
+- Do not pass `CalendarPanel` inline handlers — it is memoised, and the logbook re-renders on every selection; its callbacks are stable (`useCallback`, state read through refs)

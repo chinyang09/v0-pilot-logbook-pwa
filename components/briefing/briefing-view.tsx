@@ -19,6 +19,7 @@
  * | Weather | live METAR / TAF (`useAirportWeather`) with the flight's times lit | reads |
  */
 
+import { Disclosure } from "@/components/ui/disclosure"
 import * as React from "react"
 import { Bookmark, ChevronDown, Plus, RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -75,13 +76,9 @@ export const BRIEFING_SECTIONS: BriefingSectionDef[] = [
 
 const kg = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-GB"))
 
-/** A disclosure that needs no measuring: a grid row going 0fr → 1fr. */
+/** A disclosure that needs no measuring (`Disclosure`: its height at once, its content fading in). */
 function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
-  return (
-    <div className={cn("grid transition-[grid-template-rows] duration-300 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  )
+  return <Disclosure open={open}>{children}</Disclosure>
 }
 
 function FoldButton({ open, onClick, children, className }: { open: boolean; onClick: () => void; children: React.ReactNode; className?: string }) {

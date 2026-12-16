@@ -27,7 +27,7 @@ import { useCallback, useLayoutEffect, useRef } from "react"
  * its spacer only once it has rows: an effect keyed on a ref object would
  * have run against the loading skeleton and never observed the real one.
  */
-export function useFlipPush(animate: boolean, durationMs: number, easing: string) {
+export function useFlipPush(animate: boolean, durationMs: number, easing: string, shrinkMs: number = durationMs) {
   const animateRef = useRef(animate)
   // Before the browser's layout, so the observer reads this commit's answer —
   // and outside render, where a ref write is a side effect.
@@ -46,7 +46,8 @@ export function useFlipPush(animate: boolean, durationMs: number, easing: string
         const prev = last
         last = h
         const content = contentRef.current
-        if (prev < 0 || prev === h || !content || !animateRef.current) {
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        if (prev < 0 || prev === h || !content || !animateRef.current || still) {
           running?.cancel()
           running = null
           return
@@ -62,7 +63,8 @@ export function useFlipPush(animate: boolean, durationMs: number, easing: string
         }
         const mine = content.animate(
           [{ transform: `translateY(${prev - h + carried}px)` }, { transform: "translateY(0)" }],
-          { duration: durationMs, easing },
+          // Growing is a panel arriving; shrinking one LEAVING, which is shorter.
+          { duration: h > prev ? durationMs : shrinkMs, easing },
         )
         running = mine
         mine.onfinish = () => {
@@ -75,7 +77,7 @@ export function useFlipPush(animate: boolean, durationMs: number, easing: string
         running?.cancel()
       }
     },
-    [durationMs, easing],
+    [durationMs, easing, shrinkMs],
   )
 
   const pushedRef = useCallback((el: HTMLElement | null) => {

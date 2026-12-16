@@ -28,6 +28,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { animate, motion, useMotionValue } from "framer-motion"
+import { SPRING } from "@/lib/motion"
 import { Minus } from "lucide-react"
 import { GRID_GAP_PX, arrangeTiles, clampPos, placeTileOnScreen, resizeFrom, rowsUsed, sizeLabel, type GridKind, type TilePos, type TileSize } from "@/lib/utils/dashboard/bento"
 import { DASHBOARD_TILES, minColsOf, minRowsOf, removeTile, setArranging, setTilePositions, type DashboardTile } from "@/hooks/use-dashboard-layout"
@@ -388,7 +389,7 @@ export function BentoGrid({
             <motion.div
               key={id}
               layout="position"
-              transition={{ type: "spring", stiffness: 520, damping: 42, mass: 0.8 }}
+              transition={SPRING}
               data-tile-slot={id}
               role="button"
               tabIndex={0}

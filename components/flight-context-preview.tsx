@@ -11,7 +11,7 @@ import type { DisplayPreferences } from "@/types/db/stores.types";
 import { setMenuOpen } from "@/lib/utils/menu-lock";
 import { useBackDismiss } from "@/hooks/use-back-dismiss";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
-import { POP_SPRING } from "@/lib/motion";
+import { EXIT, PANEL_EASE, POP_SPRING, SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
   ACTION_LABEL_CLASS,
@@ -69,13 +69,13 @@ const LIFT_SHADOW = "0px 25px 50px -12px rgba(0,0,0,0.45)";
 /** The gap between the card and its action row. */
 const GAP = 14;
 /**
- * ONE spring for the travel and the reveal, so they are one motion. A touch
- * of give on the open (an iOS context menu's), none on the close: a card
- * going home should not bounce off its row.
+ * ONE tween for the travel and the reveal, so they are one motion: the
+ * panel curve opening, the shorter exit closing (lib/motion.ts — no spring
+ * loop, and a card going home does not bounce off its row).
  */
-const OPEN = { type: "spring" as const, duration: 0.42, bounce: 0.12 };
-const CLOSE = { type: "spring" as const, duration: 0.32, bounce: 0 };
-const EASE = [0.32, 0.72, 0, 1] as const;
+const OPEN = SPRING;
+const CLOSE = EXIT;
+const EASE = PANEL_EASE;
 /**
  * The backdrop is a PLAIN DARKEN — no blur: a full-viewport backdrop-filter
  * recomputed on every frame the card travels was the one cost here big
@@ -220,7 +220,7 @@ export function FlightContextPreview({
         className={cn("absolute inset-0", SCRIM)}
         initial={{ opacity: 0 }}
         animate={{ opacity: open ? 1 : 0 }}
-        transition={{ duration: closing ? 0.24 : 0.3, ease: EASE }}
+        transition={{ duration: closing ? EXIT.duration : SPRING.duration, ease: EASE }}
         // Only a tap that STARTED here dismisses: lifting the finger that
         // held the row can turn into a click on this scrim, which closed the
         // preview the moment it was let go.
@@ -275,7 +275,7 @@ export function FlightContextPreview({
               className="px-4 py-2"
               initial={{ opacity: 0, y: -6 }}
               animate={open || closing ? { opacity: 1, y: 0 } : { opacity: 0, y: -6 }}
-              transition={{ duration: 0.3, delay: 0.08, ease: EASE }}
+              transition={{ duration: SPRING.duration, delay: 0.08, ease: EASE }}
             >
               <div className="mb-2 border-t border-border/70" />
               {/* THE SIGNATURE FIRST, above everything it attests to. Absent

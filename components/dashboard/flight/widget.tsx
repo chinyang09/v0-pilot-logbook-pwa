@@ -26,6 +26,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { createPortal } from "react-dom"
 import { motion } from "framer-motion"
+import { EXIT_MS, PANEL_EASE, PANEL_EASE_CSS } from "@/lib/motion"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useDialogFocus } from "@/hooks/use-dialog-focus"
 import { setMenuOpen } from "@/lib/utils/menu-lock"
@@ -50,9 +51,12 @@ export interface WidgetAnchor {
 // place and back, and the shared copies, on a spring of their own, overshot
 // again on top of it. One eased curve, the same for the surface and the
 // copies, lands them together and still.
-const EASE = [0.32, 0.72, 0, 1] as const
-const OPEN = { type: "tween" as const, duration: 0.4, ease: EASE }
-const CLOSE = { type: "tween" as const, duration: 0.32, ease: EASE }
+// The motion rules (lib/motion.ts): the panel curve, ~280ms growing (the
+// top of the panel range — it grows across most of the screen), the exit
+// shutting. It was 400 / 320ms.
+const EASE = PANEL_EASE
+const OPEN = { type: "tween" as const, duration: 0.28, ease: EASE }
+const CLOSE = { type: "tween" as const, duration: EXIT_MS / 1000, ease: EASE }
 const SCRIM = "bg-black/45 dark:bg-black/75"
 const LIFT_SHADOW = "0px 25px 50px -12px rgba(0,0,0,0.45)"
 const NO_SHADOW = "0px 0px 0px 0px rgba(0,0,0,0)"
@@ -160,7 +164,7 @@ export function Widget({
         }}
         className={cn(
           "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-border bg-card p-3 text-left",
-          "transition-[box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           (tone === "fail" || tone === "caution") && TONE_BORDER[tone],
           open && "ring-2 ring-inset ring-foreground/25",
         )}
@@ -670,7 +674,7 @@ export function WidgetSheet({
   // In the grid's place the card sits ON the page, like every card in the
   // app: a hairline and no shadow. Only a card floating over the page lifts.
   const lift = inRegion ? NO_SHADOW : LIFT_SHADOW
-  const LEAVE = { duration: 0.2, ease: EASE }
+  const LEAVE = { duration: EXIT_MS / 1000, ease: EASE }
 
   return createPortal(
     // Leaving, it takes no taps: the page it led to is already under it.
@@ -712,6 +716,19 @@ export function WidgetSheet({
         aria-label={title}
         className="pointer-events-none absolute inset-0"
       >
+        {/* The lift: a shadow at the card's resting box whose OPACITY arrives
+            once the card is mostly there — a box-shadow animated with the
+            surface was a blurred repaint on every frame. */}
+        {lift !== NO_SHADOW && (
+          <motion.div
+            aria-hidden
+            className="fixed rounded-2xl pointer-events-none"
+            style={{ left: rest.left, top: rest.top, width: rest.width, height: rest.height, boxShadow: lift }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: open && !leaving ? 1 : 0 }}
+            transition={open ? { duration: 0.16, delay: OPEN.duration * 0.6, ease: EASE } : { duration: 0.08, ease: EASE }}
+          />
+        )}
         {/* The surface: the tile's card, growing to the card's box. */}
         <motion.div
           className={cn(
@@ -721,17 +738,17 @@ export function WidgetSheet({
             // with a warning border lost it when expanded).
             tone === "fail" || tone === "caution" ? TONE_BORDER[tone] : "border-border",
           )}
-          initial={{ ...onTile, boxShadow: NO_SHADOW, scale: 1 }}
+          initial={{ ...onTile, scale: 1 }}
           animate={
             leaving
-              ? { ...rest, boxShadow: lift, scale: fading ? 0.97 : 1 }
+              ? { ...rest, scale: fading ? 0.97 : 1 }
               : open
-                ? { ...rest, boxShadow: lift, scale: 1 }
-                : { ...onTile, boxShadow: NO_SHADOW, scale: 1 }
+                ? { ...rest, scale: 1 }
+                : { ...onTile, scale: 1 }
           }
           // Leaving fades on the compositor: the card goes where it is while
           // the next page comes up under it.
-          style={fading ? { opacity: 0, transition: "opacity 200ms cubic-bezier(0.32, 0.72, 0, 1)" } : undefined}
+          style={fading ? { opacity: 0, transition: `opacity ${EXIT_MS}ms ${PANEL_EASE_CSS}` } : undefined}
           transition={leaving ? LEAVE : t}
           onAnimationComplete={() => {
             if (closingRef.current) finishClose()

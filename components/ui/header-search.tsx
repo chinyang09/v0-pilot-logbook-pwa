@@ -18,7 +18,7 @@ interface HeaderSearchProps {
 
 /**
  * How long the field takes to grow or shrink: the header's one clock
- * (`HEADER_MOTION_MS`, ~300ms, measured off the Claude app), which the panel
+ * (`HEADER_MOTION_MS`, 260ms on the panel curve — the motion rules), which the panel
  * scrolling the title into the bar runs on too.
  */
 const SEARCH_RESIZE_MS = HEADER_MOTION_MS

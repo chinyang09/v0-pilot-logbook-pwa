@@ -591,7 +591,6 @@ textarea:focus-within {
 
 .totp-success {
   box-shadow: 0 0 0 1.5px rgba(52,211,153,0.6), 0 0 20px 0 rgba(52,211,153,0.2);
-  transition: box-shadow 0.3s ease-out;
   border-radius: 0.5rem;
 }
 
@@ -603,33 +602,6 @@ textarea:focus-within {
 
 @media (prefers-reduced-motion: reduce) {
   .totp-error { animation: none; }
-}
-
-/* Accordion animations */
-@keyframes accordion-down {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--radix-accordion-content-height);
-  }
-}
-
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
-  }
-  to {
-    height: 0;
-  }
-}
-
-.animate-accordion-down {
-  animation: accordion-down 0.2s ease-out;
-}
-
-.animate-accordion-up {
-  animation: accordion-up 0.2s ease-out;
 }
 
 /* Single ↔ dual month: a HORIZONTAL slide, the two months treated as a stacked
@@ -645,6 +617,23 @@ textarea:focus-within {
 @keyframes cal-pane-leave {
   from { transform: translateX(var(--cal-pane-x, 0)); opacity: 1; }
   to   { transform: translateX(0); opacity: 0; }
+}
+
+/* A disclosure's content arriving (components/ui/disclosure.tsx). */
+@keyframes disclose-in { from { opacity: 0; transform: translate3d(0, -4px, 0); } }
+.disclose-in { animation: disclose-in var(--tap-ms) var(--tap-ease) backwards; }
+@media (prefers-reduced-motion: reduce) { .disclose-in { animation: none; } }
+
+/* The calendar panel opening and closing (calendar-panel.tsx): its box takes
+   its height at once, the calendar slides down out from under the header and
+   back up, on the clock the list it pushes moves on (useFlipPush). */
+@keyframes cal-panel-in { from { transform: translate3d(0, calc(-1 * var(--cal-h, 0px)), 0); } }
+@keyframes cal-panel-out { to { transform: translate3d(0, calc(-1 * var(--cal-h, 0px)), 0); } }
+.cal-panel-in { animation: cal-panel-in var(--panel-ms) var(--panel-ease) backwards; }
+.cal-panel-out { animation: cal-panel-out var(--exit-ms) var(--panel-ease) forwards; }
+/* Reduced motion: no slide, but the end still fires (it settles the box). */
+@media (prefers-reduced-motion: reduce) {
+  .cal-panel-in, .cal-panel-out { animation-duration: 1ms; }
 }
 
 /* Stepping to another month is VERTICAL, because the gesture that steps it is
@@ -678,9 +667,19 @@ textarea:focus-within {
    `.behind-push` / `.behind-pop` on the page under it). Transform and opacity
    only, on the compositor. Reduced motion: the fades alone. */
 :root {
+  /* The motion rules (lib/motion.ts): a panel arriving, a tap, anything leaving. */
+  --panel-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --panel-ms: 240ms;
+  --tap-ease: cubic-bezier(0.2, 0, 0, 1);
+  --tap-ms: 140ms;
+  --exit-ms: 180ms;
   --nav-ease: cubic-bezier(0.2, 0, 0, 1);
-  --nav-axis-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
-  --nav-axis-ms: 300ms;
+  /* The motion rules: the page or panel ARRIVING on the panel curve, the one
+     leaving on the shorter exit (it was 300ms both ways on the Claude app's
+     emphasized-decelerate curve). */
+  --nav-axis-ease: var(--panel-ease);
+  --nav-axis-ms: var(--panel-ms);
+  --nav-exit-ms: var(--exit-ms);
   --nav-axis-shift: 10%;
   --nav-cross-ms: 90ms;
   --nav-tab-in-ms: 70ms;
@@ -704,7 +703,7 @@ textarea:focus-within {
 .behind-push,
 .page-push-out {
   animation:
-    nav-to-left var(--nav-axis-ms) var(--nav-axis-ease) forwards,
+    nav-to-left var(--nav-exit-ms) var(--nav-axis-ease) forwards,
     nav-fade-out var(--nav-cross-ms) linear forwards;
 }
 /* Under the overlay, the page goes back to itself once covered. */
@@ -718,7 +717,7 @@ textarea:focus-within {
 .detail-pop,
 .page-pop-out {
   animation:
-    nav-to-right var(--nav-axis-ms) var(--nav-axis-ease) forwards,
+    nav-to-right var(--nav-exit-ms) var(--nav-axis-ease) forwards,
     nav-fade-out var(--nav-cross-ms) linear forwards;
 }
 /* On a phone the HEADER travels with the page (the Claude app's push and pop
@@ -1086,7 +1085,7 @@ textarea:focus-within {
      #f0eeec, #2e2e2e on #0a0a0a) — not the card's `--control`. */
   background-color: var(--chrome-control);
   color: var(--foreground);
-  transition: background-color 120ms ease, border-radius 200ms ease;
+  transition: background-color var(--tap-ms) var(--tap-ease);
 }
 .header-control:active:has(:enabled) {
   background-color: color-mix(in oklab, var(--chrome-control), var(--foreground) 8%);
@@ -1352,7 +1351,6 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 .nav-sync-sweep {
   background: linear-gradient(90deg, transparent, var(--primary), transparent);
   animation: nav-sync-sweep 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
-  will-change: transform;
 }
 .nav-sync-offline {
   background: repeating-linear-gradient(90deg, var(--muted-foreground) 0 4px, transparent 4px 8px);

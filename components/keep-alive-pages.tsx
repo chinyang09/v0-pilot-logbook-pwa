@@ -229,8 +229,8 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 
 /** How long each kind runs, its exit included (globals.css `.page-*`). */
 /** A little over each kind's CSS (globals.css, "NAVIGATION MOTION"): the
- *  slide's 300ms, the tab crossfade's 70ms. */
-const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 330, pop: 330, fade: 100 }
+ *  slide's 240ms in (180 out), the tab crossfade's 70ms. */
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 270, pop: 270, fade: 100 }
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {

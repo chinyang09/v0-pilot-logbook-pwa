@@ -122,7 +122,7 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
           key={`${slot === "main" ? pathname : ""}|${fly.title}`}
           ref={flyRef}
           // Above the leading button: in flight it passes over it, never under.
-          className="pointer-events-none absolute left-0 top-0 z-[2] will-change-transform"
+          className="pointer-events-none absolute left-0 top-0 z-[2]"
           style={{ opacity: 0 }}
         >
           <span className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
@@ -198,6 +198,7 @@ function useFlyingTitle(
 
     const showInPage = () => {
       drawn = 0
+      inner.style.willChange = ""
       outer.style.opacity = "0"
       titleEl.style.opacity = ""
       if (geo) setOpen(true)
@@ -220,6 +221,8 @@ function useFlyingTitle(
       const at = pathAt(g, p)
       // Laid out at the landing place (toX, y1), scaled about its top-left.
       inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - g.y1}px) scale(${at.s})`
+      // A layer of its own only while it is between the page and the bar.
+      inner.style.willChange = p < 0.999 ? "transform" : ""
       outer.style.opacity = "1"
       titleEl.style.opacity = "0"
     }
