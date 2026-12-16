@@ -1,6 +1,7 @@
 "use client"
 
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { usePageHiddenRef } from "@/hooks/use-page-active"
 
 /*
  * The header's LEADING slot — the top-left button (the owner, Dec 2026, after
@@ -65,6 +66,44 @@ export function useRegisterHeaderBack(value: HeaderBack | null, isActive: boolea
       emitBack()
     }
   }, [isActive, label])
+}
+
+/**
+ * `useRegisterHeaderBack` for a KEPT-ALIVE page, without the page rendering
+ * when it is hidden or shown: the Back goes in and out of the header from the
+ * route store's subscription (`usePageHiddenRef`), in the layout phase the
+ * store publishes in. Passing `usePageActive()`'s boolean made the aircraft,
+ * airports and crew pages render once more every time the pilot left them,
+ * only to take a Back down that most of the time was not there.
+ */
+export function useRegisterHeaderBackWhileShown(value: HeaderBack | null): void {
+  const latest = useRef(value)
+  const labelRef = useRef<string | null>(value?.label ?? null)
+  const tokenRef = useRef<symbol | null>(null)
+  const drop = useCallback(() => {
+    const token = tokenRef.current
+    tokenRef.current = null
+    if (token && back?.token === token) {
+      back = null
+      emitBack()
+    }
+  }, [])
+  const put = useCallback(() => {
+    const label = labelRef.current
+    if (label === null) return drop()
+    if (tokenRef.current && back?.token === tokenRef.current && back.value.label === label) return
+    const token = Symbol(label)
+    tokenRef.current = token
+    back = { token, value: { label, onBack: () => latest.current?.onBack() } }
+    emitBack()
+  }, [drop])
+  const hiddenRef = usePageHiddenRef((hidden) => (hidden ? drop() : put()))
+  useLayoutEffect(() => {
+    latest.current = value
+    labelRef.current = value?.label ?? null
+    if (!hiddenRef.current) put()
+  })
+  useLayoutEffect(() => drop, [drop])
 }
 
 export function useHeaderBack(): HeaderBack | null {

@@ -814,7 +814,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // drawn), so `away` changes only while one is open.
   const sheetOpenRef = React.useRef(false)
   const [away, setAway] = React.useState(false)
-  const hiddenRef = usePageHiddenRef((hidden) => {
+  usePageHiddenRef((hidden) => {
     if (!hidden) setArranging(false)
     // Leaving the page drops the flight's hold; the card itself is kept, set
     // aside until the pilot is back (`WidgetSheet`'s `active`).

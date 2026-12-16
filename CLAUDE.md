@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -3098,8 +3098,7 @@ production build; a sync from "another device" mocked at `/api/sync`:
   for the refresh on return, the reveal and the keys;
   `useRegisterMainActionsWhileShown` for its header buttons, registered from
   the route store's subscription in the same layout phase). The aircraft,
-  airports and crew pages still use `usePageActive` (their detail panel and
-  header Back are tied to it).
+  airports and crew pages too (eleventh pass, below).
 - **No timer wakes the app while it is hidden** (`everyWhileVisible`,
   `lib/utils/visible-interval.ts`: the session check, the tracked-times
   check, the worker's update check, the cache trim), and the Flight Deck's
@@ -3132,6 +3131,31 @@ Measured and LEFT this pass:
 - **GPU**: three `will-change` uses, all moving layers; every rAF loop ends
   with its gesture or animation; the one infinite CSS animation is the sync
   sweep, only while syncing. Nothing to cut.
+
+An eleventh pass (Dec 2026) finished the hide render on the other three
+list pages. 4×, 600 flights, 390×844, production build:
+
+| | Before | After |
+|---|---|---|
+| leaving Crew / Airports / Aircraft | 10 / 12 / 18 components | 6 each (the keep-alive wrappers) |
+| a navigation anywhere, per hidden list page | 2 (`PageContainer`, `ScrollIndicator`) | 0 |
+
+- **Their visibility is read without rendering**: the detail panel's sync
+  bails while hidden (`hiddenRef`) and is run again from the route store's
+  callback when the page is shown (`syncRef`); the header actions are
+  `useRegisterMainActionsWhileShown`, a picker's "Back to the flight"
+  `useRegisterHeaderBackWhileShown` (`header-chrome.ts`), and the airport
+  seed's progress holds its reports while the page is hidden
+  (`useAirportSeedProgress` catches up on return).
+- **The detail panel learns a content's route in an INSERTION effect**
+  (`baseRef` in `DetailPanelProvider`): a page now sets its panel from the
+  store's callback, a child layout effect that runs before the provider's
+  layout effects, and tagged with the route being left the content was
+  cleared by the provider's route-change reset.
+- **`PageContainer` takes its route from the keep-alive scope**
+  (`useKeepAlivePageKey`); `usePathname()` there, read only for a mount-time
+  key, re-rendered every hidden list page and its scroll indicator on every
+  navigation.
 
 Still open, measured: opening a flight still runs ~400ms of long tasks at 4×,
 but in yielding slices after the tap has painted. The rest is the form's ~300
@@ -7133,6 +7157,9 @@ When making changes, be aware of these high-impact files:
 - Do not leave a `setInterval` running while the app is hidden — `everyWhileVisible`; and stop a page clock with the document's visibility as well as the page's
 - Do not re-fetch every offline page on launch, or an OCR model the cache holds unchanged — `HEAL_CACHES` puts back only what is missing or of another build, `refreshModel` asks with the ETag
 - Do not change the default dark palette's band or sheet without regenerating the iOS launch images (`scripts/generate-startup-images.mjs`)
+- Do not read `usePathname()` in a component every kept-alive page renders (`PageContainer`) — inside a kept-alive page the route is `useKeepAlivePageKey()`; and do not register a kept-alive page's header Back or actions on `usePageActive()`'s boolean — `useRegisterHeaderBackWhileShown` / `useRegisterMainActionsWhileShown`
+- Do not record which route a detail content belongs to in a LAYOUT effect of the provider — a page sets its panel from the route store's callback, a child layout effect that runs first; `baseRef` is an insertion effect
+- Do not count days between two local midnights with `Math.ceil(ms / day)` — a summer-time change makes one of them 25 hours; round
 - Do not render a `<meta name="color-scheme">` (Next's `viewport.colorScheme`) — Next re-inserts metadata on client navigations and Chrome restyles the whole document for it; `color-scheme` is set on <html> by next-themes and by globals.css
 - Do not parse a "YYYY-MM-DD" with `new Date(s + "T00:00:00Z")` / `Date.parse` inside a loop over duties or days — `utcMidnightMs`
 - Do not build a date string to compare with a stored "YYYY-MM-DD" without zero-padding it, and do not hand `useDayKey()`'s whole "local|utc" key to something that wants a date — take `utcDayOfKey(key)`. Unpadded, "2026-12-3" sorts after "2026-12-22"

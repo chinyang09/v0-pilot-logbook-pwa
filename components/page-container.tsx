@@ -6,6 +6,7 @@ import { useScrollRestoration } from "@/hooks/use-scroll-restoration"
 import { cn } from "@/lib/utils"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
+import { useKeepAlivePageKey } from "@/hooks/use-page-active"
 
 interface PageContainerProps {
   children: ReactNode
@@ -34,15 +35,27 @@ interface PageContainerProps {
   title?: string
 }
 
-export function PageContainer({ children, header, className, rightContent, mainRef, scrollRestoreKey, title }: PageContainerProps) {
-  const pathname = usePathname()
+/**
+ * Inside a kept-alive page the route is the page's own key, read from its
+ * scope: `usePathname()` is a context every navigation changes, so a hidden
+ * list page holding it re-rendered (and its scroll indicator with it) on every
+ * tab switch the pilot made anywhere else. Anywhere else the route is read
+ * once, at mount.
+ */
+export function PageContainer(props: PageContainerProps) {
+  const pageKey = useKeepAlivePageKey()
+  return pageKey ? <PageContainerAt {...props} mountPathname={pageKey} /> : <RoutedPageContainer {...props} />
+}
 
-  // Freeze the pathname captured at mount as the default scroll key. Keep-alive
-  // pages stay mounted while the global pathname changes, so reading the live
-  // pathname would let a hidden page adopt another route's key and cross-
-  // contaminate saved scroll positions. A non-keep-alive page re-mounts on each
-  // navigation, so it naturally captures its own route here.
+function RoutedPageContainer(props: PageContainerProps) {
+  const pathname = usePathname()
+  // Freeze the pathname captured at mount as the default scroll key: a page
+  // re-mounts on each navigation, so it captures its own route here.
   const [mountPathname] = useState(pathname)
+  return <PageContainerAt {...props} mountPathname={mountPathname} />
+}
+
+function PageContainerAt({ children, header, className, rightContent, mainRef, scrollRestoreKey, title, mountPathname }: PageContainerProps & { mountPathname: string }) {
 
   // Remember/restore this page's scroll position across navigation (resets on PWA close).
   const restoreKey = scrollRestoreKey === undefined ? mountPathname : scrollRestoreKey

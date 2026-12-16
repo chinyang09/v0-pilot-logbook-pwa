@@ -39,10 +39,10 @@ import { AircraftNewForm } from "@/components/aircraft-new-form"
 import { cn } from "@/lib/utils"
 import { submitAircraftToServer } from "@/lib/submissions/submit"
 import { SwipeableCard } from "@/components/swipeable-card"
-import { usePageActive, usePageSearchParams } from "@/hooks/use-page-active"
-import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active"
+import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions"
 import { HeaderSearch } from "@/components/ui/header-search"
-import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
+import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 
@@ -418,7 +418,13 @@ export default function AircraftPage() {
 
   // Only sync detail panel when this page is active — prevents hidden pages from
   // overwriting the active page's detail content when shared selectedId changes.
-  const isActive = usePageActive("/aircraft")
+  // Read without rendering (`usePageHiddenRef`): as `usePageActive()` the
+  // page rendered once more every time the pilot left it, only to stop
+  // syncing a panel it no longer owned. Shown again, it re-syncs at once.
+  const syncRef = useRef<() => void>(() => {})
+  const hiddenRef = usePageHiddenRef((hidden) => {
+    if (!hidden) syncRef.current()
+  })
 
   // While the create form is open (detail panel on desktop, ?selected overlay
   // on mobile), data-driven re-syncs must not clobber the in-progress entry —
@@ -430,7 +436,7 @@ export default function AircraftPage() {
 
   // Sync detail panel content — extracted so usePageActive can re-trigger it
   const syncDetailPanel = useCallback(() => {
-    if (!isActive) return
+    if (hiddenRef.current) return
     if (selectMode) return
     if (creatingRef.current) {
       const sel = selectedAircraftReg ?? null
@@ -472,10 +478,11 @@ export default function AircraftPage() {
     } else {
       setDetailContent(null)
     }
-  }, [isActive, selectMode, selectedAircraftReg, selectedAircraft, allSortedAircraft, isLoading, setDetailContent, setSelectedAircraftReg, refreshAircraft])
+  }, [hiddenRef, selectMode, selectedAircraftReg, selectedAircraft, allSortedAircraft, isLoading, setDetailContent, setSelectedAircraftReg, refreshAircraft])
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
+    syncRef.current = syncDetailPanel
     syncDetailPanel()
   }, [syncDetailPanel])
 
@@ -664,11 +671,11 @@ export default function AircraftPage() {
     </>
   ), [handleAddClick, searchQuery, desktopSearchOpen])
 
-  useRegisterMainActions(aircraftActions, isActive)
+  useRegisterMainActionsWhileShown(aircraftActions)
   // Picking for a flight: the way back to it is the header's leading button —
   // this page is also the tab, and without it nothing said the list was a
   // choice or how to leave it but the system back gesture.
-  useRegisterHeaderBack(picking ? { label: "Back to the flight", onBack: () => router.back() } : null, isActive)
+  useRegisterHeaderBackWhileShown(picking ? { label: "Back to the flight", onBack: () => router.back() } : null)
 
   return (
     <PageContainer
