@@ -134,7 +134,7 @@ interface FlightListProps {
  * cell, see `railClassName` below) and the cards give up this much on the
  * right — the rail plus a 4px gap — instead of the shared panel gutter.
  */
-const YEAR_RAIL_RESERVE = "24px";
+const YEAR_RAIL_RESERVE = "32px";
 
 /**
  * The space between two flight cards — the same 4px every other card list
@@ -1123,7 +1123,9 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
                   onScrollEnd={handleFastScrollEnd}
                   indicatorPosition="left"
                   className="py-8"
-                  railClassName="px-0"
+                  // Clear of the screen's edge: the active year is bold and
+                  // scaled 1.25, and at the edge "'26" was cut off.
+                  railClassName="pl-0 pr-1.5"
                 />
               </div>
             </div>

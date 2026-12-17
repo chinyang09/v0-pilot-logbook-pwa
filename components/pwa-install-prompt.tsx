@@ -225,7 +225,7 @@ export function PWAInstallPrompt() {
               size="sm"
               variant="default"
               className="h-9 px-4 text-xs font-semibold rounded-full"
-              onClick={applyUpdate}
+              onClick={() => void applyUpdate()}
             >
               Update
             </Button>

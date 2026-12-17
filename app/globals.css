@@ -836,9 +836,10 @@ textarea:focus-within {
 /* ─── Contents ON a raised surface are painted SOLID ───
    Each token is a colour mixed once against `--on-surface` and painted flat.
    Use these instead of `bg-foreground/10` / `text-foreground/50` on a raised
-   surface. */
+   surface. Re-declared on `.calendar-sheet` so they mix against ITS face. */
 :root,
-.dark {
+.dark,
+.calendar-sheet {
   --on-surface-fill: color-mix(in oklab, var(--foreground) 16%, var(--on-surface));
   --on-surface-fill-soft: color-mix(in oklab, var(--foreground) 7%, var(--on-surface));
   /* Three weights of the accent fill, because on the calendar they STACK: a
@@ -1134,6 +1135,12 @@ textarea:focus-within {
   border-top-right-radius: var(--sheet-radius);
   box-shadow: inset 0 0.5px 0 0 var(--sheet-edge);
 }
+/* The calendar panel IS the top of the sheet (the owner, Dec 2026: "edge to
+   edge … so it forms a smooth continuation"): the sheet's colour, its
+   fillets rounding it at the band, its own corners rounded only below. */
+.calendar-sheet {
+  --on-surface: var(--background);
+}
 .sheet-corners {
   top: var(--chrome-top);
   height: var(--sheet-radius);
@@ -1150,13 +1157,16 @@ textarea:focus-within {
   height: 0.5px;
   background: var(--corner-edge);
 }
-/* While a panel's large title still stands over its sheet, the band runs on
-   down behind the title (`.chrome-ground`), so the docked edge's hairline
-   would be a line across the title: it shows once the sheet has risen to
-   the band (`header-title.tsx` sets the attribute). */
+/* While a panel's large title still stands over its sheet, the sheet's OWN
+   top (`.page-sheet`, its corners and hairline) is the edge, below the band:
+   the fillets are not drawn (`header-title.tsx` sets the attribute). Drawn,
+   they sat over the sheet's corners as it rose the last few pixels (its arcs
+   vanished as the title settled into the bar — the owner, Dec 2026) and
+   their hairline crossed the flying title. They take over the frame the
+   sheet reaches the band, exactly where its own corners are. */
 html[data-title-open-main] .sheet-corners[data-slot="main"],
 html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
-  --corner-edge: var(--chrome);
+  visibility: hidden;
 }
 [data-header-actions] > [data-hc] {
   border-radius: 10px;
@@ -1177,11 +1187,14 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
  * `[data-pill-top]`), no further than 12px short of the pill. The detail
  * region's first column then clears the pill's right edge the same way.
  */
-.header-regions {
+/* On the shell HEADER, never the content area itself: these inherit, and the
+   area holds every kept-alive page — flipping `data-pill-top` with the
+   sidebar restyled all ~1,370 elements of the app, twice per toggle. */
+.header-regions > [data-shell-header] {
   --header-main-w: calc(var(--main-panel-w, 360px) - 16px);
   --detail-pill-clear: 0px;
 }
-.header-regions[data-pill-top] {
+.header-regions[data-pill-top] > [data-shell-header] {
   --header-main-w: min(
     calc(var(--main-panel-w, 360px) - 16px),
     calc(50vw - var(--nav-pill-w, 480px) / 2 - 28px)

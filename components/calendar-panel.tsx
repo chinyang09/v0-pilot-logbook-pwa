@@ -125,7 +125,11 @@ export const CalendarPanel = React.memo(React.forwardRef<CalendarHandle, Calenda
       >
         <div
           ref={contentRef}
-          className={cn("px-2 pb-2", phase === "opening" && "cal-panel-in", phase === "closing" && "cal-panel-out")}
+          // Edge to edge of the sheet (the owner, Dec 2026: "go edge to edge
+          // … so it forms a smooth continuation"): no side inset, its top
+          // corners the sheet's own (the fillets round them at the band), its
+          // bottom corners the panel's.
+          className={cn("calendar-sheet pb-2", phase === "opening" && "cal-panel-in", phase === "closing" && "cal-panel-out")}
           onAnimationEnd={onAnimationEnd}
           style={{
             ["--cal-h" as string]: `${naturalHeight}px`,
@@ -138,7 +142,7 @@ export const CalendarPanel = React.memo(React.forwardRef<CalendarHandle, Calenda
             ref={ref}
             // Transparent INSIDE the panel — the surrounding surface is the
             // panel's face, so the calendar must not paint a second one.
-            className="bg-transparent shadow-none border-none"
+            className="bg-transparent shadow-none border-none [&>.SurfaceContent]:rounded-t-[var(--sheet-radius)]"
             panel
             cornerRadius={20}
             // Two months: each one pane wide. ONE month: the width of a

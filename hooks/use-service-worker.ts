@@ -50,6 +50,7 @@ export function runningBuildId(): string | null {
 export function initServiceWorker() {
   if (initialized || typeof window === "undefined" || !("serviceWorker" in navigator)) return
   initialized = true
+  announceUpdated()
 
   // Whether a worker controlled this page when it loaded. The FIRST install
   // takes control mid-visit (`clients.claim`), which fires `controllerchange`
@@ -168,7 +169,7 @@ export function initServiceWorker() {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!hadController || !reloadOnTakeover) return
     reloadOnTakeover = false
-    window.location.reload()
+    reloadIntoUpdate()
   })
 
   // Note: Online event handling is now primarily managed by SyncTriggerManager
@@ -188,11 +189,73 @@ export function initServiceWorker() {
   window.addEventListener("online", handleOnline)
 }
 
-export function applyServiceWorkerUpdate() {
-  if (registration?.waiting) {
-    reloadOnTakeover = true
-    registration.waiting.postMessage({ type: "SKIP_WAITING" })
+const UPDATED_KEY = "ooo:sw-updated"
+/** How long a tapped Update waits for the new worker before reloading anyway. */
+const UPDATE_FALLBACK_MS = 4000
+
+function reloadIntoUpdate() {
+  try {
+    sessionStorage.setItem(UPDATED_KEY, "1")
+  } catch {
+    /* the reload still happens; only the toast after it is lost */
   }
+  window.location.reload()
+}
+
+/**
+ * The pilot tapped Update. The banner goes AT ONCE and a toast says what is
+ * happening — the tap used to do nothing visible when there was no waiting
+ * worker to hand over to (another tab had already activated it), or until
+ * the new worker took control (the owner, Dec 2026: "clicking update doesn't
+ * collapse the banner and not sure if there's any update"). The new worker
+ * is told to take over and the page reloads when it does, when it reports
+ * itself activated, or after `UPDATE_FALLBACK_MS` whichever comes first; with
+ * no worker waiting the page reloads straight away — the newer build is the
+ * one the active worker already serves. After the reload a toast says it is
+ * done (`announceUpdated`).
+ */
+export async function applyServiceWorkerUpdate() {
+  updateAvailable = false
+  notify()
+  const { showToast } = await import("@/lib/utils/undo-toast")
+  showToast("Updating…")
+  let reg = registration
+  try {
+    reg ??= (await navigator.serviceWorker?.getRegistration()) ?? null
+  } catch {
+    reg = null
+  }
+  const waiting = reg?.waiting ?? reg?.installing ?? null
+  if (!waiting) {
+    reloadIntoUpdate()
+    return
+  }
+  let done = false
+  const finish = () => {
+    if (done) return
+    done = true
+    reloadIntoUpdate()
+  }
+  reloadOnTakeover = true
+  navigator.serviceWorker.addEventListener("controllerchange", finish, { once: true })
+  waiting.addEventListener("statechange", () => {
+    if (waiting.state === "activated" || waiting.state === "redundant") finish()
+  })
+  waiting.postMessage({ type: "SKIP_WAITING" })
+  setTimeout(finish, UPDATE_FALLBACK_MS)
+}
+
+/** Once, after the reload an Update tap asked for: say it is done. */
+function announceUpdated() {
+  try {
+    if (sessionStorage.getItem(UPDATED_KEY) !== "1") return
+    sessionStorage.removeItem(UPDATED_KEY)
+  } catch {
+    return
+  }
+  void import("@/lib/utils/undo-toast").then(({ showToast }) => {
+    setTimeout(() => showToast("Updated to the latest version"), 600)
+  })
 }
 
 /** React hook to subscribe to update availability */

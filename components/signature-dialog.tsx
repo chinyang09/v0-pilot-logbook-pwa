@@ -50,8 +50,8 @@ import { cn } from "@/lib/utils";
  *     panel — a square-cornered slab butted against the sidebar's glass edge
  *     reads as a clipping bug rather than a surface.
  *
- * The `left` transition matches `PushSidebar`'s, so the surface travels with
- * the content it is sitting in rather than snapping across after it.
+ * It travels with the content it is sitting in as the sidebar pushes it, on
+ * the content's own transform (`usePushShift`), rather than snapping across.
  */
 export function SignatureDialog({
   open,
@@ -70,7 +70,8 @@ export function SignatureDialog({
   initialSignature?: FlightSignature | null;
   flightCrew: SignatureCrewMember[];
 }) {
-  const { style: region, isDesktop } = useContentRegionStyle();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const { style: region, isDesktop } = useContentRegionStyle(dialogRef);
 
   // Escape is the desktop half of "get me out of here"; the system back gesture
   // is the other half, and this is full-screen — it must not be possible to
@@ -84,7 +85,6 @@ export function SignatureDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, dismiss]);
 
-  const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, open);
 
   if (!open || typeof document === "undefined") return null;

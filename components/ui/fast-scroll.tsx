@@ -292,8 +292,11 @@ export function FastScroll({
           <div
             key={item.key}
             className={cn(
+              // At least a letter's width, wider for a year ("'26"), so a
+              // label is never wider than its own box — bold and scaled up
+              // while active, a fixed 20px let "'26" run off the screen.
               "flex items-center justify-center",
-              "w-5 h-5 text-xs font-medium",
+              "min-w-5 h-5 px-px text-xs font-medium whitespace-nowrap",
               "transition-[color,scale] duration-100",
               item.key === currentKey
                 ? "text-primary scale-125 font-bold"
