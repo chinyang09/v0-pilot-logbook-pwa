@@ -6,7 +6,7 @@
  * |---|---|---|
  * | `push` | a page reached FROM another (a Flight Deck card's section, the briefing from a flight, `/crew/new`) | in from 10% to the right, crossfading with the page it came from, which goes 10% left |
  * | `pop` | back to the page a push came from (Back, the system back, or a tab to it) | the reverse |
- * | `fade` | between top-level destinations (the tabs, the sidebar) | a ~70ms crossfade |
+ * | `fade` | between top-level destinations (the tabs, the sidebar) | a ~60ms crossfade; between two TABS of the bar the sheet's content also slides in ~18px from the side of the tab chosen (`tabDirection`) |
  *
  * A back the BROWSER already animated (Android's predictive back gesture in
  * Chrome: `PopStateEvent.hasUAVisualTransition`) draws nothing of ours —
@@ -64,6 +64,35 @@ export function decidePageTransition(prev: string, next: string): PageTransition
     pushes.length = 0
   }
   return kind
+}
+
+/* ── Which way along the bar ─────────────────────────────────────────── */
+
+/**
+ * Between two tabs of the bar, which way the switch goes: 1 to a tab on the
+ * RIGHT, -1 to one on the left, 0 when either end is not a tab (a sidebar
+ * destination) or they are the same. The Claude app's tab switch (the owner's
+ * recording, Dec 2026): the sheet's content comes in from the side of the tab
+ * chosen. Pure, over the bar's hrefs in order.
+ */
+export function tabDirectionIn(order: readonly string[], prev: string, next: string): -1 | 0 | 1 {
+  const a = order.indexOf(prev)
+  const b = order.indexOf(next)
+  if (a < 0 || b < 0 || a === b) return 0
+  return b > a ? 1 : -1
+}
+
+/** `tabDirectionIn` over the bar on screen (`a[data-nav-tab]`, in DOM order —
+ *  both bars, where both are mounted, carry the same tabs in the same order).
+ *  Reads attributes only, never layout: it runs in a navigation's commit. */
+export function tabDirection(prev: string, next: string): -1 | 0 | 1 {
+  if (typeof document === "undefined") return 0
+  const order: string[] = []
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-nav-tab]")) {
+    const href = a.getAttribute("href")
+    if (href && !order.includes(href)) order.push(href)
+  }
+  return tabDirectionIn(order, prev, next)
 }
 
 /* ── A back the browser animated itself ─────────────────────────────────── */

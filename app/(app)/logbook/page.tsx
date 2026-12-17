@@ -380,7 +380,10 @@ export default function LogbookPage() {
     calendarSyncedRef.current = true
 
     // The row at the top may be a duty: its DATE is what the calendar needs.
-    const topDate = topFlightDateRef.current ?? flights[0]?.date
+    // Asked of the list as it stands: what it last reported can be missing
+    // (a reload that restored its place reported nothing — the calendar opened
+    // on the newest month, January, over a list showing 17 December).
+    const topDate = flightListRef.current?.topRow()?.date ?? topFlightDateRef.current ?? flights[0]?.date
     const targetFlight = topDate ? { date: topDate } : null
     if (targetFlight) {
       const date = parseDateLocal(targetFlight.date)

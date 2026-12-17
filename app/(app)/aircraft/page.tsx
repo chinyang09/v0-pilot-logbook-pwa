@@ -370,7 +370,7 @@ export default function AircraftPage() {
   // Every card is two truncated lines, so ONE measured row is exact for all
   // of them — per-row measuring corrects the scroll offset and kills a fling
   // (see useCalibratedRowHeight).
-  const { rowHeight, measureRow, estimateSize } = useCalibratedRowHeight("aircraft", 60)
+  const { rowHeight, heightChanged, measureRow, estimateSize } = useCalibratedRowHeight("aircraft", 60)
 
   // Virtual list
   // STABLE: the virtualizer rebuilds every row's measurement whenever
@@ -391,7 +391,7 @@ export default function AircraftPage() {
     scrollMargin,
   })
 
-  useRemeasureOnCalibration(rowHeight, rowVirtualizer)
+  useRemeasureOnCalibration(rowHeight, heightChanged, rowVirtualizer)
 
   const rail = useAlphabetRail({
     scrollRef: scrollContainerRef,

@@ -30,7 +30,14 @@ import type { Virtualizer } from "@tanstack/react-virtual"
  * mid-commit, so a rect read there forces a layout of the whole app.
  */
 export function useCalibratedRowHeight(listKey: string, guess: number) {
-  const [rowHeight, setRowHeight] = useState(0) // 0 = not calibrated yet
+  // The measured height (0 = not calibrated yet), and whether it differed
+  // from the guess the list was first laid out by — only then do the rows'
+  // positions need rebuilding (`useRemeasureOnCalibration`). An EXACT guess
+  // is still published: the logbook waits for a known height before opening
+  // at now, and the exact case returned without setting it, so on every
+  // launch after the first the logbook opened at the top of the roster.
+  const [calibration, setCalibration] = useState<{ height: number; changed: boolean } | null>(null)
+  const rowHeight = calibration?.height ?? 0
   // The opening guess, for the first paint only: the height this list
   // measured LAST time, else the caller's. A guess that turns out right needs
   // no re-measure at all, and on the airports list a re-measure is a pass over
@@ -51,9 +58,9 @@ export function useCalibratedRowHeight(listKey: string, guess: number) {
       observerRef.current = null
       calibratedRef.current = true
       storeHeight(listKey, h)
-      if (Math.abs(h - (rowHeightRef.current ?? 0)) < 0.01) return // the guess was exact
+      const changed = Math.abs(h - (rowHeightRef.current ?? 0)) >= 0.01
       rowHeightRef.current = h
-      setRowHeight(h)
+      setCalibration({ height: h, changed })
     })
     observerRef.current = observer
     observer.observe(el)
@@ -67,7 +74,7 @@ export function useCalibratedRowHeight(listKey: string, guess: number) {
 
   const estimateSize = useCallback(() => rowHeightRef.current ?? guess, [guess])
 
-  return { rowHeight, measureRow, estimateSize }
+  return { rowHeight, heightChanged: calibration?.changed ?? false, measureRow, estimateSize }
 }
 
 const STORAGE_PREFIX = "oooi:row-height:"
@@ -92,15 +99,17 @@ function storeHeight(listKey: string, h: number) {
 }
 
 /**
- * Rebuild every row's position once the height is known. `estimateSize` reads
+ * Rebuild every row's position once the height is known — only when it is not
+ * the height the rows were laid out by (`heightChanged`). `estimateSize` reads
  * a ref, which the virtualizer does not watch — this is what tells it to look
- * again.
+ * again. On the airports list a re-measure is a pass over ~29k rows.
  */
 export function useRemeasureOnCalibration(
   rowHeight: number,
+  heightChanged: boolean,
   virtualizer: Pick<Virtualizer<HTMLElement, Element>, "measure">
 ) {
   useEffect(() => {
-    if (rowHeight > 0) virtualizer.measure()
-  }, [rowHeight, virtualizer])
+    if (rowHeight > 0 && heightChanged) virtualizer.measure()
+  }, [rowHeight, heightChanged, virtualizer])
 }

@@ -112,7 +112,9 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
             <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
             <h1 ref={titleRef} data-large-title className="truncate px-4 pb-3 pt-[3px] text-[1.8rem] font-bold leading-[1.2] tracking-tight">{title}</h1>
             <div className="page-sheet">
-              {children}
+              {/* What slides on a tab switch: the sheet's content, never the
+                  sheet itself (`page-tab-*` in globals.css). */}
+              <div data-tab-slide>{children}</div>
               <div className="h-chrome-bottom" />
             </div>
           </div>

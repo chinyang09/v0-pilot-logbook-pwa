@@ -325,7 +325,7 @@ export default function CrewPage() {
   // Every card is two truncated lines, so ONE measured row is exact for all
   // of them — per-row measuring corrects the scroll offset and kills a fling
   // (see useCalibratedRowHeight).
-  const { rowHeight, measureRow, estimateSize } = useCalibratedRowHeight("crew", 60);
+  const { rowHeight, heightChanged, measureRow, estimateSize } = useCalibratedRowHeight("crew", 60);
 
   // Virtual list
   // STABLE: the virtualizer rebuilds every row's measurement whenever
@@ -346,7 +346,7 @@ export default function CrewPage() {
     scrollMargin,
   });
 
-  useRemeasureOnCalibration(rowHeight, rowVirtualizer);
+  useRemeasureOnCalibration(rowHeight, heightChanged, rowVirtualizer);
 
   const rail = useAlphabetRail({
     scrollRef: scrollContainerRef,
