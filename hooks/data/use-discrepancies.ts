@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback } from "react"
-import useSWR from "swr"
+import useSWR, { mutate } from "swr"
+import { cache as swrCache } from "swr/_internal"
 import {
   getAllDiscrepancies,
   getUnresolvedDiscrepancies,
@@ -21,6 +22,14 @@ async function fetchDiscrepancies(): Promise<Discrepancy[]> {
   const discrepancies = await getAllDiscrepancies()
   console.log("[Discrepancies] Fetched from IndexedDB:", discrepancies.length)
   return keepUnchangedRows(CACHE_KEYS.discrepancies, discrepancies)
+}
+
+/** Read once at idle (`warmPageCaches`), so a page that reads this list
+ *  draws complete on its first frame instead of empty and then filled. */
+export async function warmDiscrepanciesCache(): Promise<void> {
+  if (swrCache.get(CACHE_KEYS.discrepancies)) return
+  if (!(await checkDBReady())) return
+  await mutate(CACHE_KEYS.discrepancies, fetchDiscrepancies(), { revalidate: false })
 }
 
 /**

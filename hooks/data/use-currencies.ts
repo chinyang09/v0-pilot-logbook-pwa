@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback } from "react"
-import useSWR from "swr"
+import useSWR, { mutate } from "swr"
+import { cache as swrCache } from "swr/_internal"
 import {
   getAllCurrenciesWithStatus,
   type CurrencyWithStatus,
@@ -21,6 +22,14 @@ async function fetchCurrencies(): Promise<CurrencyWithStatus[]> {
   const currencies = await getAllCurrenciesWithStatus()
   console.log("[Currencies] Fetched from IndexedDB:", currencies.length)
   return keepUnchangedRows(CACHE_KEYS.currencies, currencies)
+}
+
+/** Read once at idle (`warmPageCaches`), so a page that reads this list
+ *  draws complete on its first frame instead of empty and then filled. */
+export async function warmCurrenciesCache(): Promise<void> {
+  if (swrCache.get(CACHE_KEYS.currencies)) return
+  if (!(await checkDBReady())) return
+  await mutate(CACHE_KEYS.currencies, fetchCurrencies(), { revalidate: false })
 }
 
 /**

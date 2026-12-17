@@ -730,7 +730,7 @@ textarea:focus-within {
 .deck-card-away { animation: deck-card-away var(--nav-cross-ms) linear forwards; }
 .deck-card-back { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
 .detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
-.detail-fade-leave { animation: detail-fade-out 160ms ease-in both; }
+.detail-route-leave { animation: detail-fade-out var(--nav-cross-ms) linear both; }
 .page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }
 .page-fade-out { animation: nav-fade-out var(--nav-tab-out-ms) linear forwards; }
 @media (prefers-reduced-motion: reduce) {
@@ -1114,11 +1114,11 @@ textarea:focus-within {
    the sheet's own corners rise into the fillets and the two become one. */
 :root {
   /* Measured off the Claude app (Dec 2026): a ~27px corner, and a hairline
-     — one device pixel — along the sheet's top and round its corners, which
-     is what tells the sheet from the band in the dark. */
+     — one device pixel — along the sheet's top and round its corners while
+     it stands below a large title, which is what tells the sheet from the
+     band in the dark. Docked under the band it has none (below). */
   --sheet-radius: 27px;
   --sheet-edge: var(--border);
-  --corner-edge: var(--sheet-edge);
 }
 .chrome-band {
   background-color: var(--chrome);
@@ -1135,35 +1135,34 @@ textarea:focus-within {
   border-top-right-radius: var(--sheet-radius);
   box-shadow: inset 0 0.5px 0 0 var(--sheet-edge);
 }
+/* Docked (its title in the bar), the sheet's top is at the band's edge — its
+   hairline would draw a line along the foot of the header the moment the
+   title arrived (the owner, Dec 2026: "it should not be there in the first
+   place"). `header-title.tsx` marks the scroller. */
+[data-sheet-docked] .page-sheet {
+  box-shadow: none;
+}
 /* The calendar panel IS the top of the sheet (the owner, Dec 2026: "edge to
    edge … so it forms a smooth continuation"): the sheet's colour, its
    fillets rounding it at the band, its own corners rounded only below. */
 .calendar-sheet {
   --on-surface: var(--background);
 }
+/* The mouth's corners are plain `--chrome` fillets — no hairline round them
+   and none between them: under the band the sheet has no drawn edge. */
 .sheet-corners {
   top: var(--chrome-top);
   height: var(--sheet-radius);
   background:
-    radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 1px), var(--corner-edge) calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
-    radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 1px), var(--corner-edge) calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
-}
-.sheet-corners::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: var(--sheet-radius);
-  right: var(--sheet-radius);
-  height: 0.5px;
-  background: var(--corner-edge);
+    radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
 }
 /* While a panel's large title still stands over its sheet, the sheet's OWN
    top (`.page-sheet`, its corners and hairline) is the edge, below the band:
    the fillets are not drawn (`header-title.tsx` sets the attribute). Drawn,
-   they sat over the sheet's corners as it rose the last few pixels (its arcs
-   vanished as the title settled into the bar — the owner, Dec 2026) and
-   their hairline crossed the flying title. They take over the frame the
-   sheet reaches the band, exactly where its own corners are. */
+   they sat over the sheet's corners as it rose the last few pixels and over
+   the title's first letters. They take over the frame the sheet reaches the
+   band, exactly where its own corners are. */
 html[data-title-open-main] .sheet-corners[data-slot="main"],
 html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   visibility: hidden;

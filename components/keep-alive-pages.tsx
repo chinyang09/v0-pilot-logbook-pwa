@@ -364,6 +364,15 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       return
     }
     const kind: PageTransitionKind = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "fade" : decided
+    // The phone's detail overlay was on screen and leaves with this change:
+    // it fades off the arriving page itself (desktop-layout), so the page
+    // under it is not drawn leaving, and on a tab the arriving page is solid
+    // at once — anything fading under it showed through it.
+    if (document.querySelector("[data-overlay-route-leave]")) {
+      takeLeavingHeader()
+      discardLeavingSnapshot()
+      if (kind === "fade") return
+    }
     const incoming = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
     const leavingKept = prev in PERSISTENT_PAGES
     const outgoing = leavingKept ? (pageElsRef.current.get(prev) ?? null) : takeLeavingSnapshot(stack)
@@ -400,7 +409,14 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       outgoing.classList.add(`page-${kind}-out`)
     }
     incoming.classList.add(`page-${kind}-in`)
-    if (headerTravels && header) header.classList.add(`page-${kind}-in`)
+    // A tab's fade does NOT fade the arriving header in: under the leaving
+    // header's copy (fading out over it) the two were each half there at
+    // the middle of the fade, and the band, the drawer and the actions dipped
+    // — the owner's "flash" in the header (Dec 2026). The arriving header is
+    // solid at once and the old one fades off it, so what is the same on
+    // both (the band, the drawer) never moves. A push and a pop slide it.
+    const headerAnim = headerTravels && header && kind !== "fade" ? `page-${kind}-in` : null
+    if (headerAnim && header) header.classList.add(headerAnim)
     setPageTransitionRunning(true)
     let done = false
     const settle = () => {
@@ -408,7 +424,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       done = true
       window.clearTimeout(timer)
       incoming.classList.remove(`page-${kind}-in`)
-      if (headerTravels && header) header.classList.remove(`page-${kind}-in`)
+      if (headerAnim && header) header.classList.remove(headerAnim)
       leavingHeader?.remove()
       if (outgoing) {
         outgoing.classList.remove(`page-${kind}-out`)

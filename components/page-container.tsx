@@ -100,16 +100,15 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
             WebKit, which strands the last row under the nav pill; an in-flow
             element is always counted. The top one keeps the first row clear of
             the floating header + status bar, and content slides under both. */}
-        {/* With a title, the content is always at least a title's rise taller
-            than the panel: a short page could not scroll far enough for its
-            title to reach the bar (the owner, Dec 2026: "contents should be
-            able to scroll up so title can move up into header"). */}
+        {/* With a title, a page that overflows is given room for its title
+            to reach the bar (`data-title-room`, header-title.tsx); a page
+            whose content fits does not scroll at all (the owner, Dec 2026). */}
         {title ? (
           // The Claude app's page (the owner, Dec 2026): the large title sits
           // on the header band's colour, and the page is a SHEET under it
           // with rounded top corners — which rise into the bar's own corners
           // (`SheetCorners`) as the title flies up.
-          <div className="flex min-h-[calc(100%+4rem)] flex-col">
+          <div data-title-room className="flex min-h-full flex-col">
             <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
             <h1 ref={titleRef} data-large-title className="truncate px-4 pb-3 pt-[3px] text-[1.8rem] font-bold leading-[1.2] tracking-tight">{title}</h1>
             <div className="page-sheet">

@@ -196,7 +196,17 @@ function useFlyingTitle(
       else document.documentElement.removeAttribute(openAttr)
     }
 
+    // Docked, the sheet's top hairline is not drawn (globals.css,
+    // `[data-sheet-docked]`): it would sit along the foot of the band.
+    let docked = false
+    const setDocked = (next: boolean) => {
+      if (next === docked) return
+      docked = next
+      scroller.toggleAttribute("data-sheet-docked", next)
+    }
+
     const showInPage = () => {
+      setDocked(false)
       drawn = 0
       inner.style.willChange = ""
       outer.style.opacity = "0"
@@ -218,6 +228,7 @@ function useFlyingTitle(
       }
       drawn = p
       setOpen(p < 0.999)
+      setDocked(p >= 0.999)
       const at = pathAt(g, p)
       // Laid out at the landing place (toX, y1), scaled about its top-left.
       inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - g.y1}px) scale(${at.s})`
@@ -337,7 +348,48 @@ function useFlyingTitle(
       }
     }
 
-    const ro = new ResizeObserver(measure)
+    // ROOM TO DOCK (the owner, Dec 2026: the sheet's top was scrollable on a
+    // page whose content fits). A page whose content fits does not scroll at
+    // all, and keeps its large title; one that overflows, by however little,
+    // is given room for its title to reach the bar — at least the panel's
+    // height plus the title's rise. The content's natural end is the sheet's
+    // last child (its `h-chrome-bottom` spacer), which a min-height does not
+    // move, so the answer never feeds back into itself.
+    const room = titleEl.closest<HTMLElement>("[data-title-room]")
+    const sheetEl = room?.querySelector<HTMLElement>(":scope > .page-sheet") ?? null
+    let roomPx = -1
+    const fitRoom = () => {
+      if (!room || !sheetEl) return
+      const end = sheetEl.lastElementChild as HTMLElement | null
+      const g = geo
+      if (!end || !g) return
+      const natural = offsetIn(end, room).top + end.offsetHeight
+      const panel = scroller.clientHeight
+      const next = natural > panel + 0.5 ? Math.ceil(panel + g.distance) : 0
+      if (next === roomPx) return
+      roomPx = next
+      room.style.minHeight = next ? `${next}px` : ""
+    }
+    const watchRoom = () => {
+      if (!sheetEl) return
+      roomRo.disconnect()
+      roomRo.observe(scroller)
+      for (const child of Array.from(sheetEl.children)) roomRo.observe(child)
+    }
+    const roomRo = new ResizeObserver(fitRoom)
+    const roomMo = new MutationObserver(() => {
+      watchRoom()
+      fitRoom()
+    })
+    if (sheetEl) {
+      watchRoom()
+      roomMo.observe(sheetEl, { childList: true })
+    }
+
+    const ro = new ResizeObserver(() => {
+      measure()
+      fitRoom()
+    })
     ro.observe(titleEl)
     ro.observe(cell)
     scroller.addEventListener("scroll", onScroll, { passive: true })
@@ -350,6 +402,9 @@ function useFlyingTitle(
       unsubscribeRoute()
       unsubscribeSearch()
       ro.disconnect()
+      roomRo.disconnect()
+      roomMo.disconnect()
+      if (room) room.style.minHeight = ""
       cancelAnimationFrame(retry)
       clearTimeout(idle)
       stopScroll()

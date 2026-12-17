@@ -1,5 +1,7 @@
 "use client"
 
+import { flushSync } from "react-dom"
+
 /**
  * The FDP page's timeline — the rolling limits and the duties that make them,
  * on ONE time axis, read at ONE pointer:
@@ -361,21 +363,41 @@ export function DutyTimeline({
   /** The exact instant at the centre — the store holds it floored to the minute. */
   const centreRef = useRef(nowMs)
 
-  useEffect(() => {
+  // A LAYOUT effect: observed after the first paint, the first width came a
+  // frame late and that frame was drawn with an empty chart.
+  useLayoutEffect(() => {
     const el = scrollerRef.current
     if (!el) return
+    let first = true
     const ro = new ResizeObserver((entries) => {
       const w = Math.round(entries[0]?.contentRect.width ?? 0)
+      // The FIRST width is rendered before the frame paints: without it the
+      // page arrived with an empty chart for a frame or two and then drew it
+      // — a second change after the page's own transition (the owner, Dec
+      // 2026: "multiple transitions").
+      if (first && w > 0) {
+        first = false
+        flushSync(() => setWidth(w))
+        return
+      }
       setWidth((prev) => (prev === w ? prev : w))
     })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
 
+  /** The scroll the last placement left and the instant it put at the
+   *  pointer: `scrollLeft` is whole pixels, and read back it moved the
+   *  pointer by up to half a pixel's worth of time (minutes, zoomed out) —
+   *  the pointer's time jumped as the page arrived. */
+  const placedRef = useRef<{ left: number; centre: number } | null>(null)
   const readView = useCallback(() => {
     const el = scrollerRef.current
     if (!el || pxPerMs === 0) return
-    const left = rangeStart + el.scrollLeft / pxPerMs
+    const placed = placedRef.current
+    if (placed && placed.left !== el.scrollLeft) placedRef.current = null
+    const exact = placedRef.current?.centre
+    const left = exact != null ? exact - width / 2 / pxPerMs : rangeStart + el.scrollLeft / pxPerMs
     centreRef.current = left + width / 2 / pxPerMs
     pointer.set(Math.floor(centreRef.current / MIN) * MIN)
     const next = Math.floor(left / quantum) * quantum
@@ -392,6 +414,7 @@ export function DutyTimeline({
     const anchor = anchorRef.current ?? (viewStart == null ? { ms: nowMs, x: width / 2 } : { ms: centreRef.current, x: width / 2 })
     anchorRef.current = null
     el.scrollLeft = Math.max(0, xOf(anchor.ms) - anchor.x)
+    placedRef.current = { left: el.scrollLeft, centre: anchor.ms + (width / 2 - anchor.x) / pxPerMs }
     readView()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a scale change only; viewStart is read for the first run
   }, [pxPerMs, width, xOf, nowMs])

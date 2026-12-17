@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback } from "react"
-import useSWR from "swr"
+import useSWR, { mutate } from "swr"
+import { cache as swrCache } from "swr/_internal"
 import { getAllFlights, type FlightLog } from "@/lib/db"
 import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
@@ -22,6 +23,14 @@ async function fetchFlights(): Promise<FlightLog[]> {
   const flights = await getAllFlights()
   console.log("[Flights] Fetched from IndexedDB:", flights.length)
   return keepUnchangedRows(CACHE_KEYS.flights, flights)
+}
+
+/** Read at idle (`warmPageCaches` in nav-pill), for a session that started
+ *  on a page that does not read the logbook. */
+export async function warmFlightsCache(): Promise<void> {
+  if (swrCache.get(CACHE_KEYS.flights)) return
+  if (!(await checkDBReady())) return
+  await mutate(CACHE_KEYS.flights, fetchFlights(), { revalidate: false })
 }
 
 /**

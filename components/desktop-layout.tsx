@@ -79,15 +79,24 @@ function detailPlaceholder(pathname: string | null): string {
 /** The phone's detail overlay's pop — `.detail-pop` in globals.css, and a little over. */
 const DETAIL_POP_MS = 210
 
-function DetailPanelContent() {
+/** The route a detail was showing, held while the phone's overlay leaves:
+ *  read live, a flight leaving with a tab tap re-read the NEW route and
+ *  faded out as that page's empty detail (the owner's "flashes", Dec 2026). */
+interface HeldRoute {
+  pathname: string
+  flightId: string | null
+}
+
+function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
   const { selectedId, setSelectedId } = useDetailPanel()
   const detailContent = useDetailContent()
   const isDesktop = useIsDesktop()
-  const pathname = usePathname()
+  const livePathname = usePathname()
   const searchParams = useSearchParams()
+  const pathname = held?.pathname ?? livePathname
 
   // Determine flightId: either from detail panel selection (logbook) or URL param (picker pages)
-  const pickerFlightId = searchParams.get("flightId")
+  const pickerFlightId = held ? held.flightId : searchParams.get("flightId")
   const isLogbook = pathname?.includes("/logbook")
   const isPickerPage = pathname?.includes("/aircraft") || pathname?.includes("/airports") || pathname?.includes("/crew")
   // The logbook's duty cards open a duty (`duty:<id>` — its period —,
@@ -359,6 +368,11 @@ function AppShellContent({ children }: AppShellProps) {
   } else if (!showMobileOverlay && !overlayLeaving && overlayPath !== shellPathname) {
     setOverlayPath(shellPathname)
   }
+  const overlayFlightId = searchParams.get("flightId")
+  const [overlayRoute, setOverlayRoute] = useState<HeldRoute>({ pathname: shellPathname, flightId: overlayFlightId })
+  if (showMobileOverlay && (overlayRoute.pathname !== shellPathname || overlayRoute.flightId !== overlayFlightId)) {
+    setOverlayRoute({ pathname: shellPathname, flightId: overlayFlightId })
+  }
   // Covering only once the push has ENDED (`onAnimationEnd` below); not as
   // soon as it leaves.
   useEffect(() => {
@@ -572,8 +586,15 @@ function AppShellContent({ children }: AppShellProps) {
             "fixed inset-x-0 bottom-0 top-[var(--install-banner-height)] z-[55] bg-background md:hidden",
             showMobileOverlay
               ? !overlayArrived ? undefined : overlayFade ? "detail-fade-enter" : "detail-push"
-              : cn(overlayFade ? "detail-fade-leave" : "detail-pop", "pointer-events-none"),
+              : cn(overlayFade ? "detail-route-leave z-[100]" : "detail-pop", "pointer-events-none"),
           )}
+          // Leaving WITH a route change (a tab tapped over a Settings section,
+          // a flight): what was on screen was THIS, so it is what fades — on
+          // top of everything, the arriving page and its header solid under
+          // it (`KeepAlivePages` draws nothing more). The page that was under
+          // it, drawn over it as it faded, then the overlay reappearing over
+          // the next page, was three transitions (the owner, Dec 2026).
+          data-overlay-route-leave={!showMobileOverlay && overlayFade ? "" : undefined}
           inert={!showMobileOverlay}
           onAnimationEnd={(e) => {
             if (e.target === e.currentTarget && showMobileOverlay) setDetailOverlayCovers(true)
@@ -609,7 +630,7 @@ function AppShellContent({ children }: AppShellProps) {
               </div>
             </div>
           </div>
-          <DetailPanelContent />
+          <DetailPanelContent held={showMobileOverlay ? null : overlayRoute} />
           <SheetCorners slot="detail" />
         </div>
         </FreezeDetailPanel>
