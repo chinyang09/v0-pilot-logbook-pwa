@@ -3769,16 +3769,14 @@ nothing to step aside, and the hook and the mask are gone.
   half, so a rubber-band at either end shows the colour that belongs there),
   sets the title on it and opens its content in a `.page-sheet` (the ground,
   rounded top): unscrolled, the sheet starts under the title; scrolled, its
-  own corners rise into the fillets and the two become one. A page whose
-  content FITS does not scroll at all and keeps its large title (the owner,
-  Dec 2026: "the sheet's top most padding is scrollable even when contents
-  can fit"); one that overflows, by however little, is given room for its
-  title to reach the bar — the title's container (`data-title-room`) takes a
-  min-height of the panel plus the title's rise, set by `header-title.tsx`
-  (`fitRoom`) off where the sheet's content naturally ends (its last child,
-  which a min-height does not move), re-read by a ResizeObserver on the
-  sheet's children and the scroller. It replaced a fixed
-  `min-h-[calc(100%+4rem)]` that made every titled page scroll. A page without a
+  own corners rise into the fillets and the two become one. EVERY titled
+  page can scroll its title into the bar, and a page whose content fits
+  scrolls exactly that far and no further (the owner, Dec 2026: no "free
+  play" in the sheet once the title is docked): the title's container
+  (`data-title-room`) takes a min-height of the panel plus the scroll at
+  which the title docks, set by `header-title.tsx` (`fitRoom`, re-read when
+  the panel resizes). It was a fixed `min-h-[calc(100%+4rem)]` — ~14px past
+  the dock, so a short page kept moving once its title was in the bar. A page without a
   large title (the logbook, the flight form, the Flight Deck) is all sheet:
   the fillets alone round its top.
 
@@ -4900,7 +4898,7 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   motion rules, Dec 2026; it was Material's emphasized decelerate at 300ms
   both ways) while they CROSSFADE in ~90ms
   (`--nav-cross-ms`); a pop the mirror (in from the left, out to the right);
-  a tab a ~70ms crossfade in place (`--nav-tab-in-ms` / `-out-ms`). No
+  a tab a ~60ms crossfade in place with the header still (`--nav-tab-in-ms` / `-out-ms`). No
   scale, no stage, no corners — the first round's 400ms full-width slide and
   shrinking pop were read off a slower recording. A back the BROWSER already
   animated (Android's predictive back gesture: `PopStateEvent.
@@ -4913,11 +4911,16 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   in a layout-effect cleanup of the route-changing commit — before the
   header's own children change — and the copy rides in the leaving page
   (`takeLeavingHeader`); the shell's header (`[data-shell-header]`) takes the
-  arriving page's animation on a push or a pop. On a TAB's fade it does not:
-  the arriving header is solid at once and the old one's copy fades off it,
-  so the band, the drawer and whatever both pages have never move. Fading in
-  under the old copy fading out, each was half there mid-fade and the band
-  and the buttons dipped (the owner's "flash" in the header, Dec 2026).
+  arriving page's animation on a push or a pop. On a TAB's fade the header
+  does not move at all, as the owner's second recording shows (Dec 2026):
+  the band, the drawer and the buttons' surfaces stay, and the old header's
+  copy is held WHOLE over the new one for the first half of the crossfade
+  (`.header-swap-out`, a step at half `--nav-tab-out-ms`, beside the header
+  with `data-header-copy` so it keeps the header's layout variables) and then
+  dropped — a changed icon swaps at the middle of the fade. Faded in under a
+  copy fading out, each header was half there mid-fade and the band and the
+  buttons dipped (the owner's "flash"). The page under it crossfades in
+  place, ~60ms in and ~55ms out.
   On a pop or a fade the leaving page is raised to z-99 so it stays over the
   arriving header. Beside a detail panel the header spans both panels and
   stays put. The phone's DETAIL overlay moves the same way (it carries its
@@ -7072,7 +7075,7 @@ When making changes, be aware of these high-impact files:
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
-- Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~70ms crossfade; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
+- Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~60ms crossfade with the header still; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
@@ -7180,7 +7183,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
-- Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — measured off the owner's video of the Claude app: UP evenly with the scroll, ACROSS and SMALLER on an ease-out cubic of the same progress (`across`), so it goes out to the right first and then up into the bar — shrinking to 17px at the start of the bar's title cell, scaled about its top-left. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel (`animateScrollTop`, `SETTLE_MS`): into the bar when MORE THAN HALF of it is in the header area (`overHalfIn` — its middle above the bar's foot; the owner's rule), else back into the page. Its progress runs over the scroll at which the SHEET meets the band (`.page-sheet`), not the title's own rise. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and give the content room for the title to dock only when it overflows (`data-title-room`, `fitRoom`) — a page whose content fits does not scroll. The flight form's route row keeps the old "fade" mode
+- Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — measured off the owner's video of the Claude app: UP evenly with the scroll, ACROSS and SMALLER on an ease-out cubic of the same progress (`across`), so it goes out to the right first and then up into the bar — shrinking to 17px at the start of the bar's title cell, scaled about its top-left. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel (`animateScrollTop`, `SETTLE_MS`): into the bar when MORE THAN HALF of it is in the header area (`overHalfIn` — its middle above the bar's foot; the owner's rule), else back into the page. Its progress runs over the scroll at which the SHEET meets the band (`.page-sheet`), not the title's own rise. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and give the content exactly the room for the title to dock (`data-title-room`, `fitRoom`: the panel plus the dock distance) — no free play past it. The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save
 - Do not use a native `<select>` (laid over a row or bare) or a Radix Select for a choice — it is `ChoicePicker`/`OptionMenu`, the app's own menu on the glass face. The platform's control is a different thing on every device and like nothing else in the app. And give the trigger the whole row, never a corner of it
@@ -7373,7 +7376,7 @@ When making changes, be aware of these high-impact files:
 - Do not set an inherited custom property (or toggle an attribute a rule turns into one) on an element that holds the pages — `.header-regions`, the app shell, `<html>` — when only the header reads it: it restyles every element of every kept-alive page. `--main-panel-w`, `--header-main-w` and `--detail-pill-clear` live on the shell header (`.header-regions > [data-shell-header]`); on the area, the sidebar toggle restyled ~1,370 elements twice
 - Do not draw the sheet's fillets while a large title stands over the sheet (`data-title-open-*` hides them), and do not put the shell header's fillets above its row — they covered the sheet's corners as it docked and crossed the flying title
 - Do not draw a hairline where the sheet meets the band once docked — no ring in the fillets, no line between them, and the sheet's own inset hairline dropped under `[data-sheet-docked]`
-- Do not fade the arriving shell header in on a tab's fade — it is solid at once and the old header's copy fades off it; two half-transparent headers dipped the band and the buttons
+- Do not fade either header on a tab's fade — the new one is solid at once and the old one's copy is held whole for half the crossfade, then dropped (`.header-swap-out`); two half-transparent headers dipped the band and the buttons
 - Do not let the phone's detail overlay re-read the route while it leaves (`DetailPanelContent`'s `held`), or animate a page under it when it leaves with a route change — it fades on top (`detail-route-leave`, z-100) and `KeepAlivePages` stands down
 - Do not let a press on the search field's magnifier or padding blur the input (`onFieldPress`), and do not make × close the search — it clears and stays open, editing; ← closes
 - Do not observe a chart's width in a passive effect, or set its first width as an ordinary state update — observe in a layout effect and render the first width with `flushSync` (`DutyTimeline`), or the page paints a frame of empty chart; and do not read the pointer's instant back off a whole-pixel `scrollLeft` after placing it (`placedRef`)

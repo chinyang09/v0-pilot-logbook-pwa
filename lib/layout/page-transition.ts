@@ -151,6 +151,9 @@ export function snapshotLeavingHeader(el: HTMLElement | null): void {
   if (!el?.isConnected) return
   const copy = el.cloneNode(true) as HTMLElement
   copy.removeAttribute("data-shell-header")
+  // Still laid out as the header (its variables, globals.css) when it is
+  // held beside it on a tab's crossfade.
+  copy.setAttribute("data-header-copy", "")
   copy.setAttribute("aria-hidden", "true")
   copy.setAttribute("inert", "")
   copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"))

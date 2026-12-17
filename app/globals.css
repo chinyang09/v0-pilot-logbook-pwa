@@ -651,17 +651,20 @@ textarea:focus-within {
 
 /* NAVIGATION MOTION — the Claude app on Android, measured frame by frame off
    the owner's screen recording (Dec 2026, a 120Hz capture with touches shown).
-   Everything is FAST: a tab switch is over in ~70ms, a push or a pop in ~100.
+   Everything is FAST: a tab switch is over in ~60ms, a push or a pop in ~100.
 
    | | the page arriving | the page leaving |
    |---|---|---|
    | push | in from 10% to the right, fading in (~90ms) | out 10% to the left, fading out |
    | pop (back) | in from 10% to the left, fading in | out 10% to the right, fading out |
-   | fade (tab to tab) | fades in (~70ms), in place | fades out (~60ms) |
+   | fade (tab to tab) | fades in (~60ms), in place | fades out (~55ms) |
 
    The slide is a SHARED AXIS: both pages move the same short way on one
    curve (Material's emphasized decelerate — most of it in the first frames)
-   while they crossfade. Header and page move as one on a phone. Used by the
+   while they crossfade. Header and page move as one on a phone on a push or
+   a pop; on a tab the header does not move at all — its band, drawer and
+   button surfaces stay, a changed icon or title swaps (second recording, Dec
+   2026). Used by the
    route changes (`KeepAlivePages`) and by the phone's detail overlay
    (desktop-layout.tsx: `.detail-push` / `.detail-pop` on the overlay,
    `.behind-push` / `.behind-pop` on the page under it). Transform and opacity
@@ -682,8 +685,8 @@ textarea:focus-within {
   --nav-exit-ms: var(--exit-ms);
   --nav-axis-shift: 10%;
   --nav-cross-ms: 90ms;
-  --nav-tab-in-ms: 70ms;
-  --nav-tab-out-ms: 60ms;
+  --nav-tab-in-ms: 60ms;
+  --nav-tab-out-ms: 55ms;
 }
 @keyframes nav-from-right { from { transform: translate3d(var(--nav-axis-shift), 0, 0); } }
 @keyframes nav-from-left { from { transform: translate3d(calc(-1 * var(--nav-axis-shift)), 0, 0); } }
@@ -733,6 +736,8 @@ textarea:focus-within {
 .detail-route-leave { animation: detail-fade-out var(--nav-cross-ms) linear both; }
 .page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }
 .page-fade-out { animation: nav-fade-out var(--nav-tab-out-ms) linear forwards; }
+/* A tab's old header, held whole for half the crossfade, then gone. */
+.header-swap-out { animation: nav-fade-out calc(var(--nav-tab-out-ms) / 2) step-end forwards; }
 @media (prefers-reduced-motion: reduce) {
   .detail-push, .page-push-in, .behind-pop, .page-pop-in { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
   .detail-pop, .page-pop-out, .behind-push, .page-push-out { animation: nav-fade-out var(--nav-cross-ms) linear forwards; }
@@ -1189,11 +1194,11 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 /* On the shell HEADER, never the content area itself: these inherit, and the
    area holds every kept-alive page — flipping `data-pill-top` with the
    sidebar restyled all ~1,370 elements of the app, twice per toggle. */
-.header-regions > [data-shell-header] {
+.header-regions > :is([data-shell-header], [data-header-copy]) {
   --header-main-w: calc(var(--main-panel-w, 360px) - 16px);
   --detail-pill-clear: 0px;
 }
-.header-regions[data-pill-top] > [data-shell-header] {
+.header-regions[data-pill-top] > :is([data-shell-header], [data-header-copy]) {
   --header-main-w: min(
     calc(var(--main-panel-w, 360px) - 16px),
     calc(50vw - var(--nav-pill-w, 480px) / 2 - 28px)
