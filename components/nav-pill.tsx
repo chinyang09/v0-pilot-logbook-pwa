@@ -1,5 +1,9 @@
 "use client"
 
+import { warmFlightsCache } from "@/hooks/data/use-flights"
+import { warmScheduleCache } from "@/hooks/data/use-schedule"
+import { warmCurrenciesCache } from "@/hooks/data/use-currencies"
+import { warmDiscrepanciesCache } from "@/hooks/data/use-discrepancies"
 import type React from "react"
 import { useState, useEffect, useRef, useCallback, memo, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -968,8 +972,16 @@ function prefetchNavRoutesWhenIdle(prefetch: (href: string) => void) {
     if (navigator.onLine) prefetch(href)
     idle(next)
   }
-  // After the first screen has settled, not during it.
-  window.setTimeout(() => idle(next), 4000)
+  // After the first screen has settled, not during it. The lists the pages
+  // outside the kept-alive set read (the logbook, roster, currencies, notes) are read
+  // then too, so FDP, Currencies and Discrepancies draw whole on their first
+  // frame rather than empty and then filled (the owner, Dec 2026).
+  window.setTimeout(() => {
+    idle(() => {
+      void warmFlightsCache().then(warmScheduleCache).then(warmCurrenciesCache).then(warmDiscrepanciesCache).catch(() => {})
+    })
+    idle(next)
+  }, 4000)
 }
 
 /**

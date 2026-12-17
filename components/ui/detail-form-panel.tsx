@@ -82,10 +82,11 @@ export function DetailFormPanel({
     <div className="relative flex h-full flex-col">
       <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
-        {/* At least a title's rise taller than the panel, so the title can
-            always reach the bar (as `PageContainer`). The title on the
-            header band's colour, the form a rounded sheet under it. */}
-        <div className="flex min-h-[calc(100%+4rem)] flex-col">
+        {/* The title on the header band's colour, the form a rounded sheet
+            under it. A form that overflows is given room for its title to
+            reach the bar (`data-title-room`, header-title.tsx); one that
+            fits does not scroll. */}
+        <div data-title-room className="flex min-h-full flex-col">
         <div ref={spacerRef} className="h-chrome-top" />
         <div className="px-panel pb-3 pt-[3px]">
           <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold leading-[1.2]">

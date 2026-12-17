@@ -5,7 +5,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom"
 import { Search, X } from "lucide-react"
 import { setHeaderSearch } from "@/lib/layout/header-chrome"
-import { pressAction } from "@/components/ui/header-controls"
 import { HEADER_EASE, HEADER_MOTION_MS } from "@/lib/motion"
 
 interface HeaderSearchProps {
@@ -95,8 +94,6 @@ function fadeBesideIn(wrap: HTMLElement): void {
   }
 }
 
-/** Keep focus in the field: a press on a control beside it must not blur it. */
-const holdFocus = (e: React.SyntheticEvent) => e.preventDefault()
 
 /**
  * The header's search (the owner, Dec 2026, after the Claude app). The LEFT-
@@ -106,7 +103,7 @@ const holdFocus = (e: React.SyntheticEvent) => e.preventDefault()
  * |---|---|---|
  * | idle | a 44px button with the icon, joined with the other actions | a tap starts editing |
  * | editing | the field takes the WHOLE bar; the drawer turns into ← (it closes the search); the other actions and the title step aside | filters as it is typed |
- * | applied | the keyboard gone, the field a little shorter with its ×; the drawer and the other actions back | a tap edits again; × clears and closes |
+ * | applied | the keyboard gone, the field a little shorter with its ×; the drawer and the other actions back | a tap anywhere on the field edits again; × clears and goes back to editing |
  *
  * Enter (or the keyboard going away) leaves editing: with text it is
  * APPLIED, empty it closes. The page owns `isOpen` (open = editing or
@@ -173,6 +170,28 @@ export function HeaderSearch({
       if (token) setHeaderSearch(token, null)
     }
   }, [])
+
+  /** × clears and keeps the search open, editing (the Claude app: a tap on ×
+   *  empties the field and raises the keyboard; ← is what closes). */
+  const clear = useCallback(() => {
+    onChange("")
+    setApplied(false)
+    inputRef.current?.focus({ preventScroll: true })
+  }, [onChange])
+
+  /** A press on the field anywhere but the input (its magnifier, its
+   *  padding): the input keeps its focus — the press would blur it, and an
+   *  empty search closes on blur (the owner, Dec 2026: a tap on the search
+   *  icon collapsed the bar) — and the click puts the caret in it, so an
+   *  applied search goes back to editing. */
+  const onFieldPress = (e: React.PointerEvent | React.MouseEvent) => {
+    if (e.target === inputRef.current) return
+    e.preventDefault()
+  }
+  const onFieldClick = (e: React.MouseEvent) => {
+    if (e.target === inputRef.current || (e.target as HTMLElement).closest("button")) return
+    inputRef.current?.focus({ preventScroll: true })
+  }
 
   /** Out of editing: applied with text, closed without. */
   const finishEditing = useCallback(() => {
@@ -316,7 +335,12 @@ export function HeaderSearch({
         opacity: ghost && !ghost.toIdle ? 0 : undefined,
       }}
     >
-      <div className="relative flex h-11 w-full min-w-0 items-center">
+      <div
+        className="relative flex h-11 w-full min-w-0 items-center"
+        onPointerDown={mode ? onFieldPress : undefined}
+        onMouseDown={mode ? onFieldPress : undefined}
+        onClick={mode ? onFieldClick : undefined}
+      >
         {mode === null ? (
           <button
             type="button"
@@ -359,12 +383,9 @@ export function HeaderSearch({
             {value && (
               <button
                 type="button"
-                // On the PRESS (`pressAction`): one tap clears and closes a
-                // focused search — on the click, the press's blur got there
-                // first.
-                onPointerDown={(e) => pressAction(close)(e)}
-                onMouseDown={holdFocus}
-                onClick={(e) => { if (e.detail === 0) close() }}
+                // The field's press handler keeps the focus where it is;
+                // the click clears and stays open.
+                onClick={clear}
                 aria-label="Clear search"
                 // The icon is 16px; the padding takes the target to 32 and
                 // the negative margin keeps the icon where it was.

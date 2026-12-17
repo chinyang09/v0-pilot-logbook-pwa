@@ -1,7 +1,8 @@
 "use client"
 
 import { useCallback } from "react"
-import useSWR from "swr"
+import useSWR, { mutate } from "swr"
+import { cache as swrCache } from "swr/_internal"
 import {
   getAllScheduleEntries,
   type ScheduleEntry,
@@ -21,6 +22,14 @@ async function fetchScheduleEntries(): Promise<ScheduleEntry[]> {
   const entries = await getAllScheduleEntries()
   console.log("[Schedule] Fetched from IndexedDB:", entries.length)
   return keepUnchangedRows(CACHE_KEYS.schedule, entries)
+}
+
+/** Read once at idle (`warmPageCaches`), so a page that reads this list
+ *  draws complete on its first frame instead of empty and then filled. */
+export async function warmScheduleCache(): Promise<void> {
+  if (swrCache.get(CACHE_KEYS.schedule)) return
+  if (!(await checkDBReady())) return
+  await mutate(CACHE_KEYS.schedule, fetchScheduleEntries(), { revalidate: false })
 }
 
 /**
