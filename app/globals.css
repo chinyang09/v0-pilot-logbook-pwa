@@ -687,6 +687,21 @@ textarea:focus-within {
   --nav-cross-ms: 90ms;
   --nav-tab-in-ms: 60ms;
   --nav-tab-out-ms: 55ms;
+  /* A switch between two TABS of the bar (the owner's recording of the Claude
+     app, Dec 2026, measured frame by frame): the SHEET stays — its edge and
+     corners never move — and its content comes in ~18px from the side of the
+     tab chosen, decaying like a spring with no overshoot (offset ∝ e^(−t/20ms):
+     12px left after 9ms, 3px after 33ms, settled by ~90ms); the content left
+     behind goes ~4px the same way as it fades in ~40ms. The title crossfades
+     in place; the header does not move. */
+  --nav-tab-slide-ms: 200ms;
+  --nav-tab-leave-ms: 40ms;
+  --nav-tab-ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --nav-tab-ease: linear(0, 0.39 5%, 0.63 10%, 0.78 15%, 0.865 20%, 0.918 25%, 0.95 30%, 0.97 35%, 0.982 40%, 0.993 50%, 1);
+  }
 }
 @keyframes nav-from-right { from { transform: translate3d(var(--nav-axis-shift), 0, 0); } }
 @keyframes nav-from-left { from { transform: translate3d(calc(-1 * var(--nav-axis-shift)), 0, 0); } }
@@ -736,6 +751,42 @@ textarea:focus-within {
 .detail-route-leave { animation: detail-fade-out var(--nav-cross-ms) linear both; }
 .page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }
 .page-fade-out { animation: nav-fade-out var(--nav-tab-out-ms) linear forwards; }
+/* Between two tabs: the sheet's content slides (`.page-tab-sheet` — a page
+   with a large title, `[data-tab-slide]` in PageContainer), the title only
+   crossfades; a page that is all sheet (the logbook, the Flight Deck) slides
+   whole (`.page-tab-box`) — its edge is the header's mouth, which stays. The
+   arriving page's box is SOLID under the leaving one, so the two sheets never
+   dip through each other. `page-tab-l`: to a tab on the left. Classes, not a
+   custom property on the page: a custom property inherits and restyles the
+   page's whole subtree on the tap. */
+@keyframes tab-from-right { from { translate: 18px 0; } }
+@keyframes tab-from-left { from { translate: -18px 0; } }
+@keyframes tab-to-left { to { translate: -4px 0; } }
+@keyframes tab-to-right { to { translate: 4px 0; } }
+.page-tab-in.page-tab-box,
+.page-tab-in.page-tab-sheet [data-tab-slide] {
+  animation:
+    nav-fade-in var(--nav-tab-in-ms) linear backwards,
+    tab-from-right var(--nav-tab-slide-ms) var(--nav-tab-ease) backwards;
+}
+.page-tab-in.page-tab-l.page-tab-box,
+.page-tab-in.page-tab-l.page-tab-sheet [data-tab-slide] {
+  animation-name: nav-fade-in, tab-from-left;
+}
+.page-tab-in.page-tab-sheet [data-large-title] {
+  animation: nav-fade-in var(--nav-tab-in-ms) linear backwards;
+}
+.page-tab-out {
+  animation: nav-fade-out var(--nav-tab-leave-ms) linear forwards;
+}
+.page-tab-out.page-tab-box {
+  animation:
+    nav-fade-out var(--nav-tab-leave-ms) linear forwards,
+    tab-to-left var(--nav-tab-leave-ms) linear forwards;
+}
+.page-tab-out.page-tab-l.page-tab-box { animation-name: nav-fade-out, tab-to-right; }
+.page-tab-out.page-tab-sheet [data-tab-slide] { animation: tab-to-left var(--nav-tab-leave-ms) linear forwards; }
+.page-tab-out.page-tab-l.page-tab-sheet [data-tab-slide] { animation-name: tab-to-right; }
 /* A tab's old header, held whole for half the crossfade, then gone. */
 .header-swap-out { animation: nav-fade-out calc(var(--nav-tab-out-ms) / 2) step-end forwards; }
 @media (prefers-reduced-motion: reduce) {
@@ -1119,9 +1170,11 @@ textarea:focus-within {
    the sheet's own corners rise into the fillets and the two become one. */
 :root {
   /* Measured off the Claude app (Dec 2026): a ~27px corner, and a hairline
-     — one device pixel — along the sheet's top and round its corners while
-     it stands below a large title, which is what tells the sheet from the
-     band in the dark. Docked under the band it has none (below). */
+     — one device pixel — along the sheet's top and round its corners, ending
+     where the corner turns down the side. It is the sheet's OUTER EDGE and is
+     always there: below a large title on the sheet itself, docked under the
+     band on the mouth (`.sheet-corners::after`, below) — the same line in the
+     same place, so nothing changes as the title docks. */
   --sheet-radius: 27px;
   --sheet-edge: var(--border);
 }
@@ -1140,10 +1193,12 @@ textarea:focus-within {
   border-top-right-radius: var(--sheet-radius);
   box-shadow: inset 0 0.5px 0 0 var(--sheet-edge);
 }
-/* Docked (its title in the bar), the sheet's top is at the band's edge — its
-   hairline would draw a line along the foot of the header the moment the
-   title arrived (the owner, Dec 2026: "it should not be there in the first
-   place"). `header-title.tsx` marks the scroller. */
+/* Docked (its title in the bar), the sheet's top sits on the band's foot and
+   its edge is drawn there by the mouth (`.sheet-corners::after`), which does
+   not scroll: the content scrolls INSIDE the shell under its edge (the owner,
+   Dec 2026: "the border of the sheet shouldn't disappear when scrolled").
+   The sheet's own copy goes, or it would scroll up under the band beside the
+   mouth's. `header-title.tsx` marks the scroller. */
 [data-sheet-docked] .page-sheet {
   box-shadow: none;
 }
@@ -1153,14 +1208,24 @@ textarea:focus-within {
 .calendar-sheet {
   --on-surface: var(--background);
 }
-/* The mouth's corners are plain `--chrome` fillets — no hairline round them
-   and none between them: under the band the sheet has no drawn edge. */
+/* The mouth: two `--chrome` fillets, and over them the sheet's edge — the
+   SAME inset hairline `.page-sheet` draws, on a box of the same radius, so the
+   docked edge is the undocked one exactly (an arc drawn in a gradient was not:
+   it ran a uniform width down to the side where the sheet's tapers). */
 .sheet-corners {
   top: var(--chrome-top);
   height: var(--sheet-radius);
   background:
     radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top left / var(--sheet-radius) var(--sheet-radius) no-repeat,
     radial-gradient(circle at 0 100%, transparent calc(var(--sheet-radius) - 0.5px), var(--chrome) var(--sheet-radius)) top right / var(--sheet-radius) var(--sheet-radius) no-repeat;
+}
+.sheet-corners::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-top-left-radius: var(--sheet-radius);
+  border-top-right-radius: var(--sheet-radius);
+  box-shadow: inset 0 0.5px 0 0 var(--sheet-edge);
 }
 /* While a panel's large title still stands over its sheet, the sheet's OWN
    top (`.page-sheet`, its corners and hairline) is the edge, below the band:

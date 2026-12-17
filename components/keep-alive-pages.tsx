@@ -15,6 +15,7 @@ import {
   takeLeavingHeader,
   consumeUAVisualTransition,
   discardLeavingSnapshot,
+  tabDirection,
   type PageTransitionKind,
 } from "@/lib/layout/page-transition"
 
@@ -231,6 +232,8 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 /** A little over each kind's CSS (globals.css, "NAVIGATION MOTION"): the
  *  slide's 240ms in (180 out), the tab crossfade's 70ms. */
 const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 270, pop: 270, fade: 90 }
+/** A switch between two tabs of the bar: the sheet's content slide (globals.css `--nav-tab-slide-ms`). */
+const TAB_SLIDE_MS = 220
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
@@ -410,9 +413,21 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       if (headerTravels && leavingHeader && kind !== "fade") outgoing.appendChild(leavingHeader)
       outgoing.style.pointerEvents = "none"
       outgoing.setAttribute("inert", "")
-      outgoing.classList.add(`page-${kind}-out`)
     }
-    incoming.classList.add(`page-${kind}-in`)
+    // Between two TABS of the bar the sheet's content slides in from the side
+    // of the tab chosen (the owner's recording of the Claude app): the page
+    // with a large title slides its sheet's content and crossfades its title
+    // (the sheet stays); a page that is all sheet slides whole. The arriving
+    // page is solid under the leaving one, so the sheets never dip.
+    const dir = kind === "fade" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? tabDirection(prev, routeKey) : 0
+    const classesOf = (el: HTMLElement, side: "in" | "out") =>
+      dir === 0
+        ? [`page-${kind}-${side}`]
+        : [`page-tab-${side}`, el.querySelector("[data-tab-slide]") ? "page-tab-sheet" : "page-tab-box", ...(dir < 0 ? ["page-tab-l"] : [])]
+    const outClasses = outgoing ? classesOf(outgoing, "out") : []
+    const inClasses = classesOf(incoming, "in")
+    outgoing?.classList.add(...outClasses)
+    incoming.classList.add(...inClasses)
     // Only a push and a pop animate the header. On a tab the old header is
     // held, whole, over the new one for the first half of the crossfade and
     // then dropped: the band and the button surfaces never move, a changed
@@ -430,11 +445,11 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       if (done) return
       done = true
       window.clearTimeout(timer)
-      incoming.classList.remove(`page-${kind}-in`)
+      incoming.classList.remove(...inClasses)
       if (headerAnim && header) header.classList.remove(headerAnim)
       leavingHeader?.remove()
       if (outgoing) {
-        outgoing.classList.remove(`page-${kind}-out`)
+        outgoing.classList.remove(...outClasses)
         if (!leavingKept) outgoing.remove()
         else {
           // As React last left it — unless the pilot is already back on it.
@@ -449,7 +464,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       if (settleRef.current === settle) settleRef.current = null
       setPageTransitionRunning(false)
     }
-    const timer = window.setTimeout(settle, TRANSITION_MS[kind])
+    const timer = window.setTimeout(settle, dir === 0 ? TRANSITION_MS[kind] : TAB_SLIDE_MS)
     settleRef.current = settle
   }, [routeKey])
   useEffect(() => () => settleRef.current?.(), [])

@@ -2846,7 +2846,13 @@ found the work that RECURS rather than the work that is merely large:
   legality halves SEPARATELY, so currencies landing do not rebuild the duty model.
 - **A calibrated row height is remembered per list** (`useCalibratedRowHeight`'s
   key, localStorage), so a visit after the first needs no re-measure — on the
-  airports list that is a pass over ~29k rows.
+  airports list that is a pass over ~29k rows. The height is still PUBLISHED
+  when the remembered guess was exact (`rowHeight`, with `heightChanged`
+  false, and `useRemeasureOnCalibration` skips the pass): returning early
+  left `rowHeight` at 0 for the session, and the logbook — which waits for a
+  known height before opening at now — opened at the top of the roster on
+  every launch after the first (Dec 2026 audit; the calendar then opened on
+  the newest month).
 
 A fourth round traced STYLE work (Chrome's invalidation tracking says WHY each
 element was restyled) and the forced layouts hidden in libraries:
@@ -3749,12 +3755,22 @@ nothing to step aside, and the hook and the mask are gone.
   its large title has a HAIRLINE along its top and round its corners
   (`--sheet-edge`, the border token; the reference's is one device pixel): an
   INSET shadow on the `.page-sheet` (it follows the radius and tapers down the
-  sides). DOCKED under the band it has none: the fillets are plain `--chrome`
-  (no ring, no line between them), and the scroller is marked
-  `data-sheet-docked` once the title is in the bar, which drops the sheet's
-  own hairline — at that moment its top sits exactly on the band's foot, and
-  the line drew along the bottom of the header the moment the title arrived
-  (the owner, Dec 2026: "it should not be there in the first place"). While a panel's large
+  sides). The hairline is the sheet's OUTER EDGE and it is ALWAYS there (the
+  owner, Dec 2026: "imagine the sheet is the shell having outer border …
+  the border of the sheet shouldn't disappear when scrolled"): below a large
+  title it is the `.page-sheet`'s own; DOCKED (the scroller marked
+  `data-sheet-docked` once the title is in the bar) the sheet's copy is
+  dropped and the MOUTH draws it — `.sheet-corners::after`, the same inset
+  shadow on a box of the same radius at `--chrome-top`, which does not
+  scroll, so the content scrolls INSIDE the shell under its edge. The same
+  line in the same place, so nothing changes as the title docks; the dock
+  distance is read off the boxes (`getBoundingClientRect`), not whole-pixel
+  `offsetTop` (the title's line box is 34.56px), which docked the sheet half a
+  pixel off the band's foot. A page with no large title (the logbook, the
+  Flight Deck, the flight form) has the mouth's edge at all times. (A round
+  before had the docked edge removed — "it should not be there in the first
+  place" — as a line that appeared only when the title arrived; it is now
+  the one edge, before and after.) While a panel's large
   title still stands over its sheet (`html[data-title-open-main|detail]`, set
   by `header-title.tsx`) the fillets are NOT DRAWN at all (`visibility:
   hidden`): the sheet's own top is the edge then, below the band. Drawn,
@@ -4920,7 +4936,24 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   dropped — a changed icon swaps at the middle of the fade. Faded in under a
   copy fading out, each header was half there mid-fade and the band and the
   buttons dipped (the owner's "flash"). The page under it crossfades in
-  place, ~60ms in and ~55ms out.
+  place, ~60ms in and ~55ms out — and between two TABS OF THE BAR (the
+  owner's third recording, Dec 2026, measured frame by frame) the sheet's
+  CONTENT comes in from the side of the tab chosen: from the right for a tab
+  to the right, from the left for one to the left (`tabDirection`, off the
+  bar's `a[data-nav-tab]` hrefs in order — attributes, never layout), ~18px
+  out and decaying like a spring with no overshoot (`--nav-tab-ease`, a
+  `linear()` of e^(−t/20ms) over `--nav-tab-slide-ms` 200: 11px left after
+  10ms, 3px after 35ms), fading in over 60ms; the content left behind goes
+  4px the same way as it fades in 40ms (`--nav-tab-leave-ms`). The SHEET
+  never moves — its edge and corners stay, as in the reference — and the
+  title only crossfades: a page with a large title slides its
+  `[data-tab-slide]` (PageContainer's wrapper round the sheet's children,
+  `.page-tab-sheet`), a page that is all sheet slides whole
+  (`.page-tab-box`; its edge is the header's mouth). The arriving page's box
+  is SOLID under the leaving one, so two sheets never dip through each other.
+  Direction is a CLASS (`page-tab-l`), never a custom property on the page:
+  that inherits and restyles the page's whole subtree on the tap. A sidebar
+  destination, or reduced motion, keeps the plain crossfade.
   On a pop or a fade the leaving page is raised to z-99 so it stays over the
   arriving header. Beside a detail panel the header spans both panels and
   stays put. The phone's DETAIL overlay moves the same way (it carries its
@@ -7375,7 +7408,9 @@ When making changes, be aware of these high-impact files:
 - Do not animate a layout or paint property (`width`, `height`, `top`, `left`, `margin`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter`) — `transform` and `opacity` only; a bar is `scaleX`, a lift is a shadow layer's opacity, a height is set at once, and anything the sidebar pushes moves with `usePushShift`. The documented shape reveals (Motion rules) are the only exceptions
 - Do not set an inherited custom property (or toggle an attribute a rule turns into one) on an element that holds the pages — `.header-regions`, the app shell, `<html>` — when only the header reads it: it restyles every element of every kept-alive page. `--main-panel-w`, `--header-main-w` and `--detail-pill-clear` live on the shell header (`.header-regions > [data-shell-header]`); on the area, the sidebar toggle restyled ~1,370 elements twice
 - Do not draw the sheet's fillets while a large title stands over the sheet (`data-title-open-*` hides them), and do not put the shell header's fillets above its row — they covered the sheet's corners as it docked and crossed the flying title
-- Do not draw a hairline where the sheet meets the band once docked — no ring in the fillets, no line between them, and the sheet's own inset hairline dropped under `[data-sheet-docked]`
+- Do not let the sheet's edge go when the title docks, or draw it two ways — docked it is the mouth's `.sheet-corners::after` (the `.page-sheet`'s own inset shadow, same box and radius, dropped under `[data-sheet-docked]`), undocked the sheet's own; and read the dock distance off the boxes, never `offsetTop`
+- Do not slide the SHEET on a tab switch, or fade the arriving page's box under a page with a large title — only its content slides (`[data-tab-slide]`, `.page-tab-*`), from the side of the tab chosen (`tabDirection`), and a new tab-bar link keeps `data-nav-tab`
+- Do not return from `useCalibratedRowHeight` without publishing the height when the remembered guess was exact — whatever waits for `rowHeight > 0` (the logbook's open at now) never runs; skip only the re-measure (`heightChanged`)
 - Do not fade either header on a tab's fade — the new one is solid at once and the old one's copy is held whole for half the crossfade, then dropped (`.header-swap-out`); two half-transparent headers dipped the band and the buttons
 - Do not let the phone's detail overlay re-read the route while it leaves (`DetailPanelContent`'s `held`), or animate a page under it when it leaves with a route change — it fades on top (`detail-route-leave`, z-100) and `KeepAlivePages` stands down
 - Do not let a press on the search field's magnifier or padding blur the input (`onFieldPress`), and do not make × close the search — it clears and stays open, editing; ← closes

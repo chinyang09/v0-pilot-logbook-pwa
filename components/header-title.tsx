@@ -304,8 +304,14 @@ function useFlyingTitle(
       // The scroll at which the sheet under the title meets the band — the
       // title has reached the bar as the page closes up under it. Without a
       // sheet, the distance the title rises.
+      // Read off the boxes, not `offsetTop`: offsets are whole pixels and
+      // the title's line box is not (1.8rem × 1.2), so the sheet docked half
+      // a pixel off the band's foot and its edge stepped as the mouth's took
+      // over (the edge is always drawn — globals.css `.sheet-corners::after`).
       const sheet = scroller.querySelector<HTMLElement>(".page-sheet")
-      const distance = sheet ? offsetIn(sheet, row).top - rowH : y0 - y1
+      const distance = sheet
+        ? sheet.getBoundingClientRect().top - row.getBoundingClientRect().bottom + scroller.scrollTop
+        : y0 - y1
       inner.style.maxWidth = `${toWidth / scale}px`
       geo = {
         x0: t.left + pl,

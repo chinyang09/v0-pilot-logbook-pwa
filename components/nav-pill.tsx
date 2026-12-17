@@ -594,6 +594,7 @@ const PillBarContent = memo(function PillBarContent({
               href={tabHref(tabKey) ?? tab.href}
               scroll={false}
               data-nav-link
+              data-nav-tab
               draggable={false}
               onContextMenu={suppressLinkMenu}
               className="relative z-[1] flex min-w-0"

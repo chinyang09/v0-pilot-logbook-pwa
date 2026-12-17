@@ -83,6 +83,11 @@ export interface FlightListRef {
    * uncompensated and this is called for the resize.
    */
   absorbSpacerDelta: (delta: number) => void;
+  /** The row at the top NOW, worked out from the scroll as it stands — what
+   *  `onTopFlightChange` last reported may be stale or missing (a reload that
+   *  restored the list's place reported nothing, and the calendar opened on
+   *  the newest month). */
+  topRow: () => TopRow | null;
 }
 
 /** What the list reports as the row at its top: a flight's id, or a duty's row key. */
@@ -499,7 +504,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     // flight card is the same height by construction (the two optional rows in
     // flight-card-body reserve their line), so nothing is measured after it.
     // See `useCalibratedRowHeight` for why per-row measuring kills a fling.
-    const { rowHeight, measureRow, estimateSize } = useCalibratedRowHeight("logbook", 110);
+    const { rowHeight, heightChanged, measureRow, estimateSize } = useCalibratedRowHeight("logbook", 110);
 
     // Create virtualizer instance
     // STABLE: the virtualizer rebuilds every row's measurement whenever
@@ -524,7 +529,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       getItemKey: getFlightKey,
     });
 
-    useRemeasureOnCalibration(rowHeight, rowVirtualizer);
+    useRemeasureOnCalibration(rowHeight, heightChanged, rowVirtualizer);
 
     // The logbook OPENS AT NOW: the next flight to fly at the top, what was
     // just flown beneath it, the rest of the roster a scroll up
@@ -554,6 +559,39 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     const virtualItems = rowVirtualizer.getVirtualItems();
 
     // The handle, for its own methods to call one another.
+    // The row at the top of the list as the scroll stands (`handleScroll`,
+    // and the calendar as it opens through the handle's `topRow`).
+    const findTopRow = useCallback((): TopRow | null => {
+      if (rows.length === 0) return null;
+
+      const visibleItems = rowVirtualizer.getVirtualItems();
+      if (visibleItems.length === 0) return null;
+
+      // The line the rows pass under — the chrome and any open panel — in the
+      // rows' own coordinates: the scroll offset, less the gap the spacer
+      // leaves above the first card (`topGapPx`), which is not covered.
+      const line = (rowVirtualizer.scrollOffset ?? 0) - topGapPx;
+
+      // The TOP row is the first one at least HALF on screen: its card's
+      // midpoint at or below the line. It was the first row with any pixel
+      // left showing, so a card all but gone under the calendar still named
+      // the day — the calendar lit a date the reader could no longer see, and
+      // switched only when the last sliver went. Half is where a reader stops
+      // reading a card as "the one at the top"; in both directions the date
+      // changes as the next card takes over that half.
+      let topVisibleItem = visibleItems[visibleItems.length - 1];
+      for (const item of visibleItems) {
+        const cardMid = item.start + (item.size - ROW_GAP_PX) / 2;
+        if (cardMid >= line) {
+          topVisibleItem = item;
+          break;
+        }
+      }
+
+      const top = rows[topVisibleItem.index];
+      return top ? { id: top.key, date: top.date } : null;
+    }, [rows, rowVirtualizer, topGapPx]);
+
     const handle = useRef<FlightListRef | null>(null);
     useImperativeHandle(
       ref,
@@ -638,43 +676,16 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           if (container.scrollTop <= 0) return;
           container.scrollTop += delta;
         },
+        topRow: findTopRow,
       }),
-      [rows, rowVirtualizer]
+      [rows, rowVirtualizer, findTopRow]
     );
 
     const handleScroll = useCallback(() => {
       if (isExternalScrollRef.current) return;
       // Note: onScrollStart is now triggered by touch events, not scroll events
       // This prevents programmatic/momentum scrolls from changing the sync source
-
-      if (rows.length === 0) return;
-
-      const visibleItems = rowVirtualizer.getVirtualItems();
-      if (visibleItems.length === 0) return;
-
-      // The line the rows pass under — the chrome and any open panel — in the
-      // rows' own coordinates: the scroll offset, less the gap the spacer
-      // leaves above the first card (`topGapPx`), which is not covered.
-      const line = (rowVirtualizer.scrollOffset ?? 0) - topGapPx;
-
-      // The TOP row is the first one at least HALF on screen: its card's
-      // midpoint at or below the line. It was the first row with any pixel
-      // left showing, so a card all but gone under the calendar still named
-      // the day — the calendar lit a date the reader could no longer see, and
-      // switched only when the last sliver went. Half is where a reader stops
-      // reading a card as "the one at the top"; in both directions the date
-      // changes as the next card takes over that half.
-      let topVisibleItem = visibleItems[visibleItems.length - 1];
-      for (const item of visibleItems) {
-        const cardMid = item.start + (item.size - ROW_GAP_PX) / 2;
-        if (cardMid >= line) {
-          topVisibleItem = item;
-          break;
-        }
-      }
-
-      const top = rows[topVisibleItem.index];
-      const topFlight = top ? { id: top.key, date: top.date } : null;
+      const topFlight = findTopRow();
 
       if (topFlight) {
         // Update active year for FastScroll (use ref to avoid stale closure)
@@ -689,7 +700,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           onTopFlightChange?.(topFlight);
         }
       }
-    }, [rows, onTopFlightChange, rowVirtualizer, topGapPx]);
+    }, [findTopRow, onTopFlightChange]);
 
     // Handle user touch/interaction/wheel start on flight list
     const handleTouchStart = useCallback(() => {
