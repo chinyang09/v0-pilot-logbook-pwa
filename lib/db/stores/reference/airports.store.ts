@@ -340,6 +340,35 @@ export async function getAirportByIcao(icao: string): Promise<Airport | undefine
 }
 
 /**
+ * Airports already read, by ICAO (`null` — read, and not in the table), for
+ * a screen that must DRAW an airport in the frame its code changes. The
+ * Flight Deck re-read its duty's airports each time the timeline chose
+ * another duty, and for the frames between the code and the read every
+ * city, name and local time on its cards was blank (the owner, Dec 2026:
+ * "airports in flight card flash"). An entry outlives a write to the table —
+ * a stale answer drawn for one read is better than none — and is replaced
+ * when that read lands. A handful of rows per duty; bounded by the logbook.
+ */
+const airportMemo = new Map<string, Airport | null>()
+
+/** The airport as last read, without waiting: undefined when never read. */
+export function peekAirport(icao: string): Airport | null | undefined {
+  return airportMemo.get(icao.toUpperCase())
+}
+
+/** Read airports by ICAO in one `bulkGet`, remembering each for `peekAirport`. */
+export async function readAirportsByIcao(icaos: readonly string[]): Promise<Map<string, Airport>> {
+  const codes = [...new Set(icaos.filter(Boolean).map((c) => c.toUpperCase()))]
+  const rows = codes.length ? await referenceDb.airports.bulkGet(codes) : []
+  const out = new Map<string, Airport>()
+  rows.forEach((a, i) => {
+    airportMemo.set(codes[i], a ?? null)
+    if (a) out.set(codes[i], a)
+  })
+  return out
+}
+
+/**
  * Get airport by IATA code, as the code stood at `atMs` (epoch ms; now when
  * omitted). A code that has moved between airports (`lib/airports/code-changes.ts`
  * — VTZ, VOVZ → VOVI) is answered by the airport it meant THEN, and by nothing

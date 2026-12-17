@@ -510,12 +510,14 @@ function CardPage({
   b,
   lead,
   near,
+  nearPending,
   openFlight,
 }: {
   brief: FlightBrief
   b: StationBrief
   lead: boolean
   near: AlternateBrief[]
+  nearPending: boolean
   openFlight: (id: string) => void
 }) {
   const icao = b.station
@@ -533,6 +535,7 @@ function CardPage({
         arrivalMs={brief.duty.times.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
         weatherAsked={brief.weather.asked}
         nearby={near}
+        nearPending={nearPending}
         codeOf={brief.code}
         lastLine={lastLine}
         onLast={d?.last ? () => openFlight(d.last!.flightId) : undefined}
@@ -575,7 +578,7 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
     <div ref={ref}>
       {/* The dots are at the card's foot (`AirportCardDots`), as the flight card's are (Dec 2026 audit: they sat mid-card, between the TAF and En Route). */}
       <Pager count={stations.length} page={page} onPage={onPage} morph="ap" dots={false}>
-        {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} openFlight={openFlight} />}
+        {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} nearPending={alternates.pending.has(stations[i].station)} openFlight={openFlight} />}
       </Pager>
       <EnRoute brief={brief} />
     </div>

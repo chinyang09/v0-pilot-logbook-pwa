@@ -33,6 +33,16 @@ export interface AlternateBrief {
   planned?: boolean
 }
 
+/**
+ * The near list last answered for each destination this session. The near
+ * aerodromes are the same whichever duty goes there, so while a new duty's
+ * ask is out, an airport seen before keeps its list: the card's Near row
+ * vanished for a frame or two per duty crossed and the rows under it jumped
+ * up and back (the owner, Dec 2026). An airport never seen holds the row's
+ * place instead (`pending`).
+ */
+const nearSeen = new Map<string, AlternateBrief[]>()
+
 /** The duty's alternates, briefed — near each destination (by ICAO) and along the way. */
 export function useDutyAlternates(brief: FlightBrief, enabled: boolean) {
   const { legs, times } = brief.duty
@@ -80,7 +90,7 @@ export function useDutyAlternates(brief: FlightBrief, enabled: boolean) {
   const plannedIds = React.useMemo(() => [...new Set(planned.map((a) => a.icao))].sort(), [planned])
   const { weather: plannedWx } = useAirportWeather(plannedIds, enabled)
 
-  return React.useMemo(() => {
+  const out = React.useMemo(() => {
     const windows = alternateWindows([...planned, ...alternates], times, dests.map((d) => d.icao))
     const briefs = weather ? briefStations(alternates.map((a) => a.icao), windows, weather) : []
     const plannedBriefs = plannedWx ? briefStations(plannedIds, windows, plannedWx) : []
@@ -95,8 +105,22 @@ export function useDutyAlternates(brief: FlightBrief, enabled: boolean) {
       if (list.some((x) => x.alt.icao === a.alt.icao)) continue
       near.set(icao, [...list, a])
     }
-    return { near, route: all.filter((a) => a.alt.kind === "route"), loading, failed, weatherAsked: !!weather || !!plannedWx }
+    const pending = new Set<string>()
+    if (loading) {
+      for (const d of dests) {
+        if (near.has(d.icao)) continue
+        const earlier = nearSeen.get(d.icao)
+        if (earlier) near.set(d.icao, earlier)
+        else pending.add(d.icao)
+      }
+    }
+    return { near, pending, route: all.filter((a) => a.alt.kind === "route"), loading, failed, weatherAsked: !!weather || !!plannedWx }
   }, [alternates, weather, planned, plannedIds, plannedWx, times, dests, loading, failed])
+  React.useEffect(() => {
+    if (out.loading || out.failed) return
+    for (const d of dests) nearSeen.set(d.icao, out.near.get(d.icao) ?? [])
+  }, [out, dests])
+  return out
 }
 
 /** One alternate on a line: code, how far, and — only when it matters — its weather. */
