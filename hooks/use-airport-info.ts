@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import useSWR from "swr"
 import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { AIRPORT_INFO_MAX_IDS } from "@/lib/weather/airport-info"
@@ -81,5 +82,20 @@ export function useAirportInfo(icaos: readonly string[], enabled: boolean): Reco
     ...pause.swr,
   })
   useRevalidateOnReturn(pause, mutate, 30 * 60_000)
-  return data ?? NONE
+  // What the device keeps answers in the render the airports change; the
+  // ask above only fills what it does not (a new duty's runways and info
+  // were blank for the frames before the read — Dec 2026).
+  const idsKey = ids.join(",")
+  const onDevice = useMemo(() => keptAll(idsKey), [idsKey])
+  return data ?? onDevice
+}
+
+function keptAll(idsKey: string): Record<string, AirportInfo | null> {
+  if (!idsKey) return NONE
+  const out: Record<string, AirportInfo | null> = {}
+  for (const id of idsKey.split(",")) {
+    const k = kept(id)
+    if (k !== undefined) out[id] = k
+  }
+  return Object.keys(out).length ? out : NONE
 }

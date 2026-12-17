@@ -22,6 +22,7 @@
  */
 
 import * as React from "react"
+import { whenIdle } from "@/lib/utils/idle"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAircraftRecords } from "@/hooks/data/use-aircraft-records"
 import { useFlights } from "@/hooks/data/use-flights"
@@ -53,7 +54,7 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatInstant, formatZulu } from "@/lib/utils/tz-format"
 import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
-import { getAirportByIcao, getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress } from "@/lib/db/stores/reference/airports.store"
+import { getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress, peekAirport, readAirportsByIcao } from "@/lib/db/stores/reference/airports.store"
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
 import { usePageTick } from "./flight/instruments"
@@ -134,20 +135,62 @@ function tileTones(brief: FlightBrief): Partial<Record<WidgetId, RequirementStat
 
 const NO_AIRPORTS = new Map<string, Airport>()
 
+/** The deck's box as last measured, per screen size and orientation (`screen.*` reads no layout). */
+const deckBoxKey = () => (typeof screen === "undefined" ? "" : `ooo:deck-box:${screen.width}x${screen.height}`)
+function keptDeckBox(): [number, number] | null {
+  try {
+    const raw = deckBoxKey() && window.localStorage.getItem(deckBoxKey())
+    if (!raw) return null
+    const [w, h] = JSON.parse(raw) as [number, number]
+    return w > 0 && h > 0 ? [w, h] : null
+  } catch {
+    return null
+  }
+}
+let lastKeptBox = ""
+function keepDeckBox(w: number, h: number) {
+  const v = JSON.stringify([w, h])
+  if (v === lastKeptBox) return
+  lastKeptBox = v
+  try {
+    if (deckBoxKey()) window.localStorage.setItem(deckBoxKey(), v)
+  } catch {
+    // Kept for this session only.
+  }
+}
+
 /** The airports by ICAO, read from the reference table (and again after any write to it). */
+function remembered(key: string): Map<string, Airport> {
+  const map = new Map<string, Airport>()
+  for (const c of key.split(",")) {
+    const a = c ? peekAirport(c) : undefined
+    if (a) map.set(c.toUpperCase(), a)
+  }
+  return map
+}
+
+function sameAirports(a: Map<string, Airport>, b: Map<string, Airport>): boolean {
+  if (a.size !== b.size) return false
+  for (const [k, v] of a) if (b.get(k) !== v) return false
+  return true
+}
+
 function useAirportsByIcao(icaos: readonly string[]): Map<string, Airport> {
   const key = icaos.join(",")
   const revision = getAirportsRevision()
+  // What has been read before answers in the SAME render the duty changes
+  // (`peekAirport`) — a read only fills what was never read, and refreshes
+  // after a write. Waiting on the read blanked every city, name and local
+  // time on the cards for a frame or two per duty crossed (Dec 2026).
   const [found, setFound] = React.useState<{ key: string; map: Map<string, Airport> } | null>(null)
+  const seen = React.useMemo(() => remembered(key), [key])
   React.useEffect(() => {
     if (!key) return
     let alive = true
     const read = () =>
-      void Promise.all(key.split(",").map((c) => getAirportByIcao(c).catch(() => undefined))).then((airports) => {
+      void readAirportsByIcao(key.split(",")).catch(() => new Map<string, Airport>()).then((map) => {
         if (!alive) return
-        const map = new Map<string, Airport>()
-        for (const a of airports) if (a) map.set(a.icao.toUpperCase(), a)
-        setFound({ key, map })
+        setFound((prev) => (prev?.key === key && sameAirports(prev.map, map) ? prev : { key, map }))
       })
     read()
     // A new install is still writing the airport table: read again when it
@@ -160,7 +203,8 @@ function useAirportsByIcao(icaos: readonly string[]): Map<string, Airport> {
       off()
     }
   }, [key, revision])
-  return found?.key === key ? found.map : NO_AIRPORTS
+  if (!key) return NO_AIRPORTS
+  return found?.key === key ? found.map : seen
 }
 
 /** A card's header: the face at the card's full width (in face units — thirds of the row). */
@@ -301,7 +345,14 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // (`deckMetrics`). Read in a ResizeObserver; the first answer is rendered
   // before the frame paints (flushSync), so a desktop never shows the
   // phone's grid.
-  const [gridBox, setGridBox] = React.useState<DeckMetrics>(() => deckMetrics(0, 0))
+  // The FIRST render takes the box last measured on this screen (`keptDeckBox`):
+  // a cold start drew the timeline from a typical cell (124px on a phone
+  // where the screen gives 120) and the tiles jumped 4px up on the next frame
+  // (the flash audit, Dec 2026).
+  const [gridBox, setGridBox] = React.useState<DeckMetrics>(() => {
+    const kept = keptDeckBox()
+    return kept ? deckMetrics(kept[0], kept[1]) : deckMetrics(0, 0)
+  })
   const roRef = React.useRef<ResizeObserver | null>(null)
   const deckRef = React.useRef<HTMLDivElement | null>(null)
   const gridRef = React.useCallback((el: HTMLDivElement | null) => {
@@ -313,6 +364,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
       const h = Math.round(entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
       const m = deckMetrics(px, h)
+      if (px > 0 && h > 0) keepDeckBox(px, h)
       // The store reads the screen's cells (a size's minimum, an added tile's
       // room) — told before the render that uses them.
       if (px > 0) setCurrentGrid(m.grid, { colPx: m.colPx, rowPx: m.cellPx, cols: m.columns, rows: m.rows })
@@ -349,6 +401,21 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const { flights, isLoading: flightsLoading } = useFlights()
   const { personnel } = usePersonnel()
   const { currencies } = useCurrencies()
+  // Every airport the logbook names, read once at idle (`readAirportsByIcao`
+  // remembers them), so a duty the timeline scrolls onto draws its cities,
+  // names and local times in the frame it is chosen rather than after a read.
+  const logbookAirports = React.useMemo(() => {
+    const s = new Set<string>()
+    for (const f of flights) {
+      if (f.departureIcao) s.add(f.departureIcao.toUpperCase())
+      if (f.arrivalIcao) s.add(f.arrivalIcao.toUpperCase())
+    }
+    return [...s].sort().join(",")
+  }, [flights])
+  React.useEffect(() => {
+    if (!logbookAirports) return
+    whenIdle(() => void readAirportsByIcao(logbookAirports.split(",")).catch(() => {}))
+  }, [logbookAirports])
   const { allDutyPeriods, pastDuties } = useFDPData()
   // The timeline: every duty as blocks (the FDP page's model), and the
   // rolling limits read off them at the pointer.

@@ -15,6 +15,7 @@
  * material, height and radius; it is not a link and takes no navigation.
  */
 
+import { NavGlyph } from "@/components/nav-glyph"
 import { Plus, X } from "lucide-react"
 import { Reorder } from "framer-motion"
 import { SPRING } from "@/lib/motion"
@@ -65,7 +66,6 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
             {selectedTabs.map((key) => {
               const tab = TAB_CONFIG[key]
               if (!tab) return null
-              const Icon = tab.icon
               return (
                 <Reorder.Item
                   key={key}
@@ -86,8 +86,9 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
                       {canRemove && <RemoveButton label={tab.label} onRemove={() => set(selectedTabs.filter((t) => t !== key))} />}
                     </span>
                   ) : (
-                    <span className="flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5 text-foreground">
-                      <Icon className="h-5 w-5" />
+                    // The bar's own tab, unchosen (nav-glyph.tsx: outlined, muted).
+                    <span data-nav-tab-item className="flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5">
+                      <NavGlyph tab={key} className="h-5 w-5" />
                       <span className="max-w-full truncate text-[10px] leading-none">{tab.label}</span>
                     </span>
                   )}

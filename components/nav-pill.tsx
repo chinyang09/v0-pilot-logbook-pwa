@@ -5,15 +5,17 @@ import { warmScheduleCache } from "@/hooks/data/use-schedule"
 import { warmCurrenciesCache } from "@/hooks/data/use-currencies"
 import { warmDiscrepanciesCache } from "@/hooks/data/use-discrepancies"
 import type React from "react"
-import { useState, useEffect, useRef, useCallback, memo, useMemo } from "react"
+import { useState, useEffect, useImperativeHandle, useLayoutEffect, useRef, useCallback, memo, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
+import { createPortal } from "react-dom"
+import { NavGlyph } from "@/components/nav-glyph"
 import { useReducedMotion } from "framer-motion"
 import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
-import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, tapEase } from "@/lib/motion"
+import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, headerEase, tapEase } from "@/lib/motion"
 import { Surface } from "@/components/ui/surface"
 import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -201,7 +203,26 @@ function slideTrack(): number[] {
   }
   return xs
 }
+/** Write a highlight box's place (outside React, for the frames a finger drives it). */
+function placeBox(box: HTMLElement, left: number, top: number) {
+  box.style.transform = `translate(${left}px, ${top}px)`
+}
+
+/** A held highlight settling into its tab on release: the panel curve, a little longer than a tap's slide. */
+const SETTLE_MS = 380
+function settleTrack(): number[] {
+  const xs: number[] = []
+  for (let i = 0; i <= SLIDE_SAMPLES; i++) xs.push(headerEase(i / SLIDE_SAMPLES))
+  return xs
+}
 type GravRect = { left: number; top: number; width: number; height: number }
+
+/**
+ * A finger driving the highlight (the bar's hold and slide): `place` puts it
+ * at a left edge, in the container's coordinates, with no animation — the
+ * finger IS the animation; `release` hands it back to the route.
+ */
+export type HighlightDrive = { place: (left: number) => void; release: () => void }
 
 /** Sub-pixel-tolerant equality, so a reflow that moves nothing is not news. */
 function sameRects(a: GravRect[], b: GravRect[]): boolean {
@@ -224,6 +245,7 @@ function GravityIndicator({
   revision = "",
   hidden = false,
   instant = false,
+  drive,
 }: {
   containerRef: React.RefObject<HTMLElement | null>
   activeIndex: number
@@ -240,9 +262,13 @@ function GravityIndicator({
    * lands, or it springs across the bar the moment the route catches up).
    */
   instant?: boolean
+  /** Filled with the finger's handle on the highlight (see `HighlightDrive`). */
+  drive?: React.Ref<HighlightDrive>
 }) {
   const reduce = useReducedMotion()
   const [rects, setRects] = useState<GravRect[]>([])
+  // Where a finger has put the highlight, while it holds it (`drive`).
+  const followRef = useRef<number | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -285,7 +311,7 @@ function GravityIndicator({
   const travelRef = useRef<Animation | null>(null)
   const animatedToRef = useRef<{ left: number; top: number } | null>(null)
   /** The running move's own terms, so where the blob IS can be computed. */
-  const flightRef = useRef<{ fromLeft: number; fromTop: number; dx: number; dy: number; xs: number[] } | null>(null)
+  const flightRef = useRef<{ fromLeft: number; fromTop: number; dx: number; dy: number; xs: number[]; ms: number } | null>(null)
 
   useEffect(() => {
     const shape = blobRef.current
@@ -293,6 +319,8 @@ function GravityIndicator({
     const t = rects[activeIndex]
     const prev = prevTargetRef.current
     prevTargetRef.current = t ? { left: t.left, top: t.top } : null
+    // A finger holds it: the route catching up moves nothing.
+    if (followRef.current !== null) return
     // No animation on the first placement, when the blob is parked instantly,
     // or for a re-measure that didn't actually move it.
     if (!shape || !box || !t || !prev || reduce || instant) return
@@ -321,7 +349,7 @@ function GravityIndicator({
     const flight = flightRef.current
     const running = travelRef.current
     if (flight && running?.playState === "running") {
-      const p = Math.min(1, Math.max(0, Number(running.currentTime ?? 0) / SLIDE_MS))
+      const p = Math.min(1, Math.max(0, Number(running.currentTime ?? 0) / flight.ms))
       const at = p * (flight.xs.length - 1)
       const i = Math.floor(at)
       const x = flight.xs[i] + (flight.xs[Math.min(i + 1, flight.xs.length - 1)] - flight.xs[i]) * (at - i)
@@ -335,7 +363,7 @@ function GravityIndicator({
     animatedToRef.current = { left: t.left, top: t.top }
 
     const xs = slideTrack()
-    flightRef.current = { fromLeft, fromTop, dx, dy, xs }
+    flightRef.current = { fromLeft, fromTop, dx, dy, xs, ms: SLIDE_MS }
 
     travelRef.current = box.animate(
       xs.map((x) => ({
@@ -344,6 +372,64 @@ function GravityIndicator({
       { duration: SLIDE_MS, easing: "linear" },
     )
   }, [activeIndex, rects, reduce, instant])
+
+  // The finger's handle. `place` writes the transform straight onto the box
+  // (no render per move); a render in between (the route catching up) writes
+  // React's own transform, and the layout effect below puts the finger's back
+  // before that frame paints.
+  const topRef = useRef(0)
+  const targetRef = useRef(target)
+  const reduceRef = useRef(reduce)
+  useLayoutEffect(() => {
+    topRef.current = target?.top ?? 0
+    targetRef.current = target
+    reduceRef.current = reduce
+  })
+  useImperativeHandle(
+    drive,
+    () => ({
+      place: (left) => {
+        const box = blobRef.current?.parentElement
+        if (!box) return
+        if (followRef.current === null) {
+          travelRef.current?.cancel()
+          travelRef.current = null
+          animatedToRef.current = null
+        }
+        followRef.current = left
+        box.style.transform = `translate(${left}px, ${topRef.current}px)`
+      },
+      release: () => {
+        // From where the finger let go into the tab it chose — quick at
+        // first, then easing in (the reference: three-quarters of the way in
+        // the first 100ms, home by ~400). The route has already moved there
+        // (it follows the finger), so nothing goes back to the tab the finger
+        // left: that return trip was the flash on release (the owner, Dec 2026).
+        const left = followRef.current
+        followRef.current = null
+        const box = blobRef.current?.parentElement
+        const t = targetRef.current
+        if (left === null || !box || !t) return
+        box.style.transform = `translate(${t.left}px, ${t.top}px)`
+        prevTargetRef.current = { left: t.left, top: t.top }
+        if (reduceRef.current || Math.abs(t.left - left) < 0.5) return
+        const xs = settleTrack()
+        const dx = t.left - left
+        flightRef.current = { fromLeft: left, fromTop: t.top, dx, dy: 0, xs, ms: SETTLE_MS }
+        animatedToRef.current = { left: t.left, top: t.top }
+        travelRef.current = box.animate(
+          xs.map((x) => ({ transform: `translate(${left + dx * x}px, ${t.top}px)` })),
+          { duration: SETTLE_MS, easing: "linear" },
+        )
+      },
+    }),
+    [],
+  )
+  useLayoutEffect(() => {
+    const left = followRef.current
+    const box = blobRef.current?.parentElement
+    if (left !== null && box) placeBox(box, left, topRef.current)
+  })
 
   return (
     <div
@@ -442,42 +528,130 @@ const PillBarContent = memo(function PillBarContent({
   const router = useRouter()
   const reduce = useReducedMotion()
 
-  // ── Hold and slide: press on the bar and slide along it, and the
-  // highlight follows the tab under the finger; let go and that tab opens.
-  // A plain tap never activates it (10px slop). It was a glass LENS riding
-  // over the bar (a refracted copy of the pill, a liquid edge bounce, a
-  // splat on landing) — gone with the glass (the owner, Dec 2026: "total
-  // removal of glass component"). The highlight itself is the feedback now.
-  const [dragIndex, setDragIndex] = useState(-1)
+  // ── Hold and slide (the Claude app's bar, the owner, Dec 2026: "when long
+  // hold and sliding between tabs, I want video 2's behaviour"). Press on
+  // the bar and slide: the highlight FOLLOWS the finger (a little behind it,
+  // smoothed per frame), a label over the finger names the tab under it, and
+  // the page CHANGES as the finger crosses into another tab — the route is
+  // always the tab under the finger. Let go and the highlight settles from
+  // where it is into that tab. It used to snap tab to tab and navigate only
+  // on release, so the highlight went back to the page it left for a frame
+  // or two before the route caught up (the "flash" on release). Each icon
+  // fills as the highlight nears it (`--sel`, nav-glyph.tsx). A plain tap
+  // never starts it (10px slop).
+  const drive = useRef<HighlightDrive | null>(null)
+  // The tab the finger last chose, until the route has caught up with it.
+  const [heldIndex, setHeldIndex] = useState(-1)
+  const [label, setLabel] = useState<{ text: string } | null>(null)
+  const labelRef = useRef<HTMLDivElement>(null)
   const suppressClickRef = useRef(false)
   const dragRef = useRef<{
     startX: number
     active: boolean
     nearest: number
     left: number
+    top: number
     centres: number[]
+    width: number
+    fingerX: number
+    x: number
+    raf: number
+    last: number
+    /** The tab the route was last sent to. */
+    routed: number
   } | null>(null)
+  const shownIndex = heldIndex >= 0 ? heldIndex : activeIndex
+  const shownRef = useRef(shownIndex)
+  useLayoutEffect(() => {
+    if (!dragRef.current) shownRef.current = shownIndex
+  })
+
+  // The route has caught up: the held index is the route's own again.
+  useEffect(() => {
+    if (heldIndex >= 0 && heldIndex === activeIndex && !dragRef.current) setHeldIndex(-1)
+  }, [heldIndex, activeIndex])
+  // A route that never arrives (a failed navigation) gives the bar back.
+  useEffect(() => {
+    if (heldIndex < 0) return
+    const t = window.setTimeout(() => {
+      if (!dragRef.current) setHeldIndex(-1)
+    }, 1500)
+    return () => window.clearTimeout(t)
+  }, [heldIndex])
+
+  // Every tab's `--sel` from where the highlight is (a finger drives it), or
+  // 1 on the chosen tab and 0 elsewhere (at rest — the CSS crossfades it).
+  const writeSel = useCallback((x: number | null) => {
+    const el = tabsRef.current
+    const drag = dragRef.current
+    if (!el) return
+    el.querySelectorAll<HTMLElement>("[data-nav-tab-item]").forEach((it, i) => {
+      // At rest: what React renders (`--sel` 1 on the chosen tab, 0 elsewhere).
+      if (x === null || !drag) it.style.setProperty("--sel", i === shownRef.current ? "1" : "0")
+      else {
+        const sel = Math.max(0, Math.min(1, 1 - Math.abs(x - drag.centres[i]) / drag.width))
+        it.style.setProperty("--sel", sel.toFixed(3))
+      }
+    })
+  }, [])
+
+  // One frame of the drag: the highlight eases toward the finger, the icons
+  // fill by its distance, the label rides over the finger. Started on the
+  // drag's first move and run until the finger lets go.
+  const startLoop = useCallback(() => {
+    const tick = (now: number) => {
+      const drag = dragRef.current
+      if (!drag || !drag.active) return
+      const dt = Math.min(48, now - (drag.last || now))
+      drag.last = now
+      const lo = drag.centres[0]
+      const hi = drag.centres[drag.centres.length - 1]
+      const goal = Math.max(lo, Math.min(hi, drag.fingerX))
+      // A little behind the finger, as the reference's does.
+      drag.x += (goal - drag.x) * (1 - Math.exp(-dt / 45))
+      drive.current?.place(drag.x - drag.width / 2)
+      writeSel(drag.x)
+      const lab = labelRef.current
+      if (lab) {
+        lab.style.left = `${drag.left + goal}px`
+        lab.style.top = `${drag.top - 10}px`
+      }
+      drag.raf = requestAnimationFrame(tick)
+    }
+    const drag = dragRef.current
+    if (drag) drag.raf = requestAnimationFrame(tick)
+  }, [writeSel])
 
   const handleLensDown = useCallback((e: React.PointerEvent) => {
     if (reduce) return
     const el = tabsRef.current
     if (!el) return
     const base = el.getBoundingClientRect()
+    const items = Array.from(el.querySelectorAll<HTMLElement>("[data-grav-item]"))
+    const centres = items.map((it) => {
+      const r = it.getBoundingClientRect()
+      return r.left - base.left + r.width / 2
+    })
     dragRef.current = {
       startX: e.clientX,
       active: false,
-      nearest: -1,
+      nearest: shownIndex,
       left: base.left,
-      centres: Array.from(el.querySelectorAll<HTMLElement>("[data-grav-item]")).map((it) => {
-        const r = it.getBoundingClientRect()
-        return r.left - base.left + r.width / 2
-      }),
+      top: base.top,
+      centres,
+      width: items[0]?.getBoundingClientRect().width ?? 1,
+      fingerX: e.clientX - base.left,
+      x: centres[shownIndex] ?? e.clientX - base.left,
+      raf: 0,
+      last: 0,
+      routed: shownIndex,
     }
-  }, [reduce])
+  }, [reduce, shownIndex])
 
   const handleLensMove = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
     if (!drag || drag.centres.length === 0) return
+    drag.fingerX = e.clientX - drag.left
     if (!drag.active) {
       if (Math.abs(e.clientX - drag.startX) < 10) return
       drag.active = true
@@ -486,42 +660,83 @@ const PillBarContent = memo(function PillBarContent({
       } catch {
         // capture can fail if the pointer is already gone — the drag still tracks
       }
+      tabsRef.current?.setAttribute("data-nav-dragging", "")
+      startLoop()
     }
-    const x = e.clientX - drag.left
     let nearest = 0
     let best = Infinity
     drag.centres.forEach((c, i) => {
-      const d = Math.abs(x - c)
+      const d = Math.abs(drag.fingerX - c)
       if (d < best) {
         best = d
         nearest = i
       }
     })
+    if (mode === "mobile") {
+      const text = TAB_CONFIG[tabs[nearest]]?.label ?? ""
+      setLabel((l) => (l?.text === text ? l : { text }))
+    }
     if (nearest !== drag.nearest) {
       drag.nearest = nearest
       haptic("tick")
-      setDragIndex(nearest)
+      setHeldIndex(nearest)
+      // The page follows the finger: open the tab as it is crossed into.
+      const href = tabHref(tabs[nearest])
+      if (href && nearest !== drag.routed) {
+        drag.routed = nearest
+        router.push(href, { scroll: false })
+      }
     }
-  }, [])
+  }, [startLoop, mode, tabs, router])
 
   const handleLensEnd = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
-    dragRef.current = null
-    setDragIndex(-1)
-    if (!drag?.active) return
+    if (!drag?.active) {
+      dragRef.current = null
+      return
+    }
+    cancelAnimationFrame(drag.raf)
+    tabsRef.current?.removeAttribute("data-nav-dragging")
     // Swallow the click synthesised at the end of the drag; the timeout clears
     // the flag if pointer capture already ate the click (so the NEXT tap works).
     suppressClickRef.current = true
     setTimeout(() => {
       suppressClickRef.current = false
     }, 150)
-    if (e.type === "pointercancel" || drag.nearest < 0) return
-    const href = tabHref(tabs[drag.nearest])
-    if (href) router.push(href, { scroll: false })
-  }, [tabs, router])
+    // The icons crossfade to the chosen tab on the tap curve, and the
+    // highlight settles into it from where it was.
+    // Its tab is the route's already (it changed as the finger crossed in);
+    // a cancelled gesture changes nothing more.
+    void e
+    shownRef.current = drag.nearest
+    dragRef.current = null
+    writeSel(null)
+    drive.current?.release()
+    setLabel(null)
+  }, [writeSel])
 
-  const lensActive = dragIndex >= 0
-  const lensIndex = dragIndex
+  useEffect(() => () => {
+    const drag = dragRef.current
+    if (drag) cancelAnimationFrame(drag.raf)
+  }, [])
+  // A render while a finger drives the bar (the tab it chose, the label)
+  // writes React's `--sel` — 1 and 0 — over the finger's; put the finger's
+  // back before that frame paints (it flashed the icons once per crossing).
+  useLayoutEffect(() => {
+    const drag = dragRef.current
+    if (drag?.active) writeSel(drag.x)
+  })
+  // The label in its place before its first frame paints.
+  const labelShown = !!label
+  useLayoutEffect(() => {
+    const drag = dragRef.current
+    const lab = labelRef.current
+    if (!labelShown || !drag || !lab) return
+    const lo = drag.centres[0]
+    const hi = drag.centres[drag.centres.length - 1]
+    lab.style.left = `${drag.left + Math.max(lo, Math.min(hi, drag.fingerX))}px`
+    lab.style.top = `${drag.top - 10}px`
+  }, [labelShown])
 
   return (
     <div
@@ -574,19 +789,15 @@ const PillBarContent = memo(function PillBarContent({
       >
         <GravityIndicator
           containerRef={tabsRef}
-          // While a finger slides along the bar the highlight follows the
-          // tab under it; let go and the route catches up to where it is.
-          activeIndex={lensActive && lensIndex >= 0 ? lensIndex : activeIndex}
+          // The tab the finger chose, until the route has caught up with it.
+          activeIndex={shownIndex}
           revision={tabs.join(",")}
+          drive={drive}
         />
         {tabs.map((tabKey, i) => {
           const tab = TAB_CONFIG[tabKey]
           if (!tab) return null
-          const active = i === activeIndex
-          // While the lens is up, ONLY the tab under it reads as selected —
-          // its label pre-highlights and the previously active tab dims.
-          const highlighted = lensActive ? lensIndex === i : active
-          const Icon = tab.icon
+          const chosen = i === shownIndex
 
           return (
             <Link
@@ -602,30 +813,26 @@ const PillBarContent = memo(function PillBarContent({
               {mode === "desktop" ? (
                 <span
                   data-grav-item
-                  className={cn(
-                    "flex w-full items-center justify-center h-10 px-3.5 rounded-full text-sm font-medium transition-colors",
-                    highlighted
-                      ? "text-[var(--on-surface-active-fg)]"
-                      : "text-foreground"
-                  )}
+                  data-nav-tab-item
+                  data-nav-text
+                  style={{ "--sel": chosen ? 1 : 0 } as React.CSSProperties}
+                  className="flex w-full items-center justify-center h-10 px-3.5 rounded-full text-sm font-medium"
                 >
                   {tab.label}
                 </span>
               ) : (
                 <span
                   data-grav-item
-                  className={cn(
-                    // The whole column: every tab is one width, and so is
-                    // its highlight. A label too long for its share (an iPad
-                    // window in Split View is 320) truncates rather than
-                    // widening its column.
-                    "flex w-full min-w-0 flex-col items-center justify-center gap-1 h-14 px-0.5 rounded-full transition-colors",
-                    highlighted
-                      ? "text-[var(--on-surface-active-fg)]"
-                      : "text-foreground"
-                  )}
+                  data-nav-tab-item
+                  style={{ "--sel": chosen ? 1 : 0 } as React.CSSProperties}
+                  // The whole column: every tab is one width, and so is its
+                  // highlight. A label too long for its share (an iPad window
+                  // in Split View is 320) truncates rather than widening its
+                  // column. The icon is outlined, filled when chosen
+                  // (`NavGlyph`); the ink follows `--sel` (globals.css).
+                  className="flex w-full min-w-0 flex-col items-center justify-center gap-1 h-14 px-0.5 rounded-full"
                 >
-                  <Icon className="h-5 w-5" />
+                  <NavGlyph tab={tabKey} className="h-5 w-5" />
                   <span className="max-w-full truncate text-[10px] leading-none">{tab.label}</span>
                 </span>
               )}
@@ -634,6 +841,18 @@ const PillBarContent = memo(function PillBarContent({
         })}
       </div>
 
+
+      {/* The label over the finger while it slides (a phone's bar: its
+          icons are under the finger). On the body, over everything — the
+          bar clips its content. */}
+      {label && typeof document !== "undefined"
+        ? createPortal(
+            <div ref={labelRef} className="nav-slide-label" aria-hidden>
+              {label.text}
+            </div>,
+            document.body,
+          )
+        : null}
 
       {/* Sync status along the bar's bottom edge — no slot of its own. */}
       <NavSyncRim radius={mode === "desktop" ? PILL_HEIGHT / 2 : MOBILE_PILL_RADIUS} />

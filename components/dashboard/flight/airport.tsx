@@ -141,6 +141,7 @@ export function AirportPanel({
   arrivalMs,
   weatherAsked,
   nearby,
+  nearPending,
   codeOf,
   lastLine,
   onLast,
@@ -178,6 +179,8 @@ export function AirportPanel({
   weatherAsked: boolean
   /** The aerodromes near it, for a diversion. */
   nearby: AlternateBrief[]
+  /** Their ask is out and none is known yet: the row holds its place. */
+  nearPending?: boolean
   codeOf: (icao: string) => string
   /** "Last there 30 Oct · 3× this year". */
   lastLine: string
@@ -361,6 +364,11 @@ export function AirportPanel({
                   .map((a) => (
                     <AlternateChip key={a.alt.icao} a={a} code={codeOf} showWeather={weatherAsked} />
                   ))}
+              </Line>
+            )}
+            {nearPending && nearby.length === 0 && (
+              <Line label="Near">
+                <span className="text-muted-foreground" aria-label="Looking for nearby aerodromes">…</span>
               </Line>
             )}
             {nearby.some((a) => !a.planned) && (

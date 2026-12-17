@@ -1122,6 +1122,50 @@ textarea:focus-within {
   padding-left: 8px;
 }
 
+/* The tab bar's tabs (nav-pill.tsx, nav-glyph.tsx). `--sel` is how chosen a
+   tab is, 0..1: 1 on the chosen tab at rest, and while a finger slides along
+   the bar, by how near the highlight is. The icon's filled version and the ink
+   follow it — outlined and muted when not chosen, filled and in the active ink
+   when chosen (the Claude app's bar, the owner, Dec 2026). At rest a change
+   crossfades on the tap curve; under a finger the bar writes `--sel` per frame
+   and the transitions are off (`data-nav-dragging`). */
+[data-nav-tab-item] {
+  --sel: 0;
+  --nav-off: var(--muted-foreground);
+  --nav-cut: var(--on-surface-active);
+  color: color-mix(in oklch, var(--on-surface-active-fg) calc(var(--sel) * 100%), var(--nav-off));
+  transition: color var(--tap-ms) var(--tap-ease);
+}
+[data-nav-tab-item][data-nav-text] { --nav-off: var(--foreground); }
+[data-nav-tab-item] .nav-glyph-outline { opacity: calc(1 - var(--sel)); transition: opacity var(--tap-ms) var(--tap-ease); }
+[data-nav-tab-item] .nav-glyph-fill { opacity: var(--sel); transition: opacity var(--tap-ms) var(--tap-ease); }
+[data-nav-dragging] [data-nav-tab-item],
+[data-nav-dragging] [data-nav-tab-item] .nav-glyph-outline,
+[data-nav-dragging] [data-nav-tab-item] .nav-glyph-fill { transition: none; }
+
+/* The label over the finger while it slides along the bar — which tab is
+   under it (the finger covers the tab's own). A white capsule, as the
+   reference's. */
+.nav-slide-label {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: var(--menu-shadow);
+  transform: translate(-50%, -100%);
+  animation: nav-slide-label-in var(--tap-ms) var(--tap-ease) backwards;
+}
+.nav-slide-label[data-leaving] { opacity: 0; transition: opacity var(--tap-ms) var(--tap-ease); }
+@keyframes nav-slide-label-in { from { opacity: 0; scale: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .nav-slide-label { animation: none; } }
+
 /*
  * THE HEADER'S CONTROLS (`components/ui/header-controls.tsx`) — flat, no
  * glass (the owner, Dec 2026, after the Claude app). One surface each, on the

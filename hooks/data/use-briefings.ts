@@ -40,6 +40,14 @@ export function useBriefing(id: string | null) {
  * The briefings of several flights by id — the dashboard's duty, for the
  * alternates its OFPs plan. Read by key, never the whole table (each is ~65KB).
  */
+/**
+ * Each briefing as last read this session (`null` — read, none), so the
+ * Flight Deck draws a duty it has shown before in the render the timeline
+ * chooses it; a new key's read only replaces it (Dec 2026: the deck's rows
+ * from a briefing came and went as the duties were scrolled through).
+ */
+const briefingSeen = new Map<string, BriefingRecord | null>()
+
 export function useBriefingsByIds(ids: readonly string[]): BriefingRecord[] {
   const { isReady } = useDBReady()
   const { data } = useSWR(
@@ -47,11 +55,18 @@ export function useBriefingsByIds(ids: readonly string[]): BriefingRecord[] {
     async () => {
       if (!(await checkDBReady())) return []
       const found = await Promise.all(ids.map((id) => getBriefing(id)))
+      found.forEach((r, i) => briefingSeen.set(ids[i], r ?? null))
       return found.filter((r): r is BriefingRecord => !!r)
     },
     OPTS,
   )
-  return data ?? NO_BRIEFINGS
+  const idsKey = ids.join("|")
+  const earlier = useMemo(() => {
+    if (!idsKey) return NO_BRIEFINGS
+    const out = idsKey.split("|").map((id) => briefingSeen.get(id)).filter((r): r is BriefingRecord => !!r)
+    return out.length ? out : NO_BRIEFINGS
+  }, [idsKey])
+  return data ?? earlier
 }
 const NO_BRIEFINGS: BriefingRecord[] = []
 

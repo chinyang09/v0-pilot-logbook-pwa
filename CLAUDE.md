@@ -3207,6 +3207,25 @@ runs the FDP pipeline (~250ms of that 4× figure is `createDutyPeriodsFromFlight
 and the pilot-status model). Back-from-flight is a `popstate`, which React
 renders synchronously by design.
 
+A FLASH audit (Dec 2026, the owner: "audit their PWA for instances of
+flashes and layout flashes"), production build, 412×915: every frame sampled
+for layout shifts (with the node that moved) and for frames where the
+visible text dips and comes back, over a cold load of fourteen pages, tab
+switches, opening and scrolling a flight, Back, the search, a logbook fling,
+four Settings sections, the FDP timeline and the Flight Deck stepping duties
+with each card open. What it found, and what was done:
+
+| | Found | Done |
+|---|---|---|
+| Flight Deck cards across duties | the cities, the airport's name and local time, the Near row blank for 1–2 frames per duty (the owner's video) | per-duty reads answer from what was read (Things to Avoid) |
+| Flight Deck cold start | the grid 4px lower for its first frame (the timeline from a typical cell) | the box last measured on this screen (`keptDeckBox`) |
+| the tab bar | the highlight back at the old tab on release; the icons' fill reset once per crossing | "Hold and slide on the bar", below |
+| every other page and interaction | no blank frame; shifts only where content really changes width (the header's action row between pages, a route's text) | — |
+
+The FDP timeline's chart is reported as shifting on every wheel step — it
+re-windows what it draws as the axis scrolls — with nothing moving on
+screen; left.
+
 ### Ambient: the app is already where the pilot is (Nov 2026)
 
 Three places where the app knew the answer and still made the pilot find it:
@@ -4398,14 +4417,39 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   in `globals.css` stays for older WebKit, which suppresses the callout without
   firing the event at all — a prefixed property that is inert elsewhere, not a
   platform branch.
-- **Hold and slide on the bar** (`PillBarContent` in `components/nav-pill.tsx`)
-  — press on the tab bar and slide along it: the HIGHLIGHT follows the tab
-  under the finger (a `tick` as it crosses one), and letting go opens that
-  tab. A plain tap never activates it (10px slop), and a capture-phase guard
-  swallows the drag's synthesised click. It was a glass LENS (a refracted,
-  squeezed copy of the pill riding over the bar, a liquid edge bounce and a
-  splat on landing), portalled over the bar — removed with the glass (the
-  owner, Dec 2026: "total removal of glass component").
+- **Hold and slide on the bar** (`PillBarContent` in `components/nav-pill.tsx`;
+  the owner, Dec 2026, after the Claude app's bar: "when long hold and
+  sliding between tabs, I want video 2's behaviour") — press on the bar and
+  slide: the HIGHLIGHT FOLLOWS THE FINGER, a little behind it (eased toward
+  it each frame, `1 − e^(−dt/45ms)`, kept between the first and last tab),
+  placed straight onto its box through `HighlightDrive` (no render per
+  move); a white LABEL over the finger names the tab under it (a phone's
+  bar, `.nav-slide-label`, portalled — the bar clips); and the PAGE CHANGES
+  as the finger crosses into a tab (`router.push` on the crossing, a `tick`
+  with it), so the route is always the tab under the finger. Let go and the
+  highlight SETTLES from where it is into that tab (`SETTLE_MS` 380 on the
+  panel curve — the reference: three-quarters of the way in ~100ms, home by
+  ~400). It used to snap tab to tab and navigate only on release, so for a
+  frame or two the highlight went back to the page being left before the
+  route caught up — the owner's "flash" on release. `heldIndex` holds the
+  chosen tab until the route has caught up (1.5s at most). A plain tap never
+  starts it (10px slop), and a capture-phase guard swallows the drag's
+  synthesised click. It was a glass LENS before (removed with the glass).
+- **The tab icons are OUTLINED, and FILLED when chosen** (`NavGlyph`,
+  `components/nav-glyph.tsx`; the owner: "when selected vs not selected, I
+  want it in the same effect as video 2"). Each glyph is drawn twice from
+  Lucide's own geometry — the outline, and a filled version: its body filled,
+  its details stroked in the highlight's colour (`--nav-cut`) so they read
+  as cut out of it (a heavier stroke where there is no shape to fill —
+  Summary, Import). The two crossfade by `--sel` (0..1) on the tab, and the
+  ink follows it, muted to the active ink (`[data-nav-tab-item]`,
+  globals.css): 1 on the chosen tab at rest (a tap crossfades on the tap
+  curve), and under a finger by how near the HIGHLIGHT is to each tab —
+  half over an icon, half filled — with the transitions off
+  (`data-nav-dragging`). A render during the drag writes React's 1 / 0 back,
+  so a layout effect puts the finger's values back before that frame paints
+  (it flashed the icons once per crossing). Settings › Navigation draws the
+  same glyphs; the "Add a Tab" chips keep Lucide's.
 
 ### The Action Surface — one look for everything you press
 
@@ -6879,6 +6923,7 @@ When making changes, be aware of these high-impact files:
 - Do not give the morph different open and close leads — one `MORPH_LEAD` keeps the two directions exact mirrors, which is what makes the top pill and the bottom pill read as the same animation
 - Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a blur back into the header band. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
 - Do not put `width: auto` back on the nav pill — `width` animates alongside `left`/`transform`, and CSS can't interpolate to `auto`, so it snaps on the morph's first frame and the pill resizes before it moves. Keep the measured px endpoint from `usePillWidth` (measured only while settled as a pill, in a ResizeObserver callback)
+- Do not navigate the tab bar only on RELEASE, or snap its held highlight tab to tab — the route follows the finger as it crosses (`router.push` on the crossing), the highlight follows the finger (`HighlightDrive`) and settles from the release point; navigating on release sent the highlight back to the old tab for a frame first. And draw a tab's icon through `NavGlyph` (outline / filled by `--sel`), never a bare Lucide icon in the bar
 - Do not put a spring or a shape back on the nav highlight — it SLIDES (`slideTrack`, ease-out, sampled to WAAPI keyframes so it composites); the stretch-and-squash soft body read as springy on device. And do not move it with a Framer/JS spring: a main-thread tick hitches when a heavy page mounts. For the nav morph, keep the overlapping per-property delays (`morphTransition`) with the **asymmetric** open/close leads (closing collapses height almost fully before it moves — do not make it symmetric or simultaneous), and keep the phase advancing on **both** the fallback timer **and** the *delayed* property's `transitionEnd` (keyed to `propertyName` so the delayed group is never cut). The **pill** content stays hidden until settled (it squishes mid-morph), but the **sidebar** content is intentionally visible + interactive for the whole open span with its opacity timed to the height (reveal + growth = one motion) — do not gate it back on the settled phase (drops taps) or fade it on its own timeline (reads as two motions)
 - Do not add a rule, material or layout that only one engine gets — iOS and Android must render the app identically. In particular do not reintroduce `@supports (-webkit-touch-callout: none)`, the WebKit-only sniff: it silently made Android's date fields shorter and its focused fields slower to take a tap. A vendor-prefixed property paired with the standard one, or inert elsewhere, is fine. The sole exception is the PWA install prompt, where the OS flow itself differs
 - Do not delete a user record outright — `deleteEntity` is a **soft delete** into Recently Deleted (30 days) and pushes an UPDATE; only `purgeEntity` writes a tombstone. Push a real delete when the user merely binned it and the row is gone on every device with nothing to restore. The one exception is discrepancies, which are import bookkeeping regenerated by the next report and stay hard. Schedule entries USED to be — that reversed when duties became hand-editable
@@ -7197,6 +7242,8 @@ When making changes, be aware of these high-impact files:
 - Do not turn the currencies page back into a card per currency or put filter chips over it — it is ONE grouped list (`CurrencyCard` is a row), "Needs attention" then "Current", soonest first, and a pilot's ten documents fit one phone screen (measured: 0px overflow at 390×844 and 360×780). A card each was ~210px and five screens of scrolling to learn what runs out next. Thresholds, notes and the auto-update switch are settings OF a currency and live in its editor; past a year the figure is years ("7.9y"), not "2888d". The code under the name is shown only when it says something the name does not (`describesMoreThanCode`, `lib/utils/string.ts` — the dashboard's rule): "Passport / PASSPORT" and "CRM / CRM" were the same word twice
 - Do not let a `useBackDismiss` overlay close on a popstate that was not its own — every listener hears every pop, so a date picker opened OVER a form sheet closed the sheet too when it saved. Each marker entry carries `__overlayId`, and a listener whose entry is still the current one ignores the pop
 - Do not vertically CENTRE the login form — centred, every step's different card height moved the brand and the card, and on a short phone iOS panned the page to lift a centred field above the keyboard. It is anchored at `clamp(1rem, 12vh, 7rem)` (`vh`: the large viewport, which a toolbar does not change), compact under 500px of height, over a FIXED, still background (the Ken Burns zoom read as the page moving)
+- Do not let a Flight Deck read keyed by the duty answer NOTHING while a duty it has shown before is chosen again — answer from what was read (`peekAirport` / `readAirportsByIcao`, the weather's per-station `seen`, airport info and runways from the device in the same render, the near list per destination `nearSeen`, briefings and aircraft records per id), and let the read only fill what was never read. Waiting on the read blanked every city, name, local time and Near row for a frame or two per duty crossed (the owner, Dec 2026). And never fall back to the PREVIOUS key's answer (`keepPreviousData`): it belongs to other airports. A row whose answer is still out holds its place (`nearPending`)
+- Do not draw the Flight Deck's first frame from a typical cell when the screen has been measured before — `keptDeckBox` (per `screen.width × height`) seeds the first render; from the guess, the tiles jumped 4px up on a cold start
 - Do not answer "loading" for a key that will never be asked — a data hook whose key is `null` because its input is missing (`useBriefing` with no id) returns its EMPTY answer, or the page spins for ever (`/briefing` opened bare did)
 - Do not recompute or reformat a figure on the way OUT of the app — the CSV export writes what is stored, named through `TIME_CATEGORIES`; and keep it oldest first, UTC, and formula-safe (`csvCell`)
 - Do not leave dead code to rot: a dead-code scan (`npx knip`) plus `tsc --noUnusedLocals` found ~2,150 lines nothing reached (Dec 2026). A store function, hook or barrel export nobody imports is deleted, not kept "in case"
