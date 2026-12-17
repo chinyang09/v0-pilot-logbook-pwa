@@ -230,7 +230,7 @@ function LeavingSnapshot({ routeKey }: { routeKey: string }) {
 /** How long each kind runs, its exit included (globals.css `.page-*`). */
 /** A little over each kind's CSS (globals.css, "NAVIGATION MOTION"): the
  *  slide's 240ms in (180 out), the tab crossfade's 70ms. */
-const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 270, pop: 270, fade: 100 }
+const TRANSITION_MS: Record<PageTransitionKind, number> = { push: 270, pop: 270, fade: 90 }
 
 /** What decides the colours on screen: the mode on <html> and the applied palette. */
 function themeSignature(): string {
@@ -380,6 +380,10 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     // screen): a copy of the leaving header rides in the leaving page, and the
     // shell's header takes the arriving page's animation. Beside a detail
     // panel the header spans both panels and stays put.
+    // A TAB's fade moves nothing in the header (the owner's video of the
+    // Claude app, Dec 2026): the band, the drawer and the buttons' surfaces
+    // stay, a changed icon or title simply swaps, and only the page under it
+    // crossfades. A push and a pop take the header with the page.
     const leavingHeader = takeLeavingHeader()
     const header =
       !window.matchMedia("(min-width: 720px)").matches && outgoing && leavingHeader
@@ -403,20 +407,23 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       // with the header travelling, over the arriving header too (the
       // shell's header is z-99, earlier in the tree).
       outgoing.style.zIndex = kind === "push" ? "0" : headerTravels ? "99" : "2"
-      if (headerTravels && leavingHeader) outgoing.appendChild(leavingHeader)
+      if (headerTravels && leavingHeader && kind !== "fade") outgoing.appendChild(leavingHeader)
       outgoing.style.pointerEvents = "none"
       outgoing.setAttribute("inert", "")
       outgoing.classList.add(`page-${kind}-out`)
     }
     incoming.classList.add(`page-${kind}-in`)
-    // A tab's fade does NOT fade the arriving header in: under the leaving
-    // header's copy (fading out over it) the two were each half there at
-    // the middle of the fade, and the band, the drawer and the actions dipped
-    // — the owner's "flash" in the header (Dec 2026). The arriving header is
-    // solid at once and the old one fades off it, so what is the same on
-    // both (the band, the drawer) never moves. A push and a pop slide it.
+    // Only a push and a pop animate the header. On a tab the old header is
+    // held, whole, over the new one for the first half of the crossfade and
+    // then dropped: the band and the button surfaces never move, a changed
+    // icon or title swaps at the middle of the fade, as the recording does.
     const headerAnim = headerTravels && header && kind !== "fade" ? `page-${kind}-in` : null
     if (headerAnim && header) header.classList.add(headerAnim)
+    if (kind === "fade" && headerTravels && header && leavingHeader) {
+      leavingHeader.style.zIndex = "100"
+      leavingHeader.classList.add("header-swap-out")
+      header.parentElement?.appendChild(leavingHeader)
+    }
     setPageTransitionRunning(true)
     let done = false
     const settle = () => {

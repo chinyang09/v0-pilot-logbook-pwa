@@ -348,43 +348,26 @@ function useFlyingTitle(
       }
     }
 
-    // ROOM TO DOCK (the owner, Dec 2026: the sheet's top was scrollable on a
-    // page whose content fits). A page whose content fits does not scroll at
-    // all, and keeps its large title; one that overflows, by however little,
-    // is given room for its title to reach the bar — at least the panel's
-    // height plus the title's rise. The content's natural end is the sheet's
-    // last child (its `h-chrome-bottom` spacer), which a min-height does not
-    // move, so the answer never feeds back into itself.
+    // ROOM TO DOCK, and no more (the owner, Dec 2026: the title must always
+    // be able to scroll into the header, but a sheet whose content fits must
+    // not scroll with "free play" past that). The title's container
+    // (`data-title-room`) is given a min-height of the panel plus exactly
+    // the scroll at which the title docks: content that fits scrolls that far
+    // and stops; longer content is unaffected. It was a fixed
+    // `100% + 4rem`, ~14px more than the dock, so a short page kept moving
+    // once its title was in the bar.
     const room = titleEl.closest<HTMLElement>("[data-title-room]")
-    const sheetEl = room?.querySelector<HTMLElement>(":scope > .page-sheet") ?? null
     let roomPx = -1
     const fitRoom = () => {
-      if (!room || !sheetEl) return
-      const end = sheetEl.lastElementChild as HTMLElement | null
       const g = geo
-      if (!end || !g) return
-      const natural = offsetIn(end, room).top + end.offsetHeight
-      const panel = scroller.clientHeight
-      const next = natural > panel + 0.5 ? Math.ceil(panel + g.distance) : 0
+      if (!room || !g) return
+      const next = Math.ceil(scroller.clientHeight + g.distance)
       if (next === roomPx) return
       roomPx = next
-      room.style.minHeight = next ? `${next}px` : ""
-    }
-    const watchRoom = () => {
-      if (!sheetEl) return
-      roomRo.disconnect()
-      roomRo.observe(scroller)
-      for (const child of Array.from(sheetEl.children)) roomRo.observe(child)
+      room.style.minHeight = `${next}px`
     }
     const roomRo = new ResizeObserver(fitRoom)
-    const roomMo = new MutationObserver(() => {
-      watchRoom()
-      fitRoom()
-    })
-    if (sheetEl) {
-      watchRoom()
-      roomMo.observe(sheetEl, { childList: true })
-    }
+    roomRo.observe(scroller)
 
     const ro = new ResizeObserver(() => {
       measure()
@@ -403,7 +386,6 @@ function useFlyingTitle(
       unsubscribeSearch()
       ro.disconnect()
       roomRo.disconnect()
-      roomMo.disconnect()
       if (room) room.style.minHeight = ""
       cancelAnimationFrame(retry)
       clearTimeout(idle)
