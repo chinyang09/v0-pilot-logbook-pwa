@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react"
 import { usePathname } from "next/navigation"
 import { DETAIL_TITLE_KEY, useHeaderTitle, type HeaderTitleEntry } from "@/lib/layout/header-title"
 import { subscribePageTransition } from "@/lib/layout/page-transition"
-import { getHeaderSearch, subscribeHeaderSearch } from "@/lib/layout/header-chrome"
+import { subscribeTitleDock, titleDockHeld } from "@/lib/layout/header-chrome"
 import { animateScrollTop } from "@/lib/motion"
 
 /** The size the title lands at in the bar. */
@@ -111,6 +111,7 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
       ref={cellRef}
       aria-hidden
       data-header-title
+      data-title-slot={slot}
       data-fly={fly ? "" : undefined}
       className="flex h-full min-w-0 cursor-pointer items-center justify-center px-3"
       onClick={onClick}
@@ -127,6 +128,10 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
         >
           <span className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
         </span>
+      ) : entry?.mode === "bar" ? (
+        // Where a docked title rests, as it rests: the start of the cell, the
+        // large title's weight and tracking at the bar's size.
+        <span className="mr-auto truncate text-[17px] font-bold leading-[1.2] tracking-tight">{entry.title}</span>
       ) : (
         <span
           className="truncate text-[15px] font-semibold leading-tight transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none"
@@ -242,7 +247,7 @@ function useFlyingTitle(
      *  header area, else back into the page. */
     const settle = () => {
       const g = geo
-      if (!g || touching || getHeaderSearch()?.active) return
+      if (!g || touching || titleDockHeld()) return
       const p = progress(g)
       if (p <= 0.002 || p >= 0.998) return
       stopScroll()
@@ -271,7 +276,7 @@ function useFlyingTitle(
       // While the search is open the title is in the bar under the field, and
       // the bar's cell has closed up for it: the place it was measured to is
       // the one it keeps until the search closes.
-      if (geo && getHeaderSearch()?.active) return
+      if (geo && titleDockHeld()) return
       const row = outer.offsetParent as HTMLElement | null
       if (!row || !titleEl.isConnected || titleEl.offsetWidth === 0 || titleEl.offsetHeight === 0) {
         geo = null
@@ -336,7 +341,7 @@ function useFlyingTitle(
      *  into the bar under the field as it grows — and back when it closes. */
     const onSearch = () => {
       const g = geo
-      const active = !!getHeaderSearch()?.active
+      const active = !!titleDockHeld()
       if (!g) return
       if (active && beforeSearch === null) {
         beforeSearch = scroller.scrollTop
@@ -386,7 +391,7 @@ function useFlyingTitle(
     scroller.addEventListener("touchend", onTouchEnd, { passive: true })
     scroller.addEventListener("touchcancel", onTouchEnd, { passive: true })
     const unsubscribeRoute = isMain ? subscribePageTransition(measure) : () => {}
-    const unsubscribeSearch = isMain ? subscribeHeaderSearch(onSearch) : () => {}
+    const unsubscribeSearch = isMain ? subscribeTitleDock(onSearch) : () => {}
     return () => {
       unsubscribeRoute()
       unsubscribeSearch()

@@ -160,3 +160,31 @@ export function subscribeHeaderSearch(listener: () => void): () => void {
 export function useHeaderSearch(): HeaderSearchState | null {
   return useSyncExternalStore(subscribeHeaderSearch, getHeaderSearch, () => null)
 }
+
+/**
+ * Something that hangs from the bar over a page's large title (the Summary's
+ * calendar) holds the title DOCKED while it is open, as the header search
+ * does: the panel is scrolled past the title, and back when it closes. A
+ * counted hold per token.
+ */
+const dockHolds = new Set<symbol>()
+const dockListeners = new Set<() => void>()
+export function holdTitleDocked(token: symbol, on: boolean): void {
+  const had = dockHolds.has(token)
+  if (on === had) return
+  if (on) dockHolds.add(token)
+  else dockHolds.delete(token)
+  for (const l of dockListeners) l()
+}
+/** The title must stand in the bar: the search is open, or a hold is. */
+export function titleDockHeld(): boolean {
+  return dockHolds.size > 0 || !!getHeaderSearch()?.active
+}
+export function subscribeTitleDock(listener: () => void): () => void {
+  dockListeners.add(listener)
+  const off = subscribeHeaderSearch(listener)
+  return () => {
+    dockListeners.delete(listener)
+    off()
+  }
+}

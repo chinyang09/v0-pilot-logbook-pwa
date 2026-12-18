@@ -1,5 +1,6 @@
 "use client"
 
+import { holdTitleDocked } from "@/lib/layout/header-chrome"
 import * as React from "react"
 
 import { CalendarPanel, EXIT_MS, PANEL_EASE, PANEL_MS } from "@/components/calendar-panel"
@@ -146,6 +147,14 @@ export function DashboardCalendarPanel({
  */
 export function DashboardCalendarSpacer({ height, children }: { height: number; children: React.ReactNode }) {
   const { showCalendar } = useDashboardPeriod()
+  // The calendar hangs from the bar, over where the large title stands: the
+  // title docks while it is open (and comes back down when it closes, if the
+  // pilot has not scrolled), as it does under the header search.
+  const [dockToken] = React.useState(() => Symbol("summary-calendar"))
+  React.useEffect(() => {
+    holdTitleDocked(dockToken, showCalendar)
+    return () => holdTitleDocked(dockToken, false)
+  }, [dockToken, showCalendar])
   // The page under it is slid on a transform (useFlipPush), not re-laid out
   // per frame by an animated height — the logbook's rule.
   const { spacerRef, pushedRef } = useFlipPush(true, PANEL_MS, PANEL_EASE, EXIT_MS)

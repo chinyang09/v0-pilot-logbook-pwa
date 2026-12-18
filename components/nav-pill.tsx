@@ -16,7 +16,7 @@ import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
-import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, headerEase, tapEase } from "@/lib/motion"
+import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, TAP_EASE_CSS, headerEase, tapEase } from "@/lib/motion"
 import { Surface } from "@/components/ui/surface"
 import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -204,10 +204,6 @@ function slideTrack(): number[] {
   }
   return xs
 }
-/** Write a highlight box's place (outside React, for the frames a finger drives it). */
-function placeBox(box: HTMLElement, left: number, top: number) {
-  box.style.transform = `translate(${left}px, ${top}px)`
-}
 
 /** A held highlight settling into its tab on release: the panel curve, a little longer than a tap's slide. */
 const SETTLE_MS = 380
@@ -217,13 +213,6 @@ function settleTrack(): number[] {
   return xs
 }
 type GravRect = { left: number; top: number; width: number; height: number }
-
-/**
- * A finger driving the highlight (the bar's hold and slide): `place` puts it
- * at a left edge, in the container's coordinates, with no animation — the
- * finger IS the animation; `release` hands it back to the route.
- */
-export type HighlightDrive = { place: (left: number) => void; release: () => void }
 
 /** Sub-pixel-tolerant equality, so a reflow that moves nothing is not news. */
 function sameRects(a: GravRect[], b: GravRect[]): boolean {
@@ -239,37 +228,10 @@ function sameRects(a: GravRect[], b: GravRect[]): boolean {
   })
 }
 
-function GravityIndicator({
-  containerRef,
-  activeIndex,
-  className,
-  revision = "",
-  hidden = false,
-  instant = false,
-  drive,
-}: {
-  containerRef: React.RefObject<HTMLElement | null>
-  activeIndex: number
-  className?: string
-  /** Change this when the set/order of items changes so metrics re-measure. */
-  revision?: string
-  /** Fade the blob out (drag-lens active) while its transform keeps tracking. */
-  hidden?: boolean
-  /**
-   * Place the blob with NO animation. For the frames where animating would be
-   * wrong rather than pretty: while the sidebar is still opening (the spring
-   * would only get going as the panel lands, so the blob visibly arrived a
-   * beat late), and under the drag lens (it must already be where the lens
-   * lands, or it springs across the bar the moment the route catches up).
-   */
-  instant?: boolean
-  /** Filled with the finger's handle on the highlight (see `HighlightDrive`). */
-  drive?: React.Ref<HighlightDrive>
-}) {
-  const reduce = useReducedMotion()
+/** Every `[data-grav-item]`'s box inside `containerRef`, in its content
+ *  coordinates, re-measured by a ResizeObserver (published only on a change). */
+function useItemRects(containerRef: React.RefObject<HTMLElement | null>, revision: string): GravRect[] {
   const [rects, setRects] = useState<GravRect[]>([])
-  // Where a finger has put the highlight, while it holds it (`drive`).
-  const followRef = useRef<number | null>(null)
 
   useEffect(() => {
     const el = containerRef.current
@@ -301,6 +263,35 @@ function GravityIndicator({
     el.querySelectorAll<HTMLElement>("[data-grav-item]").forEach((it) => ro.observe(it))
     return () => ro.disconnect()
   }, [containerRef, revision])
+  return rects
+}
+
+function GravityIndicator({
+  containerRef,
+  activeIndex,
+  className,
+  revision = "",
+  hidden = false,
+  instant = false,
+}: {
+  containerRef: React.RefObject<HTMLElement | null>
+  activeIndex: number
+  className?: string
+  /** Change this when the set/order of items changes so metrics re-measure. */
+  revision?: string
+  /** Fade the blob out (drag-lens active) while its transform keeps tracking. */
+  hidden?: boolean
+  /**
+   * Place the blob with NO animation. For the frames where animating would be
+   * wrong rather than pretty: while the sidebar is still opening (the spring
+   * would only get going as the panel lands, so the blob visibly arrived a
+   * beat late), and under the drag lens (it must already be where the lens
+   * lands, or it springs across the bar the moment the route catches up).
+   */
+  instant?: boolean
+}) {
+  const reduce = useReducedMotion()
+  const rects = useItemRects(containerRef, revision)
 
   // The highlight's move is sampled (`slideTrack`) and handed to WAAPI with
   // linear easing, so it composites off the main thread — a JS-ticked move
@@ -325,8 +316,6 @@ function GravityIndicator({
     const t = rects[activeIndex]
     const prev = prevTargetRef.current
     prevTargetRef.current = t ? { left: t.left, top: t.top } : null
-    // A finger holds it: the route catching up moves nothing.
-    if (followRef.current !== null) return
     // No animation on the first placement, when the blob is parked instantly,
     // or for a re-measure that didn't actually move it.
     if (!shape || !box || !t || !prev || reduce || instant) return
@@ -379,64 +368,6 @@ function GravityIndicator({
     )
   }, [activeIndex, rects, reduce, instant])
 
-  // The finger's handle. `place` writes the transform straight onto the box
-  // (no render per move); a render in between (the route catching up) writes
-  // React's own transform, and the layout effect below puts the finger's back
-  // before that frame paints.
-  const topRef = useRef(0)
-  const targetRef = useRef(target)
-  const reduceRef = useRef(reduce)
-  useLayoutEffect(() => {
-    topRef.current = target?.top ?? 0
-    targetRef.current = target
-    reduceRef.current = reduce
-  })
-  useImperativeHandle(
-    drive,
-    () => ({
-      place: (left) => {
-        const box = blobRef.current?.parentElement
-        if (!box) return
-        if (followRef.current === null) {
-          travelRef.current?.cancel()
-          travelRef.current = null
-          animatedToRef.current = null
-        }
-        followRef.current = left
-        box.style.transform = `translate(${left}px, ${topRef.current}px)`
-      },
-      release: () => {
-        // From where the finger let go into the tab it chose — quick at
-        // first, then easing in (the reference: three-quarters of the way in
-        // the first 100ms, home by ~400). The route has already moved there
-        // (it follows the finger), so nothing goes back to the tab the finger
-        // left: that return trip was the flash on release (the owner, Dec 2026).
-        const left = followRef.current
-        followRef.current = null
-        const box = blobRef.current?.parentElement
-        const t = targetRef.current
-        if (left === null || !box || !t) return
-        box.style.transform = `translate(${t.left}px, ${t.top}px)`
-        prevTargetRef.current = { left: t.left, top: t.top }
-        if (reduceRef.current || Math.abs(t.left - left) < 0.5) return
-        const xs = settleTrack()
-        const dx = t.left - left
-        flightRef.current = { fromLeft: left, fromTop: t.top, dx, dy: 0, xs, ms: SETTLE_MS }
-        animatedToRef.current = { left: t.left, top: t.top }
-        travelRef.current = box.animate(
-          xs.map((x) => ({ transform: `translate(${left + dx * x}px, ${t.top}px)` })),
-          { duration: SETTLE_MS, easing: "linear" },
-        )
-      },
-    }),
-    [],
-  )
-  useLayoutEffect(() => {
-    const left = followRef.current
-    const box = blobRef.current?.parentElement
-    if (left !== null && box) placeBox(box, left, topRef.current)
-  })
-
   return (
     <div
       aria-hidden
@@ -475,6 +406,284 @@ function GravityIndicator({
         className={cn("h-full w-full rounded-full bg-[var(--on-surface-active)]", className)}
       />
     </div>
+  )
+}
+
+/**
+ * The tab bar's highlight — TWO capsules, after the Claude app's bar (the
+ * owner, Dec 2026: "when sliding around with long touchdown, active tab is
+ * still highlighted while icon is unfilled. I want the full characteristic
+ * of this"). Measured off the owner's video, frame by frame:
+ *
+ * - The REST capsule marks the tab the bar is on. It never slides.
+ * - A press shows where the finger is: on another tab a faint capsule grows
+ *   in at ~70% of the tab (`PRESS_SCALE`); on the tab already chosen its own
+ *   capsule shrinks to that size.
+ * - A TAP, once the finger lifts: the old capsule goes (`FADE_MS`) while the
+ *   pressed one grows to full and full strength (`GROW_MS`). No slide.
+ * - Hold and SLIDE: the LENS — a second, full capsule — follows the finger,
+ *   and the rest capsule STAYS on the tab the slide began on, its icon
+ *   unfilled once the lens has left it (the icons fill by the lens's
+ *   distance, `writeSel`). Let go and the lens settles into its tab
+ *   (`SETTLE_MS`) while the old capsule fades; then the rest capsule takes
+ *   the new place and the lens goes.
+ *
+ * Everything is imperative (WAAPI on transform and opacity, transforms
+ * written straight onto the boxes): React renders the two boxes once and
+ * never writes their transforms, so a render mid-gesture moves nothing.
+ */
+export type BarHighlightHandle = {
+  press: (i: number) => void
+  lift: (left: number) => void
+  follow: (left: number) => void
+  settle: (i: number) => void
+  tap: (i: number) => void
+  cancel: () => void
+}
+
+const PRESS_SCALE = 0.7
+const PRESS_MS = 110
+const GROW_MS = 200
+const FADE_MS = 80
+
+function BarHighlight({
+  containerRef,
+  index,
+  revision,
+  handle,
+}: {
+  containerRef: React.RefObject<HTMLElement | null>
+  index: number
+  revision: string
+  handle: React.Ref<BarHighlightHandle>
+}) {
+  const reduce = useReducedMotion()
+  const rects = useItemRects(containerRef, revision)
+  const restBox = useRef<HTMLDivElement>(null)
+  const restFill = useRef<HTMLDivElement>(null)
+  const lensBox = useRef<HTMLDivElement>(null)
+  const lensFill = useRef<HTMLDivElement>(null)
+  const rectsRef = useRef(rects)
+  const indexRef = useRef(index)
+  const reduceRef = useRef(reduce)
+  /** The tab the rest capsule is drawn on. */
+  const restAt = useRef(index)
+  /** A gesture (or a crossfade) is under way; the route catching up waits. */
+  const busy = useRef(false)
+  const pressedRest = useRef(false)
+  const lensLeft = useRef(0)
+  const timer = useRef(0)
+
+  const stopAll = () => {
+    for (const el of [restFill.current, lensFill.current, lensBox.current]) {
+      el?.getAnimations().forEach((a) => a.cancel())
+    }
+  }
+  const placeRest = (i: number) => {
+    const r = rectsRef.current[i]
+    const box = restBox.current
+    restAt.current = i
+    if (!box) return
+    box.hidden = !r
+    if (r) box.style.transform = `translate(${r.left}px, ${r.top}px)`
+  }
+  const placeLens = (left: number) => {
+    const box = lensBox.current
+    const top = rectsRef.current[0]?.top ?? 0
+    lensLeft.current = left
+    if (box) box.style.transform = `translate(${left}px, ${top}px)`
+  }
+  const showLens = (on: boolean) => {
+    if (lensBox.current) lensBox.current.style.visibility = on ? "visible" : "hidden"
+  }
+  // The gesture is over: the rest capsule on `i`, at full strength; no lens.
+  const finish = (i: number) => {
+    window.clearTimeout(timer.current)
+    stopAll()
+    placeRest(i)
+    showLens(false)
+    busy.current = false
+    pressedRest.current = false
+    // The route moved on meanwhile (a keyboard, the back button).
+    if (indexRef.current !== i) crossTo(indexRef.current)
+  }
+  const after = (ms: number, i: number) => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => finish(i), ms)
+  }
+  // The old capsule goes; the new one grows in where it is (`from` its press).
+  const crossTo = (i: number, from = { scale: PRESS_SCALE, opacity: 0.55 }) => {
+    const r = rectsRef.current[i]
+    if (!r || reduceRef.current) {
+      finish0(i)
+      return
+    }
+    busy.current = true
+    placeLens(r.left)
+    showLens(true)
+    lensFill.current?.animate(
+      [{ transform: `scale(${from.scale})`, opacity: from.opacity }, { transform: "scale(1)", opacity: 1 }],
+      { duration: GROW_MS, easing: TAP_EASE_CSS, fill: "forwards" },
+    )
+    restFill.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: "linear", fill: "forwards" })
+    after(GROW_MS, i)
+  }
+  // Straight there (no motion, or nothing to come from).
+  const finish0 = (i: number) => {
+    window.clearTimeout(timer.current)
+    stopAll()
+    placeRest(i)
+    showLens(false)
+    busy.current = false
+    pressedRest.current = false
+  }
+
+  useLayoutEffect(() => {
+    rectsRef.current = rects
+    reduceRef.current = reduce
+    // A re-measure re-places what is at rest (a gesture keeps its own).
+    if (!busy.current) placeRest(restAt.current)
+  })
+  useLayoutEffect(() => {
+    indexRef.current = index
+    if (busy.current || index === restAt.current) return
+    crossTo(index)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the imperative helpers read refs only
+  }, [index])
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  useImperativeHandle(
+    handle,
+    () => ({
+      press: (i) => {
+        if (reduceRef.current) return
+        // A crossfade still running ends where it was going.
+        if (busy.current) finish0(indexRef.current)
+        const r = rectsRef.current[i]
+        if (!r) return
+        busy.current = true
+        window.clearTimeout(timer.current)
+        if (i === restAt.current) {
+          pressedRest.current = true
+          restFill.current?.animate([{ transform: "scale(1)" }, { transform: `scale(${PRESS_SCALE})` }], {
+            duration: PRESS_MS,
+            easing: TAP_EASE_CSS,
+            fill: "forwards",
+          })
+        } else {
+          placeLens(r.left)
+          showLens(true)
+          lensFill.current?.animate(
+            [{ transform: "scale(0.55)", opacity: 0 }, { transform: `scale(${PRESS_SCALE})`, opacity: 0.55 }],
+            { duration: PRESS_MS, easing: TAP_EASE_CSS, fill: "forwards" },
+          )
+        }
+      },
+      lift: (left) => {
+        busy.current = true
+        window.clearTimeout(timer.current)
+        const fromRest = pressedRest.current
+        pressedRest.current = false
+        if (fromRest) {
+          restFill.current?.animate([{ transform: `scale(${PRESS_SCALE})` }, { transform: "scale(1)" }], {
+            duration: PRESS_MS,
+            easing: TAP_EASE_CSS,
+            fill: "forwards",
+          })
+        }
+        placeLens(left)
+        showLens(true)
+        lensFill.current?.getAnimations().forEach((a) => a.cancel())
+        lensFill.current?.animate(
+          [
+            { transform: `scale(${PRESS_SCALE})`, opacity: fromRest ? 1 : 0.55 },
+            { transform: "scale(1)", opacity: 1 },
+          ],
+          { duration: PRESS_MS, easing: TAP_EASE_CSS, fill: "forwards" },
+        )
+      },
+      follow: (left) => placeLens(left),
+      settle: (i) => {
+        const r = rectsRef.current[i]
+        const box = lensBox.current
+        if (!r || !box || reduceRef.current) {
+          finish0(i)
+          return
+        }
+        const from = lensLeft.current
+        const top = r.top
+        const dx = r.left - from
+        box.style.transform = `translate(${r.left}px, ${top}px)`
+        lensLeft.current = r.left
+        if (Math.abs(dx) >= 0.5) {
+          box.animate(
+            settleTrack().map((x) => ({ transform: `translate(${from + dx * x}px, ${top}px)` })),
+            { duration: SETTLE_MS, easing: "linear" },
+          )
+        }
+        if (i !== restAt.current) {
+          restFill.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: GROW_MS, easing: "linear", fill: "forwards" })
+        }
+        // Held until the lens has landed and the old capsule has gone.
+        after(Math.abs(dx) >= 0.5 ? SETTLE_MS : i !== restAt.current ? GROW_MS : 0, i)
+      },
+      tap: (i) => {
+        if (i === restAt.current) {
+          if (pressedRest.current) {
+            restFill.current?.animate([{ transform: `scale(${PRESS_SCALE})` }, { transform: "scale(1)" }], {
+              duration: GROW_MS,
+              easing: TAP_EASE_CSS,
+              fill: "forwards",
+            })
+          }
+          after(GROW_MS, i)
+          return
+        }
+        lensFill.current?.getAnimations().forEach((a) => a.cancel())
+        crossTo(i)
+      },
+      cancel: () => {
+        if (pressedRest.current) {
+          restFill.current?.animate([{ transform: `scale(${PRESS_SCALE})` }, { transform: "scale(1)" }], {
+            duration: PRESS_MS,
+            easing: TAP_EASE_CSS,
+            fill: "forwards",
+          })
+        } else {
+          lensFill.current?.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: PRESS_MS, fill: "forwards" })
+        }
+        after(PRESS_MS, restAt.current)
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the helpers read refs only
+    [],
+  )
+
+  const size = rects[0]
+  // `--on-surface-active`, the selected-thing fill, opaque (see the sidebar's
+  // `GravityIndicator`). Neither box carries a React-owned transform.
+  const fill = "h-full w-full rounded-full bg-[var(--on-surface-active)]"
+  return (
+    <>
+      <div
+        ref={restBox}
+        aria-hidden
+        data-grav-blob
+        className="pointer-events-none absolute left-0 top-0 z-0"
+        style={{ width: size?.width, height: size?.height }}
+      >
+        <div ref={restFill} className={fill} />
+      </div>
+      <div
+        ref={lensBox}
+        aria-hidden
+        data-bar-lens
+        className="pointer-events-none absolute left-0 top-0 z-0"
+        style={{ width: size?.width, height: size?.height, visibility: "hidden" }}
+      >
+        <div ref={lensFill} className={fill} />
+      </div>
+    </>
   )
 }
 
@@ -545,7 +754,7 @@ const PillBarContent = memo(function PillBarContent({
   // or two before the route caught up (the "flash" on release). Each icon
   // fills as the highlight nears it (`--sel`, nav-glyph.tsx). A plain tap
   // never starts it (10px slop).
-  const drive = useRef<HighlightDrive | null>(null)
+  const bar = useRef<BarHighlightHandle | null>(null)
   // The tab the finger last chose, until the route has caught up with it.
   const [heldIndex, setHeldIndex] = useState(-1)
   const [label, setLabel] = useState<{ text: string } | null>(null)
@@ -565,6 +774,8 @@ const PillBarContent = memo(function PillBarContent({
     last: number
     /** The tab the route was last sent to. */
     routed: number
+    /** The tab the press began on. */
+    pressed: number
   } | null>(null)
   const shownIndex = heldIndex >= 0 ? heldIndex : activeIndex
   const shownRef = useRef(shownIndex)
@@ -615,7 +826,7 @@ const PillBarContent = memo(function PillBarContent({
       const goal = Math.max(lo, Math.min(hi, drag.fingerX))
       // A little behind the finger, as the reference's does.
       drag.x += (goal - drag.x) * (1 - Math.exp(-dt / 45))
-      drive.current?.place(drag.x - drag.width / 2)
+      bar.current?.follow(drag.x - drag.width / 2)
       writeSel(drag.x)
       moveTabSlide(drag.x)
       const lab = labelRef.current
@@ -639,19 +850,28 @@ const PillBarContent = memo(function PillBarContent({
       const r = it.getBoundingClientRect()
       return r.left - base.left + r.width / 2
     })
+    const fingerX = e.clientX - base.left
+    let pressed = 0
+    centres.forEach((c, i) => {
+      if (Math.abs(fingerX - c) < Math.abs(fingerX - centres[pressed])) pressed = i
+    })
+    // The press shows at once (`BarHighlight`): a faint capsule on another
+    // tab, the chosen tab's own capsule shrinking on it.
+    bar.current?.press(pressed)
     dragRef.current = {
       startX: e.clientX,
       active: false,
-      nearest: shownIndex,
+      nearest: pressed,
       left: base.left,
       top: base.top,
       centres,
       width: items[0]?.getBoundingClientRect().width ?? 1,
       fingerX: e.clientX - base.left,
-      x: centres[shownIndex] ?? e.clientX - base.left,
+      x: centres[pressed] ?? fingerX,
       raf: 0,
       last: 0,
       routed: shownIndex,
+      pressed,
     }
   }, [reduce, shownIndex])
 
@@ -669,6 +889,9 @@ const PillBarContent = memo(function PillBarContent({
       }
       tabsRef.current?.setAttribute("data-nav-dragging", "")
       beginTabSlide(tabs, drag.centres, drag.width, drag.routed, drag.x)
+      // The lens comes out of the press and follows the finger; the tab the
+      // slide began on keeps its capsule.
+      bar.current?.lift(drag.x - drag.width / 2)
       startLoop()
     }
     let nearest = 0
@@ -695,6 +918,12 @@ const PillBarContent = memo(function PillBarContent({
   const handleLensEnd = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
     if (!drag?.active) {
+      // A tap: the old capsule goes and the pressed one grows in (the click
+      // that follows navigates). A cancelled press takes its capsule back.
+      if (drag) {
+        if (e.type === "pointerup") bar.current?.tap(drag.pressed)
+        else bar.current?.cancel()
+      }
       dragRef.current = null
       return
     }
@@ -710,11 +939,10 @@ const PillBarContent = memo(function PillBarContent({
     // highlight settles into it from where it was.
     // Its tab is the route's already (it changed as the finger crossed in);
     // a cancelled gesture changes nothing more.
-    void e
     shownRef.current = drag.nearest
     dragRef.current = null
     writeSel(null)
-    drive.current?.release()
+    bar.current?.settle(drag.nearest)
     setLabel(null)
     // The page opens now, under the slide's sheet (`TabSlideSheet`), which
     // fades off it once it is there — not as each tab was crossed: a page per
@@ -796,12 +1024,12 @@ const PillBarContent = memo(function PillBarContent({
           }
         }}
       >
-        <GravityIndicator
+        <BarHighlight
           containerRef={tabsRef}
           // The tab the finger chose, until the route has caught up with it.
-          activeIndex={shownIndex}
+          index={shownIndex}
           revision={tabs.join(",")}
-          drive={drive}
+          handle={bar}
         />
         {tabs.map((tabKey, i) => {
           const tab = TAB_CONFIG[tabKey]

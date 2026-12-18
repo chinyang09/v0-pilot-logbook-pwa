@@ -15,6 +15,13 @@
  * finger is down; on release the chosen tab opens (the bar pushes the route)
  * and this sheet fades off the page arriving under it.
  *
+ * The sheet starts where the page's own sheet is (the owner, Dec 2026: "the
+ * sheet … is also dependent on the existing active sheet position. Either
+ * lower due to the title or higher due to header"): under a large title it
+ * starts below the title, docked it starts under the bar. The bar's title —
+ * and the large title, which is the same element in flight — fades with the
+ * page and comes back with the arriving page's.
+ *
  * Nothing re-renders per frame: React mounts the sheet once (`active`), and
  * the bar's frame loop writes its opacity and each icon's transform straight
  * onto the elements (`moveTabSlide`).
@@ -33,10 +40,13 @@ interface SlideState {
   origin: number
   /** Set on release: the route the sheet waits for before it fades. */
   leaving: { href: string | null } | null
+  /** One per slide, so the sheet is placed once per slide. */
+  id: number
 }
 
 let state: SlideState | null = null
 let x = 0
+let nextId = 1
 const listeners = new Set<() => void>()
 let paint: (() => void) | null = null
 
@@ -45,7 +55,7 @@ function emit() {
 }
 
 export function beginTabSlide(tabs: readonly BottomNavTab[], centres: number[], width: number, origin: number, at: number) {
-  state = { tabs, centres, width, origin, leaving: null }
+  state = { tabs, centres, width, origin, leaving: null, id: nextId++ }
   x = at
   emit()
 }
@@ -77,10 +87,47 @@ export function TabSlideSheet() {
   const s = useSyncExternalStore(subscribe, snapshot, () => null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const iconRefs = useRef<(HTMLDivElement | null)[]>([])
+  const titleRef = useRef<HTMLElement[]>([])
   const pathname = usePathname()
 
+  const placedFor = useRef(0)
   useLayoutEffect(() => {
     if (!s) return
+    // Once per slide: start where the page's sheet starts, and find the bar's
+    // title to fade with it.
+    if (placedFor.current !== s.id && sheetRef.current) {
+      placedFor.current = s.id
+      const sheet = sheetRef.current
+      sheet.style.top = ""
+      const root = sheet.parentElement
+      const panel = root?.parentElement
+      // The bar's title cell (a docked title, a title in flight), and the
+      // page's own large title where it stands.
+      const titles: HTMLElement[] = []
+      const cell = document.querySelector<HTMLElement>('[data-shell-header] [data-header-title][data-title-slot="main"]')
+      if (cell) titles.push(cell)
+      if (panel) {
+        for (const el of panel.querySelectorAll<HTMLElement>("[data-large-title]")) {
+          // Not a heading the bar's copy stands in for (transparent then).
+          if (el.style.opacity === "0") continue
+          if (typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true })) titles.push(el)
+        }
+      }
+      titleRef.current = titles
+      if (root && panel) {
+        const box = root.getBoundingClientRect()
+        const barFoot = sheet.getBoundingClientRect().top
+        for (const el of panel.querySelectorAll<HTMLElement>(".page-sheet")) {
+          if (root.contains(el)) continue
+          if (typeof el.checkVisibility === "function" && !el.checkVisibility({ visibilityProperty: true })) continue
+          const top = el.getBoundingClientRect().top
+          if (top > barFoot + 0.5 && top < box.bottom - 80) {
+            sheet.style.top = `${top - box.top}px`
+            break
+          }
+        }
+      }
+    }
     const draw = () => {
       const sheet = sheetRef.current
       if (!sheet || !state) return
@@ -89,7 +136,14 @@ export function TabSlideSheet() {
       // The page stays while the finger is over its own tab, and is gone by
       // the time it is halfway to the next.
       const away = Math.abs(centres[origin] - x) / width
-      if (!state.leaving) sheet.style.opacity = String(Math.min(1, away * 2.2))
+      if (!state.leaving) {
+        const shown = Math.min(1, away * 2.2)
+        sheet.style.opacity = String(shown)
+        for (const title of titleRef.current) {
+          title.style.transition = ""
+          title.style.opacity = String(1 - shown)
+        }
+      }
       centres.forEach((c, i) => {
         const el = iconRefs.current[i]
         if (!el) return
@@ -114,7 +168,16 @@ export function TabSlideSheet() {
   useEffect(() => {
     if (!leaving) return
     const sheet = sheetRef.current
+    const titles = titleRef.current
+    // The arriving page's title comes in as the sheet goes.
+    const giveTitleBack = (ms: number) => {
+      for (const title of titles) {
+        title.style.transition = ms ? `opacity ${ms}ms var(--panel-ease)` : ""
+        title.style.opacity = ""
+      }
+    }
     const done = () => {
+      giveTitleBack(0)
       state = null
       emit()
     }
@@ -129,6 +192,7 @@ export function TabSlideSheet() {
     }
     sheet.style.transition = `opacity ${FADE_MS}ms var(--panel-ease)`
     sheet.style.opacity = "0"
+    giveTitleBack(FADE_MS)
     const t = window.setTimeout(done, FADE_MS + 20)
     return () => window.clearTimeout(t)
   }, [leaving, arrived])
