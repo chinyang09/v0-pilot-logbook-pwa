@@ -106,4 +106,11 @@ describe("PALETTE_BOOT_SCRIPT — the navigation bar's cookie", () => {
     })
     expect(b.bar()).toBe("0b0b0b")
   })
+
+  it("says 'system' while the theme follows the phone, whatever the mode on screen", () => {
+    const b = boot({ storage: { theme: "system" }, osDark: false })
+    expect(b.bar()).toBe("system")
+    b.setClass("dark")
+    expect(b.bar()).toBe("system")
+  })
 })

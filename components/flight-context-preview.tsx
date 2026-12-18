@@ -111,12 +111,16 @@ export function FlightContextPreview({
   displayPrefs,
   onSelect,
   onClose,
+  railClear = false,
 }: {
   flight: FlightLog;
   anchor: PreviewAnchor;
   displayPrefs?: DisplayPreferences;
   onSelect: (action: FlightQuickAction) => void;
   onClose: () => void;
+  /** The row it grew from keeps room inside for the year rail (`pr-6`); the
+   *  copy lays its compact body out the same, or it shifts as it opens. */
+  railClear?: boolean;
 }) {
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -263,7 +267,7 @@ export function FlightContextPreview({
             animate={{ clipPath: open ? fullClip : rowClip }}
             transition={motionT}
           >
-            <div className="px-3 py-1">
+            <div className={railClear ? "py-1 pl-3 pr-6" : "px-3 py-1"}>
               <FlightCardBody flight={flight} displayPrefs={displayPrefs} />
             </div>
 

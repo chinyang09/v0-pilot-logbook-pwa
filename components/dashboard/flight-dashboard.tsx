@@ -853,12 +853,38 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // collapsed anytime, and another widget can be expanded" — after a tiling
   // window manager, where the focused window fills the space and the others
   // wait). Read off the grid's scroller at the tap, and again on a resize.
+  // The page has a large title that docks (`PageContainer`'s `fill`), so
+  // with it undocked the grid's foot waits under the nav: the card takes the
+  // part of the grid that is ON SCREEN — down to where the grid's foot rests
+  // once docked (the scroller's bottom less the deck's own bottom clearance).
   const gridBoxNow = React.useCallback((): WidgetAnchor | null => {
-    const r = deckRef.current?.querySelector("[data-bento-scroll]")?.getBoundingClientRect()
-    return r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+    const deck = deckRef.current
+    const r = deck?.querySelector("[data-bento-scroll]")?.getBoundingClientRect()
+    if (!deck || !r || r.width <= 0 || r.height <= 0) return null
+    const scroller = deck.closest("main")
+    const pad = deck.parentElement ? parseFloat(getComputedStyle(deck.parentElement).paddingBottom) || 0 : 0
+    const foot = scroller ? scroller.getBoundingClientRect().bottom - pad : r.bottom
+    const height = Math.max(0, Math.min(r.bottom, foot) - r.top)
+    return height > 0 ? { left: r.left, top: r.top, width: r.width, height } : null
   }, [])
   const open = React.useCallback(
-    (id: WidgetId, anchor: WidgetAnchor) => {
+    (id: WidgetId, tile: WidgetAnchor) => {
+      // A card hangs from the bar, as the Summary's calendar and the header
+      // search do, so the title DOCKS first: the page goes to the scroll at
+      // which the grid fills the panel under the bar (the room is exactly
+      // that, `fill`), in the tap, and the tile's box moves with it — the
+      // card still grows out of its tile. Undocked, the card stopped at the
+      // nav with the grid's foot peeking out under it.
+      let anchor = tile
+      const scroller = deckRef.current?.closest("main")
+      if (scroller) {
+        const docked = scroller.scrollHeight - scroller.clientHeight
+        const by = docked - scroller.scrollTop
+        if (by > 0.5) {
+          scroller.scrollTop = docked
+          anchor = { ...tile, top: tile.top - by }
+        }
+      }
       setSheet({ id, anchor, size: placedSizes.get(id) ?? CARD_SIZE, region: gridBoxNow() })
       nav.prefetchSection(id)
     },
@@ -891,6 +917,18 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   React.useLayoutEffect(() => {
     sheetOpenRef.current = sheet !== null
   }, [sheet])
+  // While a card is open the PAGE holds still: the card is placed on the
+  // screen (fixed), so a page scrolled under it would slide the tiles it
+  // veils out from under it. The timeline inside keeps its own scroll.
+  const cardOpen = sheet !== null
+  React.useLayoutEffect(() => {
+    const scroller = deckRef.current?.closest("main")
+    if (!scroller || !cardOpen) return
+    scroller.style.overflowY = "hidden"
+    return () => {
+      scroller.style.overflowY = ""
+    }
+  }, [cardOpen])
   if (behind && !behind.seen && selectedId === behind.flightId) setBehind({ ...behind, seen: true })
   if (behind?.seen && !selectedId) setBehind(null)
   // On a phone the flight SLIDES IN over the card (`.detail-push`): the card

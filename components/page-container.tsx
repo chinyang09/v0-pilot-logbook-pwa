@@ -33,6 +33,16 @@ interface PageContainerProps {
    * (`useCollapsingTitle`), so the page is never left unnamed.
    */
   title?: string
+  /**
+   * The sheet is a full-height flex column for a page laid out TO the height
+   * (the Flight Deck): its content takes what the room leaves, and the room
+   * is the panel plus the scroll at which the title docks — so docked, the
+   * content fills the panel under the bar exactly, and undocked its foot
+   * waits under the nav like any page's (the owner, Dec 2026: every page
+   * with a title that slides into the header). The content brings its own
+   * bottom clearance.
+   */
+  fill?: boolean
 }
 
 /**
@@ -55,7 +65,7 @@ function RoutedPageContainer(props: PageContainerProps) {
   return <PageContainerAt {...props} mountPathname={mountPathname} />
 }
 
-function PageContainerAt({ children, header, className, rightContent, mainRef, scrollRestoreKey, title, mountPathname }: PageContainerProps & { mountPathname: string }) {
+function PageContainerAt({ children, header, className, rightContent, mainRef, scrollRestoreKey, title, fill, mountPathname }: PageContainerProps & { mountPathname: string }) {
 
   // Remember/restore this page's scroll position across navigation (resets on PWA close).
   const restoreKey = scrollRestoreKey === undefined ? mountPathname : scrollRestoreKey
@@ -111,11 +121,13 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
           <div data-title-room className="flex min-h-full flex-col">
             <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
             <h1 ref={titleRef} data-large-title className="truncate px-4 pb-3 pt-[3px] text-[1.8rem] font-bold leading-[1.2] tracking-tight">{title}</h1>
-            <div className="page-sheet">
+            <div className={cn("page-sheet", fill && "flex min-h-0 flex-1 flex-col")}>
               {/* What slides on a tab switch: the sheet's content, never the
                   sheet itself (`page-tab-*` in globals.css). */}
-              <div data-tab-slide>{children}</div>
-              <div className="h-chrome-bottom" />
+              <div data-tab-slide className={fill ? "flex min-h-0 flex-1 flex-col" : undefined}>
+                {children}
+              </div>
+              {!fill && <div className="h-chrome-bottom" />}
             </div>
           </div>
         ) : (
