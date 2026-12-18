@@ -91,3 +91,18 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   }
   return null
 }
+
+/**
+ * A page with no large title (the Flight Deck: laid out to the height, it
+ * never scrolls) still names itself in the bar, where every other page's
+ * title docks (the owner, Dec 2026: "header and title for other pages that
+ * now do not have them").
+ */
+export function useBarTitle(key: string | null, title: string) {
+  const [owner] = useState(() => Symbol("header-title"))
+  useEffect(() => {
+    if (!key) return
+    setHeaderTitle(key, { title, mode: "bar", collapsed: true, titleEl: null, scroller: null, owner })
+    return () => clearHeaderTitle(key, owner)
+  }, [key, title, owner])
+}

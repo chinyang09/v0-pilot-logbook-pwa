@@ -1944,7 +1944,7 @@ widget can be expanded" — after a tiling window manager):
 
 | | Rule |
 |---|---|
-| the header | the drawer at the top left, as on every page, and the page under `--chrome-top` + `--content-top-gap` like the rest (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
+| the header | the drawer at the top left, as on every page, "Flight Deck" in the bar where a docked title rests (`useBarTitle` — the deck never scrolls, so it has no large title), and the page under `--chrome-top` + `--content-top-gap` like the rest (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
 | chips | `DeckChips` (`dashboard-actions.tsx`), portalled, where the undo toast sits: ADD WIDGET and DONE while arranging, nothing else. Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
 | region card | `WidgetSheet`'s `region` — the grid's box (`[data-bento-scroll]`, read at the tap and on a resize): the card grows from its tile to the grid's place, as tall as the grid and as wide (up to `REGION_MAX_PX` 720, over its tile, inside the grid — the tiles beside it veiled). No scrim over the timeline, no focus trap, no menu lock: the timeline above keeps scrolling and the card reads at its pointer. Collapse is a button in the title bar (`CardTitle`'s `onCollapse`), Escape or Back; it goes back into its tile. Another widget is opened by collapsing and tapping it — a row of the other widgets under the title bar (a dock) was built and taken out (the owner: "I don't need the carousel") |
 
@@ -4235,7 +4235,10 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   OTP group while verifying. The full-border "confirmed" glow stays via the
   `.totp-success` box-shadow.
 - **Nav highlight** (`GravityIndicator` in `components/nav-pill.tsx`) — the
-  active-tab/item highlight (pill bar + bottom nav + sidebar). It SLIDES to
+  SIDEBAR's highlight, placed instantly (below). The tab BAR has its own,
+  `BarHighlight` — two capsules that never slide between tabs ("A TAP …" and
+  "Hold and slide on the bar", below). What follows is the move
+  `GravityIndicator` keeps for a non-instant caller. It SLIDES to
   its tab: one eased move (`slideTrack`, the tap curve over `SLIDE_MS` = `TAP_MS` 140), sampled
   into WAAPI `transform` keyframes with linear easing, and no shape at all. It
   was a soft body — two damped oscillators, one for the travel and one for a
@@ -4422,10 +4425,13 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
 - **Hold and slide on the bar** (`PillBarContent` in `components/nav-pill.tsx`;
   the owner, Dec 2026, after the Claude app's bar: "when long hold and
   sliding between tabs, I want video 2's behaviour") — press on the bar and
-  slide: the HIGHLIGHT FOLLOWS THE FINGER, a little behind it (eased toward
-  it each frame, `1 − e^(−dt/45ms)`, kept between the first and last tab),
-  placed straight onto its box through `HighlightDrive` (no render per
-  move); a white LABEL over the finger names the tab under it (a phone's
+  slide: a second capsule, the LENS, FOLLOWS THE FINGER, a little behind it
+  (eased toward it each frame, `1 − e^(−dt/45ms)`, kept between the first
+  and last tab), written straight onto its box (`BarHighlight`'s `follow`,
+  no render per move), while the tab the slide began on KEEPS ITS CAPSULE
+  with its icon UNFILLED once the lens has left it (the owner, Dec 2026,
+  video 3: "active tab is still highlighted while icon is unfilled"; the
+  icons fill by the lens's distance); a white LABEL over the finger names the tab under it (a phone's
   bar, `.nav-slide-label`, portalled — the bar clips); a `tick` and the
   icon's motion as each tab is crossed into. The SHEET is a CAROUSEL
   (`TabSlideSheet`, `components/tab-slide-sheet.tsx`; the owner's second
@@ -4441,18 +4447,29 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   round opened each tab as it was crossed — a heavy mount under a moving
   finger, and the arriving pages' state churned. The sheet mounts once; the
   bar's frame loop writes its opacity and the icons' transforms
-  (`moveTabSlide`). Let go and the highlight SETTLES from where it is into
-  that tab (`SETTLE_MS` 380 on the panel curve — the reference:
-  three-quarters of the way in ~100ms, home by ~400); `heldIndex` holds the
+  (`moveTabSlide`). The sheet STARTS WHERE THE PAGE'S OWN SHEET IS (the
+  owner: "either lower due to the title or higher due to header" — the
+  visible `.page-sheet`'s top when it stands below the bar, else under the
+  bar), and the bar's title and the page's large title (`[data-large-title]`
+  where it stands, not one the bar's copy stands in for) fade with the page
+  and come back as the sheet goes. Let go and the lens SETTLES from where it
+  is into that tab (`SETTLE_MS` 380 on the panel curve — the reference:
+  three-quarters of the way in ~100ms, home by ~400) while the old capsule
+  fades; then the rest capsule takes the place and the lens goes. `heldIndex` holds the
   chosen tab until the route has caught up (1.5s at most), so it never goes
   back to the page being left. A plain tap never starts it (10px slop), and
   a capture-phase guard swallows the drag's synthesised click.
-- **A TAP moves the highlight at once** (`heldIndex` set in the tab's
-  `onClick`), and the highlight's move starts in a LAYOUT effect: as a
-  passive effect it waited behind the arriving page's own effects, and on a
-  phone it set off ~370ms after the page was already on screen (the owner's
-  video, Dec 2026). The move only writes (an animation from numbers held),
-  so starting it before paint forces no layout.
+- **A TAP crossfades the highlight, IN PLACE, from the PRESS** (`BarHighlight`,
+  measured off the owner's video, Dec 2026): on the press a faint capsule
+  grows in on the pressed tab at 70% of it (`PRESS_SCALE`, 110ms; on the tab
+  already chosen its own capsule shrinks to that size); on the lift the old
+  capsule goes (`FADE_MS` 80) while the pressed one grows to full strength
+  (`GROW_MS` 200). It never slides between tabs. A route change with no
+  press (a key, Back, the sidebar) runs the same crossfade. All of it is
+  WAAPI on the two fills and transforms written onto their boxes — React
+  never owns their transforms, so a render mid-gesture moves nothing — and
+  it starts on the press itself, before the route: it set off ~370ms after
+  the page arrived when the move waited in a passive effect.
 - **The tab icons are OUTLINED, and FILLED when chosen** (`NavGlyph`,
   `components/nav-glyph.tsx`; the owner: "when selected vs not selected, I
   want it in the same effect as video 2"). Each glyph is drawn twice from
@@ -6958,11 +6975,11 @@ When making changes, be aware of these high-impact files:
 - Do not give the morph different open and close leads — one `MORPH_LEAD` keeps the two directions exact mirrors, which is what makes the top pill and the bottom pill read as the same animation
 - Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a blur back into the header band. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
 - Do not put `width: auto` back on the nav pill — `width` animates alongside `left`/`transform`, and CSS can't interpolate to `auto`, so it snaps on the morph's first frame and the pill resizes before it moves. Keep the measured px endpoint from `usePillWidth` (measured only while settled as a pill, in a ResizeObserver callback)
-- Do not open a page per tab crossed while sliding along the bar, or snap its held highlight tab to tab — the highlight follows the finger (`HighlightDrive`), the sheet is the carousel (`TabSlideSheet`), the chosen tab opens on release under that sheet, and `heldIndex` keeps the highlight off the tab being left until the route arrives. And draw a nav icon through `NavGlyph` (outline / filled by `--sel`, moved by `playNavGlyph`), never a bare Lucide icon in the bar or the sidebar
-- Do not start the tab highlight's move in a passive effect, or only once the route has committed — the tap sets `heldIndex`, and the move starts in a layout effect
+- Do not open a page per tab crossed while sliding along the bar, or snap its held highlight tab to tab — the LENS follows the finger while the origin tab keeps its capsule (icon unfilled), a tap crossfades from the press, and nothing in the bar slides between tabs (`BarHighlight`); the sheet starts at the origin page's sheet top and fades the titles; the sheet is the carousel (`TabSlideSheet`), the chosen tab opens on release under that sheet, and `heldIndex` keeps the highlight off the tab being left until the route arrives. And draw a nav icon through `NavGlyph` (outline / filled by `--sel`, moved by `playNavGlyph`), never a bare Lucide icon in the bar or the sidebar
+- Do not start the tab highlight's change in a passive effect, or only once the route has committed — it starts on the PRESS (`BarHighlight.press`), and a route change with no press in a layout effect
 - Do not animate a nav icon with framer controls or a spring — `playNavGlyph` (WAAPI keyframes on `data-a` parts)
 - Do not restore a page's scroll once at mount and give up — the page may not be tall enough yet (its content, or the title's room to dock); `useScrollRestoration` lends the title room and re-applies the position as the page grows (`keepRestoring`) until it lands or the pilot touches the page
-- Do not put a spring or a shape back on the nav highlight — it SLIDES (`slideTrack`, ease-out, sampled to WAAPI keyframes so it composites); the stretch-and-squash soft body read as springy on device. And do not move it with a Framer/JS spring: a main-thread tick hitches when a heavy page mounts. For the nav morph, keep the overlapping per-property delays (`morphTransition`) with the **asymmetric** open/close leads (closing collapses height almost fully before it moves — do not make it symmetric or simultaneous), and keep the phase advancing on **both** the fallback timer **and** the *delayed* property's `transitionEnd` (keyed to `propertyName` so the delayed group is never cut). The **pill** content stays hidden until settled (it squishes mid-morph), but the **sidebar** content is intentionally visible + interactive for the whole open span with its opacity timed to the height (reveal + growth = one motion) — do not gate it back on the settled phase (drops taps) or fade it on its own timeline (reads as two motions)
+- Do not put a spring or a shape back on the nav highlight — the bar's crossfades and its lens follows the finger (`BarHighlight`), the sidebar's is placed instantly; the stretch-and-squash soft body read as springy on device. And do not move it with a Framer/JS spring: a main-thread tick hitches when a heavy page mounts. For the nav morph, keep the overlapping per-property delays (`morphTransition`) with the **asymmetric** open/close leads (closing collapses height almost fully before it moves — do not make it symmetric or simultaneous), and keep the phase advancing on **both** the fallback timer **and** the *delayed* property's `transitionEnd` (keyed to `propertyName` so the delayed group is never cut). The **pill** content stays hidden until settled (it squishes mid-morph), but the **sidebar** content is intentionally visible + interactive for the whole open span with its opacity timed to the height (reveal + growth = one motion) — do not gate it back on the settled phase (drops taps) or fade it on its own timeline (reads as two motions)
 - Do not add a rule, material or layout that only one engine gets — iOS and Android must render the app identically. In particular do not reintroduce `@supports (-webkit-touch-callout: none)`, the WebKit-only sniff: it silently made Android's date fields shorter and its focused fields slower to take a tap. A vendor-prefixed property paired with the standard one, or inert elsewhere, is fine. The sole exception is the PWA install prompt, where the OS flow itself differs
 - Do not delete a user record outright — `deleteEntity` is a **soft delete** into Recently Deleted (30 days) and pushes an UPDATE; only `purgeEntity` writes a tombstone. Push a real delete when the user merely binned it and the row is gone on every device with nothing to restore. The one exception is discrepancies, which are import bookkeeping regenerated by the next report and stay hard. Schedule entries USED to be — that reversed when duties became hand-editable
 - Do not merge the dashboard's two pages back into one, or behind a toggle again. The Flight Deck (`/`) and the Summary (`/summary`) want opposite layouts — an instrument read in two seconds versus a month's review — and one layout serving both is what makes a dashboard a spreadsheet. The Flight Deck is laid out TO the height (no scroll), the Summary is an ordinary scrolling page
@@ -7301,6 +7318,7 @@ When making changes, be aware of these high-impact files:
 - Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
 - Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
+- Do not leave a page without a title (the logbook aside, whose calendar hangs from the bar) — a scrolling page passes `title` to `PageContainer`; one laid out to the height (the Flight Deck) names itself in the bar with `useBarTitle` (the "bar" mode: where a docked title rests, as it rests). And anything that hangs from the bar over a large title (the Summary's calendar) holds the title docked while it is open (`holdTitleDocked`), as the header search does
 - Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — measured off the owner's video of the Claude app: UP evenly with the scroll, ACROSS and SMALLER on an ease-out cubic of the same progress (`across`), so it goes out to the right first and then up into the bar — shrinking to 17px at the start of the bar's title cell, scaled about its top-left. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel (`animateScrollTop`, `SETTLE_MS`): into the bar when MORE THAN HALF of it is in the header area (`overHalfIn` — its middle above the bar's foot; the owner's rule), else back into the page. Its progress runs over the scroll at which the SHEET meets the band (`.page-sheet`), not the title's own rise. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and give the content exactly the room for the title to dock (`data-title-room`, `fitRoom`: the panel plus the dock distance) — no free play past it. The flight form's route row keeps the old "fade" mode
 - Do not write to ANOTHER record from a form control before Save — the crew card's "This is Me" switch un-flagged the current self card in the database the moment it moved, untouched by Cancel, so a stray flip left the logbook with no self card. The form changes; `handleSave` clears the other flags when it commits
 - Do not let a select show blank for a stored value it has no option for — the currency Type row read empty for any company code an import brought in. Offer the record's own value as an option (`typeOptions`); mapping it to "Custom" would rewrite the stored code on the next save

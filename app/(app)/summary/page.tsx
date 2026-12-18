@@ -60,7 +60,7 @@ export default function SummaryPage() {
 
   return (
     <div className="relative h-full">
-      <PageContainer className="[overflow-anchor:none]">
+      <PageContainer title="Summary" className="[overflow-anchor:none]">
         <DashboardCalendarSpacer height={calendarHeight}>
           <div className="mx-auto max-w-[1600px] px-panel">
             <SummaryDashboard />

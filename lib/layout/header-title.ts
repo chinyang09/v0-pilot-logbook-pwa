@@ -31,9 +31,11 @@ export interface HeaderTitleEntry {
    * panel scrolls — the header draws it, moving and shrinking with the
    * scroll, and it stays there (`components/header-title.tsx`). "fade": a
    * small copy fades in once `collapsed` (the flight form, whose "title" is
-   * its route row, not a heading).
+   * its route row, not a heading). "bar": the title stands in the bar as a
+   * docked title does, for a page with no large title to scroll (the Flight
+   * Deck, laid out to the screen's height).
    */
-  mode: "fly" | "fade"
+  mode: "fly" | "fade" | "bar"
   /** "fade" only: the large title has scrolled under the bar. */
   collapsed: boolean
   /** "fly" only: the large title, and the scroller it rides in. */

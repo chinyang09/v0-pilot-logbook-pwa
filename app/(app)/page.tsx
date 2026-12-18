@@ -14,6 +14,7 @@ import { syncService } from "@/lib/sync"
 
 import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
 import { whenIdle } from "@/lib/utils/idle"
+import { useBarTitle } from "@/hooks/use-collapsing-title"
 import { DeckChips } from "@/components/dashboard/dashboard-actions"
 import { FlightDashboard } from "@/components/dashboard/flight-dashboard"
 
@@ -40,6 +41,9 @@ export default function Dashboard() {
   // refreshes data so the retained page never shows stale numbers — at idle,
   // not in the tab switch (see whenIdle).
   const isActive = usePageActive("/", refreshAllDataWhenIdle)
+  // No large title to scroll (the deck is laid out to the height): its name
+  // stands in the bar, where every other page's title docks.
+  useBarTitle("/", "Flight Deck")
 
 
   // The WHOLE WIDTH on a desktop, like the FDP chart (the owner, Nov 2026):
