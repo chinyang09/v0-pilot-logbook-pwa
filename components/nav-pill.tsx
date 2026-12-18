@@ -9,7 +9,8 @@ import { useState, useEffect, useImperativeHandle, useLayoutEffect, useRef, useC
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import { createPortal } from "react-dom"
-import { NavGlyph } from "@/components/nav-glyph"
+import { NavGlyph, playNavGlyph, type GlyphKey } from "@/components/nav-glyph"
+import { beginTabSlide, endTabSlide, moveTabSlide } from "@/components/tab-slide-sheet"
 import { useReducedMotion } from "framer-motion"
 import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
@@ -313,7 +314,12 @@ function GravityIndicator({
   /** The running move's own terms, so where the blob IS can be computed. */
   const flightRef = useRef<{ fromLeft: number; fromTop: number; dx: number; dy: number; xs: number[]; ms: number } | null>(null)
 
-  useEffect(() => {
+  // A LAYOUT effect: the move starts in the frame the tab changes. As a
+  // passive effect it waited behind the arriving page's own effects — on a
+  // phone the highlight set off ~370ms after the page was already there (the
+  // owner's video, Dec 2026). It only WRITES (an animation from numbers it
+  // holds), so starting it before paint forces no layout.
+  useLayoutEffect(() => {
     const shape = blobRef.current
     const box = shape?.parentElement
     const t = rects[activeIndex]
@@ -611,6 +617,7 @@ const PillBarContent = memo(function PillBarContent({
       drag.x += (goal - drag.x) * (1 - Math.exp(-dt / 45))
       drive.current?.place(drag.x - drag.width / 2)
       writeSel(drag.x)
+      moveTabSlide(drag.x)
       const lab = labelRef.current
       if (lab) {
         lab.style.left = `${drag.left + goal}px`
@@ -661,6 +668,7 @@ const PillBarContent = memo(function PillBarContent({
         // capture can fail if the pointer is already gone — the drag still tracks
       }
       tabsRef.current?.setAttribute("data-nav-dragging", "")
+      beginTabSlide(tabs, drag.centres, drag.width, drag.routed, drag.x)
       startLoop()
     }
     let nearest = 0
@@ -680,14 +688,9 @@ const PillBarContent = memo(function PillBarContent({
       drag.nearest = nearest
       haptic("tick")
       setHeldIndex(nearest)
-      // The page follows the finger: open the tab as it is crossed into.
-      const href = tabHref(tabs[nearest])
-      if (href && nearest !== drag.routed) {
-        drag.routed = nearest
-        router.push(href, { scroll: false })
-      }
+      playNavGlyph(tabsRef.current?.querySelectorAll<HTMLElement>("[data-nav-glyph]")[nearest])
     }
-  }, [startLoop, mode, tabs, router])
+  }, [startLoop, mode, tabs])
 
   const handleLensEnd = useCallback((e: React.PointerEvent) => {
     const drag = dragRef.current
@@ -713,7 +716,13 @@ const PillBarContent = memo(function PillBarContent({
     writeSel(null)
     drive.current?.release()
     setLabel(null)
-  }, [writeSel])
+    // The page opens now, under the slide's sheet (`TabSlideSheet`), which
+    // fades off it once it is there — not as each tab was crossed: a page per
+    // tab passed over was a heavy mount under a moving finger.
+    const href = drag.nearest !== drag.routed ? tabHref(tabs[drag.nearest]) : undefined
+    if (href) router.push(href, { scroll: false })
+    endTabSlide(href ?? null)
+  }, [writeSel, tabs, router])
 
   useEffect(() => () => {
     const drag = dragRef.current
@@ -808,6 +817,16 @@ const PillBarContent = memo(function PillBarContent({
               data-nav-tab
               draggable={false}
               onContextMenu={suppressLinkMenu}
+              // The highlight goes to the tab on the TAP, not when the route
+              // has committed (`heldIndex` holds it until it has).
+              onClick={(e) => {
+                if (suppressClickRef.current) return
+                setHeldIndex(i)
+                if (i !== shownIndex) playNavGlyph(e.currentTarget.querySelector<HTMLElement>("[data-nav-glyph]"))
+              }}
+              onPointerEnter={(e) => {
+                if (e.pointerType === "mouse") playNavGlyph(e.currentTarget.querySelector<HTMLElement>("[data-nav-glyph]"))
+              }}
               className="relative z-[1] flex min-w-0"
             >
               {mode === "desktop" ? (
@@ -1028,7 +1047,7 @@ const SidebarNav = memo(function SidebarNav({
                 <SidebarNavItem
                   key={item.href}
                   href={item.href}
-                  icon={item.icon}
+                  glyph={item.glyph}
                   label={item.label}
                   description={item.description}
                   isActive={isItemActive(item.href)}
@@ -1045,13 +1064,13 @@ const SidebarNav = memo(function SidebarNav({
 
 const SidebarNavItem = memo(function SidebarNavItem({
   href,
-  icon,
+  glyph,
   label,
   description,
   isActive,
 }: {
   href: string
-  icon: React.ReactNode
+  glyph: GlyphKey
   label: string
   description?: string
   isActive: boolean
@@ -1067,6 +1086,14 @@ const SidebarNavItem = memo(function SidebarNavItem({
       data-nav-link
       draggable={false}
       onContextMenu={suppressLinkMenu}
+      // The icon moves when the row is chosen, and on a mouse as it comes
+      // over the row (lucide-animated's hover) — `playNavGlyph`.
+      onClick={(e) => {
+        if (!isActive) playNavGlyph(e.currentTarget)
+      }}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") playNavGlyph(e.currentTarget)
+      }}
       className={cn(
         "relative z-[1] flex items-center gap-3 px-3 py-2 rounded-full text-sm transition-[background-color,color,scale] duration-150",
         "active:scale-[0.98]",
@@ -1075,8 +1102,8 @@ const SidebarNavItem = memo(function SidebarNavItem({
           : "text-foreground hover:bg-[var(--on-surface-fill-soft)]"
       )}
     >
-      <span className={cn("flex-shrink-0 [&_svg]:!size-5", isActive ? "text-[var(--on-surface-active-fg)]" : "text-foreground")}>
-        {icon}
+      <span className={cn("flex-shrink-0", isActive ? "text-[var(--on-surface-active-fg)]" : "text-foreground")}>
+        <NavGlyph tab={glyph} outline className="block h-5 w-5" />
       </span>
       {/* ONE line, always. The active weight is wider than the resting one,
           and a label that only just fitted broke onto a second line when its

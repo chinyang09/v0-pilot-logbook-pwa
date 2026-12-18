@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
 import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
 import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
+import { TabSlideSheet } from "@/components/tab-slide-sheet"
 import { HeaderTitle } from "@/components/header-title"
 import { PushSidebar, usePushedBy } from "@/components/push-sidebar"
 import { usePushShift } from "@/hooks/use-push-shift"
@@ -539,6 +540,7 @@ function AppShellContent({ children }: AppShellProps) {
             <ResizablePanel ref={mainPanelHandleRef} defaultSize={35} minSize={20} className="split-main md:min-w-[360px]">
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}
+                <TabSlideSheet />
                 {isDesktop && <SheetCorners slot="main" />}
               </div>
             </ResizablePanel>

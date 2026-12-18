@@ -1,26 +1,12 @@
 "use client"
 
-import {
-  Gauge,
-  ChartColumn,
-  Book,
-  Plane,
-  MapPin,
-  Users,
-  Award,
-  AlertTriangle,
-  Clock,
-  UserCircle,
-  Settings,
-  Trash2,
-  MessageSquarePlus,
-  ArrowDownUp,
-} from "lucide-react"
+import type { GlyphKey } from "@/components/nav-glyph"
 
 export interface NavItem {
   label: string
   href: string
-  icon: React.ReactNode
+  /** Its icon (`NavGlyph`), which moves when the row is chosen. */
+  glyph: GlyphKey
   /** What the page holds, said once — the link's tooltip and accessible description. */
   description?: string
 }
@@ -49,46 +35,46 @@ export const navSections: NavSection[] = [
     label: "Home",
     heading: false,
     items: [
-      { label: "Flight Deck", href: "/", icon: <Gauge className="h-4 w-4" />, description: "This or the next duty, at a glance" },
-      { label: "Summary", href: "/summary", icon: <ChartColumn className="h-4 w-4" />, description: "What you have flown, by period" },
-      { label: "Logbook", href: "/logbook", icon: <Book className="h-4 w-4" />, description: "Your primary flight records" },
+      { label: "Flight Deck", href: "/", glyph: "dashboard", description: "This or the next duty, at a glance" },
+      { label: "Summary", href: "/summary", glyph: "summary", description: "What you have flown, by period" },
+      { label: "Logbook", href: "/logbook", glyph: "logbook", description: "Your primary flight records" },
     ],
   },
   {
     label: "Database",
     heading: true,
     items: [
-      { label: "Aircraft", href: "/aircraft", icon: <Plane className="h-4 w-4" />, description: "Master fleet records" },
-      { label: "Airports", href: "/airports", icon: <MapPin className="h-4 w-4" />, description: "Aerodrome database" },
-      { label: "Crew", href: "/crew", icon: <Users className="h-4 w-4" />, description: "Colleague and pilot directory" },
+      { label: "Aircraft", href: "/aircraft", glyph: "aircraft", description: "Master fleet records" },
+      { label: "Airports", href: "/airports", glyph: "airports", description: "Aerodrome database" },
+      { label: "Crew", href: "/crew", glyph: "crew", description: "Colleague and pilot directory" },
     ],
   },
   {
     label: "Duty & Compliance",
     heading: true,
     items: [
-      { label: "Currencies", href: "/currencies", icon: <Award className="h-4 w-4" /> },
-      { label: "FDP", href: "/fdp", icon: <Clock className="h-4 w-4" /> },
-      { label: "Discrepancies", href: "/discrepancies", icon: <AlertTriangle className="h-4 w-4" /> },
+      { label: "Currencies", href: "/currencies", glyph: "currencies" },
+      { label: "FDP", href: "/fdp", glyph: "fdp" },
+      { label: "Discrepancies", href: "/discrepancies", glyph: "discrepancies" },
     ],
   },
   {
     label: "System",
     heading: true,
     items: [
-      { label: "Account", href: "/account", icon: <UserCircle className="h-4 w-4" /> },
-      { label: "Settings", href: "/settings", icon: <Settings className="h-4 w-4" /> },
+      { label: "Account", href: "/account", glyph: "account" },
+      { label: "Settings", href: "/settings", glyph: "settings" },
       {
         label: "Import & Export",
         href: "/import",
-        icon: <ArrowDownUp className="h-4 w-4" />,
+        glyph: "import",
         description: "Company reports, briefings, LogTen",
       },
-      { label: "Bin", href: "/recently-deleted", icon: <Trash2 className="h-4 w-4" /> },
+      { label: "Bin", href: "/recently-deleted", glyph: "bin" },
       {
         label: "Feedback",
         href: "/feedback",
-        icon: <MessageSquarePlus className="h-4 w-4" />,
+        glyph: "feedback",
         description: "Report a bug or ask for a change",
       },
     ],

@@ -12,13 +12,18 @@
  *
  * | | ms | For |
  * |---|---|---|
- * | `tick` | 6 | moving between things — a tab, a wheel row, a menu choice |
- * | `tap` | 10 | committing a value — NOW, USE, a switch |
- * | `thud` | 18 | something left — a delete |
+ * | `tick` | 14 | moving between things — a tab, a wheel row, a menu choice |
+ * | `tap` | 20 | committing a value — NOW, USE, a switch |
+ * | `thud` | 30 | something left — a delete |
+ *
+ * Android drives `vibrate()` at the motor's default strength, and under about
+ * 10ms a Pixel's motor barely starts: a 6ms tick sliding along the tab bar
+ * was not felt at all (the owner, Dec 2026, after the Claude app's tick per
+ * tab).
  *
  * Never on a scroll, a render or a timer: only inside the gesture that caused it.
  */
-const WEIGHT = { tick: 6, tap: 10, thud: 18 } as const
+const WEIGHT = { tick: 14, tap: 20, thud: 30 } as const
 
 export type HapticWeight = keyof typeof WEIGHT
 
