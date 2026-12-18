@@ -270,6 +270,12 @@ export interface GeneratedPalette {
    * chrome (`theme-color`): the status bar is the top of the band.
    */
   groundHex: string
+  /**
+   * The SHEET's colour (`--background`) as #rrggbb, for the colours the
+   * installed app's manifest gives Android: its navigation bar and its
+   * window meet the sheet at the foot of the screen.
+   */
+  sheetHex: string
   /** The resolved colours, for previews and tests. */
   colors: { background: Oklch; card: Oklch; control: Oklch; chrome: Oklch; chromeControl: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
 }
@@ -398,6 +404,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
   return {
     tokens,
     groundHex: toHex(chrome),
+    sheetHex: toHex(background),
     colors: { background, card, control, chrome, chromeControl, foreground, muted, primary, primaryForeground },
   }
 }
@@ -418,6 +425,11 @@ export function paletteStylesheet(seed: PaletteSeed): string {
     block("html:root", generatePalette(seed, "light").tokens) +
     block("html.dark", generatePalette(seed, "dark").tokens)
   )
+}
+
+/** The sheet's colour as hex in each mode — the manifest's colours (`/api/manifest`). */
+export function paletteSheetHex(seed: PaletteSeed): Record<ThemeMode, string> {
+  return { light: generatePalette(seed, "light").sheetHex, dark: generatePalette(seed, "dark").sheetHex }
 }
 
 /** The header band's colour as hex, for `<meta name="theme-color">` in each mode. */

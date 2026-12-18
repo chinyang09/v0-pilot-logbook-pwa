@@ -14,7 +14,7 @@
  * user's preferences row in IndexedDB; this is a paint cache in front of it.
  */
 
-import { paletteGroundHex, paletteStylesheet, type PaletteSeed, type ThemeMode } from "@/lib/theme/palette"
+import { paletteGroundHex, paletteSheetHex, paletteStylesheet, type PaletteSeed, type ThemeMode } from "@/lib/theme/palette"
 
 export const PALETTE_STORAGE_KEY = "oooi-palette"
 const STYLE_ID = "oooi-palette"
@@ -22,6 +22,8 @@ const STYLE_ID = "oooi-palette"
 interface StoredPalette {
   css: string
   ground: Record<ThemeMode, string>
+  /** The sheet's colour per mode — what the manifest gives Android's navigation bar. */
+  sheet?: Record<ThemeMode, string>
 }
 
 /**
@@ -30,6 +32,22 @@ interface StoredPalette {
  * `palette.test.ts` pins them to what the generator builds for the default.
  */
 export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#eeeff0", dark: "#090a0d" }
+
+/**
+ * The default palette's SHEET colours (`--background`), for a launch with no
+ * stored palette yet — what the manifest paints the navigation bar with.
+ * `boot-script.test.ts` pins them to the generator.
+ */
+export const DEFAULT_SHEET: Record<ThemeMode, string> = { light: "#f8f9fb", dark: "#121417" }
+
+/**
+ * The cookie the boot script keeps on the sheet colour of the mode on screen
+ * (hex, no "#"), for `/api/manifest`. Android paints an installed app's
+ * NAVIGATION BAR with the manifest's `theme_color` — not the page's
+ * `<meta name="theme-color">`, which reaches only the status bar — and a
+ * manifest has one colour, so the manifest is answered per device from this.
+ */
+export const BAR_COOKIE = "oooi-bar"
 
 /**
  * Inlined into `<head>` (see `app/layout.tsx`): re-applies the last palette
@@ -46,6 +64,8 @@ export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#eeeff0", dar
  *   back (keyed to the OS's dark/light, not the app's), so a light-theme
  *   pilot on a dark-mode phone got a dark bar again on every page after the
  *   first.
+ * - It also keeps the `oooi-bar` cookie (`BAR_COOKIE`) on the SHEET's colour
+ *   of that mode, which the manifest reads for Android's navigation bar.
  * - It follows the `dark` class through a MutationObserver. next-themes sets
  *   that class in its own effect, which runs AFTER the effects of everything
  *   inside it — so the preferences provider's sync read the OLD class on a
@@ -55,9 +75,11 @@ export const PALETTE_BOOT_SCRIPT = `(function(){var d=document,w=window;try{var 
   PALETTE_STORAGE_KEY
 )})||"null");if(p&&typeof p.css==="string"){var s=d.createElement("style");s.id=${JSON.stringify(
   STYLE_ID
-)};s.textContent=p.css;d.head.appendChild(s);w.__oooiGround=p.ground}}catch(e){}try{var m=d.createElement("meta");m.name="theme-color";d.head.appendChild(m);var mode=function(){var t=null;try{t=localStorage.getItem("theme")}catch(e){}if(t==="system")t=w.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";return t==="light"?"light":"dark"};var sync=function(){var g=w.__oooiGround||${JSON.stringify(
+)};s.textContent=p.css;d.head.appendChild(s);w.__oooiGround=p.ground;w.__oooiSheet=p.sheet}}catch(e){}try{var m=d.createElement("meta");m.name="theme-color";d.head.appendChild(m);var mode=function(){var t=null;try{t=localStorage.getItem("theme")}catch(e){}if(t==="system")t=w.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";return t==="light"?"light":"dark"};var sync=function(){var g=w.__oooiGround||${JSON.stringify(
   DEFAULT_GROUND
-)};var c=d.documentElement.className;var k=/(^|\\s)dark(\\s|$)/.test(c)?"dark":/(^|\\s)light(\\s|$)/.test(c)?"light":mode();if(m.content!==g[k])m.content=g[k]};w.__oooiSyncThemeColor=sync;sync();new MutationObserver(sync).observe(d.documentElement,{attributes:true,attributeFilter:["class"]})}catch(e){}})()`
+)};var c=d.documentElement.className;var k=/(^|\\s)dark(\\s|$)/.test(c)?"dark":/(^|\\s)light(\\s|$)/.test(c)?"light":mode();if(m.content!==g[k])m.content=g[k];var b=(w.__oooiSheet||${JSON.stringify(
+  DEFAULT_SHEET
+)})[k];if(b)try{var v=${JSON.stringify(BAR_COOKIE)}+"="+b.slice(1);if((";"+String(d.cookie).replace(/ /g,"")+";").indexOf(";"+v+";")<0)d.cookie=v+";path=/;max-age=31536000;samesite=lax"}catch(e){}};w.__oooiSyncThemeColor=sync;sync();new MutationObserver(sync).observe(d.documentElement,{attributes:true,attributeFilter:["class"]})}catch(e){}})()`
 
 let lastCss: string | null = null
 
@@ -66,6 +88,7 @@ export function applyPalette(seed: PaletteSeed) {
   if (typeof document === "undefined") return
   const css = paletteStylesheet(seed)
   const ground = paletteGroundHex(seed)
+  const sheet = paletteSheetHex(seed)
   if (css !== lastCss) {
     lastCss = css
     let style = document.getElementById(STYLE_ID) as HTMLStyleElement | null
@@ -76,9 +99,11 @@ export function applyPalette(seed: PaletteSeed) {
     }
     if (style.textContent !== css) style.textContent = css
   }
-  ;(window as Window & { __oooiGround?: Record<ThemeMode, string> }).__oooiGround = ground
+  const w = window as Window & { __oooiGround?: Record<ThemeMode, string>; __oooiSheet?: Record<ThemeMode, string> }
+  w.__oooiGround = ground
+  w.__oooiSheet = sheet
   try {
-    const stored: StoredPalette = { css, ground }
+    const stored: StoredPalette = { css, ground, sheet }
     localStorage.setItem(PALETTE_STORAGE_KEY, JSON.stringify(stored))
   } catch {
     // Storage unavailable: the palette still applies for this session.

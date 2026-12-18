@@ -94,6 +94,12 @@ const nextConfig = {
   // laxer but Safari does not support it, and both platforms must behave the
   // same. A page served from an older cache without these headers simply
   // runs the engine single-threaded.
+  // The manifest is answered per device — its colours are what Android paints
+  // an installed app's navigation bar with (lib/pwa/manifest.ts). Its URL is
+  // the one every installed app was made from, so it stays /manifest.json.
+  async rewrites() {
+    return [{ source: "/manifest.json", destination: "/api/manifest" }];
+  },
   async headers() {
     return [
       {

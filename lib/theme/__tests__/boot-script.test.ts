@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { DEFAULT_GROUND, PALETTE_BOOT_SCRIPT, PALETTE_STORAGE_KEY } from "@/lib/theme/apply"
-import { DEFAULT_PALETTE_ID, paletteGroundHex, resolveSeed } from "@/lib/theme/palette"
+import { BAR_COOKIE, DEFAULT_GROUND, DEFAULT_SHEET, PALETTE_BOOT_SCRIPT, PALETTE_STORAGE_KEY } from "@/lib/theme/apply"
+import { DEFAULT_PALETTE_ID, paletteGroundHex, paletteSheetHex, resolveSeed } from "@/lib/theme/palette"
 
 /**
  * The boot script runs in `<head>` before anything else, so it is exercised
@@ -14,7 +14,18 @@ function boot(opts: { storage?: Record<string, string>; osDark?: boolean } = {})
   const win: Record<string, unknown> = {
     matchMedia: () => ({ matches: !!opts.osDark }),
   }
+  const jar: Record<string, string> = {}
   const doc = {
+    get cookie() {
+      return Object.entries(jar)
+        .map(([k, v]) => `${k}=${v}`)
+        .join("; ")
+    },
+    set cookie(line: string) {
+      const [pair] = line.split(";")
+      const [k, v] = pair.split("=")
+      jar[k] = v
+    },
     head: { appendChild: (el: Record<string, unknown>) => head.children.push(el) },
     documentElement: root,
     createElement: (tag: string) => ({ tag }),
@@ -37,7 +48,8 @@ function boot(opts: { storage?: Record<string, string>; osDark?: boolean } = {})
     root.className = c
     observer?.()
   }
-  return { meta, setClass, win }
+  const bar = () => jar[BAR_COOKIE]
+  return { meta, setClass, win, bar }
 }
 
 describe("PALETTE_BOOT_SCRIPT — the status bar colour", () => {
@@ -72,5 +84,26 @@ describe("PALETTE_BOOT_SCRIPT — the status bar colour", () => {
     b.win.__oooiGround = { light: "#111111", dark: "#222222" }
     ;(b.win.__oooiSyncThemeColor as () => void)()
     expect(b.meta().content).toBe("#222222")
+  })
+})
+
+describe("PALETTE_BOOT_SCRIPT — the navigation bar's cookie", () => {
+  it("defaults to the default palette's sheets", () => {
+    expect(DEFAULT_SHEET).toEqual(paletteSheetHex(resolveSeed(DEFAULT_PALETTE_ID, undefined)))
+  })
+
+  it("keeps the cookie on the sheet of the mode on screen", () => {
+    const b = boot({ storage: { theme: "light" } })
+    expect(b.bar()).toBe(DEFAULT_SHEET.light.slice(1))
+    b.setClass("dark")
+    expect(b.bar()).toBe(DEFAULT_SHEET.dark.slice(1))
+  })
+
+  it("uses the stored palette's sheets", () => {
+    const sheet = { light: "#fafafa", dark: "#0b0b0b" }
+    const b = boot({
+      storage: { [PALETTE_STORAGE_KEY]: JSON.stringify({ css: "", ground: DEFAULT_GROUND, sheet }), theme: "dark" },
+    })
+    expect(b.bar()).toBe("0b0b0b")
   })
 })

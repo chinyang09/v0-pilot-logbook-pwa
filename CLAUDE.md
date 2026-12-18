@@ -193,7 +193,7 @@ types/                            # TypeScript type definitions
 └── api/                          # Request/response shapes
 
 public/
-├── manifest.json                 # PWA manifest
+├── offline.html                  # Last-resort offline page (the manifest is /api/manifest, served at /manifest.json)
 ├── sw.js                         # Service worker
 ├── airports.min.json             # Airport reference database
 ├── aircraft-types.json           # ICAO DOC 8643 type designators
@@ -3827,8 +3827,9 @@ nothing to step aside, and the hook and the mask are gone.
 
   `--chrome` is also the status bar's colour: the palette's `groundHex` (the
   name stayed) is the band's hex, and the boot script points
-  `<meta name="theme-color">` at it (`DEFAULT_GROUND` #090a0d / #fdfdfe;
-  `manifest.json` and `offline.html` carry the same).
+  `<meta name="theme-color">` at it (`DEFAULT_GROUND` #090a0d / #eeeff0;
+  `offline.html` carries the dark one). Android's NAVIGATION bar is the
+  manifest's, and takes the SHEET's colour — see PWA Details.
 
   It replaced `ChromeFade` — a progressive blur under a darkening veil — and
   with it every `backdrop-filter` on the header: a solid band is one paint.
@@ -5363,8 +5364,8 @@ device.
   dark-mode phone got a dark bar on every page after the first; and the sync
   ran in the preferences provider's effect on `resolvedTheme`, which runs
   BEFORE next-themes' own effect sets the class, so it read the old mode and
-  the bar only changed on the next launch. `public/manifest.json` and
-  `public/offline.html` still carry Graphite's values. (An installed iOS app
+  the bar only changed on the next launch. `public/offline.html` still
+  carries Graphite's values. (An installed iOS app
   ignores theme-color: `black-translucent` draws white status-bar text over
   the page, read once at launch.)
 - **A preferences row with no mode in it is NOT "dark".** The provider takes
@@ -6490,9 +6491,9 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   the first paint lands on the same picture rather than after a white
   screen. 22 devices × 2 orientations, ~187KB. The default palette's dark
   half: regenerate after changing it, and add a new iPhone's size to the
-  table (one missing gets the white screen). Android's splash is the
-  manifest's `background_color`, the sheet `#121417`; its status bar
-  `theme_color`, the band. The stale `#05080B` (the tile colour, the global
+  table (one missing gets the white screen). Android's splash and its
+  navigation bar are the manifest's `background_color` / `theme_color`, both
+  the SHEET of the theme on screen (below). The stale `#05080B` (the tile colour, the global
   error page) is gone.
 - **The offline OCR engine's code is fetched while online** (`warmBrowserOCR`,
   at idle, after a 3s floor — it starts the OCR worker, which pulls its own
@@ -6523,7 +6524,8 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   — "NO FLIGHTS YET" over a full logbook.
 
 - **Service worker** (`public/sw.js`): precaches static assets, login page, and OCR models; runtime caches app routes and CDN resources; versioned caches (v4)
-- **Manifest** (`public/manifest.json`): standalone display mode, window controls overlay for desktop
+- **Manifest** (`/manifest.json`, rewritten to `/api/manifest`, built by `lib/pwa/manifest.ts`): standalone display mode, window controls overlay for desktop — answered PER DEVICE.
+- **Android's navigation bar follows the theme** (the owner, Dec 2026: "mine is black while the other PWA … is light blue. Make it theme aware"). Chrome paints an installed app's navigation bar (the gesture area) with the manifest's `theme_color` and its window with `background_color` — the page's `<meta name="theme-color">` reaches the STATUS bar only. The static manifest carried the dark band (#090a0d), so a light theme sat over a black bar. Now the boot script keeps a cookie, `oooi-bar` (`BAR_COOKIE`), on the SHEET's colour (`--background`, `paletteSheetHex`, `DEFAULT_SHEET` #f8f9fb / #121417) of the mode on screen — the sheet is what meets the bar at the foot of the screen, as the band meets the status bar at the top — and `/api/manifest` answers `theme_color` and `background_color` with it (the dark sheet without one). The link is `crossOrigin="use-credentials"` (the root layout, not `metadata.manifest`): a manifest is fetched WITHOUT cookies otherwise. The worker serves it network-first. The URL stays `/manifest.json`, the one every installed app was made from. Chrome takes a changed manifest only when it next checks the installed app for updates (about daily; a reinstall at once), so the bar follows a theme change then, not on the tap — measured in Chromium: the manifest the browser reads is the light sheet in light, the dark sheet in dark.
 - **Offline fallback**: full offline operation with cached data; `offline.html` as last resort
 - **OCR models** (~16MB): cached by service worker after first load
 
@@ -7449,6 +7451,7 @@ When making changes, be aware of these high-impact files:
 - Do not leave a `setInterval` running while the app is hidden — `everyWhileVisible`; and stop a page clock with the document's visibility as well as the page's
 - Do not re-fetch every offline page on launch, or an OCR model the cache holds unchanged — `HEAL_CACHES` puts back only what is missing or of another build, `refreshModel` asks with the ETag
 - Do not change the default dark palette's band or sheet without regenerating the iOS launch images (`scripts/generate-startup-images.mjs`)
+- Do not put a static manifest back in `public/`, give it a fixed `theme_color`, change its URL, or drop `crossOrigin="use-credentials"` from its link — `/api/manifest` answers each device's sheet colour from the boot script's `oooi-bar` cookie, which is what colours Android's navigation bar; and keep the worker's manifest network-first
 - Do not read `usePathname()` in a component every kept-alive page renders (`PageContainer`) — inside a kept-alive page the route is `useKeepAlivePageKey()`; and do not register a kept-alive page's header Back or actions on `usePageActive()`'s boolean — `useRegisterHeaderBackWhileShown` / `useRegisterMainActionsWhileShown`
 - Do not record which route a detail content belongs to in a LAYOUT effect of the provider — a page sets its panel from the route store's callback, a child layout effect that runs first; `baseRef` is an insertion effect
 - Do not count days between two local midnights with `Math.ceil(ms / day)` — a summer-time change makes one of them 25 hours; round
