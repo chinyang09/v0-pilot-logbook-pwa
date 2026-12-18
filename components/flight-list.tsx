@@ -133,13 +133,16 @@ interface FlightListProps {
 
 
 /**
- * The year rail's own column. The rail is permanent, so the cards must END
- * before it: parked on top of their right-hand column it turned "TR602" and
- * "1N" into "TR60226" and "1N 25". The rail is drawn narrow (one 20px label
- * cell, see `railClassName` below) and the cards give up this much on the
- * right — the rail plus a 4px gap — instead of the shared panel gutter.
+ * Room for the year rail INSIDE each card, as the aircraft, airports and crew
+ * lists give their A–Z rail (`pr-6`; the owner, Dec 2026: the logbook's cards
+ * to be as wide as those). The cards span the panel gutter like every other
+ * list, and the rail (one 20px label cell and 6px clear of the edge, see
+ * `railClassName` below) sits over their right padding — never over their
+ * right-hand column ("TR602" and "1N" once read "TR60226" and "1N 25" under
+ * it). It was a 32px column OUTSIDE the cards, so the logbook's cards were
+ * 20px narrower than every other list's.
  */
-const YEAR_RAIL_RESERVE = "32px";
+const RAIL_CLEAR_CLASS = "[&_[data-logbook-card]]:pr-6";
 
 /**
  * The space between two flight cards — the same 4px every other card list
@@ -351,7 +354,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           isPreviewing && "invisible"
         )}
       >
-        <CardContent className="px-3 py-1">
+        <CardContent data-logbook-card className="px-3 py-1">
           <FlightCardBody flight={flight} displayPrefs={displayPrefs} />
         </CardContent>
       </Card>
@@ -402,7 +405,7 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
           isSelected && "border-primary/50 bg-primary/5"
         )}
       >
-        <CardContent className="px-3 py-1">
+        <CardContent data-logbook-card className="px-3 py-1">
           <DutyCardBody
             entry={entry}
             displayPrefs={displayPrefs}
@@ -1023,6 +1026,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
 
             {/* Virtual list container */}
             <div
+              className={hasYearRail ? RAIL_CLEAR_CLASS : undefined}
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
                 width: "100%",
@@ -1072,7 +1076,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
                             // logbook's cards line up with the detail panel
                             // and the sidebar. The bottom is this list's
                             // per-row gap (its spacer subtracts it).
-                            padding: `0 ${hasYearRail ? YEAR_RAIL_RESERVE : "var(--panel-gutter)"} ${ROW_GAP_PX}px var(--panel-gutter)`,
+                            padding: `0 var(--panel-gutter) ${ROW_GAP_PX}px`,
                             ...(isDeleting && {
                               opacity: 0,
                               transform: "translateX(-40px)",
@@ -1158,6 +1162,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
             displayPrefs={preferences.display}
             onSelect={(a) => handleQuickAction(a, preview.flight)}
             onClose={() => setPreview(null)}
+            railClear={hasYearRail}
           />
         )}
       </>

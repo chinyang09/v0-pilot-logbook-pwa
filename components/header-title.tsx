@@ -128,10 +128,6 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
         >
           <span className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
         </span>
-      ) : entry?.mode === "bar" ? (
-        // Where a docked title rests, as it rests: the start of the cell, the
-        // large title's weight and tracking at the bar's size.
-        <span className="mr-auto truncate text-[17px] font-bold leading-[1.2] tracking-tight">{entry.title}</span>
       ) : (
         <span
           className="truncate text-[15px] font-semibold leading-tight transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none"

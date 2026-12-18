@@ -30,7 +30,7 @@ import {
   type PaletteSeed,
   type ThemeMode,
 } from "@/lib/theme/palette"
-import { applyPalette } from "@/lib/theme/apply"
+import { applyPalette, syncThemeColor } from "@/lib/theme/apply"
 import type { ThemePreference } from "@/types/db/stores.types"
 
 const MODES: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
@@ -90,6 +90,11 @@ export function AppearanceSettings() {
               onClick={() => {
                 setTheme(value)
                 updateDisplay({ theme: value })
+                // System ⇄ the same mode moves no class, so the boot script's
+                // observer sees nothing — and the navigation-bar cookie
+                // ("system" or the sheet) must still follow (lib/pwa/manifest.ts).
+                // A task out: next-themes writes its storage in the same tick.
+                window.setTimeout(syncThemeColor, 0)
               }}
               className={cn(
                 "flex flex-col items-center gap-1.5 rounded-lg border-2 p-3 transition-colors",

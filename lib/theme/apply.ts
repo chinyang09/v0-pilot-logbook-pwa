@@ -42,7 +42,8 @@ export const DEFAULT_SHEET: Record<ThemeMode, string> = { light: "#f8f9fb", dark
 
 /**
  * The cookie the boot script keeps on the sheet colour of the mode on screen
- * (hex, no "#"), for `/api/manifest`. Android paints an installed app's
+ * (hex, no "#"), or "system" while the theme follows the phone's, for
+ * `/api/manifest`. Android paints an installed app's
  * NAVIGATION BAR with the manifest's `theme_color` — not the page's
  * `<meta name="theme-color">`, which reaches only the status bar — and a
  * manifest has one colour, so the manifest is answered per device from this.
@@ -65,7 +66,10 @@ export const BAR_COOKIE = "oooi-bar"
  *   pilot on a dark-mode phone got a dark bar again on every page after the
  *   first.
  * - It also keeps the `oooi-bar` cookie (`BAR_COOKIE`) on the SHEET's colour
- *   of that mode, which the manifest reads for Android's navigation bar.
+ *   of that mode, which the manifest reads for Android's navigation bar — or
+ *   on "system" while the app's theme follows the phone's, and the manifest
+ *   then names NO `theme_color`, so Chrome leaves the bar to the phone, which
+ *   changes it the moment the phone changes (lib/pwa/manifest.ts).
  * - It follows the `dark` class through a MutationObserver. next-themes sets
  *   that class in its own effect, which runs AFTER the effects of everything
  *   inside it — so the preferences provider's sync read the OLD class on a
@@ -79,7 +83,7 @@ export const PALETTE_BOOT_SCRIPT = `(function(){var d=document,w=window;try{var 
   DEFAULT_GROUND
 )};var c=d.documentElement.className;var k=/(^|\\s)dark(\\s|$)/.test(c)?"dark":/(^|\\s)light(\\s|$)/.test(c)?"light":mode();if(m.content!==g[k])m.content=g[k];var b=(w.__oooiSheet||${JSON.stringify(
   DEFAULT_SHEET
-)})[k];if(b)try{var v=${JSON.stringify(BAR_COOKIE)}+"="+b.slice(1);if((";"+String(d.cookie).replace(/ /g,"")+";").indexOf(";"+v+";")<0)d.cookie=v+";path=/;max-age=31536000;samesite=lax"}catch(e){}};w.__oooiSyncThemeColor=sync;sync();new MutationObserver(sync).observe(d.documentElement,{attributes:true,attributeFilter:["class"]})}catch(e){}})()`
+)})[k],tv=null;try{tv=localStorage.getItem("theme")}catch(e){}if(tv==="system")b="#system";if(b)try{var v=${JSON.stringify(BAR_COOKIE)}+"="+b.slice(1);if((";"+String(d.cookie).replace(/ /g,"")+";").indexOf(";"+v+";")<0)d.cookie=v+";path=/;max-age=31536000;samesite=lax"}catch(e){}};w.__oooiSyncThemeColor=sync;sync();new MutationObserver(sync).observe(d.documentElement,{attributes:true,attributeFilter:["class"]})}catch(e){}})()`
 
 let lastCss: string | null = null
 

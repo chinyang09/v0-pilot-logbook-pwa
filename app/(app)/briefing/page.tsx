@@ -167,7 +167,7 @@ function BriefingPage() {
       {isLoading || briefing === undefined || (briefing === null && !!id && flightsLoading) ? (
         <PageLoading />
       ) : briefing && b ? (
-        <div className="space-y-4 px-panel pt-1">
+        <div className="space-y-4 px-panel pt-4">
           <p className="text-[13px] tabular-nums text-muted-foreground">
             {formatDay(b.flight.date)} · {b.route.schedDep}–{b.route.schedArr}Z · {b.flight.registration} {b.flight.aircraftType} · OFP{" "}
             {b.flight.ofpVersion}
@@ -175,7 +175,7 @@ function BriefingPage() {
           <BriefingSectionLists b={b} counts={counts} selected={isDesktop ? selectedId : null} onSelect={(k) => setSelectedId(k)} />
         </div>
       ) : flight && flight.departureIcao && flight.arrivalIcao ? (
-        <div className="space-y-4 px-panel pt-1">
+        <div className="space-y-4 px-panel pt-4">
           <p className="text-[13px] tabular-nums text-muted-foreground">
             {[
               formatDay(flight.date),
@@ -210,7 +210,7 @@ function BriefingPage() {
         </div>
       ) : (
         // Inside the page's gutter, as every other page's empty state (it ran edge to edge — Dec 2026 audit).
-        <div className="px-panel pt-1">
+        <div className="px-panel pt-4">
           <EmptyState
             icon={MapPinned}
             title="No Briefing Yet"

@@ -14,7 +14,7 @@ import { syncService } from "@/lib/sync"
 
 import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
 import { whenIdle } from "@/lib/utils/idle"
-import { useBarTitle } from "@/hooks/use-collapsing-title"
+import { PageContainer } from "@/components/page-container"
 import { DeckChips } from "@/components/dashboard/dashboard-actions"
 import { FlightDashboard } from "@/components/dashboard/flight-dashboard"
 
@@ -41,10 +41,6 @@ export default function Dashboard() {
   // refreshes data so the retained page never shows stale numbers — at idle,
   // not in the tab switch (see whenIdle).
   const isActive = usePageActive("/", refreshAllDataWhenIdle)
-  // No large title to scroll (the deck is laid out to the height): its name
-  // stands in the bar, where every other page's title docks.
-  useBarTitle("/", "Flight Deck")
-
 
   // The WHOLE WIDTH on a desktop, like the FDP chart (the owner, Nov 2026):
   // the tiles are the page, and a card grows out of its tile over it. The
@@ -93,15 +89,19 @@ export default function Dashboard() {
     return null
   }
 
-  // Laid out to the height rather than scrolled into: the chrome offsets are
-  // padding on a full-height flex column, and the panel takes what is left.
-  // Under the header like every page (the owner, Dec 2026: the deck has the
-  // drawer too, "lower like the rest"): the chrome PLUS the gap every page
-  // leaves under it (`--content-top-gap`, 16px).
+  // Laid out to the height, under a large title like every page's that
+  // slides into the header (the owner, Dec 2026): the sheet is a full-height
+  // column (`fill`) whose room is the panel plus the title's dock, so docked
+  // the tiles fill the panel under the bar and undocked the grid's foot waits
+  // under the nav. The gap under the sheet's top is every page's
+  // (`--content-top-gap`, `pt-4`), and the foot ends one grid gap over the
+  // nav (`--deck-bottom`).
   return (
-    <div className="flex h-full min-h-0 flex-col px-panel pt-[calc(var(--chrome-top)+var(--content-top-gap))] pb-[var(--deck-bottom)]">
-      <FlightDashboard className="min-h-0" />
+    <PageContainer title="Flight Deck" fill>
+      <div className="flex min-h-0 flex-1 flex-col px-panel pt-4 pb-[var(--deck-bottom)]">
+        <FlightDashboard className="min-h-0" />
+      </div>
       <DeckChips active={isActive && onDashboard} />
-    </div>
+    </PageContainer>
   )
 }

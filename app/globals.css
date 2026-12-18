@@ -912,6 +912,16 @@ textarea:focus-within {
   --on-surface-active: color-mix(in oklab, var(--primary) 32%, var(--on-surface));
 }
 
+/* The tab bar's LENS — the capsule that follows a finger held on the bar.
+   Measured off the owner's video of the Claude app (Dec 2026): it is LIGHTER
+   than the resting highlight (≈1.6× its contrast with the bar) and
+   TRANSLUCENT, so where it passes over the dimmed capsule of the tab the
+   slide began on the two add up (brighter again). Half the accent, half
+   clear — the rest fill is 32% of it, mixed opaque. */
+.nav-lens-fill {
+  background-color: color-mix(in oklab, var(--primary) 50%, transparent);
+}
+
 .Surface {
   --corner-radius: 24px;
   position: relative;

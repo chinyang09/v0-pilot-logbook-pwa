@@ -9,6 +9,13 @@ describe("the per-device manifest", () => {
     expect(barColourOf("f8f9f")).toBeNull()
     expect(barColourOf("red;x")).toBeNull()
     expect(barColourOf(undefined)).toBeNull()
+    expect(barColourOf("system")).toBe("system")
+  })
+
+  it("leaves the bar to the phone when the theme follows the phone", () => {
+    const m = buildManifest("system")
+    expect("theme_color" in m).toBe(false)
+    expect(m.background_color).toBe(DEFAULT_SHEET.dark)
   })
 
   it("paints the navigation bar and the window with the sheet", () => {

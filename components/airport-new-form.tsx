@@ -318,7 +318,7 @@ export function AirportNewForm({
   useRegisterMainActions(actions, !isDetailPanel)
 
   const formContent = (
-    <div className="container mx-auto px-3 pt-4">
+    <div className="container mx-auto px-panel pt-4">
       {/* Main Info Card */}
       <div className="bg-card rounded-xl overflow-hidden mb-6 border border-border">
         <div>
@@ -560,7 +560,7 @@ function NewAirportPanel({ children }: { children: React.ReactNode }) {
               New Airport
             </h2>
           </div>
-          <div className="page-sheet pt-1">
+          <div className="page-sheet">
             {children}
             <div className="h-chrome-bottom" />
           </div>
