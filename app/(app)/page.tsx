@@ -15,7 +15,6 @@ import { syncService } from "@/lib/sync"
 import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
 import { whenIdle } from "@/lib/utils/idle"
 import { PageContainer } from "@/components/page-container"
-import { DeckChips } from "@/components/dashboard/dashboard-actions"
 import { FlightDashboard } from "@/components/dashboard/flight-dashboard"
 
 const refreshAllDataWhenIdle = () => whenIdle(() => void refreshAllData())
@@ -89,19 +88,19 @@ export default function Dashboard() {
     return null
   }
 
-  // Laid out to the height, under a large title like every page's that
-  // slides into the header (the owner, Dec 2026): the sheet is a full-height
-  // column (`fill`) whose room is the panel plus the title's dock, so docked
-  // the tiles fill the panel under the bar and undocked the grid's foot waits
-  // under the nav. The gap under the sheet's top is every page's
-  // (`--content-top-gap`, `pt-4`), and the foot ends one grid gap over the
-  // nav (`--deck-bottom`).
+  // Under a large title like every page's that slides into the header (the
+  // owner, Dec 2026), and SCROLLED as a page: the sheet is a column at least
+  // the panel tall (`fill` — its room is the panel plus the title's dock), and
+  // taller when the tiles reach the second screen; the timeline stays at the
+  // top (sticky) and the tiles go under it. The gap under the sheet's top is
+  // every page's (`pt-4`), and the foot ends one grid gap over the nav
+  // (`--deck-bottom`). Add Widget and Done are in the timeline's place while
+  // arranging (`ArrangeBar`).
   return (
     <PageContainer title="Flight Deck" fill>
-      <div className="flex min-h-0 flex-1 flex-col px-panel pt-4 pb-[var(--deck-bottom)]">
-        <FlightDashboard className="min-h-0" />
+      <div className="flex flex-1 flex-col px-panel pt-4 pb-[var(--deck-bottom)]">
+        <FlightDashboard />
       </div>
-      <DeckChips active={isActive && onDashboard} />
     </PageContainer>
   )
 }

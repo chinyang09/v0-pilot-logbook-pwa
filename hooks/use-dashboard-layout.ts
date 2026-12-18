@@ -1,7 +1,7 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { DESIGN_CELL_PX, arrangeTiles, cellsFor, clampPos, columnsOf, findFreePlace, rescalePlaces, rowsOf, rowsUsed, splitRows, type GridDims, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
+import { DESIGN_CELL_PX, arrangeTiles, cellsFor, clampPos, columnsOf, deckCapacity, findFreePlace, rescalePlaces, rowsOf, rowsUsed, splitRows, type GridDims, type GridKind, type TilePos } from "@/lib/utils/dashboard/bento"
 
 /**
  * The flight dashboard's TILES in the pilot's own order, and whether they are
@@ -276,10 +276,12 @@ export function normaliseTilePositions(
   if (stored && typeof stored === "object") {
     for (const id of DASHBOARD_TILES) {
       const v = (stored as Record<string, unknown>)[id]
-      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), dims.cols, dims.rows, true, minRowsOf(id, grid))
+      if (v && typeof v === "object") out[id] = clampPos(v as Partial<TilePos>, minColsOf(id, grid), dims.cols, deckCapacity(dims.rows), true, minRowsOf(id, grid))
     }
   }
-  const placed = arrangeTiles(shown, out, dims.cols, dims.rows)
+  // Placed in the deck's whole room (`deckCapacity`): a tile may sit on the
+  // second screen, under the first.
+  const placed = arrangeTiles(shown, out, dims.cols, deckCapacity(dims.rows))
   for (const p of placed) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
   return out
 }
@@ -295,7 +297,7 @@ export function defaultPositions(grid: GridKind, shown: readonly DashboardTile[]
   for (const id of shown) {
     if (DEFAULT_ENABLED.includes(id)) continue
     const d = out[id]
-    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), dims.cols, dims.rows, minRowsOf(id, grid))
+    const at = findFreePlace(placed, { cols: d.cols, rows: d.rows }, minColsOf(id, grid), dims.cols, deckCapacity(dims.rows), minRowsOf(id, grid))
     if (at) out[id] = at
     placed.push(out[id])
   }
@@ -491,7 +493,8 @@ export function addTile(id: DashboardTile, grid: GridKind = currentGrid): boolea
   if (enabled.includes(id)) return true
   const dims = screenDimsOf(grid)
   const columns = dims.cols
-  const rows = dims.rows
+  // Anywhere in the deck's room: the first screen first, else the second.
+  const rows = deckCapacity(dims.rows)
   const placed = arrangeTiles(enabled, positionsFor(grid, dims), columns, rows)
   const want = defaultPlaces(grid, dims)[id]
   const place = findFreePlace(placed, { cols: want.cols, rows: want.rows }, minColsOf(id, grid), columns, rows, minRowsOf(id, grid))

@@ -19,6 +19,20 @@ export const GRID_COLUMNS = 6
 export const MAX_ROWS_SPAN = 5
 
 /**
+ * The deck SCROLLS (the owner, Dec 2026: "we can now scroll flight deck
+ * meaning we can accommodate more widgets"): its tiles have this many
+ * screens of rows to be placed in, under a timeline that stays at the top.
+ * The arrangement is still stored and scaled by ONE screen's cells; only
+ * where a tile may go reaches further.
+ */
+export const DECK_SCREENS = 2
+
+/** The rows a tile may be placed in, on a screen of `screenRows`. */
+export function deckCapacity(screenRows: number): number {
+  return Math.max(1, Math.round(screenRows)) * DECK_SCREENS
+}
+
+/**
  * Columns on a grid wider than a phone's are COUNTED off its width, not fixed
  * (the owner, Dec 2026: "just like native iphone and ipad. Each grid are of
  * the same size just that ipad has more grids … ipad on portrait has more

@@ -62,6 +62,9 @@ interface Drag {
   dropping: boolean
 }
 
+/** How long an empty cell is held to enter Arrange (a tile's long press is the same). */
+const EMPTY_PRESS_MS = 450
+
 /** The grid's gap, px (`gap-2`). */
 const GAP = GRID_GAP_PX
 
@@ -83,6 +86,9 @@ interface Resize {
   rows: number
   /** And its columns. */
   columns: number
+  /** The page that scrolls under it, and its scroll when the resize began. */
+  scroller: HTMLElement | null
+  scroll0: number
 }
 
 /** A move in progress: the layout it began on, the grid's box and pitch, and the cell last aimed at. */
@@ -93,6 +99,41 @@ interface MoveBase {
   colPitch: number
   rowPitch: number
   at: string
+  /** The page that scrolls under it, and its scroll when the move began. */
+  scroller: HTMLElement | null
+  scroll0: number
+}
+
+/**
+ * The page scrolls while a tile is carried (or an edge pulled) near the foot
+ * of the screen or the timeline at its top — the deck has more than one
+ * screen of room (`deckCapacity`). Up to 14px a frame, by how deep into the
+ * 56px band the finger is. Returns a stop.
+ */
+function edgeScroll(scroller: HTMLElement | null, last: { current: { x: number; y: number } | null }, onScrolled: () => void): () => void {
+  if (!scroller) return () => {}
+  const BAND = 56
+  let raf = 0
+  const frame = () => {
+    raf = requestAnimationFrame(frame)
+    const p = last.current
+    if (!p) return
+    const box = scroller.getBoundingClientRect()
+    const head = scroller.querySelector<HTMLElement>("[data-deck-head]")?.getBoundingClientRect()
+    const top = Math.max(box.top, head ? head.bottom : box.top)
+    // The foot: over the bottom bar, which sits over the page (on a phone;
+    // a desktop's pill is at the top, and the band is the screen's foot).
+    const foot = box.bottom - (window.matchMedia("(min-width: 1120px)").matches ? 0 : 88)
+    let v = 0
+    if (p.y > foot - BAND) v = Math.min(1, (p.y - (foot - BAND)) / BAND) * 14
+    else if (p.y < top + BAND) v = -Math.min(1, (top + BAND - p.y) / BAND) * 14
+    if (!v) return
+    const before = scroller.scrollTop
+    scroller.scrollTop = before + v
+    if (scroller.scrollTop !== before) onScrolled()
+  }
+  raf = requestAnimationFrame(frame)
+  return () => cancelAnimationFrame(raf)
 }
 
 export function BentoGrid({
@@ -101,6 +142,7 @@ export function BentoGrid({
   gridRef,
   rowPx,
   rows: screenRows,
+  capacity,
   order,
   positions,
   arranging,
@@ -116,8 +158,10 @@ export function BentoGrid({
   gridRef?: React.Ref<HTMLDivElement>
   /** A row's height, px: about a column's width, stretched so the rows meet the foot (`deckMetrics`). */
   rowPx: number
-  /** The rows of cells the screen holds under the timeline (`deckMetrics`): its foot, for a move or a resize. */
+  /** The rows of cells the screen holds under the timeline (`deckMetrics`): the grid is at least this tall. */
   rows: number
+  /** The rows a tile may be placed in (`deckCapacity`: more than one screen — the deck scrolls). */
+  capacity: number
   /** The tiles on show (a standby's airport is not). */
   order: DashboardTile[]
   /** Each tile's place on `grid`. */
@@ -129,7 +173,8 @@ export function BentoGrid({
   /** Its face alone, for the card that is dragged and the slots while arranging. */
   face: (id: DashboardTile, size: TileSize) => React.ReactNode
 }) {
-  const gridRows = screenRows
+  // Where a tile may go: the deck's whole room, more than one screen.
+  const gridRows = capacity
   const row = rowPx
   const placedList = React.useMemo(() => arrangeTiles(order, positions, columns, gridRows), [order, positions, columns, gridRows])
   const placed = React.useMemo(() => {
@@ -138,7 +183,9 @@ export function BentoGrid({
     for (const t of placedList) m.set(t.id, { index: reading.indexOf(t), col: t.col, row: t.row, cols: t.cols, rows: t.rows })
     return m
   }, [placedList])
-  const totalRows = rowsUsed(placedList, gridRows)
+  // At least a screen; in Arrange the whole room, its cells drawn, so a tile
+  // can be carried onto the second screen.
+  const totalRows = arranging ? Math.max(gridRows, rowsUsed(placedList, 0)) : rowsUsed(placedList, screenRows)
   /** The layout as it stands — what a move or a resize starts from. */
   const layoutNow = React.useCallback(() => {
     const out = { ...positions }
@@ -163,12 +210,14 @@ export function BentoGrid({
   React.useEffect(() => {
     if (!resize) return
     let last = ""
-    const onMove = (e: PointerEvent) => {
+    const pointer: { current: { x: number; y: number } | null } = { current: null }
+    const place = (e: { clientX: number; clientY: number }) => {
       // An edge pulled OUT grows the tile, pushed IN shrinks it, whichever
       // side it is; the tiles it reaches are pushed aside, from where they
-      // were when the resize began.
+      // were when the resize began. The page's scroll since counts as travel.
       const horizontal = resize.edge === "l" || resize.edge === "r"
-      const raw = horizontal ? (e.clientX - resize.x0) / resize.colPitch : (e.clientY - resize.y0) / resize.rowPitch
+      const scrolled = (resize.scroller?.scrollTop ?? 0) - resize.scroll0
+      const raw = horizontal ? (e.clientX - resize.x0) / resize.colPitch : (e.clientY + scrolled - resize.y0) / resize.rowPitch
       const out = resize.edge === "l" || resize.edge === "t" ? -raw : raw
       const cols = resize.columns
       const want = resizeFrom(resize.start, resize.edge, Math.round(out), minColsOf(resize.id, resize.grid), cols, resize.rows, minRowsOf(resize.id, resize.grid))
@@ -181,11 +230,20 @@ export function BentoGrid({
       setTilePositions(next, resize.grid)
       haptic("tick")
     }
+    const onMove = (e: PointerEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY }
+      place(e)
+    }
+    const stopScroll = edgeScroll(resize.scroller, pointer, () => {
+      const p = pointer.current
+      if (p) place({ clientX: p.x, clientY: p.y })
+    })
     const onUp = () => setResize(null)
     window.addEventListener("pointermove", onMove)
     window.addEventListener("pointerup", onUp)
     window.addEventListener("pointercancel", onUp)
     return () => {
+      stopScroll()
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", onUp)
       window.removeEventListener("pointercancel", onUp)
@@ -200,7 +258,8 @@ export function BentoGrid({
     const base = layoutRef.current()
     const { colPitch, rowPitch } = pitchOf(gridEl)
     setActive(id)
-    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid, rows: gridRows, columns })
+    const scroller = gridEl.closest<HTMLElement>("main")
+    setResize({ id, edge, x0: e.clientX, y0: e.clientY, start: base[id], base, colPitch, rowPitch, grid, rows: gridRows, columns, scroller, scroll0: scroller?.scrollTop ?? 0 })
     haptic("tick")
   }
 
@@ -230,14 +289,15 @@ export function BentoGrid({
   React.useEffect(() => {
     if (!dragId || !drag) return
     const { ox, oy } = drag
-    const onMove = (e: PointerEvent) => {
-      x.set(e.clientX - ox)
-      y.set(e.clientY - oy)
+    const pointer: { current: { x: number; y: number } | null } = { current: null }
+    const place = (e: { clientX: number; clientY: number }) => {
       const m = move.current
       if (!m) return
       const start = m.base[dragId]
+      // The grid has moved up by as much as the page has scrolled since.
+      const top = m.top - ((m.scroller?.scrollTop ?? 0) - m.scroll0)
       const want = clampPos(
-        { ...start, col: Math.round((e.clientX - ox - m.left) / m.colPitch), row: Math.round((e.clientY - oy - m.top) / m.rowPitch) },
+        { ...start, col: Math.round((e.clientX - ox - m.left) / m.colPitch), row: Math.round((e.clientY - oy - top) / m.rowPitch) },
         1,
         columns,
         gridRows,
@@ -251,7 +311,18 @@ export function BentoGrid({
       setTilePositions(next, grid)
       haptic("tick")
     }
+    const onMove = (e: PointerEvent) => {
+      x.set(e.clientX - ox)
+      y.set(e.clientY - oy)
+      pointer.current = { x: e.clientX, y: e.clientY }
+      place(e)
+    }
+    const stopScroll = edgeScroll(move.current?.scroller ?? null, pointer, () => {
+      const p = pointer.current
+      if (p) place({ clientX: p.x, clientY: p.y })
+    })
     const onUp = () => {
+      stopScroll()
       move.current = null
       const slot = document.querySelector<HTMLElement>(`[data-tile-slot="${dragId}"]`)
       const r = slot?.getBoundingClientRect()
@@ -270,6 +341,7 @@ export function BentoGrid({
     window.addEventListener("pointercancel", onUp)
     window.addEventListener("touchmove", noScroll, { passive: false })
     return () => {
+      stopScroll()
       window.removeEventListener("pointermove", onMove)
       window.removeEventListener("pointerup", onUp)
       window.removeEventListener("pointercancel", onUp)
@@ -284,7 +356,8 @@ export function BentoGrid({
     if (!gridEl) return
     const base = layoutRef.current()
     const p = base[id]
-    move.current = { base, ...pitchOf(gridEl), at: `${p.col},${p.row}` }
+    const scroller = gridEl.closest<HTMLElement>("main")
+    move.current = { base, ...pitchOf(gridEl), at: `${p.col},${p.row}`, scroller, scroll0: scroller?.scrollTop ?? 0 }
   }
 
   // The tile a long press entered Arrange with: picked up where the finger is.
@@ -318,6 +391,31 @@ export function BentoGrid({
     haptic("tick")
   }
 
+  // A long press on an empty part of the grid enters Arrange.
+  const emptyPress = React.useRef<{ x: number; y: number; timer: number } | null>(null)
+  const cancelEmptyPress = () => {
+    if (emptyPress.current) window.clearTimeout(emptyPress.current.timer)
+    emptyPress.current = null
+  }
+  React.useEffect(() => cancelEmptyPress, [])
+  const emptyPressDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelEmptyPress()
+    if (e.button !== 0 || e.target !== e.currentTarget) return
+    emptyPress.current = {
+      x: e.clientX,
+      y: e.clientY,
+      timer: window.setTimeout(() => {
+        emptyPress.current = null
+        haptic("tap")
+        setArranging(true)
+      }, EMPTY_PRESS_MS),
+    }
+  }
+  const emptyPressMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = emptyPress.current
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) cancelEmptyPress()
+  }
+
   const onKey = (e: React.KeyboardEvent, id: DashboardTile) => {
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
     if (!d) return
@@ -336,20 +434,29 @@ export function BentoGrid({
 
   return (
     <>
-      {/* The SCROLLER is a wrapper, not the grid: every row is one square
-          cell tall (`deckMetrics`), so a tile's rows are what the pilot chose
-          and N × N is square. A layout taller than the screen (a phone on its
-          side, a stored one from a taller screen) scrolls the wrapper. */}
+      {/* The grid does not scroll itself: the PAGE does (the owner, Dec 2026:
+          "scroll freely even over widget"), the timeline staying at the top
+          and the tiles going under it. An inner scroller took every vertical
+          pan over the tiles and gave it nothing to scroll. `data-bento-scroll`
+          marks the grid's box for the card's place (`gridBoxNow`). */}
+      <div ref={gridRef} className="relative" data-bento-scroll>
       <div
-        ref={gridRef}
-        className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-hide", arranging && "-m-4 p-4")}
-        data-bento-scroll
-      >
-      <div
-        // While arranging, the wrapper gains a margin's room on every side
-        // (and gives it back as negative margin, so nothing moves) for the
-        // move badges that sit ON each tile's corner — inside it they covered
-        // the tile's own corner (a weather hazard, the currency tally).
+        // A long press on an EMPTY cell — the grid itself, not a tile —
+        // enters Arrange (the owner, Dec 2026: "long hold on empty spaces …
+        // part of the grid"), as a home screen does; a right-click too. A
+        // move or a scroll first is the page's.
+        onPointerDown={arranging ? undefined : emptyPressDown}
+        onPointerMove={arranging ? undefined : emptyPressMove}
+        onPointerUp={arranging ? undefined : cancelEmptyPress}
+        onPointerCancel={arranging ? undefined : cancelEmptyPress}
+        onContextMenu={(e) => {
+          if (arranging || e.target !== e.currentTarget) return
+          e.preventDefault()
+          cancelEmptyPress()
+          // A touch's long press is the timer's (above); a mouse's right-click enters at once.
+          if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === "touch") return
+          setArranging(true)
+        }}
         className="grid content-start gap-2"
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${totalRows}, ${row}px)` }}
       >

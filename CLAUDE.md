@@ -1429,21 +1429,21 @@ because it was being asked two questions that want opposite layouts:
 
 | | Route | Answers | Shape |
 |---|---|---|---|
-| **Flight Deck** (the home; was "Flight", "Legal") | `/` (keep-alive) | am I fine, where am I in my duty, what is this or the next duty like | ONE SCREEN on a phone, under a large title that docks (the page scrolls only that far) |
+| **Flight Deck** (the home; was "Flight", "Legal") | `/` (keep-alive) | am I fine, where am I in my duty, what is this or the next duty like | a phone's screen of tiles and a second under it — the page SCROLLS under a large title that docks, its timeline sticky at the top with the tiles going under it |
 | **Summary** | `/summary` | what have I flown and how does it add up | period-scoped, scrolls |
 
 Serving both from one layout is what turns a dashboard into a spreadsheet. A
 pilot about to report wants an instrument they can read in two seconds; a pilot
 reviewing a month wants depth and is happy to scroll for it. They get different
-containers: the flight page is laid out TO the available height
-(`px-panel pt-chrome pb-chrome` on a full-height flex column), the summary page
+containers: the flight page's cells are counted off ONE SCREEN (and its
+tiles may reach a second, scrolled under a sticky timeline), the summary page
 is an ordinary `PageContainer`.
 
 The Summary has its header (`SummaryActions`, `dashboard-actions.tsx`); the
 Flight Deck has the header too — the drawer and nothing else (the owner, Dec
 2026: "flight deck also have drawer button … lower like the rest"): Return
-to Now is a chip in its timeline (`NowChip`), Add Widget and Done float as
-chips while arranging (`DeckChips`). Each has its own sidebar row (DASHBOARD › Flight Deck,
+to Now is a chip in its timeline (`NowChip`), and while arranging Add Widget
+and Done take the timeline's place (`ArrangeBar`). Each has its own sidebar row (DASHBOARD › Flight Deck,
 Summary) and tab choice (`summary`; on a bar without it, the Flight Deck tab
 lights for `/summary`). `useDashboardView` and its toggle are gone.
 
@@ -1652,12 +1652,37 @@ difference is fine so that we don't have ugly white space"; see "One cell
 size" below). The timeline takes two rows of cells (`timelineRowsFor`; one
 where a cell is 84px or more) — and every
 tile has a PLACE in it, its top-left cell and its size (`TilePos`). Nothing is
-packed or grown to fill: an empty cell stays empty. A LONG PRESS on any tile
+packed or grown to fill: an empty cell stays empty. THE DECK SCROLLS (the
+owner, Dec 2026: "we can now scroll flight deck meaning we can accommodate
+more widgets. But I want the timeline to stay at the top and widgets to
+scroll underneath"): a tile may be placed in `DECK_SCREENS` (2) screens of
+rows (`deckCapacity` — clamping, arranging, a free place and a refused push
+all read it), while the arrangement is still stored and scaled by ONE
+screen's cells; the grid is a screen tall at least and as tall as its tiles
+reach, the page scrolls it (the grid has no scroller of its own — it took
+every pan over a tile and had nothing to scroll: the owner's "only
+recognizes outside of widget"), and the timeline is STICKY
+(`[data-deck-head]`) where it rests with the title docked, the band over it
+covered once docked (`[data-sheet-docked] [data-deck-head]::before`). One
+screen is measured off the page's scroller less the probe
+(`[data-deck-probe]`: the bar, the page gap, `--deck-bottom`), never off the
+deck's own height, which grows with its tiles. A card takes the grid's
+visible place under the timeline (`gridBoxNow`) and docks the title first, to
+where the timeline sticks. A tile carried (or an edge pulled) near the
+screen's foot or the timeline scrolls the page (`edgeScroll`, up to 14px a
+frame), the drop read against the scroll since. A LONG PRESS on any tile
 (450ms held still — the owner: "similar to how Android and Apple do it"; there
 is no Arrange button) enters Arrange with THAT tile picked up under the finger
 (`beginArrangeFrom`; a `touchmove` is cancelled while dragging so the page
 cannot pan and cancel the pointer); a right-click or the keyboard's
-context-menu key enters it too, the Done chip (`DeckChips`) or Escape ends it. Arrange
+context-menu key enters it too; so does a long press (or a right-click) on an
+EMPTY part of the grid (the owner, Dec 2026: "long hold on empty spaces aka
+part of the grid"), with no tile in hand. Done or Escape ends it. ADD WIDGET
+and DONE are in the TIMELINE's place while arranging (`ArrangeBar`, over the
+timeline, which stays mounted under it; the owner: "adding widget doesn't
+require the timeline space … it will also prevent blocking of placement of
+widget") — they floated over the foot of the grid, on cells a tile could go
+to. Arrange
 DRAWS THE CELLS, and the tile in hand lands on the cell its top-left corner is
 nearest (its own faded slot shows where); arrow keys move it a cell. The tile
 last picked up, pressed or focused is the ACTIVE one and wears a frame whose
@@ -1682,11 +1707,9 @@ each, and nothing else moves. Only when that cascade would run off the foot
 does `placeTile` fall back to the nearest place each fits (`arrangeTiles`);
 tested in `bento.test.ts`. All of it is worked out from the layout as it
 was when the gesture BEGAN, so a tile carried past another and away leaves it
-where it was. A place that would push a tile off the foot of a screen that
-held them all is REFUSED, as a home screen refuses a drop it has no room for
-(`placeTileOnScreen`): the tile in hand keeps the last place that fitted.
-Only a layout loaded that way (a size too tall for the rows) puts a tile below
-the foot, and the grid then scrolls. The places are per device and per grid
+where it was. A place that would push a tile past the deck's room (`deckCapacity`) is
+REFUSED, as a home screen refuses a drop it has no room for
+(`placeTileOnScreen`): the tile in hand keeps the last place that fitted. The places are per device and per grid
 (`ooo:dashboard-places:v9`, `-wide:v9`, `-tall:v9`, `use-dashboard-layout.ts`),
 each kept WITH the cells it was made on (`{ dims, places }`) and SCALED to the
 screen it is shown on (`rescalePlaces`: every edge by the ratio, rounded, so
@@ -1751,7 +1774,8 @@ and the limits' list needs a face row and a half (shorter, one limit a
 page — `rows < 1` takes the compact variant — two square cells did not hold them). A stored order puts
 the airport tile where the weather or the destination tile was
 (`normaliseTileOrder`'s `RENAMED`). The
-grid scrolls in a WRAPPER (`data-bento-scroll`), never itself. The grid places
+grid does not scroll at all — the page does (`data-bento-scroll` only marks
+its box). The grid places
 each tile by explicit row and column, so the DOM never moves and a move
 remounts nothing; `layout` animation runs only while arranging; the tile being
 dragged is a copy that follows the finger.
@@ -1945,7 +1969,7 @@ widget can be expanded" — after a tiling window manager):
 | | Rule |
 |---|---|
 | the header | the drawer at the top left, as on every page, and a LARGE TITLE, "Flight Deck", that slides into the bar as every page's does (the owner, Dec 2026: "pages to have title and able to slide into header, same behaviour as the other pages"; it was a static bar title, `useBarTitle`). `PageContainer`'s `fill`: the sheet is a full-height column whose room is the panel plus the title's dock, so DOCKED the tiles fill the panel under the bar exactly (the grid's box does not change as it docks) and UNDOCKED the grid's foot waits under the nav like any page's last row; it scrolls that far and no further. The sheet's content starts `pt-4` under its top like every page's. A tile opened while the title is UNDOCKED docks it first, in the tap (the page to its dock, the tile's box moved by the same amount, so the card still grows out of its tile): a card hangs from the bar, as the Summary's calendar and the header search do, and undocked it stopped at the nav with the grid's foot peeking out under it. While a card is open the page holds still (`overflow-y: hidden` on the scroller — the card is fixed, and the tiles it veils would slide out from under it) (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
-| chips | `DeckChips` (`dashboard-actions.tsx`), portalled, where the undo toast sits: ADD WIDGET and DONE while arranging, nothing else. Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
+| chips | ADD WIDGET and DONE are `ArrangeBar` (`dashboard-actions.tsx`), in the TIMELINE's place while arranging (`DeckChips`, floated over the foot of the grid, is gone). Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
 | region card | `WidgetSheet`'s `region` — the grid's box (`[data-bento-scroll]`, read at the tap and on a resize): the card grows from its tile to the grid's place, as tall as the grid and as wide (up to `REGION_MAX_PX` 720, over its tile, inside the grid — the tiles beside it veiled). No scrim over the timeline, no focus trap, no menu lock: the timeline above keeps scrolling and the card reads at its pointer. Collapse is a button in the title bar (`CardTitle`'s `onCollapse`), Escape or Back; it goes back into its tile. Another widget is opened by collapsing and tapping it — a row of the other widgets under the title bar (a dock) was built and taken out (the owner: "I don't need the carousel") |
 
 **The pointer's clock ROLLS, and a changed gate is a PLATE** (Dec 2026,
@@ -4427,7 +4451,8 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   the owner, Dec 2026, after the Claude app's bar: "when long hold and
   sliding between tabs, I want video 2's behaviour") — press on the bar and
   slide: a second capsule, the LENS, FOLLOWS THE FINGER, a little behind it
-  (eased toward it each frame, `1 − e^(−dt/45ms)`, kept between the first
+  (eased toward it each frame, `1 − e^(−dt/70ms)` — `LENS_LAG_MS`, measured
+off the owner's recording: 49px behind at 600px/s —, kept between the first
   and last tab), written straight onto its box (`BarHighlight`'s `follow`,
   no render per move), while the tab the slide began on KEEPS ITS CAPSULE
   with its icon UNFILLED once the lens has left it (the owner, Dec 2026,
@@ -4441,15 +4466,26 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   capsule the two ADD UP (58–61); a white LABEL over the finger names the tab under it (a phone's
   bar, `.nav-slide-label`, portalled — the bar clips); a `tick` and the
   icon's motion as each tab is crossed into. The SHEET is a CAROUSEL
-  (`TabSlideSheet`, `components/tab-slide-sheet.tsx`; the owner's second
-  video of the Claude app, Dec 2026 — measured frame by frame): as the
-  finger leaves its tab the page fades under a blank sheet (fully gone
-  halfway to the next tab), and each tab passed over shows as its icon,
-  faint and centred, SLIDING against the finger and FADING by how far the
-  finger is from that tab's middle — ±20% of the sheet's width across one
-  tab, brightest over its middle. NOTHING navigates while the finger is
-  down: on release the chosen tab opens (`router.push`) under the sheet,
-  which fades off it (200ms) once the route has arrived, and `KeepAlivePages`
+  (`TabSlideSheet`, `components/tab-slide-sheet.tsx`; the owner's videos of
+  the Claude app, Dec 2026, measured frame by frame, the second round "I
+  want it exactly the same"): DRIVEN BY THE LENS, not the finger; each tab
+  ONE item — the tab the slide began on is the PAGE ITSELF (its sheet's
+  content, `[data-tab-slide]`, or its whole box where it is all sheet, moved
+  in place on the compositor), every other tab its FILLED icon (`NavGlyph`,
+  52px — ~43px drawn —, 16% of the way from the sheet to the ink, its cuts in
+  the sheet's colour: `.tab-slide-icon`); only the tab whose stretch of the
+  bar the lens is over shows, moving AGAINST the lens at 1.5× its travel
+  (`TRAVEL`) with its opacity a BELL over the lens's distance from its middle
+  (`exp(-(o/0.33)²)` in tab widths — 0.9 a tenth off, half at 0.28, a fifth
+  at the edge). The page trails the lens a little (`PAGE_LAG_MS` 55) as it
+  leaves and comes back the same way when the lens returns over its tab. The
+  first round faded the page under a blank sheet at once, overlapped two
+  outlined icons at 1× and lit them linearly — what the owner saw as "looks
+  different". On release what is on show settles to the middle (120ms): over
+  the slide's own tab the page comes back and nothing navigates; over another
+  a blank sheet takes the page's place under the icon, the chosen tab opens
+  (`router.push`) under it, and it fades off (200ms) once the route has
+  arrived. NOTHING navigates while the finger is down, and `KeepAlivePages`
   draws no route transition under it (`[data-tab-slide-sheet]`). The first
   round opened each tab as it was crossed — a heavy mount under a moving
   finger, and the arriving pages' state churned. The sheet mounts once; the
@@ -4467,7 +4503,11 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   A tap's change does the same in place (the lens grows in, then turns into
   the rest fill). `heldIndex` holds the
   chosen tab until the route has caught up (1.5s at most), so it never goes
-  back to the page being left. A plain tap never starts it (10px slop), and
+  back to the page being left. A TOUCH lifted over the tab it pressed opens
+  that tab from the `pointerup` (its click swallowed): a press held still past
+  the long-press time gets no click on Android (the links cancel its context
+  menu), so holding a tab and letting go did nothing (the owner's video, Dec
+  2026). A plain tap never starts the slide (10px slop), and
   a capture-phase guard swallows the drag's synthesised click.
 - **A TAP crossfades the highlight, IN PLACE, from the PRESS** (`BarHighlight`,
   measured off the owner's video, Dec 2026): on the press a faint capsule
@@ -7121,8 +7161,11 @@ When making changes, be aware of these high-impact files:
 - Do not leave a duty's report time out of the first leg — the tile's foot line says it where a later leg says its turn (`legFootLine`), and the card's first leg leads with a Report row
 - Do not ask aviationweather.gov for airport data per look or from the browser — `/api/lookup/airport-info` batches the ids, MongoDB keeps each 30 days, the device 30 more. And do not ask it for alternates at all: they come from the TAF snapshot's own position index
 - Do not light a rest that will be done before the next report — "Legal from 22:00Z" is nominal (dark cockpit); only a report inside the rest is red
-- Do not push a tile off the screen to make room for a drop or a resize — refuse it (`placeTileOnScreen`)
-- Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll itself: the wrapper does, or a tall arrangement squeezes its tiles
+- Do not push a tile past the deck's room to make room for a drop or a resize — refuse it (`placeTileOnScreen` with `deckCapacity`); and do not measure the deck's rows off its own height (it grows with its tiles) — off the scroller less `[data-deck-probe]`
+- Do not give the Flight Deck's grid a scroller of its own, or float Arrange's controls over the grid — the page scrolls under a sticky timeline (`[data-deck-head]`), and Add Widget / Done are `ArrangeBar` in the timeline's place
+- Do not navigate a tab of the bar on the CLICK alone for a touch — a held press gets no click on Android; it opens on the `pointerup` over its tab. And do not drive the slide's carousel by the finger, show two placeholders at once, or fade the page under a blank sheet — the lens drives it, one item a time at 1.5× on a bell, the page itself the origin's item
+- Do not drop the deck's hold on a flight opened from a card when the page is left — the flight stays open in the deck's detail panel, and dropped, the card was drawn over it on the way back
+- Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll at all: the page does
 - Do not merge the duty back into the flight tile, or draw a strip inside either again — the page's timeline (`DeckTimeline`) is the ONE picture of the duties; the duty tile is its line and figures, the flight tile its legs with the crew on the right. And draw the timeline's ticks as whole-pixel lines, never a repeating gradient (a fractional period blurs them)
 - Do not let a face truncate its way down to a small tile — give it a smaller variant (fewer figures, one-word captions, a picture in place of words; the short / narrow / roomy rules in `faces.tsx`, `duty-clock.tsx`, `extra-widgets.tsx`) and check it with each tile alone at every size
 - Do not step the timeline's < / > from the CHOSEN duty — from the pointer's instant (`neighbourDuty`); in a rest the chosen duty is the next one, and stepping from it skipped a duty. And do not give its marks fixed steps or a label without its room: `deckTicks` picks the interval so labels never overlap, on clock multiples so a zoom never moves them. Do not give it a figure under the hour (its 15m / 30m lines stay unlabelled), drop the year off a day outside the current one, round a tick's position, ring the chosen duty (it is lit, the rest dulled), draw the maximum at another height than the FDP's box, or hold its drawn window as a scroll position (`viewAt` is an instant — in pixels a zoom drew empty frames). And do not give it an end: it is a window that moves on round the pointer (`needsRecentre`), and a span drawn wider than `MAX_INNER_PX` is cut (bars too)
