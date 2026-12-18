@@ -15,7 +15,6 @@ import "./globals.css"
 export const metadata: Metadata = {
   title: "OOOI",
   description: "Professional pilot logbook with offline capability and cloud sync",
-  manifest: "/manifest.json",
   other: {
     "mobile-web-app-capable": "yes",
     "application-name": "OOOI",
@@ -69,6 +68,10 @@ export default function RootLayout({
         {/* The chosen palette, back on screen before the first paint — from
             localStorage, so it needs no network (see lib/theme/apply.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PALETTE_BOOT_SCRIPT }} />
+        {/* The manifest carries the navigation bar's colour per device, read
+            from a cookie (lib/pwa/manifest.ts) — and a manifest is fetched
+            WITHOUT cookies unless its link says use-credentials. */}
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
         {/* Windows tile colour: the header band, as theme-color. */}
         <meta name="msapplication-TileColor" content="#090a0d" />
         {/* Inter is the single app typeface (sans + numbers). */}

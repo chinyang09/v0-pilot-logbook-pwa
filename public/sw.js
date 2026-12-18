@@ -707,6 +707,25 @@ self.addEventListener("fetch", (event) => {
     return
   }
 
+  // The manifest is NETWORK-FIRST: it is answered per device with the colour
+  // of the theme on screen (Android's navigation bar), so a cached copy would
+  // hand Chrome the previous theme's colour. Offline, the last one is kept.
+  if (new URL(url).origin === self.location.origin && new URL(url).pathname === "/manifest.json") {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(STATIC_CACHE)
+        try {
+          const response = await fetchWithin(request, 4000)
+          if (response.ok) cache.put("/manifest.json", response.clone())
+          return response
+        } catch {
+          return (await cache.match("/manifest.json")) || new Response("Offline", { status: 503 })
+        }
+      })()
+    )
+    return
+  }
+
   // Strategy 6: Other requests - Stale while revalidate. SAME-ORIGIN only:
   // a cross-origin GET is passed straight through rather than cached, so a
   // third-party response can never be stored and replayed from here.
