@@ -3290,9 +3290,11 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
 - A keep-alive page listens only while it is the ACTIVE route.
 - The arrows stand down when focus is inside the open flight — there they
   scroll the panel and turn a wheel.
-- **`haptic(weight)`** is the one way to vibrate: `tick` (6ms — a nav tab, a
-  menu choice), `tap` (10 — NOW), `thud` (18 — a delete, from
-  `showUndoToast`, where every delete ends). Android has `navigator.vibrate`
+- **`haptic(weight)`** is the one way to vibrate: `tick` (14ms — a nav tab, a
+  menu choice), `tap` (20 — NOW), `thud` (30 — a delete, from
+  `showUndoToast`, where every delete ends). They were 6 / 10 / 18, and a
+  Pixel's motor barely starts under ~10ms: the tick per tab while sliding
+  along the bar was not felt (the owner, Dec 2026). Android has `navigator.vibrate`
   and iOS does not; nothing looks or behaves differently without it, so it is
   not a platform branch. Only ever inside the gesture that caused it. (The
   older direct `navigator.vibrate` calls — the year rail, the countdown — are
@@ -4424,17 +4426,33 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   it each frame, `1 − e^(−dt/45ms)`, kept between the first and last tab),
   placed straight onto its box through `HighlightDrive` (no render per
   move); a white LABEL over the finger names the tab under it (a phone's
-  bar, `.nav-slide-label`, portalled — the bar clips); and the PAGE CHANGES
-  as the finger crosses into a tab (`router.push` on the crossing, a `tick`
-  with it), so the route is always the tab under the finger. Let go and the
-  highlight SETTLES from where it is into that tab (`SETTLE_MS` 380 on the
-  panel curve — the reference: three-quarters of the way in ~100ms, home by
-  ~400). It used to snap tab to tab and navigate only on release, so for a
-  frame or two the highlight went back to the page being left before the
-  route caught up — the owner's "flash" on release. `heldIndex` holds the
-  chosen tab until the route has caught up (1.5s at most). A plain tap never
-  starts it (10px slop), and a capture-phase guard swallows the drag's
-  synthesised click. It was a glass LENS before (removed with the glass).
+  bar, `.nav-slide-label`, portalled — the bar clips); a `tick` and the
+  icon's motion as each tab is crossed into. The SHEET is a CAROUSEL
+  (`TabSlideSheet`, `components/tab-slide-sheet.tsx`; the owner's second
+  video of the Claude app, Dec 2026 — measured frame by frame): as the
+  finger leaves its tab the page fades under a blank sheet (fully gone
+  halfway to the next tab), and each tab passed over shows as its icon,
+  faint and centred, SLIDING against the finger and FADING by how far the
+  finger is from that tab's middle — ±20% of the sheet's width across one
+  tab, brightest over its middle. NOTHING navigates while the finger is
+  down: on release the chosen tab opens (`router.push`) under the sheet,
+  which fades off it (200ms) once the route has arrived, and `KeepAlivePages`
+  draws no route transition under it (`[data-tab-slide-sheet]`). The first
+  round opened each tab as it was crossed — a heavy mount under a moving
+  finger, and the arriving pages' state churned. The sheet mounts once; the
+  bar's frame loop writes its opacity and the icons' transforms
+  (`moveTabSlide`). Let go and the highlight SETTLES from where it is into
+  that tab (`SETTLE_MS` 380 on the panel curve — the reference:
+  three-quarters of the way in ~100ms, home by ~400); `heldIndex` holds the
+  chosen tab until the route has caught up (1.5s at most), so it never goes
+  back to the page being left. A plain tap never starts it (10px slop), and
+  a capture-phase guard swallows the drag's synthesised click.
+- **A TAP moves the highlight at once** (`heldIndex` set in the tab's
+  `onClick`), and the highlight's move starts in a LAYOUT effect: as a
+  passive effect it waited behind the arriving page's own effects, and on a
+  phone it set off ~370ms after the page was already on screen (the owner's
+  video, Dec 2026). The move only writes (an animation from numbers held),
+  so starting it before paint forces no layout.
 - **The tab icons are OUTLINED, and FILLED when chosen** (`NavGlyph`,
   `components/nav-glyph.tsx`; the owner: "when selected vs not selected, I
   want it in the same effect as video 2"). Each glyph is drawn twice from
@@ -4450,6 +4468,21 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   so a layout effect puts the finger's values back before that frame paints
   (it flashed the icons once per crossing). Settings › Navigation draws the
   same glyphs; the "Add a Tab" chips keep Lucide's.
+- **The nav's icons MOVE** (`playNavGlyph`, nav-glyph.tsx; the owner, Dec
+  2026: "https://lucide-animated.com/ … for nav bar and side nav as well. If
+  there no appropriate one then … create one in similar fashion"). A one-shot
+  as an icon is CHOSEN — a tab tapped, a tab crossed into while sliding, a
+  sidebar row tapped — and on a mouse as the pointer comes over it. The
+  gauge, chart, book, plane, users, map-pin, gear, clock and
+  message-square-plus motions are lucide-animated's (MIT, pqoqubbw/icons),
+  turned from hover states into a there-and-back; award, user, alert, the
+  import arrows, bin and calendar are written the same way. They are WAAPI
+  animations of transform, opacity and a stroke drawn on (`pathLength` 1)
+  on parts tagged `data-a` (and the icon's root, `Glyph.root`) — not the
+  library's framer controls and springs (the motion rules: an overshoot is a
+  keyframe). None runs under reduced motion. The sidebar draws the same
+  glyphs, outlined (`NavGlyph outline`, `NavItem.glyph`), so one icon set
+  serves the bar, the sidebar, Settings › Navigation and the slide's sheet.
 
 ### The Action Surface — one look for everything you press
 
@@ -6580,6 +6613,8 @@ When making changes, be aware of these high-impact files:
 - `hooks/use-detail-panel.tsx` — Detail panel provider (keep-alive route awareness)
 - `components/desktop-layout.tsx` — Responsive app shell (sidebar + detail panel)
 - `components/nav-pill.tsx` — The pill↔sidebar morph, the nav highlight's slide, and hold-and-slide
+- `components/tab-slide-sheet.tsx` — the sheet's carousel while a finger slides along the tab bar
+- `components/nav-glyph.tsx` — the nav's icons (outlined / filled) and their motions (`playNavGlyph`)
 - `lib/layout/panel-widths.ts` — the one panel-width budget (single/dual month, detail minimum, split minimum)
 
 **Edge-to-edge shell & chrome** (one number each — changing one moves every panel):
@@ -6923,7 +6958,10 @@ When making changes, be aware of these high-impact files:
 - Do not give the morph different open and close leads — one `MORPH_LEAD` keeps the two directions exact mirrors, which is what makes the top pill and the bottom pill read as the same animation
 - Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a blur back into the header band. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
 - Do not put `width: auto` back on the nav pill — `width` animates alongside `left`/`transform`, and CSS can't interpolate to `auto`, so it snaps on the morph's first frame and the pill resizes before it moves. Keep the measured px endpoint from `usePillWidth` (measured only while settled as a pill, in a ResizeObserver callback)
-- Do not navigate the tab bar only on RELEASE, or snap its held highlight tab to tab — the route follows the finger as it crosses (`router.push` on the crossing), the highlight follows the finger (`HighlightDrive`) and settles from the release point; navigating on release sent the highlight back to the old tab for a frame first. And draw a tab's icon through `NavGlyph` (outline / filled by `--sel`), never a bare Lucide icon in the bar
+- Do not open a page per tab crossed while sliding along the bar, or snap its held highlight tab to tab — the highlight follows the finger (`HighlightDrive`), the sheet is the carousel (`TabSlideSheet`), the chosen tab opens on release under that sheet, and `heldIndex` keeps the highlight off the tab being left until the route arrives. And draw a nav icon through `NavGlyph` (outline / filled by `--sel`, moved by `playNavGlyph`), never a bare Lucide icon in the bar or the sidebar
+- Do not start the tab highlight's move in a passive effect, or only once the route has committed — the tap sets `heldIndex`, and the move starts in a layout effect
+- Do not animate a nav icon with framer controls or a spring — `playNavGlyph` (WAAPI keyframes on `data-a` parts)
+- Do not restore a page's scroll once at mount and give up — the page may not be tall enough yet (its content, or the title's room to dock); `useScrollRestoration` lends the title room and re-applies the position as the page grows (`keepRestoring`) until it lands or the pilot touches the page
 - Do not put a spring or a shape back on the nav highlight — it SLIDES (`slideTrack`, ease-out, sampled to WAAPI keyframes so it composites); the stretch-and-squash soft body read as springy on device. And do not move it with a Framer/JS spring: a main-thread tick hitches when a heavy page mounts. For the nav morph, keep the overlapping per-property delays (`morphTransition`) with the **asymmetric** open/close leads (closing collapses height almost fully before it moves — do not make it symmetric or simultaneous), and keep the phase advancing on **both** the fallback timer **and** the *delayed* property's `transitionEnd` (keyed to `propertyName` so the delayed group is never cut). The **pill** content stays hidden until settled (it squishes mid-morph), but the **sidebar** content is intentionally visible + interactive for the whole open span with its opacity timed to the height (reveal + growth = one motion) — do not gate it back on the settled phase (drops taps) or fade it on its own timeline (reads as two motions)
 - Do not add a rule, material or layout that only one engine gets — iOS and Android must render the app identically. In particular do not reintroduce `@supports (-webkit-touch-callout: none)`, the WebKit-only sniff: it silently made Android's date fields shorter and its focused fields slower to take a tap. A vendor-prefixed property paired with the standard one, or inert elsewhere, is fine. The sole exception is the PWA install prompt, where the OS flow itself differs
 - Do not delete a user record outright — `deleteEntity` is a **soft delete** into Recently Deleted (30 days) and pushes an UPDATE; only `purgeEntity` writes a tombstone. Push a real delete when the user merely binned it and the row is gone on every device with nothing to restore. The one exception is discrepancies, which are import bookkeeping regenerated by the next report and stay hard. Schedule entries USED to be — that reversed when duties became hand-editable

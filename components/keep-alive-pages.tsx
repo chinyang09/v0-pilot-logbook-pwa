@@ -371,6 +371,14 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     // it fades off the arriving page itself (desktop-layout), so the page
     // under it is not drawn leaving, and on a tab the arriving page is solid
     // at once — anything fading under it showed through it.
+    // A slide along the tab bar has its own sheet over the pages
+    // (`TabSlideSheet`), which fades off the page once it is there: nothing
+    // under it is drawn arriving or leaving.
+    if (document.querySelector("[data-tab-slide-sheet]")) {
+      takeLeavingHeader()
+      discardLeavingSnapshot()
+      return
+    }
     if (document.querySelector("[data-overlay-route-leave]")) {
       takeLeavingHeader()
       discardLeavingSnapshot()
