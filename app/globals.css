@@ -419,13 +419,18 @@ html.dark { color-scheme: dark; }
   padding-top: var(--top-inset);
 }
 
-/* (The desktop tier's nav pill sat at the TOP, and the bottom owed only the
-   home indicator here, at 1120px and up. The top nav is retired — `TOP_NAV`
-   in hooks/use-is-desktop.ts — and every width carries the tab bar at its
-   foot, so every width keeps the bar's clearance. Bringing the top nav back
-   brings back `--chrome-bottom: var(--content-bottom-inset)` and
-   `--deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset))`
-   under `@media (min-width: 1120px)`.) */
+/* From 720px there is no tab bar (the tablet's nav is its sidebar,
+   `TabletSidebar` — the owner, Dec 2026: "on the ipad there is no need for
+   any nav pill"), so the bottom owes only the home indicator — carrying the
+   bar's clearance there is a dead gap. The panels still clear the indicator
+   by the FULL inset (the sidebar keeps the tighter `--nav-bottom-offset`; it
+   runs down the side, where the indicator never reaches it). */
+@media (min-width: 720px) {
+  :root {
+    --chrome-bottom: var(--content-bottom-inset);
+    --deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset));
+  }
+}
 /* A page's own bottom padding: enough to clear the floating nav pill AND the
    gesture bar, so the last row lands above both instead of under them. */
 .pb-chrome {
@@ -1018,6 +1023,22 @@ textarea:focus-within {
  * the divider are not drawn. The library's own sizes are left alone, so the
  * split comes back exactly as it was.
  */
+/* The divider's LINE (`ResizableHandle`): inside the panels, from under the
+   header band and the sheets' rounded tops to a little over the screen's
+   foot — drawn down the whole height it ran up through the band beside the
+   header's buttons and was cut off at the top by the sheets' fillets (the
+   owner, Dec 2026). The handle itself, and its touch target, stay full
+   height. */
+.split-handle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  top: calc(var(--chrome-top) + var(--sheet-radius));
+  bottom: calc(var(--content-bottom-inset) + var(--sheet-radius));
+  background-color: var(--border);
+  pointer-events: none;
+}
 [data-main-full] .split-main {
   flex: 1 1 0% !important;
 }
@@ -1331,7 +1352,9 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
    area holds every kept-alive page — flipping `data-pill-top` with the
    sidebar restyled all ~1,370 elements of the app, twice per toggle. */
 .header-regions > :is([data-shell-header], [data-header-copy]) {
-  --header-main-w: calc(var(--main-panel-w, 360px) - 16px);
+  /* The main region ends 12px short of the divider (the detail region starts
+     12px past it), so neither side's buttons sit on the line. */
+  --header-main-w: calc(var(--main-panel-w, 360px) - 28px);
   --detail-pill-clear: 0px;
 }
 .header-regions[data-pill-top] > :is([data-shell-header], [data-header-copy]) {

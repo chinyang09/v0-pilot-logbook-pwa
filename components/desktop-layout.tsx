@@ -3,12 +3,12 @@
 import type React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
-import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
+import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
-import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
+import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
-import { setDetailOverlayCovers, setPanelDualMonth, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import {
   ResizablePanelGroup,
@@ -23,6 +23,7 @@ import { ChevronLeft, X } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
+import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
 import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
 import { TabSlideSheet } from "@/components/tab-slide-sheet"
 import { HeaderTitle } from "@/components/header-title"
@@ -158,9 +159,11 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
  * Unified responsive shell.
  *
  * Breakpoints (all min-widths):
- *   ≥1120px: Desktop pill morph (top center / sidebar) + push spacer when open
- *   ≥ 720px: Split panels (main + detail); bottom pill + overlay sidebar until 1120
+ *   ≥ 920px: Split panels beside the tablet's open sidebar
+ *   ≥ 720px: Split panels (main + detail); no tab bar — the tablet's sidebar
+ *            PUSHES the panels when open, leaving the main panel alone below 920
  *   < 720px: Mobile — single panel + bottom pill + overlay sidebar
+ *   (≥1120px top pill morph: retired, `TOP_NAV`)
  */
 function AppShellContent({ children }: AppShellProps) {
   const shellPathname = usePathname()
@@ -170,19 +173,40 @@ function AppShellContent({ children }: AppShellProps) {
   // Sidebar UI (pill↔sidebar morph) exists only at the desktop-pill tier —
   // the push spacer and the width-lock must gate on the same breakpoint.
   const canPushSidebar = useDesktopPill()
-  const { isOpen: sidebarOpen } = useSidebar()
+  // The open sidebar pushes the panels across from 720 (`TabletSidebar`).
+  const sidebarPushes = isDesktop
+  // Too narrow for two panels beside it (below 920), the open sidebar leaves
+  // the MAIN panel alone, as the Claude app does (the owner's video, Dec
+  // 2026): the detail steps aside (`data-main-full`) until it closes.
+  const splitBesideSidebar = useSplitBesideSidebar()
+  const { isOpen: sidebarOpen, close: closeSidebar } = useSidebar()
+  const oneBesideSidebar = isDesktop && !canPushSidebar && sidebarOpen && !splitBesideSidebar
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
   const mainFullWidth = useIsMainPanelFullWidth()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
   const closeDetail = useDesktopDetailCloseHandler()
 
-  // The main panel has exactly TWO widths — one calendar month or two. The
-  // divider is a toggle rather than a drag handle: dragging it only ever
-  // ended at one of these anyway, and on the way there the calendar grew
-  // continuously and flipped layout mid-gesture, which looked broken.
-  const [snapTrigger, setSnapTrigger] = useState(0)
-  const [wantDualMonth, setWantDualMonth] = useState(false)
+  // A record opened while the open sidebar leaves room for one panel: the
+  // sidebar closes, so the detail has its panel back (its page asked for it).
+  useEffect(() => {
+    if (oneBesideSidebar && selectedId && selectionExplicit) closeSidebar()
+    // Only as a record is opened, not as the sidebar opens over one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
+
+  // The panels are FREE to resize (the owner, Dec 2026: "have a more
+  // flexible one … instead of restricting it for the user"), each at least a
+  // phone wide, and the detail panel can be STOWED — dragged shut, or by the
+  // divider's button — and comes back when a record is opened. The calendar
+  // follows the main panel's width (one month or two, `setPanelDualMonth`
+  // below) and its rows are a fixed height, so a resize never changes its
+  // height.
+  const [detailStowed, setDetailStowed] = useState(false)
+  const detailPanelHandleRef = useRef<ImperativePanelHandle>(null)
+  // The container's width, for the panels' px floors (the library takes
+  // percents). Read by a ResizeObserver below.
+  const [groupPx, setGroupPx] = useState(0)
 
   // Refs for scroll-to-top tap zones
   const mainPanelRef = useRef<HTMLDivElement>(null)
@@ -200,13 +224,13 @@ function AppShellContent({ children }: AppShellProps) {
   // physically stays at the locked width while the detail panel absorbs the change.
   // Only needed when the sidebar pushes content (wide desktop ≥ 920px).
   useEffect(() => {
-    if (!isDesktop || !canPushSidebar) return
+    if (!isDesktop || !sidebarPushes) return
     if (prevSidebarOpenRef.current === sidebarOpen) return
     // A page taking the whole width (`useMainPanelFullWidth`) has no main
     // width to hold — it IS the container. Locking it here capped the FDP
     // chart at the split's main width for the length of the morph, so it
     // shrank to the main panel and then sprang back to full width.
-    if (mainFullWidth) {
+    if (mainFullWidth || !splitBesideSidebar) {
       prevSidebarOpenRef.current = sidebarOpen
       return
     }
@@ -241,7 +265,10 @@ function AppShellContent({ children }: AppShellProps) {
       const newContainerWidth = container.offsetWidth
       const newAvailable = newContainerWidth - HANDLE_WIDTH_PX
       const newPercent = (pixelWidth / newAvailable) * 100
-      const clampedPercent = Math.min(Math.max(newPercent, 30), 70)
+      // Within both panels' phone-wide floors.
+      const floorMain = Math.min(50, (SINGLE_MONTH_PX / newAvailable) * 100)
+      const floorDetail = Math.min(50, (DETAIL_MIN_PX / newAvailable) * 100)
+      const clampedPercent = Math.min(Math.max(newPercent, floorMain), 100 - floorDetail)
 
       // Update library's internal percentage to match the locked pixel width
       handle.resize(clampedPercent)
@@ -250,7 +277,6 @@ function AppShellContent({ children }: AppShellProps) {
       requestAnimationFrame(() => {
         mainPanelEl.style.minWidth = ''
         mainPanelEl.style.maxWidth = ''
-        setSnapTrigger(c => c + 1)
       })
     }, 300)
 
@@ -261,43 +287,41 @@ function AppShellContent({ children }: AppShellProps) {
         mainPanelEl.style.maxWidth = ''
       }
     }
-  }, [sidebarOpen, isDesktop, canPushSidebar, mainFullWidth])
+  }, [sidebarOpen, isDesktop, sidebarPushes, mainFullWidth, splitBesideSidebar])
 
-  // Size the main panel to whichever of the two widths is selected. Runs on
-  // toggle, on sidebar open/close and on container resize, so the panel is
-  // always exactly one of them and never an in-between width.
-  const [canFitDualMonth, setCanFitDualMonth] = useState(false)
-
+  // The container's width, for the panels' floors in percent.
   useEffect(() => {
     if (!isDesktop) return
     const container = panelGroupContainerRef.current
-    const handle = mainPanelHandleRef.current
-    if (!container || !handle) return
-
-    const apply = () => {
-      const containerWidth = container.offsetWidth
-      if (containerWidth <= 0) return
-      const availableWidth = containerWidth - HANDLE_WIDTH_PX
-      const fitsDual = availableWidth >= DUAL_MONTH_PX + DETAIL_MIN_PX
-      setCanFitDualMonth(fitsDual)
-
-      const isDual = fitsDual && wantDualMonth
-      // Published in the SAME callback that resizes the panel, so the calendar
-      // switches mode in the same commit rather than a frame later off its own
-      // ResizeObserver — that lag is what flashed the wrong-width calendar.
-      setPanelDualMonth(isDual)
-      const targetPx = isDual ? DUAL_MONTH_PX : SINGLE_MONTH_PX
-      const targetPercent = (targetPx / availableWidth) * 100
-      if (targetPercent >= 20 && targetPercent <= 80) {
-        handle.resize(targetPercent)
-      }
-    }
-
-    apply()
-    const ro = new ResizeObserver(apply)
+    if (!container) return
+    const ro = new ResizeObserver(([entry]) => setGroupPx(Math.round(entry.contentRect.width)))
     ro.observe(container)
     return () => ro.disconnect()
-  }, [isDesktop, wantDualMonth, snapTrigger])
+  }, [isDesktop])
+  // Each panel at least a phone wide (`SINGLE_MONTH_PX`, `DETAIL_MIN_PX`), as
+  // a percent of what the two share — never more than half, so both fit.
+  const available = Math.max(1, groupPx - HANDLE_WIDTH_PX)
+  const mainMinPct = groupPx > 0 ? Math.min(50, (SINGLE_MONTH_PX / available) * 100) : 30
+  const detailMinPct = groupPx > 0 ? Math.min(50, (DETAIL_MIN_PX / available) * 100) : 30
+
+  // A record opened while the detail is stowed brings it back (the owner:
+  // "for the detail panel to pop out again when we select a card").
+  useEffect(() => {
+    if (!isDesktop || !detailStowed || !selectedId || !selectionExplicit) return
+    detailPanelHandleRef.current?.expand()
+    // Only as a record is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, selectionExplicit])
+  // Stowed as it was left (the library restores the layout it saved).
+  useLayoutEffect(() => {
+    if (isDesktop) setDetailStowed(detailPanelHandleRef.current?.isCollapsed() ?? false)
+  }, [isDesktop])
+  const toggleDetail = useCallback(() => {
+    const h = detailPanelHandleRef.current
+    if (!h) return
+    if (h.isCollapsed()) h.expand()
+    else h.collapse()
+  }, [])
 
   // The header's main region spans the main PANEL, so it needs the panel's
   // width. Written as a CSS variable from the observer's own callback — after
@@ -311,13 +335,33 @@ function AppShellContent({ children }: AppShellProps) {
   useEffect(() => {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
+    // A phone has one month (and no split to measure).
+    if (!isDesktop) {
+      setPanelDualMonth(false)
+      setPanelSideCalendar(false)
+    }
     if (!isDesktop || !panel || !area) return
     // On the HEADER, the one thing that reads it: set on the content area (the
     // whole app under it) a custom property, which inherits, restyled every
     // page on each resize.
     const header = area.querySelector<HTMLElement>(":scope > [data-shell-header]") ?? area
+    // Two months once the panel is `DUAL_MONTH_PX` wide, back to one only
+    // 24px under it: a drag resting on the line does not flip the calendar
+    // back and forth.
+    let dual = false
+    let side = false
     const ro = new ResizeObserver(([entry]) => {
-      header.style.setProperty("--main-panel-w", `${Math.round(entry.contentRect.width)}px`)
+      const w = Math.round(entry.contentRect.width)
+      header.style.setProperty("--main-panel-w", `${w}px`)
+      // One month or two, from the main panel's own width — in the callback
+      // that sees it change, so the calendar switches with the resize, a
+      // drag included. Rows are a fixed height: only the width changes, and
+      // the calendar still pages up and down, a month or a pair at a time.
+      dual = w >= (dual ? DUAL_MONTH_PX - 24 : DUAL_MONTH_PX)
+      setPanelDualMonth(dual)
+      // Wide enough for the logbook's calendar to sit beside its list.
+      side = w >= (side ? SIDE_CALENDAR_PX - 24 : SIDE_CALENDAR_PX)
+      setPanelSideCalendar(side)
     })
     ro.observe(panel)
     return () => ro.disconnect()
@@ -418,6 +462,10 @@ function AppShellContent({ children }: AppShellProps) {
           `--install-banner-height` / `--top-inset` (see the component). */}
       <PWAInstallPrompt />
 
+      {/* Progressive blur toward the home indicator (iOS standalone only);
+          z-40 keeps it under the nav pill, the sidebar and the overlays */}
+      <BottomEdgeBlur />
+
       {/* No safe-area inset here on purpose — the panels run edge to edge and
           content scrolls UNDER the status bar. The inset lives inside each
           scroller (`.pt-chrome`) and on the header's gradient below. */}
@@ -473,7 +521,9 @@ function AppShellContent({ children }: AppShellProps) {
                 the main panel to the top. */}
             <div
               className="header-bar-grid header-bar-grid-main h-full min-w-0 cursor-pointer"
-              style={isDesktop ? { width: "var(--header-main-w)", flex: "none" } : { flex: "1 1 0%" }}
+              // Beside the detail, the main panel's width; with the detail
+              // stowed (or on a phone), the whole row.
+              style={isDesktop && !detailStowed ? { width: "var(--header-main-w)", flex: "none" } : { flex: "1 1 0%" }}
               onClick={(e) => { if (e.target === e.currentTarget) scrollMainToTop() }}
             >
               <div
@@ -496,9 +546,11 @@ function AppShellContent({ children }: AppShellProps) {
                 the open record's title when it has scrolled away, then its
                 commits flush right. Its first column keeps clear of the nav
                 pill when the pill sits in this row (`--detail-pill-clear`). */}
-            {isDesktop && (
+            {isDesktop && !detailStowed && (
               <div
-                className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer"
+                // Clear of the divider: the main region ends 12px short of it
+                // (`--header-main-w`) and this starts 12px past it.
+                className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer pl-3"
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >
                 {/* The detail's Close, where the page has no list beside it
@@ -533,17 +585,18 @@ function AppShellContent({ children }: AppShellProps) {
         <div
           ref={panelGroupContainerRef}
           className="h-full md:overflow-x-auto"
-          data-main-full={isDesktop && mainFullWidth ? "" : undefined}
+          data-main-full={isDesktop && (mainFullWidth || oneBesideSidebar) ? "" : undefined}
         >
           <ResizablePanelGroup
             direction="horizontal"
             autoSaveId="desktop-panel-layout"
             // 720 = SPLIT_MIN_PX (two phone-width panels); see lib/layout/panel-widths.
-            className="h-full md:min-w-[720px]"
+            // Not while the open sidebar leaves room for one panel only.
+            className={cn("h-full", !oneBesideSidebar && "md:min-w-[720px]")}
           >
-            {/* 360 = SINGLE_MONTH_PX. `minSize` is a PERCENT, so it has to stay low
-                enough that 360px is reachable — the real floor is this min-width. */}
-            <ResizablePanel ref={mainPanelHandleRef} defaultSize={35} minSize={20} className="split-main md:min-w-[360px]">
+            {/* At least a phone wide: `minSize` is a PERCENT, worked out from
+                the container's width (`mainMinPct`). */}
+            <ResizablePanel ref={mainPanelHandleRef} defaultSize={45} minSize={mainMinPct} className="split-main">
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}
                 <TabSlideSheet />
@@ -551,13 +604,19 @@ function AppShellContent({ children }: AppShellProps) {
               </div>
             </ResizablePanel>
 
-            {/* Resize handle — desktop only, snaps to mobile-width multiples */}
+            {/* The divider — dragged to resize (past the detail's floor it
+                stows it), and its button stows the detail or brings it back. */}
             <ResizableHandle
-              disabled
               className="split-handle hidden md:flex"
-              toggle={canFitDualMonth ? () => setWantDualMonth((v) => !v) : undefined}
-              toggleLabel={wantDualMonth ? "Narrow the list panel" : "Widen the list panel"}
-              toggleActive={wantDualMonth}
+              // A finger's reach either side of the line, but not so far that
+              // it takes the logbook's year rail beside it.
+              hitAreaMargins={{ coarse: 10, fine: 4 }}
+              toggle={toggleDetail}
+              toggleLabel={detailStowed ? "Show the detail panel" : "Hide the detail panel"}
+              toggleActive={detailStowed}
+              // Stowed, the divider is at the screen's edge: its button sits
+              // inside it, not half off.
+              toggleClassName={detailStowed ? "-translate-x-3.5" : undefined}
             />
 
             {/* Detail panel — desktop only. Pre-hydration, `isDesktop` is
@@ -565,8 +624,17 @@ function AppShellContent({ children }: AppShellProps) {
                 already visible — without the placeholder the panel painted as
                 a bare void until hydration. The placeholder is display:none'd
                 by the same md: rule on phones, so it costs nothing there. */}
-            {/* 360 = DETAIL_MIN_PX — the detail pane stays at least a phone wide. */}
-            <ResizablePanel defaultSize={65} minSize={20} className="split-detail hidden md:block md:min-w-[360px]">
+            {/* At least a phone wide (`detailMinPct`), or stowed to nothing. */}
+            <ResizablePanel
+              ref={detailPanelHandleRef}
+              defaultSize={55}
+              minSize={detailMinPct}
+              collapsible
+              collapsedSize={0}
+              onCollapse={() => setDetailStowed(true)}
+              onExpand={() => setDetailStowed(false)}
+              className="split-detail hidden md:block"
+            >
               <div ref={detailPanelRef} className="relative h-full">
                 <SheetCorners slot="detail" />
                 {isDesktop ? (

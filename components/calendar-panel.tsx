@@ -33,7 +33,7 @@ import * as React from "react"
 
 import { LogbookCalendar, type CalendarHandle } from "@/components/logbook-calendar"
 import { cn } from "@/lib/utils"
-import { MONTH_PANE_PX, SINGLE_PANE_PX } from "@/lib/layout/panel-widths"
+import { MONTH_PANE_MAX_PX } from "@/lib/layout/panel-widths"
 import { EXIT_MS, PANEL_EASE_CSS, PANEL_MS } from "@/lib/motion"
 
 /** ONE clock for the panel and anything reserving space for it. */
@@ -145,11 +145,11 @@ export const CalendarPanel = React.memo(React.forwardRef<CalendarHandle, Calenda
             className="bg-transparent shadow-none border-none [&>.SurfaceContent]:rounded-t-[var(--sheet-radius)]"
             panel
             cornerRadius={20}
-            // Two months: each one pane wide. ONE month: the width of a
-            // phone's, so a day holds "TR560 RPMD" on one line as it does on
-            // a phone (the rows are a fixed height, so the two modes are the
-            // same height whatever the width). A phone: the width it has.
-            paneMaxWidth={splitLayout ? (calendar.dualMonth ? MONTH_PANE_PX : SINGLE_PANE_PX) : undefined}
+            // In the split layout a month follows the panel's width (one
+            // month, or two halves) up to `MONTH_PANE_MAX_PX`, then centres:
+            // the rows are a fixed height, so the width is all a resize
+            // changes. A phone: the width it has.
+            paneMaxWidth={splitLayout ? MONTH_PANE_MAX_PX : undefined}
             view={monthYearView ? "monthYear" : "calendar"}
             headerActive={monthYearView}
             {...calendar}

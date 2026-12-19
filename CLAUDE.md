@@ -136,7 +136,8 @@ components/                       # React components
 ├── airport-new-form.tsx          # New airport form (FR24 auto-populate)
 ├── aircraft-detail-panel.tsx     # Aircraft detail view (desktop panel)
 ├── airport-detail-panel.tsx      # Airport detail view (desktop panel)
-├── nav-pill.tsx                  # Nav pill ↔ sidebar morph, the highlight, hold-and-slide
+├── nav-pill.tsx                  # Nav pill ↔ sidebar morph, the highlight, hold-and-slide, the tablet's sidebar
+├── bottom-edge-blur.tsx          # Home-indicator darkening fade (iOS standalone)
 ├── service-worker-register.tsx   # SW registration
 └── pwa-install-prompt.tsx        # PWA install prompts
 
@@ -3676,44 +3677,61 @@ a precondition rather than a refinement — with none active `filteredFlights`
 ignored the query completely — and once a term matches any field, stacking
 terms expresses everything the categories did without the mode.
 
-### The Logbook Calendar's Two Widths
+### The Split's Panels and the Calendar's Width (Dec 2026)
 
-The main panel has exactly **two** widths and the divider between the panels is
+The panels RESIZE FREELY and the detail can be STOWED (the owner, Dec 2026,
+after the Claude app: "have a more flexible one will be useful instead of
+restricting it for the user … able to 'stow' the detail panel, and for the
+detail panel to pop out again when we select a card"). It was a
+two-position toggle (one month or two), because a free drag grew the
+calendar's square days, and its height with them, under the flight list.
+The bar calendar's rows are a fixed height now, so a resize changes only
+its width.
+
+- **Floors:** each panel at least a phone wide (`SINGLE_MONTH_PX`,
+  `DETAIL_MIN_PX`, 360), given to the library as percents of the container
+  (`mainMinPct` / `detailMinPct`, `desktop-layout.tsx`), never over half.
+  The layout is remembered (`autoSaveId`).
+- **Stowing:** the detail is `collapsible` to 0 — dragged past its floor,
+  or by the divider's button (› stows, ‹ brings it back; stowed, the button
+  sits inside the screen's edge). The detail's header region goes with it
+  and the main region takes the row. A record opened explicitly while it is
+  stowed brings it back (`expand()`).
+- **The divider** is a drag handle (`hitAreaMargins` coarse 10px, short of
+  the year rail beside it). Its LINE runs inside the panels only, from under
+  the band and the sheets' rounded tops to a little over the foot
+  (`.split-handle::before`) — down the whole height it ran up beside the
+  header's buttons and was cut off by the fillets. The header's main region
+  ends 12px short of it (`--header-main-w`) and the detail's starts 12px past
+  it.
+- **The calendar** keeps its behaviour at every width: it pages UP AND DOWN,
+  one month at a time, or a pair once the main panel is `DUAL_MONTH_PX` (600)
+  wide (back to one 24px under it, so a drag on the line does not flicker).
+  The mode is set in the main panel's own ResizeObserver callback, a drag
+  included. A month follows its panel's width up to `MONTH_PANE_MAX_PX` (420,
+  ~60px a day) and centres beyond, so days never stretch into flat strips.
+  A phone's calendar is uncapped.
+
+- **The calendar BESIDE the list** (the owner's pick of three, Dec 2026:
+  "Calendar beside the list" — after Fantastical's iPad sidebar calendar,
+  whose schedule follows it). Once the main panel is `SIDE_CALENDAR_PX`
+  (760) wide — the detail stowed, or the divider dragged — the logbook's
+  calendar is a COLUMN down the panel's left (`SIDE_CALENDAR_COLUMN`, 40%,
+  340–420px) from under the bar, always open, one month, still paging up and
+  down, and the list fills the rest, synced both ways as before. The header
+  loses its calendar button there (nothing to toggle) and the list's top
+  spacer makes no room for it (`calendarOverList`). Back under 736 (24px of
+  hysteresis) it is the panel over the list again, open or not as the
+  pilot left it. The mode is `usePanelSideCalendar`, published with the
+  month mode by the shell's ResizeObserver.
+
+(What follows is the two-width design it replaced, kept for its reasons.)
+
+The main panel had exactly **two** widths and the divider between the panels was
 a **toggle**, not a drag handle (`ResizableHandle`'s `toggle` prop). A free drag
 always ended snapped to one of the two anyway, and on the way there the calendar
 grew continuously and flipped its layout mid-gesture, which read as the panel
-breaking rather than resizing. `minSize` is a PERCENT, so it has to stay low
-enough that 360px is reachable — at 30 it floored the panel at 420px on a
-1400px container and single-month was never actually hit; the real floor is the
-CSS `min-width`.
-
-**The widths live in `lib/layout/panel-widths.ts`, not in the components.**
-They cannot be picked independently:
-
-| | | Why |
-|---|---|---|
-| `SINGLE_MONTH_PX` | 360 | **A panel is a phone.** One calendar month, and the common Android/iPhone logical width — so a panel is always laying out the same tree the mobile view does. |
-| `DETAIL_MIN_PX` | 360 | Same rule for the detail pane. |
-| `DUAL_MONTH_PX` | 600 | Two months at 300px each — 7 columns of ~42px, about where iOS's own two-up month view sits. |
-| `SPLIT_MIN_PX` | 720 | Below this there is no split; it is also the `md:` breakpoint. |
-
-600 rather than 620 because of **iPad Air 5 landscape with the sidebar open**,
-which is the tightest case the owner actually uses:
-
-```
-1180 − 199 (sidebar + margins) − 1 (divider) = 980 available
-600 (two months) + 360 (detail)              = 960   → 20px spare
-```
-
-At 620 that sum was *exactly* 980 — it fit with zero slack, so any rounding took
-the dual-month toggle away on that device. The 20px is the whole point.
-
-The nav pill is **not** part of this budget. The header's action groups are
-anchored to the VIEWPORT edges (main actions left, detail actions right, with
-the centred pill between them), not to the panels, so the panel split cannot
-move the pill onto a button. Measured at 1180: main actions 16→240, pill
-367→814. What *can* collide is a page whose action bar EXPANDS — the dashboard's
-period pills — and that is a per-page question, not a sizing one.
+breaking rather than resizing.
 
 **A dual pane is `MONTH_PANE_PX` (284), a single month `SINGLE_PANE_PX`
 (336)** in the split layout — the dual panel minus the gutter, halved, minus a
@@ -5119,9 +5137,10 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   actions flush RIGHT. The leading button is, in order: ← while the search is
   typed in; a page's own Back (`useRegisterHeaderBack`); Back to Flight Deck;
   else the DRAWER (`openOverlaySidebar` opens the bottom bar's morph, which
-  keeps no drawer of its own, on any page). (With the top nav, retired
-  in Dec 2026 — `TOP_NAV` — the nav pill in the header carried the drawer at
-  1120px and up, and the slot held only a Back.)
+  keeps no drawer of its own, on any page). From 720px the drawer toggles the tablet's sidebar beside the page
+  (`TabletSidebar`). (With the top nav, retired in Dec 2026 — `TOP_NAV` —
+  the nav pill in the header carried the drawer at 1120px and up, and the
+  slot held only a Back.)
 - **The header SEARCH** (`HeaderSearch`; the logbook, aircraft, airports,
   crew — it grows by a skin of transforms since Dec 2026, not the clip
   described below: see "Wide screens and the iPad"): the LEFT-MOST action, joined with the rest while idle. Tapped, the
@@ -6593,17 +6612,27 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 The owner's iPad (iOS 27, installed, 1180 css px held sideways) looked "terribly
 off" beside the Pixel. What changed, and the rules it leaves:
 
-- **No top nav.** The tab pill in the header row with a PUSHING sidebar at
-  1120px and up is retired (`TOP_NAV = false`, `hooks/use-is-desktop.ts`;
-  the owner: "top nav not that applicable anymore. we're having header and
-  title again"). Every width has the phone's shape: the drawer at the
-  header's top left (`HeaderLeading`), the tab bar at the foot, the sidebar
-  over the page. `useDesktopPill()` is false everywhere, so the push spacer,
-  `data-pill-top` and the pill's clearance in the header are inert; the
-  1120px `--chrome-bottom` / `--deck-bottom` override went with it (a comment
-  in globals.css says what to put back). The pill in the row had narrowed the
-  header's main region to half the screen less the pill: the Aircraft
-  page's title sat clipped behind its search field.
+- **No top nav, and no tab bar from 720px.** The tab pill in the header row
+  with a pushing sidebar at 1120px and up is retired (`TOP_NAV = false`,
+  `hooks/use-is-desktop.ts`; the owner: "top nav not that applicable
+  anymore. we're having header and title again"), so `useDesktopPill()` is
+  false everywhere and `data-pill-top` and the pill's header clearance are
+  inert. The pill in the row had narrowed the header's main region to half
+  the screen less the pill: the Aircraft page's title sat clipped behind its
+  search field. A PHONE (below 720) keeps its shape: the drawer at the
+  header's top left, the tab bar at the foot, the sidebar over the page. A
+  TABLET (720 and up) has no tab bar at all and a sidebar of its own,
+  `TabletSidebar` in `nav-pill.tsx` (the owner: "it should have its own
+  proper drawer instead of an overlay. on the ipad there is no need for any
+  nav pill", with a video of the Claude app at each width): it sits BESIDE
+  the page and pushes it (`usePushedBy` from 720, the shell's spacer,
+  `usePushShift`), stays open across pages, remembered (`useSidebar`), and the
+  header's drawer button toggles it. Where both panels do not fit beside it
+  (below 920, `useSplitBesideSidebar` — an iPad held upright) the main panel
+  takes what is left (`oneBesideSidebar` → `data-main-full`, the group's
+  720px floor off), and a record opened then closes the sidebar so its panel
+  comes back. With no bar, `--chrome-bottom` / `--deck-bottom` owe only the
+  home indicator from 720px (globals.css).
 - **The desktop detail has a Close where nothing else replaces it.** A page
   whose detail is not one of a list's rows gives its close with
   `useDesktopDetailClose` (`lib/layout/panel-mode.ts`), and the shell draws
@@ -6618,13 +6647,10 @@ off" beside the Pixel. What changed, and the rules it leaves:
   tile's are read again whenever the deck changes size (a ResizeObserver on
   the deck), as a flight opening narrows the main panel with no window
   resize.
-- **A solid status bar.** `appleWebApp.statusBarStyle` is `"black"`: iOS
-  paints the status bar and the app starts under it. Under
-  `black-translucent` iOS 26–27 draws its own progressive blur over the
-  content beneath the bar, and iOS 27 misdraws it in an installed app (the
-  owner: revisit once that is fixed — content under the bar, our band behind
-  it). iOS reads it when the app is added to the Home Screen. The bottom
-  edge's darkening fade (`BottomEdgeBlur`) went with it.
+- **The status bar stays translucent.** A round of this work made it solid
+  (`statusBarStyle: "black"`, dropping `BottomEdgeBlur`) for an iOS 27 bug in
+  the system's progressive blur under it; iOS 27.3 fixed that, and the owner
+  asked for it back ("so we can get the native top and bottom blur back").
 - **The docked title is SET at 17px**, not the 28.8px title scaled down
   (`setCrisp`, `header-title.tsx`): WebKit left the scaled copy soft, and the
   docked title read as blurred and doubled. In flight it is still the large
@@ -6633,7 +6659,10 @@ off" beside the Pixel. What changed, and the rules it leaves:
   `header-search.tsx`): two round ends that move and a middle that
   stretches, transforms only. Blink composites a `clip-path` animation, WebKit
   repaints it every frame on the main thread — smooth on the Pixel, janky on
-  the iPad. Same shape on every engine.
+  the iPad. Same shape on every engine. While the skin draws, the field's own
+  fill is lifted with its `transition` OFF (`.header-control` transitions
+  its background for the tap's tint): with it on, the fill faded out and
+  back in round every open and close, a blink on every phone.
 
 ### One look on every platform
 
@@ -6658,9 +6687,10 @@ app's look:
   browser menu → Install app, via `beforeinstallprompt`), so it detects the
   platform to show the right instructions. Do not "unify" it, or iOS users lose
   the only path to installing.
-- (`components/bottom-edge-blur.tsx`, the home-indicator darkening fade on
-  iOS standalone, was removed in Dec 2026 with the solid status bar — see
-  "Wide screens and the iPad".)
+- `components/bottom-edge-blur.tsx` — keys off a real bottom safe-area inset,
+  which only an installed iOS app has. Android's window already excludes its
+  gesture bar, so there is no band to fade toward and nothing renders. Same
+  rule, different OS geometry.
 
 ## Database Schema
 
@@ -6751,6 +6781,7 @@ When making changes, be aware of these high-impact files:
   treatment (a solid band over a rounded page sheet)
 - `components/ui/scroll-indicator.tsx` — the inset scroll indicator (fixed thumb
   in `document.body`, sticky marker as the rubber-band sensor)
+- `components/bottom-edge-blur.tsx` — the home-indicator darkening fade
 
 **Raised surfaces (no glass):**
 - `components/ui/surface.tsx` — `Surface`, the ONE raised surface: the nav bar
@@ -7313,7 +7344,7 @@ When making changes, be aware of these high-impact files:
 - Do not remove `overflow-anchor: none` from the logbook scroller — growing the top spacer is how the floating panels push the list, and scroll anchoring exists to cancel exactly that (it bumps `scrollTop` to keep the view still). With it on, the calendar only pushed the list when it was already scrolled to the top, and the compensating adjustment read as a downward scroll that hid the nav pill
 - Do not leave a collapsed panel's content painting — the calendar is mounted at `height: 0` (its natural height must stay measurable); `CalendarPanel` hides its content (`visibility`, so it is still laid out) once the close has finished, and shows it on the commit that opens it
 - Do not give the calendar's slide and the list's push separate clocks — both are `PANEL_MS` on the panel curve growing and `EXIT_MS` shrinking, or the panel opens and the list catches up afterwards as a visible second stage. And do not animate the calendar's height again: its box takes its height at once and the calendar slides on a transform
-- Do not make the panel divider draggable again, and do not raise the main panel's `minSize` percent above what 360px needs — the two widths are a toggle, and a free drag flips the calendar's layout mid-gesture
+- Do not give the split's panels a floor in CSS `min-width` — the library sizes them in percents, and a CSS floor fights it (and keeps the detail from stowing); the floors are `mainMinPct` / `detailMinPct`, worked out from the container's width. And do not draw the divider's line through the header band (`.split-handle::before`)
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
@@ -7325,7 +7356,7 @@ When making changes, be aware of these high-impact files:
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
 - Do not add `pb-safe` to page content — a scroller gets its bottom clearance ONCE, from `--chrome-bottom` (via `.pb-chrome` / `.h-chrome-bottom`), and that value already carries the inset. Page wrappers used to add `pb-safe` inside a container that had it too, which on iOS meant a dead strip of ~96px plus TWO home-indicator insets at the end of every list — the "the bottom is padded" bug. One clearance per scroller, declared in one place
 - Do not hardcode the header offset anywhere — use `--chrome-top` (or `.pt-chrome` / `.h-chrome-top`). It is the bar (`--bar-h`: 4rem on a phone — 10px, the 44px controls, 10px, the Claude app's; 3.25rem from 720px) PLUS the status bar, and a bare rem value is exactly how the logbook's search field ended up sliding under the action buttons once the shell stopped insetting itself. `--chrome-bottom` is the matching bottom clearance (nav pill + gesture bar)
-- Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line
+- Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line; `components/bottom-edge-blur.tsx` adds the progressive blur under that line on iOS standalone only (below the nav in z-order so the sidebar and pill stay sharp)
 - Do not leave the cloned pill's `backdrop-filter`s (or `mix-blend-mode` anywhere in the lens subtree) in place during a drag or landing — they re-sample every frame and block layerisation, which is what made the release jank
 - Do not re-gate the dashboard's meters / FDP chart behind a deferred-animation flag — the blob is compositor-driven now, so they can animate freely
 - Do not turn Recharts' series animation back on (`isAnimationActive` defaults to TRUE on every `Area`/`Bar`/`Line`) — it is a JS rAF loop that commits the whole chart through React every frame: ~120 commits of 430–520 components in the FDP page's first 3s at 4×, and the same again on every zoom and pan step, i.e. through a pinch. A new series takes `isAnimationActive={false}`; the chart's arrival is a compositor fade

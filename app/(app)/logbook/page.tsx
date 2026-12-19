@@ -21,7 +21,8 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { HeaderSearch } from "@/components/ui/header-search"
-import { pairStart, usePanelDualMonth } from "@/lib/layout/panel-mode"
+import { pairStart, usePanelDualMonth, usePanelSideCalendar } from "@/lib/layout/panel-mode"
+import { SIDE_CALENDAR_COLUMN } from "@/lib/layout/panel-widths"
 import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
 import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-calendar-spans"
@@ -173,10 +174,19 @@ export default function LogbookPage() {
 
   // Declared (and kept in step) ahead of the measuring effects below, which
   // read it from their ResizeObserver callback.
-  const showCalendarRef = useRef(showCalendar)
+  // The calendar BESIDE the list, always open, once the main panel is wide
+  // enough (the owner's pick, Dec 2026: "Calendar beside the list"); else
+  // the panel over the list that the calendar button opens.
+  const sideCalendar = usePanelSideCalendar()
+  const calendarShown = showCalendar || sideCalendar
+  /** Over the list (not beside it): what the list's top spacer makes room for. */
+  const calendarOverList = showCalendar && !sideCalendar
+  const showCalendarRef = useRef(calendarShown)
+  const calendarOverListRef = useRef(calendarOverList)
   useEffect(() => {
-    showCalendarRef.current = showCalendar
-  }, [showCalendar])
+    showCalendarRef.current = calendarShown
+    calendarOverListRef.current = calendarOverList
+  }, [calendarShown, calendarOverList])
 
   // Measure calendar's natural height + container width for dual-month detection
   const [calendarNaturalHeight, setCalendarNaturalHeight] = useState(0)
@@ -205,7 +215,7 @@ export default function LogbookPage() {
     if (h <= 0) return
     const prev = calendarHeightRef.current
     calendarHeightRef.current = h
-    if (prev > 0 && prev !== h && showCalendarRef.current) {
+    if (prev > 0 && prev !== h && calendarOverListRef.current) {
       pendingAbsorbRef.current += h - prev
       setSpacerAnimated(false)
     }
@@ -227,7 +237,8 @@ export default function LogbookPage() {
   // it from this page's own ResizeObserver put the switch a frame or two behind
   // the resize, and in those frames the calendar rendered the outgoing mode at
   // the incoming width — the flash on the collapse.
-  const dualMonth = usePanelDualMonth()
+  // Beside the list the calendar is one month in its column.
+  const dualMonth = usePanelDualMonth() && !sideCalendar
   const isSplitLayout = useIsDesktop()
 
   // Track the topmost visible flight for calendar sync + date highlighting
@@ -372,7 +383,7 @@ export default function LogbookPage() {
   // Sync calendar to current top flight whenever calendar becomes visible
   const calendarSyncedRef = useRef(false)
   useEffect(() => {
-    if (!showCalendar) {
+    if (!calendarShown) {
       calendarSyncedRef.current = false
       return
     }
@@ -398,7 +409,7 @@ export default function LogbookPage() {
       calendarRef.current?.scrollToMonth(year, month)
       syncSourceRef.current = "flights"
     }
-  }, [showCalendar, flights, flightsLoading])
+  }, [calendarShown, flights, flightsLoading])
 
   const handleCalendarScrollStart = useCallback(() => {
     syncSourceRef.current = "calendar"
@@ -676,17 +687,20 @@ export default function LogbookPage() {
         placeholder="Search flights…"
       />
 
-      <HeaderToggleButton
-        ariaLabel="Toggle calendar"
-        active={showCalendar}
-        onClick={() => {
-          toggleCalendar(!showCalendar)
-          setSelectedDate(null)
-          if (showCalendar) setShowMonthPicker(false)
-        }}
-      >
-        <Calendar className="h-5 w-5" />
-      </HeaderToggleButton>
+      {/* Beside the list the calendar is always open: nothing to toggle. */}
+      {!sideCalendar && (
+        <HeaderToggleButton
+          ariaLabel="Toggle calendar"
+          active={showCalendar}
+          onClick={() => {
+            toggleCalendar(!showCalendar)
+            setSelectedDate(null)
+            if (showCalendar) setShowMonthPicker(false)
+          }}
+        >
+          <Calendar className="h-5 w-5" />
+        </HeaderToggleButton>
+      )}
 
       {/* VIEW, then CREATE — one capsule per role (see the header rule in
           header-controls.tsx). Import is a page of its own now (Import &
@@ -717,7 +731,7 @@ export default function LogbookPage() {
         </HeaderIconButton>
       )}
     </>
-  ), [showCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
+  ), [showCalendar, sideCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
 
   // Register actions for the desktop floating bar
   useRegisterMainActionsWhileShown(logbookActions)
@@ -730,16 +744,19 @@ export default function LogbookPage() {
           the calendar's collapse and the list's spacer run on PANEL_MOTION,
           the same duration and curve, so they are one movement rather than a
           panel opening and a list catching up after it. */}
+      {/* BESIDE the list (a wide main panel): a column down the left from
+          under the bar, the calendar at its top, scrolled on its own if a
+          short screen needs it; the list takes the rest. */}
       <div
         ref={calendarContainerRef}
-        className="z-40 absolute left-0 right-0"
-        style={{ top: "var(--chrome-top)", contain: "layout style paint" }}
+        className={cn("z-40 absolute left-0", sideCalendar ? "bottom-0 overflow-y-auto overscroll-contain scrollbar-hide" : "right-0")}
+        style={{ top: "var(--chrome-top)", width: sideCalendar ? SIDE_CALENDAR_COLUMN : undefined, contain: "layout style paint" }}
       >
         {/* CALENDAR — the shared panel, so this and the dashboard cannot drift
             into looking like two different calendars again. */}
         <CalendarPanel
           ref={calendarRef}
-          open={showCalendar}
+          open={calendarShown}
           onNaturalHeight={handleCalendarHeight}
           flights={flights}
           selectedMonth={selectedMonth}
@@ -758,7 +775,10 @@ export default function LogbookPage() {
       </div>
 
       {/* FLIGHT LIST */}
-      <main className="flex-1 overflow-hidden overscroll-contain relative">
+      <main
+        className="flex-1 overflow-hidden overscroll-contain relative"
+        style={sideCalendar ? { marginLeft: SIDE_CALENDAR_COLUMN } : undefined}
+      >
         <FlightList
           ref={flightListRef}
           flights={filteredFlights}
@@ -779,8 +799,8 @@ export default function LogbookPage() {
           // block carry their own bottom edge, so the gap would read as slack
           // hanging off the panel rather than as breathing room under the
           // chrome. Only one of the two is ever the thing above the list.
-          topGapPx={showCalendar ? 0 : LIST_TOP_GAP}
-          topSpacerHeight={`calc(var(--chrome-top) + ${(showCalendar ? 0 : LIST_TOP_GAP) + (showCalendar ? calendarNaturalHeight : 0)}px)`}
+          topGapPx={calendarOverList ? 0 : LIST_TOP_GAP}
+          topSpacerHeight={`calc(var(--chrome-top) + ${(calendarOverList ? 0 : LIST_TOP_GAP) + (calendarOverList ? calendarNaturalHeight : 0)}px)`}
           topSpacerTransition={spacerAnimated ? PANEL_MOTION : "none"}
           selectedFlightId={selectedFlightId}
           emptyState={emptyState}

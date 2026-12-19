@@ -42,6 +42,32 @@ export function usePanelDualMonth(): boolean {
 }
 
 /**
+ * Whether the main panel is wide enough for the logbook's calendar to sit
+ * BESIDE its list (`SIDE_CALENDAR_PX`) rather than open over it (the owner,
+ * Dec 2026: "Calendar beside the list"). Published by the layout from the
+ * same callback as `setPanelDualMonth`, for the same reason.
+ */
+let sideCalendar = false
+const sideListeners = new Set<() => void>()
+
+export function setPanelSideCalendar(next: boolean): void {
+  if (next === sideCalendar) return
+  sideCalendar = next
+  sideListeners.forEach((l) => l())
+}
+
+export function usePanelSideCalendar(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      sideListeners.add(listener)
+      return () => sideListeners.delete(listener)
+    },
+    () => sideCalendar,
+    () => false
+  )
+}
+
+/**
  * Whether the page on screen wants the MAIN panel to take the whole width —
  * the detail panel and the divider step aside. The FDP page asks for it: its
  * chart is the page, and there is nothing behind a row to open beside it
