@@ -31,6 +31,9 @@ interface FlyGeometry {
   /** Scale at the bar, and the scroll at which the title has reached it. */
   scale: number
   distance: number
+  /** The large title's type, to set the copy back at in flight. */
+  fontPx: number
+  letterSpacingPx: number | null
 }
 
 /** How far the title has gone ACROSS (and shrunk) at progress `p`: quick at
@@ -206,6 +209,23 @@ function useFlyingTitle(
       scroller.toggleAttribute("data-sheet-docked", next)
     }
 
+    // At REST in the bar the copy is SET at the bar's size — its own 17px
+    // type, no transform. Scaled down from the large title's 28.8px it was a
+    // bitmap of the big text shrunk, which WebKit leaves soft: on the iPad
+    // the docked title read as blurred, as if doubled (the owner's video,
+    // Dec 2026). In flight it is the large type, scaled (one transform per
+    // frame); the type changes only as it lands or lifts off.
+    let crisp: boolean | null = null
+    const setCrisp = (g: FlyGeometry, next: boolean) => {
+      if (next === crisp) return
+      crisp = next
+      const k = next ? g.scale : 1
+      inner.style.fontSize = `${g.fontPx * k}px`
+      inner.style.lineHeight = `${g.lineHeight * k}px`
+      inner.style.letterSpacing = g.letterSpacingPx === null ? "" : `${g.letterSpacingPx * k}px`
+      inner.style.maxWidth = `${next ? g.toWidth : g.toWidth / g.scale}px`
+    }
+
     const showInPage = () => {
       setDocked(false)
       drawn = 0
@@ -230,11 +250,19 @@ function useFlyingTitle(
       drawn = p
       setOpen(p < 0.999)
       setDocked(p >= 0.999)
-      const at = pathAt(g, p)
-      // Laid out at the landing place (toX, y1), scaled about its top-left.
-      inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - g.y1}px) scale(${at.s})`
-      // A layer of its own only while it is between the page and the bar.
-      inner.style.willChange = p < 0.999 ? "transform" : ""
+      if (p >= 0.999) {
+        // Landed: the bar's own type where it lands, nothing scaled.
+        setCrisp(g, true)
+        inner.style.transform = ""
+        inner.style.willChange = ""
+      } else {
+        setCrisp(g, false)
+        const at = pathAt(g, p)
+        // Laid out at the landing place (toX, y1), scaled about its top-left.
+        inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - g.y1}px) scale(${at.s})`
+        // A layer of its own only while it is between the page and the bar.
+        inner.style.willChange = "transform"
+      }
       outer.style.opacity = "1"
       titleEl.style.opacity = "0"
     }
@@ -289,10 +317,8 @@ function useFlyingTitle(
       const pt = parseFloat(cs.paddingTop) || 0
       const fontSize = parseFloat(cs.fontSize) || BAR_TITLE_PX
       const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.25
-      inner.style.fontSize = cs.fontSize
       inner.style.fontWeight = cs.fontWeight
-      inner.style.lineHeight = `${lineHeight}px`
-      inner.style.letterSpacing = cs.letterSpacing
+      const spacing = parseFloat(cs.letterSpacing)
       const t = offsetIn(titleEl, row)
       const c = offsetIn(cell, row)
       const scale = Math.min(1, BAR_TITLE_PX / fontSize)
@@ -313,7 +339,6 @@ function useFlyingTitle(
       const distance = sheet
         ? sheet.getBoundingClientRect().top - row.getBoundingClientRect().bottom + scroller.scrollTop
         : y0 - y1
-      inner.style.maxWidth = `${toWidth / scale}px`
       geo = {
         x0: t.left + pl,
         y0,
@@ -324,7 +349,12 @@ function useFlyingTitle(
         rowH,
         scale,
         distance: Math.max(0, distance),
+        fontPx: fontSize,
+        letterSpacingPx: Number.isFinite(spacing) ? spacing : null,
       }
+      // The type is set again for the new geometry (in flight or landed).
+      crisp = null
+      setCrisp(geo, progress(geo) >= 0.999)
       outer.style.left = `${toX}px`
       outer.style.top = `${y1}px`
       outer.style.transform = "none"

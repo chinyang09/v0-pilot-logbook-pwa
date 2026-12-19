@@ -26,7 +26,7 @@ import { useScheduleEntries } from "@/hooks/data/use-schedule"
 import { useCurrencies } from "@/hooks/data/use-currencies"
 import { QuickCheckPanel } from "@/components/roster/quick-check-panel"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
+import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import type { ScenarioResult } from "@/lib/utils/roster/fdp-calculator"
 import { cn } from "@/lib/utils"
 
@@ -192,6 +192,8 @@ export default function FDPPage() {
   // the chart's own series already say. The Quick Check is the one thing
   // that needs the panel, and opening it gives the panel back.
   useMainPanelFullWidth(!quickCheckOpen)
+  // The Quick Check's own Close in the detail header, beside the chart.
+  useDesktopDetailClose(quickCheckOpen ? () => setQuickCheckOpen(false) : null)
 
   // Header actions: the Quick Check, a TOOL — one capsule (see the header
   // rule in header-controls.tsx). There is no Refresh: it re-read the

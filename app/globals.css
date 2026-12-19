@@ -419,17 +419,13 @@ html.dark { color-scheme: dark; }
   padding-top: var(--top-inset);
 }
 
-/* At the desktop tier the nav pill lives at the TOP, so the bottom owes only
-   the home indicator — carrying the pill's clearance there is a dead gap. The
-   panels still clear the indicator by the FULL inset (the sidebar keeps the
-   tighter `--nav-bottom-offset`; it runs down the side, where the indicator
-   never reaches it). */
-@media (min-width: 1120px) {
-  :root {
-    --chrome-bottom: var(--content-bottom-inset);
-    --deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset));
-  }
-}
+/* (The desktop tier's nav pill sat at the TOP, and the bottom owed only the
+   home indicator here, at 1120px and up. The top nav is retired — `TOP_NAV`
+   in hooks/use-is-desktop.ts — and every width carries the tab bar at its
+   foot, so every width keeps the bar's clearance. Bringing the top nav back
+   brings back `--chrome-bottom: var(--content-bottom-inset)` and
+   `--deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset))`
+   under `@media (min-width: 1120px)`.) */
 /* A page's own bottom padding: enough to clear the floating nav pill AND the
    gesture bar, so the last row lands above both instead of under them. */
 .pb-chrome {
@@ -1058,13 +1054,11 @@ textarea:focus-within {
   justify-self: start;
 }
 .header-bar-grid-detail {
-  /* The pill's clearance, then the title centred in what is left between it
-     and the commits. Centred on the whole region it sat hard against the
-     pill's edge and read as one of its tabs. */
-  grid-template-columns: var(--detail-pill-clear, 0px) minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr) max-content;
-}
-.header-bar-grid-detail > :first-child {
-  grid-column: span 2;
+  /* The detail's Close where there is one (`useDesktopDetailClose`), at
+     least the pill's clearance when the pill is in this row, then the title
+     centred in what is left before the commits. Centred on the whole region
+     it sat hard against the pill's edge and read as one of its tabs. */
+  grid-template-columns: minmax(var(--detail-pill-clear, 0px), max-content) minmax(0, 1fr) minmax(0, max-content) minmax(0, 1fr) max-content;
 }
 /* A title that FLIES into the bar lands at the START of the cell after the
    buttons on its left (the Claude app's bar), not centred: the cell takes the
@@ -1077,12 +1071,13 @@ textarea:focus-within {
   grid-template-columns: max-content minmax(0, 1fr) max-content;
 }
 .header-bar-grid-detail:has(> [data-header-title][data-fly]) {
-  grid-template-columns: var(--detail-pill-clear, 0px) 0 minmax(0, 1fr) 0 max-content;
+  grid-template-columns: minmax(var(--detail-pill-clear, 0px), max-content) 0 minmax(0, 1fr) 0 max-content;
 }
 .header-bar-grid > [data-header-title][data-fly] {
   justify-content: flex-start;
 }
-.header-bar-grid > :first-child:empty + [data-header-title][data-fly] {
+.header-bar-grid > :first-child:empty + [data-header-title][data-fly],
+.header-bar-grid-detail > :first-child:empty + * + [data-header-title][data-fly] {
   padding-left: 0;
 }
 /* The MAIN region (the Claude app's bar — the owner, Dec 2026): the leading
@@ -1264,11 +1259,10 @@ textarea:focus-within {
    mouth's. `header-title.tsx` marks the scroller. */
 /* The Flight Deck's timeline, stuck at the top with the tiles scrolling
    under it (flight-dashboard.tsx, `data-deck-head`): it sticks a page gap
-   under the bar, where it rests with the title docked, and once docked the
-   gap over it is covered too — or a slice of the tiles showed between the
-   bar and the timeline. Not before: undocked, the band over it is the
-   sheet's own top and its rounded edge. */
-[data-sheet-docked] [data-deck-head]::before {
+   under the bar, where it rests, and the gap over it is covered too — or a
+   slice of the tiles showed between the bar and the timeline. The deck has
+   no large title (Dec 2026), so it is always where a docked title left it. */
+[data-deck-head]::before {
   content: "";
   position: absolute;
   inset-inline: 0;

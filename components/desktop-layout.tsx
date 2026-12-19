@@ -8,7 +8,7 @@ import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
-import { setDetailOverlayCovers, setPanelDualMonth, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setDetailOverlayCovers, setPanelDualMonth, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import {
   ResizablePanelGroup,
@@ -19,11 +19,10 @@ import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
 import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
-import { ChevronLeft } from "lucide-react"
+import { ChevronLeft, X } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
-import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
 import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
 import { TabSlideSheet } from "@/components/tab-slide-sheet"
 import { HeaderTitle } from "@/components/header-title"
@@ -176,6 +175,7 @@ function AppShellContent({ children }: AppShellProps) {
   const mainFullWidth = useIsMainPanelFullWidth()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
+  const closeDetail = useDesktopDetailCloseHandler()
 
   // The main panel has exactly TWO widths — one calendar month or two. The
   // divider is a toggle rather than a drag handle: dragging it only ever
@@ -418,10 +418,6 @@ function AppShellContent({ children }: AppShellProps) {
           `--install-banner-height` / `--top-inset` (see the component). */}
       <PWAInstallPrompt />
 
-      {/* Progressive blur toward the home indicator (iOS standalone only);
-          z-40 keeps it under the nav pill, the sidebar and the overlays */}
-      <BottomEdgeBlur />
-
       {/* No safe-area inset here on purpose — the panels run edge to edge and
           content scrolls UNDER the status bar. The inset lives inside each
           scroller (`.pt-chrome`) and on the header's gradient below. */}
@@ -505,6 +501,16 @@ function AppShellContent({ children }: AppShellProps) {
                 className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer"
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >
+                {/* The detail's Close, where the page has no list beside it
+                    to choose another from (the Flight Deck's flight, the
+                    Quick Check) — `useDesktopDetailClose`. */}
+                <div className="flex h-full items-center" onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}>
+                  {closeDetail && (
+                    <HeaderIconButton ariaLabel="Close" onClick={closeDetail}>
+                      <X className="h-5 w-5" />
+                    </HeaderIconButton>
+                  )}
+                </div>
                 <div aria-hidden className="h-full" onClick={scrollDetailToTop} />
                 <HeaderTitle slot="detail" onClick={scrollDetailToTop} />
                 <div aria-hidden className="h-full" onClick={scrollDetailToTop} />

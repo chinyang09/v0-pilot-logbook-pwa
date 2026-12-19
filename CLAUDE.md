@@ -137,7 +137,6 @@ components/                       # React components
 ├── aircraft-detail-panel.tsx     # Aircraft detail view (desktop panel)
 ├── airport-detail-panel.tsx      # Airport detail view (desktop panel)
 ├── nav-pill.tsx                  # Nav pill ↔ sidebar morph, the highlight, hold-and-slide
-├── bottom-edge-blur.tsx          # Home-indicator darkening fade (iOS standalone)
 ├── service-worker-register.tsx   # SW registration
 └── pwa-install-prompt.tsx        # PWA install prompts
 
@@ -1429,7 +1428,7 @@ because it was being asked two questions that want opposite layouts:
 
 | | Route | Answers | Shape |
 |---|---|---|---|
-| **Flight Deck** (the home; was "Flight", "Legal") | `/` (keep-alive) | am I fine, where am I in my duty, what is this or the next duty like | a phone's screen of tiles and a second under it — the page SCROLLS under a large title that docks, its timeline sticky at the top with the tiles going under it |
+| **Flight Deck** (the home; was "Flight", "Legal") | `/` (keep-alive) | am I fine, where am I in my duty, what is this or the next duty like | a phone's screen of tiles and a second under it — the page SCROLLS with NO large title (Dec 2026), its timeline sticky at the top with the tiles going under it |
 | **Summary** | `/summary` | what have I flown and how does it add up | period-scoped, scrolls |
 
 Serving both from one layout is what turns a dashboard into a spreadsheet. A
@@ -1446,6 +1445,16 @@ to Now is a chip in its timeline (`NowChip`), and while arranging Add Widget
 and Done take the timeline's place (`ArrangeBar`). Each has its own sidebar row (DASHBOARD › Flight Deck,
 Summary) and tab choice (`summary`; on a bar without it, the Flight Deck tab
 lights for `/summary`). `useDashboardView` and its toggle are gone.
+
+**No large title on the Flight Deck** (the owner, Dec 2026, on an iPad:
+"remove the header for flight deck - it is causing too much scroll
+problems"). It had one for a round (the row below, "the header"), sliding
+into the bar like every page's: the page scrolled to dock it, a card docked
+it first, and the sticky timeline waited for it. Now the bar carries the
+drawer and nothing else, and the deck is the page from under it:
+`PageContainer` with `fill` and no `title` (a column the panel tall at
+least), the timeline sticky at `--chrome-top` + 1rem from the start, the gap
+over it always covered (`[data-deck-head]::before`).
 
 #### The Flight page — widgets in the order a pilot's day runs (Nov 2026)
 
@@ -1968,7 +1977,7 @@ widget can be expanded" — after a tiling window manager):
 
 | | Rule |
 |---|---|
-| the header | the drawer at the top left, as on every page, and a LARGE TITLE, "Flight Deck", that slides into the bar as every page's does (the owner, Dec 2026: "pages to have title and able to slide into header, same behaviour as the other pages"; it was a static bar title, `useBarTitle`). `PageContainer`'s `fill`: the sheet is a full-height column whose room is the panel plus the title's dock, so DOCKED the tiles fill the panel under the bar exactly (the grid's box does not change as it docks) and UNDOCKED the grid's foot waits under the nav like any page's last row; it scrolls that far and no further. The sheet's content starts `pt-4` under its top like every page's. A tile opened while the title is UNDOCKED docks it first, in the tap (the page to its dock, the tile's box moved by the same amount, so the card still grows out of its tile): a card hangs from the bar, as the Summary's calendar and the header search do, and undocked it stopped at the nav with the grid's foot peeking out under it. While a card is open the page holds still (`overflow-y: hidden` on the scroller — the card is fixed, and the tiles it veils would slide out from under it) (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
+| the header | (SUPERSEDED, Dec 2026: no large title on the deck — see "No large title on the Flight Deck" above; what follows is the round before) the drawer at the top left, as on every page, and a LARGE TITLE, "Flight Deck", that slides into the bar as every page's does (the owner, Dec 2026: "pages to have title and able to slide into header, same behaviour as the other pages"; it was a static bar title, `useBarTitle`). `PageContainer`'s `fill`: the sheet is a full-height column whose room is the panel plus the title's dock, so DOCKED the tiles fill the panel under the bar exactly (the grid's box does not change as it docks) and UNDOCKED the grid's foot waits under the nav like any page's last row; it scrolls that far and no further. The sheet's content starts `pt-4` under its top like every page's. A tile opened while the title is UNDOCKED docks it first, in the tap (the page to its dock, the tile's box moved by the same amount, so the card still grows out of its tile): a card hangs from the bar, as the Summary's calendar and the header search do, and undocked it stopped at the nav with the grid's foot peeking out under it. While a card is open the page holds still (`overflow-y: hidden` on the scroller — the card is fixed, and the tiles it veils would slide out from under it) (the owner, Dec 2026: "flight deck — also have drawer button. It is okay to deck the timeline and everything else lower"). It had NONE on a phone (`useHeaderless`, a counted hold, now gone): the bottom bar then carried a drawer on the deck alone, so its tabs changed width between the deck and every other page and the highlight slid to the wrong place (the owner's "nav pill highlight is offsetted") |
 | chips | ADD WIDGET and DONE are `ArrangeBar` (`dashboard-actions.tsx`), in the TIMELINE's place while arranging (`DeckChips`, floated over the foot of the grid, is gone). Return to Now is the timeline's own `NowChip` (over the grid it hid the tiles and an open card — the owner). The Now button, the Briefing button and `FlightDeckActions` are gone (a leg's briefing is the flights card's footer and the Briefing tile) |
 | region card | `WidgetSheet`'s `region` — the grid's box (`[data-bento-scroll]`, read at the tap and on a resize): the card grows from its tile to the grid's place, as tall as the grid and as wide (up to `REGION_MAX_PX` 720, over its tile, inside the grid — the tiles beside it veiled). No scrim over the timeline, no focus trap, no menu lock: the timeline above keeps scrolling and the card reads at its pointer. Collapse is a button in the title bar (`CardTitle`'s `onCollapse`), Escape or Back; it goes back into its tile. Another widget is opened by collapsing and tapping it — a row of the other widgets under the title bar (a dock) was built and taken out (the owner: "I don't need the carousel") |
 
@@ -5110,11 +5119,12 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   actions flush RIGHT. The leading button is, in order: ← while the search is
   typed in; a page's own Back (`useRegisterHeaderBack`); Back to Flight Deck;
   else the DRAWER (`openOverlaySidebar` opens the bottom bar's morph, which
-  keeps no drawer of its own, on any page). At 1120px and up the nav pill
-  in the header carries the drawer, and the slot holds only a Back; the main
-  region still ends short of the pill.
+  keeps no drawer of its own, on any page). (With the top nav, retired
+  in Dec 2026 — `TOP_NAV` — the nav pill in the header carried the drawer at
+  1120px and up, and the slot held only a Back.)
 - **The header SEARCH** (`HeaderSearch`; the logbook, aircraft, airports,
-  crew): the LEFT-MOST action, joined with the rest while idle. Tapped, the
+  crew — it grows by a skin of transforms since Dec 2026, not the clip
+  described below: see "Wide screens and the iPad"): the LEFT-MOST action, joined with the rest while idle. Tapped, the
   field takes the whole bar 8px from the leading button, the drawer turns into
   ←, the other actions and the title step aside
   (`[data-search-mode="editing"]`); it filters as it is typed; Enter (or the
@@ -6578,6 +6588,53 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 - **Offline fallback**: full offline operation with cached data; `offline.html` as last resort
 - **OCR models** (~16MB): cached by service worker after first load
 
+### Wide screens and the iPad (Dec 2026)
+
+The owner's iPad (iOS 27, installed, 1180 css px held sideways) looked "terribly
+off" beside the Pixel. What changed, and the rules it leaves:
+
+- **No top nav.** The tab pill in the header row with a PUSHING sidebar at
+  1120px and up is retired (`TOP_NAV = false`, `hooks/use-is-desktop.ts`;
+  the owner: "top nav not that applicable anymore. we're having header and
+  title again"). Every width has the phone's shape: the drawer at the
+  header's top left (`HeaderLeading`), the tab bar at the foot, the sidebar
+  over the page. `useDesktopPill()` is false everywhere, so the push spacer,
+  `data-pill-top` and the pill's clearance in the header are inert; the
+  1120px `--chrome-bottom` / `--deck-bottom` override went with it (a comment
+  in globals.css says what to put back). The pill in the row had narrowed the
+  header's main region to half the screen less the pill: the Aircraft
+  page's title sat clipped behind its search field.
+- **The desktop detail has a Close where nothing else replaces it.** A page
+  whose detail is not one of a list's rows gives its close with
+  `useDesktopDetailClose` (`lib/layout/panel-mode.ts`), and the shell draws
+  an × at the start of the detail's header (`.header-bar-grid-detail`'s
+  first cell). The Flight Deck's flight (Close is `backFromDetail`, so the
+  entry the open pushed goes too) and the FDP page's Quick Check use it. A
+  flight opened from a deck card on a desktop had no way out.
+- **A deck card is set aside under a flight on a PHONE only** (`cardAside`
+  needs `!isDesktop`). Beside a detail panel the flight is next to the deck,
+  so the card stays in reach; set aside, it was invisible and a tap on
+  another tile opened another invisible card. The card's place and its
+  tile's are read again whenever the deck changes size (a ResizeObserver on
+  the deck), as a flight opening narrows the main panel with no window
+  resize.
+- **A solid status bar.** `appleWebApp.statusBarStyle` is `"black"`: iOS
+  paints the status bar and the app starts under it. Under
+  `black-translucent` iOS 26–27 draws its own progressive blur over the
+  content beneath the bar, and iOS 27 misdraws it in an installed app (the
+  owner: revisit once that is fixed — content under the bar, our band behind
+  it). iOS reads it when the app is added to the Home Screen. The bottom
+  edge's darkening fade (`BottomEdgeBlur`) went with it.
+- **The docked title is SET at 17px**, not the 28.8px title scaled down
+  (`setCrisp`, `header-title.tsx`): WebKit left the scaled copy soft, and the
+  docked title read as blurred and doubled. In flight it is still the large
+  type on one transform per frame.
+- **The header search grows by a SKIN, not a clip** (`animateSkin`,
+  `header-search.tsx`): two round ends that move and a middle that
+  stretches, transforms only. Blink composites a `clip-path` animation, WebKit
+  repaints it every frame on the main thread — smooth on the Pixel, janky on
+  the iPad. Same shape on every engine.
+
 ### One look on every platform
 
 iOS and Android render the app **identically**. There is no engine sniff, no
@@ -6601,10 +6658,9 @@ app's look:
   browser menu → Install app, via `beforeinstallprompt`), so it detects the
   platform to show the right instructions. Do not "unify" it, or iOS users lose
   the only path to installing.
-- `components/bottom-edge-blur.tsx` — keys off a real bottom safe-area inset,
-  which only an installed iOS app has. Android's window already excludes its
-  gesture bar, so there is no band to fade toward and nothing renders. Same
-  rule, different OS geometry.
+- (`components/bottom-edge-blur.tsx`, the home-indicator darkening fade on
+  iOS standalone, was removed in Dec 2026 with the solid status bar — see
+  "Wide screens and the iPad".)
 
 ## Database Schema
 
@@ -6695,7 +6751,6 @@ When making changes, be aware of these high-impact files:
   treatment (a solid band over a rounded page sheet)
 - `components/ui/scroll-indicator.tsx` — the inset scroll indicator (fixed thumb
   in `document.body`, sticky marker as the rubber-band sensor)
-- `components/bottom-edge-blur.tsx` — the home-indicator darkening fade
 
 **Raised surfaces (no glass):**
 - `components/ui/surface.tsx` — `Surface`, the ONE raised surface: the nav bar
@@ -7270,7 +7325,7 @@ When making changes, be aware of these high-impact files:
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
 - Do not add `pb-safe` to page content — a scroller gets its bottom clearance ONCE, from `--chrome-bottom` (via `.pb-chrome` / `.h-chrome-bottom`), and that value already carries the inset. Page wrappers used to add `pb-safe` inside a container that had it too, which on iOS meant a dead strip of ~96px plus TWO home-indicator insets at the end of every list — the "the bottom is padded" bug. One clearance per scroller, declared in one place
 - Do not hardcode the header offset anywhere — use `--chrome-top` (or `.pt-chrome` / `.h-chrome-top`). It is the bar (`--bar-h`: 4rem on a phone — 10px, the 44px controls, 10px, the Claude app's; 3.25rem from 720px) PLUS the status bar, and a bare rem value is exactly how the logbook's search field ended up sliding under the action buttons once the shell stopped insetting itself. `--chrome-bottom` is the matching bottom clearance (nav pill + gesture bar)
-- Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line; `components/bottom-edge-blur.tsx` adds the progressive blur under that line on iOS standalone only (below the nav in z-order so the sidebar and pill stay sharp)
+- Do not give the bottom pill, the sidebar's lower end, or a scroller's bottom clearance their own safe-area math — they all derive from `--nav-bottom-offset` (`max(4px, env(safe-area-inset-bottom) - 10px)`: hugs the iOS home indicator, plain 4px on Android/desktop). One number keeps the pill↔sidebar morph endpoints aligned and the scrolled-to-rest last row on the same line
 - Do not leave the cloned pill's `backdrop-filter`s (or `mix-blend-mode` anywhere in the lens subtree) in place during a drag or landing — they re-sample every frame and block layerisation, which is what made the release jank
 - Do not re-gate the dashboard's meters / FDP chart behind a deferred-animation flag — the blob is compositor-driven now, so they can animate freely
 - Do not turn Recharts' series animation back on (`isAnimationActive` defaults to TRUE on every `Area`/`Bar`/`Line`) — it is a JS rAF loop that commits the whole chart through React every frame: ~120 commits of 430–520 components in the FDP page's first 3s at 4×, and the same again on every zoom and pan step, i.e. through a pinch. A new series takes `isAnimationActive={false}`; the chart's arrival is a compositor fade
