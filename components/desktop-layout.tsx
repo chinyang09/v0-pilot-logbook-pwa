@@ -6,9 +6,9 @@ import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use
 import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
-import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
+import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
-import { setDetailOverlayCovers, setPanelDualMonth, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import {
   ResizablePanelGroup,
@@ -336,7 +336,10 @@ function AppShellContent({ children }: AppShellProps) {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
     // A phone has one month (and no split to measure).
-    if (!isDesktop) setPanelDualMonth(false)
+    if (!isDesktop) {
+      setPanelDualMonth(false)
+      setPanelSideCalendar(false)
+    }
     if (!isDesktop || !panel || !area) return
     // On the HEADER, the one thing that reads it: set on the content area (the
     // whole app under it) a custom property, which inherits, restyled every
@@ -346,6 +349,7 @@ function AppShellContent({ children }: AppShellProps) {
     // 24px under it: a drag resting on the line does not flip the calendar
     // back and forth.
     let dual = false
+    let side = false
     const ro = new ResizeObserver(([entry]) => {
       const w = Math.round(entry.contentRect.width)
       header.style.setProperty("--main-panel-w", `${w}px`)
@@ -355,6 +359,9 @@ function AppShellContent({ children }: AppShellProps) {
       // the calendar still pages up and down, a month or a pair at a time.
       dual = w >= (dual ? DUAL_MONTH_PX - 24 : DUAL_MONTH_PX)
       setPanelDualMonth(dual)
+      // Wide enough for the logbook's calendar to sit beside its list.
+      side = w >= (side ? SIDE_CALENDAR_PX - 24 : SIDE_CALENDAR_PX)
+      setPanelSideCalendar(side)
     })
     ro.observe(panel)
     return () => ro.disconnect()

@@ -3712,6 +3712,19 @@ its width.
   ~60px a day) and centres beyond, so days never stretch into flat strips.
   A phone's calendar is uncapped.
 
+- **The calendar BESIDE the list** (the owner's pick of three, Dec 2026:
+  "Calendar beside the list" — after Fantastical's iPad sidebar calendar,
+  whose schedule follows it). Once the main panel is `SIDE_CALENDAR_PX`
+  (760) wide — the detail stowed, or the divider dragged — the logbook's
+  calendar is a COLUMN down the panel's left (`SIDE_CALENDAR_COLUMN`, 40%,
+  340–420px) from under the bar, always open, one month, still paging up and
+  down, and the list fills the rest, synced both ways as before. The header
+  loses its calendar button there (nothing to toggle) and the list's top
+  spacer makes no room for it (`calendarOverList`). Back under 736 (24px of
+  hysteresis) it is the panel over the list again, open or not as the
+  pilot left it. The mode is `usePanelSideCalendar`, published with the
+  month mode by the shell's ResizeObserver.
+
 (What follows is the two-width design it replaced, kept for its reasons.)
 
 The main panel had exactly **two** widths and the divider between the panels was

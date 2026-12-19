@@ -48,6 +48,18 @@ export const SPLIT_MIN_PX = SINGLE_MONTH_PX + DETAIL_MIN_PX
 export const MONTH_PANE_MAX_PX = 420
 
 /**
+ * From this main-panel width the logbook's calendar sits in a COLUMN BESIDE
+ * its list, always open, one month, paging up and down (the owner's pick,
+ * Dec 2026: "Calendar beside the list" — with the detail stowed, or the main
+ * panel dragged wide). The column is 40% of the panel, 340–420px
+ * (`SIDE_CALENDAR_COLUMN`), so the list beside it is never under a phone's
+ * 360px: 760 − 340 = 420.
+ */
+export const SIDE_CALENDAR_PX = 760
+/** The calendar column's width, as CSS (a percent of the logbook's panel). */
+export const SIDE_CALENDAR_COLUMN = "clamp(340px, 40%, 420px)"
+
+/**
  * The desktop sidebar's outer width — what it PUSHES the content across by.
  *
  * It is part of the budget above (1180 − 199 − 1 = 980 on iPad Air 5
