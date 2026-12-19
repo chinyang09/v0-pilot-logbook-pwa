@@ -7,9 +7,9 @@
  * them up to date with what another device wrote.
  */
 
-import { useMemo } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefing, getBriefingNote, getNotamRegister } from "@/lib/db"
+import { getBriefing, getBriefingNote, getNotamRegister, getRouteBriefings } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
 import type { BriefingNoteRecord, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
@@ -19,6 +19,7 @@ const EMPTY_REGISTER: ReadonlyMap<string, NotamRecord> = new Map()
 
 export const BRIEFING_KEYS = {
   one: (id: string) => `idb:briefing:${id}`,
+  route: (dep: string, arr: string) => `idb:briefing:route:${dep.toUpperCase()}-${arr.toUpperCase()}`,
   register: "idb:notams",
   note: (scope: "route" | "airport", ref: string) => `idb:${noteId(scope, ref)}`,
 }
@@ -34,6 +35,66 @@ export function useBriefing(id: string | null) {
   // No id asks nothing, and is ANSWERED: none (the page opened bare — from a
   // bookmark, a reload — span on "loading" for ever, Dec 2026 audit).
   return { briefing: (id ? data : null) as BriefingRecord | null | undefined, isLoading, refresh: () => mutate() }
+}
+
+/**
+ * The briefings kept for one route, newest first (`getRouteBriefings`) — the
+ * starting points a flight can be prepared from before its own brief comes.
+ */
+export function useRouteBriefings(dep: string | null | undefined, arr: string | null | undefined): BriefingRecord[] | undefined {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(
+    isReady && dep && arr ? BRIEFING_KEYS.route(dep, arr) : null,
+    async () => ((await checkDBReady()) && dep && arr ? await getRouteBriefings(dep, arr) : []),
+    OPTS,
+  )
+  return dep && arr ? data : NO_BRIEFINGS
+}
+
+/*
+ * The brief a flight is prepared from, when the pilot PICKED one (another
+ * flight's, or "none") — per device, by the flight's briefing id. Unpicked,
+ * the page takes the last one on the route (`latestOnRoute`). "none" = start
+ * from nothing.
+ */
+const PICK_PREFIX = "ooo:brief-from:"
+const pickListeners = new Set<() => void>()
+const readPick = (flightId: string): string | null => {
+  if (typeof window === "undefined") return null
+  try {
+    return window.localStorage.getItem(PICK_PREFIX + flightId)
+  } catch {
+    return null
+  }
+}
+
+/** The starting point the pilot picked for this flight — a briefing id, "none", or null (not picked). */
+export function useStartingPick(flightId: string | null): [string | null, (pick: string | null) => void] {
+  const subscribe = useCallback((cb: () => void) => {
+    pickListeners.add(cb)
+    return () => {
+      pickListeners.delete(cb)
+    }
+  }, [])
+  const pick = useSyncExternalStore(
+    subscribe,
+    () => (flightId ? readPick(flightId) : null),
+    () => null,
+  )
+  const set = useCallback(
+    (next: string | null) => {
+      if (!flightId) return
+      try {
+        if (next === null) window.localStorage.removeItem(PICK_PREFIX + flightId)
+        else window.localStorage.setItem(PICK_PREFIX + flightId, next)
+      } catch {
+        // Private mode: the pick lasts as long as the page does not re-read it.
+      }
+      pickListeners.forEach((l) => l())
+    },
+    [flightId],
+  )
+  return [pick, set]
 }
 
 /**
