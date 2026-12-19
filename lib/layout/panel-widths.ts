@@ -1,8 +1,8 @@
 /**
  * The panel widths, in ONE place.
  *
- * The main panel has exactly two widths and everything else is derived from
- * them, so they cannot be picked independently. What constrains them:
+ * The panels resize FREELY (Dec 2026 — it was a two-position toggle), and
+ * these are the floors and the switch points. What constrains them:
  *
  * - **A panel is a phone.** Both the main list and the detail pane must stay at
  *   least a phone wide (360px — the common Android/iPhone logical width), so a
@@ -26,9 +26,9 @@
  * relative to them does not change with the panel split.
  */
 
-/** Main panel showing one calendar month — also the minimum a panel may be. */
+/** A panel's floor — a phone's width, one calendar month. */
 export const SINGLE_MONTH_PX = 360
-/** Main panel showing two calendar months side by side. */
+/** From this main-panel width the calendar shows two months side by side. */
 export const DUAL_MONTH_PX = 600
 /** The detail pane never goes below a phone width either. */
 export const DETAIL_MIN_PX = 360
@@ -36,34 +36,16 @@ export const DETAIL_MIN_PX = 360
 export const SPLIT_MIN_PX = SINGLE_MONTH_PX + DETAIL_MIN_PX
 
 /**
- * How wide each month pane is in the DUAL layout.
- *
- * (It was the single month's width too, while day cells were square and a
- * month's width set its height — a wider single month made the width toggle
- * resize the calendar under the flight list. The bar calendar's rows are a
- * fixed height, so the single month has its own width, `SINGLE_PANE_PX`.)
- *
- * The number is the dual panel minus the page's `px-2` calendar gutter,
- * halved — the grid runs to the panel's edges, so that is the box a dual pane
- * actually gets:
- *
- *     (600 − 16) / 2 = 292      → 7 columns of ~42px
- *
- * It does NOT apply on a phone, where there is no dual mode to match and the
- * calendar should use the width it has (see `paneMaxWidth` on LogbookCalendar).
+ * The widest ONE month's day grid gets in the split layout, one month or
+ * two. The panels resize freely (Dec 2026) and the bar calendar's rows are
+ * a fixed height, so a month FOLLOWS its panel's width — 7 days of ~42px in
+ * a pane of a 600px pair, ~49px in a phone-wide single month — up to this,
+ * ~60px a day, about as wide as a day is tall. Past it the grid stays this
+ * wide and centres, rather than stretching days into wide flat strips (the
+ * owner: a calendar resizing with its panel had "a skew in the shape").
+ * A phone's calendar is uncapped: it has the width it has.
  */
-export const MONTH_PANE_PX = (DUAL_MONTH_PX - 16) / 2
-
-/**
- * ONE month in the split layout: the single panel less the same gutter,
- * 360 − 16 = 344 → days of ~49px, a phone's. The bar calendar's rows are
- * a fixed height, so a single month no longer has to be held to a dual pane's
- * width to keep the two modes the same height — and held there, a day was too
- * narrow for "TR560 RPMD" and the tablet's calendar read unlike the phone's.
- * Capped rather than free so the frames before the dual switch catches up do
- * not stretch it across the wide panel.
- */
-export const SINGLE_PANE_PX = SINGLE_MONTH_PX - 16
+export const MONTH_PANE_MAX_PX = 420
 
 /**
  * The desktop sidebar's outer width — what it PUSHES the content across by.

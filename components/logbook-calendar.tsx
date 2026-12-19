@@ -49,10 +49,9 @@ interface LogbookCalendarProps {
   /** Show two consecutive months side by side (for wide panels ~750px) */
   dualMonth?: boolean;
   /**
-   * Max width of ONE month's day grid. In the split layout this is the dual
-   * pane's width (`MONTH_PANE_PX`), so a single month is exactly as wide — and
-   * therefore exactly as TALL — as one of two. On a phone there is no dual
-   * mode to match, so it keeps the wider phone default.
+   * Max width of ONE month's day grid (`MONTH_PANE_MAX_PX` in the split
+   * layout): a month follows its panel up to it, then centres. Undefined on
+   * a phone, which uses the width it has.
    */
   paneMaxWidth?: number;
   /** Inclusive start of a date range (YYYY-MM-DD). When set together with

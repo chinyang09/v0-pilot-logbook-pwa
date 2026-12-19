@@ -3677,44 +3677,48 @@ a precondition rather than a refinement — with none active `filteredFlights`
 ignored the query completely — and once a term matches any field, stacking
 terms expresses everything the categories did without the mode.
 
-### The Logbook Calendar's Two Widths
+### The Split's Panels and the Calendar's Width (Dec 2026)
 
-The main panel has exactly **two** widths and the divider between the panels is
+The panels RESIZE FREELY and the detail can be STOWED (the owner, Dec 2026,
+after the Claude app: "have a more flexible one will be useful instead of
+restricting it for the user … able to 'stow' the detail panel, and for the
+detail panel to pop out again when we select a card"). It was a
+two-position toggle (one month or two), because a free drag grew the
+calendar's square days, and its height with them, under the flight list.
+The bar calendar's rows are a fixed height now, so a resize changes only
+its width.
+
+- **Floors:** each panel at least a phone wide (`SINGLE_MONTH_PX`,
+  `DETAIL_MIN_PX`, 360), given to the library as percents of the container
+  (`mainMinPct` / `detailMinPct`, `desktop-layout.tsx`), never over half.
+  The layout is remembered (`autoSaveId`).
+- **Stowing:** the detail is `collapsible` to 0 — dragged past its floor,
+  or by the divider's button (› stows, ‹ brings it back; stowed, the button
+  sits inside the screen's edge). The detail's header region goes with it
+  and the main region takes the row. A record opened explicitly while it is
+  stowed brings it back (`expand()`).
+- **The divider** is a drag handle (`hitAreaMargins` coarse 10px, short of
+  the year rail beside it). Its LINE runs inside the panels only, from under
+  the band and the sheets' rounded tops to a little over the foot
+  (`.split-handle::before`) — down the whole height it ran up beside the
+  header's buttons and was cut off by the fillets. The header's main region
+  ends 12px short of it (`--header-main-w`) and the detail's starts 12px past
+  it.
+- **The calendar** keeps its behaviour at every width: it pages UP AND DOWN,
+  one month at a time, or a pair once the main panel is `DUAL_MONTH_PX` (600)
+  wide (back to one 24px under it, so a drag on the line does not flicker).
+  The mode is set in the main panel's own ResizeObserver callback, a drag
+  included. A month follows its panel's width up to `MONTH_PANE_MAX_PX` (420,
+  ~60px a day) and centres beyond, so days never stretch into flat strips.
+  A phone's calendar is uncapped.
+
+(What follows is the two-width design it replaced, kept for its reasons.)
+
+The main panel had exactly **two** widths and the divider between the panels was
 a **toggle**, not a drag handle (`ResizableHandle`'s `toggle` prop). A free drag
 always ended snapped to one of the two anyway, and on the way there the calendar
 grew continuously and flipped its layout mid-gesture, which read as the panel
-breaking rather than resizing. `minSize` is a PERCENT, so it has to stay low
-enough that 360px is reachable — at 30 it floored the panel at 420px on a
-1400px container and single-month was never actually hit; the real floor is the
-CSS `min-width`.
-
-**The widths live in `lib/layout/panel-widths.ts`, not in the components.**
-They cannot be picked independently:
-
-| | | Why |
-|---|---|---|
-| `SINGLE_MONTH_PX` | 360 | **A panel is a phone.** One calendar month, and the common Android/iPhone logical width — so a panel is always laying out the same tree the mobile view does. |
-| `DETAIL_MIN_PX` | 360 | Same rule for the detail pane. |
-| `DUAL_MONTH_PX` | 600 | Two months at 300px each — 7 columns of ~42px, about where iOS's own two-up month view sits. |
-| `SPLIT_MIN_PX` | 720 | Below this there is no split; it is also the `md:` breakpoint. |
-
-600 rather than 620 because of **iPad Air 5 landscape with the sidebar open**,
-which is the tightest case the owner actually uses:
-
-```
-1180 − 199 (sidebar + margins) − 1 (divider) = 980 available
-600 (two months) + 360 (detail)              = 960   → 20px spare
-```
-
-At 620 that sum was *exactly* 980 — it fit with zero slack, so any rounding took
-the dual-month toggle away on that device. The 20px is the whole point.
-
-The nav pill is **not** part of this budget. The header's action groups are
-anchored to the VIEWPORT edges (main actions left, detail actions right, with
-the centred pill between them), not to the panels, so the panel split cannot
-move the pill onto a button. Measured at 1180: main actions 16→240, pill
-367→814. What *can* collide is a page whose action bar EXPANDS — the dashboard's
-period pills — and that is a per-page question, not a sizing one.
+breaking rather than resizing.
 
 **A dual pane is `MONTH_PANE_PX` (284), a single month `SINGLE_PANE_PX`
 (336)** in the split layout — the dual panel minus the gutter, halved, minus a
@@ -7324,7 +7328,7 @@ When making changes, be aware of these high-impact files:
 - Do not remove `overflow-anchor: none` from the logbook scroller — growing the top spacer is how the floating panels push the list, and scroll anchoring exists to cancel exactly that (it bumps `scrollTop` to keep the view still). With it on, the calendar only pushed the list when it was already scrolled to the top, and the compensating adjustment read as a downward scroll that hid the nav pill
 - Do not leave a collapsed panel's content painting — the calendar is mounted at `height: 0` (its natural height must stay measurable); `CalendarPanel` hides its content (`visibility`, so it is still laid out) once the close has finished, and shows it on the commit that opens it
 - Do not give the calendar's slide and the list's push separate clocks — both are `PANEL_MS` on the panel curve growing and `EXIT_MS` shrinking, or the panel opens and the list catches up afterwards as a visible second stage. And do not animate the calendar's height again: its box takes its height at once and the calendar slides on a transform
-- Do not make the panel divider draggable again, and do not raise the main panel's `minSize` percent above what 360px needs — the two widths are a toggle, and a free drag flips the calendar's layout mid-gesture
+- Do not give the split's panels a floor in CSS `min-width` — the library sizes them in percents, and a CSS floor fights it (and keeps the detail from stowing); the floors are `mainMinPct` / `detailMinPct`, worked out from the container's width. And do not draw the divider's line through the header band (`.split-handle::before`)
 - Do not step the dual-month calendar by one month — the panes are a fixed odd|even pair, so a step moves two; stepping by one swaps which side each month is on. The pair only re-anchors when the top flight card leaves it entirely
 - Do not reintroduce search CATEGORIES on the logbook, or a search panel under the bar — search is the header's (`HeaderSearch`), the typed text filters live and a query of several words ANDs its words. The old category tabs were a precondition (typing did nothing until one was picked)
 - Do not put a Back among a page's actions, or the drawer anywhere but the header's top left on a phone — a Back goes in the leading slot (`useRegisterHeaderBack`), one button there at a time; the bottom bar keeps no drawer on a phone, and no page goes without the header (a drawer that came and went with the deck changed the bar's tab widths and threw the highlight off its tab). And do not let a search control blur before ← or × acts (`keepFocus`, `holdFocus`): the blur closes an empty search and the click then lands on the drawer
