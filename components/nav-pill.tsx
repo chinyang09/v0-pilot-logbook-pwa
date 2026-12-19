@@ -458,6 +458,8 @@ const HELD_DIM_MS = 360
 /** The lens's travel onto its tab after a slide, and its fade into the rest fill. */
 const LAND_MS = 260
 const LAND_FADE_DELAY = 40
+/** How far behind the finger the lens trails while sliding (the time constant of its follow). */
+const LENS_LAG_MS = 70
 
 function BarHighlight({
   containerRef,
@@ -892,8 +894,10 @@ const PillBarContent = memo(function PillBarContent({
       const lo = drag.centres[0]
       const hi = drag.centres[drag.centres.length - 1]
       const goal = Math.max(lo, Math.min(hi, drag.fingerX))
-      // A little behind the finger, as the reference's does.
-      drag.x += (goal - drag.x) * (1 - Math.exp(-dt / 45))
+      // A little behind the finger, as the reference's does: measured off
+      // the owner's recording of the Claude app (Dec 2026), its lens trails
+      // the finger by ~70ms (49px behind at 600px/s, 30 at 450).
+      drag.x += (goal - drag.x) * (1 - Math.exp(-dt / LENS_LAG_MS))
       bar.current?.follow(drag.x - drag.width / 2)
       writeSel(drag.x)
       moveTabSlide(drag.x)
@@ -989,8 +993,28 @@ const PillBarContent = memo(function PillBarContent({
       // A tap: the old capsule goes and the pressed one grows in (the click
       // that follows navigates). A cancelled press takes its capsule back.
       if (drag) {
-        if (e.type === "pointerup") bar.current?.tap(drag.pressed)
-        else bar.current?.cancel()
+        if (e.type === "pointerup") {
+          bar.current?.tap(drag.pressed)
+          // A TOUCH lifted over its tab opens it here, not on the click: a
+          // press held still past the long-press time gets no click on
+          // Android (the long press is the context menu's, which the links
+          // cancel), so holding a tab and letting go did nothing (the owner's
+          // video, Dec 2026). The click that a short tap still gets is
+          // swallowed. A mouse and a keyboard keep the link's own click.
+          const over = e.pointerType !== "mouse" && Math.abs(e.clientX - drag.left - drag.centres[drag.pressed]) <= drag.width / 2
+          if (over) {
+            suppressClickRef.current = true
+            window.setTimeout(() => {
+              suppressClickRef.current = false
+            }, 400)
+            if (drag.pressed !== shownIndex) {
+              const href = tabHref(tabs[drag.pressed])
+              setHeldIndex(drag.pressed)
+              playNavGlyph(tabsRef.current?.querySelectorAll<HTMLElement>("[data-nav-glyph]")[drag.pressed])
+              if (href) router.push(href, { scroll: false })
+            }
+          }
+        } else bar.current?.cancel()
       }
       dragRef.current = null
       return
@@ -1018,7 +1042,7 @@ const PillBarContent = memo(function PillBarContent({
     const href = drag.nearest !== drag.routed ? tabHref(tabs[drag.nearest]) : undefined
     if (href) router.push(href, { scroll: false })
     endTabSlide(href ?? null)
-  }, [writeSel, tabs, router])
+  }, [writeSel, tabs, router, shownIndex])
 
   useEffect(() => () => {
     const drag = dragRef.current

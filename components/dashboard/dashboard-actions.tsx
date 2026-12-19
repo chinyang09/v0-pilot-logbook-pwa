@@ -2,8 +2,7 @@
 
 import * as React from "react"
 import { Calendar, Check, Plus, SlidersHorizontal } from "lucide-react"
-import { createPortal } from "react-dom"
-import { AnimatePresence, motion } from "framer-motion"
+import { motion } from "framer-motion"
 import { DASHBOARD_TILES, addTile, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { WIDGET_HINT, WIDGET_TITLE } from "./flight/details"
 import { showToast } from "@/lib/utils/undo-toast"
@@ -15,7 +14,7 @@ import {
   type DashboardPreset,
 } from "@/hooks/use-dashboard-period"
 import { AlertsDropdown } from "./alerts-dropdown"
-import { setArranging, useArranging } from "@/hooks/use-dashboard-layout"
+import { setArranging } from "@/hooks/use-dashboard-layout"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { cn } from "@/lib/utils"
 
@@ -38,54 +37,35 @@ const MENU_BUTTON = cn(
 )
 
 /**
- * The FLIGHT DECK's chips — its header carries only the drawer, so what it
- * does floats over the foot of the grid, where the undo toast sits, and only
- * when it has something to do: Add Widget · Done, only while arranging (a long
- * press on a tile enters Arrange). Return to Now is a chip in the TIMELINE itself
- * (`NowChip`): floated here it hid the tiles and an open card (the owner).
- *
- * The briefing button went with the header: a leg's briefing is reached from
- * the Flight & Crew card and the Briefing tile. Portalled to `<body>` (a fixed
- * element inside the keep-alive stack's absolutely placed pages is not fixed
- * to the screen), and drawn only while the deck is the page on screen.
+ * ARRANGE's controls, in the TIMELINE's place (the owner, Dec 2026: "move the
+ * add widget and done to timeline. Since adding widget doesn't require the
+ * timeline space and user wouldn't scroll timeline or use timeline when adding
+ * widget, it will also prevent blocking of placement of widget"). Drawn over
+ * the timeline, which stays mounted (and invisible) under it, so the deck
+ * keeps its height and the strip its place. They floated over the foot of
+ * the grid, over the very cells a tile could be dropped on.
  */
-export function DeckChips({ active }: { active: boolean }) {
-  const arranging = useArranging()
-  const [mounted, setMounted] = React.useState(false)
-  React.useEffect(() => {
-    const id = requestAnimationFrame(() => setMounted(true))
-    return () => cancelAnimationFrame(id)
-  }, [])
-  if (!mounted || !active) return null
-  return createPortal(
-    <div
-      className="pointer-events-none fixed inset-x-0 z-[94] flex justify-center gap-2 px-panel"
-      style={{ bottom: "calc(var(--chrome-bottom) + 0.5rem)" }}
+export function ArrangeBar() {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-foreground/25 px-3 text-center"
     >
-      <AnimatePresence>
-        {arranging && (
-          <motion.div
-            key="arrange"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
-            className="pointer-events-auto flex items-center gap-2"
-          >
-            <AddWidget />
-            <button
-              type="button"
-              onClick={() => setArranging(false)}
-              className="flex h-11 items-center gap-1.5 rounded-full bg-primary pl-3.5 pr-4 text-sm font-semibold text-primary-foreground shadow-lg"
-            >
-              <Check className="h-[18px] w-[18px]" />
-              Done
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>,
-    document.body,
+      <div className="flex items-center gap-2">
+        <AddWidget />
+        <button
+          type="button"
+          onClick={() => setArranging(false)}
+          className="control-surface control-surface-primary flex h-11 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-sm font-semibold"
+        >
+          <Check className="h-[18px] w-[18px]" />
+          Done
+        </button>
+      </div>
+      <p className="text-[11px] leading-tight text-muted-foreground">Drag a tile to move it · pull an edge to resize</p>
+    </motion.div>
   )
 }
 
@@ -112,7 +92,7 @@ function AddWidget() {
         // A home screen with no room says so, rather than pushing a tile off.
         if (!addTile(id)) showToast(`No room for ${WIDGET_TITLE[id]} — remove a tile or make one smaller`)
       }}
-      className="flex h-11 items-center gap-1.5 rounded-full border border-border bg-card pl-3.5 pr-4 text-sm font-semibold text-foreground shadow-lg transition-colors hover:bg-secondary disabled:opacity-40"
+      className="control-surface flex h-11 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-sm font-semibold text-foreground disabled:opacity-40"
     >
       <Plus className="h-[18px] w-[18px]" />
       Add Widget

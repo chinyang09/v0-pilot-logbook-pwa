@@ -82,12 +82,13 @@ import { useDutyAlternates } from "./flight/alternates"
 import { AirportFace, airportsOf, stationPoor } from "./flight/airport-tile"
 import { WIDGET_TITLE, dutyRows, useWidgetCtx, widgetContent } from "./flight/details"
 import { BentoGrid } from "./flight/bento"
+import { ArrangeBar } from "./dashboard-actions"
 import { setArranging, setCurrentGrid, useArranging, useEnabledTiles, useTileOrder, useTilePositions } from "@/hooks/use-dashboard-layout"
 import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents } from "@/lib/utils/dashboard/deck-widgets"
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { BriefingFace, DaysOffFace, LogbookFace, SunFace, briefingTone, daysOffTone, logbookTone } from "./flight/extra-widgets"
-import { arrangeTiles, fillLayout, columnsOf, faceSizeOn, deckMetrics, rowsOf, type DeckMetrics, type TileSize } from "@/lib/utils/dashboard/bento"
+import { arrangeTiles, fillLayout, columnsOf, faceSizeOn, deckCapacity, deckMetrics, rowsOf, rowsUsed, type DeckMetrics, type TileSize } from "@/lib/utils/dashboard/bento"
 import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -355,14 +356,35 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   })
   const roRef = React.useRef<ResizeObserver | null>(null)
   const deckRef = React.useRef<HTMLDivElement | null>(null)
+  // The deck is taller than the screen when its tiles reach the second
+  // screen (`deckCapacity`), so its own height is not what decides its cells:
+  // ONE SCREEN is the page's scroller less what is not the deck (the bar, the
+  // gap over the timeline and the gap over the nav — the probe,
+  // `data-deck-probe`). Each size is kept from its own entry (no layout is
+  // read off an element the callback was not told about).
+  const sizesRef = React.useRef({ width: 0, main: 0, probe: 0 })
   const gridRef = React.useCallback((el: HTMLDivElement | null) => {
     roRef.current?.disconnect()
     roRef.current = null
     deckRef.current = el
     if (!el) return
-    const ro = new ResizeObserver(([entry]) => {
-      const px = Math.round(entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
-      const h = Math.round(entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+    const main = el.closest("main")
+    const probe = el.querySelector<HTMLElement>("[data-deck-probe]")
+    const ro = new ResizeObserver((entries) => {
+      const sizes = sizesRef.current
+      let ownHeight = 0
+      for (const entry of entries) {
+        const w = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+        const bh = entry.contentBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+        if (entry.target === el) {
+          sizes.width = Math.round(w)
+          ownHeight = bh
+        } else if (entry.target === main) sizes.main = bh
+        else if (entry.target === probe) sizes.probe = bh
+      }
+      const px = sizes.width
+      const h = main && probe ? Math.round(sizes.main - sizes.probe) : Math.round(ownHeight)
+      if (!(px > 0)) return
       const m = deckMetrics(px, h)
       if (px > 0 && h > 0) keepDeckBox(px, h)
       // The store reads the screen's cells (a size's minimum, an added tile's
@@ -375,6 +397,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       )
     })
     ro.observe(el)
+    if (main) ro.observe(main)
+    if (probe) ro.observe(probe)
     roRef.current = ro
   }, [])
   const { grid, widthPx: gridPx, cellPx: rowPx, colPx, rows: screenRows, columns: gridColumns, timelinePx } = gridBox
@@ -384,6 +408,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     [grid, gridPx, colPx, rowPx, gridColumns, screenRows],
   )
   const gridRows = gridPx > 0 ? screenRows : rowsOf(grid)
+  // Where a tile may go: more than one screen — the page scrolls under the timeline.
+  const capacityRows = deckCapacity(gridRows)
   const columns = gridPx > 0 ? gridColumns : columnsOf(grid)
   const dims = React.useMemo(() => ({ cols: columns, rows: gridRows }), [columns, gridRows])
   const positions = useTilePositions(grid, dims)
@@ -833,19 +859,21 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   )
   const deckPositions = React.useMemo(() => {
     if (!standby || arranging) return positions
-    const rows = gridRows
-    const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, rows)
+    const all = arrangeTiles(order.filter((id) => enabled.has(id)), positions, columns, capacityRows)
+    // The gaps a standby leaves are filled inside the rows the tiles use —
+    // never down into the empty room of the second screen.
+    const rows = rowsUsed(all, gridRows)
     const out = { ...positions }
     for (const p of fillLayout(all, shown, columns, rows, [["flight", "duty"]])) out[p.id] = { col: p.col, row: p.row, cols: p.cols, rows: p.rows }
     return out
-  }, [standby, arranging, positions, columns, gridRows, order, enabled, shown])
+  }, [standby, arranging, positions, columns, gridRows, capacityRows, order, enabled, shown])
   // Where each tile sits — a card opens from its tile at that size.
   const placedSizes = React.useMemo(
     () =>
       new Map<WidgetId, TileSize>(
-        arrangeTiles(shown, deckPositions, columns, gridRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
+        arrangeTiles(shown, deckPositions, columns, capacityRows).map((p) => [p.id, faceSizeOf({ cols: p.cols, rows: p.rows })]),
       ),
-    [shown, deckPositions, columns, gridRows, faceSizeOf],
+    [shown, deckPositions, columns, capacityRows, faceSizeOf],
   )
   const nav = useWidgetCtx()
   // A card takes the GRID's place (the owner, Dec 2026: "the card takes over
@@ -864,8 +892,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     const scroller = deck.closest("main")
     const pad = deck.parentElement ? parseFloat(getComputedStyle(deck.parentElement).paddingBottom) || 0 : 0
     const foot = scroller ? scroller.getBoundingClientRect().bottom - pad : r.bottom
-    const height = Math.max(0, Math.min(r.bottom, foot) - r.top)
-    return height > 0 ? { left: r.left, top: r.top, width: r.width, height } : null
+    // Under the timeline, which stays at the top as the tiles scroll under it.
+    const head = deck.querySelector("[data-deck-head]")?.getBoundingClientRect()
+    const top = Math.max(r.top, head ? head.bottom : r.top)
+    const height = Math.max(0, Math.min(r.bottom, foot) - top)
+    return height > 0 ? { left: r.left, top, width: r.width, height } : null
   }, [])
   const open = React.useCallback(
     (id: WidgetId, tile: WidgetAnchor) => {
@@ -877,11 +908,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       // nav with the grid's foot peeking out under it.
       let anchor = tile
       const scroller = deckRef.current?.closest("main")
-      if (scroller) {
-        const docked = scroller.scrollHeight - scroller.clientHeight
-        const by = docked - scroller.scrollTop
+      const head = deckRef.current?.querySelector<HTMLElement>("[data-deck-head]")
+      if (scroller && head) {
+        // Docked is where the timeline sticks: how far it still is from there.
+        const by = head.getBoundingClientRect().top - (parseFloat(getComputedStyle(head).top) || 0)
         if (by > 0.5) {
-          scroller.scrollTop = docked
+          scroller.scrollTop += by
           anchor = { ...tile, top: tile.top - by }
         }
       }
@@ -909,9 +941,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const [away, setAway] = React.useState(false)
   usePageHiddenRef((hidden) => {
     if (!hidden) setArranging(false)
-    // Leaving the page drops the flight's hold; the card itself is kept, set
-    // aside until the pilot is back (`WidgetSheet`'s `active`).
-    else setBehind((b) => (b ? null : b))
+    // Leaving the page KEEPS the flight's hold: the deck's flight stays open
+    // in its detail panel while the pilot is away (its selection is the
+    // deck's own), so on the way back the flight is still over the card. It
+    // was dropped here, and a deck shown again drew the card OVER the flight
+    // it had opened (the owner's video, Dec 2026). The hold goes when the
+    // flight closes (`!selectedId`, below).
     setAway((was) => (sheetOpenRef.current || was ? hidden : was))
   })
   React.useLayoutEffect(() => {
@@ -1034,8 +1069,26 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     )
   )
   return (
-    <div ref={gridRef} className={cn("@container flex min-h-0 flex-1 flex-col", className)}>
-      {/* The timeline: scrolled, it chooses the duty every tile is about. */}
+    <div ref={gridRef} className={cn("@container relative flex flex-1 flex-col", className)}>
+      {/* What is NOT the deck on a screen: the bar, the gap over the timeline
+          (the page's `pt-4`) and the gap over the nav (`--deck-bottom`). The
+          screen's height less this is one screen of cells. */}
+      <div
+        data-deck-probe
+        aria-hidden
+        className="pointer-events-none invisible absolute left-0 top-0 w-px"
+        style={{ height: "calc(var(--chrome-top) + 1rem + var(--deck-bottom))" }}
+      />
+      {/* The timeline stays at the TOP and the tiles scroll under it (the
+          owner, Dec 2026: "I want the timeline to stay at the top and widgets
+          to scroll underneath the timeline"). It sticks where it rests when
+          the title is docked, so nothing jumps; the band over it is covered
+          once docked (`[data-deck-head]::before`). In Arrange its place holds
+          Add Widget and Done (it is not used while arranging, and the chips
+          no longer cover a place a tile could go); the timeline stays mounted
+          under them, keeping its place. */}
+      <div data-deck-head className="sticky top-[calc(var(--chrome-top)+1rem)] z-[6] -mx-1.5 bg-background px-1.5 pb-2">
+        <div className={arranging ? "invisible" : undefined} aria-hidden={arranging || undefined}>
       <DeckTimeline
         blocks={deckBlocks}
         selectable={selectable}
@@ -1047,7 +1100,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         otherClock={otherClock}
         height={timelinePx || 112}
       />
-      <div className="h-2 shrink-0" />
+        </div>
+        {arranging && <ArrangeBar />}
+      </div>
       {/* Scrolls only as a LAST RESORT: every tile fits a phone held upright
           (measured: 360×780 and up). Held sideways it is ~390px tall, and the
           tiles scroll rather than being squeezed out of sight. */}
@@ -1056,6 +1111,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         columns={columns}
         rowPx={rowPx}
         rows={gridRows}
+        capacity={capacityRows}
         order={shown}
         positions={deckPositions}
         arranging={arranging}

@@ -121,10 +121,13 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
           <div data-title-room className="flex min-h-full flex-col">
             <div ref={spacerRef} className={header ? "h-chrome-top-sm" : "h-chrome-top"} />
             <h1 ref={titleRef} data-large-title className="truncate px-4 pb-3 pt-[3px] text-[1.8rem] font-bold leading-[1.2] tracking-tight">{title}</h1>
-            <div className={cn("page-sheet", fill && "flex min-h-0 flex-1 flex-col")}>
+            {/* `fill`: a column at least the room tall, and taller with its
+                content — the Flight Deck scrolls once its tiles reach the
+                second screen, its timeline sticky inside this column. */}
+            <div className={cn("page-sheet", fill && "flex flex-1 flex-col")}>
               {/* What slides on a tab switch: the sheet's content, never the
                   sheet itself (`page-tab-*` in globals.css). */}
-              <div data-tab-slide className={fill ? "flex min-h-0 flex-1 flex-col" : undefined}>
+              <div data-tab-slide className={fill ? "flex flex-1 flex-col" : undefined}>
                 {children}
               </div>
               {!fill && <div className="h-chrome-bottom" />}

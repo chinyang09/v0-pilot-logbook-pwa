@@ -1153,6 +1153,15 @@ textarea:focus-within {
 [data-nav-dragging] [data-nav-tab-item] .nav-glyph-outline,
 [data-nav-dragging] [data-nav-tab-item] .nav-glyph-fill { transition: none; }
 
+/* A tab's placeholder on the slide's carousel (tab-slide-sheet.tsx): its
+   FILLED icon, faint on the sheet, its details cut out in the sheet's colour —
+   the reference's grey 60 on 25, ~15% of the way from the sheet to the ink. */
+.tab-slide-icon {
+  color: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  --nav-cut: var(--background);
+}
+.tab-slide-icon .nav-glyph-outline { opacity: 0; }
+
 /* The label over the finger while it slides along the bar — which tab is
    under it (the finger covers the tab's own). A white capsule, as the
    reference's. */
@@ -1253,6 +1262,20 @@ textarea:focus-within {
    Dec 2026: "the border of the sheet shouldn't disappear when scrolled").
    The sheet's own copy goes, or it would scroll up under the band beside the
    mouth's. `header-title.tsx` marks the scroller. */
+/* The Flight Deck's timeline, stuck at the top with the tiles scrolling
+   under it (flight-dashboard.tsx, `data-deck-head`): it sticks a page gap
+   under the bar, where it rests with the title docked, and once docked the
+   gap over it is covered too — or a slice of the tiles showed between the
+   bar and the timeline. Not before: undocked, the band over it is the
+   sheet's own top and its rounded edge. */
+[data-sheet-docked] [data-deck-head]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 1rem;
+  background-color: var(--background);
+}
 [data-sheet-docked] .page-sheet {
   box-shadow: none;
 }

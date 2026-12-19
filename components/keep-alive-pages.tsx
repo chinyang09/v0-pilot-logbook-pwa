@@ -505,6 +505,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
                 else pageElsRef.current.delete(key)
               }}
               data-keepalive-hidden={!isActive ? "true" : undefined}
+              data-page-box
               className="absolute inset-0 flex flex-col bg-background"
               style={{
                 visibility: isActive ? "visible" : "hidden",
@@ -528,7 +529,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
 
         {/* Non-persistent routes: render Next.js children normally */}
         {!isPersistent && (
-          <div ref={childrenWrapRef} className="absolute inset-0 flex flex-col bg-background" style={{ zIndex: 1 }}>
+          <div ref={childrenWrapRef} data-page-box className="absolute inset-0 flex flex-col bg-background" style={{ zIndex: 1 }}>
             <LeavingSnapshot routeKey={routeKey} />
             {children}
           </div>

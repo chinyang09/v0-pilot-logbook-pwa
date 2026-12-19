@@ -23,6 +23,8 @@ import {
   columnsFor,
   rescalePlaces,
   splitRows,
+  deckCapacity,
+  DECK_SCREENS,
   type TilePos,
 } from "../bento"
 import {
@@ -385,5 +387,22 @@ describe("fillLayout — a standby's deck has no gaps (the owner, round 52)", ()
     const out = fillLayout(placed, ["flight", "duty"], 6, 5, [["flight", "duty"]])
     expect(out.find((p) => p.id === "flight")).toMatchObject({ col: 0, row: 0, cols: 6 })
     expect(out.find((p) => p.id === "duty")).toMatchObject({ row: 2 })
+  })
+})
+
+describe("the deck scrolls: tiles have more than one screen of room (the owner, Dec 2026)", () => {
+  it("gives DECK_SCREENS screens of rows", () => {
+    expect(deckCapacity(9)).toBe(9 * DECK_SCREENS)
+    expect(deckCapacity(0)).toBe(DECK_SCREENS)
+  })
+  it("keeps a tile placed on the second screen where it is", () => {
+    const dims = { cols: 6, rows: 9 }
+    const n = normaliseTilePositions({ sun: { col: 0, row: 12, cols: 3, rows: 2 } }, "narrow", [...DEFAULT_ENABLED, "sun"], dims)
+    expect(n.sun).toEqual({ col: 0, row: 12, cols: 3, rows: 2 })
+  })
+  it("moves a tile onto the second screen, pushing nothing off it", () => {
+    const pos = { a: { col: 0, row: 0, cols: 6, rows: 3 }, b: { col: 0, row: 3, cols: 6, rows: 3 } }
+    const next = placeTileOnScreen(["a", "b"] as const, pos, "a", { col: 0, row: 10, cols: 6, rows: 3 }, 6, deckCapacity(9))
+    expect(next?.a.row).toBe(10)
   })
 })
