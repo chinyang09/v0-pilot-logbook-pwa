@@ -92,7 +92,14 @@ function animateSkin(
   const a = at(from)
   const b = at(to)
   host.insertBefore(skin, host.firstChild)
+  // The host's fill goes and comes back AT ONCE: `.header-control`
+  // transitions its background (the tap's tint), and that ran here too — the
+  // fill faded out over the skin as it grew and faded back in after it, a
+  // blink at both ends on every engine (the owner, Dec 2026: "search bar
+  // flashes on mobile too").
   const fill = host.style.backgroundColor
+  const transition = host.style.transition
+  host.style.transition = "none"
   host.style.backgroundColor = "transparent"
   const t = { ...timing, fill: "forwards" as const }
   const anims = [
@@ -110,6 +117,9 @@ function animateSkin(
     anims.forEach((x) => x.cancel())
     skin.remove()
     host.style.backgroundColor = fill
+    // Its fill restyled with no transition, then the transition back.
+    void getComputedStyle(host).backgroundColor
+    host.style.transition = transition
   }
   anim.addEventListener("finish", stop)
   anim.addEventListener("cancel", stop)

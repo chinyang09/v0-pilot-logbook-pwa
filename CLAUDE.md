@@ -6646,7 +6646,10 @@ off" beside the Pixel. What changed, and the rules it leaves:
   `header-search.tsx`): two round ends that move and a middle that
   stretches, transforms only. Blink composites a `clip-path` animation, WebKit
   repaints it every frame on the main thread — smooth on the Pixel, janky on
-  the iPad. Same shape on every engine.
+  the iPad. Same shape on every engine. While the skin draws, the field's own
+  fill is lifted with its `transition` OFF (`.header-control` transitions
+  its background for the tap's tint): with it on, the fill faded out and
+  back in round every open and close, a blink on every phone.
 
 ### One look on every platform
 
