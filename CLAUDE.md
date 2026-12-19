@@ -6637,8 +6637,12 @@ off" beside the Pixel. What changed, and the rules it leaves:
   proper drawer instead of an overlay. on the ipad there is no need for any
   nav pill", with a video of the Claude app at each width): it sits BESIDE
   the page and pushes it (`usePushedBy` from 720, the shell's spacer,
-  `usePushShift`), stays open across pages, remembered (`useSidebar`), and the
-  header's drawer button toggles it. Where both panels do not fit beside it
+  `usePushShift`), stays open across pages, remembered (`useSidebar`). ONE drawer
+  button at a time (the owner: "having 2 drawer icons beside each other
+  doesnt make sense"): closed, the header's drawer opens it; open, the
+  header's drawer is gone and the toggle at the sidebar's own top closes it
+  (`HeaderLeading` returns nothing from 720 while it is open; a Back still
+  shows). Where both panels do not fit beside it
   (below 920, `useSplitBesideSidebar` — an iPad held upright) the main panel
   takes what is left (`oneBesideSidebar` → `data-main-full`, the group's
   720px floor off), and a record opened then closes the sidebar so its panel
