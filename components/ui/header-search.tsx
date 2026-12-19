@@ -37,6 +37,85 @@ type Beside = { el: HTMLElement; box: Box; radius: string }
 const contains = (outer: Box, inner: Box) =>
   inner.left >= outer.left - 1 && inner.left + inner.width <= outer.left + outer.width + 1
 
+/**
+ * The field GROWS and SHRINKS as a SKIN, by transforms only (Dec 2026). It
+ * was a `clip-path` animation: Blink runs that on the compositor, so the
+ * owner's Pixel was smooth, but WebKit runs it on the main thread,
+ * repainting the field every frame while the page is busy with the same tap
+ * — janky on the iPad beside animations that are transforms. The skin is
+ * the same shape on every engine (One look on every platform): two round
+ * ends that MOVE and a straight middle that STRETCHES, so no corner is ever
+ * scaled.
+ *
+ * Drawn inside `host` (whose box is `frame`),
+ * going from the box `from` to the box `to` (both in the page's coordinates)
+ * — two `R` round ends that MOVE and a straight middle that STRETCHES, so no
+ * corner is ever scaled. Transforms only. The host's own fill is lifted
+ * while the skin draws it; both are put back when it ends. Returns the
+ * middle's animation (its end is the skin's) and a stop.
+ */
+function animateSkin(
+  host: HTMLElement,
+  frame: Box,
+  from: Box,
+  to: Box,
+  timing: KeyframeAnimationOptions,
+): { anim: Animation; stop: () => void } {
+  const skin = document.createElement("div")
+  skin.setAttribute("aria-hidden", "true")
+  // Under the host's content and over its (lifted) fill: the host is a
+  // stacking context while it moves (the open field's z-index, the ghost's).
+  Object.assign(skin.style, { position: "absolute", inset: "0", zIndex: "-1", pointerEvents: "none" })
+  const piece = (css: Partial<CSSStyleDeclaration>) => {
+    const el = document.createElement("div")
+    Object.assign(el.style, {
+      position: "absolute",
+      top: "0",
+      height: "100%",
+      backgroundColor: "var(--chrome-control)",
+      ...css,
+    })
+    skin.appendChild(el)
+    return el
+  }
+  const W = frame.width
+  // The middle runs a pixel under each end, so no seam shows between them.
+  const midW = Math.max(1, W - 2 * R + 2)
+  const left = piece({ left: "0", width: `${R}px`, borderRadius: `${R}px 0 0 ${R}px` })
+  const right = piece({ left: `${W - R}px`, width: `${R}px`, borderRadius: `0 ${R}px ${R}px 0` })
+  const mid = piece({ left: `${R - 1}px`, width: `${midW}px`, transformOrigin: "0 50%" })
+  const at = (b: Box) => {
+    const l = b.left - frame.left
+    const w = Math.max(2 * R, b.width)
+    return { l, r: l + w - W, s: Math.max(0, w - 2 * R + 2) / midW }
+  }
+  const a = at(from)
+  const b = at(to)
+  host.insertBefore(skin, host.firstChild)
+  const fill = host.style.backgroundColor
+  host.style.backgroundColor = "transparent"
+  const t = { ...timing, fill: "forwards" as const }
+  const anims = [
+    left.animate([{ transform: `translateX(${a.l}px)` }, { transform: `translateX(${b.l}px)` }], t),
+    right.animate([{ transform: `translateX(${a.r}px)` }, { transform: `translateX(${b.r}px)` }], t),
+  ]
+  const anim = mid.animate(
+    [{ transform: `translateX(${a.l}px) scaleX(${a.s})` }, { transform: `translateX(${b.l}px) scaleX(${b.s})` }],
+    t,
+  )
+  let stopped = false
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    anims.forEach((x) => x.cancel())
+    skin.remove()
+    host.style.backgroundColor = fill
+  }
+  anim.addEventListener("finish", stop)
+  anim.addEventListener("cancel", stop)
+  return { anim, stop }
+}
+
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 }
@@ -203,19 +282,21 @@ export function HeaderSearch({
   // The field GROWS out of where it is and SHRINKS back into where it goes,
   // on BOTH sides at once (the owner, Dec 2026: "expand from present
   // position … to the left and right", "collapse from the right and left back
-  // into button"). The layout changes at once; what moves is a CLIP:
+  // into button"). The layout changes at once; what moves is the field's
+  // SKIN (`animateSkin`):
   //
-  // - growing (the new box holds the old one): the real field is clipped to
-  //   the old box and the clip opens to its own; idle, the old box is the
-  //   ACTIONS' (the search button to the row's edge), so the field's left
-  //   edge travels and its right one stays, its icon and text carried along;
+  // - growing (the new box holds the old one): the real field's fill is
+  //   drawn by a skin that opens from the old box to its own; idle, the old
+  //   box is the search button, so both edges travel out of it, its icon and
+  //   text carried along;
   // - shrinking: a GHOST of the field as it was (fixed, over the bar) closes
-  //   its clip onto the new box while the real one waits under it, hidden —
-  //   or, back to idle, onto the actions, which show through as it lands.
+  //   its skin onto the new box while the real one waits under it, hidden —
+  //   or, back to idle, onto the button, which shows through as it lands.
   //
-  // Clip-path only, on the compositor's side of things: no width is
-  // animated, so nothing reflows per frame. The boxes are read in a layout
-  // effect (after the commit, before paint) and in a ResizeObserver.
+  // Transforms and opacity only (it was a clip, which WebKit repaints per
+  // frame): no width is animated, so nothing reflows per frame. The boxes
+  // are read in a layout effect (after the commit, before paint) and in a
+  // ResizeObserver.
   const wrapRef = useRef<HTMLDivElement>(null)
   const fieldRef = useRef<HTMLDivElement>(null)
   const lastBox = useRef<Box | null>(null)
@@ -225,6 +306,8 @@ export function HeaderSearch({
   const [ghost, setGhost] = useState<Ghost | null>(null)
   const ghostKey = useRef(0)
   const besideRef = useRef<Beside[]>([])
+  /** The skin of a grow still drawing (WebKit), to stop before the next. */
+  const skinStop = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     const el = wrapRef.current
     const prevMode = lastMode.current
@@ -238,6 +321,8 @@ export function HeaderSearch({
     lastBox.current = to
     if (!from || prefersReducedMotion()) return
     el.getAnimations().forEach((a) => a.cancel())
+    skinStop.current?.()
+    skinStop.current = null
     if (prevMode === null) {
       fadeBesideOut(besideRef.current)
       besideRef.current = []
@@ -248,12 +333,8 @@ export function HeaderSearch({
       // carried along by the left edge, the placeholder fading in once the
       // field is half open, as the Claude app's.
       const l = Math.max(0, from.left - to.left)
-      const r = Math.max(0, to.left + to.width - (from.left + from.width))
       const timing = { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE }
-      el.animate(
-        [{ clipPath: `inset(0px ${r}px 0px ${l}px round ${R}px)` }, { clipPath: `inset(0px 0px 0px 0px round ${R}px)` }],
-        timing,
-      )
+      skinStop.current = animateSkin(el, to, from, to, timing).stop
       if (l > 0) fieldRef.current?.animate([{ transform: `translateX(${l}px)` }, { transform: "none" }], timing)
       if (prevMode === null) {
         inputRef.current?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1, offset: 0.55 }, { opacity: 1 }], {
@@ -263,7 +344,7 @@ export function HeaderSearch({
     } else if (prevMode) {
       // Shrink: the field as it was closes onto where it now is. The ghost
       // spans both boxes (the button can sit a few px past the field's
-      // applied edge) and starts clipped to the old one.
+      // applied edge) and its skin starts on the old one.
       const left = Math.min(from.left, to.left)
       const right = Math.max(from.left + from.width, to.left + to.width)
       setGhost({
@@ -292,13 +373,14 @@ export function HeaderSearch({
     const g = ghostRef.current
     if (!ghost || !g) return
     const { box, from, to } = ghost
-    const inset = (b: Box) =>
-      `inset(0px ${Math.max(0, box.left + box.width - (b.left + b.width))}px 0px ${Math.max(0, b.left - box.left)}px round ${R}px)`
     const timing = { duration: SEARCH_RESIZE_MS, easing: SEARCH_EASE, fill: "forwards" as const }
-    const anim = g.animate([{ clipPath: inset(from) }, { clipPath: inset(to) }], timing)
+    // Its contents (read before a skin goes in under them).
+    const content = g.firstElementChild as HTMLElement | null
+    // The ghost's shape is a skin moved by transforms (`animateSkin`).
+    const skin = animateSkin(g, box, from, to, timing)
+    const anim = skin.anim
     // Its contents ride the left edge in.
     const shift = to.left - from.left
-    const content = g.firstElementChild as HTMLElement | null
     if (shift > 0) content?.animate([{ transform: "none" }, { transform: `translateX(${shift}px)` }], timing)
     // The text goes first — gone within a quarter of the shrink.
     g.querySelector<HTMLElement>("[data-ghost-text]")?.animate([{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }], {
@@ -311,10 +393,14 @@ export function HeaderSearch({
       g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: SEARCH_RESIZE_MS, fill: "forwards" })
     }
     const done = () => setGhost((cur) => (cur?.key === ghost.key ? null : cur))
-    anim.onfinish = done
-    anim.oncancel = done
-    return () => anim.cancel()
+    anim.addEventListener("finish", done)
+    anim.addEventListener("cancel", done)
+    return () => {
+      anim.cancel()
+      skin.stop()
+    }
   }, [ghost])
+  useEffect(() => () => skinStop.current?.(), [])
 
   return (
     <div

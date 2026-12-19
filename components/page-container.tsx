@@ -35,11 +35,11 @@ interface PageContainerProps {
   title?: string
   /**
    * The sheet is a full-height flex column for a page laid out TO the height
-   * (the Flight Deck): its content takes what the room leaves, and the room
-   * is the panel plus the scroll at which the title docks — so docked, the
-   * content fills the panel under the bar exactly, and undocked its foot
-   * waits under the nav like any page's (the owner, Dec 2026: every page
-   * with a title that slides into the header). The content brings its own
+   * (the Flight Deck): its content takes what the room leaves. With a title
+   * the room is the panel plus the scroll at which the title docks — so
+   * docked, the content fills the panel under the bar exactly, and undocked
+   * its foot waits under the nav like any page's. Without one (the Flight
+   * Deck since Dec 2026) the room is the panel. The content brings its own
    * bottom clearance.
    */
   fill?: boolean
@@ -132,6 +132,14 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
               </div>
               {!fill && <div className="h-chrome-bottom" />}
             </div>
+          </div>
+        ) : fill ? (
+          // Laid out TO the height with no title (the Flight Deck): a column
+          // the panel tall at least, its content taking what the bar leaves.
+          // The content brings its own bottom clearance.
+          <div className="flex min-h-full flex-col">
+            <div ref={spacerRef} className={cn("flex-none", header ? "h-chrome-top-sm" : "h-chrome-top")} />
+            <div className="flex flex-1 flex-col">{children}</div>
           </div>
         ) : (
           <>

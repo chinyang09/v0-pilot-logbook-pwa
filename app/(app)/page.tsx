@@ -8,7 +8,7 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS, refreshAllData } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
+import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { FlightForm } from "@/components/flight-form"
 import { syncService } from "@/lib/sync"
 
@@ -45,7 +45,7 @@ export default function Dashboard() {
   // the tiles are the page, and a card grows out of its tile over it. The
   // detail panel comes back only for a flight opened from a card (Open
   // TR438), and goes again when it is closed.
-  const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
+  const { selectedId, setSelectedId, setDetailContent, backFromDetail } = useDetailPanel()
   const isDesktop = useIsDesktop()
   // `w:<id>` was a widget's card in the panel, before the page took the
   // whole width — a selection remembered from then is no flight.
@@ -55,6 +55,10 @@ export default function Dashboard() {
   // store a commit later. Gating on both stops a navigation away from writing
   // the ARRIVING page's selection into this page's panel for a frame.
   const onDashboard = useRouteShown()
+  // Beside the deck the flight has no list to be swapped for: the detail's
+  // header carries a Close (the owner's iPad, Dec 2026: "no way to exit from
+  // the detail panel"). Back, so the entry the open pushed goes with it.
+  useDesktopDetailClose(isActive && onDashboard && isDesktop && flightId ? backFromDetail : null)
   useEffect(() => {
     // Keep-alive: a hidden dashboard must not write the panel another page owns.
     if (!isActive || !onDashboard) return
@@ -88,16 +92,18 @@ export default function Dashboard() {
     return null
   }
 
-  // Under a large title like every page's that slides into the header (the
-  // owner, Dec 2026), and SCROLLED as a page: the sheet is a column at least
-  // the panel tall (`fill` — its room is the panel plus the title's dock), and
-  // taller when the tiles reach the second screen; the timeline stays at the
-  // top (sticky) and the tiles go under it. The gap under the sheet's top is
-  // every page's (`pt-4`), and the foot ends one grid gap over the nav
+  // NO large title (the owner, Dec 2026, on an iPad: "remove the header for
+  // flight deck - it is causing too much scroll problems"): the title that
+  // slid into the bar made the page scroll to dock it, a card dock it first,
+  // and the sticky timeline wait for it. The bar keeps its drawer; the deck
+  // is the page from under it — a column the panel tall at least (`fill`),
+  // taller when the tiles reach the second screen, the timeline sticky at
+  // the top with the tiles going under it. The gap under the bar is every
+  // page's (`pt-4`), and the foot ends one grid gap over the nav
   // (`--deck-bottom`). Add Widget and Done are in the timeline's place while
   // arranging (`ArrangeBar`).
   return (
-    <PageContainer title="Flight Deck" fill>
+    <PageContainer fill>
       <div className="flex flex-1 flex-col px-panel pt-4 pb-[var(--deck-bottom)]">
         <FlightDashboard />
       </div>

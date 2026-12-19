@@ -80,9 +80,22 @@ export function useIsDesktop() {
   return useSyncExternalStore(desktopStore.subscribe, desktopStore.getSnapshot, getServerSnapshot)
 }
 
-/** True when viewport >= 1120px — desktop pill morph + push sidebar tier */
+/**
+ * The TOP NAV — the tab pill in the header row, morphing into a pushing
+ * sidebar, at 1120px and up. RETIRED (the owner, Dec 2026, on an iPad: "top
+ * nav not that applicable anymore. we're having header and title again"):
+ * every page has a header with its drawer and a large title now, and the
+ * pill in that row squeezed the title and the search (the Aircraft page's
+ * title clipped behind its field). Every width has the phone's shape: the
+ * drawer at the header's top left, the tab bar at the foot, and the sidebar
+ * over the page. `true` brings the top nav back as it was.
+ */
+export const TOP_NAV = false
+
+/** True when viewport >= 1120px AND the top nav is on — desktop pill morph + push sidebar tier */
 export function useDesktopPill() {
-  return useSyncExternalStore(desktopPillStore.subscribe, desktopPillStore.getSnapshot, getServerSnapshot)
+  const wide = useSyncExternalStore(desktopPillStore.subscribe, desktopPillStore.getSnapshot, getServerSnapshot)
+  return TOP_NAV && wide
 }
 
 const emptySubscribe = () => () => {}

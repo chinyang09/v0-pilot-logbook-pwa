@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, TAP_EASE_CSS, headerEase, tapEase } from "@/lib/motion"
 import { Surface } from "@/components/ui/surface"
-import { useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
+import { TOP_NAV, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { setOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths"
@@ -1597,6 +1597,8 @@ export const NavPill = memo(function NavPill() {
   // widths until hydration finished, then jumped to the top pill. Render both
   // variants gated by the same 1120px breakpoint in CSS so the correct one
   // paints immediately; once hydrated, JS picks one and the other unmounts.
+  // With the top nav retired (`TOP_NAV`) the bottom bar is every width's.
+  if (!hydrated && !TOP_NAV) return mobilePill
   if (!hydrated) {
     return (
       <>

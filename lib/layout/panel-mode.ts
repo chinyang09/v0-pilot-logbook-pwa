@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 /**
  * Whether the main panel is currently at its DUAL-month width.
@@ -142,5 +142,50 @@ export function useDetailOverlayCovers(): boolean {
     },
     () => detailOverlayCovers,
     () => false
+  )
+}
+
+/**
+ * How to CLOSE what the desktop detail panel shows, where the page has no
+ * list beside it to choose something else from (the Flight Deck's flight,
+ * the FDP page's Quick Check). The phone's overlay always has its Back; the
+ * desktop panel had nothing, so a flight opened from a deck card stayed
+ * open with no way out (the owner's iPad, Dec 2026). The page on screen
+ * gives its close here while its detail is up, and the shell draws a Close
+ * at the start of the detail's header (`desktop-layout.tsx`).
+ *
+ * The newest holder wins and only it can release, so a page leaving as
+ * another arrives cannot clear the newcomer's.
+ */
+let detailClose: (() => void) | null = null
+const detailCloseListeners = new Set<() => void>()
+
+export function useDesktopDetailClose(onClose: (() => void) | null): void {
+  const latest = useRef(onClose)
+  useEffect(() => {
+    latest.current = onClose
+  })
+  const on = onClose !== null
+  useEffect(() => {
+    if (!on) return
+    const handler = () => latest.current?.()
+    detailClose = handler
+    detailCloseListeners.forEach((l) => l())
+    return () => {
+      if (detailClose !== handler) return
+      detailClose = null
+      detailCloseListeners.forEach((l) => l())
+    }
+  }, [on])
+}
+
+export function useDesktopDetailCloseHandler(): (() => void) | null {
+  return useSyncExternalStore(
+    (listener) => {
+      detailCloseListeners.add(listener)
+      return () => detailCloseListeners.delete(listener)
+    },
+    () => detailClose,
+    () => null
   )
 }

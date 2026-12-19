@@ -881,10 +881,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // collapsed anytime, and another widget can be expanded" — after a tiling
   // window manager, where the focused window fills the space and the others
   // wait). Read off the grid's scroller at the tap, and again on a resize.
-  // The page has a large title that docks (`PageContainer`'s `fill`), so
-  // with it undocked the grid's foot waits under the nav: the card takes the
-  // part of the grid that is ON SCREEN — down to where the grid's foot rests
-  // once docked (the scroller's bottom less the deck's own bottom clearance).
+  // The card takes the part of the grid that is ON SCREEN — down to where
+  // the grid's foot rests (the scroller's bottom less the deck's own bottom
+  // clearance). (The page has had no large title since Dec 2026.)
   const gridBoxNow = React.useCallback((): WidgetAnchor | null => {
     const deck = deckRef.current
     const r = deck?.querySelector("[data-bento-scroll]")?.getBoundingClientRect()
@@ -901,11 +900,10 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const open = React.useCallback(
     (id: WidgetId, tile: WidgetAnchor) => {
       // A card hangs from the bar, as the Summary's calendar and the header
-      // search do, so the title DOCKS first: the page goes to the scroll at
-      // which the grid fills the panel under the bar (the room is exactly
-      // that, `fill`), in the tap, and the tile's box moves with it — the
-      // card still grows out of its tile. Undocked, the card stopped at the
-      // nav with the grid's foot peeking out under it.
+      // search do, so the timeline goes to where it sticks first, in the tap,
+      // and the tile's box moves with it — the card still grows out of its
+      // tile. With no large title (Dec 2026) it is there already; this holds
+      // for any page that starts it lower.
       let anchor = tile
       const scroller = deckRef.current?.closest("main")
       const head = deckRef.current?.querySelector<HTMLElement>("[data-deck-head]")
@@ -998,7 +996,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // desktop showed an empty place in the grid beside the flight, and the deck
   // sliding away under a page the card led to showed a hole where the tile
   // was (the card is set aside off the deck's route, `WidgetSheet`'s `active`).
-  const cardAside = behind?.seen === true && coveredId === behind.flightId
+  // Only on a PHONE, where the flight covers the card. Beside a detail
+  // panel the flight sits NEXT to the deck, so the card stays where it is,
+  // in reach (the owner, Dec 2026, on an iPad: set aside, the card was
+  // nowhere to be seen and a tap on another tile opened an invisible one).
+  const cardAside = !isDesktop && behind?.seen === true && coveredId === behind.flightId
   const tileUnderCard = !cardAside && !away
 
   // Each tile's face, built once per model: opening a card sets this page's
@@ -1023,12 +1025,37 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const sheetOpen = sheet !== null
   React.useEffect(() => {
     if (!sheetOpen) return
+    // The grid's place, and the tile's, read again whenever the DECK changes
+    // size — not only the window: beside a desktop's detail panel, a flight
+    // opened from the card narrows the main panel with no window resize, and
+    // the card kept the full-width grid's box (the owner's iPad, Dec 2026).
     const onResize = () => {
       const region = gridBoxNow()
-      setSheet((s) => (s ? { ...s, region } : s))
+      setSheet((s) => {
+        if (!s) return s
+        const tile = deckRef.current?.querySelector<HTMLElement>(`[data-widget="${s.id}"]`)?.getBoundingClientRect()
+        const anchor = tile && tile.width > 0 ? { left: tile.left, top: tile.top, width: tile.width, height: tile.height } : s.anchor
+        return { ...s, region, anchor }
+      })
     }
     window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
+    const deck = deckRef.current
+    let first = true
+    const ro = deck
+      ? new ResizeObserver(() => {
+          // Its first callback is the size it opened at.
+          if (first) {
+            first = false
+            return
+          }
+          onResize()
+        })
+      : null
+    if (deck) ro?.observe(deck)
+    return () => {
+      window.removeEventListener("resize", onResize)
+      ro?.disconnect()
+    }
   }, [sheetOpen, gridBoxNow])
   const loading = flightsLoading || statusLoading
   if (loading) {
