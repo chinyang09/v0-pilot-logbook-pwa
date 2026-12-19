@@ -70,12 +70,28 @@ function createBreakpointStore(minWidth: number): BreakpointStore {
   }
 }
 
+/** Two panels side by side (720) beside the open sidebar (199): the
+ *  narrowest window that keeps both panels with the sidebar open. */
+const SPLIT_BESIDE_SIDEBAR_BREAKPOINT = 920
+
 const desktopStore = createBreakpointStore(DESKTOP_BREAKPOINT)
+const splitBesideSidebarStore = createBreakpointStore(SPLIT_BESIDE_SIDEBAR_BREAKPOINT)
 const desktopPillStore = createBreakpointStore(DESKTOP_PILL_BREAKPOINT)
 
 const getServerSnapshot = () => false
 
-/** True when viewport >= 720px — split panels (main + detail) */
+/**
+ * True when viewport >= 920px: both panels still fit beside the tablet's
+ * open sidebar. Narrower (an iPad held upright, a Split View window), the
+ * open sidebar leaves room for ONE panel and the main panel takes it, as the
+ * Claude app does (the owner's video, Dec 2026).
+ */
+export function useSplitBesideSidebar() {
+  return useSyncExternalStore(splitBesideSidebarStore.subscribe, splitBesideSidebarStore.getSnapshot, getServerSnapshot)
+}
+
+/** True when viewport >= 720px — split panels (main + detail), and the
+ *  tablet's nav: a sidebar and no tab bar (`TabletSidebar`) */
 export function useIsDesktop() {
   return useSyncExternalStore(desktopStore.subscribe, desktopStore.getSnapshot, getServerSnapshot)
 }
@@ -86,9 +102,10 @@ export function useIsDesktop() {
  * nav not that applicable anymore. we're having header and title again"):
  * every page has a header with its drawer and a large title now, and the
  * pill in that row squeezed the title and the search (the Aircraft page's
- * title clipped behind its field). Every width has the phone's shape: the
- * drawer at the header's top left, the tab bar at the foot, and the sidebar
- * over the page. `true` brings the top nav back as it was.
+ * title clipped behind its field). The drawer is at the header's top left
+ * on every width; a phone has the tab bar at its foot, and from 720px the
+ * sidebar is the nav, with no tab bar ("on the ipad there is no need for
+ * any nav pill"). `true` brings the top nav back as it was at 1120 and up.
  */
 export const TOP_NAV = false
 

@@ -17,8 +17,9 @@ import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, TAP_EASE_CSS, headerEase, tapEase } from "@/lib/motion"
+import { PUSH_EASE, PUSH_MS } from "@/hooks/use-push-shift"
 import { Surface } from "@/components/ui/surface"
-import { TOP_NAV, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
+import { TOP_NAV, useDesktopPill, useHydrated, useIsDesktop } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { setOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths"
@@ -1563,6 +1564,8 @@ export const NavPill = memo(function NavPill() {
     prefetchNavRoutesWhenIdle((href) => router.prefetch(href))
   }, [router])
   const canPush = useDesktopPill()
+  // From 720px (a tablet) the nav is a sidebar and nothing else.
+  const tablet = useIsDesktop()
   const hydrated = useHydrated()
   const { isOpen: sidebarOpen, toggle: toggleSidebar } = useSidebar()
   const pathname = usePathname()
@@ -1597,8 +1600,10 @@ export const NavPill = memo(function NavPill() {
   // widths until hydration finished, then jumped to the top pill. Render both
   // variants gated by the same 1120px breakpoint in CSS so the correct one
   // paints immediately; once hydrated, JS picks one and the other unmounts.
-  // With the top nav retired (`TOP_NAV`) the bottom bar is every width's.
-  if (!hydrated && !TOP_NAV) return mobilePill
+  // With the top nav retired (`TOP_NAV`) the bottom bar is a phone's only:
+  // before hydration it is drawn below 720px by CSS, as the tablet's
+  // sidebar starts closed or comes in once the stores have their values.
+  if (!hydrated && !TOP_NAV) return <div className="min-[720px]:hidden">{mobilePill}</div>
   if (!hydrated) {
     return (
       <>
@@ -1608,7 +1613,8 @@ export const NavPill = memo(function NavPill() {
     )
   }
 
-  return canPush ? desktopPill : mobilePill
+  if (canPush) return desktopPill
+  return tablet ? <TabletSidebar pathname={pathname} prefersReducedMotion={!!prefersReducedMotion} /> : mobilePill
 })
 
 // ─── Morph phase state machine (shared) ──────────────────────
@@ -2080,5 +2086,53 @@ function MobilePillMorph({
         </Surface>
       </div>
     </>
+  )
+}
+
+// ─── Tablet: the sidebar, and no tab bar ─────────────────────
+
+/**
+ * The nav from 720px (the owner, Dec 2026, on an iPad: "it should have its
+ * own proper drawer instead of an overlay. on the ipad there is no need for
+ * any nav pill", and a video of the Claude app at each width): the sidebar
+ * alone — no tab bar at the foot, no pill to morph out of. It sits BESIDE
+ * the page: open, it pushes the panels across (`usePushedBy` → the shell's
+ * spacer and `usePushShift`, on the same clock as this slide), and it stays
+ * open while the pilot moves between pages, remembered across launches
+ * (`useSidebar`). Too narrow for both panels beside it (below 920) the main
+ * panel takes what is left (the shell's `oneBesideSidebar`). The header's
+ * drawer button toggles it (`openOverlaySidebar`), and so does the toggle at
+ * its own top. It slides in from the left on a transform; closed it is
+ * hidden and inert.
+ */
+function TabletSidebar({ pathname, prefersReducedMotion }: { pathname: string; prefersReducedMotion: boolean }) {
+  const { isOpen: open, toggle } = useSidebar()
+  useEffect(() => onOpenOverlaySidebar(toggle), [toggle])
+  const ms = prefersReducedMotion ? 0 : PUSH_MS
+  return (
+    <div
+      className="fixed z-[100]"
+      inert={!open}
+      aria-hidden={!open || undefined}
+      style={{
+        top: `calc(${SIDEBAR_MARGIN}px + var(--top-inset, env(safe-area-inset-top, 0px)) + var(--install-banner-height, 0px))`,
+        left: SIDEBAR_MARGIN,
+        width: SIDEBAR_INNER_WIDTH,
+        height: EXPANDED_HEIGHT,
+        transform: open ? "none" : `translateX(calc(-100% - ${SIDEBAR_MARGIN * 2}px))`,
+        visibility: open ? "visible" : "hidden",
+        transition: `transform ${ms}ms ${PUSH_EASE}, visibility 0s linear ${open ? 0 : ms}ms`,
+      }}
+    >
+      <Surface cornerRadius={20} className="h-full" contentClassName="h-full !overflow-hidden !flex !flex-col">
+        {/* The nav fills the panel and the top strip floats over it, as in
+            the phone's sidebar: the list scrolls under the sync state and the
+            toggle. */}
+        <div className="relative flex-1 min-h-0">
+          <SidebarNav pathname={pathname} className="h-full" topInset={SIDEBAR_HEADER_HEIGHT} />
+          <SidebarTopStrip onToggle={toggle} />
+        </div>
+      </Surface>
+    </div>
   )
 }

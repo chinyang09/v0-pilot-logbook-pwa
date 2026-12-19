@@ -419,13 +419,18 @@ html.dark { color-scheme: dark; }
   padding-top: var(--top-inset);
 }
 
-/* (The desktop tier's nav pill sat at the TOP, and the bottom owed only the
-   home indicator here, at 1120px and up. The top nav is retired — `TOP_NAV`
-   in hooks/use-is-desktop.ts — and every width carries the tab bar at its
-   foot, so every width keeps the bar's clearance. Bringing the top nav back
-   brings back `--chrome-bottom: var(--content-bottom-inset)` and
-   `--deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset))`
-   under `@media (min-width: 1120px)`.) */
+/* From 720px there is no tab bar (the tablet's nav is its sidebar,
+   `TabletSidebar` — the owner, Dec 2026: "on the ipad there is no need for
+   any nav pill"), so the bottom owes only the home indicator — carrying the
+   bar's clearance there is a dead gap. The panels still clear the indicator
+   by the FULL inset (the sidebar keeps the tighter `--nav-bottom-offset`; it
+   runs down the side, where the indicator never reaches it). */
+@media (min-width: 720px) {
+  :root {
+    --chrome-bottom: var(--content-bottom-inset);
+    --deck-bottom: max(var(--panel-gutter), var(--content-bottom-inset));
+  }
+}
 /* A page's own bottom padding: enough to clear the floating nav pill AND the
    gesture bar, so the last row lands above both instead of under them. */
 .pb-chrome {

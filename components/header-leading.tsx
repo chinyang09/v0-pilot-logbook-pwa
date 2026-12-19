@@ -7,7 +7,8 @@ import { HEADER_BUTTON, HeaderControl, HeaderIconButton } from "@/components/ui/
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { SyncBadge, describeSync, useSyncState } from "@/components/sync-status"
-import { useDesktopPill } from "@/hooks/use-is-desktop"
+import { useDesktopPill, useIsDesktop } from "@/hooks/use-is-desktop"
+import { useSidebar } from "@/hooks/use-sidebar-context"
 import { forgetDeckReturnUnless, goBackToDeck, OWN_BACK_PATHS, useDeckReturn } from "@/hooks/use-deck-return"
 import { openOverlaySidebar, useHeaderBack, useHeaderSearch } from "@/lib/layout/header-chrome"
 
@@ -15,8 +16,10 @@ import { openOverlaySidebar, useHeaderBack, useHeaderSearch } from "@/lib/layout
  * The header's top-left button (`lib/layout/header-chrome.ts` says which):
  * ← while a search is typed in, a page's own Back, Back to Flight Deck, else
  * the DRAWER — which opens the sidebar and carries the sync state as a badge,
- * as the bottom bar's button did. Where the nav pill sits in the header
- * (≥1120px) the pill carries the drawer, and this slot holds only a Back.
+ * as the bottom bar's button did. From 720px it opens and closes the
+ * tablet's sidebar beside the page (`TabletSidebar`). Where the retired top
+ * nav sat in the header (`TOP_NAV`) its pill carried the drawer, and this
+ * slot held only a Back.
  */
 export function HeaderLeading() {
   const pathname = usePathname()
@@ -55,12 +58,16 @@ export function HeaderLeading() {
 function DrawerButton() {
   const { status, pending } = useSyncState()
   const state = describeSync(status, pending)
+  // From 720px the sidebar stays beside the page and this toggles it.
+  const tablet = useIsDesktop()
+  const { isOpen } = useSidebar()
+  const verb = tablet && isOpen ? "Close sidebar" : "Open sidebar"
   return (
     <HeaderControl>
       <Button
         variant="ghost"
         size="icon"
-        aria-label={state === "Synced" ? "Open sidebar" : `Open sidebar · ${state}`}
+        aria-label={state === "Synced" ? verb : `${verb} · ${state}`}
         onClick={openOverlaySidebar}
         className={cn(HEADER_BUTTON, "relative w-11 [&_svg]:!size-5")}
       >

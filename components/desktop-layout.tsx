@@ -3,7 +3,7 @@
 import type React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
-import { useIsDesktop, useDesktopPill, useHydrated } from "@/hooks/use-is-desktop"
+import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX } from "@/lib/layout/panel-widths"
@@ -23,6 +23,7 @@ import { ChevronLeft, X } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
+import { BottomEdgeBlur } from "@/components/bottom-edge-blur"
 import { ChromeBand, SheetCorners } from "@/components/ui/chrome-overlays"
 import { TabSlideSheet } from "@/components/tab-slide-sheet"
 import { HeaderTitle } from "@/components/header-title"
@@ -158,9 +159,11 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
  * Unified responsive shell.
  *
  * Breakpoints (all min-widths):
- *   ≥1120px: Desktop pill morph (top center / sidebar) + push spacer when open
- *   ≥ 720px: Split panels (main + detail); bottom pill + overlay sidebar until 1120
+ *   ≥ 920px: Split panels beside the tablet's open sidebar
+ *   ≥ 720px: Split panels (main + detail); no tab bar — the tablet's sidebar
+ *            PUSHES the panels when open, leaving the main panel alone below 920
  *   < 720px: Mobile — single panel + bottom pill + overlay sidebar
+ *   (≥1120px top pill morph: retired, `TOP_NAV`)
  */
 function AppShellContent({ children }: AppShellProps) {
   const shellPathname = usePathname()
@@ -170,12 +173,27 @@ function AppShellContent({ children }: AppShellProps) {
   // Sidebar UI (pill↔sidebar morph) exists only at the desktop-pill tier —
   // the push spacer and the width-lock must gate on the same breakpoint.
   const canPushSidebar = useDesktopPill()
-  const { isOpen: sidebarOpen } = useSidebar()
+  // The open sidebar pushes the panels across from 720 (`TabletSidebar`).
+  const sidebarPushes = isDesktop
+  // Too narrow for two panels beside it (below 920), the open sidebar leaves
+  // the MAIN panel alone, as the Claude app does (the owner's video, Dec
+  // 2026): the detail steps aside (`data-main-full`) until it closes.
+  const splitBesideSidebar = useSplitBesideSidebar()
+  const { isOpen: sidebarOpen, close: closeSidebar } = useSidebar()
+  const oneBesideSidebar = isDesktop && !canPushSidebar && sidebarOpen && !splitBesideSidebar
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
   const mainFullWidth = useIsMainPanelFullWidth()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
   const closeDetail = useDesktopDetailCloseHandler()
+
+  // A record opened while the open sidebar leaves room for one panel: the
+  // sidebar closes, so the detail has its panel back (its page asked for it).
+  useEffect(() => {
+    if (oneBesideSidebar && selectedId && selectionExplicit) closeSidebar()
+    // Only as a record is opened, not as the sidebar opens over one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
 
   // The main panel has exactly TWO widths — one calendar month or two. The
   // divider is a toggle rather than a drag handle: dragging it only ever
@@ -200,13 +218,13 @@ function AppShellContent({ children }: AppShellProps) {
   // physically stays at the locked width while the detail panel absorbs the change.
   // Only needed when the sidebar pushes content (wide desktop ≥ 920px).
   useEffect(() => {
-    if (!isDesktop || !canPushSidebar) return
+    if (!isDesktop || !sidebarPushes) return
     if (prevSidebarOpenRef.current === sidebarOpen) return
     // A page taking the whole width (`useMainPanelFullWidth`) has no main
     // width to hold — it IS the container. Locking it here capped the FDP
     // chart at the split's main width for the length of the morph, so it
     // shrank to the main panel and then sprang back to full width.
-    if (mainFullWidth) {
+    if (mainFullWidth || !splitBesideSidebar) {
       prevSidebarOpenRef.current = sidebarOpen
       return
     }
@@ -261,7 +279,7 @@ function AppShellContent({ children }: AppShellProps) {
         mainPanelEl.style.maxWidth = ''
       }
     }
-  }, [sidebarOpen, isDesktop, canPushSidebar, mainFullWidth])
+  }, [sidebarOpen, isDesktop, sidebarPushes, mainFullWidth, splitBesideSidebar])
 
   // Size the main panel to whichever of the two widths is selected. Runs on
   // toggle, on sidebar open/close and on container resize, so the panel is
@@ -418,6 +436,10 @@ function AppShellContent({ children }: AppShellProps) {
           `--install-banner-height` / `--top-inset` (see the component). */}
       <PWAInstallPrompt />
 
+      {/* Progressive blur toward the home indicator (iOS standalone only);
+          z-40 keeps it under the nav pill, the sidebar and the overlays */}
+      <BottomEdgeBlur />
+
       {/* No safe-area inset here on purpose — the panels run edge to edge and
           content scrolls UNDER the status bar. The inset lives inside each
           scroller (`.pt-chrome`) and on the header's gradient below. */}
@@ -533,13 +555,14 @@ function AppShellContent({ children }: AppShellProps) {
         <div
           ref={panelGroupContainerRef}
           className="h-full md:overflow-x-auto"
-          data-main-full={isDesktop && mainFullWidth ? "" : undefined}
+          data-main-full={isDesktop && (mainFullWidth || oneBesideSidebar) ? "" : undefined}
         >
           <ResizablePanelGroup
             direction="horizontal"
             autoSaveId="desktop-panel-layout"
             // 720 = SPLIT_MIN_PX (two phone-width panels); see lib/layout/panel-widths.
-            className="h-full md:min-w-[720px]"
+            // Not while the open sidebar leaves room for one panel only.
+            className={cn("h-full", !oneBesideSidebar && "md:min-w-[720px]")}
           >
             {/* 360 = SINGLE_MONTH_PX. `minSize` is a PERCENT, so it has to stay low
                 enough that 360px is reachable — the real floor is this min-width. */}

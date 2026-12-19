@@ -34,7 +34,6 @@ import { GRID_GAP_PX, arrangeTiles, clampPos, placeTileOnScreen, resizeFrom, row
 import { DASHBOARD_TILES, minColsOf, minRowsOf, removeTile, setArranging, setTilePositions, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
-import { TOP_NAV } from "@/hooks/use-is-desktop"
 
 /**
  * A tile held on the page (`Widget`'s long press): the grid goes into
@@ -123,8 +122,8 @@ function edgeScroll(scroller: HTMLElement | null, last: { current: { x: number; 
     const head = scroller.querySelector<HTMLElement>("[data-deck-head]")?.getBoundingClientRect()
     const top = Math.max(box.top, head ? head.bottom : box.top)
     // The foot: over the bottom bar, which sits over the page (on a phone;
-    // a desktop's pill is at the top, and the band is the screen's foot).
-    const foot = box.bottom - (TOP_NAV && window.matchMedia("(min-width: 1120px)").matches ? 0 : 88)
+    // from 720px there is no bar, and the band is the screen's foot).
+    const foot = box.bottom - (window.matchMedia("(min-width: 720px)").matches ? 0 : 88)
     let v = 0
     if (p.y > foot - BAND) v = Math.min(1, (p.y - (foot - BAND)) / BAND) * 14
     else if (p.y < top + BAND) v = -Math.min(1, (top + BAND - p.y) / BAND) * 14

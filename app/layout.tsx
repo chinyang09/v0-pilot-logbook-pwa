@@ -21,14 +21,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    // A SOLID status bar (the owner, Dec 2026): iOS 26–27 draws its own
-    // progressive blur over an installed app's content under a translucent
-    // status bar, and in iOS 27 it misdraws it. With "black" iOS paints the
-    // bar itself and the app starts under it (the safe-area top is then 0,
-    // and `--top-inset` follows). Revisit "black-translucent" — content
-    // under the bar, our own band behind it — once iOS fixes the blur.
-    // iOS reads this when the app is added to the Home Screen.
-    statusBarStyle: "black",
+    statusBarStyle: "black-translucent",
     title: "OOOI",
     // The app's empty frame per device, so iOS shows it between the tap on
     // the icon and the first paint instead of a white screen
