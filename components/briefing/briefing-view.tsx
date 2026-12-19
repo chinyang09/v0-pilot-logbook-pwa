@@ -36,6 +36,7 @@ import { groupNotams, notamCounts, type NotamGroup, type NotamView } from "@/lib
 import { highlightSpans, notamBody, notamTitle, reflowLines, type TextBlock } from "@/lib/briefing/notam-text"
 import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alternate-wx"
 import { routeRef } from "@/lib/briefing/ids"
+import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingStation } from "@/lib/briefing/types"
 import { saveBriefingNote, setNotamFlag } from "@/lib/db"
 import { refreshBriefingCaches, useBriefingNote, useNotamRegister } from "@/hooks/data/use-briefings"
@@ -50,7 +51,7 @@ import type { BriefingNoteRecord, BriefingRecord, FrequencyNote, ProcedureRow } 
 
 /* ── the sections ────────────────────────────────────────────────────────── */
 
-export type BriefingSectionKey = "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather"
+export type BriefingSectionKey = "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather" | "changes"
 
 export interface BriefingSectionDef {
   key: BriefingSectionKey
@@ -70,7 +71,15 @@ export const BRIEFING_SECTIONS: BriefingSectionDef[] = [
   { key: "intams", label: "INTAMs", title: "INTAMs" },
   { key: "airports", label: "Airports", title: "Airports" },
   { key: "weather", label: "Weather", title: "Weather" },
+  // The top up: what this flight's brief says differently from the one it was prepared from (`prep.ts`).
+  { key: "changes", label: "Changes", title: "Changes" },
 ]
+
+/** The sections that come with a brief and are read, not keyed — the page's Brief list. */
+export const BRIEF_KEYS: BriefingSectionKey[] = ["notams", "intams", "airports", "weather"]
+
+/** What a flight prepared from an EARLIER brief can show before its own comes: the aeroplane, fuel and weights are this flight's, so Init A, Init B and Perf wait. */
+export const PREP_KEYS: BriefingSectionKey[] = ["fpln", "sec"]
 
 /* ── shared pieces ───────────────────────────────────────────────────────── */
 
@@ -313,14 +322,17 @@ const PROC_ROWS: { row: ProcedureRow; label: string }[] = [
   { row: "taxiIn", label: "Taxi" },
 ]
 
-function Procedures({ b, note, route }: { b: Briefing; note: BriefingNoteRecord | null | undefined; route: string }) {
-  const prompt: Record<ProcedureRow, string> = {
+function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string }) {
+  // With no brief at all (`RouteNotesPanel`) the rows are the pilot's alone, prompted by nothing.
+  const prompt: Record<ProcedureRow, string> = !b
+    ? { taxiOut: "", sid: "", star: "", app: "", taxiIn: "" }
+    : {
     taxiOut: b.route.depRunway ? `${b.flight.dep} RWY ${b.route.depRunway}` : "",
     sid: b.sid ? `${b.sid.name} · RWY ${b.sid.runway}` : "",
     star: b.star ? `${b.star.name} · RWY ${b.star.runway}` : "",
     app: b.route.arrRunway ? `RWY ${b.route.arrRunway}` : "",
     taxiIn: b.route.arrRunway ? `${b.flight.arr} RWY ${b.route.arrRunway}` : "",
-  }
+      }
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => {
     const procs = { ...(note?.procedures ?? {}) }
     procs[row] = { plan: procs[row]?.plan ?? "", sector: procs[row]?.sector ?? "", [side]: text }
@@ -348,8 +360,8 @@ function Procedures({ b, note, route }: { b: Briefing; note: BriefingNoteRecord 
   )
 }
 
-function Frequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRecord | null | undefined; route: string }) {
-  const suggested = React.useMemo(() => firCrossings(b), [b])
+function Frequencies({ b, note, route }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string }) {
+  const suggested = React.useMemo(() => (b ? firCrossings(b) : []), [b])
   const rows: FrequencyNote[] = note?.frequencies?.length ? note.frequencies : suggested
   const fromOfp = !note?.frequencies?.length
   const save = (next: FrequencyNote[]) => void saveBriefingNote("route", route, { frequencies: next }).then(refreshBriefingCaches)
@@ -1069,10 +1081,22 @@ function WeatherSection({ b }: { b: Briefing }) {
 
 /* ── one section, in the detail panel ────────────────────────────────────── */
 
-export function BriefingSectionPanel({ record, section }: { record: BriefingRecord; section: BriefingSectionKey }) {
+export function BriefingSectionPanel({
+  record,
+  section,
+  from,
+  changesFrom,
+}: {
+  record: BriefingRecord
+  section: BriefingSectionKey
+  /** Prepared from an earlier brief (`prepBriefing`): that brief, as the description names it ("TR438 · 22 Nov"). */
+  from?: string
+  /** The brief this one is topped up from, for the Changes section. */
+  changesFrom?: BriefingRecord | null
+}) {
   const b = record.data!
   const def = BRIEFING_SECTIONS.find((s) => s.key === section)!
-  const description = `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · ${formatDay(b.flight.date, { weekday: false })} · OFP ${b.flight.ofpVersion}`
+  const description = `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · ${formatDay(b.flight.date, { weekday: false })} · ${from ? `from ${from}` : `OFP ${b.flight.ofpVersion}`}`
   return (
     <ReadingPanel title={def.title} description={description}>
       {section === "init-a" && <InitASection b={b} />}
@@ -1084,6 +1108,7 @@ export function BriefingSectionPanel({ record, section }: { record: BriefingReco
       {section === "intams" && <IntamsSection b={b} />}
       {section === "airports" && <AirportsSection airports={airportsOfBriefing(b)} />}
       {section === "weather" && <WeatherSection b={b} />}
+      {section === "changes" && changesFrom?.data && <ChangesSection from={changesFrom} latest={b} />}
     </ReadingPanel>
   )
 }
@@ -1098,6 +1123,84 @@ export function FlightAirportsPanel({ dep, arr, description }: { dep: string; ar
     <ReadingPanel title="Airports" description={description}>
       <AirportsSection airports={{ dep, arr, alternates: [], stations: [] }} />
     </ReadingPanel>
+  )
+}
+
+/**
+ * The route's own notes — the procedures (OFP · sector info) and FIR · WP ·
+ * Freq — for a flight with NO brief to start from: they belong to the route
+ * (`note:route:WSSS-WADD`), not to a PDF, so the pilot can write what
+ * colleagues report before any brief exists (the owner, Dec 2026: "currently
+ * only after uploading will it allow community input").
+ */
+export function RouteNotesPanel({ dep, arr, description }: { dep: string; arr: string; description: string }) {
+  const route = routeRef(dep, arr)
+  const note = useBriefingNote("route", route)
+  return (
+    <ReadingPanel title="Flight Plan" description={description}>
+      <div className="space-y-3">
+        <p className="px-1 text-[12px] text-muted-foreground">The OFP&apos;s route and nav log come with the brief. These notes are the route&apos;s, kept for every flight on it.</p>
+        <Procedures b={null} note={note} route={route} />
+        <Frequencies b={null} note={note} route={route} />
+      </div>
+    </ReadingPanel>
+  )
+}
+
+/* ── the top up: what changed since the brief it was prepared from ──────── */
+
+const CHANGE_GROUPS: { title: string; kinds: BriefingChange["kind"][] }[] = [
+  { title: "Route", kinds: ["route", "runway", "procedure", "level"] },
+  { title: "Alternates", kinds: ["alternate"] },
+  { title: "NOTAMs", kinds: ["notam"] },
+  { title: "INTAMs", kinds: ["intam"] },
+]
+
+/**
+ * What this flight's brief says differently from the brief it was prepared
+ * from — the "top up" (the owner, Dec 2026). Each change a row: what it is
+ * about, then what it says now, with what it said struck through under it;
+ * an addition says "New", one that is gone says "Gone".
+ */
+function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefing }) {
+  const changes = React.useMemo(() => briefingChanges(from.data!, latest), [from.data, latest])
+  const since = `${from.flightNumber} · ${formatDay(from.date, { weekday: false })}`
+  if (changes.length === 0)
+    return <p className="px-1 text-[14px] text-muted-foreground">Nothing in the route, alternates, NOTAMs or INTAMs changed since {since}.</p>
+  return (
+    <div className="space-y-3">
+      <p className="px-1 text-[12px] text-muted-foreground">
+        Since {since}. The aeroplane, fuel and weights are this flight&apos;s own, so they are not compared.
+      </p>
+      {CHANGE_GROUPS.map((g) => {
+        const rows = changes.filter((c) => g.kinds.includes(c.kind))
+        if (rows.length === 0) return null
+        return (
+          <FormSection key={g.title} title={g.title}>
+            {rows.map((c, i) => (
+              <div key={`${c.label}:${i}`} className="row-divider px-4 py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{c.label}</p>
+                  <p className={cn("shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em]", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
+                    {!c.before ? "New" : !c.after ? "Gone" : "Changed"}
+                  </p>
+                </div>
+                {c.after ? (
+                  <p data-selectable className="mt-0.5 text-[13px] leading-snug text-foreground">
+                    <Marked text={c.after} />
+                  </p>
+                ) : null}
+                {c.before ? (
+                  <p data-selectable className={cn("mt-0.5 text-[12px] leading-snug text-muted-foreground", c.after && "line-through")}>
+                    {c.before}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </FormSection>
+        )
+      })}
+    </div>
   )
 }
 
@@ -1135,5 +1238,7 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
     case "airports":
     case "weather":
       return join(briefingAirports(airportsOfBriefing(b)).main.map((s) => s.icao))
+    case "changes":
+      return ""
   }
 }

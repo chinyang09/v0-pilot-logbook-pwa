@@ -52,6 +52,21 @@ export async function getBriefing(id: string): Promise<BriefingRecord | undefine
 }
 
 /**
+ * The briefings kept for one ROUTE (departure → destination), newest first —
+ * the starting points a flight can be prepared from before its own brief
+ * arrives (`lib/briefing/prep.ts`). Read off the `dep` index; at most `limit`.
+ */
+export async function getRouteBriefings(dep: string, arr: string, limit = 12): Promise<BriefingRecord[]> {
+  const rows = await userDb.briefings
+    .where("dep")
+    .equals(dep.toUpperCase())
+    .filter((r) => !r.deletedAt && !!r.data && r.arr.toUpperCase() === arr.toUpperCase())
+    .toArray()
+  rows.sort((a, b) => (a.date === b.date ? b.importedAt - a.importedAt : a.date < b.date ? 1 : -1))
+  return rows.slice(0, limit)
+}
+
+/**
  * Keep a parsed package — the flight's briefing, replaced whole by a newer
  * OFP — and fold its NOTAMs into the register. Answers the record and how
  * many of its NOTAMs the register had not seen.

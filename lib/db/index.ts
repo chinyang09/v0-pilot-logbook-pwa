@@ -120,6 +120,7 @@ export {
 
 export {
   getBriefing,
+  getRouteBriefings,
   saveBriefing,
   getNotamRegister,
   setNotamFlag,
