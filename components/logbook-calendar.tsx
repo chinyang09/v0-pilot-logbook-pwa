@@ -49,6 +49,13 @@ interface LogbookCalendarProps {
   /** Show two consecutive months side by side (for wide panels ~750px) */
   dualMonth?: boolean;
   /**
+   * ONE month among others in a scrolled column (`MonthStack`, the logbook's
+   * calendar beside its list): no swipe or wheel of its own — the column
+   * scrolls — and a header that is the month's name alone (the column
+   * carries Today and Duties once).
+   */
+  stacked?: boolean;
+  /**
    * Max width of ONE month's day grid (`MONTH_PANE_MAX_PX` in the split
    * layout): a month follows its panel up to it, then centres. Undefined on
    * a phone, which uses the width it has.
@@ -343,6 +350,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
       view = "calendar",
       onMonthSelect,
       dualMonth = false,
+      stacked = false,
       paneMaxWidth,
       rangeStart = null,
       rangeEnd = null,
@@ -1124,7 +1132,11 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     // A control here is 28px tall to keep the row short; its HIT area is
     // grown to 36px by a pseudo-element (the rule for a fixed-height row).
     const hit = "relative after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']";
-    const dateSelector = (
+    const dateSelector = stacked ? (
+      <div className="flex items-center pt-1.5 pb-1 pl-3 pr-1.5">
+        <span className="flex h-7 min-w-0 items-center truncate text-[17px] leading-none text-foreground">{monthTitle}</span>
+      </div>
+    ) : (
       <div className="flex items-center justify-between gap-2 pt-1.5 pb-1 pl-3 pr-1.5">
         {onHeaderPress ? (
           <button
@@ -1186,12 +1198,13 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     const calendarContent = (
       <div
         ref={containerRef}
-        className="flex-1 overflow-hidden touch-none"
-        style={{ contain: "layout", touchAction: "none" }}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onWheel={handleWheel}
+        className={cn("flex-1 overflow-hidden", !stacked && "touch-none")}
+        // Stacked, the column scrolls: the grid lets a vertical pan through.
+        style={{ contain: "layout", touchAction: stacked ? "pan-y" : "none" }}
+        onTouchStart={stacked ? undefined : handleTouchStart}
+        onTouchMove={stacked ? undefined : handleTouchMove}
+        onTouchEnd={stacked ? undefined : handleTouchEnd}
+        onWheel={stacked ? undefined : handleWheel}
       >
         {/* Stepping to another month slides horizontally: the arriving
             month(s) come in from the side you are heading toward and the

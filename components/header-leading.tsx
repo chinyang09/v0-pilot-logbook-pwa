@@ -17,7 +17,11 @@ import { openOverlaySidebar, useHeaderBack, useHeaderSearch } from "@/lib/layout
  * ← while a search is typed in, a page's own Back, Back to Flight Deck, else
  * the DRAWER — which opens the sidebar and carries the sync state as a badge,
  * as the bottom bar's button did. From 720px it opens and closes the
- * tablet's sidebar beside the page (`TabletSidebar`). Where the retired top
+ * tablet's sidebar beside the page (`TabletSidebar`) — but only while it
+ * is CLOSED: open, the sidebar carries its own toggle at its top, right
+ * beside this slot, and two drawer buttons side by side read as a mistake
+ * (the owner, Dec 2026). So the open sidebar's toggle closes it, and the
+ * drawer comes back here once it has gone. Where the retired top
  * nav sat in the header (`TOP_NAV`) its pill carried the drawer, and this
  * slot held only a Back.
  */
@@ -28,6 +32,8 @@ export function HeaderLeading() {
   const back = useHeaderBack()
   const deckTarget = useDeckReturn()
   const desktopPill = useDesktopPill()
+  const tablet = useIsDesktop()
+  const { isOpen: sidebarOpen } = useSidebar()
   useEffect(() => forgetDeckReturnUnless(pathname), [pathname])
 
   if (search?.editing) {
@@ -52,16 +58,16 @@ export function HeaderLeading() {
     )
   }
   if (desktopPill) return null
+  // The open sidebar's own toggle is the drawer button (see above).
+  if (tablet && sidebarOpen) return null
   return <DrawerButton />
 }
 
 function DrawerButton() {
   const { status, pending } = useSyncState()
   const state = describeSync(status, pending)
-  // From 720px the sidebar stays beside the page and this toggles it.
-  const tablet = useIsDesktop()
-  const { isOpen } = useSidebar()
-  const verb = tablet && isOpen ? "Close sidebar" : "Open sidebar"
+  // From 720px this shows only while the sidebar is closed (`HeaderLeading`).
+  const verb = "Open sidebar"
   return (
     <HeaderControl>
       <Button

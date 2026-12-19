@@ -3717,8 +3717,19 @@ its width.
   whose schedule follows it). Once the main panel is `SIDE_CALENDAR_PX`
   (760) wide — the detail stowed, or the divider dragged — the logbook's
   calendar is a COLUMN down the panel's left (`SIDE_CALENDAR_COLUMN`, 40%,
-  340–420px) from under the bar, always open, one month, still paging up and
-  down, and the list fills the rest, synced both ways as before. The header
+  340–420px) from under the bar, always open, and the list fills the rest,
+  synced both ways as before. The column is a STACK of months
+  (`components/month-stack.tsx`; the owner: "a vertical carousel like
+  calendar, each month is an 'object' … it should eventually settle/snap so
+  each month 'object' doesn't get cut off") — one card a month, as many as
+  its height shows (three upright), scrolled freely and snapped so a month's
+  top rests at the column's top (`snap-y snap-mandatory`, `snap-start`). Each
+  card is a `LogbookCalendar` in `stacked` mode (no swipe or wheel of its
+  own; its header the month's name alone), and Today and Duties sit once
+  above the stack. The month on top is the calendar's month, reported when a
+  scroll settles; a month set from outside scrolls the column and reports
+  nothing back. 25 months are drawn round an anchor that moves when a settle
+  lands near the edge. The header
   loses its calendar button there (nothing to toggle) and the list's top
   spacer makes no room for it (`calendarOverList`). Back under 736 (24px of
   hysteresis) it is the panel over the list again, open or not as the
@@ -6626,8 +6637,12 @@ off" beside the Pixel. What changed, and the rules it leaves:
   proper drawer instead of an overlay. on the ipad there is no need for any
   nav pill", with a video of the Claude app at each width): it sits BESIDE
   the page and pushes it (`usePushedBy` from 720, the shell's spacer,
-  `usePushShift`), stays open across pages, remembered (`useSidebar`), and the
-  header's drawer button toggles it. Where both panels do not fit beside it
+  `usePushShift`), stays open across pages, remembered (`useSidebar`). ONE drawer
+  button at a time (the owner: "having 2 drawer icons beside each other
+  doesnt make sense"): closed, the header's drawer opens it; open, the
+  header's drawer is gone and the toggle at the sidebar's own top closes it
+  (`HeaderLeading` returns nothing from 720 while it is open; a Back still
+  shows). Where both panels do not fit beside it
   (below 920, `useSplitBesideSidebar` — an iPad held upright) the main panel
   takes what is left (`oneBesideSidebar` → `data-main-full`, the group's
   720px floor off), and a record opened then closes the sidebar so its panel
