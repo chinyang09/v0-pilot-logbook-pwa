@@ -22,7 +22,8 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { HeaderSearch } from "@/components/ui/header-search"
 import { pairStart, usePanelDualMonth, usePanelSideCalendar } from "@/lib/layout/panel-mode"
-import { SIDE_CALENDAR_COLUMN } from "@/lib/layout/panel-widths"
+import { MONTH_PANE_MAX_PX, SIDE_CALENDAR_COLUMN } from "@/lib/layout/panel-widths"
+import { MonthStack } from "@/components/month-stack"
 import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
 import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-calendar-spans"
@@ -749,11 +750,26 @@ export default function LogbookPage() {
           short screen needs it; the list takes the rest. */}
       <div
         ref={calendarContainerRef}
-        className={cn("z-40 absolute left-0", sideCalendar ? "bottom-0 overflow-y-auto overscroll-contain scrollbar-hide" : "right-0")}
+        className={cn("z-40 absolute left-0", sideCalendar ? "bottom-0" : "right-0")}
         style={{ top: "var(--chrome-top)", width: sideCalendar ? SIDE_CALENDAR_COLUMN : undefined, contain: "layout style paint" }}
       >
-        {/* CALENDAR — the shared panel, so this and the dashboard cannot drift
-            into looking like two different calendars again. */}
+        {/* Beside the list: the months stacked down the column, scrolled and
+            snapped a month at a time (`MonthStack`, the owner, Dec 2026). */}
+        {sideCalendar ? (
+          <MonthStack
+            ref={calendarRef}
+            flights={flights}
+            selectedMonth={selectedMonth}
+            onMonthChange={handleCalendarMonthChange}
+            onDateSelect={handleDateSelect}
+            selectedDate={selectedDate || topFlightDate}
+            onScrollStart={handleCalendarScrollStart}
+            onToday={handleToday}
+            paneMaxWidth={MONTH_PANE_MAX_PX}
+          />
+        ) : (
+        // CALENDAR — the shared panel, so this and the dashboard cannot drift
+        // into looking like two different calendars again.
         <CalendarPanel
           ref={calendarRef}
           open={calendarShown}
@@ -772,6 +788,7 @@ export default function LogbookPage() {
           onHeaderPress={handleCalendarHeaderPress}
           onMonthSelect={handleCalendarMonthSelect}
         />
+        )}
       </div>
 
       {/* FLIGHT LIST */}
