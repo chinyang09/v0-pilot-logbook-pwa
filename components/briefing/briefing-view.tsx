@@ -21,7 +21,9 @@
 
 import { Disclosure } from "@/components/ui/disclosure"
 import * as React from "react"
-import { Bookmark, ChevronDown, Plus, RefreshCw, X } from "lucide-react"
+import { Bookmark, ChevronDown, GripVertical, Plus, RefreshCw, X } from "lucide-react"
+import { Reorder, useDragControls } from "framer-motion"
+import { SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatDay } from "@/lib/utils/date"
@@ -360,37 +362,155 @@ function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNote
   )
 }
 
+/** A frequency row with a key of its own, so a row and what is typed in it move together. */
+interface KeyedFrequency {
+  k: number
+  r: FrequencyNote
+}
+
+/**
+ * The route's FIR · WP · Freq rows, in the order they come — and in the order
+ * the PILOT puts them (the owner, Dec 2026: "there is no way I can reorder …
+ * missed out a freq in between and had to delete those below in order to add
+ * the missing one"). Each row has a GRIP: dragged, the row moves (the Reorder
+ * of the Settings › Navigation editor, `sortable-nav-list.tsx`), and with the
+ * keyboard ↑ / ↓ on the grip moves it a place. A missed row is added at the
+ * foot and carried up to where it goes; the order is saved when it is let go.
+ */
 function Frequencies({ b, note, route }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string }) {
   const suggested = React.useMemo(() => (b ? firCrossings(b) : []), [b])
   const rows: FrequencyNote[] = note?.frequencies?.length ? note.frequencies : suggested
   const fromOfp = !note?.frequencies?.length
-  const save = (next: FrequencyNote[]) => void saveBriefingNote("route", route, { frequencies: next }).then(refreshBriefingCaches)
-  const edit = (i: number, field: keyof FrequencyNote, text: string) => save(rows.map((r, k) => (k === i ? { ...r, [field]: text.trim().toUpperCase() } : r)))
+  const nextKey = React.useRef(0)
+  const keyed = (list: FrequencyNote[], keep: KeyedFrequency[] = []): KeyedFrequency[] =>
+    list.map((r, i) => ({ k: keep[i]?.k ?? nextKey.current++, r }))
+  const [items, setItems] = React.useState<KeyedFrequency[]>(() => keyed(rows))
+  const itemsRef = React.useRef(items)
+  React.useLayoutEffect(() => {
+    itemsRef.current = items
+  }, [items])
+  const [dragging, setDragging] = React.useState(false)
+  // The stored rows moved (a save coming back, another device): follow them,
+  // keeping each place's key — never in the middle of a drag.
+  const [seen, setSeen] = React.useState(rows)
+  if (seen !== rows && !dragging) {
+    setSeen(rows)
+    setItems(keyed(rows, items))
+  }
+  const save = (next: KeyedFrequency[]) => {
+    itemsRef.current = next
+    setItems(next)
+    void saveBriefingNote("route", route, { frequencies: next.map((x) => x.r) }).then(refreshBriefingCaches)
+  }
+  const edit = (k: number, field: keyof FrequencyNote, text: string) =>
+    save(itemsRef.current.map((x) => (x.k === k ? { k, r: { ...x.r, [field]: text.trim().toUpperCase() } } : x)))
+  const move = (k: number, by: -1 | 1) => {
+    const list = [...itemsRef.current]
+    const i = list.findIndex((x) => x.k === k)
+    const j = i + by
+    if (i < 0 || j < 0 || j >= list.length) return
+    ;[list[i], list[j]] = [list[j], list[i]]
+    save(list)
+  }
   return (
     <FormSection title="FIR · WP · Freq">
-      {fromOfp && rows.length > 0 && (
+      {fromOfp && items.length > 0 && (
         <p className="border-b border-border/70 px-4 py-2 text-[12px] text-muted-foreground">The route&apos;s FIR boundaries, off the nav log — add the frequencies.</p>
       )}
-      {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_2.75rem] items-center border-b border-border/70 last:border-b-0">
-          <div className="px-3 py-2">
-            <NoteText single label="FIR" value={r.fir} placeholder="FIR" onCommit={(t) => edit(i, "fir", t)} className={cn(fromOfp && "text-muted-foreground")} />
-          </div>
-          <div className="border-l border-border/70 px-3 py-2">
-            <NoteText single label="Waypoint" value={r.wp} placeholder="WP" onCommit={(t) => edit(i, "wp", t)} />
-          </div>
-          <div className="border-l border-border/70 px-3 py-2">
-            <NoteText single label="Frequency" value={r.freq} placeholder="Freq" onCommit={(t) => edit(i, "freq", t)} />
-          </div>
-          <button type="button" aria-label={`Remove ${r.fir || "row"}`} onClick={() => save(rows.filter((_, k) => k !== i))} className="flex h-11 w-11 items-center justify-center text-muted-foreground">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={() => save([...rows, { fir: "", wp: "", freq: "" }])} className="flex min-h-11 w-full items-center gap-2 px-4 text-[14px] text-primary">
+      <Reorder.Group as="div" axis="y" values={items} onReorder={setItems}>
+        {items.map((x, i) => (
+          <FrequencyRow
+            key={x.k}
+            item={x}
+            muted={fromOfp}
+            first={i === 0}
+            last={i === items.length - 1}
+            onEdit={edit}
+            onMove={move}
+            onRemove={(k) => save(itemsRef.current.filter((y) => y.k !== k))}
+            onDragStart={() => setDragging(true)}
+            onDragEnd={() => {
+              setDragging(false)
+              save(itemsRef.current)
+            }}
+          />
+        ))}
+      </Reorder.Group>
+      <button type="button" onClick={() => save([...itemsRef.current, { k: nextKey.current++, r: { fir: "", wp: "", freq: "" } }])} className="flex min-h-11 w-full items-center gap-2 px-4 text-[14px] text-primary">
         <Plus className="h-4 w-4" /> Add Row
       </button>
     </FormSection>
+  )
+}
+
+function FrequencyRow({
+  item,
+  muted,
+  first,
+  last,
+  onEdit,
+  onMove,
+  onRemove,
+  onDragStart,
+  onDragEnd,
+}: {
+  item: KeyedFrequency
+  muted: boolean
+  first: boolean
+  last: boolean
+  onEdit: (k: number, field: keyof FrequencyNote, text: string) => void
+  onMove: (k: number, by: -1 | 1) => void
+  onRemove: (k: number) => void
+  onDragStart: () => void
+  onDragEnd: () => void
+}) {
+  const controls = useDragControls()
+  const { k, r } = item
+  const name = r.fir || r.wp || "row"
+  return (
+    <Reorder.Item
+      as="div"
+      value={item}
+      // Only the grip drags: a touch on a field types, and the panel still scrolls.
+      dragListener={false}
+      dragControls={controls}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      whileDrag={{ scale: 1.02, zIndex: 3 }}
+      transition={SPRING}
+      className="relative grid grid-cols-[2.25rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_2.75rem] items-center border-b border-border/70 bg-card"
+    >
+      <button
+        type="button"
+        aria-label={`Move ${name} — drag, or the arrow keys`}
+        onPointerDown={(e) => controls.start(e)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp" && !first) {
+            e.preventDefault()
+            onMove(k, -1)
+          } else if (e.key === "ArrowDown" && !last) {
+            e.preventDefault()
+            onMove(k, 1)
+          }
+        }}
+        style={{ touchAction: "none" }}
+        className="flex h-11 w-9 cursor-grab items-center justify-center text-muted-foreground/60 active:cursor-grabbing"
+      >
+        <GripVertical className="h-4 w-4" aria-hidden />
+      </button>
+      <div className="py-2 pr-3">
+        <NoteText single label="FIR" value={r.fir} placeholder="FIR" onCommit={(t) => onEdit(k, "fir", t)} className={cn(muted && "text-muted-foreground")} />
+      </div>
+      <div className="border-l border-border/70 px-3 py-2">
+        <NoteText single label="Waypoint" value={r.wp} placeholder="WP" onCommit={(t) => onEdit(k, "wp", t)} />
+      </div>
+      <div className="border-l border-border/70 px-3 py-2">
+        <NoteText single label="Frequency" value={r.freq} placeholder="Freq" onCommit={(t) => onEdit(k, "freq", t)} />
+      </div>
+      <button type="button" aria-label={`Remove ${name}`} onClick={() => onRemove(k)} className="flex h-11 w-11 items-center justify-center text-muted-foreground">
+        <X className="h-4 w-4" />
+      </button>
+    </Reorder.Item>
   )
 }
 
@@ -639,7 +759,7 @@ function ItemLine({ text }: { text: string }) {
  * details"). The bookmark is its own target beside the row, never inside it;
  * a NOTAM whose title is all of it does not expand.
  */
-function NotamRow({ v }: { v: NotamView }) {
+function NotamRow({ v, briefingId }: { v: NotamView; briefingId: string }) {
   const [open, setOpen] = React.useState(false)
   const n = v.notam
   const flagged = v.status === "flagged"
@@ -652,7 +772,7 @@ function NotamRow({ v }: { v: NotamView }) {
           type="button"
           aria-pressed={flagged}
           aria-label={flagged ? `Unflag ${v.ids[0]}` : `Flag ${v.ids[0]}`}
-          onClick={() => void setNotamFlag(n.key, !flagged).then(refreshBriefingCaches)}
+          onClick={() => void setNotamFlag(n, !flagged, briefingId).then(refreshBriefingCaches)}
           className="flex w-11 shrink-0 items-start justify-center pt-3"
         >
           <Bookmark className={cn("h-[18px] w-[18px]", flagged ? "fill-status-warning text-status-warning" : "text-muted-foreground/60")} />
@@ -697,7 +817,7 @@ function NotamRow({ v }: { v: NotamView }) {
 }
 
 /** Rows grouped under their category ("RUNWAY", "APPROACH PROCEDURE"…), in the bulletin's order. */
-function ByCategory({ views }: { views: NotamView[] }) {
+function ByCategory({ views, briefingId }: { views: NotamView[]; briefingId: string }) {
   const cats: { cat: string; views: NotamView[] }[] = []
   for (const v of views) {
     const c = v.notam.category
@@ -710,7 +830,7 @@ function ByCategory({ views }: { views: NotamView[] }) {
         <div key={c.cat || "-"}>
           {c.cat && <p className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{c.cat.toLowerCase()}</p>}
           {c.views.map((v) => (
-            <NotamRow key={v.key} v={v} />
+            <NotamRow key={v.key} v={v} briefingId={briefingId} />
           ))}
         </div>
       ))}
@@ -718,7 +838,7 @@ function ByCategory({ views }: { views: NotamView[] }) {
   )
 }
 
-function NotamLocation({ g, mode }: { g: NotamGroup; mode: "review" | "flagged" }) {
+function NotamLocation({ g, mode, briefingId }: { g: NotamGroup; mode: "review" | "flagged"; briefingId: string }) {
   const [showKnown, setShowKnown] = React.useState(false)
   const shown = mode === "flagged" ? g.flagged : [...g.flagged, ...g.fresh]
   const known = mode === "flagged" ? [] : g.known
@@ -729,13 +849,13 @@ function NotamLocation({ g, mode }: { g: NotamGroup; mode: "review" | "flagged" 
         {g.location}
         {g.locationName ? <span className="font-normal text-muted-foreground"> · {g.locationName}</span> : null}
       </p>
-      <ByCategory views={shown} />
+      <ByCategory views={shown} briefingId={briefingId} />
       {known.length > 0 && (
         <>
           <FoldButton open={showKnown} onClick={() => setShowKnown((s) => !s)} className="pl-11">
             {known.length} seen before
           </FoldButton>
-          <Fold open={showKnown}>{showKnown && <ByCategory views={known} />}</Fold>
+          <Fold open={showKnown}>{showKnown && <ByCategory views={known} briefingId={briefingId} />}</Fold>
         </>
       )}
     </div>
@@ -743,7 +863,7 @@ function NotamLocation({ g, mode }: { g: NotamGroup; mode: "review" | "flagged" 
 }
 
 /** A `====` section of the bulletin — Departure Airport, Destination Alternate(s), an area — with its airports. */
-function NotamSectionBlock({ section, groups, mode }: { section: string; groups: NotamGroup[]; mode: "review" | "flagged" }) {
+function NotamSectionBlock({ section, groups, mode, briefingId }: { section: string; groups: NotamGroup[]; mode: "review" | "flagged"; briefingId: string }) {
   const c = notamCounts(groups)
   const active = mode === "flagged" ? c.flagged > 0 : c.flagged + c.new > 0
   const [open, setOpen] = React.useState(active)
@@ -766,7 +886,7 @@ function NotamSectionBlock({ section, groups, mode }: { section: string; groups:
         {open && (
           <div className="border-t border-border/70">
             {groups.map((g) => (
-              <NotamLocation key={g.location} g={g} mode={mode} />
+              <NotamLocation key={g.location} g={g} mode={mode} briefingId={briefingId} />
             ))}
           </div>
         )}
@@ -810,7 +930,7 @@ function NotamsSection({ record }: { record: BriefingRecord }) {
           Nothing flagged yet. A flagged NOTAM stays flagged on every briefing that carries it — through a re-issue — until it lapses.
         </p>
       ) : (
-        sections.map((s) => <NotamSectionBlock key={`${mode}:${s.section}`} section={s.section} groups={s.groups} mode={mode} />)
+        sections.map((s) => <NotamSectionBlock key={`${mode}:${s.section}`} section={s.section} groups={s.groups} mode={mode} briefingId={record.id} />)
       )}
     </div>
   )

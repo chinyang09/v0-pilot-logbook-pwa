@@ -11,9 +11,9 @@
 import type { Table } from "dexie"
 import { userDb } from "../../user-db"
 import type { BriefingNoteRecord, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
-import type { Briefing } from "@/lib/briefing/types"
+import type { Briefing, Notam } from "@/lib/briefing/types"
 import { briefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
-import { expiredRecords, registerChanges } from "@/lib/briefing/notams"
+import { registerChanges, registerRecordOf } from "@/lib/briefing/notams"
 import { diffFields } from "@/lib/sync/changes"
 import { purgeEntity, silentDeleteEntity, updateEntity, type SyncableEntity, type SyncableTableName } from "./crud-helpers"
 import { addToSyncQueue, getDeviceId } from "./sync-queue.store"
@@ -100,7 +100,7 @@ export async function getNotamRegister(): Promise<Map<string, NotamRecord>> {
 
 async function foldIntoRegister(b: Briefing, id: string, now: number): Promise<number> {
   const existing = new Map((await userDb.notams.toArray()).map((r) => [r.id, r]))
-  const { create, update } = registerChanges(b.notams.items, existing, id, now)
+  const { create, update, purge } = registerChanges(b.notams.items, existing, id, now)
   const deviceId = await getDeviceId()
   if (create.length) {
     const rows = create.map((c) => ({ ...c, createdAt: now, updatedAt: now, deviceId, syncStatus: "pending" as const }))
@@ -110,14 +110,26 @@ async function foldIntoRegister(b: Briefing, id: string, now: number): Promise<n
     }
   }
   for (const u of update) await updateEntity<NotamRecord>(userDb.notams, "notams", u.id, u.patch)
-  // Housekeeping: what ended a week ago leaves the register (and every device).
-  for (const r of expiredRecords(existing.values(), now)) await purgeEntity(userDb.notams, "notams", r.id)
+  // Housekeeping: what ended a week ago leaves the register (and every device)
+  // — never a NOTAM this bulletin carries (`registerChanges`).
+  for (const rid of purge) await purgeEntity(userDb.notams, "notams", rid)
   return create.length
 }
 
-/** Flag a NOTAM as one that matters, or take the flag off. */
-export async function setNotamFlag(key: string, flagged: boolean): Promise<void> {
-  await updateEntity<NotamRecord>(userDb.notams, "notams", notamRecordId(key), { flagged })
+/**
+ * Flag a NOTAM as one that matters, or take the flag off.
+ *
+ * Written whether or not the register holds it. It was an UPDATE only, and a
+ * NOTAM shown on a briefing with no register record (purged by an import —
+ * see `registerChanges` — or by another device, or never folded in) read NEW
+ * and its bookmark did nothing at all (the owner, Dec 2026: "some new notams
+ * cannot be flagged, while some can"). A missing record is created from the
+ * NOTAM as this briefing has it, and a binned one is brought back.
+ */
+export async function setNotamFlag(n: Notam, flagged: boolean, briefingId: string): Promise<void> {
+  const now = Date.now()
+  const { id, ...defaults } = registerRecordOf(n, briefingId, now)
+  await upsertDerived<NotamRecord>(userDb.notams, "notams", id, { flagged, deletedAt: null }, defaults)
 }
 
 /* ── notes ───────────────────────────────────────────────────────────────── */

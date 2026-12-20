@@ -1161,7 +1161,8 @@ same, it continues to be checked"; the rest "stowed away"; new ones
 | | Rule |
 |---|---|
 | identity | `notamKey` = the location + a hash of its WORDS without the NOTAM number, the VALIDITY line or the schedule — a re-issue under a new number or new dates is the SAME NOTAM, so its flag holds |
-| import | `registerChanges` creates what was never seen and patches only number, dates, schedule, limits and (daily) last-seen on what was; it NEVER writes the flag; a record a week past its validity is purged |
+| import | `registerChanges` creates what was never seen and patches only number, dates, schedule, limits and (daily) last-seen on what was; it NEVER writes the flag; a record a week past its validity is purged (`purge`) — judged by the dates the import LEAVES it with, and never one the bulletin carries (Dec 2026: a NOTAM re-issued in the same words after its last issue had lapsed a week was patched, then purged in the same import, and read NEW with a bookmark that did nothing) |
+| flag | `setNotamFlag(notam, flagged, briefingId)` WRITES the record, held or not (`upsertDerived` from `registerRecordOf`) and brings a binned one back — it was an update only, and a NOTAM on a briefing with no register record could not be flagged (the owner, Dec 2026: "some new notams cannot be flagged, while some can") |
 | status | per briefing (`statusOf`): flagged, else NEW (not in the register, or first seen with THIS briefing), else seen. The page shows flagged and new in full (new with an accent stripe), folds "N seen before" per location, and a Flagged tab |
 
 **The page** (`/briefing?id=`) is MAIN / DETAIL, as Settings (the owner:
@@ -1178,7 +1179,7 @@ NAV, INIT B, PERF — the OFP has nothing for DATA or RAD NAV), then the brief:
 | section | line on the page | holds |
 |---|---|---|
 | Init A | flight • FL290/-26° • TROPO • GND (live) | the MCDU's own page, slot for slot (`mcdu.ts`, `McduScreen`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"): six rows of label over value beside the line select keys, cyan what is keyed, green a reference (distance, GND TEMP from the live METAR), dashes what the OFP cannot give (the alternate's CO RTE). No time zone, no helper line under it (the owner). Always the dark screen — a picture of the instrument — capped at 26rem |
-| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; then Procedures (TAXI / SID / STAR / APP / TAXI × OFP · Sector Info) and FIR · WP · Freq, both per ROUTE |
+| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; then Procedures (TAXI / SID / STAR / APP / TAXI × OFP · Sector Info) and FIR · WP · Freq, both per ROUTE. A frequency row is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
 | Alternates (SEC F-PLN) | the alternates • | each: runway, approach, minima; distance • time • fuel; route; and what its TAF brings over the time the flight could need it (`alternateConcerns`, `lib/briefing/alternate-wx.ts`: the arrival plus the diversion ± 1h; TS, RA but not -RA, SN, FG, FZ, SQ, CB, visibility under 5km, a ceiling under 1,000ft as a CAUTION in amber; below the alternate's OWN minima — the OFP's "200FT/550M" — UNSUITABLE in red; the owner: "highlight inclement weather … that makes it unsuitable"). No winds or FL (the owner: part of the primary plan) |
 | Init B | Block • Trip • MDF | the INIT FUEL PRED page: TRIP / TIME, TOW / LW and EXTRA / TIME in GREEN — the FMS computes them, they are not keyed (the owner's photo of the page) —; under it the fuel TABLE, FOLDED by default, kilograms in one column and time in the next, its adjustments under it |
 | Perf | the OptiClimb steps | Weights · kg — Max ZFW / Max TOW / Max LW with the plan under each — and OptiClimb. No RTOW card, no cruise table (the owner) |
@@ -2177,7 +2178,11 @@ instead (`header: "label"`), so no name appears twice.
   does not hide it: the round before it stayed over the next page, and the
   round after that it was closed on leaving. A card's links no longer close
   it first (`ctx.go` is a plain navigation); only Collapse, Escape and Back
-  close it. A FLIGHT
+  close it. Back on the deck the card READS THE GRID AGAIN (`remeasure` —
+  once the page is shown, a frame later and after the return's crossfade),
+  and on any scroll of the deck's scroller or of the visible viewport: it is
+  placed on the screen, and came back offset from the grid after a link and
+  Back on the owner's Pixel (Dec 2026). A FLIGHT
   opens over the dashboard itself (its detail panel), not on another route,
   so it is dismissed with `{ overlay: true }` and has "arrived" the moment
   the flight is asked for — waiting for a route change held the card up for
@@ -6557,6 +6562,19 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   reloads onto it — only before anything has been touched, in the first 30s,
   at most once a minute (`ooo:sw-build-reload-at`). Measured: the move lands
   inside the first second, and no tap reloads after it.
+- **A network that is there but does not answer is treated as DOWN**
+  (`netLooksDown`, `sw.js`; the owner, Dec 2026: in the air out of airplane
+  mode "many of the functions stopped working until I turn airplane mode on
+  and restart the PWA"). The phone says online — a far-off cell tower, an
+  in-flight Wi-Fi with no plan — so the page never treated it as offline,
+  and the worker waited on the network: a flight's page and an uncached
+  file with no time limit, each page payload 4s. Every network read is
+  timed now (`fetchWithin`, the HEADERS only, so a slow link that has
+  started answering streams its body); a timeout or a failed connection
+  marks the network down for `NET_DOWN_MS` (45s), during which whatever
+  has a cached answer gets it AT ONCE and the rest get a short wait
+  (`patienceMs`: 4s, an API read 8s, else 30s); the first answer marks it up.
+  An abort by the page says nothing about the network.
 - **Page payloads (RSC requests) are NETWORK-FIRST** (4s, the cache the
   offline fallback). Served cache-first, a payload from an earlier deploy
   turned the first tap into that reload. The router keeps what it fetched for

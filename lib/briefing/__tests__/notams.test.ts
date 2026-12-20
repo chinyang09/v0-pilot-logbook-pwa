@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { expiredRecords, groupNotams, notamCounts, registerChanges, statusOf, NOTAM_KEEP_AFTER_MS } from "../notams"
+import { expiredRecords, groupNotams, notamCounts, registerChanges, registerRecordOf, statusOf, NOTAM_KEEP_AFTER_MS } from "../notams"
 import { notamKey } from "../parse"
 import { notamRecordId } from "../ids"
 import type { Notam } from "../types"
@@ -57,9 +57,20 @@ describe("an import into the register", () => {
     expect(statusOf(reissued, reg, "brief:b")).toBe("flagged")
   })
 
+  it("never purges a NOTAM the bulletin carries — a re-issue after its last issue lapsed keeps its record", () => {
+    const reg = applyCreates(registerChanges([s2, w9], new Map(), "brief:a", NOW))
+    const lapsed = NOW - NOTAM_KEEP_AFTER_MS - 86_400_000
+    for (const r of reg.values()) r.toMs = lapsed
+    // S2 is issued again with the same words; W9 is not in the new bulletin.
+    const again = notam("1A5000/26", "WSSS", "TWY S2 CLSD", { toMs: NOW + 30 * 86_400_000 })
+    const c = registerChanges([again], reg, "brief:b", NOW)
+    expect(c.purge).toEqual([notamRecordId(w9.key)])
+    expect(c.update.map((u) => u.id)).toEqual([notamRecordId(s2.key)])
+  })
+
   it("writes nothing when the same briefing is opened again", () => {
     const reg = applyCreates(registerChanges([s2, w9], new Map(), "brief:a", NOW))
-    expect(registerChanges([s2, w9], reg, "brief:a", NOW + 60_000)).toEqual({ create: [], update: [] })
+    expect(registerChanges([s2, w9], reg, "brief:a", NOW + 60_000)).toEqual({ create: [], update: [], purge: [] })
   })
 })
 
@@ -91,5 +102,18 @@ describe("a briefing's NOTAMs", () => {
     const old = { ...reg.get(notamRecordId(b.key))!, toMs: NOW - NOTAM_KEEP_AFTER_MS - 1 }
     const perm = { ...reg.get(notamRecordId(a.key))!, toMs: null }
     expect(expiredRecords([old, perm], NOW).map((r) => r.id)).toEqual([old.id])
+  })
+})
+
+describe("flagging a NOTAM the register does not hold", () => {
+  it("builds its record from the NOTAM as the briefing has it, unflagged, first seen there", () => {
+    const n = notam("1A7000/26", "WBKK", "RWY 02 CLSD")
+    const r = registerRecordOf(n, "brief:x", NOW)
+    expect(r.id).toBe(notamRecordId(n.key))
+    expect(r).toMatchObject({ key: n.key, notamId: "1A7000/26", location: "WBKK", flagged: false, firstBriefingId: "brief:x", firstSeenAt: NOW })
+    // Once held with the flag on, it reads flagged on that briefing and any other.
+    const reg = new Map([[r.id, { ...r, flagged: true, createdAt: NOW } as NotamRecord]])
+    expect(statusOf(n, reg, "brief:x")).toBe("flagged")
+    expect(statusOf(n, reg, "brief:y")).toBe("flagged")
   })
 })

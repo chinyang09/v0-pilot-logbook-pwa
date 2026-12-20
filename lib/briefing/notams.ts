@@ -26,18 +26,51 @@ import { notamRecordId } from "./ids"
 /** A register record past its validity by this long is dropped (a flag outlives its NOTAM by no more). */
 export const NOTAM_KEEP_AFTER_MS = 7 * 86_400_000
 
+export type NewNotamRecord = Omit<NotamRecord, "createdAt" | "syncStatus">
+
+/** The register's record for a NOTAM it has not held: unflagged, first seen with `briefingId`. */
+export function registerRecordOf(n: Notam, briefingId: string, now: number): NewNotamRecord {
+  return {
+    id: notamRecordId(n.key),
+    key: n.key,
+    notamId: n.id,
+    location: n.location,
+    locationName: n.locationName,
+    category: n.category,
+    section: n.section,
+    fromMs: n.fromMs,
+    toMs: n.toMs,
+    toText: n.toText,
+    schedule: n.schedule,
+    limits: n.limits,
+    text: n.text,
+    flagged: false,
+    firstBriefingId: briefingId,
+    firstSeenAt: now,
+    lastSeenAt: now,
+  }
+}
+
 /**
  * What an import writes to the register: a whole record for a NOTAM never
  * seen, and for one already there only what moved — its number, its dates,
  * its schedule and when it was last seen. The flag is never touched.
+ *
+ * `purge` is the housekeeping: records a week past their validity, judged by
+ * the dates this import leaves them with, and never one this bulletin
+ * carries. Judged by the dates they had BEFORE the import, a NOTAM re-issued
+ * with the same words after its last issue had lapsed a week was patched with
+ * its new dates and then purged in the same import — it read NEW (not in the
+ * register) and its bookmark did nothing (the owner, Dec 2026: "some new
+ * notams cannot be flagged, while some can").
  */
 export function registerChanges(
   items: Notam[],
   existing: ReadonlyMap<string, NotamRecord>,
   briefingId: string,
   now: number,
-): { create: Omit<NotamRecord, "createdAt" | "syncStatus">[]; update: { id: string; patch: Partial<NotamRecord> }[] } {
-  const create: Omit<NotamRecord, "createdAt" | "syncStatus">[] = []
+): { create: NewNotamRecord[]; update: { id: string; patch: Partial<NotamRecord> }[]; purge: string[] } {
+  const create: NewNotamRecord[] = []
   const update: { id: string; patch: Partial<NotamRecord> }[] = []
   const seen = new Set<string>()
   for (const n of items) {
@@ -46,25 +79,7 @@ export function registerChanges(
     const id = notamRecordId(n.key)
     const old = existing.get(id)
     if (!old) {
-      create.push({
-        id,
-        key: n.key,
-        notamId: n.id,
-        location: n.location,
-        locationName: n.locationName,
-        category: n.category,
-        section: n.section,
-        fromMs: n.fromMs,
-        toMs: n.toMs,
-        toText: n.toText,
-        schedule: n.schedule,
-        limits: n.limits,
-        text: n.text,
-        flagged: false,
-        firstBriefingId: briefingId,
-        firstSeenAt: now,
-        lastSeenAt: now,
-      })
+      create.push(registerRecordOf(n, briefingId, now))
       continue
     }
     const patch: Partial<NotamRecord> = {}
@@ -79,7 +94,11 @@ export function registerChanges(
     if (now - old.lastSeenAt > 86_400_000) patch.lastSeenAt = now
     if (Object.keys(patch).length) update.push({ id, patch })
   }
-  return { create, update }
+  const carried = new Set([...seen].map(notamRecordId))
+  const purge = expiredRecords(existing.values(), now)
+    .filter((r) => !carried.has(r.id))
+    .map((r) => r.id)
+  return { create, update, purge }
 }
 
 /** Register records whose validity ended more than `NOTAM_KEEP_AFTER_MS` ago. */
