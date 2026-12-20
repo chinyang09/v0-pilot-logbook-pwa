@@ -174,15 +174,63 @@ function buildIdOf(html) {
   return /\\?"b\\?":\\?"([A-Za-z0-9_-]+)\\?"/.exec(html)?.[1] ?? null
 }
 
-/** `fetch`, abandoned after `ms` — for a network-first read with a cached fallback. */
+/*
+ * A network that is THERE but does not answer (the owner, Dec 2026: in the
+ * air with the phone out of airplane mode, "many of the functions stopped
+ * working until I turn airplane mode on and restart the PWA"). The phone
+ * reports itself online — a cell tower at the edge of its reach, an in-flight
+ * Wi-Fi with no plan bought — so nothing in the page treats it as offline,
+ * and every request the worker sent to the network waited on it: a flight's
+ * page and an uncached file with no time limit at all, each page payload 4s.
+ * In airplane mode the same requests fail at once and the cache answers.
+ *
+ * So the worker remembers that the network just failed it: a request that
+ * timed out or could not connect marks it DOWN for `NET_DOWN_MS`, and while
+ * it is down every request that has a cached answer gets it straight away,
+ * and those that have none are given a short time. The first answer from the
+ * network marks it up again. Only a worker's lifetime: a restarted worker
+ * starts by trusting the network, and finds out within one request.
+ */
+const NET_DOWN_MS = 45_000
+let netDownUntil = 0
+/** The network failed a request in the last `NET_DOWN_MS`. */
+function netLooksDown() {
+  return Date.now() < netDownUntil
+}
+
+/**
+ * `fetch`, abandoned after `ms` — and what it found out about the network
+ * noted: an answer marks it up, a timeout or a failed connection down.
+ */
 function fetchWithin(request, ms) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms)
+    const timer = setTimeout(() => {
+      netDownUntil = Date.now() + NET_DOWN_MS
+      reject(new Error("timeout"))
+    }, ms)
     fetch(request).then(
-      (r) => { clearTimeout(timer); resolve(r) },
-      (e) => { clearTimeout(timer); reject(e) },
+      (r) => {
+        clearTimeout(timer)
+        netDownUntil = 0
+        resolve(r)
+      },
+      (e) => {
+        clearTimeout(timer)
+        // A fetch the PAGE aborted says nothing about the network.
+        if (e?.name !== "AbortError") netDownUntil = Date.now() + NET_DOWN_MS
+        reject(e)
+      },
     )
   })
+}
+
+/**
+ * How long a request with NO cached answer is given: less while the network
+ * is known to be failing. Only the wait for the HEADERS is timed — a slow but
+ * working link that has started answering streams its body in its own time.
+ */
+function patienceMs(normal, down = 4000) {
+  return netLooksDown() ? Math.min(normal, down) : normal
 }
 
 // Dynamic routes whose page shell is identical for all IDs (client-rendered).
@@ -356,7 +404,8 @@ async function handleDynamicShellRequest(request, shellRoute) {
   const exactMatch = await dynamicCache.match(request)
   if (exactMatch) {
     // Stale-while-revalidate: return cached, update in background
-    fetch(request)
+    if (netLooksDown()) return exactMatch
+    fetchWithin(request, 15000)
       .then(async (r) => {
         if (r.ok) {
           await dynamicCache.put(request, r)
@@ -367,9 +416,11 @@ async function handleDynamicShellRequest(request, shellRoute) {
     return exactMatch
   }
 
-  // 2. Try network
+  // 2. Try network — not while it is failing, and never for ever (a flight's
+  // page waited on a network that did not answer, in the air).
   try {
-    const networkResponse = await fetch(request)
+    if (netLooksDown()) throw new Error("network down")
+    const networkResponse = await fetchWithin(request, 4000)
     if (networkResponse.ok) {
       // Cache exact URL for future revisits
       dynamicCache.put(request, networkResponse.clone()).then(() => trimDynamicCache())
@@ -478,18 +529,20 @@ self.addEventListener("fetch", (event) => {
 
         if (cachedResponse) {
           // Return cached, update in background
-          fetch(request)
-            .then((response) => {
-              if (response.ok) {
-                cache.put(request, response)
-              }
-            })
-            .catch(() => {})
+          if (!netLooksDown()) {
+            fetchWithin(request, 15000)
+              .then((response) => {
+                if (response.ok) {
+                  cache.put(request, response)
+                }
+              })
+              .catch(() => {})
+          }
           return cachedResponse
         }
 
         try {
-          const response = await fetch(request)
+          const response = await fetchWithin(request, patienceMs(8000))
           if (response.ok) {
             cache.put(request, response.clone())
           }
@@ -510,7 +563,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         try {
-          const response = await fetch(request)
+          // Network only, but not for ever: the page's own callers give up
+          // at 15–30s (the sync's pull at 30s), and the stub below is what
+          // tells them "offline".
+          const response = await fetchWithin(request, patienceMs(30000, 8000))
           return response
         } catch (e) {
           // Return offline indicator for API calls.
@@ -557,7 +613,7 @@ self.addEventListener("fetch", (event) => {
         }
 
         try {
-          const response = await fetch(request)
+          const response = await fetchWithin(request, patienceMs(10000))
           if (response.ok) {
             cache.put(request, response.clone()).then(() => trimAssetCache())
           }
@@ -633,9 +689,9 @@ self.addEventListener("fetch", (event) => {
             // runs the old one, and the router answers the first page payload
             // of the new build with a full reload — better taken now, before
             // the pilot has touched anything, than on their first tab tap.
-            event.waitUntil(
+            if (!netLooksDown()) event.waitUntil(
               (async () => {
-                const html = await storePage(keys, await fetch(request))
+                const html = await storePage(keys, await fetchWithin(request, 15000))
                 const was = buildIdOf(cachedHtml)
                 const now = html && buildIdOf(html)
                 if (!was || !now || was === now) return
@@ -649,6 +705,7 @@ self.addEventListener("fetch", (event) => {
           // The cached page names files this worker does not hold — after a
           // deploy, files the server no longer has either. Ask the network.
           try {
+            if (netLooksDown()) throw new Error("network down")
             const networkResponse = await fetchWithin(request, 4000)
             if (networkResponse.ok && !networkResponse.redirected) {
               event.waitUntil(storePage(keys, networkResponse.clone()).catch(() => {}))
@@ -662,7 +719,7 @@ self.addEventListener("fetch", (event) => {
 
         // No cache - try network
         try {
-          const networkResponse = await fetch(request)
+          const networkResponse = await fetchWithin(request, patienceMs(10000))
           if (networkResponse.ok && !networkResponse.redirected) {
             event.waitUntil(storePage(keys, networkResponse.clone()).catch(() => {}))
           }
@@ -695,6 +752,12 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       (async () => {
         const cache = await caches.open(DYNAMIC_CACHE)
+        // The network failing: the cached payload at once, rather than 4s on
+        // every tap first.
+        if (netLooksDown()) {
+          const cached = await cache.match(request)
+          if (cached) return cached
+        }
         try {
           const response = await fetchWithin(request, 4000)
           if (response.ok) cache.put(request, response.clone()).then(() => trimDynamicCache())
@@ -715,6 +778,7 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         const cache = await caches.open(STATIC_CACHE)
         try {
+          if (netLooksDown()) throw new Error("network down")
           const response = await fetchWithin(request, 4000)
           if (response.ok) cache.put("/manifest.json", response.clone())
           return response
@@ -735,7 +799,9 @@ self.addEventListener("fetch", (event) => {
       const cache = await caches.open(DYNAMIC_CACHE)
       const cachedResponse = await cache.match(request)
 
-      const fetchPromise = fetch(request)
+      // Cached and the network failing: the cache alone.
+      if (cachedResponse && netLooksDown()) return cachedResponse
+      const fetchPromise = fetchWithin(request, cachedResponse ? 15000 : patienceMs(10000))
         .then((response) => {
           if (response.ok) {
             cache.put(request, response.clone()).then(() => trimDynamicCache())

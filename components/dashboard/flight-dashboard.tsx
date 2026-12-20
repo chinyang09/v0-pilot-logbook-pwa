@@ -320,6 +320,12 @@ function PointerDayBody({ brief, render }: { brief: FlightBrief; render: (b: Fli
   return <>{render(b)}</>
 }
 
+/** Two boxes the same to half a pixel (a null box only equals a null box). */
+function sameBox(a: WidgetAnchor | null, b: WidgetAnchor | null): boolean {
+  if (!a || !b) return a === b
+  return Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5 && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5
+}
+
 // Memoised: its page re-renders as the deck hides and comes back (the full
 // width, the chips), and nothing it is handed changes then.
 export const FlightDashboard = React.memo(function FlightDashboard({ className }: { className?: string }) {
@@ -1023,22 +1029,36 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     return hit && hit.key === `${size.cols}x${size.rows}:${fill}` ? hit.face : faceOf(id, brief, size, false, fill)
   }
   const sheetOpen = sheet !== null
+  // The grid's place, and the tile's, read off the page as it stands NOW —
+  // and the card left alone when neither moved (half a pixel), so a re-read
+  // never re-renders the card for nothing.
+  const remeasure = React.useCallback(() => {
+    const region = gridBoxNow()
+    setSheet((s) => {
+      if (!s) return s
+      const tile = deckRef.current?.querySelector<HTMLElement>(`[data-widget="${s.id}"]`)?.getBoundingClientRect()
+      const anchor = tile && tile.width > 0 ? { left: tile.left, top: tile.top, width: tile.width, height: tile.height } : s.anchor
+      // Away from the page the grid has no box to read: keep the last one.
+      if (!region) return s
+      return sameBox(region, s.region) && sameBox(anchor, s.anchor) ? s : { ...s, region, anchor }
+    })
+  }, [gridBoxNow])
   React.useEffect(() => {
     if (!sheetOpen) return
-    // The grid's place, and the tile's, read again whenever the DECK changes
-    // size — not only the window: beside a desktop's detail panel, a flight
-    // opened from the card narrows the main panel with no window resize, and
-    // the card kept the full-width grid's box (the owner's iPad, Dec 2026).
-    const onResize = () => {
-      const region = gridBoxNow()
-      setSheet((s) => {
-        if (!s) return s
-        const tile = deckRef.current?.querySelector<HTMLElement>(`[data-widget="${s.id}"]`)?.getBoundingClientRect()
-        const anchor = tile && tile.width > 0 ? { left: tile.left, top: tile.top, width: tile.width, height: tile.height } : s.anchor
-        return { ...s, region, anchor }
-      })
-    }
+    // Read again whenever the DECK changes size — not only the window:
+    // beside a desktop's detail panel, a flight opened from the card narrows
+    // the main panel with no window resize, and the card kept the full-width
+    // grid's box (the owner's iPad, Dec 2026). And whenever the page under
+    // it scrolls or the visible viewport moves: the card is placed on the
+    // SCREEN, so a grid that moved under it left it offset.
+    const onResize = () => remeasure()
     window.addEventListener("resize", onResize)
+    const vv = window.visualViewport
+    vv?.addEventListener("resize", onResize)
+    vv?.addEventListener("scroll", onResize)
+    const scroller = deckRef.current?.closest("main")
+    scroller?.addEventListener("scroll", onResize, { passive: true })
+    window.addEventListener("scroll", onResize, { passive: true })
     const deck = deckRef.current
     let first = true
     const ro = deck
@@ -1054,9 +1074,33 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     if (deck) ro?.observe(deck)
     return () => {
       window.removeEventListener("resize", onResize)
+      vv?.removeEventListener("resize", onResize)
+      vv?.removeEventListener("scroll", onResize)
+      scroller?.removeEventListener("scroll", onResize)
+      window.removeEventListener("scroll", onResize)
       ro?.disconnect()
     }
-  }, [sheetOpen, gridBoxNow])
+  }, [sheetOpen, remeasure])
+  // BACK on the deck with a card open — from a page a link in the card led
+  // to, a tab, the sidebar: the card was placed where the grid was when it
+  // opened, and the page it comes back to need not be where it was left (on
+  // the owner's Pixel the expanded card came back offset from the grid after
+  // a link and Back, Dec 2026). Read the grid again once the page is shown,
+  // and once more when the return's crossfade has settled.
+  React.useEffect(() => {
+    if (!sheetOpen || away) return
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      remeasure()
+      raf2 = window.requestAnimationFrame(remeasure)
+    })
+    const settle = window.setTimeout(remeasure, 450)
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+      window.clearTimeout(settle)
+    }
+  }, [sheetOpen, away, remeasure])
   const loading = flightsLoading || statusLoading
   if (loading) {
     return <Skeleton className={cn("h-full min-h-[24rem] rounded-3xl", className)} />
