@@ -696,6 +696,14 @@ export function WidgetSheet({
   // left, the card's content started at the tile's left and ran past the
   // screen's right, sliding back in as the surface widened (the owner, Dec
   // 2026: "goes beyond the screen and then back into screen").
+  // The veil over the grid: the grid's box a hair wider (a tile's edge is
+  // anti-aliased past it) and on down to the screen's foot, under the nav —
+  // the tiles below the grid's visible part peeked out between the card and
+  // the bar, and round the bar's corners.
+  const regionFills = region !== null && region.width <= REGION_MAX_PX
+  const veil = region
+    ? { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
+    : undefined
   const fromRight = anchor.left - rest.left > rest.left + rest.width - (anchor.left + anchor.width) + 1
   const cardW = (regionRest ? regionRest.width : width) - 2
   const crossfade = !(seamless && wide)
@@ -723,10 +731,13 @@ export function WidgetSheet({
           "absolute",
           // In the grid's place: a veil over the GRID only — the tiles a
           // capped card leaves beside it step back; the timeline stays lit.
-          inRegion ? "bg-background/75" : cn("inset-0", SCRIM),
+          // Where the card fills the grid's width (a phone) nothing beside it
+          // is meant to be read, so the veil is solid: at 75% the tiles'
+          // red and amber edges showed through along the card's side.
+          inRegion ? (regionFills ? "bg-background" : "bg-background/75") : cn("inset-0", SCRIM),
           inRegion && !leaving && "pointer-events-auto",
         )}
-        style={region ? { left: region.left, top: region.top, width: region.width, height: region.height } : undefined}
+        style={veil}
         initial={{ opacity: 0 }}
         animate={{ opacity: open || (leaving && !arrived) ? 1 : 0 }}
         transition={{ duration: closing ? 0.24 : 0.26, ease: EASE }}

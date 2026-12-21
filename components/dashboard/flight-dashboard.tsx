@@ -32,6 +32,7 @@ import { currencySummary } from "@/lib/utils/dashboard/currency-summary"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
 import { usePilotStatus } from "@/hooks/data/use-pilot-status"
 import { usePageHiddenRef } from "@/hooks/use-page-active"
+import { layoutRectOf } from "@/lib/utils/layout-rect"
 import { useDayKey } from "@/hooks/use-day-key"
 import { flushSync } from "react-dom"
 import { useDutyLookups } from "@/hooks/use-duty-lookups"
@@ -891,15 +892,26 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // The card takes the part of the grid that is ON SCREEN — down to where
   // the grid's foot rests (the scroller's bottom less the deck's own bottom
   // clearance). (The page has had no large title since Dec 2026.)
+  //
+  // Every box is read where LAYOUT puts it (`layoutRectOf`), never where it
+  // is drawn: the re-reads below run on the way back to the deck and on a
+  // resize or a scroll, and Back from a page a card led to (FDP, Currencies,
+  // a briefing) slides the deck in from a tenth of the screen to the left
+  // (`nav-from-left`). A box read mid-slide was stored, and the card stayed
+  // that far out to the left until it was collapsed (the owner's video, Dec
+  // 2026).
   const gridBoxNow = React.useCallback((): WidgetAnchor | null => {
     const deck = deckRef.current
-    const r = deck?.querySelector("[data-bento-scroll]")?.getBoundingClientRect()
-    if (!deck || !r || r.width <= 0 || r.height <= 0) return null
+    const g = deck?.querySelector("[data-bento-scroll]")
+    if (!deck || !g) return null
+    const r = layoutRectOf(g)
+    if (r.width <= 0 || r.height <= 0) return null
     const scroller = deck.closest("main")
     const pad = deck.parentElement ? parseFloat(getComputedStyle(deck.parentElement).paddingBottom) || 0 : 0
-    const foot = scroller ? scroller.getBoundingClientRect().bottom - pad : r.bottom
+    const foot = scroller ? layoutRectOf(scroller).bottom - pad : r.bottom
     // Under the timeline, which stays at the top as the tiles scroll under it.
-    const head = deck.querySelector("[data-deck-head]")?.getBoundingClientRect()
+    const headEl = deck.querySelector("[data-deck-head]")
+    const head = headEl ? layoutRectOf(headEl) : null
     const top = Math.max(r.top, head ? head.bottom : r.top)
     const height = Math.max(0, Math.min(r.bottom, foot) - top)
     return height > 0 ? { left: r.left, top, width: r.width, height } : null
@@ -1041,7 +1053,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     const region = gridBoxNow()
     setSheet((s) => {
       if (!s) return s
-      const tile = deckRef.current?.querySelector<HTMLElement>(`[data-widget="${s.id}"]`)?.getBoundingClientRect()
+      const tileEl = deckRef.current?.querySelector<HTMLElement>(`[data-widget="${s.id}"]`)
+      const tile = tileEl ? layoutRectOf(tileEl) : null
       const anchor = tile && tile.width > 0 ? { left: tile.left, top: tile.top, width: tile.width, height: tile.height } : s.anchor
       // Away from the page the grid has no box to read: keep the last one.
       if (!region) return s
