@@ -44,6 +44,8 @@ import { ChevronRight, Plane } from "lucide-react"
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
 import { TimeTap } from "./time-tap"
+import { useStampNow } from "@/hooks/use-stamp-now"
+import { OOOI_LABEL, canStampNow, nextOooi, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
 export const shortDay = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
@@ -1430,12 +1432,70 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
     <>
       {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
+      {/* On the duty in progress, the leg being flown takes its times here. */}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow f={brief.duty.legs[i]} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * OUT, OFF, ON and IN, each a NOW tap, on the current leg of the duty in
+ * progress (the owner, Dec 2026, from the first-time-pilot audit: on the day
+ * the deck is where the pilot is when the doors close, and a time meant the
+ * full form). A time already in shows as the logbook keeps it, UTC, and is
+ * corrected in the form; the blank one a tap most likely means is lit. A
+ * written time comes with an Undo (`useStampNow`). A signed or locked flight
+ * or a simulator shows no strip; a positioning sector has OUT and IN only.
+ */
+function OooiNow({ f }: { f: FlightLog }) {
+  const stamp = useStampNow()
+  const [busy, setBusy] = React.useState<OooiField | null>(null)
+  if (!canStampNow(f)) return null
+  const fields = oooiFieldsFor(f)
+  const next = nextOooi(f)
+  return (
+    <div role="group" aria-label="Log times now, UTC" className={cn("mt-2 grid gap-1.5", fields.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
+      {fields.map((k) => {
+        const v = (f[k] || "").trim()
+        const label = <span className="text-[10px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
+        if (v) {
+          return (
+            <div key={k} className="flex h-11 flex-col items-center justify-center gap-1 rounded-xl bg-muted/50" aria-label={`${OOOI_LABEL[k]} ${v} UTC`}>
+              {label}
+              <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">{v.replace(":", "")}Z</span>
+            </div>
+          )
+        }
+        return (
+          <button
+            key={k}
+            type="button"
+            disabled={busy !== null}
+            aria-label={`${OOOI_LABEL[k]} now`}
+            onClick={async () => {
+              setBusy(k)
+              try {
+                await stamp(f.id, k)
+              } finally {
+                setBusy(null)
+              }
+            }}
+            className={cn(
+              "control-surface flex h-11 flex-col items-center justify-center gap-1 rounded-xl transition-opacity disabled:opacity-60",
+              k === next && "ring-1 ring-inset ring-primary/60",
+            )}
+          >
+            {label}
+            <span className={cn("text-[13px] font-semibold leading-none", k === next ? "text-primary" : "text-foreground")}>Now</span>
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

@@ -37,7 +37,12 @@ async function airportOf(icao?: string, iata?: string, at?: number | null) {
   return iata ? getAirportByIata(iata, at ?? undefined) : undefined
 }
 
-async function recalculate(id: string): Promise<void> {
+/**
+ * A stored flight's derived fields (block, flight and night time, the role
+ * times) worked out again after a time was written outside the form — here,
+ * and by the Flight Deck's NOW buttons (`hooks/use-stamp-now.ts`).
+ */
+export async function recalculateStoredFlight(id: string): Promise<void> {
   const flight = await userDb.flights.get(id)
   if (!flight) return
   const out = flight.outTime || flight.scheduledOut
@@ -81,7 +86,7 @@ async function pass(nowMs: number, force: boolean): Promise<number> {
     if (!patch) continue
     if (await updateFlight(current.id, patch)) {
       written++
-      await recalculate(current.id).catch((err) => console.error("[Tracked] recalculation failed:", err))
+      await recalculateStoredFlight(current.id).catch((err) => console.error("[Tracked] recalculation failed:", err))
     }
   }
   return written
