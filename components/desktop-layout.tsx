@@ -469,7 +469,12 @@ function AppShellContent({ children }: AppShellProps) {
       {/* No safe-area inset here on purpose — the panels run edge to edge and
           content scrolls UNDER the status bar. The inset lives inside each
           scroller (`.pt-chrome`) and on the header's gradient below. */}
-      <div className="flex-1 min-h-0 flex">
+      {/* `safe-x`: clear of an iPhone's camera cut-out and rounded corners when
+          it is turned sideways. The manifest asks for portrait, which Android
+          honours on a phone but an installed iOS web app ignores, so the
+          header, the panels and the cards ran under the Dynamic Island
+          (design audit, Dec 2026). Zero everywhere else. */}
+      <div className="safe-x flex-1 min-h-0 flex">
       {/* Push sidebar — desktop only, pushes the whole panel group right */}
       {isDesktop && <PushSidebar width={pushLayout} />}
 

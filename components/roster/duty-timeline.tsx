@@ -1137,12 +1137,19 @@ function stateCells(
     // ("477:23/11…"), so a long rest reads in days and hours and its minimum
     // moves up into the caption.
     const long = s.minutes >= LONG_REST_MIN
+    // "So Far", and out of the whole rest where it ends in a duty: the deck's
+    // duty tile shows the WHOLE rest to report (21:54) and this showed the
+    // rest at the pointer (9:45), both captioned just "Rest" — two numbers
+    // for one rest, read against each other (design audit, Dec 2026).
+    const caption = req != null ? `Rest So Far · Min ${min}` : "Rest So Far"
+    const whole = "status" in s.rest ? s.rest.minutes : null
+    const over = "status" in s.rest && s.rest.status === "short"
     const rest: StateCell =
       s.minutes < 0
         ? { caption: "Rest", value: `In ${duration(-s.minutes)}`, muted: true }
         : long
-          ? { caption: req != null ? `Rest · Min ${min}` : "Rest", value: formatRestSpan(s.minutes), over: "status" in s.rest && s.rest.status === "short" }
-          : { caption: req != null ? `Rest · Min ${min}` : "Rest", value: duration(s.minutes), over: "status" in s.rest && s.rest.status === "short" }
+          ? { caption, value: formatRestSpan(s.minutes), over }
+          : { caption, value: whole != null && whole < LONG_REST_MIN ? `${duration(s.minutes)}/${duration(whole)}` : duration(s.minutes), over }
     return [...ahead(s.block), rest]
   }
   return [...ahead(s.next), { ...none, caption: "Rest" }]

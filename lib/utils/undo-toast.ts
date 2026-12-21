@@ -29,6 +29,11 @@ export interface UndoToast {
 
 let current: UndoToast | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
+/** When the running timer ends (epoch ms), or, while PAUSED, how long it has left. */
+let endsAt = 0
+let pausedLeft: number | null = null
+/** Holds on the timer — a finger on the toast, the app in the background. */
+let holds = 0
 let nextKey = 1
 const listeners = new Set<() => void>()
 
@@ -41,9 +46,41 @@ export function showUndoToast(message: string, undo: UndoToast["undo"]) {
   // Every delete in the app ends here, so this is where it is felt.
   haptic("thud")
   current = { key: nextKey++, message, undo }
-  if (timer) clearTimeout(timer)
-  timer = setTimeout(dismissUndoToast, UNDO_TOAST_MS)
+  startTimer(UNDO_TOAST_MS)
   emit()
+}
+
+function startTimer(ms: number) {
+  if (timer) clearTimeout(timer)
+  timer = null
+  if (holds > 0) {
+    // Held already (a new message under a resting finger): wait for the lift.
+    pausedLeft = ms
+    return
+  }
+  pausedLeft = null
+  endsAt = Date.now() + ms
+  timer = setTimeout(dismissUndoToast, ms)
+}
+
+/**
+ * Hold the toast while a finger is on it or the app is in the background
+ * (design audit, Dec 2026): the timer used to run on regardless, so it could
+ * go while the pilot was reaching for Undo, or while the phone was locked.
+ * A Material snackbar waits the same way. Counted, so the two holds overlap.
+ */
+export function holdUndoToast() {
+  holds++
+  if (!current || pausedLeft !== null || !timer) return
+  clearTimeout(timer)
+  timer = null
+  pausedLeft = Math.max(0, endsAt - Date.now())
+}
+export function releaseUndoToast() {
+  holds = Math.max(0, holds - 1)
+  if (holds > 0 || !current || pausedLeft === null) return
+  // At least a moment to read it again once it is let go.
+  startTimer(Math.max(pausedLeft, 1500))
 }
 
 /**
@@ -55,14 +92,14 @@ export function showUndoToast(message: string, undo: UndoToast["undo"]) {
 export function showToast(message: string) {
   haptic("tick")
   current = { key: nextKey++, message }
-  if (timer) clearTimeout(timer)
-  timer = setTimeout(dismissUndoToast, UNDO_TOAST_MS)
+  startTimer(UNDO_TOAST_MS)
   emit()
 }
 
 export function dismissUndoToast() {
   if (timer) clearTimeout(timer)
   timer = null
+  pausedLeft = null
   if (!current) return
   current = null
   emit()

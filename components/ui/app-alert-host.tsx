@@ -6,7 +6,8 @@
  *
  * Shaped like a platform alert: a compact card centred over a dimmed screen,
  * the title and message centred, the answers as a row of full-width buttons
- * under a hairline, the affirmative one on the right and in bold. It is the
+ * under a hairline, the affirmative one on the right and in bold (when it is
+ * destructive the SAFE answer takes the weight instead, as on iOS). It is the
  * one surface in the app that INTERRUPTS, so it is deliberately unlike a
  * sheet or a form: small, centred, two choices.
  *
@@ -14,21 +15,28 @@
  * Escape both mean "Cancel" rather than leaving the alert behind a page.
  */
 
-import { useEffect, useId, useRef } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
+import { useExitPresence } from "@/hooks/use-exit-presence"
 import { settleAppAlert, useAppAlert, type AppAlert } from "@/lib/utils/app-alert"
 import { cn } from "@/lib/utils"
 
 export function AppAlertHost() {
   const alert = useAppAlert()
-  if (!alert || typeof document === "undefined") return null
+  // The alert last shown, kept through its exit: answering it settles it in
+  // the store at once, and it used to vanish in that frame with its scrim.
+  const [shown, setShown] = useState<AppAlert | null>(alert)
+  if (alert && alert !== shown) setShown(alert)
+  const { mounted } = useExitPresence(alert != null)
+  if (!mounted && shown && !alert) setShown(null)
+  if (!shown || typeof document === "undefined") return null
   // Keyed: each alert is its own mount, with its own history marker.
-  return createPortal(<AlertCard key={alert.id} alert={alert} />, document.body)
+  return createPortal(<AlertCard key={shown.id} alert={shown} closing={alert?.id !== shown.id} />, document.body)
 }
 
-function AlertCard({ alert }: { alert: AppAlert }) {
+function AlertCard({ alert, closing }: { alert: AppAlert; closing: boolean }) {
   const titleId = useId()
   const messageId = useId()
   const answerRef = useRef(false)
@@ -55,13 +63,19 @@ function AlertCard({ alert }: { alert: AppAlert }) {
   return (
     // Above everything, Radix's popper layer (z-150) included: an alert is
     // asked from anywhere and has to be answered before anything else.
-    <div className={cn("fixed inset-0 z-[160] flex items-center justify-center px-6", MODAL_SCRIM)}>
+    <div className={cn("fixed inset-0 z-[160] flex items-center justify-center px-6", closing && "pointer-events-none")}>
+      {/* Its own layer, so it fades in and out with the card instead of
+          snapping on at full strength. */}
+      <div aria-hidden className={cn("absolute inset-0", MODAL_SCRIM, closing ? "modal-scrim-out" : "modal-scrim-in")} />
       <div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={alert.message ? messageId : undefined}
-        className="w-full max-w-[18rem] overflow-hidden rounded-2xl border border-border bg-card text-center shadow-2xl animate-in fade-in zoom-in-105 duration-200"
+        className={cn(
+          "relative w-full max-w-[18rem] overflow-hidden rounded-2xl border border-border bg-card text-center shadow-2xl",
+          closing ? "modal-pop-out" : "modal-pop-in"
+        )}
       >
         <div className="px-5 pb-4 pt-5">
           <h2 id={titleId} className="text-[17px] font-semibold leading-snug text-foreground">
@@ -79,7 +93,11 @@ function AlertCard({ alert }: { alert: AppAlert }) {
               ref={cancelRef}
               type="button"
               onClick={() => answer(false)}
-              className="h-11 text-base text-primary transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+              className={cn(
+                "h-11 text-base text-primary transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+                // iOS: when the other answer is destructive, the SAFE one is bold.
+                alert.destructive && "font-semibold"
+              )}
             >
               {alert.cancelLabel}
             </button>
@@ -89,8 +107,8 @@ function AlertCard({ alert }: { alert: AppAlert }) {
             type="button"
             onClick={() => answer(true)}
             className={cn(
-              "h-11 text-base font-semibold transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none",
-              alert.destructive ? "text-destructive" : "text-primary"
+              "h-11 text-base transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+              alert.destructive && twoButtons ? "text-destructive" : cn("font-semibold", alert.destructive ? "text-destructive" : "text-primary")
             )}
           >
             {alert.confirmLabel}

@@ -25,11 +25,10 @@ import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { FormSection } from "@/components/ui/form-section"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
-import { CountdownConfirmButton } from "@/components/ui/countdown-confirm-button"
 import { AccountSection, deviceHasPasskey, type AccountSectionKey } from "@/components/account/account-sections"
 import { confirmUnsyncedLoss, useAccountProfile, useAccountSessions } from "@/components/account/account-data"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
-import { appAlert } from "@/lib/utils/app-alert"
+import { appAlert, appConfirm } from "@/lib/utils/app-alert"
 import { cn } from "@/lib/utils"
 
 const SECTION_KEYS: AccountSectionKey[] = ["profile", "passkeys", "sessions", "install"]
@@ -54,8 +53,6 @@ export default function AccountPage() {
   useRegisterMainActions(null, true)
 
   const [isLoggingOutAll, setIsLoggingOutAll] = useState(false)
-  // Armed = the countdown is running and the button now cancels it.
-  const [logoutArmed, setLogoutArmed] = useState(false)
 
   const sections = SECTION_KEYS.filter((k) => k !== "install" || !installed)
   const selected = sections.find((k) => k === selectedId) ?? null
@@ -197,29 +194,26 @@ export default function AccountPage() {
             disabled={isSigningOut || isLoggingOutAll}
             onClick={handleSignOut}
           />
-          {/* Tapping ARMS it: the sign-out then runs on a countdown the same
-              button cancels. There is no undo once it fires — every device
-              has to sign in again. */}
-          {logoutArmed ? (
-            <CountdownConfirmButton
-              label="Cancel Sign Out"
-              icon={<LogOut className="h-4 w-4" />}
-              onConfirm={() => {
-                setLogoutArmed(false)
-                handleLogoutAll()
-              }}
-              onCancel={() => setLogoutArmed(false)}
-              className="w-full text-[15px]"
-            />
-          ) : (
-            <ActionRow
-              destructive
-              icon={<LogOut />}
-              label={isLoggingOutAll ? "Signing Out…" : "Sign Out of All Devices"}
-              disabled={isLoggingOutAll || isSigningOut}
-              onClick={() => setLogoutArmed(true)}
-            />
-          )}
+          {/* Asked ONCE, Cancel first (design audit, the owner's call, Dec
+              2026). It used to arm a 10-second countdown the same button
+              cancelled — the one place in the app that asked you to wait out
+              a timer. There is still no undo once it runs: every device has
+              to sign in again, so the alert says so and starts on Cancel. */}
+          <ActionRow
+            destructive
+            icon={<LogOut />}
+            label={isLoggingOutAll ? "Signing Out…" : "Sign Out of All Devices"}
+            disabled={isLoggingOutAll || isSigningOut}
+            onClick={async () => {
+              const confirmed = await appConfirm({
+                title: "Sign Out of All Devices?",
+                message: "Every device, this one included, will need to sign in again.",
+                confirmLabel: "Sign Out",
+                destructive: true,
+              })
+              if (confirmed) handleLogoutAll()
+            }}
+          />
         </ActionStack>
       </div>
     </PageContainer>

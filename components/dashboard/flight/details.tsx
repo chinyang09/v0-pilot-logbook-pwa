@@ -373,9 +373,11 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     return [
       ...last,
       {
-        label: "Rest",
+        // The WHOLE rest to the report — named so, since the FDP page shows
+        // the rest so far at its pointer (design audit, Dec 2026).
+        label: "Rest Before Report",
         value: formatRestSpan(next.restAvailableMinutes),
-        sub: `To report · min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
+        sub: `Min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
         tone: short ? "fail" : undefined,
       },
       ...(core ? coreRows(core) : [{ label: "Report", value: clock(next.reportMs), sub: day(next.reportMs), morph: "duty-start", at: next.reportMs }]),

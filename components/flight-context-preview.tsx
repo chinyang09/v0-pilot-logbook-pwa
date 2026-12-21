@@ -24,12 +24,12 @@ import {
 /**
  * The flight card's CONTEXT PREVIEW — a press-and-hold on a row lifts that one
  * card out of the list, shows the detail the compact card has no room for, and
- * puts the same action set beneath it.
+ * puts the card's actions (Next, Return, Repeat, Share, Lock) beneath it.
  *
- * This is deliberately NOT the `…` cascade. The cascade is a menu: you know
- * what you want to do and go to a control that advertises itself. This is a
- * LOOK: you want to know more about one row without leaving your place, and a
- * hold is the gesture that has always meant "tell me about this".
+ * It is a LOOK: you want to know more about one row without leaving your
+ * place, and a hold is the gesture that has always meant "tell me about this".
+ * Since Dec 2026 it is also the ONE home of those actions — the swipe panel's
+ * `…` cascade that repeated them went (design audit, the owner's call).
  *
  * ── THE MORPH: a card that TRAVELS and is REVEALED, never scaled ──────────
  * The whole card — compact body, detail and all — is laid out ONCE, at its

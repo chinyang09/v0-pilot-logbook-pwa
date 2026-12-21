@@ -4,7 +4,6 @@ import type React from "react"
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import {
   animate,
-  AnimatePresence,
   motion,
   useDragControls,
   useMotionValue,
@@ -14,14 +13,6 @@ import {
 } from "framer-motion"
 import { cn } from "@/lib/utils"
 import { EXIT, SPRING } from "@/lib/motion"
-import { CountdownConfirmButton } from "@/components/ui/countdown-confirm-button"
-import {
-  armPendingAction,
-  cancelPendingAction,
-  getPendingDeadline,
-  subscribePendingActions,
-} from "@/lib/utils/pending-actions"
-import { HoldProgressBorder } from "@/components/ui/hold-progress-border"
 import { isMenuOpen, useMenuOpen } from "@/lib/utils/menu-lock"
 
 /** An unarmed row's content style — stable, so it is not a new prop each render. */
@@ -39,8 +30,8 @@ const NO_ACTIONS: SwipeAction[] = []
  * the page — and a press that lands on another swipeable row is ONLY that:
  * its click is swallowed, so the first tap closes and the second opens, as a
  * native list does. A press that turns into a scroll or a swipe has no click
- * to swallow, so the flag lapses with the next press. While a menu the row
- * opened is up (the `…` cascade) the menu owns the taps. A TAP on the open
+ * to swallow, so the flag lapses with the next press. While a menu is up
+ * (`menu-lock`) the menu owns the taps. A TAP on the open
  * row itself (not one of its buttons) closes it too, on the lift, and its
  * click is swallowed — decided here at the document, not by the row's own
  * handlers, which missed the first tap on an iPhone.
@@ -134,17 +125,8 @@ export interface SwipeAction {
   ariaLabel?: string
   /** Optional — actions may be label-only (e.g. "Clear") */
   icon?: React.ReactNode
-  /**
-   * Receives the BUTTON's own box, so an action that opens something can
-   * anchor it to itself (the flight card's `…` cascade). Ignore it otherwise.
-   */
+  /** Receives the BUTTON's own box, for an action that anchors something to it. */
   onClick: (rect?: DOMRect) => void
-  /**
-   * Leave the action panel open after the tap. For an action that reveals more
-   * actions: the row is the thing they belong to, so it stays put beneath them
-   * rather than snapping shut as they appear.
-   */
-  keepOpen?: boolean
   /**
    * Fire on the LIFT rather than on the synthesised click.
    *
@@ -160,26 +142,12 @@ export interface SwipeAction {
    * lost first tap after a swipe that `…` had, and every swipe action is
    * reached the same way — straight after a drag. The lift counts only when
    * the press STARTED on the button, so a swipe released over Delete never
-   * deletes. A confirm (`holdToConfirm`) action keeps the click.
+   * deletes.
    */
   fireOnPointerUp?: boolean
   variant?: "default" | "destructive" | "secondary"
   className?: string
   disabled?: boolean
-  /**
-   * When true the action is not fired on a tap. Instead, tapping closes the
-   * action panel and raises a confirm overlay over the row: the action is now
-   * COUNTING DOWN, and the button cancels it. Left alone, it fires when the
-   * countdown ends. Used for destructive actions in place of a dialog.
-   *
-   * (Previously a press-and-hold. Holding asked the person who wanted the
-   * outcome to work for it and gave the person who mis-tapped nothing to grab.)
-   */
-  holdToConfirm?: boolean
-  /** Countdown in ms before the action fires (default 10000). */
-  holdDuration?: number
-  /** Verb shown on the cancel button, e.g. "Cancel delete". */
-  cancelLabel?: string
 }
 
 interface SwipeableCardProps {
@@ -236,8 +204,7 @@ function variantClasses(variant?: SwipeAction["variant"]): string {
 /**
  * A single revealed action button that scales/pops in as the card
  * is dragged open, staggered by its position. Rests at opacity 0 when closed so
- * nothing peeks at the card's edge. A tap fires the action (or, for a
- * hold-to-confirm action, asks the parent to show the confirm overlay).
+ * nothing peeks at the card's edge. A tap fires the action.
  */
 function SwipeActionButton({
   action,
@@ -245,14 +212,12 @@ function SwipeActionButton({
   startX,
   endX,
   onClose,
-  onRequestConfirm,
 }: {
   action: SwipeAction
   x: MotionValue<number>
   startX: number
   endX: number
   onClose: () => void
-  onRequestConfirm: (action: SwipeAction) => void
 }) {
   // 0 (hidden) → 1 (fully revealed) across this button's stagger window —
   // negative x for a trailing button, positive for a leading one.
@@ -264,7 +229,7 @@ function SwipeActionButton({
   // panel.
   const scale = useTransform(reveal, [0, 1], [0.4, 1])
   const opacity = reveal
-  const onLift = action.fireOnPointerUp !== false && !action.holdToConfirm
+  const onLift = action.fireOnPointerUp !== false
   // The press must START here: a swipe released with the finger over this
   // button is a pointerup on it with no pointerdown, and must not fire it.
   const pressedRef = useRef(false)
@@ -288,23 +253,17 @@ function SwipeActionButton({
         if (!onLift || !pressed || action.disabled) return
         e.stopPropagation()
         action.onClick(e.currentTarget.getBoundingClientRect())
-        if (!action.keepOpen) onClose()
+        onClose()
       }}
       onClick={(e: React.MouseEvent) => {
         e.stopPropagation()
         // A `fireOnPointerUp` action already ran on the lift — except from the
         // KEYBOARD, where Enter/Space produce a click with no pointer at all
-        // (`detail === 0`). Skipping every click left the flight card's `…`
-        // unreachable without a pointer.
+        // (`detail === 0`). Skipping every click left the actions unreachable
+        // without a pointer.
         if (action.disabled || (onLift && e.detail !== 0)) return
-        // Confirm actions don't fire on tap — they hand off to an overlay
-        // where the action counts down and the button cancels it.
-        if (action.holdToConfirm) {
-          onRequestConfirm(action)
-          return
-        }
         action.onClick(e.currentTarget.getBoundingClientRect())
-        if (!action.keepOpen) onClose()
+        onClose()
       }}
       disabled={action.disabled}
       style={{ scale, opacity, width: BUTTON_WIDTH, touchAction: "manipulation" }}
@@ -353,11 +312,9 @@ export function SwipeableCard({
   variant = "card",
   separated = false,
 }: SwipeableCardProps) {
-  // Identity for close-others coordination AND for the pending-action registry.
-  //
-  // Pass a `id` derived from the row's data wherever a row can be armed: the
-  // fallback `useId()` changes when a virtualised list recycles the component,
-  // which orphans the registry entry and loses the overlay mid-countdown.
+  // Identity for close-others coordination. Pass an `id` derived from the
+  // row's data in a virtualised list: the fallback `useId()` changes when the
+  // list recycles the component.
   const autoId = useId()
   const cardId = useRef(id || autoId)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -486,16 +443,6 @@ export function SwipeableCard({
   // True while the row is swiped open or mid-gesture (drives the card morph).
   const [active, setActive] = useState(false)
 
-  // When a hold-to-confirm action is tapped, the panel closes and this confirm
-  // overlay covers the row: the content behind desaturates ("the past"), a red
-  // tint fills in lock-step with the hold, and a centred pill must be held to
-  // fire the action. `confirmProgress` mirrors the button's hold 0→1 so the tint
-  // fills together with it.
-  const [confirmingAction, setConfirmingAction] = useState<SwipeAction | null>(null)
-  // Epoch ms the armed action fires at. Owned by the pending-actions registry
-  // so it outlives this component.
-  const [pendingDeadline, setPendingDeadline] = useState<number | undefined>(undefined)
-  const confirmProgress = useMotionValue(0)
 
   // Tracks whether the last pointer interaction actually moved (drag vs tap).
   const movedRef = useRef(false)
@@ -533,10 +480,9 @@ export function SwipeableCard({
 
   // A keyboard user tabbing along the list reaches the action buttons, which
   // rest at opacity 0 behind the content — so Tab used to stop, invisibly, on
-  // "More actions" and "Delete" under every row. Keyboard focus now OPENS the
-  // panel (closing any other), and focus leaving it closes it again. Only
-  // keyboard focus (:focus-visible) does this, and only a panel opened this
-  // way closes on blur, so a tap's "keepOpen" (the … cascade) is untouched.
+  // "Delete" under every row. Keyboard focus now OPENS the panel (closing any
+  // other), and focus leaving it closes it again. Only keyboard focus
+  // (:focus-visible) does this, and only a panel opened this way closes on blur.
   const openedByFocusRef = useRef(false)
   const onActionsFocus = useCallback(
     (e: React.FocusEvent) => {
@@ -586,11 +532,6 @@ export function SwipeableCard({
 
 
   // Close this card's SWIPE PANEL when another card opens or is tapped.
-  //
-  // It must not touch a pending confirm: this event fires on any interaction
-  // with any other row, so clearing `confirmingAction` here made it impossible
-  // to arm a delete and carry on — the overlay vanished the moment you touched
-  // the next row, leaving a countdown running with no way to cancel it.
   useEffect(() => {
     const handler = (e: Event) => {
       if ((e as CustomEvent).detail?.id !== cardId.current) {
@@ -612,43 +553,6 @@ export function SwipeableCard({
     window.addEventListener(SWIPE_CLOSE_EVENT, handler)
     return () => window.removeEventListener(SWIPE_CLOSE_EVENT, handler)
   }, [x, disarm])
-
-  // Tapping a confirm action ARMS it: the action is scheduled in the registry
-  // (so it outlives this row), the panel closes and the overlay goes up.
-  const requestConfirm = useCallback(
-    (action: SwipeAction) => {
-      confirmProgress.set(0)
-      armPendingAction(
-        cardId.current,
-        action.holdDuration ?? 10_000,
-        action.onClick
-      )
-      setConfirmingAction(action)
-      settle(0)
-    },
-    [settle, confirmProgress]
-  )
-
-  // NOTE: tapping outside deliberately does NOT disarm. Once armed the action
-  // is running, and the user is free to carry on with other rows while it does
-  // — only the Cancel button stops it. (An outside-tap dismissal made it
-  // impossible to arm one delete and move on, which is the whole point of a
-  // countdown over a modal.)
-
-  // Follow the armed action so the overlay survives this row unmounting and
-  // remounting (a virtualised list recycles rows as it scrolls).
-  useEffect(() => {
-    const sync = () => {
-      const deadline = getPendingDeadline(cardId.current)
-      setPendingDeadline(deadline)
-      if (deadline === undefined) {
-        setConfirmingAction((prev) => (prev ? null : prev))
-        confirmProgress.set(0)
-      }
-    }
-    sync()
-    return subscribePendingActions(sync)
-  }, [confirmProgress])
 
   const closeOthers = useCallback(() => {
     window.dispatchEvent(
@@ -827,7 +731,6 @@ export function SwipeableCard({
                 startX={startReveal}
                 endX={startReveal + lunit}
                 onClose={close}
-                onRequestConfirm={requestConfirm}
               />
             )
           })}
@@ -856,22 +759,19 @@ export function SwipeableCard({
                 startX={-startReveal}
                 endX={-endReveal}
                 onClose={close}
-                onRequestConfirm={requestConfirm}
               />
             )
           })}
         </motion.div>
       )}
 
-      {/* Swipeable content — morphs into a lifted card on swipe (row variant).
-          Dragging is disabled while a confirm overlay is up so the row can't be
-          inadvertently swiped while holding. */}
+      {/* Swipeable content — morphs into a lifted card on swipe (row variant). */}
       <motion.div
         ref={contentRef}
         // `menuOpen` is the load-bearing one: while a press-and-hold menu is
         // up, drag is torn down entirely rather than merely starved of events
         // (see lib/utils/menu-lock).
-        drag={armed && hasActions && !confirmingAction && !menuOpen ? "x" : false}
+        drag={armed && hasActions && !menuOpen ? "x" : false}
         dragControls={armed ? dragControls : undefined}
         dragDirectionLock
         dragConstraints={{ left: -openWidth, right: leadWidth }}
@@ -897,61 +797,7 @@ export function SwipeableCard({
             !isCard && active && "rounded-lg bg-secondary"
           )}
         >
-          {/* Content is muted while confirming — desaturated, slightly blurred
-              and darkened — so it clearly reads as "backgrounded" (and is
-              distinguishable from an already-white completed card). */}
-          <div
-            className={cn(
-              // At once — a filter is not animated (paint on every frame).
-              confirmingAction && "grayscale blur-[1.5px]"
-            )}
-          >
-            {children}
-          </div>
-          {/* Confirm overlay: a black mute, the progress border traced around
-              the CARD as the countdown runs, and a centred pill that cancels
-              it. Above the content (and the .row-divider z-2). */}
-          <AnimatePresence>
-            {confirmingAction && (
-              <motion.div
-                className="absolute inset-0 z-[3] flex items-center justify-center"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Constant black mute (no red wash — the gradient border + the
-                    pill fill carry the destructive cue). */}
-                <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/45" />
-                {/* Progress border traced around the card */}
-                <HoldProgressBorder progress={confirmProgress} radius={isCard || active ? 8 : 0} />
-                <CountdownConfirmButton
-                  className="h-10 rounded-full px-6 text-[15px] shadow-md"
-                  radius={999}
-                  showBorder={false}
-                  progress={confirmProgress}
-                  /* No ariaLabel override: the button CANCELS, so it must not
-                     inherit the delete action's label. The countdown component
-                     announces itself with the seconds remaining. */
-                  icon={confirmingAction.icon}
-                  label={confirmingAction.cancelLabel ?? "Cancel"}
-                  duration={confirmingAction.holdDuration ?? 10_000}
-                  deadline={pendingDeadline}
-                  onCancel={() => {
-                    cancelPendingAction(cardId.current)
-                    confirmProgress.set(0)
-                    setConfirmingAction(null)
-                  }}
-                  /* The registry fires the action; this only clears the UI. */
-                  onConfirm={() => {
-                    confirmProgress.set(0)
-                    setConfirmingAction(null)
-                  }}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {children}
         </div>
       </motion.div>
     </div>

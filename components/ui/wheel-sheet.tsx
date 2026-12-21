@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { useDialogFocus } from "@/hooks/use-dialog-focus"
+import { useExitPresence } from "@/hooks/use-exit-presence"
 import { cn } from "@/lib/utils"
 
 /** A header button: a 20px line of text, its invisible ::after taking the target to ~44px without moving anything. */
@@ -48,20 +49,26 @@ export function WheelSheet({
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef, open, '[data-rwp][tabindex="0"]')
 
-  if (!open || typeof document === "undefined") return null
+  // Drawn through its exit: the sheet slides back down and the scrim fades
+  // with it on EXIT_MS (it used to vanish in one frame, design audit Dec 2026).
+  const { mounted, closing } = useExitPresence(open)
+
+  if (!mounted || typeof document === "undefined") return null
   return createPortal(
     <div
-      className={cn("fixed inset-0 z-[120] flex items-end justify-center px-2", MODAL_SCRIM)}
+      className={cn("fixed inset-0 z-[120] flex items-end justify-center px-2", closing && "pointer-events-none")}
       // Nothing covers the sheet, so it only has to clear the home indicator.
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
-      onClick={() => dismiss()}
+      onClick={() => !closing && dismiss()}
     >
+      {/* The scrim is its own layer so it can fade without fading the sheet. */}
+      <div aria-hidden className={cn("absolute inset-0", MODAL_SCRIM, closing ? "modal-scrim-out" : "modal-scrim-in")} />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="w-full max-w-md rounded-2xl bg-card animate-in slide-in-from-bottom duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className={cn("relative w-full max-w-md rounded-2xl bg-card", closing ? "modal-sheet-out" : "modal-sheet-in")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">

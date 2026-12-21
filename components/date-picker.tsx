@@ -6,6 +6,7 @@ import "@ncdai/react-wheel-picker/style.css"
 import { WheelSheet, SHEET_TEXT_BUTTON } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
+import { useLeaveThen } from "@/hooks/use-exit-presence"
 
 interface DatePickerProps {
   isOpen?: boolean
@@ -121,7 +122,9 @@ export function DatePicker({
 
   // Every way out goes through the history marker, so Android's back gesture
   // closes the sheet instead of navigating the page out from under it.
-  const dismiss = useBackDismiss(isOpen, onClose)
+  // The sheet slides out before the parent unmounts the picker.
+  const [leaving, leave] = useLeaveThen(onClose)
+  const dismiss = useBackDismiss(isOpen, leave)
 
   const handleConfirm = useCallback(() => {
     const formatted = `${year}-${(month + 1).toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`
@@ -138,7 +141,7 @@ export function DatePicker({
 
   return (
     <WheelSheet
-      open={isOpen}
+      open={isOpen && !leaving}
       label={label || "Select date"}
       dismiss={dismiss}
       onSave={handleConfirm}

@@ -6,6 +6,7 @@ import "@ncdai/react-wheel-picker/style.css"
 import { WheelSheet } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
+import { useLeaveThen } from "@/hooks/use-exit-presence"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { cn } from "@/lib/utils"
 import { formatTimezoneOffset, getCurrentTimeUTC, isValidHHMM, localToUTC, utcToLocal } from "@/lib/utils/time"
@@ -91,7 +92,9 @@ export function TimePicker({
 
   // Every way out goes through the history marker, so Android's back gesture
   // closes the sheet instead of navigating the page out from under it.
-  const dismiss = useBackDismiss(isOpen, onClose)
+  // The sheet slides out before the parent unmounts the picker.
+  const [leaving, leave] = useLeaveThen(onClose)
+  const dismiss = useBackDismiss(isOpen, leave)
 
   const shown = `${pad(hours)}:${pad(minutes)}`
 
@@ -133,7 +136,7 @@ export function TimePicker({
 
   return (
     <WheelSheet
-      open={isOpen}
+      open={isOpen && !leaving}
       label={label || "Select time"}
       dismiss={dismiss}
       onSave={handleConfirm}

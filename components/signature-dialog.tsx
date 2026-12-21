@@ -10,6 +10,7 @@ import {
 import type { FlightSignature } from "@/types/entities/flight.types";
 import { useBackDismiss } from "@/hooks/use-back-dismiss";
 import { useDialogFocus } from "@/hooks/use-dialog-focus";
+import { useExitPresence } from "@/hooks/use-exit-presence";
 import { useContentRegionStyle } from "@/components/ui/region-sheet";
 import { cn } from "@/lib/utils";
 
@@ -86,8 +87,11 @@ export function SignatureDialog({
   }, [open, dismiss]);
 
   useDialogFocus(dialogRef, open);
+  // It rises in and drops away on the panel clock (design audit, Dec 2026:
+  // it had no entrance and vanished in one frame).
+  const { mounted, closing } = useExitPresence(open);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!mounted || typeof document === "undefined") return null;
 
   // z-[110]: above the app chrome (header z-99, nav pill z-100) and BELOW
   // the floating layers — Radix's poppers (z-150) and the option menu
@@ -104,6 +108,7 @@ export function SignatureDialog({
       style={region}
       className={cn(
         "fixed z-[110] flex flex-col bg-background",
+        closing ? "modal-rise-out" : "modal-rise-in",
         isDesktop && "rounded-2xl border border-border overflow-hidden shadow-2xl"
       )}
     >
