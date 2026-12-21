@@ -237,8 +237,9 @@ export function importedFlightNumber(raw: string | null | undefined, airline: st
   const t = (raw || "").trim().toUpperCase()
   if (!t) return ""
   if (/^(?=[A-Z0-9]{2})(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d/.test(t)) return t.replace(/\s+/g, "")
-  const digits = t.replace(/\D/g, "")
-  return airline ? `${airline.toUpperCase()}${digits}` : digits
+  // A trailing letter stays: "627R" is a return to ramp (`isReturnToRamp`).
+  const bare = /^\d{1,4}[A-Z]?$/.test(t) ? t : t.replace(/\D/g, "")
+  return airline ? `${airline.toUpperCase()}${bare}` : bare
 }
 
 /**
