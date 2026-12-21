@@ -7137,6 +7137,7 @@ When making changes, be aware of these high-impact files:
 
 ## Things to Avoid
 
+- Do not let `register/complete-totp` (an account with the authenticator app alone, for a device with no passkey — the owner, Dec 2026) read the user id, callsign or secret from the client, consume its challenge before the code is right, or skip storing the accepted time-step as `lastTotpCounter` — it is held to the same bar as the callsign-and-code sign-in, no lower
 - Do not let the Flight Deck's NOW buttons (`OooiNow` in `faces.tsx`, the rules in `lib/utils/oooi-now.ts`, the write in `hooks/use-stamp-now.ts`) write over a time already in, onto a signed or locked flight or a simulator, or without its Undo — a filled time is corrected in the form. They show on the CURRENT leg of the duty in progress only, write the UTC minute, re-read the flight at the tap, and work out its block and night again (`recalculateStoredFlight`) (the owner, Dec 2026)
 - Do not introduce Turbopack — the project explicitly uses Webpack due to OCR/ONNX compatibility
 - Do not add a second test framework — Vitest is the one in use (`pnpm test`), pure-function suites next to their subject; a browser/component runner is a separate discussion

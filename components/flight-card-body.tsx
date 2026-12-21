@@ -477,22 +477,22 @@ export function FlightCardBody({
               </span>
             )}
             {showLandingChips && totalDayLandings > 0 && (
-              <div className="flex items-center gap-0.5">
-                <Sun className="h-3 w-3" />
-                <span>{totalDayLandings}D</span>
+              <div className="flex items-center gap-0.5" title={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`} aria-label={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`}>
+                <Sun className="h-3 w-3" aria-hidden />
+                <span aria-hidden>{totalDayLandings}D</span>
               </div>
             )}
             {showLandingChips && totalNightLandings > 0 && (
-              <div className="flex items-center gap-0.5">
-                <Moon className="h-3 w-3" />
-                <span>{totalNightLandings}N</span>
+              <div className="flex items-center gap-0.5" title={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`} aria-label={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`}>
+                <Moon className="h-3 w-3" aria-hidden />
+                <span aria-hidden>{totalNightLandings}N</span>
               </div>
             )}
             {showStatusIcons && flight.signature && (
-              <Pen className="h-3 w-3 text-primary" />
+              <Pen className="h-3 w-3 text-primary" aria-label="Signed"><title>Signed</title></Pen>
             )}
             {showStatusIcons && isLocked && (
-              <Lock className="h-3 w-3 text-muted-foreground" />
+              <Lock className="h-3 w-3 text-muted-foreground" aria-label="Locked"><title>Locked</title></Lock>
             )}
           </div>
         </div>

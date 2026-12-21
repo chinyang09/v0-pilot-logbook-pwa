@@ -45,6 +45,7 @@ import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
 import { TimeTap } from "./time-tap"
 import { useStampNow } from "@/hooks/use-stamp-now"
+import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { OOOI_LABEL, canStampNow, nextOooi, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
@@ -1522,9 +1523,21 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
  * Open under the pages and the dots under it, then the duty's own table
  * (`duty`, the Duty & FDP rows), apart from the legs (the owner).
  */
+/**
+ * Legs side by side in the open card: two beside the list (iPad, desktop),
+ * where the card has the room — the closed tile showed the turnaround's two
+ * legs together and the open card one at a time with dots (the audit, 21 Dec
+ * 2026). A phone keeps a leg a page.
+ */
+function useCardLegsPerPage(count: number): number {
+  const wide = useIsDesktop()
+  return wide && count >= 2 ? 2 : 1
+}
+
 export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: FlightBrief; openFlight: (id: string) => void; duty?: React.ReactNode }) {
   const { duty } = brief
   const count = duty.legs.length
+  const per = useCardLegsPerPage(count)
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
   if (duty.atMs === null) return <p className="py-1 text-[13px] text-muted-foreground">Nothing rostered</p>
   // The leg's Open goes with the LEG, its dots under it (not swiped); the
@@ -1545,6 +1558,7 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
           page={page}
           onPage={setPage}
           morph="fl"
+          perPage={per}
           dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}
           // The dots are at the card's foot (`FlightCardDots`), as the tile's are at its own.
           dots={false}
@@ -1561,8 +1575,17 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
 export function FlightCardDots({ brief }: { brief: FlightBrief }) {
   const { duty } = brief
   const count = duty.legs.length
+  const per = useCardLegsPerPage(count)
   const [page] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
-  return <PagerDots count={count} page={page} morph="fl" tone={(i) => legLate(brief, i)} />
+  // In PAGES, as the pager counts them with legs side by side.
+  return (
+    <PagerDots
+      count={Math.ceil(count / per)}
+      page={Math.floor(page / per)}
+      morph="fl"
+      tone={(g) => Array.from({ length: Math.min(per, count - g * per) }, (_, j) => legLate(brief, g * per + j)).some(Boolean)}
+    />
+  )
 }
 
 /* ── Destinations ────────────────────────────────────────────────────────── */

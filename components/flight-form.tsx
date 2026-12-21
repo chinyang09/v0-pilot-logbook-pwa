@@ -2377,8 +2377,11 @@ function FlightFormImpl({
           </SettingsRow>
 
           <SwipeableRow onClear={() => clearField("date")}>
+            {/* "Date (UTC)": a UTC logbook dates a flight by its UTC day, which
+                between 0000 and 0800 in Singapore is yesterday's — say so
+                (the audit, 21 Dec 2026). */}
             <SettingsRow
-              label="Date"
+              label="Date (UTC)"
               value={
                 formData.date ? formatDay(formData.date) : undefined
               }
