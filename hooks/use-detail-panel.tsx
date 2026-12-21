@@ -177,6 +177,20 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
   }, [])
 
   // Effective selectedId: derived during render from the current route's slot.
+  // A page arrived at WITH `?selected=` (a note's Open flight, the crew
+  // card's "Seat and logged role") takes it in the render that changes the
+  // route, not an effect later: the phone's overlay then arrives with the
+  // route as the screen arriving (`KeepAlivePages`). A commit later, it
+  // faded in over the list already sliding in — the list showed first.
+  const [arrivalBase, setArrivalBase] = useState(currentBase)
+  if (arrivalBase !== currentBase) {
+    setArrivalBase(currentBase)
+    const arrivingWith = searchParams.get("selected")
+    if (arrivingWith !== null && selections[currentBase] !== arrivingWith) {
+      setSelections(prev => ({ ...prev, [currentBase]: arrivingWith }))
+    }
+  }
+
   const selectedId = selections[currentBase] ?? null
 
   // Which base routes had a selection set explicitly (via setSelectedId) this

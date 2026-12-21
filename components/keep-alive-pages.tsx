@@ -361,16 +361,18 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     const decided = decidePageTransition(prev, routeKey)
     // A back the browser has already animated (Android's predictive back):
     // the page is simply there, as the gesture showed it.
+    // The phone's detail overlay coming back WITH this change (a tab back to
+    // a flight left open, Back from a picker or from a page the flight led
+    // to, a link to a record — desktop-layout marks it): it IS the screen
+    // arriving, so it takes the route's move below. The mark is used once.
+    const overlayEnter = document.querySelector<HTMLElement>("[data-overlay-route-enter]")
+    overlayEnter?.removeAttribute("data-overlay-route-enter")
     if (consumeUAVisualTransition()) {
       takeLeavingHeader()
       discardLeavingSnapshot()
       return
     }
     const kind: PageTransitionKind = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "fade" : decided
-    // The phone's detail overlay was on screen and leaves with this change:
-    // it fades off the arriving page itself (desktop-layout), so the page
-    // under it is not drawn leaving, and on a tab the arriving page is solid
-    // at once — anything fading under it showed through it.
     // A slide along the tab bar has its own sheet over the pages
     // (`TabSlideSheet`), which fades off the page once it is there: nothing
     // under it is drawn arriving or leaving.
@@ -379,33 +381,55 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       discardLeavingSnapshot()
       return
     }
-    if (document.querySelector("[data-overlay-route-leave]")) {
+    // The phone's detail overlay was on screen and leaves with this change:
+    // on a tab it fades off the arriving page itself (desktop-layout), solid
+    // at once — anything fading under it showed through it. On a push or a
+    // pop it IS the leaving screen and moves as one (below); the list it
+    // covered is never drawn leaving — drawn, it showed through the overlay
+    // as that faded (Dec 2026, the owner's "flashes").
+    const overlayLeave = document.querySelector<HTMLElement>("[data-overlay-route-leave]")
+    if (overlayLeave) {
       takeLeavingHeader()
       discardLeavingSnapshot()
       if (kind === "fade") return
     }
-    const incoming = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
+    const pageIn = routeKey in PERSISTENT_PAGES ? pageElsRef.current.get(routeKey) : childrenWrapRef.current
+    const incoming = overlayEnter ?? pageIn
+    // The page under an arriving overlay is not drawn arriving: hidden for
+    // the length of it, or it showed through the overlay as that came in.
+    const covered = overlayEnter ? pageIn ?? null : null
     const leavingKept = prev in PERSISTENT_PAGES
-    const outgoing = leavingKept ? (pageElsRef.current.get(prev) ?? null) : takeLeavingSnapshot(stack)
+    const outgoing = overlayLeave ?? (leavingKept ? (pageElsRef.current.get(prev) ?? null) : takeLeavingSnapshot(stack))
     // On a phone the header goes WITH its page (the Claude app moves the whole
     // screen): a copy of the leaving header rides in the leaving page, and the
     // shell's header takes the arriving page's animation. Beside a detail
-    // panel the header spans both panels and stays put.
+    // panel the header spans both panels and stays put. The overlay carries
+    // its own header, so one leaving needs no copy, and one arriving takes
+    // the place of the shell's (hidden under it) — the leaving page's copy
+    // still leaves with it.
     // A TAB's fade moves nothing in the header (the owner's video of the
     // Claude app, Dec 2026): the band, the drawer and the buttons' surfaces
     // stay, a changed icon or title simply swaps, and only the page under it
     // crossfades. A push and a pop take the header with the page.
     const leavingHeader = takeLeavingHeader()
     const header =
-      !window.matchMedia("(min-width: 720px)").matches && outgoing && leavingHeader
+      !window.matchMedia("(min-width: 720px)").matches && outgoing && (leavingHeader || overlayLeave)
         ? document.querySelector<HTMLElement>("[data-shell-header]")
         : null
-    const headerTravels = !!header && !header.classList.contains("hidden")
+    const headerShown = !!header && !header.classList.contains("hidden")
+    const headerTravels = headerShown || (!!header && !!overlayEnter)
     if (!incoming) {
       if (!leavingKept) outgoing?.remove()
       return
     }
-    if (outgoing) {
+    if (covered) covered.style.visibility = "hidden"
+    if (outgoing && overlayLeave) {
+      // Its fade-off is desktop-layout's fallback; the route's move replaces
+      // it. Under the arriving page on a push, as any page leaving is; over
+      // it (its own z-100) on a pop.
+      overlayLeave.classList.remove("detail-route-leave")
+      if (kind === "push") overlayLeave.style.zIndex = "0"
+    } else if (outgoing) {
       if (leavingKept) {
         outgoing.style.visibility = "visible"
         outgoing.style.contentVisibility = "visible"
@@ -416,11 +440,16 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       }
       // Under the arriving page on a push, over it on a pop and a fade — and,
       // with the header travelling, over the arriving header too (the
-      // shell's header is z-99, earlier in the tree).
-      outgoing.style.zIndex = kind === "push" ? "0" : headerTravels ? "99" : "2"
+      // shell's header is z-99, earlier in the tree). Over an arriving
+      // overlay (z-55) too, on a pop and a fade.
+      outgoing.style.zIndex = kind === "push" ? "0" : overlayEnter ? "100" : headerTravels ? "99" : "2"
       if (headerTravels && leavingHeader && kind !== "fade") outgoing.appendChild(leavingHeader)
       outgoing.style.pointerEvents = "none"
       outgoing.setAttribute("inert", "")
+    }
+    if (overlayEnter) {
+      // Its own fade is the fallback; the route's move replaces it.
+      overlayEnter.classList.remove("detail-fade-enter")
     }
     // Between two TABS of the bar the sheet's content slides in from the side
     // of the tab chosen (the owner's recording of the Claude app): the page
@@ -440,7 +469,7 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     // held, whole, over the new one for the first half of the crossfade and
     // then dropped: the band and the button surfaces never move, a changed
     // icon or title swaps at the middle of the fade, as the recording does.
-    const headerAnim = headerTravels && header && kind !== "fade" ? `page-${kind}-in` : null
+    const headerAnim = headerShown && header && kind !== "fade" ? `page-${kind}-in` : null
     if (headerAnim && header) header.classList.add(headerAnim)
     if (kind === "fade" && headerTravels && header && leavingHeader) {
       leavingHeader.style.zIndex = "100"
@@ -456,7 +485,15 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
       incoming.classList.remove(...inClasses)
       if (headerAnim && header) header.classList.remove(headerAnim)
       leavingHeader?.remove()
-      if (outgoing) {
+      if (covered) {
+        // As React left it: a kept page shown only while its route is.
+        covered.style.visibility = covered === childrenWrapRef.current || lastKeyRef.current === routeKey ? "visible" : "hidden"
+      }
+      if (outgoing === overlayLeave && overlayLeave) {
+        // React's own node, gone once its leave is over: only our marks off.
+        overlayLeave.classList.remove(...outClasses)
+        overlayLeave.style.zIndex = ""
+      } else if (outgoing) {
         outgoing.classList.remove(...outClasses)
         if (!leavingKept) outgoing.remove()
         else {

@@ -5100,9 +5100,21 @@ Next.js wraps pages in internal `LayoutRouter` components that unmount contents 
   it stays mounted for the slide, `inert`, holding the record it showed
   (`FreezeDetailPanel` keeps the panel's two contexts as they were, because
   the selection is already cleared by then). One that comes or goes WITH a
-  route change (a picker opened from the flight form, the Back from it)
-  FADES instead (`.detail-fade-enter` arriving): the page under it is
-  sliding too, and a slide over a slide read as two moves. LEAVING with a
+  route change (a picker opened from the flight form, the Back from it, a
+  tab back to a flight left open, a link to a record) IS the screen that
+  arrives or leaves: `KeepAlivePages` draws the route's own move ON the
+  overlay (`[data-overlay-route-enter]`, marked by desktop-layout for the
+  commit it arrives in, used once) and hides the page under it for the
+  length of it; leaving on a push or a pop, the overlay is the leaving
+  screen and the list it covered is not drawn at all. It used to fade in
+  60ms late (`.detail-fade-enter`, now only for one that opens while a
+  transition is already running, with no delay) over the list already
+  sliding in, so the list showed first, and on a push the list slid out
+  visible through the overlay fading off: the owner's "flash" (Dec 2026,
+  coming back to the logbook on a phone with a flight open). A page arrived
+  at WITH `?selected=` takes the selection in the render that changes the
+  route (`arrivalBase` in the provider), so its overlay arrives in that same
+  commit. LEAVING with a
   route change (a tab tapped over a Settings section or a flight) it is what
   was on screen, so it is what fades: `.detail-route-leave` (`--nav-cross-ms`)
   at z-100, over the shell's header too, the arriving page and header SOLID

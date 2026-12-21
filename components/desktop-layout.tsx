@@ -401,16 +401,26 @@ function AppShellContent({ children }: AppShellProps) {
   // sliding (`KeepAlivePages`), and a slide over a slide read as two moves.
   const [overlayPath, setOverlayPath] = useState(shellPathname)
   const [overlayFade, setOverlayFade] = useState(false)
+  // It came back WITH the route — a tab back to a flight left open, Back from
+  // a picker or from a page the flight led to, a link to a record. Then the
+  // overlay IS the screen arriving: `KeepAlivePages` gives it the route's own
+  // move (`[data-overlay-route-enter]`) and hides the list under it for the
+  // length of it. It used to fade in 60ms late over the list, already
+  // sliding in, so the list showed first (the owner's "flash", Dec 2026).
+  const [overlayWithRoute, setOverlayWithRoute] = useState(false)
   // Whether it ARRIVED (was opened after the shell mounted): a deep link or
   // a reload that opens on a record shows it in place, with no push.
   const [overlayArrived, setOverlayArrived] = useState(false)
   if (overlayShownBefore !== showMobileOverlay) {
     setOverlayShownBefore(showMobileOverlay)
-    if (showMobileOverlay) setOverlayArrived(true)
     // A back the browser animated itself (Android's predictive back) has
-    // already shown the page under it: nothing more to draw.
-    setOverlayLeaving(!showMobileOverlay && !isDesktop && !peekUAVisualTransition())
+    // already shown the screen under it — here, the record: nothing more to
+    // draw, coming or going.
+    const uaDrawn = peekUAVisualTransition()
+    if (showMobileOverlay) setOverlayArrived(!uaDrawn)
+    setOverlayLeaving(!showMobileOverlay && !isDesktop && !uaDrawn)
     setOverlayFade(overlayPath !== shellPathname || isPageTransitionRunning())
+    setOverlayWithRoute(overlayPath !== shellPathname)
     setOverlayPath(shellPathname)
   } else if (!showMobileOverlay && !overlayLeaving && overlayPath !== shellPathname) {
     setOverlayPath(shellPathname)
@@ -688,6 +698,11 @@ function AppShellContent({ children }: AppShellProps) {
           // it, drawn over it as it faded, then the overlay reappearing over
           // the next page, was three transitions (the owner, Dec 2026).
           data-overlay-route-leave={!showMobileOverlay && overlayFade ? "" : undefined}
+          // Arriving WITH a route change: the route's transition is drawn on
+          // this, as the arriving screen (`KeepAlivePages`, which takes the
+          // mark off once it has used it). The fade above is only the
+          // fallback for an overlay that comes while a transition is running.
+          data-overlay-route-enter={showMobileOverlay && overlayArrived && overlayWithRoute ? "" : undefined}
           inert={!showMobileOverlay}
           onAnimationEnd={(e) => {
             if (e.target === e.currentTarget && showMobileOverlay) setDetailOverlayCovers(true)

@@ -855,7 +855,10 @@ textarea:focus-within {
   .modal-sheet-in, .modal-pop-in, .modal-rise-in { animation-name: modal-scrim-in; }
   .modal-sheet-out, .modal-pop-out, .modal-rise-out { animation-name: modal-scrim-out; }
 }
-.detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
+/* Only for a detail that opens while a route's transition is already running
+   (one that comes WITH the route takes the route's own move, `KeepAlivePages`).
+   No delay: a late start showed the page under it first, the owner's "flash". */
+.detail-fade-enter { animation: detail-fade-in var(--nav-cross-ms) linear backwards; }
 .detail-route-leave { animation: detail-fade-out var(--nav-cross-ms) linear both; }
 .page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }
 .page-fade-out { animation: nav-fade-out var(--nav-tab-out-ms) linear forwards; }
