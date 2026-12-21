@@ -3,6 +3,7 @@ import { setNextPageTransition } from "@/lib/layout/page-transition";
 
 import type React from "react";
 import { haptic } from "@/lib/utils/haptics";
+import { SCROLL_HOME_EVENT } from "@/lib/utils/scroll";
 
 import {
   useState,
@@ -125,6 +126,8 @@ interface FlightListProps {
   /** What an empty list says. The page knows WHY it is empty (nothing logged
    *  yet, or a search that matched nothing) and the list does not. */
   emptyState?: React.ReactNode;
+  /** The header tap / a repeat tab tap: where "home" is for this list (today). */
+  onScrollHome?: () => void;
 }
 
 
@@ -526,6 +529,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       headerContent,
       selectedFlightId,
       emptyState,
+      onScrollHome,
     },
     ref
   ) {
@@ -533,6 +537,21 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     const newFlightPilotFlying = preferences.logging.newFlightPilotFlying;
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
+    // "Home" for the logbook is TODAY, not the top: the top is the furthest
+    // planned flight (design audit, Dec 2026). See `scrollHome`.
+    const onScrollHomeRef = useRef(onScrollHome);
+    useEffect(() => {
+      onScrollHomeRef.current = onScrollHome;
+    });
+    useEffect(() => {
+      const onHome = (e: Event) => {
+        if (!onScrollHomeRef.current || e.target !== scrollContainerRef.current) return;
+        e.preventDefault();
+        onScrollHomeRef.current();
+      };
+      window.addEventListener(SCROLL_HOME_EVENT, onHome);
+      return () => window.removeEventListener(SCROLL_HOME_EVENT, onHome);
+    }, []);
     // The panels above push the list on a transform, not a height (see hook).
     const { spacerRef, pushedRef } = useFlipPush(topSpacerTransition !== "none", PANEL_MS, PANEL_EASE, EXIT_MS);
     const isExternalScrollRef = useRef(false);

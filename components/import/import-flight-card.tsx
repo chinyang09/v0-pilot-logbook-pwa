@@ -326,7 +326,7 @@ function PilotFlyingChoice({
   return (
     <div className="mt-1.5 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           Pilot Flying
         </span>
         <OptionPair
@@ -342,7 +342,7 @@ function PilotFlyingChoice({
 
       {roleDiff && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          <span className="mr-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span className="mr-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
             Role
           </span>
           {allowedRolesFor(nowFlying).map((role) => {
@@ -459,7 +459,7 @@ export function ImportFlightCard({
   const inner = (
     <>
       {op.kind === "skip_decided" && op.reverts.length > 0 && (
-        <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           <Undo2 className="size-3" aria-hidden />
           <span>
             {op.reverts[0].direction === "restore_yours"
@@ -505,7 +505,7 @@ export function ImportFlightCard({
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
           {extraChanges.map((c) => (
             <span key={c.field} className="inline-flex items-baseline gap-1">
-              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
                 {fieldLabel(c.field, authority)}
               </span>
               <span className="text-muted-foreground line-through decoration-muted-foreground/60">

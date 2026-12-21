@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { useDialogFocus } from "@/hooks/use-dialog-focus"
 import { useExitPresence } from "@/hooks/use-exit-presence"
+import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
 
 /** A header button: a 20px line of text, its invisible ::after taking the target to ~44px without moving anything. */
@@ -48,6 +49,8 @@ export function WheelSheet({
   }, [open, dismiss])
   const dialogRef = useRef<HTMLDivElement>(null)
   useDialogFocus(dialogRef, open, '[data-rwp][tabindex="0"]')
+  useWheelTicks(dialogRef, open)
+  const drag = useDragToClose(dialogRef, dismiss)
 
   // Drawn through its exit: the sheet slides back down and the scrim fades
   // with it on EXIT_MS (it used to vanish in one frame, design audit Dec 2026).
@@ -71,18 +74,158 @@ export function WheelSheet({
         className={cn("relative w-full max-w-md rounded-2xl bg-card", closing ? "modal-sheet-out" : "modal-sheet-in")}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+        {/* The grabber, and the bar under it, take a downward drag that
+            follows the finger and closes past a third of the sheet or on a
+            flick (design audit, Dec 2026). The wheels keep their own
+            vertical drags, so only this strip starts one. */}
+        <div {...drag} className="touch-none">
+          <div aria-hidden className="flex justify-center pt-1.5">
+            <span className="h-1 w-9 rounded-full bg-foreground/20" />
+          </div>
+        <div className="flex items-center justify-between border-b border-border/50 px-4 pb-3 pt-1.5">
           <button type="button" onClick={() => dismiss()} className={SHEET_TEXT_BUTTON}>
             Cancel
           </button>
           <div className="flex flex-col items-center">{middle}</div>
-          <button type="button" onClick={onSave} className={cn(SHEET_TEXT_BUTTON, "font-semibold")}>
+          <button
+            type="button"
+            onClick={() => {
+              haptic("tap")
+              onSave()
+            }}
+            className={cn(SHEET_TEXT_BUTTON, "font-semibold")}
+          >
             Save
           </button>
+        </div>
         </div>
         {children}
       </div>
     </div>,
     document.body,
   )
+}
+
+/**
+ * A tick for each row a wheel passes UNDER A FINGER — an iOS picker's feel,
+ * and the haptics table's `tick` for a wheel row, which neither picker called
+ * (design audit, Dec 2026). Only Android feels it (iOS web apps cannot
+ * vibrate). Never while the wheel coasts after the lift: a haptic belongs to
+ * the gesture that caused it.
+ *
+ * The wheel library reports a value only once it settles, so the row is read
+ * off its highlight list's own `translateY` (one row = the highlight's
+ * height), watched with a MutationObserver while the sheet is open.
+ */
+function useWheelTicks(ref: RefObject<HTMLDivElement | null>, open: boolean) {
+  useEffect(() => {
+    const box = ref.current
+    if (!open || !box) return
+    let touching = false
+    const rows = new WeakMap<Element, number>()
+    const rowOf = (list: HTMLElement): number | null => {
+      const wrapper = list.parentElement
+      const h = wrapper?.clientHeight ?? 0
+      const m = /translateY\((-?[\d.]+)px\)/.exec(list.style.transform)
+      if (!h || !m) return null
+      return Math.round(-Number(m[1]) / h)
+    }
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        const list = r.target as HTMLElement
+        const row = rowOf(list)
+        if (row === null) continue
+        const was = rows.get(list)
+        rows.set(list, row)
+        if (touching && was !== undefined && was !== row) haptic("tick")
+      }
+    })
+    const lists = box.querySelectorAll<HTMLElement>("[data-rwp-highlight-list]")
+    lists.forEach((list) => {
+      const row = rowOf(list)
+      if (row !== null) rows.set(list, row)
+      observer.observe(list, { attributes: true, attributeFilter: ["style"] })
+    })
+    const down = () => (touching = true)
+    const up = () => (touching = false)
+    box.addEventListener("pointerdown", down)
+    window.addEventListener("pointerup", up)
+    window.addEventListener("pointercancel", up)
+    return () => {
+      observer.disconnect()
+      box.removeEventListener("pointerdown", down)
+      window.removeEventListener("pointerup", up)
+      window.removeEventListener("pointercancel", up)
+    }
+  }, [ref, open])
+}
+
+/** Past this share of the sheet's height, or this fast (px/ms), a drag closes it. */
+const CLOSE_SHARE = 1 / 3
+const CLOSE_VELOCITY = 0.6
+/** Movement before a press on the bar becomes a drag (a tap on Cancel stays a tap). */
+const DRAG_SLOP = 6
+
+/**
+ * The bottom sheet's downward drag. Pointer handlers for the sheet's top bar:
+ * the sheet follows the finger on a transform; let go past `CLOSE_SHARE` of
+ * its height or faster than `CLOSE_VELOCITY` and it closes (its exit then
+ * plays from where the finger left it), else it settles back on the tap curve.
+ */
+function useDragToClose(ref: RefObject<HTMLDivElement | null>, dismiss: () => void) {
+  const state = useRef<{ id: number; y0: number; y: number; t: number; v: number; dragging: boolean } | null>(null)
+  const swallowClick = useRef(false)
+  const place = (dy: number, settle: boolean) => {
+    const el = ref.current
+    if (!el) return
+    el.style.transition = settle ? "transform var(--tap-ms) var(--tap-ease)" : ""
+    el.style.transform = dy > 0 ? `translate3d(0, ${dy}px, 0)` : ""
+  }
+  return {
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.button !== 0) return
+      state.current = { id: e.pointerId, y0: e.clientY, y: e.clientY, t: e.timeStamp, v: 0, dragging: false }
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      const s = state.current
+      if (!s || s.id !== e.pointerId) return
+      const dy = e.clientY - s.y0
+      if (!s.dragging) {
+        if (dy < DRAG_SLOP) return
+        s.dragging = true
+        ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+      }
+      const dt = e.timeStamp - s.t
+      if (dt > 0) s.v = (e.clientY - s.y) / dt
+      s.y = e.clientY
+      s.t = e.timeStamp
+      place(Math.max(0, dy), false)
+    },
+    onPointerUp: (e: ReactPointerEvent) => {
+      const s = state.current
+      state.current = null
+      if (!s || !s.dragging) return
+      swallowClick.current = true
+      window.setTimeout(() => (swallowClick.current = false), 0)
+      const h = ref.current?.offsetHeight ?? 0
+      const dy = e.clientY - s.y0
+      if ((h > 0 && dy > h * CLOSE_SHARE) || s.v > CLOSE_VELOCITY) {
+        // The exit keyframe runs from this transform down.
+        if (ref.current) ref.current.style.transition = ""
+        dismiss()
+      } else place(0, true)
+    },
+    onPointerCancel: () => {
+      const s = state.current
+      state.current = null
+      if (s?.dragging) place(0, true)
+    },
+    // A drag that began on Cancel or Save is not a tap on it.
+    onClickCapture: (e: ReactMouseEvent) => {
+      if (!swallowClick.current) return
+      swallowClick.current = false
+      e.stopPropagation()
+      e.preventDefault()
+    },
+  }
 }

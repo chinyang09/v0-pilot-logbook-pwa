@@ -127,7 +127,7 @@ export function SunTimeline({
   return (
     <div className="w-full">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-baseline gap-1.5 text-[10px]">
+        <span className="flex items-baseline gap-1.5 text-[11px]">
           <span className="font-semibold uppercase tracking-wider text-muted-foreground">
             {kind === "takeoff" ? "Takeoff" : "Landing"}
           </span>
@@ -144,7 +144,7 @@ export function SunTimeline({
             style={{ left: `${pctOf(event)}%` }}
           >
             <Icon className="h-3 w-3 text-primary" aria-hidden />
-            <span className="text-[10px] font-semibold tabular-nums text-foreground">
+            <span className="text-[11px] font-semibold tabular-nums text-foreground">
               {fmt(eventUtc)}
             </span>
           </div>

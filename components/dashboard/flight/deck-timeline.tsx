@@ -766,9 +766,12 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
         </div>
       </div>
       {/* The strip fades into its edges: painted over it, not a mask on the
-          scroller, which is re-composited with every frame it scrolls. */}
-      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-card to-transparent" />
-      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-card to-transparent" />
+          scroller, which is re-composited with every frame it scrolls. Solid
+          card under the < and > (to 36px, the buttons' far edge) and fading
+          past them, so a duty bar never runs under an arrow (design audit,
+          Dec 2026: at 1180 wide the arrows sat on the bars at both ends). */}
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-14 bg-[linear-gradient(to_right,var(--card)_36px,transparent)]" />
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-14 bg-[linear-gradient(to_left,var(--card)_36px,transparent)]" />
       {/* The pointer: fixed at the centre, the instant under it named above. */}
       {/* At `pad` exactly — the content's own origin — not at 50% of a box
           whose half may be half a pixel away from it. */}

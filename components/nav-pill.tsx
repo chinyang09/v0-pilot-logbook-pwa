@@ -16,6 +16,7 @@ import { PanelLeft, ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
+import { TAB_RESELECT_EVENT } from "@/lib/utils/scroll"
 import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, TAP_EASE_CSS, headerEase, tapEase } from "@/lib/motion"
 import { PUSH_EASE, PUSH_MS } from "@/hooks/use-push-shift"
 import { Surface } from "@/components/ui/surface"
@@ -1013,6 +1014,8 @@ const PillBarContent = memo(function PillBarContent({
               setHeldIndex(drag.pressed)
               playNavGlyph(tabsRef.current?.querySelectorAll<HTMLElement>("[data-nav-glyph]")[drag.pressed])
               if (href) router.push(href, { scroll: false })
+            } else {
+              window.dispatchEvent(new Event(TAB_RESELECT_EVENT))
             }
           }
         } else bar.current?.cancel()
@@ -1142,6 +1145,12 @@ const PillBarContent = memo(function PillBarContent({
               // has committed (`heldIndex` holds it until it has).
               onClick={(e) => {
                 if (suppressClickRef.current) return
+                if (i === shownIndex) {
+                  // Already here: home, not a navigation to the same page.
+                  e.preventDefault()
+                  window.dispatchEvent(new Event(TAB_RESELECT_EVENT))
+                  return
+                }
                 setHeldIndex(i)
                 if (i !== shownIndex) playNavGlyph(e.currentTarget.querySelector<HTMLElement>("[data-nav-glyph]"))
               }}
@@ -1173,7 +1182,7 @@ const PillBarContent = memo(function PillBarContent({
                   className="flex w-full min-w-0 flex-col items-center justify-center gap-1 h-14 px-0.5 rounded-full"
                 >
                   <NavGlyph tab={tabKey} className="h-5 w-5" />
-                  <span className="max-w-full truncate text-[10px] leading-none">{tab.label}</span>
+                  <span className="max-w-full truncate text-[11px] leading-none">{tab.label}</span>
                 </span>
               )}
             </Link>

@@ -34,7 +34,8 @@ import { usePageActions } from "@/hooks/use-page-actions"
 import { mutate } from "swr"
 import { CACHE_KEYS } from "@/hooks/data"
 import { syncService } from "@/lib/sync"
-import { findVisibleScrollTarget, smoothScrollElementToTop } from "@/lib/utils/scroll"
+import { findVisibleScrollTarget, scrollHome, TAB_RESELECT_EVENT } from "@/lib/utils/scroll"
+import { EdgeSwipeBack } from "@/components/edge-swipe-back"
 
 /** Layout width of ResizableHandle (w-px) — used to convert between pixel widths and panel percentages */
 const HANDLE_WIDTH_PX = 1
@@ -371,12 +372,13 @@ function AppShellContent({ children }: AppShellProps) {
     // Scope to the given panel and skip mounted-but-hidden keep-alive pages so we
     // scroll the container the user is actually looking at.
     const target = container.current ? findVisibleScrollTarget(container.current) : null
-    if (target) smoothScrollElementToTop(target)
+    if (target) scrollHome(target)
   }, [])
 
   const scrollMainToTop = useCallback(() => smoothScrollToTop(mainPanelRef), [smoothScrollToTop])
   const scrollDetailToTop = useCallback(() => smoothScrollToTop(detailPanelRef), [smoothScrollToTop])
   const scrollMobileDetailToTop = useCallback(() => smoothScrollToTop(overlayPanelRef), [smoothScrollToTop])
+
 
   // Show the mobile overlay when the selection is explicit. Two signals:
   // - `selectionExplicit` (state): the user tapped/created something THIS
@@ -423,6 +425,16 @@ function AppShellContent({ children }: AppShellProps) {
   useEffect(() => {
     if (!showMobileOverlay) setDetailOverlayCovers(false)
   }, [showMobileOverlay])
+  // A repeat tap on the chosen tab: a phone's open detail closes first (the
+  // tab's first screen), then the page goes home (design audit, Dec 2026).
+  useEffect(() => {
+    const onReselect = () => {
+      if (showMobileOverlay) backFromDetail()
+      else scrollMainToTop()
+    }
+    window.addEventListener(TAB_RESELECT_EVENT, onReselect)
+    return () => window.removeEventListener(TAB_RESELECT_EVENT, onReselect)
+  }, [showMobileOverlay, backFromDetail, scrollMainToTop])
   useEffect(() => {
     if (!overlayLeaving) return
     const id = window.setTimeout(() => setOverlayLeaving(false), DETAIL_POP_MS)
@@ -713,6 +725,7 @@ function AppShellContent({ children }: AppShellProps) {
           </div>
           <DetailPanelContent held={showMobileOverlay ? null : overlayRoute} />
           <SheetCorners slot="detail" />
+          {showMobileOverlay && <EdgeSwipeBack target={overlayPanelRef} onBack={backFromDetail} />}
         </div>
         </FreezeDetailPanel>
       )}

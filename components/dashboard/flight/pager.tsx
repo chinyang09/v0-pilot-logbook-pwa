@@ -286,7 +286,11 @@ export function Pager({
           style={{ transform: `translateX(${-page * 100}%)` }}
         >
           {Array.from({ length: count }, (_, i) => (
-            <div key={i} className={cn("w-full shrink-0", fill && "flex flex-col", EDGE_PAD)} aria-hidden={i !== page || undefined}>
+            // Every page stays READABLE to VoiceOver and TalkBack, named
+            // "Page 2 of 2": they could not swipe to the second page, and it
+            // was hidden from them (design audit, Dec 2026). Only the eye
+            // needs one page at a time.
+            <div key={i} role="group" aria-label={`Page ${i + 1} of ${count}`} className={cn("w-full shrink-0", fill && "flex flex-col", EDGE_PAD)}>
               {pageOf(i)}
               {/* The page's own foot (the airport's QNH) swipes WITH it, in
                   the dots' row; the dots stay put over it (the owner, Dec

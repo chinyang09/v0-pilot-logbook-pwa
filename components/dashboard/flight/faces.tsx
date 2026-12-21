@@ -354,7 +354,7 @@ function GateChip({
   if (gate && was) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1" aria-label={`${side} gate ${gate}, changed from ${was}`}>
-        <span aria-hidden className="text-[10px] font-medium leading-none tracking-normal text-muted-foreground line-through decoration-[1.5px]">
+        <span aria-hidden className="text-[11px] font-medium leading-none tracking-normal text-muted-foreground line-through decoration-[1.5px]">
           {was}
         </span>
         <span aria-hidden className="gate-plate rounded-md bg-status-warning px-1.5 py-0.5 text-[11px] font-bold leading-none tracking-normal text-background shadow-sm">
@@ -429,7 +429,7 @@ function EndTime({ t, align, morph }: { t: LegEndTime | null; align: "left" | "r
   if (!t) return <span />
   return (
     <span className={cn("flex min-w-0 items-baseline gap-1 whitespace-nowrap", align === "right" && "justify-end")} suppressHydrationWarning>
-      <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{t.label}</span>
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t.label}</span>
       <span className="font-semibold text-foreground" data-morph={morph}>
         {t.time}
       </span>
@@ -480,7 +480,7 @@ function LegTicket({ brief, i, gates: showGates = true }: { brief: FlightBrief; 
         </span>
       </p>
       {(from || to || block) && (
-        <p className="flex min-w-0 items-baseline gap-2 text-[10px] leading-tight text-muted-foreground">
+        <p className="flex min-w-0 items-baseline gap-2 text-[11px] leading-tight text-muted-foreground">
           <span className="min-w-0 flex-1 truncate">{from}</span>
           {block && (
             <span className="shrink-0 tabular-nums" aria-label={`Block ${block}`} suppressHydrationWarning>
@@ -731,7 +731,7 @@ export function LegCardBody({
   const time = (e: LegEndTime | null, end: "dep" | "arr") =>
     e ? (
       <span className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
-        {e.label === "Live" && <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Live</span>}
+        {e.label === "Live" && <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Live</span>}
         {/* In the card a time takes the timeline there (the owner, Dec 2026). */}
         <TimeTap at={variant === "card" ? e.ms : null} label={`${e.label} ${f.flightNumber || ""}`.trim()}>
           <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
@@ -761,7 +761,7 @@ export function LegCardBody({
           >
             {day}
           </span>
-          <span className={cn("mt-0.5 tracking-wide", dateCol === "small" ? "text-[10px]" : short ? "text-[13px]" : "text-base", muted)} data-morph={`fl-mon-${i}`}>
+          <span className={cn("mt-0.5 tracking-wide", dateCol === "small" ? "text-[11px]" : short ? "text-[13px]" : "text-base", muted)} data-morph={`fl-mon-${i}`}>
             {month}
           </span>
         </div>
@@ -935,7 +935,7 @@ function CrewStrip({
                 {shortName(m.name)}
               </span>
               {/* The role and the history fly into the card's row. */}
-              <span className="block min-w-0 truncate text-[10px] tabular-nums text-muted-foreground">
+              <span className="block min-w-0 truncate text-[11px] tabular-nums text-muted-foreground">
                 <span data-morph={`crew-role-${crewKey(m)}`}>{role(m.role)}</span>
                 {tall && (
                   <>
@@ -982,7 +982,7 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
           </span>
           {/* Narrow, the seat goes (the card says it): the name and how often flown together keep the line. */}
           {!narrow && (
-            <span className="shrink-0 text-[10px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+            <span className="shrink-0 text-[11px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
               {crewRole(m.role, brief.authority)}
             </span>
           )}
@@ -1055,7 +1055,7 @@ export function FlightFace({
           <WidgetLabel
             right={
               count > 1 && legLabel ? (
-                <span className="shrink-0 text-[10px] font-semibold tabular-nums text-muted-foreground" data-morph="fl-legn">
+                <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground" data-morph="fl-legn">
                   {fit.gates ? legLabel : legLabel.replace(/^Legs? /, "")}
                 </span>
               ) : undefined
@@ -1463,7 +1463,7 @@ function OooiNow({ f }: { f: FlightLog }) {
     <div role="group" aria-label="Log times now, UTC" className={cn("mt-2 grid gap-1.5", fields.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
       {fields.map((k) => {
         const v = (f[k] || "").trim()
-        const label = <span className="text-[10px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
+        const label = <span className="text-[11px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
         if (v) {
           return (
             <div key={k} className="flex h-11 flex-col items-center justify-center gap-1 rounded-xl bg-muted/50" aria-label={`${OOOI_LABEL[k]} ${v} UTC`}>
@@ -1622,7 +1622,7 @@ function MoreFlagged({ rows }: { rows: Array<{ state: Requirement["state"] }> })
   const fail = flagged.some((r) => r.state === "fail")
   return (
     <span
-      className={cn("shrink-0 text-[10px] font-semibold tabular-nums", fail ? "text-destructive" : "text-status-warning")}
+      className={cn("shrink-0 text-[11px] font-semibold tabular-nums", fail ? "text-destructive" : "text-status-warning")}
       aria-label={`${flagged.length} more flagged`}
     >
       +{flagged.length}
@@ -1804,7 +1804,7 @@ export function CurrencyFace({ brief, size, fill = false }: { brief: FlightBrief
                   {r.figure.split(" · ")[0]}
                 </span>
                 {/* One line, so the figures side by side share a baseline ("Dangerous Goods" on two lifted its "Expired"). */}
-                <span className="block truncate text-[10px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
+                <span className="block truncate text-[11px] leading-tight text-muted-foreground" data-morph={`cur-name-${r.key}`}>
                   {/* Too narrow for the name ("Dangerous Go…"), its code (Dec 2026 audit). */}
                   {r.short && box && r.name.length * NAME_CHAR_PX > (box.w - 8 * (plan.n - 1)) / plan.n ? r.short : r.name}
                 </span>
@@ -1988,7 +1988,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
               {leftText(r.remainingMinutes)}
             </span>
           ) : (
-            <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
+            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
               {when}
             </span>
           )}
@@ -2005,7 +2005,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
       <div className="flex items-end justify-between gap-2">
         {change && !narrow ? (
           <span className="min-w-0 leading-tight" data-morph={`lim-change-${r.id}`}>
-            <span className="block truncate text-[10px] text-muted-foreground" suppressHydrationWarning>
+            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
               {changeDay(change, brief.now)}
             </span>
             <ChangeFigures change={change} className="block text-[11px] font-medium" />

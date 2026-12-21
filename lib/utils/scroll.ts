@@ -36,3 +36,26 @@ export function findVisibleScrollTarget(root: ParentNode): HTMLElement | null {
   }
   return fallback
 }
+
+/**
+ * Where "the top" is for a scroller: sent before the header tap or a repeat
+ * tap on the current tab scrolls it home. A list whose top is not where the
+ * pilot wants to go — the logbook, with the furthest PLANNED flight above
+ * today — takes the event (`preventDefault`) and goes to today instead, as
+ * iOS Calendar and Google Calendar do (design audit, Dec 2026).
+ */
+export const SCROLL_HOME_EVENT = "scroll-home"
+
+export function scrollHome(el: HTMLElement): void {
+  const event = new CustomEvent(SCROLL_HOME_EVENT, { bubbles: true, cancelable: true })
+  if (!el.dispatchEvent(event)) return
+  smoothScrollElementToTop(el)
+}
+
+/**
+ * A tap on the tab already chosen (the nav's own `window` event). On iOS and
+ * in Material that goes back to the tab's first screen, then scrolls it home;
+ * it used to do nothing (design audit, Dec 2026). The shell answers it
+ * (`desktop-layout.tsx`).
+ */
+export const TAB_RESELECT_EVENT = "nav-tab-reselect"

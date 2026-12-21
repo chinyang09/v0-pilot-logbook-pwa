@@ -51,7 +51,7 @@ export function PeriodSummary({
       aria-label="Period totals"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
           {resolved.rangeLabel}
         </p>
         <Link
@@ -106,7 +106,7 @@ export function PeriodSummary({
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
     <div className="text-right">
-      <p className="text-[10px] font-medium text-muted-foreground">{label}</p>
+      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
       <p className="text-lg font-semibold leading-tight text-foreground">
         {value}
         {unit && <span className="text-xs font-medium text-muted-foreground">{unit}</span>}

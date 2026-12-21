@@ -60,7 +60,7 @@ export function PeriodFlights({
       aria-label="Flights in period"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Flights</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Flights</p>
         <span className="text-[11px] tabular-nums text-muted-foreground">
           {flights.length}
         </span>

@@ -256,7 +256,7 @@ function ProfileSection() {
                     <div className="absolute inset-0 flex items-center">
                       <span className="w-full border-t border-border/60" />
                     </div>
-                    <div className="relative flex justify-center text-[10px] uppercase tracking-wide">
+                    <div className="relative flex justify-center text-[11px] uppercase tracking-wide">
                       <span className="px-2 bg-card text-muted-foreground">or use authenticator code</span>
                     </div>
                   </div>

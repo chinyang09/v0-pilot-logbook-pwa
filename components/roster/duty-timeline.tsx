@@ -1181,7 +1181,7 @@ function PointerStateRow({
     <div className="grid grid-cols-[1.25fr_1fr_1fr] gap-1 rounded-lg bg-muted/50 px-1 py-1">
       {cells.map((c, i) => (
         <div key={i} className="min-w-0 px-1.5">
-          <span className="block truncate text-[10px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
+          <span className="block truncate text-[11px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
           <span
             className={cn(
               "block truncate text-sm font-semibold leading-tight tabular-nums",
@@ -1247,9 +1247,9 @@ function RollingTabs({
             onClick={() => onChange(v.key)}
             className={cn("min-w-0 border-b-2 px-1 pb-1 pt-0.5 text-left transition-colors", active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground")}
           >
-            <span className="block truncate text-[10px] font-medium leading-tight">{v.label}</span>
+            <span className="block truncate text-[11px] font-medium leading-tight">{v.label}</span>
             <span className="block truncate text-xs font-bold leading-tight tabular-nums text-foreground">{duration(used)}</span>
-            <span className="block truncate text-[10px] leading-tight tabular-nums text-muted-foreground">/{duration(v.limit)}</span>
+            <span className="block truncate text-[11px] leading-tight tabular-nums text-muted-foreground">/{duration(v.limit)}</span>
             <span className="mt-0.5 block h-1 rounded-full bg-muted">
               <span className={cn("block h-full rounded-full", bar)} style={{ width: `${Math.min(pct, 100)}%` }} />
             </span>
@@ -1761,7 +1761,7 @@ function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; 
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
       <div className="min-w-0">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</p>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</p>
         <p className="truncate text-sm font-medium">{name}</p>
       </div>
       <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">

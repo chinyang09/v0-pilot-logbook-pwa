@@ -838,6 +838,7 @@ export default function LogbookPage() {
       >
         <FlightList
           ref={flightListRef}
+          onScrollHome={handleToday}
           flights={filteredFlights}
           duties={filteredDuties}
           calledOut={calledOut}

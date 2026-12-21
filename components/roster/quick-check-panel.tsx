@@ -264,7 +264,7 @@ export function QuickCheckPanel({
         {/* Swap mode: show future DPs to remove */}
         {mode === "swap" && futureDPs.length > 0 && (
           <div className="space-y-1">
-            <p className="text-[10px] text-muted-foreground">Tap scheduled duties to remove/swap:</p>
+            <p className="text-[11px] text-muted-foreground">Tap scheduled duties to remove/swap:</p>
             {/* pr-1: lane for the overlay scrollbar so it doesn't draw over the
                 right-aligned duty times (same fix as the dashboard flight list). */}
             <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1">
@@ -300,14 +300,14 @@ export function QuickCheckPanel({
         )}
 
         {mode === "swap" && futureDPs.length === 0 && (
-          <p className="text-[10px] text-muted-foreground text-center py-2">No scheduled future duties to swap.</p>
+          <p className="text-[11px] text-muted-foreground text-center py-2">No scheduled future duties to swap.</p>
         )}
 
         {/* Add entries */}
         {addEntries.length > 0 && (
           <div className="space-y-2">
             {addEntries.length > 1 && (
-              <p className="text-[10px] text-muted-foreground">{addEntries.length} flights to add:</p>
+              <p className="text-[11px] text-muted-foreground">{addEntries.length} flights to add:</p>
             )}
             {addEntries.map((entry) => (
               <div key={entry.id} className="relative bg-secondary/30 rounded-md p-2.5 space-y-2">
@@ -408,7 +408,7 @@ export function QuickCheckPanel({
             )}
 
             {/* Summary of changes */}
-            <div className="text-[10px] text-muted-foreground px-1">
+            <div className="text-[11px] text-muted-foreground px-1">
               {result.modifiedDates.size > 0 && (
                 <span>{result.modifiedDates.size} flight{result.modifiedDates.size !== 1 ? "s" : ""} added</span>
               )}

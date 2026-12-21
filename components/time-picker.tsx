@@ -177,13 +177,12 @@ export function TimePicker({
         </p>
       )}
 
-      {/* Wheel Picker */}
+      {/* Wheel Picker — the hours and the minutes side by side at the colon,
+          the band behind spanning just the two of them, so the time reads as
+          one number (an iOS time picker's shape). At a phone's width the two
+          halves had sat ~210px apart with the colon alone between them
+          (design audit, Dec 2026). */}
       <div className="relative px-8 py-4">
-        {/* Highlight bar */}
-        <div
-          className={`pointer-events-none absolute left-8 right-8 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
-          style={{ height: ITEM_HEIGHT }}
-        />
         {/* The clock being set, ON the selected row, where the eye is while
             the wheels turn. */}
         {!duration && (
@@ -191,43 +190,50 @@ export function TimePicker({
             {local ? "LT" : "UTC"}
           </span>
         )}
+        <div className="relative mx-auto w-full max-w-[11rem]">
+          {/* Highlight bar */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}
+            style={{ height: ITEM_HEIGHT }}
+          />
 
-        {/* Colon separator */}
-        <div
-          className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
-          style={{ height: ITEM_HEIGHT }}
-        >
-          <span className="text-xl font-semibold text-foreground">:</span>
+          {/* Colon separator */}
+          <div
+            className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+            style={{ height: ITEM_HEIGHT }}
+          >
+            <span className="text-xl font-semibold text-foreground">:</span>
+          </div>
+
+          <WheelPickerWrapper>
+            <div className="flex-1">
+              <WheelPicker
+                options={hourOptions}
+                value={hours}
+                onValueChange={(val) => setHours(val as number)}
+                infinite
+                optionItemHeight={ITEM_HEIGHT}
+                visibleCount={VISIBLE_COUNT}
+                classNames={wheelClassNames("start")}
+              />
+            </div>
+
+            {/* Spacer for colon */}
+            <div className="w-6 flex-none" />
+
+            <div className="flex-1">
+              <WheelPicker
+                options={minuteOptions}
+                value={minutes}
+                onValueChange={(val) => setMinutes(val as number)}
+                infinite
+                optionItemHeight={ITEM_HEIGHT}
+                visibleCount={VISIBLE_COUNT}
+                classNames={wheelClassNames("end")}
+              />
+            </div>
+          </WheelPickerWrapper>
         </div>
-
-        <WheelPickerWrapper>
-          <div className="flex-1">
-            <WheelPicker
-              options={hourOptions}
-              value={hours}
-              onValueChange={(val) => setHours(val as number)}
-              infinite
-              optionItemHeight={ITEM_HEIGHT}
-              visibleCount={VISIBLE_COUNT}
-              classNames={wheelClassNames("start")}
-            />
-          </div>
-
-          {/* Spacer for colon */}
-          <div className="w-6 flex-none" />
-
-          <div className="flex-1">
-            <WheelPicker
-              options={minuteOptions}
-              value={minutes}
-              onValueChange={(val) => setMinutes(val as number)}
-              infinite
-              optionItemHeight={ITEM_HEIGHT}
-              visibleCount={VISIBLE_COUNT}
-              classNames={wheelClassNames("end")}
-            />
-          </div>
-        </WheelPickerWrapper>
       </div>
     </WheelSheet>
   )

@@ -346,7 +346,7 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
       <dl className="mt-auto grid grid-cols-[auto_1fr] items-baseline gap-x-1.5 pt-1">
         {shown.map((f) => (
           <React.Fragment key={f.key}>
-            <dt className="text-[9px] font-medium uppercase leading-[14px] tracking-wider text-muted-foreground">{f.label}</dt>
+            <dt className="text-[11px] font-medium uppercase leading-[14px] tracking-wider text-muted-foreground">{f.label}</dt>
             <dd className={cn("min-w-0 truncate text-right text-[12px] font-semibold leading-[14px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
               <span data-morph={f.morph || undefined}><ClockText text={f.value} /></span>
             </dd>
@@ -355,8 +355,8 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
             {f.max && rows >= 0.75 && (
               // The whole row's width, under the label too: in the value's
               // column "max 04:31Z" was cut on a 360px phone.
-              <dd className="col-span-2 -mt-px truncate text-right text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
-                {!f.max.startsWith("min") && <span className="text-[8px] font-semibold uppercase tracking-wide">max </span>}
+              <dd className="col-span-2 -mt-px truncate text-right text-[11px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
+                {!f.max.startsWith("min") && <span className="text-[11px] font-semibold uppercase tracking-wide">max </span>}
                 <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
               </dd>
             )}
@@ -368,12 +368,12 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
     <dl className={cn("mt-auto grid auto-cols-fr grid-flow-col gap-x-3 pt-1", cols >= 2.5 && "w-fit gap-x-8")}>
       {shown.map((f) => (
         <div key={f.key} className="min-w-0">
-          <dt className="text-[9px] font-medium uppercase leading-[12px] tracking-wider text-muted-foreground">{f.label}</dt>
+          <dt className="text-[11px] font-medium uppercase leading-[12px] tracking-wider text-muted-foreground">{f.label}</dt>
           <dd className={cn("truncate text-[15px] font-semibold leading-[18px] tabular-nums", f.tone ? RAMP[f.tone].text : "text-foreground")} suppressHydrationWarning={f.live}>
             <span data-morph={f.morph || undefined}><ClockText text={f.value} /></span>
           </dd>
           {f.max && rows >= 0.75 && (
-            <dd className="truncate text-[10px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
+            <dd className="truncate text-[11px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
               {f.max.startsWith("min") ? "" : "max "}
               <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
             </dd>
@@ -407,14 +407,14 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
           over the figures (`.duty-face`: a 2 × 2 on a 360px phone) — the
           headline under them says it, in the state's colour. */}
       <div className="duty-state flex min-w-0 items-baseline gap-2">
-        <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[10px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
+        <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
           {view.state}
         </p>
         {/* Its day where it is not today's, and what the duty asks of the
             body — an early start, a late finish, the WOCL: facts to plan by,
             not faults, so muted. */}
         {aside && (
-          <span className="ml-auto shrink-0 truncate text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground" data-morph="duty-circadian" suppressHydrationWarning>
+          <span className="ml-auto shrink-0 truncate text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground" data-morph="duty-circadian" suppressHydrationWarning>
             {aside}
           </span>
         )}

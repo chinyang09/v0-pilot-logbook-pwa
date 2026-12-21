@@ -133,7 +133,7 @@ export function SummaryActions() {
           className={MENU_BUTTON}
         >
           <SlidersHorizontal className="h-[15px] w-[15px]" aria-hidden />
-          <span className="mt-0.5 text-[10px] font-semibold leading-none tabular-nums">{filterLabel}</span>
+          <span className="mt-0.5 text-[11px] font-semibold leading-none tabular-nums">{filterLabel}</span>
         </ChoicePicker>
       </HeaderControl>
       <HeaderControl>

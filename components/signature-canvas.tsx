@@ -472,7 +472,7 @@ export function SignatureCanvas({
 
         {/* Timestamp */}
         <div className="px-4 py-2 bg-muted/30 border-t border-border">
-          <p className="text-[10px] text-muted-foreground text-center">
+          <p className="text-[11px] text-muted-foreground text-center">
             Signed on{" "}
             {formatStamp(initialSignature.capturedAt)}
           </p>

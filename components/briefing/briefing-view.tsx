@@ -112,7 +112,7 @@ function FoldButton({ open, onClick, children, className }: { open: boolean; onC
 function Fig({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
     <div className="min-w-0 px-4 py-2">
-      <p className="truncate text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+      <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
       <p className="truncate text-[15px] font-semibold leading-tight tabular-nums text-foreground">{value}</p>
       {sub ? <p className="truncate text-[11px] leading-tight tabular-nums text-muted-foreground">{sub}</p> : null}
     </div>
@@ -277,7 +277,7 @@ function FuelTable({ b }: { b: Briefing }) {
       <Fold open={open}>
         {open && (
           <div className="border-t border-border/70 pb-1 text-[14px] tabular-nums">
-            <div className="grid grid-cols-[minmax(0,1fr)_5rem_3.5rem] gap-x-3 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1fr)_5rem_3.5rem] gap-x-3 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               <span />
               <span className="text-right">kg</span>
               <span className="text-right">Time</span>
@@ -344,7 +344,7 @@ function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNote
   }
   return (
     <FormSection title={`Procedures · ${route.replace("-", "–")}`}>
-      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         <span className="px-3 py-1.5" />
         <span className="border-l border-border/70 px-3 py-1.5">OFP</span>
         <span className="border-l border-border/70 px-3 py-1.5">Sector Info</span>
@@ -528,7 +528,7 @@ function NavLog({ b }: { b: Briefing }) {
       <Fold open={open}>
         {open && (
           <div className="px-4 pb-2">
-            <div className="grid grid-cols-[minmax(0,1fr)_3rem_3rem_3.5rem_3.5rem] gap-x-2 border-b border-border/70 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1fr)_3rem_3rem_3.5rem_3.5rem] gap-x-2 border-b border-border/70 py-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
               <span>Point</span>
               <span className="text-right">Time</span>
               <span className="text-right">FL</span>
@@ -832,7 +832,7 @@ function ByCategory({ views, briefingId }: { views: NotamView[]; briefingId: str
     <>
       {cats.map((c) => (
         <div key={c.cat || "-"}>
-          {c.cat && <p className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{c.cat.toLowerCase()}</p>}
+          {c.cat && <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{c.cat.toLowerCase()}</p>}
           {c.views.map((v) => (
             <NotamRow key={v.key} v={v} briefingId={briefingId} />
           ))}
@@ -1008,7 +1008,7 @@ function AirportHeader({ station }: { station: BriefingStation }) {
         {station.icao}
         {name ? <span className="font-normal text-muted-foreground"> · {name}</span> : null}
       </p>
-      <p className="shrink-0 text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{ROLE_NAME[station.role]}</p>
+      <p className="shrink-0 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">{ROLE_NAME[station.role]}</p>
     </div>
   )
 }
@@ -1016,7 +1016,7 @@ function AirportHeader({ station }: { station: BriefingStation }) {
 function NoteRow({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void }) {
   return (
     <div className="row-divider px-4 py-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
       <NoteText label={label} value={value} placeholder={placeholder} onCommit={onCommit} />
     </div>
   )
@@ -1070,7 +1070,7 @@ function AirportRow({
         </span>
         <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
           {(role || (!open && noted)) && (
-            <span className="text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
               {[role ? ROLE_NAME[station.role] : null, !open && noted ? "Notes" : null].filter(Boolean).join(" • ")}
             </span>
           )}
@@ -1333,7 +1333,7 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
               <div key={`${c.label}:${i}`} className="row-divider px-4 py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{c.label}</p>
-                  <p className={cn("shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em]", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
+                  <p className={cn("shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em]", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
                     {!c.before ? "New" : !c.after ? "Gone" : "Changed"}
                   </p>
                 </div>

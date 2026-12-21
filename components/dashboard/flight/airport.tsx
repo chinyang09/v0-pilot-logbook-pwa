@@ -90,7 +90,7 @@ function UseRow({ kind, use, morph }: { kind: "arr" | "dep"; use: RunwayUse; mor
 function Line({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <p className="flex items-baseline gap-2 text-[13px] tabular-nums">
-      <span className="w-9 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="w-9 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
       <span className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-0.5">{children}</span>
     </p>
   )
