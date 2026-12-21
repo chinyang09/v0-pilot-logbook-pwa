@@ -7,6 +7,20 @@ export const PUSH_MS = 200
 export const PUSH_EASE = "cubic-bezier(0.25, 0.1, 0.25, 1)"
 
 /**
+ * Told of every push as it starts, for what is placed on the SCREEN over a
+ * pushed box (the Flight Deck's open card, portalled to the body): it follows
+ * the box's drawn place for the slide instead of jumping once the slide's new
+ * layout is read (the owner's iPad recording, Dec 2026: "card moves later").
+ */
+const pushListeners = new Set<() => void>()
+export function onPushShift(listener: () => void): () => void {
+  pushListeners.add(listener)
+  return () => {
+    pushListeners.delete(listener)
+  }
+}
+
+/**
  * A box the opening sidebar PUSHES across, moved on a TRANSFORM instead of a
  * transitioned `width` / `left` (the motion rules: only transform and opacity
  * animate). The layout changes ONCE; what moves is a translate:
@@ -44,6 +58,7 @@ export function usePushShift(ref: React.RefObject<HTMLElement | null>, offset: n
       queueMicrotask(() => setReached(offset))
       return
     }
+    pushListeners.forEach((l) => l())
     if (offset > from) {
       const anim = el.animate(
         [{ transform: "translateX(0)" }, { transform: `translateX(${offset - from}px)` }],
