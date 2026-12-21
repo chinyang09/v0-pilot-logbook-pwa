@@ -1225,6 +1225,24 @@ fails is named in the dialog and the rest still saved, and a toast names what
 was: "2 briefings saved · TR438, TR439". One failure used to reject them all), and by the page's own import. Not from the flight form
 (the owner).
 
+**The duty's other sectors** (the owner, Dec 2026: "flights are usually
+turnaround, so it'll be ideal and useful to be able to access two flight
+brief" — the return leg's meant Back to the Flight Deck, swipe the card, tap
+Briefing): `SectorSwitch`, a `SegmentedTabs` of the sectors of the duty the
+page's flight is in (`dutySectorsOf`, `duty-flights.ts`: out from the flight
+both ways while no rest-length gap comes between legs; a positioning sector
+holds the chain but is not listed), each by its briefing id, so a sector with
+no brief opens to be prepared. "TR438 WSSS–WADD" on a turnaround, "TR438
+WADD" for three or more. Over the section list, and on a phone over the open
+section too (on a tablet the list beside it carries it). A switch REPLACES
+`id` with the History API (no server round trip, no history entry — Back to
+the deck still pops one entry) and keeps the open section; a section the
+other sector cannot show (Init A on a leg not yet briefed) becomes the
+nearest it can (`nearestSection`: an MCDU page its F-PLN, a read one its
+Airports), still open. While the sector switched to is read, the switch and
+the open section hold still. Nothing when the flight is the duty's only
+sector, or the page's brief has no logbook flight.
+
 ### The Pilot's Seat (`lib/utils/roster/pilot-role.ts`)
 
 What a pilot logs follows from ONE fact about them — are they a captain — and

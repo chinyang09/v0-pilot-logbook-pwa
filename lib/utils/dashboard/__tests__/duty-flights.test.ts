@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { outboundOf, dutyFlights, inboundLeg, legDepartureIso } from "../duty-flights"
+import { outboundOf, dutyFlights, dutySectorsOf, inboundLeg, legDepartureIso } from "../duty-flights"
 
 const at = Date.parse("2026-10-30T01:25:00Z")
 const leg = (id: string, scheduledOut: string, over: Partial<FlightLog> = {}) =>
@@ -52,6 +52,41 @@ describe("a duty's legs", () => {
   it("departs at its scheduled OUT on its UTC date", () => {
     expect(legDepartureIso(leg("x", "02:25"))).toBe("2026-10-30T02:25:00.000Z")
     expect(legDepartureIso(leg("x", ""))).toBeNull()
+  })
+})
+
+describe("a sector's duty, for its briefing (dutySectorsOf)", () => {
+  const sector = (id: string, scheduledOut: string, scheduledIn: string, over: Partial<FlightLog> = {}) =>
+    leg(id, scheduledOut, { scheduledIn, flightNumber: `TR${id.length}`, departureIcao: "WSSS", ...over })
+
+  it("lists the turnaround both ways from either leg, first flown first", () => {
+    const out = sector("out", "02:25", "05:25")
+    const back = sector("back", "06:20", "08:55")
+    const flights = [back, sector("next-duty", "19:00", "21:00"), out, sector("yesterday", "06:20", "08:55", { date: "2026-10-29" })]
+    expect(dutySectorsOf(flights, out).map((l) => l.id)).toEqual(["out", "back"])
+    expect(dutySectorsOf(flights, back).map((l) => l.id)).toEqual(["out", "back"])
+  })
+
+  it("keeps a positioning sector in the chain but does not list it, nor a simulator or a binned row", () => {
+    const pos = sector("pos", "02:00", "04:00", { entryType: "positioning" })
+    const out = sector("out", "05:00", "07:00")
+    const back = sector("back", "08:00", "10:00")
+    const flights = [pos, out, back, sector("sim", "07:30", "08:00", { entryType: "simulator" }), sector("binned", "10:30", "12:00", { deletedAt: 1 })]
+    expect(dutySectorsOf(flights, back).map((l) => l.id)).toEqual(["out", "back"])
+  })
+
+  it("crosses midnight, and leaves out a sector with no number", () => {
+    const late = sector("late", "22:00", "23:30")
+    const back = sector("back", "00:30", "02:00", { date: "2026-10-31" })
+    const blank = sector("blank", "03:00", "04:00", { date: "2026-10-31", flightNumber: "" })
+    expect(dutySectorsOf([blank, back, late], late).map((l) => l.id)).toEqual(["late", "back"])
+  })
+
+  it("is the flight alone when nothing is flown near it, or it has no time", () => {
+    const solo = sector("solo", "02:25", "05:25")
+    expect(dutySectorsOf([solo, sector("later", "16:00", "18:00")], solo).map((l) => l.id)).toEqual(["solo"])
+    const untimed = sector("untimed", "", "")
+    expect(dutySectorsOf([untimed, solo], untimed)).toEqual([untimed])
   })
 })
 

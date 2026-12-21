@@ -1199,6 +1199,28 @@ function WeatherSection({ b }: { b: Briefing }) {
   )
 }
 
+/* ── the duty's other sectors ─────────────────────────────────────────────── */
+
+export interface BriefingSector {
+  /** The sector's briefing id (`flightBriefingId`) — imported or not. */
+  id: string
+  label: string
+}
+
+/**
+ * The sectors of the duty this briefing's flight is in, as one segmented
+ * choice (the owner, Dec 2026: "flights are usually turnaround, so it'll be
+ * ideal and useful to be able to access two flight brief" — reaching the
+ * return leg's meant Back to the Flight Deck, swiping the card to the next
+ * leg and tapping Briefing again). Over the section list, and on a phone
+ * over the open section too, so the return leg's NOTAMs are one tap from
+ * the outbound's. Nothing when the flight is the duty's only sector.
+ */
+export function SectorSwitch({ sectors, value, onChange }: { sectors: BriefingSector[]; value: string; onChange: (id: string) => void }) {
+  if (sectors.length < 2) return null
+  return <SegmentedTabs tabs={sectors.map((s) => ({ value: s.id, label: s.label }))} value={value} onChange={onChange} dense={sectors.length > 2} />
+}
+
 /* ── one section, in the detail panel ────────────────────────────────────── */
 
 export function BriefingSectionPanel({
@@ -1206,6 +1228,7 @@ export function BriefingSectionPanel({
   section,
   from,
   changesFrom,
+  sectors,
 }: {
   record: BriefingRecord
   section: BriefingSectionKey
@@ -1213,12 +1236,15 @@ export function BriefingSectionPanel({
   from?: string
   /** The brief this one is topped up from, for the Changes section. */
   changesFrom?: BriefingRecord | null
+  /** The duty's other sectors (`SectorSwitch`), over the section — on a phone, where the list is hidden under it. */
+  sectors?: React.ReactNode
 }) {
   const b = record.data!
   const def = BRIEFING_SECTIONS.find((s) => s.key === section)!
   const description = `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · ${formatDay(b.flight.date, { weekday: false })} · ${from ? `from ${from}` : `OFP ${b.flight.ofpVersion}`}`
   return (
     <ReadingPanel title={def.title} description={description}>
+      {sectors}
       {section === "init-a" && <InitASection b={b} />}
       {section === "fpln" && <FplnSection b={b} />}
       {section === "sec" && <SecSection b={b} />}
@@ -1238,9 +1264,10 @@ export function BriefingSectionPanel({
  * ends and the pilot's notes on them, which belong to the airport, not to a
  * PDF (`note:airport:<ICAO>`).
  */
-export function FlightAirportsPanel({ dep, arr, description }: { dep: string; arr: string; description: string }) {
+export function FlightAirportsPanel({ dep, arr, description, sectors }: { dep: string; arr: string; description: string; sectors?: React.ReactNode }) {
   return (
     <ReadingPanel title="Airports" description={description}>
+      {sectors}
       <AirportsSection airports={{ dep, arr, alternates: [], stations: [] }} />
     </ReadingPanel>
   )
@@ -1253,11 +1280,12 @@ export function FlightAirportsPanel({ dep, arr, description }: { dep: string; ar
  * colleagues report before any brief exists (the owner, Dec 2026: "currently
  * only after uploading will it allow community input").
  */
-export function RouteNotesPanel({ dep, arr, description }: { dep: string; arr: string; description: string }) {
+export function RouteNotesPanel({ dep, arr, description, sectors }: { dep: string; arr: string; description: string; sectors?: React.ReactNode }) {
   const route = routeRef(dep, arr)
   const note = useBriefingNote("route", route)
   return (
     <ReadingPanel title="Flight Plan" description={description}>
+      {sectors}
       <div className="space-y-3">
         <p className="px-1 text-[12px] text-muted-foreground">The OFP&apos;s route and nav log come with the brief. These notes are the route&apos;s, kept for every flight on it.</p>
         <Procedures b={null} note={note} route={route} />
