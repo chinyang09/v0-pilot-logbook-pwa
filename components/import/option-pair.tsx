@@ -56,7 +56,7 @@ function OptionSide({
       <span
         className={cn(
           "block uppercase leading-none tracking-wide",
-          "text-[10px]",
+          "text-[11px]",
           active ? "opacity-80" : "opacity-70"
         )}
       >

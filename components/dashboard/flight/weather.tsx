@@ -151,7 +151,7 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
                     return (
                       <span
                         key={`${w.label}-${w.role}`}
-                        className="flex items-center gap-0.5 text-[10px] font-semibold leading-none tabular-nums"
+                        className="flex items-center gap-0.5 text-[11px] font-semibold leading-none tabular-nums"
                         aria-label={`${w.label} ${w.role === "dep" ? "departure" : "arrival"} ${clock(w.atMs)}`}
                       >
                         <Glyph className="h-3 w-3" aria-hidden />

@@ -2,6 +2,8 @@
 import { setNextPageTransition } from "@/lib/layout/page-transition";
 
 import type React from "react";
+import { haptic } from "@/lib/utils/haptics";
+import { SCROLL_HOME_EVENT } from "@/lib/utils/scroll";
 
 import {
   useState,
@@ -29,7 +31,7 @@ import { FlightCardBody } from "@/components/flight-card-body";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plane, Trash2, MoreHorizontal, FileText } from "lucide-react";
+import { Plane, Trash2, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { isOperatedFlight } from "@/lib/utils/entry-type";
 import { flightBriefingId } from "@/lib/briefing/ids";
@@ -38,11 +40,7 @@ import { SwipeableCard } from "@/components/swipeable-card";
 import { primeFlightCache } from "@/components/flight-form";
 import { FastScroll, type FastScrollItem } from "@/components/ui/fast-scroll";
 import { ScrollIndicator } from "@/components/ui/scroll-indicator";
-import {
-  FlightQuickActions,
-  type FlightQuickAction,
-  type QuickActionAnchor,
-} from "@/components/flight-quick-actions";
+import type { FlightQuickAction } from "@/components/flight-quick-actions";
 import {
   FlightContextPreview,
   type PreviewAnchor,
@@ -128,6 +126,8 @@ interface FlightListProps {
   /** What an empty list says. The page knows WHY it is empty (nothing logged
    *  yet, or a search that matched nothing) and the list does not. */
   emptyState?: React.ReactNode;
+  /** The header tap / a repeat tab tap: where "home" is for this list (today). */
+  onScrollHome?: () => void;
 }
 
 
@@ -154,14 +154,63 @@ const RAIL_CLEAR_CLASS = "[&_[data-logbook-card]]:pr-8";
  */
 const ROW_GAP_PX = 4;
 
-/** How long after a dismissal an open request is treated as the same tap. */
-const CASCADE_REOPEN_GUARD_MS = 350;
-
 /** Press-and-hold before the context preview opens. Long enough not to be
  *  mistaken for a tap, short enough to feel deliberate. */
 const HOLD_MS = 450;
 /** Movement that cancels the hold — a scroll, or the start of a swipe. */
 const HOLD_SLOP = 8;
+
+/**
+ * A card's answer to a press (design audit, Dec 2026): the pressed tint a
+ * settings row has, drawn on the card's own surface. The tint waits ~80ms
+ * (globals.css `.logbook-card-press`) so a scroll that starts on a card does not flash it,
+ * and a quick tap keeps it a moment after the finger lifts so it is seen.
+ * Written straight onto the DOM: a press must not re-render the row.
+ */
+const PRESS_LINGER_MS = 140;
+const pressTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+const pressFrom = new WeakMap<Element, { x: number; y: number }>();
+function cardSurfaceOf(row: Element): HTMLElement | null {
+  return row.querySelector<HTMLElement>('[data-slot="card"]');
+}
+function pressCard(row: Element, holding: boolean) {
+  const card = cardSurfaceOf(row);
+  if (!card) return;
+  const t = pressTimers.get(card);
+  if (t) clearTimeout(t);
+  card.setAttribute("data-pressed", "");
+  if (holding) card.setAttribute("data-holding", "");
+}
+/** `linger`: a lift (the tap landed) keeps the tint briefly; a move or cancel clears it at once. */
+function releaseCard(row: Element, linger: boolean) {
+  const card = cardSurfaceOf(row);
+  if (!card) return;
+  card.removeAttribute("data-holding");
+  const t = pressTimers.get(card);
+  if (t) clearTimeout(t);
+  if (!linger) {
+    card.removeAttribute("data-pressed");
+    return;
+  }
+  pressTimers.set(card, setTimeout(() => card.removeAttribute("data-pressed"), PRESS_LINGER_MS));
+}
+/** A press that has moved past the slop is a scroll or a swipe: drop the tint. */
+function movePress(e: React.PointerEvent) {
+  const from = pressFrom.get(e.currentTarget);
+  if (!from) return;
+  if (Math.abs(e.clientX - from.x) > HOLD_SLOP || Math.abs(e.clientY - from.y) > HOLD_SLOP) {
+    pressFrom.delete(e.currentTarget);
+    releaseCard(e.currentTarget, false);
+  }
+}
+/** Whether a pointerdown on a row is a press on the CARD (not a control, not an open swipe panel). */
+function isCardPress(e: React.PointerEvent): boolean {
+  const target = e.target as Element | null;
+  if (target?.closest?.("button, a, input, textarea, [data-swipe-actions]")) return false;
+  return e.currentTarget.getAttribute("data-swipe-open") !== "true";
+}
+/** Shared classes for the pressed tint and the hold's ease-in (see globals.css `[data-holding]`). */
+const CARD_PRESS = "data-[pressed]:bg-secondary/50 logbook-card-press";
 
 // Callbacks receive the flight so the parent can pass stable (useCallback)
 // handlers — inline `() => …` closures would give every card new props each
@@ -170,7 +219,6 @@ interface SwipeableFlightCardProps {
   flight: FlightLog;
   onEdit: (flight: FlightLog) => void;
   onDelete: (flight: FlightLog) => void;
-  onMore: (flight: FlightLog, at: QuickActionAnchor) => void;
   onHold: (flight: FlightLog, at: PreviewAnchor) => void;
   /** Opens the flight's briefing — the leading (swipe-right) action. */
   onBriefing: (flight: FlightLog) => void;
@@ -184,7 +232,6 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
   flight,
   onEdit,
   onDelete,
-  onMore,
   onHold,
   onBriefing,
   isSelected = false,
@@ -209,13 +256,13 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
     <SwipeableCard
       onPointerDown={(e) => {
         cancelHold();
+        if (isCardPress(e)) pressCard(e.currentTarget, !isLocked);
         // A press on one of the row's CONTROLS is not a press on the row.
         //
         // These hooks are on the outer container, so the swipe panel's buttons
-        // are inside them — and a thumb resting on the `…` for the 450ms this
-        // hold takes is an ordinary tap, not a long press. Without this, tapping
-        // `…` opened the PREVIEW instead of the cascade on a phone, where a tap
-        // is comfortably slower than on a trackpad.
+        // are inside them — and a thumb resting on Delete or Briefing for the
+        // 450ms this hold takes is an ordinary tap, not a long press. A tap on
+        // a phone is comfortably slower than on a trackpad.
         const target = e.target as Element | null;
         if (target?.closest?.("button, a, input, textarea, [data-swipe-actions]")) return;
         // Nor is a press on a row whose SWIPE PANEL is already out. The actions
@@ -235,6 +282,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
         // without them reports (0, 0), and framer reads the point off the
         // event it ends on.
         const { pointerId, pointerType, clientX, clientY } = e;
+        const rowEl = e.currentTarget;
         holdRef.current = setTimeout(() => {
           holdRef.current = null;
           // END THIS CARD'S POINTER SESSION before the preview opens. framer
@@ -252,6 +300,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
               bubbles: true,
             })
           );
+          if (rowEl) releaseCard(rowEl, false);
           onHold(flight, box);
         }, HOLD_MS);
       }}
@@ -260,10 +309,17 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
         if (!from) return;
         if (Math.abs(e.clientX - from.x) > HOLD_SLOP || Math.abs(e.clientY - from.y) > HOLD_SLOP) {
           cancelHold();
+          releaseCard(e.currentTarget, false);
         }
       }}
-      onPointerUp={cancelHold}
-      onPointerCancel={cancelHold}
+      onPointerUp={(e) => {
+        cancelHold();
+        releaseCard(e.currentTarget, true);
+      }}
+      onPointerCancel={(e) => {
+        cancelHold();
+        releaseCard(e.currentTarget, false);
+      }}
       // Stable across the virtualiser recycling this row, so an armed delete
       // keeps its overlay while the list scrolls. NOT `flight-…`: that is the
       // row wrapper's DOM id (performDelete measures it), and SwipeableCard
@@ -303,28 +359,10 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
             ]
           : undefined
       }
+      // Swipe LEFT: Delete, and only Delete (design audit, Dec 2026). Next,
+      // Return, Repeat, Share and Lock are the press-and-hold preview's —
+      // they used to cascade out of a `…` here too, two menus for one set.
       actions={[
-        {
-          // `…` opens the rest of the card's actions as their own buttons,
-          // cascading out of this one — see FlightQuickActions. `keepOpen`
-          // because the row they belong to should stay put beneath them.
-          icon: <MoreHorizontal className="h-5 w-5" />,
-          ariaLabel: "More actions",
-          onClick: (rect) => {
-            if (!rect) return;
-            onMore(flight, {
-              left: rect.left,
-              top: rect.top,
-              width: rect.width,
-              height: rect.height,
-            });
-          },
-          keepOpen: true,
-          // See `fireOnPointerUp` — the click after a swipe was being eaten on
-          // device, which cost the first tap every time.
-          fireOnPointerUp: true,
-          variant: "secondary",
-        },
         {
           icon: <Trash2 className="h-5 w-5" />,
           ariaLabel: "Delete flight",
@@ -346,6 +384,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           // morph as a second copy of the same flight. Only the hover/selected
           // colours ever wanted a transition here.
           "bg-card border-border cursor-pointer relative py-0 transition-colors",
+          !isSelected && CARD_PRESS,
           isLocked && "opacity-75",
           isSelected && "bg-primary/20 border-primary",
           !isSelected && "hover:bg-muted/50",
@@ -392,6 +431,14 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
   return (
     <SwipeableCard
       id={`duty-card-${row.key}`}
+      onPointerDown={(e) => {
+        if (!isCardPress(e)) return;
+        pressFrom.set(e.currentTarget, { x: e.clientX, y: e.clientY });
+        pressCard(e.currentTarget, false);
+      }}
+      onPointerMove={movePress}
+      onPointerUp={(e) => releaseCard(e.currentTarget, true)}
+      onPointerCancel={(e) => releaseCard(e.currentTarget, false)}
       onClick={() => onEdit(entry)}
       actions={[
         {
@@ -405,6 +452,7 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
       <Card
         className={cn(
           "overflow-hidden bg-card border-border py-0 gap-0 cursor-pointer transition-colors",
+          !isSelected && CARD_PRESS,
           isSelected && "border-primary/50 bg-primary/5"
         )}
       >
@@ -481,6 +529,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       headerContent,
       selectedFlightId,
       emptyState,
+      onScrollHome,
     },
     ref
   ) {
@@ -488,6 +537,21 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     const newFlightPilotFlying = preferences.logging.newFlightPilotFlying;
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
+    // "Home" for the logbook is TODAY, not the top: the top is the furthest
+    // planned flight (design audit, Dec 2026). See `scrollHome`.
+    const onScrollHomeRef = useRef(onScrollHome);
+    useEffect(() => {
+      onScrollHomeRef.current = onScrollHome;
+    });
+    useEffect(() => {
+      const onHome = (e: Event) => {
+        if (!onScrollHomeRef.current || e.target !== scrollContainerRef.current) return;
+        e.preventDefault();
+        onScrollHomeRef.current();
+      };
+      window.addEventListener(SCROLL_HOME_EVENT, onHome);
+      return () => window.removeEventListener(SCROLL_HOME_EVENT, onHome);
+    }, []);
     // The panels above push the list on a transform, not a height (see hook).
     const { spacerRef, pushedRef } = useFlipPush(topSpacerTransition !== "none", PANEL_MS, PANEL_EASE, EXIT_MS);
     const isExternalScrollRef = useRef(false);
@@ -804,31 +868,14 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       onDeleted?.();
     }, [onDeleted]);
 
-    // ─── The `…` cascade ───
-    // Opened from the swipe panel's own `…` button, and anchored to it, so the
-    // run of extra actions comes out of the control that asked for them. The
-    // swipe panel deliberately stays OPEN underneath (`keepOpen`).
-    const [held, setHeld] = useState<{ flight: FlightLog; at: QuickActionAnchor } | null>(null);
-    // When the cascade is dismissed by a tap on the `…` itself, the two halves
-    // of that tap can land on either side of the unmount: the capture-phase
-    // swallow closes it on `pointerup`, React tears the listeners down, and the
-    // `click` that follows is no longer swallowed — so it reaches the button
-    // and reopens. Chromium/Android orders it that way; WebKit did not, which
-    // is why it looked like a platform bug. A close STAMP settles it either
-    // way: an open request arriving in the wake of a close is that same tap.
-    const closedAtRef = useRef(0);
-    const closeCascade = useCallback(() => {
-      closedAtRef.current = Date.now();
-      setHeld(null);
-    }, []);
     // ─── The press-and-hold context preview ───
-    // A different thing from the `…` cascade: that is a menu you go to, this is
-    // a LOOK at one row without leaving your place in the list.
+    // A LOOK at one row without leaving your place in the list, and the one
+    // home of the card's actions beyond Delete and Briefing.
     const [preview, setPreview] = useState<{ flight: FlightLog; at: PreviewAnchor } | null>(null);
     const handleHold = useCallback((flight: FlightLog, at: PreviewAnchor) => {
       // Any open swipe panel would sit under the overlay; close it first.
       window.dispatchEvent(new CustomEvent("swipe-card-close-others", { detail: null }));
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(8);
+      haptic("tap");
       setPreview({ flight, at });
     }, []);
 
@@ -841,19 +888,9 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       [router],
     );
 
-    const handleMore = useCallback((flight: FlightLog, at: QuickActionAnchor) => {
-      if (Date.now() - closedAtRef.current < CASCADE_REOPEN_GUARD_MS) return;
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(6);
-      setHeld({ flight, at });
-    }, []);
-
-    // Shared by the `…` cascade and the context preview — one action set, one
-    // implementation. The caller passes its own flight because the two hold it
-    // in different state.
+    // The context preview's actions.
     const handleQuickAction = useCallback(
-      async (action: FlightQuickAction, from?: FlightLog) => {
-        const source = from ?? held?.flight;
-        if (!source) return;
+      async (action: FlightQuickAction, source: FlightLog) => {
         if (action === "lock") {
           await handleToggleLock(source);
           return;
@@ -887,7 +924,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
             .catch(() => {});
         }
       },
-      [held, handleToggleLock, onEdit, newFlightPilotFlying]
+      [handleToggleLock, onEdit, newFlightPilotFlying]
     );
 
     // FastScroll selection handler (year-based) with instant scrolling
@@ -1093,7 +1130,6 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
                               flight={row.flight}
                               onEdit={handleEdit}
                               onDelete={performDelete}
-                              onMore={handleMore}
                               onHold={handleHold}
                               onBriefing={handleBriefing}
                               isSelected={selectedFlightId === row.key}
@@ -1158,14 +1194,6 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           )}
         </div>
 
-        {held && (
-          <FlightQuickActions
-            flight={held.flight}
-            anchor={held.at}
-            onSelect={handleQuickAction}
-            onClose={closeCascade}
-          />
-        )}
         {preview && (
           <FlightContextPreview
             flight={preview.flight}

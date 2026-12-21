@@ -75,6 +75,9 @@ function DialogClose({
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+const DIALOG_MOTION =
+  "ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:duration-[240ms] data-[state=closed]:duration-[180ms]"
+
 function DialogOverlay({
   className,
   ...props
@@ -84,6 +87,8 @@ function DialogOverlay({
       data-slot="dialog-overlay"
       className={cn(
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-[105]",
+        // The app's clock: in on the panel curve over PANEL_MS, out over EXIT_MS.
+        DIALOG_MOTION,
         // Black at 50% is invisible over a dark app and grey mush over a light
         // one — the veil is much lighter in light mode. See MODAL_SCRIM.
         MODAL_SCRIM,
@@ -120,7 +125,13 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-[110] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 outline-none sm:max-w-lg",
+          // The app's own alert surface (design audit, Dec 2026): the card, its
+          // 16px corners and its motion — it settles in from 105% on the
+          // panel curve and leaves on EXIT_MS. It was the stock dialog: 8px
+          // corners on the page colour and a 95% zoom on its own timing, so the
+          // import screens looked like a different app.
+          "bg-card data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-105 fixed top-[50%] left-[50%] z-[110] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-lg outline-none sm:max-w-lg",
+          DIALOG_MOTION,
           className
         )}
         {...props}

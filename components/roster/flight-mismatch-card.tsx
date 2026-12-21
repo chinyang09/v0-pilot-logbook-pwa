@@ -149,7 +149,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
               key={row.id}
               className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5"
             >
-              <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {flightFieldLabel(row.field ?? "")}
               </span>
               <OptionPair

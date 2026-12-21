@@ -511,6 +511,10 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
       if (cellPx <= 0) return undefined;
       return (bar) => {
         if (!bar.span.detail) return false;
+        // A duty split by the end of a week stays ONE line on both sides of
+        // the break: two lines on one side made the same duty read as two
+        // kinds of entry (design audit, Dec 2026 — 536/7 VVTS over 26/27 Dec).
+        if (bar.continuesLeft || bar.continuesRight) return false;
         const width = labelWidth(`${bar.span.label} ${bar.span.detail}`);
         return width != null && width > 0 && width * TWO_LINE_BELOW > barTextWidth(bar, cellPx);
       };

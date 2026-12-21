@@ -1859,7 +1859,7 @@ function FlightFormImpl({
     titleRef: identityEndRef,
     spacerRef: titleSpacerRef,
     onScroll: onScrollTitle,
-  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, headerTitle, scrollContainerRef, "fade");
+  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, headerTitle, scrollContainerRef, "shown");
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLElement>) => {
       handleScrollSave();

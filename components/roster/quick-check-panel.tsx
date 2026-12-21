@@ -61,6 +61,10 @@ const VIOLATION_TYPE_LABELS: Record<string, string> = {
  * `type="time"`: the browser's own controls, boxed "mm/dd/yyyy" in the
  * browser's locale and with no word on which clock the time was in. The
  * scenario reads report and debrief as UTC, and the picker says so.
+ *
+ * `duration` is the flight time, H:MM through the same wheel the flight form
+ * uses for its hours (design audit, Dec 2026). It was a decimal number field
+ * stepping by 0.5 — "1.5" here and "1:30" everywhere else in the app.
  */
 function PickerField({
   kind,
@@ -68,7 +72,7 @@ function PickerField({
   value,
   onChange,
 }: {
-  kind: "date" | "time"
+  kind: "date" | "time" | "duration"
   label: string
   value: string
   onChange: (value: string) => void
@@ -77,21 +81,27 @@ function PickerField({
   const shown = value ? (kind === "date" ? formatDateShort(value) : value) : "—"
   return (
     <div>
-      <span className="text-[10px] text-muted-foreground">{label}</span>
+      <span className={QC_LABEL}>{label}</span>
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`${label}: ${value || "not set"}${kind === "time" ? " UTC" : ""}`}
-        className="mt-0.5 flex h-9 w-full items-center rounded-md border border-input bg-transparent px-2 text-xs tabular-nums text-foreground transition-colors active:bg-muted/50"
+        className={cn(QC_FIELD, "flex items-center bg-transparent text-left text-foreground transition-colors active:bg-muted/50")}
       >
         {shown}
-        {kind === "time" && value && <span className="ml-1 text-[10px] text-muted-foreground">Z</span>}
+        {kind === "time" && value && <span className="ml-1 text-xs text-muted-foreground">Z</span>}
       </button>
       {open &&
         (kind === "date" ? (
           <DatePicker initialDate={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} />
         ) : (
-          <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} />
+          <TimePicker
+            initialTime={value}
+            onSelect={onChange}
+            onClose={() => setOpen(false)}
+            label={label}
+            duration={kind === "duration"}
+          />
         ))}
     </div>
   )
@@ -99,13 +109,28 @@ function PickerField({
 
 let nextChangeId = 1
 
+/**
+ * The Quick Check's fields are text-sized like every other field on a phone
+ * (16px — the app's rule, so iOS never zooms into one), with 11px labels, the
+ * app's floor for words (design audit, Dec 2026; they were 12 and 10).
+ */
+const QC_LABEL = "text-[11px] text-muted-foreground"
+const QC_FIELD = "mt-0.5 h-10 w-full rounded-md border border-input px-2 text-base tabular-nums md:text-sm"
+
+/** "6:00" → 360. Anything unreadable counts as no flight time. */
+function minutesOf(hmm: string): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hmm.trim())
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0
+}
+
 interface ChangeEntry {
   id: string
   type: "add" | "remove"
   date: string
   reportTime: string
   debriefTime: string
-  flightHours: string
+  /** H:MM. */
+  flightTime: string
   sectors: string
   targetDutyId: string
 }
@@ -117,7 +142,7 @@ function newAddEntry(): ChangeEntry {
     date: tomorrow(),
     reportTime: "06:00",
     debriefTime: "14:00",
-    flightHours: "6",
+    flightTime: "06:00",
     sectors: "2",
     targetDutyId: "",
   }
@@ -159,7 +184,7 @@ export function QuickCheckPanel({
       date: dpDate,
       reportTime: "",
       debriefTime: "",
-      flightHours: "",
+      flightTime: "",
       sectors: "",
       targetDutyId: dpId,
     }
@@ -180,7 +205,7 @@ export function QuickCheckPanel({
         date: dpDate,
         reportTime: "",
         debriefTime: "",
-        flightHours: "",
+        flightTime: "",
         sectors: "",
         targetDutyId: dpId,
       }]
@@ -195,7 +220,7 @@ export function QuickCheckPanel({
       date: c.date,
       reportTime: c.type === "add" ? c.reportTime : undefined,
       debriefTime: c.type === "add" ? c.debriefTime : undefined,
-      flightMinutes: c.type === "add" ? Math.round((parseFloat(c.flightHours) || 0) * 60) : undefined,
+      flightMinutes: c.type === "add" ? minutesOf(c.flightTime) : undefined,
       sectorCount: c.type === "add" ? (parseInt(c.sectors) || 1) : undefined,
       targetDutyId: c.type === "remove" ? c.targetDutyId : undefined,
     }))
@@ -239,7 +264,7 @@ export function QuickCheckPanel({
         {/* Swap mode: show future DPs to remove */}
         {mode === "swap" && futureDPs.length > 0 && (
           <div className="space-y-1">
-            <p className="text-[10px] text-muted-foreground">Tap scheduled duties to remove/swap:</p>
+            <p className="text-[11px] text-muted-foreground">Tap scheduled duties to remove/swap:</p>
             {/* pr-1: lane for the overlay scrollbar so it doesn't draw over the
                 right-aligned duty times (same fix as the dashboard flight list). */}
             <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1">
@@ -275,14 +300,14 @@ export function QuickCheckPanel({
         )}
 
         {mode === "swap" && futureDPs.length === 0 && (
-          <p className="text-[10px] text-muted-foreground text-center py-2">No scheduled future duties to swap.</p>
+          <p className="text-[11px] text-muted-foreground text-center py-2">No scheduled future duties to swap.</p>
         )}
 
         {/* Add entries */}
         {addEntries.length > 0 && (
           <div className="space-y-2">
             {addEntries.length > 1 && (
-              <p className="text-[10px] text-muted-foreground">{addEntries.length} flights to add:</p>
+              <p className="text-[11px] text-muted-foreground">{addEntries.length} flights to add:</p>
             )}
             {addEntries.map((entry) => (
               <div key={entry.id} className="relative bg-secondary/30 rounded-md p-2.5 space-y-2">
@@ -317,21 +342,14 @@ export function QuickCheckPanel({
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
+                  <PickerField
+                    kind="duration"
+                    label="Flight Time"
+                    value={entry.flightTime}
+                    onChange={(flightTime) => updateChange(entry.id, { flightTime })}
+                  />
                   <div>
-                    <Label htmlFor={`qc-${entry.id}-flight`} className="text-[10px] text-muted-foreground">Flight (h)</Label>
-                    <Input
-                      id={`qc-${entry.id}-flight`}
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      inputMode="decimal"
-                      value={entry.flightHours}
-                      onChange={(e) => updateChange(entry.id, { flightHours: e.target.value })}
-                      className="h-9 text-xs px-2 mt-0.5"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor={`qc-${entry.id}-sectors`} className="text-[10px] text-muted-foreground">Sectors</Label>
+                    <Label htmlFor={`qc-${entry.id}-sectors`} className={QC_LABEL}>Sectors</Label>
                     <Input
                       id={`qc-${entry.id}-sectors`}
                       type="number"
@@ -339,7 +357,7 @@ export function QuickCheckPanel({
                       inputMode="numeric"
                       value={entry.sectors}
                       onChange={(e) => updateChange(entry.id, { sectors: e.target.value })}
-                      className="h-9 text-xs px-2 mt-0.5"
+                      className={QC_FIELD}
                     />
                   </div>
                 </div>
@@ -390,7 +408,7 @@ export function QuickCheckPanel({
             )}
 
             {/* Summary of changes */}
-            <div className="text-[10px] text-muted-foreground px-1">
+            <div className="text-[11px] text-muted-foreground px-1">
               {result.modifiedDates.size > 0 && (
                 <span>{result.modifiedDates.size} flight{result.modifiedDates.size !== 1 ? "s" : ""} added</span>
               )}

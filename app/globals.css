@@ -437,6 +437,14 @@ html.dark { color-scheme: dark; }
   padding-bottom: var(--chrome-bottom);
 }
 
+/* The left and right safe areas — an iPhone held sideways (the camera
+   cut-out, the rounded corners). The app shell takes them once, so every
+   panel's own gutter sits inside them. 0 on Android and on an iPad. */
+.safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
 /* The one panel gutter — see `--panel-gutter`. Use this on a panel's content
    wrapper instead of a hand-picked `px-*`, so main, detail and the sidebar
    keep the same edge. */
@@ -748,6 +756,41 @@ textarea:focus-within {
 @keyframes deck-card-away { to { opacity: 0; visibility: hidden; } }
 .deck-card-away { animation: deck-card-away var(--nav-cross-ms) linear forwards; }
 .deck-card-back { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
+/* A modal's own surface and its scrim (design audit, Dec 2026). The scrim
+   fades on the same clock as the surface in BOTH directions — it used to snap
+   on at full strength under a sheet that slid in, and the whole thing vanished
+   in one frame on close. In: the panel curve, PANEL_MS. Out: EXIT_MS, held
+   by `useExitPresence` until it ends. */
+/* A logbook card under a press-and-hold eases in toward 98%, as an iOS cell
+   does before its context menu, so the preview does not arrive as a
+   surprise (design audit, Dec 2026). It waits 150ms — a tap or the start of
+   a scroll never shows it — and lands as the 450ms hold opens the preview. */
+.logbook-card-press { transition: background-color var(--tap-ms) var(--tap-ease), border-color var(--tap-ms) var(--tap-ease), transform var(--tap-ms) var(--tap-ease); }
+/* The tint waits 80ms on the way in (a scroll that starts on a card never
+   flashes it) and clears at once on the way out. */
+.logbook-card-press[data-pressed] { transition-delay: 80ms, 0ms, 0ms; }
+.logbook-card-press[data-holding] { transform: scale(0.98); transition: background-color var(--tap-ms) var(--tap-ease) 80ms, border-color var(--tap-ms) var(--tap-ease), transform 300ms var(--panel-ease) 150ms; }
+@media (prefers-reduced-motion: reduce) { .logbook-card-press[data-holding] { transform: none; } }
+@keyframes modal-scrim-in { from { opacity: 0; } }
+@keyframes modal-scrim-out { to { opacity: 0; } }
+@keyframes modal-sheet-in { from { transform: translate3d(0, calc(100% + 1rem + env(safe-area-inset-bottom)), 0); } }
+@keyframes modal-sheet-out { to { transform: translate3d(0, calc(100% + 1rem + env(safe-area-inset-bottom)), 0); } }
+@keyframes modal-pop-in { from { opacity: 0; transform: scale(1.05); } }
+@keyframes modal-pop-out { to { opacity: 0; transform: scale(0.96); } }
+@keyframes modal-rise-in { from { opacity: 0; transform: translate3d(0, 16px, 0); } }
+@keyframes modal-rise-out { to { opacity: 0; transform: translate3d(0, 16px, 0); } }
+.modal-scrim-in { animation: modal-scrim-in var(--panel-ms) var(--panel-ease) backwards; }
+.modal-scrim-out { animation: modal-scrim-out var(--exit-ms) var(--panel-ease) forwards; pointer-events: none; }
+.modal-sheet-in { animation: modal-sheet-in var(--panel-ms) var(--panel-ease) backwards; }
+.modal-sheet-out { animation: modal-sheet-out var(--exit-ms) var(--panel-ease) forwards; pointer-events: none; }
+.modal-pop-in { animation: modal-pop-in var(--panel-ms) var(--panel-ease) backwards; }
+.modal-pop-out { animation: modal-pop-out var(--exit-ms) var(--panel-ease) forwards; pointer-events: none; }
+.modal-rise-in { animation: modal-rise-in var(--panel-ms) var(--panel-ease) backwards; }
+.modal-rise-out { animation: modal-rise-out var(--exit-ms) var(--panel-ease) forwards; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .modal-sheet-in, .modal-pop-in, .modal-rise-in { animation-name: modal-scrim-in; }
+  .modal-sheet-out, .modal-pop-out, .modal-rise-out { animation-name: modal-scrim-out; }
+}
 .detail-fade-enter { animation: detail-fade-in 180ms ease-out 60ms backwards; }
 .detail-route-leave { animation: detail-fade-out var(--nav-cross-ms) linear both; }
 .page-fade-in { animation: nav-fade-in var(--nav-tab-in-ms) linear backwards; }

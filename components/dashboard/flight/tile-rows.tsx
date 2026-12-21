@@ -70,7 +70,7 @@ export function TileRows({
       <div ref={box} className="absolute inset-0 overflow-hidden">
         {/* A caption only over rows that are shown. */}
         {caption && (
-          <p data-caption="" className={cn("truncate pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", fit === 0 && "invisible")}>
+          <p data-caption="" className={cn("truncate pt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", fit === 0 && "invisible")}>
             {caption}
           </p>
         )}
@@ -80,7 +80,7 @@ export function TileRows({
               key={r.key}
               className={cn("border-t border-border/50 py-1.5 leading-tight", !caption && i === 0 && "mt-2", i >= fit && "invisible")}
             >
-              <p className="truncate text-[9px] font-medium uppercase tracking-wider text-muted-foreground">{r.label}</p>
+              <p className="truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{r.label}</p>
               <p className="truncate text-[12px] tabular-nums" suppressHydrationWarning>
                 <span className={cn("font-semibold", r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground")}>
                   {r.value}

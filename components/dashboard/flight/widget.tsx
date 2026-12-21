@@ -209,7 +209,7 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
         // "+2" is not cut to "CURREN…" on a 360px phone's 2 × 2 (Dec 2026 audit).
         className={cn(
           "truncate font-medium uppercase text-muted-foreground",
-          inCard ? "text-[11px] tracking-wide" : "text-[10px] tracking-[0.12em] @max-[6.5rem]:tracking-[0.02em]",
+          inCard ? "text-[11px] tracking-wide" : "text-[11px] tracking-[0.12em] @max-[6.5rem]:tracking-[0.02em]",
         )}
         data-morph={title ? "label" : "eyebrow"}
       >

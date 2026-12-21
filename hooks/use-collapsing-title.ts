@@ -19,18 +19,24 @@ import { clearHeaderTitle, setHeaderTitle } from "@/lib/layout/header-title"
  *   fades in; the distance is measured in a ResizeObserver callback and
  *   `onScroll` costs one comparison per event, writing only when the answer
  *   flips.
+ * - "shown": the small copy stands in the bar from the first frame (the
+ *   flight form: a pushed screen names itself in its bar on iOS and in a
+ *   Material top app bar, and with two legs on one day its first rows —
+ *   Type, Date — do not say which leg it is; design audit, Dec 2026).
  */
 export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
   key: string | null,
   title: string | undefined,
   scrollerRef?: RefObject<HTMLElement | null>,
-  mode: "fly" | "fade" = "fly",
+  requested: "fly" | "fade" | "shown" = "fly",
 ) {
+  const shown = requested === "shown"
+  const mode: "fly" | "fade" = requested === "fly" ? "fly" : "fade"
   const [owner] = useState(() => Symbol("header-title"))
   const titleRef = useRef<T>(null)
   const spacerRef = useRef<HTMLDivElement>(null)
   const thresholdRef = useRef<number | null>(null)
-  const collapsedRef = useRef(false)
+  const collapsedRef = useRef(shown)
 
   const publish = useCallback(
     (collapsed: boolean) => {
@@ -45,7 +51,7 @@ export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
   const evaluate = useCallback(
     (scrollTop: number) => {
       const threshold = thresholdRef.current
-      if (mode !== "fade" || !key || !title || threshold == null) return
+      if (mode !== "fade" || shown || !key || !title || threshold == null) return
       // Collapsed once the bulk of the title is under the bar — the last few
       // pixels are the descenders, and waiting for them reads as a lag.
       const collapsed = scrollTop > threshold - 8
@@ -53,7 +59,7 @@ export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
       collapsedRef.current = collapsed
       publish(collapsed)
     },
-    [mode, key, title, publish]
+    [mode, shown, key, title, publish]
   )
 
   useEffect(() => {
@@ -63,7 +69,7 @@ export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
   }, [key, title, owner, publish])
 
   useEffect(() => {
-    if (mode !== "fade") return
+    if (mode !== "fade" || shown) return
     const titleEl = titleRef.current
     const spacer = spacerRef.current
     if (!titleEl || !spacer || !key || !title) return
@@ -76,7 +82,7 @@ export function useCollapsingTitle<T extends HTMLElement = HTMLHeadingElement>(
     ro.observe(titleEl)
     ro.observe(spacer)
     return () => ro.disconnect()
-  }, [mode, key, title, evaluate, scrollerRef])
+  }, [mode, shown, key, title, evaluate, scrollerRef])
 
   const onScroll = useCallback((e: UIEvent<HTMLElement>) => evaluate(e.currentTarget.scrollTop), [evaluate])
 

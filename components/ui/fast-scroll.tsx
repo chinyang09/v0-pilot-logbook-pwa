@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { haptic } from "@/lib/utils/haptics"
 
 export interface FastScrollItem {
   key: string
@@ -47,12 +48,9 @@ export function FastScroll({
 
   const currentKey = hoveredKey || activeKey
 
-  // Trigger haptic feedback on mobile devices
-  const triggerHaptic = React.useCallback(() => {
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-      navigator.vibrate(5)
-    }
-  }, [])
+  // A tick per year passed — through `haptic()`, whose 14ms a Pixel can feel
+  // (a bare 5ms barely started the motor).
+  const triggerHaptic = React.useCallback(() => haptic("tick"), [])
 
   /**
    * The rail's box, taken once per drag.

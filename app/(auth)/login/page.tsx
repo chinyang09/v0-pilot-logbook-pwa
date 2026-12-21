@@ -856,7 +856,10 @@ export default function LoginPage() {
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                       autoFocus
                     />
-                    <p className="text-xs text-white/40 text-center">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
+                    {/* The one line that says how to get back in: 13px at 75% white with a
+                        soft shadow under the words, so the photo cannot wash
+                        them out (it was 12px at 40%, design audit Dec 2026). */}
+                    <p className="text-[13px] leading-snug text-white/75 text-center [text-shadow:0_1px_6px_rgb(0_0_0/0.6)]">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
                   </div>
 
                   <Button

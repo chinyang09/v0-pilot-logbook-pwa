@@ -75,7 +75,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
-| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), pending actions, the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
+| `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
@@ -3372,8 +3372,11 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
   along the bar was not felt (the owner, Dec 2026). Android has `navigator.vibrate`
   and iOS does not; nothing looks or behaves differently without it, so it is
   not a platform branch. Only ever inside the gesture that caused it. (The
-  older direct `navigator.vibrate` calls — the year rail, the countdown — are
-  as they were.)
+  older direct `navigator.vibrate` calls — the year rail at 5ms, the preview at
+  8 and the `…` at 6 — went through `haptic()` in the design audit, Dec 2026.)
+  A wheel row ticks while a finger turns it (`useWheelTicks` in
+  `wheel-sheet.tsx`, read off the highlight list's transform — the library
+  reports a value only on settle), Save taps, and a switch taps on change.
 
 ### The Logbook's Virtualized List
 
@@ -4000,15 +4003,23 @@ the page's own refresh. It is NOT a confirmation — the delete has already
 happened — so it does not reopen the countdown question. A new delete path
 calls `showUndoToast` after the soft delete succeeds.
 
-**The one exception is "Sign out of all devices"** (`app/(app)/account/page.tsx`),
-which still uses `CountdownConfirmButton`. It is not a delete: nothing is
-recoverable afterwards because there is nothing to recover — the only undo is
-signing back in on each device, so the pause before it fires is the whole
-safety net.
+The toast behaves like a Material snackbar (design audit, Dec 2026): its timer
+is HELD while a finger is on it and while the app is in the background
+(`holdUndoToast` / `releaseUndoToast`, counted), it gets at least 1.5s more
+once let go, a sideways swipe sends it away, and an Undo that FAILS replaces it
+with "Couldn't restore. It's still in the Bin." — it used to close as if the
+flight were back.
 
-`SwipeableCard`'s `holdToConfirm` / `holdDuration` / `cancelLabel` props and the
-`lib/utils/pending-actions.ts` registry behind them are still in place for that
-one caller. Do not wire them to a delete again.
+**"Sign out of all devices"** (`app/(app)/account/page.tsx`) is not a delete:
+nothing is recoverable afterwards — the only undo is signing back in on each
+device. It asks ONCE, through `appConfirm` (destructive, so it starts on
+Cancel, which is the bold answer), saying every device will need to sign in
+again (design audit, the owner's call, Dec 2026: "Both cuts"). It was the last
+user of a 10-second countdown confirm (`CountdownConfirmButton`,
+`useCountdownConfirm`, `HoldProgressBorder`, `SwipeableCard`'s
+`holdToConfirm` and the `pending-actions` registry), the one place in the app
+that asked you to wait out a timer; all of that is gone. Do not bring a timed
+confirm back.
 
 ### Camera OCR (`lib/ocr/oooi-extractor.ts`)
 
@@ -4194,13 +4205,12 @@ re-renders).
   vertical gesture scrolls the list natively and never fights the horizontal
   swipe. Release settles open on the panel curve (`SPRING`, a 240ms tween) and
   shut on the 180ms exit (`EXIT`); a fast flick opens via velocity.
-- **Actions** (`SwipeAction[]`): `onClick` receives the BUTTON's own box, so an
-  action that opens something can anchor it to itself (the flight card's `…`),
-  and `keepOpen` leaves the panel up afterwards — for an action that reveals
-  more actions, the row they belong to has to stay put beneath them. Every
+- **Actions** (`SwipeAction[]`): `onClick` receives the BUTTON's own box, for
+  an action that anchors something to it, and the panel closes after every
+  tap (`keepOpen` went with the flight card's `…` cascade, Dec 2026). Every
   action FIRES ON THE LIFT (`fireOnPointerUp`, on by default; `false` opts
   out), not on the click: straight after a swipe the click is lost on device,
-  so Delete took two taps where `…` (already on the lift) took one. The lift
+  so Delete took two taps where an action on the lift took one. The lift
   counts only for a press that STARTED on that button — a swipe released
   over Delete never deletes — and a keyboard click (`detail === 0`) still
   fires. Rendered
@@ -4215,15 +4225,6 @@ re-renders).
   "Clear" are allowed). Destructive **delete/logout** actions are **icon-only**
   app-wide — omit `label` and set `ariaLabel` for accessibility (don't reintroduce
   visible "Delete"/"Revoke" text).
-- **Confirm-by-countdown** (`holdToConfirm`, `holdDuration`, `cancelLabel` —
-  names kept for the call sites): a tap does **not** fire the action, it ARMS
-  it. The panel closes and a **confirm overlay** covers the row — the content
-  behind is greyscaled + slightly blurred + black-tinted ("the past"), a
-  progress border (`HoldProgressBorder`) traces the **card** from 12 o'clock
-  clockwise as the time runs out, and a centred pill reads `Cancel delete 9`.
-  Left alone it fires; the pill cancels. Dragging is disabled while the overlay
-  is up. See "Destructive Actions: Countdown, not Hold" above for the timer
-  ownership rules — they are the load-bearing part.
 - **Variants:** `variant="card"` (default — standalone rounded card) and
   `variant="row"` (inline divider row inside a grouped `FormSection`). A
   swiped `row` **morphs** into a rounded, lifted card (`bg-secondary`).
@@ -4252,7 +4253,7 @@ re-renders).
   listener; the owner, Nov 2026): the header, the calendar, the page. A press
   on ANOTHER swipeable row (`[data-swipe-card]`) only closes — its click is
   swallowed, so the first tap closes and the second opens, as a native list
-  does. A menu the row opened (the `…` cascade) owns the taps while it is up.
+  does. While a menu is up (`menu-lock` — the context preview) it owns the taps.
   A TAP on the open row's own content closes it on the LIFT (within
   `TAP_SLOP_PX`), and its click is swallowed — the click straight after a
   swipe is lost on device, so it took two taps on the row itself (the owner's
@@ -4321,19 +4322,6 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
 - Ambient motion (the sync sweep, a spinner) runs only while it means
   something and is skipped off screen (`content-visibility` on a hidden page).
 
-- **`components/ui/countdown-confirm-button.tsx`** (`CountdownConfirmButton`) —
-  the shared confirm control, used by the swipe confirm overlay and the account
-  page's "Sign out of all devices". Built on `hooks/use-countdown-confirm.ts` (a
-  `MotionValue` progress 0→1 via rAF, with the whole-second label guarded so it
-  re-renders at 1Hz rather than per frame). Accepts an external `progress`
-  MotionValue so a surrounding surface can advance in lock-step, and
-  `showBorder={false}` when that surface owns the border (the swipe overlay puts
-  the border on the card, not the pill).
-- **`components/ui/hold-progress-border.tsx`** (`HoldProgressBorder` +
-  `topCenterRoundedRectPath`) — an SVG rounded-rect stroke that draws from **12
-  o'clock clockwise** (custom path; a `<rect>` starts at a corner), thickening,
-  glowing and intensifying with `progress`. Uses a per-instance (`useId`)
-  gradient stroke. Sized to its positioned parent via a ResizeObserver.
 - **`components/ui/border-glide.tsx`** (`BorderGlide`) — a glowing segment that
   **glides around** the rounded border (a "border beam"), used on the TOTP login
   OTP group while verifying. The full-border "confirmed" glow stays via the
@@ -4635,7 +4623,7 @@ off the owner's recording: 49px behind at 600px/s —, kept between the first
 **A thing you press is a CAPSULE (or circle) on the control surface; a thing
 you read is a rounded RECTANGLE on the card surface.** It used to depend on
 where you were: glass capsules in the header, `bg-secondary` rounded squares
-in the swipe panel, the `…` cascade and the context preview, bordered
+in the swipe panel, the (since removed) `…` cascade and the context preview, bordered
 `rounded-md` boxes for `Button`, accent-coloured LIST ROWS for panel actions.
 In the context preview the action row was the same flat slab as the flight
 card above it, so the owner could not tell the actions from the card.
@@ -4672,7 +4660,7 @@ card above it, so the owner could not tell the actions from the card.
   surface that clips (the swipe panel: the row has to clip, its content slides
   out of it) — drops the shadow, which the row's edge cut off into a grey band
   with a straight bottom on the light theme. `.control-surface-float` — over
-  LIVE content (the context preview's actions, the `…` cascade) — is the same
+  LIVE content (the context preview's actions) — is the same
   flat control lifted by a hairline and the menu's shadow. It was the glass's
   translucent face; the owner (Dec 2026): "no requirement to have glass
   buttons and surface anymore". `.menu-surface` (every menu) is flat too, on
@@ -6772,6 +6760,52 @@ app's look:
   gesture bar, so there is no band to fade toward and nothing renders. Same
   rule, different OS geometry.
 
+### The design audit's rules (Android and iOS, Dec 2026)
+
+From the owner's "Fix the design audit" (the audit doc: 10 bugs, 16
+improvements, 2 cuts). What a new surface owes:
+
+- **A modal plays its exit.** `useExitPresence(open)` (`hooks/use-exit-presence.ts`)
+  keeps it drawn for `EXIT_MS` after `open` goes false and says `closing`;
+  `useLeaveThen(onClose)` is the same for a surface its PARENT unmounts
+  (`{open && <TimePicker/>}`): it plays the exit, then calls `onClose`. The
+  scrim is its OWN layer so it fades without fading the surface:
+  `.modal-scrim-in/-out`, with `.modal-sheet-*` (a bottom sheet),
+  `.modal-pop-*` (an alert) and `.modal-rise-*` (the signature screen) in
+  globals.css — panel curve in, `EXIT_MS` out, a fade under reduced motion.
+  Wheel sheet, app alert and signature screen use them; the stock `Dialog`
+  takes the card surface, 16px corners and the same clock.
+- **A bottom sheet has a grabber and closes on a downward drag** of its top
+  bar (past a third, or a flick — `useDragToClose` in `wheel-sheet.tsx`). The
+  wheels keep their own vertical drags.
+- **A destructive alert makes CANCEL the bold answer** (iOS), and starts on it.
+- **A logbook card answers a press**: the settings row's tint
+  (`bg-secondary/50`) 80ms after touch-down (a scroll never flashes it), kept
+  ~140ms after a quick tap so it is seen, and under a hold a 98% ease from
+  150ms (`.logbook-card-press`). Written onto the DOM, never into state.
+- **"Home" is where the pilot wants to go.** The header tap and a repeat tap
+  on the chosen tab (`TAB_RESELECT_EVENT`) go through `scrollHome`
+  (`lib/utils/scroll.ts`), which sends a cancelable `scroll-home` first: the
+  logbook takes it and goes to TODAY (its top is the furthest planned
+  flight). A repeat tab tap on a phone closes an open detail first.
+- **Back on a phone's detail overlay is also a swipe from the left edge**
+  (`components/edge-swipe-back.tsx`) — an installed iOS web app has no system
+  one. Android's own gesture takes that edge first.
+- **11px is the floor for words and figures** (iOS 11pt, Material 11sp). Kept
+  smaller on purpose: chart ticks and axis labels (FDP timeline, deck
+  timeline, headroom spark, currency dots, sun timeline), the badges inside
+  14–16px circles and crew initials, and the month calendar's bars and day
+  numbers, whose fixed 12px lanes are the owner's compact rows.
+- **The app shell clears the left and right safe areas** (`.safe-x`): an
+  installed iOS web app ignores the manifest's portrait lock.
+- **The flight form names itself in the bar from the first frame**
+  (`useCollapsingTitle(…, "shown")`).
+- **Rest has a name for each figure**: "Rest So Far · Min" (so far/whole) on
+  the FDP page, "Rest Before Report" on the deck's duty card.
+- **One drawer button at every width**: the header's hides while the sidebar
+  is open, a phone's overlay sidebar included.
+- **A switch is 28×48**, its knob stretching under a press, and taps.
+
 ## Database Schema
 
 ### User Database (Dexie — `userDb`)
@@ -6912,46 +6946,25 @@ When making changes, be aware of these high-impact files:
 
 **Flight card gestures:**
 - `components/flight-quick-actions.tsx` — the flight card's extra actions (Next
-  Leg / Return Trip / Duplicate / Share / Lock), cascading out of a `…` button
-  in the row's SWIPE PANEL. The panel is `[…] [delete]`.
+  / Return / Repeat / Share / Lock) and the button they are drawn on
+  (`QUICK_ACTION_ITEMS`, `ACTION_TILE_PX`, `actionTileClass`,
+  `ACTION_LABEL_CLASS`). They live in ONE place: the context preview's action
+  row (below).
 
-  **The press-and-hold menu it replaced is gone, and the reason is the gesture,
-  not the presentation.** A hold is invisible: nothing on the card advertised
-  it, it competed with the swipe and the scroll for the same pointer, and
-  holding a row inside a virtualised scroller turned into a long fight with
-  whichever engine was delivering the events (an orphaned framer session
-  dragging the held card, a few px of finger drift before the menu appeared,
-  each needing its own counter-measure). The swipe panel is already the card's
-  "what can I do to this" surface and it is already discoverable, so the extra
-  actions belong in it.
+  **The `…` cascade that repeated them out of the swipe panel is GONE** (design
+  audit, the owner's call, Dec 2026: "Both cuts"). It made four gestures on one
+  card and two menus for one action set; on iOS (Mail, Messages) and in
+  Material a swipe holds one to three DIRECT actions and a long press holds
+  everything else. So the swipe LEFT is Delete only, the swipe RIGHT is
+  Briefing, and the hold is the one home of the rest. With it went its reopen
+  guard, its capture-phase swallow, its portal and the swipe action's
+  `keepOpen`. Do not bring a second menu back into the swipe panel.
 
-  **They are not a popover — they are the SWIPE PANEL'S OWN BUTTON, repeated.**
-  Each option is a 64px CIRCLE on the action surface (`.control-surface`, see
-  "The Action Surface") carrying its icon over a `text-xs` word, CENTRED on the
-  `…`, and they travel out from it one after another (`STAGGER_MS`) — the panel
-  extending rather than a dialog appearing over it. The swipe panel's buttons
-  are capsules on the same surface, so the run is visibly the same family as
-  the control it came out of. The word goes INSIDE the circle — outside it,
-  floating over a dense list, it landed on a flight's route.
-
-  They were `bg-secondary` rounded squares, deliberately NOT glass, and that
-  is what the owner reported against: in the context preview the action row
-  was the same flat slab as the card above it and read as more card. The
-  objection to glass was legibility over a list (a translucent slab showed the
-  cards through the labels); the action surface is the glass face's PAINTED
-  half — opaque, the colour the finished glass reads as, with its rim — so it
-  is the same material as a header control and nothing shows through.
-
-  `ACTION_TILE_PX` / `actionTileClass` / `ACTION_LABEL_CLASS` are exported
-  and the context preview uses them, so the two surfaces are the same control
-  in different arrangements rather than two that resemble each other.
-
-  One word each, and the icons are **aeroplanes distinguished by ATTITUDE**.
-  A plain plane repeated three times was tried and rejected for the obvious
-  reason — "next leg", "return trip" and "duplicate" are all flights, so three
-  identical planes distinguish nothing — and a relational set (an arrow, a
-  two-way arrow, a stack) was tried in its place. The attitude answers both at
-  once: they are unmistakably flights AND they differ.
+  Each action is a 64px CIRCLE on the action surface (`.control-surface
+  .control-surface-float`, see "The Action Surface") carrying its icon over a
+  `text-xs` word — the SWIPE PANEL's own button, not a shape of its own. One
+  word each, and the icons are **aeroplanes distinguished by ATTITUDE** (three
+  identical planes distinguished nothing; a relational set was tried too):
 
   | | Icon | Reads as |
   |---|---|---|
@@ -6963,76 +6976,24 @@ When making changes, be aware of these high-impact files:
   on the clipboard, and what actually happens is that a whole new flight is
   created.
 
-  Rendered through a PORTAL, so the card's own size never changes — a menu that
-  grew the row would move every row below it (measured: card height 110 before
-  and 110 with the cascade open). The `…` action passes `keepOpen`, so the
-  swipe panel stays put underneath (measured: row x = −144 with the cascade up)
-  — the run has to look like it came out of a control that is still there.
-
-  Direction is DERIVED at render from the anchor, not held in state: down by
-  default, up when the run would not fit below (measured: a card whose `…` sits
-  at y 712 puts its last item at 432, i.e. above the anchor). One answer, known
-  on the first render, so the column can never paint downward and then flip.
-
-  **The `…` fires on the LIFT, not on the click** (`fireOnPointerUp`). A click
-  is the fragile half of a tap: an engine can suppress it after a drag, a
-  capture-phase guard can swallow it, and it arrives last. On device the first
-  tap on `…` after a swipe did nothing at all — the second worked — which is
-  the shape a lost click makes. Chromium does not reproduce it, so this is a
-  mitigation by construction rather than a measured before/after: `pointerup`
-  is the same gesture one step earlier, with none of that ordering.
-
-  **A dismissing tap on the `…` itself needs a guard** (`CASCADE_REOPEN_GUARD_MS`).
-  The two halves of that tap can land on either side of the unmount: the
-  capture-phase swallow closes the cascade on `pointerup`, React tears the
-  listeners down, and the `click` that follows is no longer swallowed — so it
-  reaches the button and reopens. Chromium orders it that way and WebKit did
-  not, which is why it looked like a platform bug; a close STAMP settles it on
-  both. An open request arriving within 350ms of a close IS that same tap.
-
-  **While it is open the app can still be MOVED but not OPERATED**, and that
-  rule is inherited wholesale from the hold menu — it was hard-won and none of
-  it was about the hold. The line is drawn at **`pointerdown`/`touchstart` in
-  the CAPTURE phase with `stopPropagation` and NOT `preventDefault`**:
-  - `stopPropagation` means the event never reaches any React or framer-motion
-    handler, so no other row's drag can start.
-  - withholding `preventDefault` leaves the browser's own default — the
-    compositor-driven touch scroll — completely untouched. Scrolling is not
-    delivered through the listeners being cut, which is the whole trick.
-    (Measured: an identical touch drag scrolls the logbook 0→285px with a menu
-    open and 0→285px without it.)
-
-  A full-screen scrim is the obvious alternative and it is worse — it kills the
-  scroll too. `mousedown` additionally takes `preventDefault`, which is what
-  stops a text field taking focus on a desktop click. `click`/`pointerup` are
-  swallowed and close it; `scroll`/`wheel`/`touchmove` only close it. The
-  swallow ARMS on a timer, because the tap that opened the cascade has not
-  dispatched its click yet and would otherwise close it on the same gesture.
-
-  **And the rows are made UNTOUCHABLE, not merely un-listened-to**
-  (`lib/utils/menu-lock.ts`). Blocking events at the capture phase says the
-  same thing, but only for the events you thought to block, in the order the
-  engine happens to deliver them — which is why that took three passes and a
-  card still moved slightly on iOS each time. While a menu is open
-  `SwipeableCard` sets **`pointer-events: none`** on its root (and passes
-  `drag={false}`), so the row stops being a hit-test target altogether:
-  nothing can drag it, focus it, activate it or even give it `:active`,
-  whatever any engine sends. It costs nothing, because a touch that misses the
-  row lands on the SCROLLER behind it, which still scrolls natively. A
-  `useSyncExternalStore` module store carries the flag, so the cards get it in
-  the same commit the menu opens rather than a frame later.
+  While the preview is open the rows are made UNTOUCHABLE
+  (`lib/utils/menu-lock.ts`): `SwipeableCard` sets `pointer-events: none` on
+  its root and passes `drag={false}`, so nothing behind can be dragged,
+  focused or activated, and a touch that misses the row still scrolls the list
+  behind it natively. A `useSyncExternalStore` module store carries the flag,
+  so the cards get it in the same commit the menu opens.
 - `components/flight-context-preview.tsx` — the PRESS-AND-HOLD context
   preview. A hold lifts one row out of the list, shows the detail the compact
   card has no room for (the four OOOI times, block, flight, night, reg, and
   remarks if there are any) and puts the same action set in a row beneath it.
 
-  It is deliberately NOT the `…` cascade, and the split is the point of having
-  both. The cascade is a MENU: you know what you want to do, and you go to a
-  control that advertises itself in the swipe panel. This is a LOOK: you are
-  scanning the list, you want to know more about one row without leaving your
-  place, and a hold is the gesture that has always meant "tell me about this".
-  The actions come along because once you are looking at it, acting on it is
-  the obvious next thing.
+  It is a LOOK: you are scanning the list, you want to know more about one row
+  without leaving your place, and a hold is the gesture that has always meant
+  "tell me about this". Since Dec 2026 it is also the ONE home of the card's
+  actions beyond Delete and Briefing (the `…` cascade went, above). While the
+  hold runs the card shows its pressed tint at 80ms and eases toward 98% from
+  150ms (`.logbook-card-press[data-holding]`), so the preview does not arrive
+  as a surprise; the scale clears the moment the preview opens over it.
 
   Its scrim dismisses only a tap that STARTED on it (`scrimPressRef`): the
   finger lifting off the hold is the same gesture, and an engine may still
@@ -7087,16 +7048,14 @@ When making changes, be aware of these high-impact files:
   it fires it dispatches a synthetic `pointercancel` on `window` so framer
   cannot carry a half-started drag into the overlay (that was the ghost swipe).
   The same `menu-lock` applies, so nothing behind the scrim is a hit-test
-  target. `QUICK_ACTION_ITEMS` is shared with the cascade — one action set, so
-  the two surfaces cannot drift apart.
+  target.
 
   **A press on one of the row's CONTROLS is not a press on the row.** The
   pointer hooks are on `SwipeableCard`'s OUTER container, so the swipe panel's
-  buttons are inside them — and a thumb resting on the `…` for the 450ms this
-  hold takes is an ordinary tap, not a long press. Without the guard, tapping
-  `…` opened the PREVIEW instead of the cascade on a phone, where a tap is
-  comfortably slower than on a trackpad. The hold bails when the press begins
-  on a `button`/`a`/`input`/`textarea` or inside `[data-swipe-actions]`.
+  buttons are inside them — and a thumb resting on Delete or Briefing for the
+  450ms this hold takes is an ordinary tap, not a long press. The hold bails
+  when the press begins on a `button`/`a`/`input`/`textarea` or inside
+  `[data-swipe-actions]`.
 - `lib/utils/derive-flight.ts` — what a derived flight carries. Everything that does not change between two legs (aircraft, crew, role) and NOTHING that is a record of a specific flight having happened (OOOI, takeoffs/landings, signature, lock, import + sync stamps) — copying those forward would fabricate a logbook entry.
 - `components/signature-dialog.tsx` — signing, full screen. Orientation-agnostic by construction: the surface fills what is left after the chrome, and the strokes are normalised to their own bounding box, so a signature drawn in landscape renders identically in portrait.
 
@@ -7118,7 +7077,6 @@ When making changes, be aware of these high-impact files:
 
 **Swipe & Forms:**
 - `components/swipeable-card.tsx` — The single swipe-to-reveal primitive (framer-motion). Used by all lists, the flight form rows, and the crew/aircraft detail rows.
-- `lib/utils/pending-actions.ts` — armed destructive actions; outlives the row that armed them.
 - `components/ui/form-section.tsx` — Shared grouped section card + header.
 - `components/ui/settings-row.tsx` — Shared `SettingsRow`/`ToggleRow`/`ReadOnlyRow` (inset divider, blended inline inputs, swipe-to-clear).
 - `hooks/use-crew-form.tsx` + `components/crew-form-body.tsx` — Shared crew form state + body (crew detail panel and `[id]` page are thin wrappers).
@@ -7188,8 +7146,8 @@ When making changes, be aware of these high-impact files:
 - Do not use `display:none` for hiding keep-alive pages — `visibility:hidden` is required to preserve scroll positions and virtualizer measurements
 - Do not re-add swipe "full-swipe to auto-trigger the primary action" to `SwipeableCard` — it was intentionally removed; actions fire only on button tap
 - Do not add a delete path without `showUndoToast` after it — the toast is how a one-tap delete tells the user it happened and how to take it back. It runs AFTER the soft delete; it is never a gate in front of one
-- Do not put a confirmation in front of a delete — not a dialog, not a hold, not an armed countdown. Deleting is one tap and `Recently Deleted` is the undo (30 days). The countdown machinery survives for exactly ONE caller, "Sign out of all devices", because that genuinely has no undo; do not wire `holdToConfirm` to a delete again
-- Do not move the armed-action timer back inside `SwipeableCard` — it lives in `lib/utils/pending-actions.ts` because a virtualised list recycles rows, and an in-component timer meant scrolling away silently cancelled the deletion. And always pass a **data-derived `id`** to a card that can be armed; the `useId()` fallback changes on recycle and orphans the registry entry
+- Do not put a confirmation in front of a delete — not a dialog, not a hold, not an armed countdown. Deleting is one tap and `Recently Deleted` is the undo (30 days). "Sign out of all devices", which genuinely has no undo, asks once through `appConfirm`; there is no timed confirm anywhere in the app (the countdown machinery was removed, Dec 2026)
+- Always pass a **data-derived `id`** to a `SwipeableCard` in a virtualised list — the `useId()` fallback changes when the list recycles the row
 - Do not move the sidebar's gravity blob back into a non-scrolling overlay translated from a scroll listener — that is a main-thread reaction to a scroll that already happened, so the blob trails the items by a frame. It belongs inside the scroller, where it moves on the compositor; the top band is masked anyway, so there is no overshoot clipping to protect it from
 - Do not give the morph different open and close leads — one `MORPH_LEAD` keeps the two directions exact mirrors, which is what makes the top pill and the bottom pill read as the same animation
 - Do not put a `backdrop-filter` back into the sidebar backdrop, the modal backdrop, or a blur back into the header band. Progressive BLUR is a chain of full-viewport readbacks that re-rasterise whenever the backdrop or the geometry changes — under the sidebar that is every frame of the morph, and under a header it is every scroll frame. All three are progressive DARKENING now (`SIDEBAR_BACKDROP_RAMP`, `--modal-scrim-core`, and `ChromeFade`'s single 1.8px layer under its veil), which is one paint and a composited opacity
@@ -7505,7 +7463,7 @@ When making changes, be aware of these high-impact files:
 - Do not add the sidebar's floating-strip treatment to only one morph — `DesktopPillMorph` and `MobilePillMorph` must both float the toggle/sync strip over the nav with `topInset`, or the scroll-under silently works on desktop and not on a phone. And keep the dissolve mask on the blob overlay as well as the nav (on the OUTER, untranslated element), or the blob stays solid in a band where its own row has faded out
 - Do not re-enable the native scrollbar on an app scroller — iOS draws its indicator across the scroller's whole box, i.e. from the screen edge over the status bar. Scrollers carry `scrollbar-hide` + `components/ui/scroll-indicator.tsx` as the FIRST CHILD; it draws the same affordance inset to `--chrome-top` / `--nav-bottom-offset`, so it starts below the action buttons like a native scroll view's `scrollIndicatorInsets` while content still scrolls under the chrome. At either end it must **compress against the end of its track**, not ride the rubber-band: progress is clamped so the thumb is already parked, and the overscroll distance squashes it (asymptotically, so a hard fling never collapses it to nothing)
 - Do not cache the scroll indicator's scroller box behind a ResizeObserver alone — opening the sidebar SLIDES the main panel across without resizing it (`0..360` → `199..559`), so no observer fires and the thumb stays at the closed layout's right edge, drawing a grey rule down the middle of the flight cards. Re-read the box in the update
-- Do not rely on the cascade's event blocking alone to keep cards still — while a menu is open `SwipeableCard` sets `pointer-events: none` on its root and drops `drag` (`lib/utils/menu-lock.ts`). Intercepting events only covers the events you thought of, in the order an engine happens to send them; removing the row as a hit-test target covers all of them, and the touch still reaches the scroller behind it so the list keeps scrolling. The lock is a COUNTED hold (`setMenuOpen(true)` takes one, `false` releases one): with a single flag, whichever overlay's cleanup ran last decided the answer, so a menu closing as another opened could unlock the rows under the one still up
+- Do not rely on an overlay's event blocking alone to keep cards still — while a menu is open `SwipeableCard` sets `pointer-events: none` on its root and drops `drag` (`lib/utils/menu-lock.ts`). Intercepting events only covers the events you thought of, in the order an engine happens to send them; removing the row as a hit-test target covers all of them, and the touch still reaches the scroller behind it so the list keeps scrolling. The lock is a COUNTED hold (`setMenuOpen(true)` takes one, `false` releases one): with a single flag, whichever overlay's cleanup ran last decided the answer, so a menu closing as another opened could unlock the rows under the one still up
 - Do not move the scroll indicator's thumb back INSIDE the scroller — it is a `position: fixed` element in `document.body`, placed against the scroller's cached box. It lived on a sticky anchor inside the scroller once, with its drift measured and cancelled per frame: that pinned correctly while a finger dragged, but the rubber-band RELEASE is compositor-animated and the correction runs on the main thread from coalesced scroll events, so the track visibly snapped back with the bounce. Nothing inside the scroller can win that race. The zero-height sticky marker that remains is only a rubber-band **sensor** (its drift is the bounce distance for engines that clamp `scrollTop`) and is read at the TOP only — at the bottom it stays pinned, so measuring there returns the whole scrolled distance and collapses the thumb
 - Do not let the logbook's first card butt against the chrome, or start it lower than any other page — `LIST_TOP_GAP` is `--content-top-gap` (16px) under the band (a large title sits closer, 3px under it, as the Claude app's). It is DROPPED while the search or the calendar is open: that panel's own bottom edge is the separation there, and the gap read as slack hanging off the calendar (measured: first card at 415, exactly the calendar's bottom)
 - Do not give a page's content its own bottom padding on top of the shared clearance — one clearance per scroller, from `--chrome-bottom` (`.pb-chrome` / `.h-chrome-bottom`), and a card list's per-row gap belongs on the row's TOP (`pt-1`), never its bottom. A trailing per-row gap stacks on the spacer and lands that panel's last row lower than every other panel's (the logbook, aircraft, airports and crew lists each had one; the logbook's 8px is subtracted from its spacer because its wrapper padding can't move)
@@ -7537,8 +7495,6 @@ When making changes, be aware of these high-impact files:
 - Do not let the calendar's HEIGHT depend on its width — the rows are a fixed height, which is what lets a single month (`SINGLE_PANE_PX`) be wider than a dual pane (`MONTH_PANE_PX`) without the width toggle resizing the calendar under the flight list. Give both modes the one header row (a per-pane caption was 12px of difference), and keep a cap in the split layout: uncapped, a single month stretched across the wide panel for the frames before the dual-month switch caught up
 - Do not thin the rim by dropping the conic's FLANKS — iOS's controls have a hairline you can see ALL THE WAY ROUND, and at flanks of ~0.05 three-quarters of the perimeter had none. Keep the lobes concentrated (that is what reads as light on a curve) and the flanks around 0.22; the ring's WIDTH (`--softness`, and `.Highlight`'s padding with it) is the separate knob, and it is only free to be fine BECAUSE the flanks hold the continuity
 - Do not go back to ONE image input for the camera button — Android 14+ answers `accept="image/*"` with its Photo Picker, which has no camera. Two inputs (one `capture="environment"`), chosen from `PhotoSourceMenu`, whose rows are `<label>`s so the picker opens inside the tap (iOS refuses a file input opened outside the gesture)
-- Do not open the flight card's `…` cascade behind a blocking scrim — the page must stay scrollable underneath (a scroll dismisses it) while taps are swallowed at the capture phase so nothing activates. And arm that swallow on a short timer, or the click from the tap that OPENED it closes it on the same gesture
-- Do not let the `…` cascade leave `pointerdown`/`touchstart` alone — they must be `stopPropagation`'d in the CAPTURE phase, or a swipe elsewhere still reaches framer-motion and reveals that row's swipe panel with the menu up. And do not add `preventDefault` to them: that is what would kill the compositor's touch scroll, which is the one interaction the menu is supposed to allow (`preventDefault` belongs on `mousedown`, to stop desktop focus, and on the swallowed `click`/`pointerup`)
 - Do not put `themeColor` back in the layout's `viewport` export, and do not sync the status bar from an effect keyed on `resolvedTheme` — Next re-renders the static tags on every client navigation (the bar went dark again on the second page), and the effect runs before next-themes sets the class (the bar lagged a launch behind). The boot script owns the tag and follows the class
 - Do not leave a page without a title (the logbook aside, whose calendar hangs from the bar) — a page passes `title` to `PageContainer` — one laid out to the height (the Flight Deck) with `fill` too, so its title still slides into the bar like every other page's (a title standing in the bar alone, `useBarTitle`, is gone). And anything that hangs from the bar over a large title (the Summary's calendar) holds the title docked while it is open (`holdTitleDocked`), as the header search does
 - Do not snap a panel's title while a finger is on the panel, and do not move it on its own clock — it FOLLOWS THE SCROLL (`components/header-title.tsx`, the owner, Dec 2026: "when touch not end yet I should not snap … When still scrolling it should follow path normally"): a copy over the heading (which goes transparent, so a screen reader still reads it) is placed per scroll event along `pathAt` — measured off the owner's video of the Claude app: UP evenly with the scroll, ACROSS and SMALLER on an ease-out cubic of the same progress (`across`), so it goes out to the right first and then up into the bar — shrinking to 17px at the start of the bar's title cell, scaled about its top-left. Only at REST (no finger, no scroll for `SETTLE_IDLE_MS`) does a title left part of the way settle, by SCROLLING the panel (`animateScrollTop`, `SETTLE_MS`): into the bar when MORE THAN HALF of it is in the header area (`overHalfIn` — its middle above the bar's foot; the owner's rule), else back into the page. Its progress runs over the scroll at which the SHEET meets the band (`.page-sheet`), not the title's own rise. Measure from LAYOUT offsets (`offsetIn`), never a rect. Keep the copy above the leading button (`z-[2]`), and give the content exactly the room for the title to dock (`data-title-room`, `fitRoom`: the panel plus the dock distance) — no free play past it. The flight form's route row keeps the old "fade" mode
@@ -7617,9 +7573,8 @@ When making changes, be aware of these high-impact files:
 - Do not tear the context preview down on the dismissing tap — the morph runs BOTH ways, so closing collapses it back onto the row first. And keep the source row `invisible` while it is up, or the copy opening on top of it shows the same flight twice through the scrim
 - Do not switch a `motion` component's `style` between two differently-shaped objects — a motion component does NOT clear a style property that merely disappears from the object. Measured on the context preview: the collapsed branch set `position`/`top`/`left`/`height` and the expanded branch omitted them, so they stayed on the element for the whole morph, the card never left the row, and there was no layout change for `layout` to animate. Supply every key in BOTH states
 - Do not release a `useBackDismiss` marker synchronously in the effect cleanup — `history.back()` lands in a later task, so a teardown immediately followed by a re-run (React StrictMode double-invokes every effect in development, and any fast `active` toggle does the same) issued the `back()` after the new effect had already pushed a fresh marker and attached its listener, and the overlay dismissed ITSELF a few hundred ms after opening. The release is deferred by a task and cancelled if the effect comes straight back, which also stops the stack growing an entry per remount
-- Do not let the flight card's hold arm from a press on the row's own CONTROLS — the pointer hooks sit on `SwipeableCard`'s outer container, so the swipe buttons are inside them, and a thumb tap on `…` outlasts `HOLD_MS` on a phone. That opened the context preview instead of the cascade. Bail when the press starts on a `button`/`a`/`input`/`textarea` or inside `[data-swipe-actions]`
+- Do not let the flight card's hold arm from a press on the row's own CONTROLS — the pointer hooks sit on `SwipeableCard`'s outer container, so the swipe buttons are inside them, and a thumb tap on Delete or Briefing outlasts `HOLD_MS` on a phone. Bail when the press starts on a `button`/`a`/`input`/`textarea` or inside `[data-swipe-actions]`
 - Do not put the flight card's ACTIONS back behind a press-and-hold — they live in the swipe panel behind `…`. A hold is an invisible gesture that nothing advertises, and as the actions menu it competed with the swipe and the scroll for the same pointer. The hold now drives the CONTEXT PREVIEW instead, which is a different job (a look, not a menu) and the one thing a hold has always meant; it still needs the movement cancel and the synthetic `pointercancel`
-- Do not let a dismissing tap on the `…` reopen the cascade — the swallow closes it on `pointerup` and the follow-up `click` then arrives with the listeners already gone. Keep `CASCADE_REOPEN_GUARD_MS`: an open request within 350ms of a close is the same tap, whichever order an engine delivers it in
 - Do not scroll a row to `--chrome-top` — the quick-scroll rail parks it at `--chrome-clear`, where a list's first card sits, not against the bar's edge
 - Do not let the bottom nav hide on scroll — it is the app's primary navigation on a phone, and it disappeared exactly when a long read made you want it, with a scroll UP as the only way back. The machinery for it is GONE, not merely switched off, and that is the point: `ScrollNavbarProvider` sat at the very top of the app tree and flipped a `hideNavbar` state on every scroll direction change past a 10px threshold, so a single flick re-rendered the whole tree — six mounted keep-alive pages, the shell, the virtualised logbook — to compute a value the nav had already stopped reading. Do not reintroduce a scroll handler that writes state anywhere above a page
 - Do not revalidate the whole flight list after the flight form saves ONE flight — auto-save runs every half-second of typing, and `mutate(CACHE_KEYS.flights)` read every flight back out of IndexedDB, re-sorted them and had SWR deep-compare the result for each save (~150ms at 4× on 1,200 flights, while typing). `refreshSavedFlight` writes the stored row into the cache with `insertFlightSorted` (`revalidate: false`), which keeps every other row's reference — so SWR's compare short-circuits on them — and still moves a flight whose date or time changed. It falls back to a full revalidation only when it has no stored row to hand
@@ -7700,7 +7655,7 @@ When making changes, be aware of these high-impact files:
 - Do not hold gesture bookkeeping in React STATE when nothing renders it. The calendar kept `swipeStartY` / `isSwiping` / `hasTriggeredSwipeStart` as state and read them only inside its touch handlers, so putting a finger on it re-rendered the whole grid — 42 day cells, or 84 in dual mode — up to three times before anything visible happened. Refs, and the same for any drag box that can't move mid-gesture (`fast-scroll` caches the rail's rect for the drag's duration rather than reading it per `touchmove`, while that same drag is driving `scrollToIndex` on a virtualised list)
 - Do not do a gesture's work per POINTER EVENT — pointer events fire faster than frames (120Hz+, and coalesced besides) and nothing can show more than one position per frame. `GlassContainer`'s press-follow, the nav drag lens and the signature canvas each accumulate the latest point in a ref and apply it in ONE rAF pass. Within that pass, every layout READ comes before any WRITE: the drag lens used to write nine `left`/`top`/`width`/`height` values and then read a rect for the spotlight, which forces a synchronous layout flush on every event of the one gesture that has to feel stuck to the finger
 - Do not accumulate a signature stroke in React state — `signature-canvas.tsx` keeps the in-progress stroke in a REF and repaints once per frame, handing React ONE update when the stroke ends. As state, every point copied the whole array, re-rendered, took a `getBoundingClientRect`, forced a style flush via `getComputedStyle`, and redrew every stroke — so the cost per point grew with the stroke and the line visibly trailed the finger. The box and the resolved colour are cached for the stroke's duration; neither can change while a finger is down
-- Do not leave a `setState` in a rAF loop unguarded when the value it writes changes slower than the frame rate. `useCountdownConfirm` ticks at 60fps to drive a MotionValue (free) but `remaining` is whole SECONDS, so it compares before dispatching — ~60 scheduler entries a second for 59 non-changes, for the whole 10s a delete is armed, which is exactly when the user is scrolling the list it was armed from
+- Do not leave a `setState` in a rAF loop unguarded when the value it writes changes slower than the frame rate: a 60fps loop driving a MotionValue is free, but a whole-seconds label it also writes must compare before dispatching, or it schedules ~60 renders a second for 59 non-changes
 - Do not run a clock, poll or subscription that a keep-alive page owns without gating it on that page being the ACTIVE route. The dashboard's legality panel ticks at 1Hz to drive one countdown; the dashboard is mounted forever after its first visit, so ungated it re-rendered the whole requirement grid every second for the rest of the session while the user was somewhere else entirely. Gate on `usePageActive` AND on there being something to tick for — the countdown only exists while rest is outstanding, which is most of the time not at all
 - Do not answer "is anything queued?" by reading a table — the sync trigger manager polls that every 10 seconds for the whole session, and `getSyncQueue().length` deserialised every pending row to compare a number against zero. Use `getSyncQueueCount()`, which counts off the index
 - Do not decide a `useBackDismiss` release is safe at the moment it is SCHEDULED — check at the moment it FIRES, against the shared marker stack (`lib/utils/history-markers.ts`). The release is deferred by a task precisely so other things can happen in between, and one of them is another overlay pushing its own marker: `history.back()` takes whatever is on TOP, so the outgoing dialog popped the incoming one's entry and the incoming one dismissed itself. That is what made a LogTen import report itself cancelled a moment after its review dialog opened. Two dialogs handing off in one commit is the ordinary case, not an exotic one — the import status dialog does it to every review modal it opens
@@ -7718,12 +7673,10 @@ When making changes, be aware of these high-impact files:
 - Do not give the bottom bar a squarer corner than a stadium — `MOBILE_PILL_RADIUS` is half its own height, the same rule the 44px controls follow; it is a separate constant only because the bar is a different height. A third-of-the-height radius was tried (the proportion the reference tab bars use) and rejected on the look: what reads as a squircle there is CONTINUOUS CURVATURE, not a smaller radius, and a circular arc at that radius is just a rounded rectangle. Drawing the real thing needs `corner-shape`, and a corner shape one engine falls back from would leave iOS and Android with different bars
 - Do not give the gravity blob a colour of its own — it is `--on-surface-active`, THE selected-thing fill, shared with an action button's active state so the nav and the header say "this is the one you are on" the same way. It must stay a mix of two OPAQUE colours: any translucency shows up as the blob letting the page through, which is the one thing it must not do
 - Do not put `--primary` on `--on-surface-active` — a 32% tint of a colour is the same hue at a similar lightness, which is exactly why the active action button read as barely selected. The label is `--on-surface-active-fg`, the primary pushed AWAY from the fill (lighter on dark, darker on light) so it still reads as the accent
-- Do not close the flight card's `…` cascade on POINTERDOWN — the overlay unmounts mid-gesture and the click that follows lands on the card underneath, so dismissing it also opened the flight. Close on the lift and swallow the synthesised click at the capture phase
 - Do not float a calendar panel over content that is not scrolling under it on purpose — the page reserves its height (`onNaturalHeight` → a spacer on `PANEL_MOTION`, with `overflow-anchor: none` on the scroller), or what sits beneath reads through the glass between the day numbers
 - Do not give a page its own copy of the calendar's wrapper — `CalendarPanel` is the one presentation, and the logbook and the dashboard both render it. They drifted into looking like two different calendars once already (radius, width, glass, dual month, and a duplicate month label in the dashboard's action bar)
 - Do not derive the calendar's dual/single mode from a ResizeObserver on the page — read `usePanelDualMonth()`. A measurement lands a frame behind the resize, and in that frame the calendar renders the outgoing mode at the incoming width (the "flash" on the collapse)
 - Do not scroll a dynamically-measured virtual list by asking the virtualizer where a row is — every offset it can give you is built from `estimateSize` for the rows it has never measured, so `scrollToIndex`/`getOffsetForIndex` are wrong by however far the estimate is off. `scrollToIndexSettled` scrolls roughly, then MEASURES the row in the DOM and corrects by the difference, which is exact
-- Do not let the `…` cascade change the flight card's size, and do not drop `keepOpen` from the `…` action — the run is a PORTALLED overlay anchored to the `…` button's own box, and the swipe panel has to stay open beneath it or the buttons appear to come from nothing. A menu that grew the row would move every row below it
 - Do not animate the gravity blob in the SIDEBAR — it is placed instantly there. The list's metrics re-measure as a route settles and as the panel morphs, and each re-measure was a chance for the spring to re-fire (the "flashes twice" report)
 - Do not carry a flight's OOOI times, takeoffs/landings, signature, lock or import/sync stamps into a derived flight (`deriveFlight`) — those are the record of a specific flight having happened, and copying them forward fabricates a logbook entry
 - Do not judge a virtual list's scroll convergence by `virtualizer.scrollOffset` — it is written by the scroll listener, so reading it in the same tick as `scrollToIndex` always says "unchanged" and the retry loop gives up after one pass

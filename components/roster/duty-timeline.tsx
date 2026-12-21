@@ -1137,12 +1137,19 @@ function stateCells(
     // ("477:23/11…"), so a long rest reads in days and hours and its minimum
     // moves up into the caption.
     const long = s.minutes >= LONG_REST_MIN
+    // "So Far", and out of the whole rest where it ends in a duty: the deck's
+    // duty tile shows the WHOLE rest to report (21:54) and this showed the
+    // rest at the pointer (9:45), both captioned just "Rest" — two numbers
+    // for one rest, read against each other (design audit, Dec 2026).
+    const caption = req != null ? `Rest So Far · Min ${min}` : "Rest So Far"
+    const whole = "status" in s.rest ? s.rest.minutes : null
+    const over = "status" in s.rest && s.rest.status === "short"
     const rest: StateCell =
       s.minutes < 0
         ? { caption: "Rest", value: `In ${duration(-s.minutes)}`, muted: true }
         : long
-          ? { caption: req != null ? `Rest · Min ${min}` : "Rest", value: formatRestSpan(s.minutes), over: "status" in s.rest && s.rest.status === "short" }
-          : { caption: req != null ? `Rest · Min ${min}` : "Rest", value: duration(s.minutes), over: "status" in s.rest && s.rest.status === "short" }
+          ? { caption, value: formatRestSpan(s.minutes), over }
+          : { caption, value: whole != null && whole < LONG_REST_MIN ? `${duration(s.minutes)}/${duration(whole)}` : duration(s.minutes), over }
     return [...ahead(s.block), rest]
   }
   return [...ahead(s.next), { ...none, caption: "Rest" }]
@@ -1174,7 +1181,7 @@ function PointerStateRow({
     <div className="grid grid-cols-[1.25fr_1fr_1fr] gap-1 rounded-lg bg-muted/50 px-1 py-1">
       {cells.map((c, i) => (
         <div key={i} className="min-w-0 px-1.5">
-          <span className="block truncate text-[10px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
+          <span className="block truncate text-[11px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
           <span
             className={cn(
               "block truncate text-sm font-semibold leading-tight tabular-nums",
@@ -1240,9 +1247,9 @@ function RollingTabs({
             onClick={() => onChange(v.key)}
             className={cn("min-w-0 border-b-2 px-1 pb-1 pt-0.5 text-left transition-colors", active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground")}
           >
-            <span className="block truncate text-[10px] font-medium leading-tight">{v.label}</span>
+            <span className="block truncate text-[11px] font-medium leading-tight">{v.label}</span>
             <span className="block truncate text-xs font-bold leading-tight tabular-nums text-foreground">{duration(used)}</span>
-            <span className="block truncate text-[10px] leading-tight tabular-nums text-muted-foreground">/{duration(v.limit)}</span>
+            <span className="block truncate text-[11px] leading-tight tabular-nums text-muted-foreground">/{duration(v.limit)}</span>
             <span className="mt-0.5 block h-1 rounded-full bg-muted">
               <span className={cn("block h-full rounded-full", bar)} style={{ width: `${Math.min(pct, 100)}%` }} />
             </span>
@@ -1754,7 +1761,7 @@ function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; 
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
       <div className="min-w-0">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</p>
+        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</p>
         <p className="truncate text-sm font-medium">{name}</p>
       </div>
       <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">

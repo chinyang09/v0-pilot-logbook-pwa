@@ -112,7 +112,7 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
       <CardTable rows={sun.legs.map((l) => legRow(brief, l))} />
       {sun.places.map((p) => (
         <div key={p.icao}>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sun at {brief.code(p.icao)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sun at {brief.code(p.icao)}</p>
           <CardTable
             rows={p.events.map((e) => ({
               label: e.kind === "sunrise" ? "Sunrise" : "Sunset",
@@ -175,7 +175,7 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
   const next = d?.nextOff ? brief.day(d.nextOff.startMs).replace(/^\w+,?\s*/, "") : null
   return (
     <>
-      <WidgetLabel title right={short && next && roomy ? <span className="text-[10px] font-semibold text-muted-foreground">Off {next}</span> : undefined}>
+      <WidgetLabel title right={short && next && roomy ? <span className="text-[11px] font-semibold text-muted-foreground">Off {next}</span> : undefined}>
         Days Off
       </WidgetLabel>
       {!d ? (
@@ -364,7 +364,7 @@ export function LogbookFace({ brief, size }: { brief: FlightBrief; size: { cols:
         title
         right={
           m.unlogged.length > 0 ? (
-            <span className="whitespace-nowrap text-[10px] font-semibold text-status-warning">
+            <span className="whitespace-nowrap text-[11px] font-semibold text-status-warning">
               {m.unlogged.length} {narrow ? "to log" : "not logged"}
             </span>
           ) : undefined
@@ -431,7 +431,7 @@ export function LogbookBody({ brief, openFlight }: { brief: FlightBrief; openFli
       />
       {m.unlogged.length > 0 && (
         <div className="border-t border-border/70 pt-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-status-warning">Not Logged</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-status-warning">Not Logged</p>
           <ul>
             {m.unlogged.map((u) => (
               <li key={u.id}>

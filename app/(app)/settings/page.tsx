@@ -18,7 +18,9 @@ import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen } from "lucide-react"
+import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
 import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.types"
@@ -382,6 +384,7 @@ export default function SettingsPage() {
   const { preferences, isLoading } = prefs
   const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
   const isDesktop = useIsDesktop()
+  const router = useRouter()
 
   // Clear stale keep-alive page actions
   useRegisterMainActions(null, true)
@@ -438,6 +441,26 @@ export default function SettingsPage() {
   return (
     <PageContainer title="Settings">
       <div className="px-panel pt-4">
+        {/* Account first, as iOS Settings opens with it and Material apps keep
+            it in Settings: it lived only in the sidebar, so a pilot who looked
+            here did not find it (design audit, Dec 2026). The same page. */}
+        <FormSection className="mb-4">
+          <button
+            type="button"
+            className="flex items-center w-full px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
+            onClick={() => {
+              setNextPageTransition("push")
+              router.push("/account")
+            }}
+          >
+            <UserRound className="h-4 w-4 mr-3 flex-shrink-0 text-muted-foreground" />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium">Account</div>
+              <div className="text-xs text-muted-foreground truncate">Profile, sign-in and devices</div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 ml-2" />
+          </button>
+        </FormSection>
         <FormSection>
           {SECTIONS.map((section) => {
             const Icon = section.icon

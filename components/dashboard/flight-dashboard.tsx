@@ -1123,7 +1123,20 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   }, [sheetOpen, away, remeasure])
   const loading = flightsLoading || statusLoading
   if (loading) {
-    return <Skeleton className={cn("h-full min-h-[24rem] rounded-3xl", className)} />
+    // The deck's own shape while it reads (design audit, Dec 2026): the
+    // timeline strip, the flight tile, the duty tile and two small ones. It
+    // was one grey slab, so the tiles arriving read as a layout change.
+    return (
+      <div aria-hidden className={cn("flex h-full min-h-[24rem] flex-col gap-3", className)}>
+        <Skeleton className="h-14 shrink-0 rounded-2xl" />
+        <div className="grid min-h-0 flex-1 grid-cols-2 grid-rows-[2fr_1fr_1fr] gap-3 md:grid-cols-4 md:grid-rows-2">
+          <Skeleton className="col-span-2 row-span-1 rounded-3xl md:row-span-2" />
+          <Skeleton className="col-span-2 rounded-3xl" />
+          <Skeleton className="rounded-3xl" />
+          <Skeleton className="rounded-3xl" />
+        </div>
+      </div>
+    )
   }
 
   // Every tile with cause for concern says so with its EDGE (the owner:

@@ -89,7 +89,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
                     // The bar's own tab, unchosen (nav-glyph.tsx: outlined, muted).
                     <span data-nav-tab-item className="flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-0.5">
                       <NavGlyph tab={key} className="h-5 w-5" />
-                      <span className="max-w-full truncate text-[10px] leading-none">{tab.label}</span>
+                      <span className="max-w-full truncate text-[11px] leading-none">{tab.label}</span>
                     </span>
                   )}
                   {!top && canRemove && (

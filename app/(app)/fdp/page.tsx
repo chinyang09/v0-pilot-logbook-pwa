@@ -57,13 +57,13 @@ class ChartErrorBoundary extends Component<
             <AlertTriangle className="h-6 w-6 text-muted-foreground/40 mb-2 mx-auto" />
             <p className="text-xs font-medium text-foreground mb-1">Chart failed to render</p>
             {this.state.errorMessage && (
-              <p className="text-[10px] text-muted-foreground mb-2 max-w-[280px] mx-auto break-words">
+              <p className="text-[11px] text-muted-foreground mb-2 max-w-[280px] mx-auto break-words">
                 {this.state.errorMessage}
               </p>
             )}
             <button
               onClick={() => this.setState({ hasError: false, errorMessage: "" })}
-              className="text-[10px] text-primary hover:underline"
+              className="text-[11px] text-primary hover:underline"
             >
               Tap to retry
             </button>
