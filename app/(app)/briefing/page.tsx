@@ -21,6 +21,12 @@
  * Init A, Init B and Perf wait for this flight's own brief (its aeroplane and
  * load). Once that is in, a Changes row says what differs from the brief it
  * was prepared from.
+ *
+ * The duty's other sectors are one tap away (`SectorSwitch`; the owner, Dec
+ * 2026: flights "are usually turnaround"): over the section list, and over
+ * the open section on a phone. Switching keeps the section open — the return
+ * leg's NOTAMs from the outbound's — and REPLACES the page's entry, so Back
+ * still goes where it went (the Flight Deck, the logbook).
  */
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
@@ -41,6 +47,8 @@ import {
   FlightAirportsPanel,
   PREP_KEYS,
   RouteNotesPanel,
+  SectorSwitch,
+  type BriefingSector,
   concernTone,
   groundTempOf,
   sectionSummary,
@@ -59,6 +67,7 @@ import { appAlert } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { useFlights } from "@/hooks/data/use-flights"
+import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
@@ -89,6 +98,34 @@ function flightOfBriefingId(id: string | null, flights: readonly FlightLog[]): F
 /** The date a briefing id carries (`brief:<digits>:<date>:<dep>`). */
 const dateOfBriefingId = (id: string | null) => id?.split(":")[2] ?? ""
 
+/**
+ * The sectors of the duty `self` is in, each by its briefing id — a sector
+ * with no brief yet opens as one to prepare. Under two, none: nothing to
+ * switch to. On a turnaround each segment names its route; a longer day
+ * names only where each goes, so four still fit a phone.
+ */
+function sectorsOf(self: FlightLog | null, flights: readonly FlightLog[]): BriefingSector[] {
+  if (!self) return []
+  const legs = dutySectorsOf(flights, self)
+  const seen = new Set<string>()
+  const out: BriefingSector[] = []
+  for (const f of legs) {
+    const id = flightBriefingId(f)
+    if (seen.has(id)) continue
+    seen.add(id)
+    const to = f.arrivalIcao || "?"
+    out.push({ id, label: legs.length > 2 ? `${f.flightNumber} ${to}` : `${f.flightNumber} ${f.departureIcao}–${to}` })
+  }
+  return out.length > 1 ? out : []
+}
+
+/** What to show in place of a section this sector cannot: a page of the MCDU waits for the brief, so its route; a read one, its airports. */
+function nearestSection(want: BriefingSectionKey, available: readonly BriefingSectionKey[]): BriefingSectionKey | null {
+  if (available.includes(want)) return want
+  const near: BriefingSectionKey = BRIEF_KEYS.includes(want) ? "airports" : "fpln"
+  return available.includes(near) ? near : (available[0] ?? null)
+}
+
 /** A starting point as the page names it ("TR438 · 22 Nov"). */
 const briefName = (r: Pick<BriefingRecord, "flightNumber" | "date">) => `${r.flightNumber} · ${formatDay(r.date, { weekday: false })}`
 
@@ -98,13 +135,35 @@ function BriefingPage() {
   const id = params.get("id")
   const { briefing, isLoading } = useBriefing(id)
   const { flights, isLoading: flightsLoading } = useFlights()
-  // With no briefing, the flight itself: its airports' notes are the pilot's.
-  const flight = useMemo(() => (briefing === null ? flightOfBriefingId(id, flights) : null), [briefing, id, flights])
+  // The logbook's flight this page is about — with no briefing, it is the
+  // page: its airports' notes are the pilot's.
+  const self = useMemo(() => flightOfBriefingId(id, flights), [id, flights])
+  const flight = briefing === null ? self : null
   const register = useNotamRegister()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
+  const { selectedId, setSelectedId, setDetailContent, selectionExplicit } = useDetailPanel()
   const isDesktop = useIsDesktop()
+
+  // The duty's sectors. A switch rewrites `id` in place — the History API, as
+  // the detail panel writes `?selected=`, so it needs no server round trip
+  // and keeps the open section — and adds no entry.
+  const sectors = useMemo(() => sectorsOf(self, flights), [self, flights])
+  const switchSector = useCallback(
+    (next: string) => {
+      if (next === id) return
+      const q = new URLSearchParams(window.location.search)
+      q.set("id", next)
+      window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`)
+    },
+    [id],
+  )
+  const sectorSwitch = useMemo(
+    () => (id && sectors.length ? <SectorSwitch sectors={sectors} value={id} onChange={switchSector} /> : null),
+    [id, sectors, switchSector],
+  )
+  // Over the open section on a phone only: on a tablet the list beside it carries the switch.
+  const detailSwitch = isDesktop ? null : sectorSwitch
 
   // The brief this flight is prepared from (no brief yet), or topped up
   // from (its brief in): the pilot's pick, else the last one on the route.
@@ -200,35 +259,58 @@ function BriefingPage() {
   // The top up: what this flight's brief says differently from the one before it.
   const changes = useMemo(() => (b && startingPoint?.data ? briefingChanges(startingPoint.data, b) : null), [b, startingPoint])
 
+  // Still reading — the page, or the sector just switched to.
+  const loading = isLoading || briefing === undefined || (briefing === null && !!id && flightsLoading) || (!!flight && routeBriefings === undefined)
+
   // The detail panel follows the selection, as Settings' does.
   useEffect(() => {
-    if (!briefing || !b) {
-      if (flight && flight.departureIcao && flight.arrivalIcao) {
+    // The open section stays as it is until the sector switched to is read.
+    if (loading) return
+    // What this sector can show, how, and what opens when nothing is chosen.
+    let available: BriefingSectionKey[] = []
+    let first: BriefingSectionKey | null = null
+    let panel: (key: BriefingSectionKey) => ReactNode = () => null
+    if (briefing && b) {
+      available = BRIEFING_SECTIONS.map((s) => s.key).filter((k) => k !== "changes" || !!startingPoint)
+      first = "init-a"
+      panel = (key) =>
+        key === "changes" ? (
+          <BriefingSectionPanel record={briefing} section="changes" changesFrom={startingPoint} sectors={detailSwitch} />
+        ) : (
+          <BriefingSectionPanel record={briefing} section={key} sectors={detailSwitch} />
+        )
+    } else if (!briefing && flight && flight.departureIcao && flight.arrivalIcao) {
+      if (prepRecord) {
         // Prepared from an earlier brief: what carries over, as this flight's.
-        if (prepRecord) {
-          if (isSection(selectedId) && [...PREP_KEYS, ...BRIEF_KEYS].includes(selectedId))
-            setDetailContent(<BriefingSectionPanel record={prepRecord} section={selectedId} from={fromLabel} />)
-          else if (isDesktop) setSelectedId("fpln", { explicit: false })
-          else setDetailContent(null)
-          return
-        }
+        available = [...PREP_KEYS, ...BRIEF_KEYS]
+        first = "fpln"
+        panel = (key) => <BriefingSectionPanel record={prepRecord} section={key} from={fromLabel} sectors={detailSwitch} />
+      } else {
         // Nothing to start from: the route's and the airports' own notes, the pilot's to write.
-        const description = `${flight.flightNumber} ${flight.departureIcao}–${flight.arrivalIcao} · ${formatDay(flight.date, { weekday: false })}`
-        if (selectedId === "airports") setDetailContent(<FlightAirportsPanel dep={flight.departureIcao} arr={flight.arrivalIcao} description={description} />)
-        else if (selectedId === "fpln") setDetailContent(<RouteNotesPanel dep={flight.departureIcao} arr={flight.arrivalIcao} description={description} />)
-        else if (isDesktop) setSelectedId("airports", { explicit: false })
-        else setDetailContent(null)
-        return
+        const dep = flight.departureIcao
+        const arr = flight.arrivalIcao
+        const description = `${flight.flightNumber} ${dep}–${arr} · ${formatDay(flight.date, { weekday: false })}`
+        available = ["fpln", "airports"]
+        first = "airports"
+        panel = (key) =>
+          key === "airports" ? (
+            <FlightAirportsPanel dep={dep} arr={arr} description={description} sectors={detailSwitch} />
+          ) : (
+            <RouteNotesPanel dep={dep} arr={arr} description={description} sectors={detailSwitch} />
+          )
       }
-      setDetailContent(null)
-      return
     }
-    if (selectedId === "changes" && startingPoint) setDetailContent(<BriefingSectionPanel record={briefing} section="changes" changesFrom={startingPoint} />)
-    else if (isSection(selectedId) && selectedId !== "changes") setDetailContent(<BriefingSectionPanel record={briefing} section={selectedId} />)
+    const want = isSection(selectedId) ? selectedId : null
+    if (want && available.includes(want)) setDetailContent(panel(want))
+    else if (want && available.length) {
+      // A section this sector has not got — the outbound's Init A open when
+      // the return leg has no brief yet: the nearest one it has, still open.
+      setSelectedId(nearestSection(want, available), { explicit: selectionExplicit })
+    }
     // explicit:false — a programmatic default must not open the phone's overlay.
-    else if (isDesktop) setSelectedId("init-a", { explicit: false })
+    else if (isDesktop && first) setSelectedId(first, { explicit: false })
     else setDetailContent(null)
-  }, [briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, isDesktop, setDetailContent, setSelectedId])
+  }, [loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, setDetailContent, setSelectedId])
 
   const title = b
     ? `${b.flight.number} ${b.flight.dep}–${b.flight.arr}`
@@ -247,10 +329,15 @@ function BriefingPage() {
           e.target.value = ""
         }}
       />
-      {isLoading || briefing === undefined || (briefing === null && !!id && flightsLoading) || (!!flight && routeBriefings === undefined) ? (
-        <PageLoading />
+      {loading ? (
+        <>
+          {/* The switch holds still while the sector it moved to is read. */}
+          {sectorSwitch && <div className="px-panel pt-4">{sectorSwitch}</div>}
+          <PageLoading />
+        </>
       ) : briefing && b ? (
         <div className="space-y-4 px-panel pt-4">
+          {sectorSwitch}
           <p className="text-[13px] tabular-nums text-muted-foreground">
             {formatDay(b.flight.date)} · {b.route.schedDep}–{b.route.schedArr}Z · {b.flight.registration} {b.flight.aircraftType} · OFP{" "}
             {b.flight.ofpVersion}
@@ -269,6 +356,7 @@ function BriefingPage() {
         </div>
       ) : flight && flight.departureIcao && flight.arrivalIcao ? (
         <div className="space-y-4 px-panel pt-4">
+          {sectorSwitch}
           <p className="text-[13px] tabular-nums text-muted-foreground">
             {[
               formatDay(flight.date),

@@ -42,6 +42,49 @@ export function dutyFlights(flights: readonly FlightLog[], atMs: number): Flight
 }
 
 /**
+ * The sectors of the duty `flight` belongs to — a turnaround's two, or a
+ * day's four — for the briefing page to move between (the owner, Dec 2026:
+ * "flights are usually turnaround, so it'll be ideal and useful to be able to
+ * access two flight brief"). The chain runs out from `flight` both ways while
+ * no long time on the ground (`REST_GAP_MS`) comes between two legs, and no
+ * further than a duty's span from it, in the order they are FLOWN. A
+ * positioning sector holds the chain together but is not listed — it has no
+ * brief — and neither is a sector with no number or departure, which has no
+ * briefing id. `flight` itself is always listed.
+ */
+export function dutySectorsOf(flights: readonly FlightLog[], flight: FlightLog): FlightLog[] {
+  const timed = (f: FlightLog) => {
+    const out = f.outTime || f.scheduledOut
+    // No time at all is not midnight: such a row cannot be placed in a duty.
+    const departs = f.date && out ? flightInstantMs(f.date, out) : null
+    if (departs === null) return null
+    const arrives = flightInstantMs(f.date, f.inTime || f.scheduledIn, out) ?? departs
+    return { f, departs, arrives: Math.max(arrives, departs) }
+  }
+  const self = timed(flight)
+  if (!self) return [flight]
+  const legs: { f: FlightLog; departs: number; arrives: number }[] = []
+  for (const f of flights) {
+    if (f.id === flight.id) continue
+    // `== null`: a restored flight carries `deletedAt: null` (isLiveFlight).
+    if (f.deletedAt != null || getEntryType(f) === "simulator") continue
+    const t = timed(f)
+    if (t && Math.abs(t.departs - self.departs) <= DUTY_SPAN_MS) legs.push(t)
+  }
+  legs.push(self)
+  legs.sort((a, b) => a.departs - b.departs || a.f.id.localeCompare(b.f.id))
+  const at = legs.indexOf(self)
+  let first = at
+  while (first > 0 && legs[first].departs - legs[first - 1].arrives <= REST_GAP_MS) first--
+  let last = at
+  while (last < legs.length - 1 && legs[last + 1].departs - legs[last].arrives <= REST_GAP_MS) last++
+  return legs
+    .slice(first, last + 1)
+    .map((l) => l.f)
+    .filter((f) => f === flight || (getEntryType(f) === "flight" && !!f.flightNumber && !!f.departureIcao))
+}
+
+/**
  * The leg whose aeroplane is worth asking after: the first not yet off blocks
  * (on duty, the next one to fly — a later leg can be another tail), else the
  * first. Only legs that name an aeroplane — in the logbook, or (`regOf`) as a
