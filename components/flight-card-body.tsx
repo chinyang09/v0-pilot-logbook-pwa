@@ -296,6 +296,9 @@ export function FlightCardBody({
               )}
             >
               <Slot diff={outDiff} current={displayOut} format={clock} />
+              {/* The logbook keeps UTC, and says so as the Flight Deck does
+                  ("0435Z") — the two screens disagreed (the audit, 21 Dec 2026). */}
+              {displayOut && !outDiff && <span className="ml-px text-[11px] font-medium leading-tight text-muted-foreground">Z</span>}
             </span>
             <div className="flex items-center gap-1 flex-1 justify-center">
               <div
@@ -330,6 +333,7 @@ export function FlightCardBody({
               )}
             >
               <Slot diff={inDiff} current={displayIn} format={clock} />
+              {displayIn && !inDiff && <span className="ml-px text-[11px] font-medium leading-tight text-muted-foreground">Z</span>}
             </span>
           </div>
 

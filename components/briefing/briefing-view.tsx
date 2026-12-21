@@ -791,7 +791,9 @@ function NotamRow({ v, briefingId }: { v: NotamView; briefingId: string }) {
               <span>{validity(n)}</span>
               {n.schedule && <span className="truncate">· {n.schedule}</span>}
             </span>
-            <span className={cn("mt-0.5 block text-[13px] leading-snug text-foreground", !open && "line-clamp-2")}>
+            {/* Clamped only while the row can open to show the rest. A NOTAM with no body is
+                all title, and a clamp there hid its last words with no way to read them. */}
+            <span className={cn("mt-0.5 block text-[13px] leading-snug text-foreground", more && !open && "line-clamp-2")}>
               <Marked text={notamTitle(n)} />
             </span>
           </span>

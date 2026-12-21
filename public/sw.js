@@ -185,15 +185,32 @@ function buildIdOf(html) {
  * In airplane mode the same requests fail at once and the cache answers.
  *
  * So the worker remembers that the network just failed it: a request that
- * timed out or could not connect marks it DOWN for `NET_DOWN_MS`, and while
+ * timed out or could not connect marks it DOWN for a while, and while
  * it is down every request that has a cached answer gets it straight away,
  * and those that have none are given a short time. The first answer from the
  * network marks it up again. Only a worker's lifetime: a restarted worker
  * starts by trusting the network, and finds out within one request.
+ *
+ * The window GROWS while the failures go on — 45 s, then 2 min, then 5 min —
+ * and the first answer resets it. A fixed 45 s brought the stall back every
+ * 45 s for the whole of a flight with no airplane mode: each page change
+ * after the window lapsed waited its 4 s again (the audit, 21 Dec 2026).
  */
-const NET_DOWN_MS = 45_000
+const NET_DOWN_STEPS_MS = [45_000, 120_000, 300_000]
 let netDownUntil = 0
-/** The network failed a request in the last `NET_DOWN_MS`. */
+/** Failures in a row since the network last answered. */
+let netDownStreak = 0
+/** The network is failing: trust it less, for longer, each time in a row. */
+function markNetDown() {
+  netDownUntil = Date.now() + NET_DOWN_STEPS_MS[Math.min(netDownStreak, NET_DOWN_STEPS_MS.length - 1)]
+  netDownStreak++
+}
+/** The network answered. */
+function markNetUp() {
+  netDownUntil = 0
+  netDownStreak = 0
+}
+/** The network failed a request inside the current down window. */
 function netLooksDown() {
   return Date.now() < netDownUntil
 }
@@ -205,19 +222,19 @@ function netLooksDown() {
 function fetchWithin(request, ms) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      netDownUntil = Date.now() + NET_DOWN_MS
+      markNetDown()
       reject(new Error("timeout"))
     }, ms)
     fetch(request).then(
       (r) => {
         clearTimeout(timer)
-        netDownUntil = 0
+        markNetUp()
         resolve(r)
       },
       (e) => {
         clearTimeout(timer)
         // A fetch the PAGE aborted says nothing about the network.
-        if (e?.name !== "AbortError") netDownUntil = Date.now() + NET_DOWN_MS
+        if (e?.name !== "AbortError") markNetDown()
         reject(e)
       },
     )

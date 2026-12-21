@@ -35,6 +35,7 @@ import { beginArrangeFrom } from "./bento"
 import { setArranging, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { ChevronRight, Minimize2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useSyncState } from "@/components/sync-status"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
 export type WidgetId = DashboardTile
@@ -239,6 +240,10 @@ function CardTitle({
   actions?: WidgetAction[]
   onCollapse?: () => void
 }) {
+  // Offline as the sync knows it — airplane mode, or the phone "online" with
+  // nothing behind it — a re-check that asks the network cannot succeed, so
+  // it is greyed and says why (the audit, 21 Dec 2026).
+  const offline = useSyncState().status === "offline"
   const bar = actions.length > 0 || onCollapse
   return (
     <div className={cn(CARD_TITLE_BAR, flush && "mb-0", bar && "flex items-center gap-1.5 pb-2")}>
@@ -249,18 +254,19 @@ function CardTitle({
         a.stay ? (
           <React.Fragment key={a.id}>
           {/* Where it stands ("Checked 06:02Z", "Updating…"), beside the re-check. */}
-          {a.note && (
+          {(a.note || (a.online && offline)) && (
             <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground" role="status" aria-live="polite" suppressHydrationWarning>
-              {a.note}
+              {a.online && offline ? [a.note, "Offline"].filter(Boolean).join(" · ") : a.note}
             </span>
           )}
           <button
             type="button"
             onClick={a.run}
-            aria-label={a.label}
+            aria-label={a.online && offline ? `${a.label} (needs a connection)` : a.label}
             title={a.label}
             aria-busy={a.busy || undefined}
-            className="control-surface -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground"
+            disabled={a.online && offline}
+            className="control-surface -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground disabled:opacity-40"
           >
             {a.icon}
           </button>
@@ -304,6 +310,8 @@ export interface WidgetAction {
   /** A re-check's status, said beside its icon ("Checked 06:02Z"). */
   note?: string
   busy?: boolean
+  /** It asks the network, so it is greyed while offline. */
+  online?: boolean
 }
 
 /**

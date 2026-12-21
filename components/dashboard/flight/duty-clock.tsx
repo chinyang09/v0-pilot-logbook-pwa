@@ -165,7 +165,9 @@ function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
     },
     {
       key: "in",
-      label: "IN",
+      // The DUTY's IN, the last leg's — on a turnaround it sat beside the
+      // flight card's first-leg IN and read as a contradiction (the audit).
+      label: brief.duty.legs.length > 1 ? "Last IN" : "IN",
       value: brief.clock(c.inMs),
       max: c.latestMs !== null ? brief.clock(c.latestMs) : undefined,
       tone: over ? "fail" : undefined,
@@ -420,7 +422,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
       {/* The one thing to read, large, in its colour (dark cockpit: ink when all is well). */}
       <p
         className={cn(
-          "mt-0.5 truncate font-semibold leading-[1.15] tracking-tight",
+          "mt-0.5 shrink-0 truncate font-semibold leading-[1.15] tracking-tight",
           cols < 1.25 ? "text-[14px]" : cols < 2.5 ? "text-[17px]" : "text-[20px]",
           lit,
         )}
@@ -430,8 +432,17 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
         {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : view.headline}
       </p>
       {/* A tile with height to spare draws the FDP as a bar between the line
-          and the figures, rather than leaving the middle empty (Dec 2026). */}
-      {!inCard && rows >= 1.1 && <FdpBar brief={brief} at={at} axis={rows >= 1.5} />}
+          and the figures, rather than leaving the middle empty (Dec 2026).
+          The bar lives in the room LEFT between them (`.fdp-room`, a size
+          container) and shows only where that room holds it whole. Centred
+          with auto margins under the headline, it ran up into "Next duty in…"
+          on every tile the audit tried (21 Dec 2026): a truncated line can
+          shrink to nothing in a column, and the pointer reaches past the bar. */}
+      {!inCard && rows >= 1.1 && (
+        <div className="fdp-room flex min-h-0 flex-1 flex-col justify-center" aria-hidden>
+          <FdpBar brief={brief} at={at} axis={rows >= 1.5} className={rows >= 1.5 ? "fdp-bar-axis my-1.5" : "fdp-bar-plain my-1.5"} />
+        </div>
+      )}
       {/* In the card the figures are rows of its table, and fly there. */}
       {!inCard && view.figures.length > 0 && <DutyFigures figures={view.figures} cols={cols} rows={rows} />}
     </section>

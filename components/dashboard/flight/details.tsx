@@ -135,6 +135,7 @@ export function widgetContent(
                   icon: <RefreshCw className={cn("h-3.5 w-3.5", brief.duty.lookupsLoading && "animate-spin")} aria-hidden />,
                   run: brief.duty.refreshLookups,
                   stay: true,
+                  online: true,
                   busy: brief.duty.lookupsLoading,
                 },
               ]
@@ -172,6 +173,7 @@ export function widgetContent(
                 icon: <RefreshCw className={cn("h-3.5 w-3.5", brief.weather.refreshing && "animate-spin")} aria-hidden />,
                 run: brief.weather.refresh,
                 stay: true,
+                online: true,
                 busy: brief.weather.refreshing,
               },
             ]

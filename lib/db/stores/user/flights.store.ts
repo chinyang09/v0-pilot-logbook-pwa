@@ -18,6 +18,7 @@ import { dateForOut } from "@/lib/utils/flight-day"
 import { userDb } from "../../user-db"
 import type { FlightLog, FlightLogCreate } from "@/types/entities/flight.types"
 import { createEntity, updateEntity, purgeEntity, silentDeleteEntity } from "./crud-helpers"
+import { isUntouchedSince } from "@/lib/utils/untouched-record"
 import { DELETED_RETENTION_MS, isWithinRetention } from "@/lib/utils/retention"
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { isSimulatorEntry, simulatorRepairPatch } from "@/lib/utils/entry-type"
@@ -112,6 +113,23 @@ export async function restoreFlight(id: string): Promise<FlightLog | null> {
     // pull. See `deletedAt` on FlightLog.
     deletedAt: null,
   })
+}
+
+/**
+ * Take back a flight that Add created and nobody filled in.
+ *
+ * Add writes the row before the form opens (the form edits a stored flight),
+ * so a mis-tap left a blank card in the logbook, and it synced (the owner's
+ * audit, 21 Dec 2026). Called when the pilot leaves the new flight: if the
+ * stored row is still the one Add wrote, it goes for good — purged, not
+ * binned, because there is nothing in it to restore, and the tombstone takes
+ * it off any device the create already reached. Any change at all keeps it.
+ */
+export async function discardUntouchedFlight(created: FlightLog): Promise<boolean> {
+  const stored = await userDb.flights.get(created.id)
+  if (!stored || !isLiveFlight(stored)) return false
+  if (!isUntouchedSince(created, stored)) return false
+  return purgeEntity<FlightLog>(userDb.flights, "flights", created.id)
 }
 
 /**

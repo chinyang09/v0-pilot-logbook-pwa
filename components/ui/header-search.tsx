@@ -13,6 +13,12 @@ interface HeaderSearchProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
+  /**
+   * How many rows the text matched, shown beside it while there is text
+   * ("12 flights"), so a search says at once whether it found what was meant
+   * (the audit, 21 Dec 2026). Leave out where a page has no count to give.
+   */
+  count?: { n: number; one: string; many: string }
 }
 
 /**
@@ -206,6 +212,7 @@ export function HeaderSearch({
   value,
   onChange,
   placeholder = "Search…",
+  count,
 }: HeaderSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   // Open is the page's; applied (out of editing, text kept) is this
@@ -476,6 +483,11 @@ export function HeaderSearch({
               {...SEARCH_INPUT_PROPS}
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
+            {value.trim() && count && (
+              <span className="flex-shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                {count.n} {count.n === 1 ? count.one : count.many}
+              </span>
+            )}
             {value && (
               <button
                 type="button"

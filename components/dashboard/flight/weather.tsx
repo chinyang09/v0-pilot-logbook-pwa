@@ -29,6 +29,8 @@ export interface WeatherState {
   /** When the snapshot the answer came from was pulled from the source. */
   sourceAt: number | null
   stale: boolean
+  /** The copy kept on the device is shown: the ask failed (offline, or no internet). */
+  saved?: boolean
   refresh: () => void
 }
 
@@ -119,7 +121,9 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
       )}
       {b.taf && (
         <p className={cn(SECTION, "pt-1")} suppressHydrationWarning>
-          TAF · {clock(b.taf.from).replace(/Z$/, "")}–{clock(b.taf.to)}
+          {/* With its DAYS, as the TAF writes its validity (2106/2212): a 24-hour
+              TAF read "0600–0600Z", which looked like no time at all (the audit). */}
+          TAF · {tafDay(b.taf.from, clock)}/{clock(b.taf.from).replace(/Z$/, "")}–{tafDay(b.taf.to, clock)}/{clock(b.taf.to)}
         </p>
       )}
       <div className="space-y-0.5">
@@ -166,6 +170,12 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
   )
 }
 
+/** The day of the month of `ms`, two digits, on the same clock as `clock` (UTC where it writes "Z"). */
+export function tafDay(ms: number, clock: (ms: number) => string): string {
+  const d = new Date(ms)
+  return String(clock(ms).endsWith("Z") ? d.getUTCDate() : d.getDate()).padStart(2, "0")
+}
+
 /** Where the weather stands: updating, failed, or when it was last checked. */
 export function weatherStatus(weather: WeatherState, clock: (ms: number) => string): string | null {
   return weather.refreshing
@@ -174,6 +184,10 @@ export function weatherStatus(weather: WeatherState, clock: (ms: number) => stri
       ? "Couldn't update"
       : weather.failed
         ? "Unavailable"
+        : weather.saved && weather.checkedAt
+          ? // Offline: the copy kept on the device, with its age — a time
+            // alone reads as today's after a night away.
+            `Saved copy · checked ${ageText(weather.checkedAt, Date.now())}`
         : weather.checkedAt
           ? `Checked ${clock(weather.checkedAt)}${weather.stale ? " · source down" : ""}`
           : weather.loading

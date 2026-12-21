@@ -620,8 +620,10 @@ export default function LoginPage() {
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2 text-center">
-                  <h2 className="text-lg font-semibold text-white">Welcome back</h2>
-                  <p className="text-sm text-white/60 mt-1">Sign in to your logbook</p>
+                  {/* For a first-time pilot too: "Welcome back" read as "not
+                      for me yet" (the audit, 21 Dec 2026). */}
+                  <h2 className="text-lg font-semibold text-white">Sign in or start a logbook</h2>
+                  <p className="text-sm text-white/60 mt-1">Your flights, roster and briefings, offline on this device</p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
                   {error && (
@@ -677,15 +679,17 @@ export default function LoginPage() {
                     Authenticator Code
                   </Button>
 
+                  {/* A full button, the sign-in ones' outline: small grey text
+                      was easy to miss as the way to start. */}
                   <Button
                     variant="ghost"
-                    className="w-full text-white/50 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                    className="w-full h-12 text-base bg-transparent text-white/80 border border-white/20 hover:bg-white/10 hover:text-white transition-[background-color,color,scale] active:scale-[1.03]"
                     onClick={() => {
                       setError("")
                       setStep("register-callsign")
                     }}
                   >
-                    Create New Account
+                    Create a New Logbook
                   </Button>
                 </div>
               </Surface>
@@ -812,7 +816,8 @@ export default function LoginPage() {
                     Back
                   </Button>
                   <h2 className="text-lg font-semibold text-white text-center">Create Account</h2>
-                  <p className="text-sm text-white/60 mt-1 text-center">Choose a callsign for your pilot profile</p>
+                  {/* Not the flight's radio callsign: the name the account goes by. */}
+                  <p className="text-sm text-white/60 mt-1 text-center">Choose a username (your callsign)</p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
                   {error && (
@@ -835,7 +840,7 @@ export default function LoginPage() {
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                       autoFocus
                     />
-                    <p className="text-xs text-white/40 text-center">This will be your display name and recovery identifier</p>
+                    <p className="text-xs text-white/40 text-center">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
                   </div>
 
                   <Button
