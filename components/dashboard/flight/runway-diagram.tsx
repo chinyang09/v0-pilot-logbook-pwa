@@ -126,6 +126,24 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={cn("shrink-0", className)} aria-hidden data-morph={morph}>
       {Array.from({ length: 24 }, (_, i) => {
         const [x, y] = at(i * 15, ringR - 1)
+        // North a short firm tick in place of its dot: with no mark the ring
+        // could be read any way round (the audit, 21 Dec 2026).
+        if (i === 0) {
+          const len = Math.max(4, size * 0.06)
+          return (
+            <line
+              key={i}
+              x1={c}
+              y1={c - ringR - 1}
+              x2={c}
+              y2={c - ringR - 1 + len}
+              stroke="currentColor"
+              strokeWidth={Math.max(1.5, size * 0.02)}
+              strokeLinecap="round"
+              className="text-foreground/80"
+            />
+          )
+        }
         return <circle key={i} cx={x} cy={y} r={Math.max(0.9, size * 0.012)} className="fill-muted-foreground/50" />
       })}
       {drawn.map((l) => (

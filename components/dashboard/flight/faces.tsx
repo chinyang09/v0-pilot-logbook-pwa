@@ -323,7 +323,7 @@ export function legLate(brief: FlightBrief, i: number): boolean {
 /**
  * A gate beside its airport: the number; the number in a DASHED outline where
  * it is taken across a short turn (`acrossTurns` — the other leg's gate,
- * expected, not published); or a dashed placeholder while it is awaited.
+ * expected, not published); nothing while it is awaited.
  */
 function GateChip({
   gate,
@@ -360,6 +360,8 @@ function GateChip({
       </span>
     )
   }
+  // No gate yet: nothing. The dashed "–" slot it used to draw read as a button
+  // that set a gate, and did nothing (the audit, 21 Dec 2026).
   return gate ? (
     <span
       className={cn(
@@ -370,16 +372,7 @@ function GateChip({
     >
       {gate}
     </span>
-  ) : (
-    // A slot the gate will fill, narrow so the route keeps its room on a small phone.
-    <span
-      role="img"
-      className="inline-flex h-[19px] w-6 shrink-0 items-center justify-center rounded-md border border-dashed border-muted-foreground/50 text-[11px] font-medium leading-none text-muted-foreground"
-      aria-label={`${side} gate not yet published`}
-    >
-      –
-    </span>
-  )
+  ) : null
 }
 
 /**
@@ -992,7 +985,9 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
           )}
           <span className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
             {/* Half a phone's row: the count alone, so the name is not cut to "Tan Wei …". */}
-            {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · ${shortDay(m.last.date)}`) : "New"}
+            {/* "2× · last 1 Jun": the date was a bare "1 Jun" beside the count,
+                which read as cryptic on the closed card (the audit, 21 Dec 2026). */}
+            {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · last ${shortDay(m.last.date)}`) : "New"}
           </span>
           {inline && m === shown[shown.length - 1] && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
         </div>

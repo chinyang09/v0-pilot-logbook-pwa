@@ -45,6 +45,10 @@ const AUTH_FETCH_TIMEOUT_MS = 15_000
 const OFFLINE_PAGES = [
   "/", "/logbook", "/aircraft", "/airports", "/crew", "/settings", "/account",
   "/currencies", "/discrepancies", "/fdp", "/recently-deleted", "/feedback", "/briefing", "/summary", "/import",
+  // The old Roster address: a redirect to the logbook now, kept for an installed
+  // app whose last page it was. Uncached, a cold start offline there got the
+  // Flight Deck's page under it (the audit, 21 Dec 2026).
+  "/roster",
 ]
 
 async function authFetch<T>(input: string, init: RequestInit, read: (res: Response) => Promise<T>): Promise<T> {

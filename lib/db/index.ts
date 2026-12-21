@@ -61,6 +61,7 @@ export {
   deleteFlight,
   restoreFlight,
   permanentlyDeleteFlight,
+  discardUntouchedFlight,
   purgeExpiredDeletedFlights,
   repairSimulatorEntries,
   repairFlightTimezones,

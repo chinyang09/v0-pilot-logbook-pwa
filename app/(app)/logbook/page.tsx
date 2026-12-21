@@ -27,7 +27,7 @@ import { MonthStack } from "@/components/month-stack"
 import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
 import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-calendar-spans"
-import { deleteScheduleEntry, restoreScheduleEntry } from "@/lib/db"
+import { deleteScheduleEntry, discardUntouchedFlight, restoreScheduleEntry } from "@/lib/db"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import { standbyActivation } from "@/lib/utils/roster/standby-activation"
 import { buildLogbookRows, dutyDayKey, dutyRowKey, dutySearchFields, isRosterDuty, newDutyKey, rowCoversDate } from "@/lib/utils/logbook-rows"
@@ -555,6 +555,32 @@ export default function LogbookPage() {
   // Re-entrancy guard: a second tap on [+] before the first create finishes
   // must not create a second blank flight.
   const creatingFlightRef = useRef(false)
+  // The flight Add just wrote, until the pilot leaves it. Left exactly as Add
+  // wrote it (a mis-tap, or opened and closed), it is taken back: a blank card
+  // in the logbook, synced to every device, was what a stray Add left behind.
+  const blankFlightRef = useRef<FlightLog | null>(null)
+  useEffect(() => {
+    const blank = blankFlightRef.current
+    if (!blank || selectedFlightId === blank.id) return
+    blankFlightRef.current = null
+    // After the form's own flush on close: an edit typed in the last half
+    // second is written by its unmount save, and must be seen before deciding.
+    window.setTimeout(() => {
+      if (selectedFlightIdRef.current === blank.id) {
+        blankFlightRef.current = blank
+        return
+      }
+      void discardUntouchedFlight(blank).then((gone) => {
+        if (!gone) return
+        mutate(
+          CACHE_KEYS.flights,
+          (prev: FlightLog[] | undefined) => prev?.filter((f) => f.id !== blank.id),
+          { revalidate: false }
+        )
+        void mutate(CACHE_KEYS.stats, undefined, { revalidate: true })
+      })
+    }, 1500)
+  }, [selectedFlightId])
   const handleAddFlight = useCallback(async () => {
     if (creatingFlightRef.current) return
     creatingFlightRef.current = true
@@ -569,6 +595,7 @@ export default function LogbookPage() {
           insertFlightSorted(prev ?? [], newFlight),
         { revalidate: false }
       )
+      blankFlightRef.current = newFlight
       setSelectedFlightId(newFlight.id)
     } finally {
       creatingFlightRef.current = false
@@ -686,6 +713,7 @@ export default function LogbookPage() {
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder="Search flights…"
+        count={{ n: filteredFlights.length, one: "flight", many: "flights" }}
       />
 
       {/* Beside the list the calendar is always open: nothing to toggle. */}
@@ -732,7 +760,7 @@ export default function LogbookPage() {
         </HeaderIconButton>
       )}
     </>
-  ), [showCalendar, sideCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
+  ), [showCalendar, sideCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd, filteredFlights.length])
 
   // Register actions for the desktop floating bar
   useRegisterMainActionsWhileShown(logbookActions)

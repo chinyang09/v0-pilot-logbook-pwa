@@ -693,9 +693,10 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       checkedAt: wx.weather?.checkedAt ?? null,
       sourceAt: wx.weather ? Math.max(wx.weather.fetchedAt.metar, wx.weather.fetchedAt.taf) || null : null,
       stale: !!wx.weather?.stale,
+      saved: wx.saved,
       refresh: wx.refresh,
     }),
-    [stationBriefs, weatherClose, stations.length, wx.loading, wx.refreshing, wx.failed, wx.refreshFailed, wx.weather, wx.refresh],
+    [stationBriefs, weatherClose, stations.length, wx.loading, wx.refreshing, wx.failed, wx.refreshFailed, wx.weather, wx.saved, wx.refresh],
   )
 
   // Each leg's imported briefing: its OFP names the aeroplane planned for it

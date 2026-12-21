@@ -1591,6 +1591,14 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
    2 × 2 on a 360px phone; `DutyClockFace`). */
 .duty-face { container-type: size; }
 @container (max-height: 92px) { .duty-face > .duty-state { display: none; } }
+/* The FDP bar between the headline and the figures (`DutyClockFace`) only
+   where the room left for it holds it whole — the bar and the pointer that
+   reaches 6px past it, with a gap each side; otherwise it gives way and the
+   headline stays clear. 24px bar + 12px pointer + 12px of gap; the axis adds
+   its 18px of hour figures. */
+.fdp-room { container-type: size; }
+@container (max-height: 47px) { .fdp-room > .fdp-bar-plain { display: none; } }
+@container (max-height: 65px) { .fdp-room > .fdp-bar-axis { display: none; } }
 .digit-slot [data-dir="up"] { --dy: 1; }
 .digit-slot [data-dir="down"] { --dy: -1; }
 @keyframes digit-in {

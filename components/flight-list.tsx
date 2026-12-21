@@ -142,7 +142,10 @@ interface FlightListProps {
  * it). It was a 32px column OUTSIDE the cards, so the logbook's cards were
  * 20px narrower than every other list's.
  */
-const RAIL_CLEAR_CLASS = "[&_[data-logbook-card]]:pr-6";
+// 32px, not the A–Z lists' 24: a year label is three characters ("'26"), and
+// the active one bold and scaled 1.25 reached over the 1D / pencil marks at
+// the cards' right edge (the audit, 21 Dec 2026, at 500px and on iPad).
+const RAIL_CLEAR_CLASS = "[&_[data-logbook-card]]:pr-8";
 
 /**
  * The space between two flight cards — the same 4px every other card list

@@ -312,7 +312,11 @@ function BriefingPage() {
     else setDetailContent(null)
   }, [loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, setDetailContent, setSelectedId])
 
-  const title = b
+  // With the sector tabs up, each tab names its flight, so the title only
+  // repeated the chosen one ("TR308 WSSS–WIII" twice — the audit, 21 Dec 2026).
+  const title = sectors.length > 1
+    ? "Briefing"
+    : b
     ? `${b.flight.number} ${b.flight.dep}–${b.flight.arr}`
     : flight?.departureIcao && flight.arrivalIcao
       ? `${flight.flightNumber} ${flight.departureIcao}–${flight.arrivalIcao}`
@@ -537,7 +541,7 @@ function SectionList({
 
 /**
  * Where a flight with no brief yet starts from: the briefs kept for its
- * route, the last one flown before it ticked by default ("Last flown"), a
+ * route, the last one flown before it ticked by default ("Latest on this route" — it may be another crew's PDF, so not "Last flown"), a
  * PDF of another flight's imported for it, or nothing (the route's and
  * airports' own notes alone). A row each, as Settings' choices are.
  */
@@ -589,7 +593,7 @@ function StartFrom({
           r.id,
           !none && chosen?.id === r.id,
           briefName(r),
-          [r.id === latestId ? "Last flown" : "", `${r.dep}–${r.arr}`, [r.registration, r.aircraftType].filter(Boolean).join(" ")].filter(Boolean).join(" • "),
+          [r.id === latestId ? "Latest on this route" : "", `${r.dep}–${r.arr}`, [r.registration, r.aircraftType].filter(Boolean).join(" ")].filter(Boolean).join(" • "),
           () => onChoose(r),
         ),
       )}

@@ -6593,10 +6593,21 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   file with no time limit, each page payload 4s. Every network read is
   timed now (`fetchWithin`, the HEADERS only, so a slow link that has
   started answering streams its body); a timeout or a failed connection
-  marks the network down for `NET_DOWN_MS` (45s), during which whatever
+  marks the network down for a window that GROWS while the failures go on
+  (`NET_DOWN_STEPS_MS`: 45s, then 2 min, then 5 min; the audit, 21 Dec 2026:
+  a fixed 45s brought the 4s stall back every 45s of a flight), during which whatever
   has a cached answer gets it AT ONCE and the rest get a short wait
   (`patienceMs`: 4s, an API read 8s, else 30s); the first answer marks it up.
-  An abort by the page says nothing about the network.
+  An abort by the page says nothing about the network. The SYNC reads the
+  same state: a cycle whose request failed or got the worker's offline stub
+  (`X-SW-Offline`) ends "offline", not "error" — "Sync failed" for a whole
+  flight was the badge calling no internet a fault (`unreachable` in
+  `sync-service.ts`) — and the Flight Deck's re-checks (gates, weather) are
+  greyed while the sync says offline (`WidgetAction.online`).
+- **Weather is kept on the device** (`hooks/use-airport-weather.ts`,
+  localStorage, 60 stations, 36h): `/api/` stays network-only, so before this
+  an offline reload left the Weather section and the wind card empty. The
+  copy shows as "Saved copy · checked 3h 12m ago" once an ask has failed.
 - **Page payloads (RSC requests) are NETWORK-FIRST** (4s, the cache the
   offline fallback). Served cache-first, a payload from an earlier deploy
   turned the first tap into that reload. The router keeps what it fetched for

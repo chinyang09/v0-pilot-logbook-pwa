@@ -222,6 +222,14 @@ class SyncService {
   private reauthHandler: (() => Promise<boolean>) | null = null
   // Set when any sync request returns 401 during the current cycle.
   private got401 = false
+  // Set when the cycle could not reach the server at all: the request failed
+  // or timed out, or the service worker answered with its offline stub
+  // (`X-SW-Offline`). The phone can report itself online with no internet
+  // behind it (a cell at the edge of reach, in-flight Wi-Fi with no plan), and
+  // `navigator.onLine` alone then called the cycle a FAULT — "Sync failed" for
+  // a whole flight without airplane mode (the audit, 21 Dec 2026). It is the
+  // same state as airplane mode, and says so: Offline.
+  private unreachable = false
   private lastAircraftRefPull = 0
   private lastOrphanScan = 0
   // A sync requested while one is running: run once more when it finishes.
@@ -449,6 +457,7 @@ class SyncService {
 
     try {
       this.got401 = false
+      this.unreachable = false
       this.changed = new Set()
       this.changedIds = new Map()
       result = await this.runCycle(correlationId)
@@ -473,7 +482,7 @@ class SyncService {
       console.error(`[Sync ${correlationId}] error:`, error)
       result = { ...result, ok: false }
     } finally {
-      this.setStatus(!navigator.onLine ? "offline" : result.ok || result.partial ? "online" : "error")
+      this.setStatus(!navigator.onLine || (this.unreachable && !result.ok) ? "offline" : result.ok || result.partial ? "online" : "error")
     }
 
     result.remaining = await userDb.syncQueue.count().catch(() => 0)
@@ -542,7 +551,7 @@ class SyncService {
       if (batch.length > 0 || (state.knownSeq === 0 && since === 0)) this.setStatus("syncing")
       if (batch.length > 0) await bumpSyncAudit("pushAttempted", batch.length)
 
-      let response: { ok: boolean; status: number; data: RoundTripResponse | null }
+      let response: { ok: boolean; status: number; data: RoundTripResponse | null; swOffline: boolean }
       try {
         response = await fetchWithTimeout("/api/sync", {
           method: "POST",
@@ -559,6 +568,7 @@ class SyncService {
         }, async (res) => ({
           ok: res.ok,
           status: res.status,
+          swOffline: res.headers.get("X-SW-Offline") === "1",
           // A truncated or non-JSON 200 (a captive portal) throws here, inside
           // the timeout, and lands in the network-error branch below.
           data: res.ok ? ((await res.json()) as RoundTripResponse) : null,
@@ -567,6 +577,13 @@ class SyncService {
         // Transient network failure / abort / unreadable body — keep the queue
         // intact, no retries.
         console.warn(`[Sync ${correlationId}] network error (will retry):`, error)
+        this.unreachable = true
+        return { pushed, pulled, failed: failed + batch.length, ok: false }
+      }
+
+      if (response.swOffline) {
+        // The worker's stub, not the server: nothing was pushed or judged.
+        this.unreachable = true
         return { pushed, pulled, failed: failed + batch.length, ok: false }
       }
 
