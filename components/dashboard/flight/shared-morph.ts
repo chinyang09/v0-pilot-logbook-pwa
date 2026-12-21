@@ -130,8 +130,12 @@ interface StyleSnap {
   props: Array<[string, string]>
   display: string
   textOverflow: string
+  /** The original's text is cut by its ellipsis now (wider than its box). */
+  cut: boolean
   /** Each text leaf's own computed line-height, in document order (a container's copy). */
   leafLines: string[] | null
+  /** Each text leaf's own cut (`cut`), in the same order. */
+  leafCut: boolean[] | null
 }
 const isTextLeaf = (el: Element) => el.childElementCount === 0 && !!el.textContent?.trim()
 function snapOf(el: HTMLElement, cs: CSSStyleDeclaration): StyleSnap {
@@ -139,9 +143,14 @@ function snapOf(el: HTMLElement, cs: CSSStyleDeclaration): StyleSnap {
     props: COPIED.map((p) => [p, cs.getPropertyValue(p)]),
     display: cs.display,
     textOverflow: cs.textOverflow,
+    cut: cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 0.5,
     leafLines:
       el.childElementCount > 0
         ? [...el.querySelectorAll("*")].filter(isTextLeaf).map((leaf) => getComputedStyle(leaf).lineHeight)
+        : null,
+    leafCut:
+      el.childElementCount > 0
+        ? [...el.querySelectorAll<HTMLElement>("*")].filter(isTextLeaf).map((leaf) => leaf.scrollWidth > leaf.clientWidth + 0.5)
         : null,
   }
 }
@@ -162,6 +171,11 @@ function copyOf(el: HTMLElement, box: Box, text: boolean, cs: StyleSnap): HTMLEl
     leaves.forEach((leaf, i) => {
       const lh = cs.leafLines![i]
       if (lh) leaf.style.lineHeight = lh
+      // Nor is a label inside it cut that the original shows whole (`cut`).
+      if (cs.leafCut && !cs.leafCut[i]) {
+        leaf.style.overflow = "visible"
+        leaf.style.textOverflow = "clip"
+      }
     })
   }
   // An INLINE element's box is its font's content area, not its line: taken
@@ -180,7 +194,12 @@ function copyOf(el: HTMLElement, box: Box, text: boolean, cs: StyleSnap): HTMLEl
     copy.style.padding = "0px"
     copy.style.textAlign = "left"
     copy.style.whiteSpace = "nowrap"
-    if (cs.textOverflow === "ellipsis") Object.assign(copy.style, { overflow: "hidden", textOverflow: "ellipsis" })
+    // The copy's box IS the glyphs' width, to a fraction of a pixel; WebKit
+    // lays the same text out a hair wider in the copy, and an ellipsis there
+    // cut "WSSS" to "WS…" for the whole open (the owner's iPad, Dec 2026:
+    // "content gets cut off then reappears"). Only a text the original cuts
+    // keeps its ellipsis; any other overflows its box unseen.
+    if (cs.cut) Object.assign(copy.style, { overflow: "hidden", textOverflow: "ellipsis" })
   }
   Object.assign(copy.style, {
     position: "absolute",
@@ -193,7 +212,10 @@ function copyOf(el: HTMLElement, box: Box, text: boolean, cs: StyleSnap): HTMLEl
     pointerEvents: "none",
     visibility: "visible",
   })
-  if (!text || cs.textOverflow !== "ellipsis") copy.style.overflow = "visible"
+  if (!text || !cs.cut) {
+    copy.style.overflow = "visible"
+    copy.style.textOverflow = "clip"
+  }
   return copy
 }
 

@@ -2144,7 +2144,13 @@ instead (`header: "label"`), so no name appears twice.
   only the root's was copied, as px, and a label that inherited a UNITLESS
   height (1.5 × its 9px) took the root's px value in the copy — the hours sat
   5px low for the whole morph and jumped up as it ended (the owner's Pixel;
-  measured in a mobile emulation). And a morph lands by `SETTLE_BY_MS`
+  measured in a mobile emulation). A copied text is CUT only where its
+  original is (`cut` / `leafCut`, read in the read pass): the copy's box is
+  the glyphs' width to a fraction of a pixel, and WebKit laid it out a hair
+  wider, so the `truncate` class it was cloned with cut "WSSS" to "WS…" and
+  "Singapore" to "Singapo…" for the whole open, back whole as the copies
+  dropped (the owner's iPad, Dec 2026: "content gets cut off then
+  reappears"). And a morph lands by `SETTLE_BY_MS`
   (1.2s) whatever its animations report: one that never finished left its
   copies over the card and the originals hidden. Each label STATES
   its anchor (`data-anchor="center"` on an hour centred on its tick,
@@ -4307,7 +4313,13 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   area (and the signature pad's region) slides — opening, it keeps its old
   layout and slides across, its far edge passing off the screen as it did,
   and takes the new layout as the slide ends; closing, it takes the new layout
-  at once and slides home from where it stood. No blank strip either way
+  at once and slides home from where it stood. What sits on the SCREEN over
+  a pushed box rides the push too: each push is announced (`onPushShift`),
+  and the Flight Deck's open card, portalled to the body and placed from the
+  grid's LAYOUT box, is moved for the slide by how far the grid is DRAWN from
+  where it was read, until the grid is read again at its new place (it stood
+  still for the slide and then jumped — the owner's iPad recording, Dec
+  2026: "card moves later"). No blank strip either way
   (filmed), laid out twice instead of every frame. The nav highlight's size
   no longer eases (the tabs are equal columns). The exceptions left are
   SHAPE reveals a transform cannot draw without a visible change — a scaled
