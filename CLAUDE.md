@@ -3263,7 +3263,11 @@ harness (`openflight.cjs`, eight opens, two runs each):
   `flight-form.tsx`). On a phone everything under the FLIGHT section is below
   the screen; it mounts in three commits a task apart (crew and time; duty
   and landings; the rest), as transitions — one commit of all of them was a
-  ~55ms task, and a commit cannot be sliced. Decided in the first frame's
+  ~55ms task, and a commit cannot be sliced. The check runs after EVERY
+  commit until they are in, not once on mount: a form opened on a flight its
+  query had not answered renders nothing first, and a check made only then
+  never came again — the lower half stayed placeholders until the form was
+  reopened (the owner's iPad, Dec 2026). Decided in the first frame's
   animation callback, BEFORE that frame paints: where the screen already
   shows where they start (a tall tablet panel) they render synchronously
   there, so nothing ever pops in on screen. Not deferred when the depth to
