@@ -466,8 +466,10 @@ It is what found the trigger gating, the stale-device overwrite, the logout
 loss and the airport-seed stall; run it after changing anything here.
 
 **Initialization is auth-driven, not mount-driven.** `SyncProvider`
-(`components/providers/sync-provider.tsx`) is mounted once at the root and never
-remounts across login/logout (those are route changes). It watches
+(`components/providers/sync-provider.tsx`) is mounted by the signed-in
+`(app)` layout (since Dec 2026 — it was the root's, and the sign-in page loaded
+the engine for nothing). It mounts as the app does after a sign-in, and its
+unmount on leaving for the sign-in page destroys the triggers. It watches
 `useAuth().user`: when `userId` becomes non-null — on a boot-with-session **or
 any later login** — it calls `initializeTriggers()` and runs an initial
 `fullSync()`; when `userId` goes null (logout) it tears the triggers down so the
@@ -4040,6 +4042,15 @@ next to each value and parses as a perfectly good time (tokens starting `+`/`-`
 are excluded), and the actual cell carries a **date** (`27 Jul 01:25`) that may
 arrive as one OCR box or three.
 
+**A read is never silent** (Muse audit, Dec 2026). A photo with no OUT / OFF /
+ON / IN in it keeps the dialog open on "Couldn't read times from this photo"
+and the two layouts it knows (`NO_TIMES_READ` in `image-import-button.tsx`) —
+it used to close with nothing filled. A read that found times fills the form
+and says so: a toast "4 times read from the photo" with Undo (the fields put
+back as they were), and the times the read was UNSURE of (`unsureTimes`: in a
+check `validateTimes` failed) say "From photo · check" under their label until
+the pilot changes them.
+
 The flight number is deliberately NOT read from the Time Summary header — it is
 the ICAO callsign (`TGW216`) where the logbook uses IATA (`TR216`).
 
@@ -4162,7 +4173,8 @@ Measured on the seven real photos (`lib/ocr/__tests__/fixtures/mcdu/`):
 - **The browser runtime is at STABLE URLs**, `/models/ort-wasm-simd-threaded.{wasm,mjs}`,
   copied from the installed `onnxruntime-web` by `scripts/copy-ort-wasm.mjs` on
   every `pnpm dev`/`pnpm build` (not committed — they must match the JS loading
-  them) and precached by the service worker beside the models. The `.mjs` is
+  them) and cached by the service worker beside the models (fetched by the
+  signed-in app, never by the worker's install — see PWA Details). The `.mjs` is
   the Emscripten glue AND the script every engine thread starts from, which is
   why the alias is the NON-bundled `ort.wasm.min.mjs`: the bundle inlines the
   glue and starts its threads from its own webpack-hashed URL, which nothing
@@ -4171,8 +4183,8 @@ Measured on the seven real photos (`lib/ocr/__tests__/fixtures/mcdu/`):
   need SharedArrayBuffer, which needs `crossOriginIsolated`, which needs
   `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy:
   require-corp` on every response (`next.config.mjs` `headers()`). Everything
-  the app loads is same-origin except Google Fonts, fetched in CORS mode
-  (`crossOrigin="anonymous"`), which `require-corp` accepts. `credentialless`
+  the app loads is same-origin — Inter included, since Dec 2026 (it was a
+  Google Fonts stylesheet fetched in CORS mode). `credentialless`
   would be laxer but Safari lacks it. A page served from a cache predating the
   headers simply runs single-threaded.
 - **The server uses every core** (`intraOpNumThreads: availableParallelism()`).
@@ -5639,8 +5651,14 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
   last ON-BLOCKS once every sector has flown (`partFlown` duties wait for the
   debrief): waiting for the debrief left the post-flight half hour reading
   "Duty complete" over 41 hours of rest from the duty before
-- **Fonts**: **Inter is the single app typeface** (sans + numbers), loaded via a
-  Google Fonts `<link>` in `app/layout.tsx`; `--font-sans` and `--font-mono` both
+- **Fonts**: **Inter is the single app typeface** (sans + numbers), SERVED BY
+  THE APP (Muse audit, Dec 2026): Google's v21 subsets, same unicode ranges, in
+  `public/fonts/inter/` (`inter-v21-*.woff2`, OFL beside them), declared by
+  `@font-face` at the top of `globals.css`, the Latin face preloaded in
+  `app/layout.tsx` and precached by the worker. The family is still named
+  "Inter" — canvas text measurement names it (`lib/utils/text-fit.ts`), which
+  is why it is not `next/font` (that renames the family). A new version is new
+  file names (`/fonts/*` is cached for a year). `--font-sans` and `--font-mono` both
   point to Inter. There is intentionally **no `font-mono`** in the app — use
   `tabular-nums` (Inter has tabular figures) for aligned numbers, not a monospace
   class.
@@ -5680,9 +5698,8 @@ regression risk, and several are false positives for our constraints):
   TOTP auto-submit effect); not real mutations.
 - **`static-components`** — a Recharts `content={<CustomTooltip/>}` defined in
   render (closes over theme); hoisting means threading every prop back through.
-- **`@next/next/no-page-custom-font`** — Inter is loaded via a Google Fonts
-  `<link>`; the family is hardcoded in a Tailwind v4 `@theme` block, so a
-  `next/font` migration is fiddly and risks a wrong font shipping.
+- **`@next/next/no-page-custom-font`** — no longer applies: Inter is the
+  app's own `@font-face` (see Fonts), not a Google Fonts `<link>`.
 
 When **genuinely** missing a stable dep (a `useCallback`/`useMemo`/router/setState
 dispatcher), add it. When excluding a dep is intentional (the flight-form
@@ -6399,10 +6416,8 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   cache would collapse them, but a cached offset would pin a PLACEHOLDER
   timezone if a custom airport were enriched later, and that feeds the FDP
   legality math. Do not cache it without invalidation tied to enrichment.
-- **The Google Fonts stylesheet is render-blocking** — a third-party
-  `<link rel="stylesheet">` in `<head>`, so first paint waits on a
-  `fonts.googleapis.com` round trip on a cold start. See the `next/font` note
-  under Linting for why the migration was deferred.
+- **The Google Fonts stylesheet was render-blocking** — DONE (Dec 2026, Muse
+  audit): Inter is served by the app (see Fonts).
 - **Root-level setup docs — DELETED (Dec 2026)**, with the July UI audit
   (`docs/UI_UX_AUDIT.md`): they described finished work (the old roster
   page, the OCR packages since replaced) and one told the reader to run npm
@@ -6602,8 +6617,34 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   the life of the page (`staleTimes`), so this is about one request per page
   per launch, mostly the idle prefetch.
 - **The catch-all caches SAME-ORIGIN only.**
-- **The Inter stylesheet is fetched `crossOrigin="anonymous"`** — CORS mode, so
-  the SW can cache it; a no-cors response is opaque and was never stored.
+- **Inter is the app's own** (`public/fonts/inter/`, Dec 2026): the Latin
+  faces are precached, the rest cached on first use like any same-origin file.
+- **The OCR files are NOT fetched by the worker's install** (Muse audit, Dec
+  2026): it downloaded ~27MB for every visitor, the sign-in page's included.
+  The SIGNED-IN app asks (`OCRModelsPreloader` in the `(app)` layout →
+  `CACHE_OCR_MODELS`; `checkStorageOnLaunch` → `HEAL_CACHES` with `models:
+  true`) at idle, only when `mayFetchOfflineOcr` (`lib/ocr/offline-download.ts`)
+  says the network is not metered or data-saving and the storage has room
+  four times over. Settings › Storage & Offline says whether offline photo
+  reading is ready and downloads it by hand. An install that already holds
+  the files still refreshes a changed one (`refreshModel`).
+- **The caches are named `oooi-*`** (were `skylog-*`). The install COPIES each
+  old cache into its new name (`adoptOldCaches`) before the activate deletes
+  the old ones, so the rename re-downloads nothing.
+- **Security headers** (`next.config.mjs`): nosniff, never framed
+  (`X-Frame-Options: DENY` + `frame-ancestors 'none'`), `Referrer-Policy`,
+  a `Permissions-Policy` off the microphone and location, and the full CSP
+  (`CSP_REPORT_ONLY`) sent REPORT-ONLY. Promote it to an enforced
+  `Content-Security-Policy` once a release runs with no report in the console.
+  The fixed models and keys (`ch_PP-OCRv4_*`, `ppocr_keys_v1.txt`) and the
+  fonts are cached for a year (a new one is a new name); the ONNX runtime is
+  not — it follows `onnxruntime-web` at the same URL.
+- **The manifest** is not orientation-locked (`"any"`; iOS never read it, and
+  "portrait-primary" held Android tablets upright), has a SOLID square
+  maskable icon (`icon-maskable-*.png` — the rounded one's corners showed
+  through on Android launchers) and Android shortcuts: New Flight
+  (`/logbook?new=flight`, the logbook's own Add) and Logbook. iOS gets a solid
+  180px `apple-touch-icon.png`; `/favicon.ico` exists.
 - **Every route is cached for an offline cold start** (`OFFLINE_PAGES` in
   `auth-provider.tsx`), not just the five list tabs.
 - **`navigator.storage.persist()` is requested** at sign-in and boot. Without
@@ -7098,6 +7139,12 @@ When making changes, be aware of these high-impact files:
 
 ## Things to Avoid
 
+- Do not put the OCR files back in the service worker's install, or fetch them for a signed-out visitor or on a metered network unasked — `mayFetchOfflineOcr` decides, and Settings › Storage & Offline is the pilot's own download (Muse audit, Dec 2026)
+- Do not rename the caches without carrying the old ones over (`adoptOldCaches`) — a rename that drops them re-downloads every installed app's 27MB of OCR files
+- Do not prefix a report's bare flight number with a fixed airline — `importedFlightNumber` with the pilot's airline (`resolvePilotAirline`: Settings › Logging, else the crew card's company); `REPORT_FORMAT_AIRLINE` stands in only when neither names one
+- Do not stop a save over the four times' order — `checkOooi` SAYS what looks wrong ("+1", "Before Off · check", a block over 20 hours) and the record stays the pilot's
+- Do not load Inter from Google again, or through `next/font` (it renames the family that canvas measurement names) — it is `public/fonts/inter/` and `@font-face` in globals.css
+- Do not mount the sync engine (`SyncProvider`) or the OCR preloader at the root again — they are the signed-in `(app)` layout's, so the sign-in page does not load them
 - Do not let `register/complete-totp` (an account with the authenticator app alone, for a device with no passkey — the owner, Dec 2026) read the user id, callsign or secret from the client, consume its challenge before the code is right, or skip storing the accepted time-step as `lastTotpCounter` — it is held to the same bar as the callsign-and-code sign-in, no lower
 - Do not let the Flight Deck's NOW buttons (`OooiNow` in `faces.tsx`, the rules in `lib/utils/oooi-now.ts`, the write in `hooks/use-stamp-now.ts`) write over a time already in, onto a signed or locked flight or a simulator, or without its Undo — a filled time is corrected in the form. They show on the CURRENT leg of the duty in progress only, write the UTC minute, re-read the flight at the tap, and work out its block and night again (`recalculateStoredFlight`) (the owner, Dec 2026)
 - Do not introduce Turbopack — the project explicitly uses Webpack due to OCR/ONNX compatibility

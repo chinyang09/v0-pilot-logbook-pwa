@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo, useCallback, memo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo } from "react";
 import { recentlyUsedKeys } from "@/lib/utils/recently-used";
 import type React from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -46,6 +46,13 @@ interface AirportCardProps {
   airport: AirportListRow;
   isRecent?: boolean;
   isSelected?: boolean;
+  /**
+   * While choosing one end of a flight, the airport already at its OTHER end
+   * ("Departure" while the arrival is chosen) — dimmed and named, still
+   * tappable: a circuit or a return to the field is a real flight, a slip of
+   * the thumb onto the same code is the common mistake (Muse audit, Dec 2026).
+   */
+  otherEnd?: string;
   onSelect: (icao: string) => void;
   onToggleFavorite: (e: React.MouseEvent, icao: string) => void;
 }
@@ -54,6 +61,7 @@ const AirportCard = memo(function AirportCard({
   airport,
   isRecent = false,
   isSelected = false,
+  otherEnd,
   onSelect,
   onToggleFavorite,
 }: AirportCardProps) {
@@ -76,7 +84,8 @@ const AirportCard = memo(function AirportCard({
         "w-full text-left rounded-lg py-2 pl-3 pr-6 transition-colors cursor-pointer bg-card border border-border hover:bg-accent",
         isRecent &&
           "bg-gradient-to-r from-primary/10 to-primary/5 border-primary/20 hover:bg-transparent",
-        isSelected && "bg-primary/20 border-primary hover:bg-primary/20"
+        isSelected && "bg-primary/20 border-primary hover:bg-primary/20",
+        otherEnd && "opacity-55"
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -86,6 +95,7 @@ const AirportCard = memo(function AirportCard({
             <span className="text-sm text-foreground truncate">{airport.name}</span>
           </div>
           <div className="text-sm text-muted-foreground truncate mt-0.5">
+            {otherEnd ? `${otherEnd} · ` : ""}
             {airport.city}, {airport.country}
           </div>
         </div>
@@ -95,7 +105,7 @@ const AirportCard = memo(function AirportCard({
           size="icon"
           aria-label={airport.isFavorite ? "Remove from favorites" : "Add to favorites"}
           aria-pressed={!!airport.isFavorite}
-          className="h-7 w-7 hover:bg-primary/20 relative z-10 flex-shrink-0 after:absolute after:-inset-1.5 after:content-['']"
+          className="h-7 w-7 hover:bg-primary/20 relative z-10 flex-shrink-0 after:absolute after:-inset-2 after:content-['']"
           onClick={(e: React.MouseEvent) => onToggleFavorite(e, airport.icao)}
         >
           <Star
@@ -161,6 +171,37 @@ export default function AirportsPage() {
   const [fr24Result, setFr24Result] = useState<Fr24AirportResult | null>(null);
   const [isFr24Loading, setIsFr24Loading] = useState(false);
 
+  const pickKey = fieldType && flightId ? `${fieldType}:${flightId}` : null;
+  const resetPickSearch = useCallback(() => {
+    if (!pickKey) return;
+    setSearchQuery("");
+    setDesktopSearchOpen(false);
+    setFr24Result(null);
+  }, [pickKey]);
+  useLayoutEffect(() => {
+    resetPickSearchRef.current = resetPickSearch;
+  });
+  // A new pick starts clean (state adjusted in render, React's own pattern
+  // for "reset when a prop changes").
+  const [searchPick, setSearchPick] = useState(pickKey);
+  if (searchPick !== pickKey) {
+    setSearchPick(pickKey);
+    if (pickKey) {
+      setSearchQuery("");
+      setDesktopSearchOpen(false);
+      setFr24Result(null);
+    }
+  }
+
+  // The airport at the flight's other end while one end is chosen.
+  const otherEndIcao = useMemo(() => {
+    if (!fieldType || !flightId) return null;
+    const f = flights.find((x) => x.id === flightId);
+    if (!f) return null;
+    return (fieldType === "arrivalIcao" ? f.departureIcao : f.arrivalIcao) || null;
+  }, [fieldType, flightId, flights]);
+  const otherEndLabel = fieldType === "arrivalIcao" ? "Departure" : "Arrival";
+
   // Detail panel integration
   const {
     selectedId: selectedAirportIcao,
@@ -174,8 +215,15 @@ export default function AirportsPage() {
   // page rendered once more every time the pilot left it, only to stop
   // syncing a panel it no longer owned. Shown again, it re-syncs at once.
   const syncRef = useRef<() => void>(() => {});
+  // A pick's search is that pick's: the page is kept alive, so "WSSS" typed
+  // for the departure was still in the field when the arrival was chosen
+  // (Muse audit, Dec 2026) — one tap from logging the same airport twice.
+  // Cleared when a pick is left (made or backed out of) and when another
+  // starts; browsing the Airports tab keeps its search as before.
+  const resetPickSearchRef = useRef<() => void>(() => {});
   const hiddenRef = usePageHiddenRef((hidden) => {
     if (!hidden) syncRef.current();
+    else resetPickSearchRef.current();
   });
   // Only while it is on screen: the page is kept alive, and a seed it started
   // runs on while the pilot is elsewhere — each chunk re-rendered the hidden
@@ -643,6 +691,7 @@ export default function AirportsPage() {
                           key={a.icao}
                           airport={a}
                           isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
                           onToggleFavorite={handleToggleFavorite}
                         />
@@ -659,6 +708,7 @@ export default function AirportsPage() {
                           airport={a}
                           isRecent
                           isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
                           onToggleFavorite={handleToggleFavorite}
                         />
@@ -773,6 +823,7 @@ export default function AirportsPage() {
                       <AirportCard
                         airport={airport}
                         isSelected={!fieldType && selectedAirportIcao === airport.icao}
+                        otherEnd={otherEndIcao === airport.icao ? otherEndLabel : undefined}
                         onSelect={handleAirportSelect}
                         onToggleFavorite={handleToggleFavorite}
                       />

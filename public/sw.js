@@ -1,14 +1,20 @@
 const CACHE_VERSION = "v7"
-const STATIC_CACHE = `skylog-static-${CACHE_VERSION}`
-const DYNAMIC_CACHE = `skylog-dynamic-${CACHE_VERSION}`
-const CDN_CACHE = `skylog-cdn-${CACHE_VERSION}`
-const MODELS_CACHE = `skylog-models-${CACHE_VERSION}`
+// The caches carry the app's name. They carried its OLD one ("skylog") until
+// Dec 2026 (Muse audit); the rename COPIES each old cache into its new name
+// on install (`adoptOldCaches`), so no installed app downloads anything again
+// for it — the OCR files above all.
+const CACHE_PREFIX = "oooi-"
+const OLD_CACHE_PREFIX = "skylog-"
+const STATIC_CACHE = `${CACHE_PREFIX}static-${CACHE_VERSION}`
+const DYNAMIC_CACHE = `${CACHE_PREFIX}dynamic-${CACHE_VERSION}`
+const CDN_CACHE = `${CACHE_PREFIX}cdn-${CACHE_VERSION}`
+const MODELS_CACHE = `${CACHE_PREFIX}models-${CACHE_VERSION}`
 // Hashed /_next/static chunks, kept APART from the dynamic cache. They shared
 // it once, under a 150-entry FIFO: a hit never re-puts, so the oldest entries
 // were exactly the framework and main-app chunks loaded first, and a month of
 // per-flight pages and RSC payloads pushed them out — after which an offline
 // cold start got cached HTML and a 503 for main-app.js, i.e. a blank app.
-const ASSET_CACHE = `skylog-assets-${CACHE_VERSION}`
+const ASSET_CACHE = `${CACHE_PREFIX}assets-${CACHE_VERSION}`
 // A build is ~160 files (Dec 2026), so this holds about three builds' worth.
 // It was 1200: seven builds of stale chunks, ~35MB of the storage quota, kept
 // for no page that could ask for them. The trim never drops a file a cached
@@ -17,7 +23,13 @@ const ASSET_CACHE = `skylog-assets-${CACHE_VERSION}`
 // deploys keeps its FIRST entry, and plain FIFO would drop it first.
 const ASSET_CACHE_MAX_ENTRIES = 600
 
-// OCR model files for offline support (critical for offline OCR functionality)
+// OCR model files for offline support (critical for offline OCR functionality).
+// NOT fetched by the install (Muse audit, Dec 2026): that downloaded ~27MB
+// for every visitor, the sign-in page's included. The signed-in app asks for
+// them (`CACHE_OCR_MODELS`, `HEAL_CACHES` with `models: true`) at idle, on a
+// network the browser does not call metered, with room in the storage — or
+// when the pilot asks in Settings › Storage & Offline. An install that
+// already holds them keeps them, and refreshes a file that changed.
 const OCR_MODEL_FILES = [
   "/models/ch_PP-OCRv4_det_infer.onnx",
   "/models/ch_PP-OCRv4_rec_infer.onnx",
@@ -39,6 +51,10 @@ const PRECACHE_ASSETS = [
   "/offline.html",
   "/login", // Login page can be cached during install
   "/images/cockpit-bg.webp", // Login page background (a 3000px WebP, 174KB — the 4600px JPEG was 1.25MB)
+  // Inter, now served by the app (globals.css): the Latin faces offline from
+  // the first launch. The other subsets are cached when a page first uses them.
+  "/fonts/inter/inter-v21-latin.woff2",
+  "/fonts/inter/inter-v21-latin-ext.woff2",
 ]
 
 // CDN URLs to cache (will be cached on first use)
@@ -262,6 +278,30 @@ const DYNAMIC_SHELL_ROUTES = [
   },
 ]
 
+/**
+ * Each cache under its old name ("skylog-…") copied into its new one, once —
+ * what the old name held is already on the device, so the rename costs no
+ * download. The activate step deletes the old caches after.
+ */
+async function adoptOldCaches() {
+  const names = await caches.keys()
+  for (const name of [STATIC_CACHE, DYNAMIC_CACHE, CDN_CACHE, MODELS_CACHE, ASSET_CACHE]) {
+    const old = OLD_CACHE_PREFIX + name.slice(CACHE_PREFIX.length)
+    if (!names.includes(old) || names.includes(name)) continue
+    try {
+      const from = await caches.open(old)
+      const to = await caches.open(name)
+      for (const request of await from.keys()) {
+        const response = await from.match(request)
+        if (response) await to.put(request, response)
+      }
+      console.log("[SW] Adopted cache:", old, "→", name)
+    } catch (e) {
+      console.warn("[SW] Could not adopt cache:", old, e)
+    }
+  }
+}
+
 // Install event - precache static assets only (not protected routes)
 self.addEventListener("install", (event) => {
   console.log("[SW] Installing version:", CACHE_VERSION)
@@ -272,6 +312,7 @@ self.addEventListener("install", (event) => {
   // posts SKIP_WAITING), and otherwise it takes over on the next launch.
   event.waitUntil(
     (async () => {
+      await adoptOldCaches()
       const staticCache = await caches.open(STATIC_CACHE)
       const modelsCache = await caches.open(MODELS_CACHE)
       // The login background was a 1.25MB JPEG; drop the old copy.
@@ -291,19 +332,21 @@ self.addEventListener("install", (event) => {
         }
       }
 
-      // Cache OCR models for offline support (non-blocking)
-      console.log("[SW] Starting OCR models precache...")
+      // The OCR files only where this install already has them: an unchanged
+      // file is a 304 (`refreshModel`), a changed runtime is fetched. A device
+      // that never had them is not sent 27MB by a worker update.
       for (const modelPath of OCR_MODEL_FILES) {
         try {
+          if (!(await modelsCache.match(modelPath))) continue
           const outcome = await refreshModel(modelsCache, modelPath)
-          if (outcome === "fetched") console.log("[SW] Cached OCR model:", modelPath)
-          else if (outcome === "failed") console.warn("[SW] Failed to fetch OCR model:", modelPath)
+          if (outcome === "fetched") console.log("[SW] Refreshed OCR model:", modelPath)
+          else if (outcome === "failed") console.warn("[SW] Failed to refresh OCR model:", modelPath)
         } catch (e) {
-          console.warn("[SW] Failed to precache OCR model:", modelPath, e)
+          console.warn("[SW] Failed to refresh OCR model:", modelPath, e)
         }
       }
 
-      console.log("[SW] Install complete - static assets and models cached")
+      console.log("[SW] Install complete - static assets cached")
     })()
   )
 })
@@ -319,7 +362,7 @@ self.addEventListener("activate", (event) => {
       await Promise.all(
         cacheNames
           .filter((name) => {
-            return name.startsWith("skylog-") && !validCaches.includes(name)
+            return (name.startsWith(CACHE_PREFIX) || name.startsWith(OLD_CACHE_PREFIX)) && !validCaches.includes(name)
           })
           .map((name) => {
             console.log("[SW] Deleting old cache:", name)
@@ -984,7 +1027,7 @@ async function refreshModel(cache, path) {
 }
 
 /** See HEAL_CACHES. Every step is best effort; a failure leaves the rest. */
-async function healCaches({ pages, build, trim }) {
+async function healCaches({ pages, build, trim, models }) {
   const report = { precache: 0, models: 0, pages: 0, shells: 0, trimmed: false }
   if (trim) {
     await trimAssetCache()
@@ -1002,8 +1045,10 @@ async function healCaches({ pages, build, trim }) {
       }
     } catch {}
   }
+  // The OCR files only when the page says this is a time to download them
+  // (signed in, unmetered, room in the storage — `mayFetchOfflineOcr`).
   const modelsCache = await caches.open(MODELS_CACHE)
-  for (const modelPath of OCR_MODEL_FILES) {
+  for (const modelPath of models ? OCR_MODEL_FILES : []) {
     if (await modelsCache.match(modelPath)) continue
     try {
       const response = await fetch(modelPath, { credentials: "same-origin" })

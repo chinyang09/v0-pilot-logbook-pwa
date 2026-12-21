@@ -714,6 +714,55 @@ export function extractFlightData(input: OcrResult[] | string): ExtractedFlightD
 }
 
 /**
+ * The times a read was UNSURE of — those in a check that `validateTimes`
+ * failed (an out-of-order pair, a taxi or a flight of implausible length, a
+ * block the screen's own figure disagrees with). The form marks these rows
+ * "From photo · check" (Muse audit, Dec 2026): a low-confidence field looked
+ * exactly like a sure one, and the score behind it was only ever logged.
+ */
+export function unsureTimes(data: ExtractedFlightData): Array<"outTime" | "offTime" | "onTime" | "inTime"> {
+  const flagged = new Set<"outTime" | "offTime" | "onTime" | "inTime">()
+  const order = (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => isValidTime(data[k]))
+  for (let i = 1; i < order.length; i++) {
+    const prev = toMinutes(data[order[i - 1]]!)
+    let curr = toMinutes(data[order[i]]!)
+    if (curr < prev) curr += 1440
+    if (curr <= prev) {
+      flagged.add(order[i - 1])
+      flagged.add(order[i])
+    }
+  }
+  const pair = (a: "outTime" | "offTime" | "onTime" | "inTime", b: typeof a, ok: (min: number) => boolean) => {
+    if (isValidTime(data[a]) && isValidTime(data[b]) && !ok(getDuration(data[a]!, data[b]!))) {
+      flagged.add(a)
+      flagged.add(b)
+    }
+  }
+  pair("outTime", "inTime", (m) => m > 0 && m <= 1200)
+  pair("offTime", "onTime", (m) => m > 0 && m <= 1140)
+  pair("outTime", "offTime", (m) => m >= 3 && m <= 120)
+  pair("onTime", "inTime", (m) => m >= 2 && m <= 60)
+  if (isValidTime(data.blockTime) && isValidTime(data.outTime) && isValidTime(data.inTime)) {
+    if (Math.abs(getDuration(data.outTime!, data.inTime!) - toMinutes(data.blockTime!)) > 2) {
+      flagged.add("outTime")
+      flagged.add("inTime")
+    }
+  }
+  if (isValidTime(data.flightTime) && isValidTime(data.offTime) && isValidTime(data.onTime)) {
+    if (Math.abs(getDuration(data.offTime!, data.onTime!) - toMinutes(data.flightTime!)) > 2) {
+      flagged.add("offTime")
+      flagged.add("onTime")
+    }
+  }
+  return order.filter((k) => flagged.has(k))
+}
+
+/** How many of OUT / OFF / ON / IN a read found. */
+export function timesRead(data: ExtractedFlightData): number {
+  return (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => isValidTime(data[k])).length
+}
+
+/**
  * Validate extracted data (for debugging)
  */
 export function validateExtractedData(data: ExtractedFlightData): {

@@ -7,6 +7,7 @@ import { DetailPanelProvider } from "@/hooks/use-detail-panel"
 import { PageActionsProvider } from "@/hooks/use-page-actions"
 import { DashboardPeriodProvider } from "@/hooks/use-dashboard-period"
 import { PreferencesProvider } from "@/components/providers/preferences-provider"
+import { SyncProvider } from "@/components/providers/sync-provider"
 import { AppShell } from "@/components/desktop-layout"
 import { KeepAlivePages } from "@/components/keep-alive-pages"
 import { FirstSyncSplash } from "@/components/first-sync-splash"
@@ -14,6 +15,9 @@ import { UndoToastHost } from "@/components/undo-toast"
 import { FeedbackOutbox } from "@/components/feedback-outbox"
 import { StorageNotice } from "@/components/storage-notice"
 import { CacheJanitor } from "@/components/cache-janitor"
+import { OCRModelsPreloader } from "@/components/ocr-models-preloader"
+import { BlankFlightJanitor } from "@/components/blank-flight-janitor"
+import { DocumentTitle } from "@/components/document-title"
 
 function AppLayoutContent({ children }: { children: React.ReactNode }) {
   return (
@@ -24,6 +28,9 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <FeedbackOutbox />
       <StorageNotice />
       <CacheJanitor />
+      <OCRModelsPreloader />
+      <BlankFlightJanitor />
+      <DocumentTitle />
     </AppShell>
   )
 }
@@ -47,6 +54,12 @@ export default function AppLayout({
   children: React.ReactNode
 }) {
   return (
+    // The sync engine lives with the signed-in app, not the root: the sign-in
+    // page loaded it (and the logbook's stores with it) for a visitor with
+    // nothing to sync (Muse audit, Dec 2026). It mounts as the app does after
+    // a sign-in, and its unmount on leaving for the sign-in page stops the
+    // triggers.
+    <SyncProvider>
     <PreferencesProvider>
       <SidebarProvider defaultOpen={false}>
         <Suspense fallback={null}>
@@ -60,5 +73,6 @@ export default function AppLayout({
         </Suspense>
       </SidebarProvider>
     </PreferencesProvider>
+    </SyncProvider>
   )
 }

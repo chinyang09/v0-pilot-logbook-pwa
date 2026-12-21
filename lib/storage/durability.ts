@@ -74,7 +74,12 @@ export async function checkStorageOnLaunch(pages: readonly string[], build: stri
   if (!("serviceWorker" in navigator)) return
   try {
     const reg = await navigator.serviceWorker.ready
-    reg.active?.postMessage({ type: "HEAL_CACHES", pages: [...pages], build, trim: storageIsTight(reading) })
+    // The OCR files are put back only on a network that is not metered and
+    // with room to spare (`mayFetchOfflineOcr`): 27MB is not a launch's to
+    // spend on a phone's data plan.
+    const { mayFetchOfflineOcr } = await import("@/lib/ocr/offline-download")
+    const models = !storageIsTight(reading) && (await mayFetchOfflineOcr())
+    reg.active?.postMessage({ type: "HEAL_CACHES", pages: [...pages], build, trim: storageIsTight(reading), models })
   } catch {
     // Best effort.
   }

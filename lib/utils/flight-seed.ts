@@ -227,6 +227,21 @@ export function withAirlinePrefix(number: string, airline: string | null | undef
 }
 
 /**
+ * A flight number as a report gives it, made whole for the logbook: one that
+ * names its airline ("TR288", "SQ12") is kept; digits alone take the PILOT'S
+ * airline (Settings › Logging, else their crew card's company) — they used to
+ * take "TR" whoever the pilot flew for (Muse audit, Dec 2026). With no airline
+ * known, the bare number stands: a guessed designator is a wrong record.
+ */
+export function importedFlightNumber(raw: string | null | undefined, airline: string | null | undefined): string {
+  const t = (raw || "").trim().toUpperCase()
+  if (!t) return ""
+  if (/^(?=[A-Z0-9]{2})(?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\s?\d/.test(t)) return t.replace(/\s+/g, "")
+  const digits = t.replace(/\D/g, "")
+  return airline ? `${airline.toUpperCase()}${digits}` : digits
+}
+
+/**
  * What an EMPTY Flight # field holds after a key, when it was showing the
  * airline as a prefix ("TR"): a LETTER typed first replaces the prefix — the
  * pilot is writing the whole designator ("TR288" out of habit, "SQ12", a

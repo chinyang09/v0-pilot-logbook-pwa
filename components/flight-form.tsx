@@ -87,7 +87,9 @@ import {
 import { usePersonnel } from "@/hooks/data";
 import { nonPicPfRoleOf, reconcilePilotRole, withLoggingPreferences } from "@/lib/utils/roster/pilot-role";
 import { usePreferences } from "@/components/providers/preferences-provider";
-import { ImageImportButton } from "@/components/image-import-button";
+import { ImageImportButton, type PhotoReadNotes } from "@/components/image-import-button";
+import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
+import { showUndoToast } from "@/lib/utils/undo-toast";
 import { HEADER_BUTTON, HeaderControl } from "@/components/ui/header-controls";
 import { SwipeableCard } from "@/components/swipeable-card";
 import { useRegisterDetailActions } from "@/hooks/use-page-actions";
@@ -544,8 +546,22 @@ function TimeRow({
   zoneKnown = true,
   openFrame = null,
   tracked,
+  nextDay = false,
+  note,
 }: {
   label: string;
+  /**
+   * The time falls on the UTC day after the flight's OUT — "+1" beside the
+   * clock (Muse audit, Dec 2026: In 00:00 under Out 01:00 made a 23-hour
+   * block with nothing on screen to say why).
+   */
+  nextDay?: boolean;
+  /**
+   * A line under the label that asks for a look: a time out of order
+   * ("Before Off · check", a warning) or one a photo read was unsure of
+   * ("From photo · check"). Takes the place of the tracked line.
+   */
+  note?: { text: string; warning?: boolean };
   /**
    * The time was written by flight tracking once the flight arrived
    * (`lib/utils/tracked-times.ts`) and the pilot has not changed it — as
@@ -609,7 +625,17 @@ function TimeRow({
       className="flex items-center justify-between py-3 px-4 row-divider cursor-pointer"
       onClick={() => onTap("utc")}
     >
-      {tracked ? (
+      {note ? (
+        <span className="flex flex-col">
+          <span className="text-foreground">{label}</span>
+          <span
+            className={cn("text-xs", note.warning ? "text-destructive" : "text-status-warning")}
+            role={note.warning ? "alert" : undefined}
+          >
+            {note.text}
+          </span>
+        </span>
+      ) : tracked ? (
         <span className="flex flex-col">
           <span className="text-foreground">{label}</span>
           <span className="text-xs text-muted-foreground">{tracked === "estimated" ? "Estimated · check" : "Tracked · check"}</span>
@@ -623,9 +649,14 @@ function TimeRow({
       <div className="flex items-center gap-2.5">
         <div
           key={`u${stamped}`}
-          {...clockColumn(() => onTap("utc"), `${label}, ${shown} UTC`, openFrame === "utc")}
+          {...clockColumn(() => onTap("utc"), `${label}, ${shown} UTC${hasValue && nextDay ? ", next day" : ""}`, openFrame === "utc")}
           {...(stamped ? { "data-stamped": "" } : {})}
         >
+          {hasValue && nextDay && (
+            <span aria-hidden className="pointer-events-none absolute -right-1.5 top-0 text-[11px] font-semibold leading-none text-primary">
+              +1
+            </span>
+          )}
           <span className={valueClass}>
             {hasValue
               ? formatClockDisplay(utcValue, clockSeparator)
@@ -1657,7 +1688,34 @@ function FlightFormImpl({
   }, [lookupState, lookupOwned, formData]);
 
   // Handle OCR data extraction and populate form
-  const handleOCRDataExtracted = useCallback((data: ExtractedFlightData) => {
+  // What the last photo read wrote, and the times it was unsure of — marked
+  // "From photo · check" until the pilot changes them (Muse audit, Dec 2026).
+  const [photoRead, setPhotoRead] = useState<{ values: Partial<Record<OooiField, string>>; unsure: OooiField[] } | null>(null);
+  const handleOCRDataExtracted = useCallback((data: ExtractedFlightData, notes: PhotoReadNotes) => {
+    // The fields the read is about to write, as they stood — the toast's Undo
+    // puts them back.
+    const READ_FIELDS = [
+      "date", "flightNumber", "aircraftReg", "aircraftType", "departureIcao", "departureIata",
+      "arrivalIcao", "arrivalIata", "scheduledOut", "scheduledIn", "outTime", "offTime",
+      "onTime", "inTime", "blockTime", "flightTime",
+    ] as const;
+    const prev = formDataRef.current;
+    const before: Partial<FlightLog> = {};
+    for (const k of READ_FIELDS) {
+      if (data[k]) (before as Record<string, unknown>)[k] = prev[k];
+    }
+    const timesCount = (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => data[k]).length;
+    setPhotoRead({
+      values: { outTime: data.outTime, offTime: data.offTime, onTime: data.onTime, inTime: data.inTime },
+      unsure: notes.unsure,
+    });
+    showUndoToast(
+      `${timesCount} ${timesCount === 1 ? "time" : "times"} read from the photo${notes.unsure.length ? ` · ${notes.unsure.length} to check` : ""}`,
+      () => {
+        setFormData((cur) => ({ ...cur, ...before }));
+        setPhotoRead(null);
+      },
+    );
     // Update form fields with extracted data
     if (data.date) {
       updateField("date", data.date);
@@ -2114,6 +2172,19 @@ function FlightFormImpl({
     : null;
   // The times flight tracking wrote that still stand as written.
   const trackedFields = trackedFieldsOf(formData as FlightLog);
+  // How the four times sit against each other: "+1" on a time on the next
+  // UTC day, a warning on one out of order, a long block called out on the
+  // Total Time row (`checkOooi`). Said, never enforced.
+  const oooi = useMemo(
+    () => checkOooi({ outTime: formData.outTime, offTime: formData.offTime, onTime: formData.onTime, inTime: formData.inTime }),
+    [formData.outTime, formData.offTime, formData.onTime, formData.inTime]
+  );
+  const timeNote = (field: OooiField): { text: string; warning?: boolean } | undefined => {
+    if (oooi.outOfOrder?.field === field) return { text: oooi.outOfOrder.message, warning: true };
+    const read = photoRead?.values[field];
+    if (read && photoRead?.unsure.includes(field) && formData[field] === read) return { text: "From photo · check" };
+    return undefined;
+  };
 
 
   // Additional crew management, by ROW (members are added through the crew
@@ -2576,6 +2647,8 @@ function FlightFormImpl({
               showNow={canStampNow}
               nextUp={nextStamp === "outTime"}
               tracked={trackedFields.get("outTime")}
+              nextDay={!!oooi.nextDay.outTime}
+              note={timeNote("outTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2592,6 +2665,8 @@ function FlightFormImpl({
               showNow={canStampNow}
               nextUp={nextStamp === "offTime"}
               tracked={trackedFields.get("offTime")}
+              nextDay={!!oooi.nextDay.offTime}
+              note={timeNote("offTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2608,6 +2683,8 @@ function FlightFormImpl({
               showNow={canStampNow}
               nextUp={nextStamp === "onTime"}
               tracked={trackedFields.get("onTime")}
+              nextDay={!!oooi.nextDay.onTime}
+              note={timeNote("onTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2624,6 +2701,8 @@ function FlightFormImpl({
               showNow={canStampNow}
               nextUp={nextStamp === "inTime"}
               tracked={trackedFields.get("inTime")}
+              nextDay={!!oooi.nextDay.inTime}
+              note={timeNote("inTime")}
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
@@ -2781,6 +2860,8 @@ function FlightFormImpl({
               <TimeDisplayRow
                 label="Total Time"
                 value={formData.blockTime || "00:00"}
+                helper={oooi.longBlock ? "Over 20 hours · check Out and In" : undefined}
+                warning={oooi.longBlock}
               />
 
               <TimeDisplayRow
@@ -3168,9 +3249,26 @@ function FlightFormImpl({
         </>
         )}
         {lowerStage < LOWER_STAGES && (
-          // A screen's height of nothing, so the scroller is as tall as
-          // a scroll restore within the first screen needs.
-          <div ref={lowerSentinelRef} aria-hidden className="h-dvh" />
+          // A screen's height, so the scroller is as tall as a scroll restore
+          // within the first screen needs — drawn as the sections still to
+          // come (still, not pulsing: nothing repaints while they mount). It
+          // was a blank gap a fast scroll could reach on a slow phone (Muse
+          // audit, Dec 2026).
+          <div ref={lowerSentinelRef} aria-hidden className="h-dvh space-y-4">
+            {[3, 4].map((rows, i) => (
+              <div key={i} className="overflow-hidden rounded-xl border border-border bg-card">
+                <div className="bg-muted/30 px-4 py-2.5">
+                  <div className="h-3 w-16 rounded bg-muted" />
+                </div>
+                {Array.from({ length: rows }, (_, r) => (
+                  <div key={r} className="row-divider flex items-center justify-between px-4 py-4">
+                    <div className="h-3.5 w-24 rounded bg-muted" />
+                    <div className="h-3.5 w-12 rounded bg-muted" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

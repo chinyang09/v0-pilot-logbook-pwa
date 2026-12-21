@@ -262,7 +262,7 @@ function ProfileSection() {
                   </div>
 
                   <div className="space-y-2">
-                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode}>
+                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} aria-label="6-digit code">
                       <InputOTPGroup>
                         <InputOTPSlot index={0} />
                         <InputOTPSlot index={1} />

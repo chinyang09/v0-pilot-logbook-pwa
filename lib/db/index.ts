@@ -136,6 +136,7 @@ export {
   clearSyncQueueItem,
   incrementRetryCount,
   setLastSyncTime,
+  getLastSyncTime,
   enqueueMany,
   getDeviceId,
   getMetaValue,

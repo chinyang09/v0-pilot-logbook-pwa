@@ -31,4 +31,12 @@ describe("the per-device manifest", () => {
     expect(m.start_url).toBe("/")
     expect(m.icons.length).toBe(4)
   })
+
+  it("turns with the device, and has a solid icon for the launcher's mask (Muse audit)", () => {
+    const m = buildManifest(null)
+    expect(m.orientation).toBe("any")
+    const maskable = m.icons.filter((i) => i.purpose === "maskable").map((i) => i.src)
+    expect(maskable).toEqual(["/icon-maskable-192.png", "/icon-maskable-512.png"])
+    expect(m.shortcuts.map((s) => s.url)).toEqual(["/logbook?new=flight", "/logbook"])
+  })
 })

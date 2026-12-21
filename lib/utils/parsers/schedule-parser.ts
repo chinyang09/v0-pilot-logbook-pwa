@@ -19,6 +19,7 @@
  * and always proceed — only flight operations go through the review modal.
  */
 
+import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type {
   ScheduledCrewMember,
@@ -495,7 +496,8 @@ interface RawSector {
 function extractSectorsFromRow(
   cols: string[],
   header: ParsedHeader,
-  lineNumber: number
+  lineNumber: number,
+  airline: string = REPORT_FORMAT_AIRLINE
 ): RawSector[] {
   const rowDate = parseDDMMYYYY(cols[header.columnIndices.date] || "");
   if (!rowDate) return [];
@@ -526,7 +528,8 @@ function extractSectorsFromRow(
 
     let flightNumber = flightMatch[1];
     const hasPrefix = /^[A-Za-z]/.test(flightNumber);
-    if (!hasPrefix) flightNumber = `TR${flightNumber}`;
+    // A bare number takes the PILOT's airline (`resolvePilotAirline`).
+    if (!hasPrefix) flightNumber = `${airline}${flightNumber}`;
 
     const routeMatch = detailLine.match(/^(\w{3})\s*-\s*(\w{3})/);
     if (!routeMatch) continue;
@@ -1089,6 +1092,10 @@ export async function parseScheduleCSV(
         "No user profile found. Please create a crew member with 'This is me' enabled."
       );
     }
+    // The airline a bare report number takes: the pilot's own, not "TR" for
+    // every pilot (Muse audit, Dec 2026).
+    const airline =
+      (await resolvePilotAirline(storedPrefs?.logging?.airline, currentUser.organization)) ?? REPORT_FORMAT_AIRLINE;
 
     // Whose roster is this? The report names its subject in the header, and
     // nothing was checking it — importing a colleague's PDF would have written
@@ -1176,7 +1183,7 @@ export async function parseScheduleCSV(
       }
 
       try {
-        const sectors = extractSectorsFromRow(cols, header, i + 1);
+        const sectors = extractSectorsFromRow(cols, header, i + 1, airline);
 
         // Crew → personnel diff
         const crewMembers = parseCrewColumn(
@@ -1341,6 +1348,7 @@ export async function parseScheduleCSV(
       reportSource: "schedule",
       scheduleGeneratedAt: plan.generatedAt,
       currentUser: { id: currentUser.id, crewId: currentUser.crewId },
+      airline,
       nonPicPfRole: nonPicPfRoleOf(currentUser, importDefaults.nonPicPfRole),
       pfRoleFrom: currentUser.pfRoleFrom ?? null,
       // Use the v2 safe/consult split so crew-only changes (incl. the
