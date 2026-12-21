@@ -57,6 +57,8 @@ export interface WidgetAnchor {
 const EASE = PANEL_EASE
 const OPEN = { type: "tween" as const, duration: 0.28, ease: EASE }
 const CLOSE = { type: "tween" as const, duration: EXIT_MS / 1000, ease: EASE }
+/** An open card taking a new place (the grid read again): at once, no travel. */
+const REPLACE = { duration: 0 }
 const SCRIM = "bg-black/45 dark:bg-black/75"
 const LIFT_SHADOW = "0px 25px 50px -12px rgba(0,0,0,0.45)"
 const NO_SHADOW = "0px 0px 0px 0px rgba(0,0,0,0)"
@@ -488,6 +490,25 @@ export function WidgetSheet({
     return () => ro.disconnect()
   }, [])
 
+  // Opened and come to rest. After that a NEW PLACE — the grid read again on
+  // a return to the page, a resize, a scroll under it — is taken at once,
+  // never travelled to: the card sliding into the place the grid now has
+  // read as a bounce (the owner, Dec 2026: "still bounces but fits the
+  // screen now. Not really the right behaviour"). A change of the card's own
+  // height (a tab in it) still eases.
+  const [settled, setSettled] = React.useState(false)
+  const [placeSeen, setPlaceSeen] = React.useState({ region, anchor })
+  const [heightSeen, setHeightSeen] = React.useState(height)
+  const [replace, setReplace] = React.useState(false)
+  if (heightSeen !== height) {
+    setHeightSeen(height)
+    setReplace(false)
+  }
+  if (placeSeen.region !== region || placeSeen.anchor !== anchor) {
+    setPlaceSeen({ region, anchor })
+    setReplace(settled)
+  }
+
   const [closing, setClosing] = React.useState(false)
   // Closing because something in the card LEADS somewhere: the card fades
   // where it is while the next page appears under it, rather than shrinking
@@ -749,9 +770,10 @@ export function WidgetSheet({
           // Leaving fades on the compositor: the card goes where it is while
           // the next page comes up under it.
           style={fading ? { opacity: 0, transition: `opacity ${EXIT_MS}ms ${PANEL_EASE_CSS}` } : undefined}
-          transition={leaving ? LEAVE : t}
+          transition={leaving ? LEAVE : replace && !closing ? REPLACE : t}
           onAnimationComplete={() => {
             if (closingRef.current) finishClose()
+            else if (open) setSettled(true)
           }}
         >
           {/* The tile's face at the tile's size, fading into the card. */}
