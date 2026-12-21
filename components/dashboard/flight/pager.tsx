@@ -55,10 +55,41 @@ export function useRememberedPage(key: string, start: number, count: number): [n
 /** A dot and its gap in `PagerDots` — what the dots' row takes per page. */
 const DOT_PITCH_PX = 11
 
-export function PagerDots({ count, page, morph, tone }: { count: number; page: number; morph?: string; tone?: (page: number) => boolean }) {
+export function PagerDots({
+  count,
+  page,
+  morph,
+  tone,
+  onStep,
+}: {
+  count: number
+  page: number
+  morph?: string
+  tone?: (page: number) => boolean
+  /**
+   * A tap on the dots' row moves to the next page, wrapping at the end
+   * (design audit, Dec 2026): the dots were the only sign of a second page
+   * and only a swipe reached it. The tap is the dots' alone — it never opens
+   * the tile's card — and its target reaches past the 6px dots (`after:`).
+   */
+  onStep?: () => void
+}) {
   if (count < 2) return null
   return (
-    <span aria-hidden className="flex gap-1" data-morph={morph ? `${morph}-dots` : undefined}>
+    <span
+      aria-hidden
+      className={cn("flex gap-1", onStep && "pointer-events-auto relative cursor-pointer after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']")}
+      data-morph={morph ? `${morph}-dots` : undefined}
+      onClick={
+        onStep
+          ? (e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              onStep()
+            }
+          : undefined
+      }
+    >
       {Array.from({ length: count }, (_, i) => {
         const amber = tone?.(i)
         return (
@@ -184,7 +215,7 @@ export function Pager({
     ro.observe(el)
     return () => ro.disconnect()
   }, [fill, count, page])
-  const dotsOf = () => <PagerDots count={count} page={page} morph={morph} tone={dotTone ? (i) => Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean) : undefined} />
+  const dotsOf = () => <PagerDots count={count} page={page} morph={morph} onStep={() => settle((page + 1) % count)} tone={dotTone ? (i) => Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean) : undefined} />
   const footRow = (dotsNode: React.ReactNode) => {
     const right = fill && foot ? foot(Math.min(items - 1, page * per)) : null
     const left = fill && footLeft ? footLeft(Math.min(items - 1, page * per)) : null

@@ -6805,6 +6805,9 @@ improvements, 2 cuts). What a new surface owes:
 - **One drawer button at every width**: the header's hides while the sidebar
   is open, a phone's overlay sidebar included.
 - **A switch is 28×48**, its knob stretching under a press, and taps.
+- **A pager's pages are all readable to a screen reader** ("Page 2 of 2"),
+  and **a tap on its dots' row moves to the next page** (wrapping), never
+  opening the tile's card (`PagerDots`' `onStep`).
 
 ## Database Schema
 
