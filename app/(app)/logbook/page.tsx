@@ -28,6 +28,7 @@ import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/dat
 import { ChoicePicker } from "@/components/ui/option-menu"
 import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-calendar-spans"
 import { deleteScheduleEntry, discardUntouchedFlight, restoreScheduleEntry } from "@/lib/db"
+import { forgetBlankFlight, rememberBlankFlight } from "@/lib/utils/blank-flight"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import { standbyActivation } from "@/lib/utils/roster/standby-activation"
 import { buildLogbookRows, dutyDayKey, dutyRowKey, dutySearchFields, isRosterDuty, newDutyKey, rowCoversDate } from "@/lib/utils/logbook-rows"
@@ -570,6 +571,7 @@ export default function LogbookPage() {
         blankFlightRef.current = blank
         return
       }
+      forgetBlankFlight(blank.id)
       void discardUntouchedFlight(blank).then((gone) => {
         if (!gone) return
         mutate(
@@ -608,11 +610,28 @@ export default function LogbookPage() {
         { revalidate: false }
       )
       blankFlightRef.current = newFlight
+      rememberBlankFlight(newFlight)
       setSelectedFlightId(newFlight.id)
     } finally {
       creatingFlightRef.current = false
     }
   }, [createFlight, setSelectedFlightId])
+
+  // `?new=flight` — the installed app's "New Flight" shortcut (long-press the
+  // icon, manifest `shortcuts`): Add, as the + does, so a blank left
+  // untouched is taken back the same way. Once, when the logbook is ready,
+  // and the parameter dropped so a reload does not add another.
+  const wantsNewFlight = searchParams.get("new") === "flight"
+  const newFlightAskedRef = useRef(false)
+  useEffect(() => {
+    if (!wantsNewFlight) newFlightAskedRef.current = false
+    if (!wantsNewFlight || !dbReady || newFlightAskedRef.current) return
+    newFlightAskedRef.current = true
+    const url = new URL(window.location.href)
+    url.searchParams.delete("new")
+    window.history.replaceState(window.history.state, "", url.toString())
+    void handleAddFlight()
+  }, [wantsNewFlight, dbReady, handleAddFlight])
 
   // A new duty opens in the detail panel on the day in view (the calendar's
   // tapped day), else today; nothing is written until it is saved.

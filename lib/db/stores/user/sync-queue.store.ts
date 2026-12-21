@@ -274,6 +274,13 @@ export async function setLastSyncTime(timestamp: number): Promise<void> {
   await userDb.syncMeta.put({ key: "lastSync", lastSyncAt: timestamp });
 }
 
+/** When the last sync round finished cleanly (the server's clock), or null before the first. */
+export async function getLastSyncTime(): Promise<number | null> {
+  const row = await userDb.syncMeta.get("lastSync");
+  const at = (row as { lastSyncAt?: unknown } | undefined)?.lastSyncAt;
+  return typeof at === "number" && Number.isFinite(at) && at > 0 ? at : null;
+}
+
 /**
  * Transactionally mark records synced, but ONLY when the record hasn't been
  * edited since it was pushed. We compare the record's current `updatedAt`

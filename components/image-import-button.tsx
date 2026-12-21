@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence } from "framer-motion"
 import { MorphSurface, controlBox, menuHeight, placeOver, type Placement } from "@/components/ui/option-menu"
@@ -10,14 +10,29 @@ import {
   extractTextFromImage,
   extractFlightData,
   validateExtractedData,
+  unsureTimes,
+  timesRead,
   warmOCR,
   type ExtractedFlightData,
 } from "@/lib/ocr"
 import { ImportStatusDialog } from "@/components/import/import-status-dialog"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 
+/** What a read found besides its values: the times it was unsure of. */
+export interface PhotoReadNotes {
+  unsure: Array<"outTime" | "offTime" | "onTime" | "inTime">
+}
+
+/**
+ * A photo the reader found no time in. It used to close the dialog with
+ * nothing filled and nothing said (Muse audit, Dec 2026) — in a logbook the
+ * silence reads as "done". It names what the reader knows instead.
+ */
+export const NO_TIMES_READ =
+  "Couldn't read times from this photo. It reads the MCDU AOC voyage report and the EFB Time Summary, with the whole screen in the frame."
+
 interface ImageImportButtonProps {
-  onDataExtracted: (data: ExtractedFlightData) => void
+  onDataExtracted: (data: ExtractedFlightData, notes: PhotoReadNotes) => void
   variant?: "ghost" | "default" | "outline"
   size?: "sm" | "default" | "lg" | "icon" | "icon-sm"
   className?: string
@@ -74,9 +89,16 @@ export function ImageImportButton({
         console.log("[OCR] Warnings:", validation.issues)
       }
 
-      // Straight into the form — the filled rows ARE the confirmation. There
-      // used to be a 600ms pause here to show "Complete!".
-      onDataExtracted(flightData)
+      if (timesRead(flightData) === 0) {
+        // Nothing to fill: the dialog stays, saying so, until it is dismissed.
+        setErrorMsg(NO_TIMES_READ)
+        return
+      }
+
+      // Straight into the form — the filled rows are the confirmation, with
+      // the times the read was unsure of marked on their rows and a toast
+      // that says how many were read (and takes them back).
+      onDataExtracted(flightData, { unsure: unsureTimes(flightData) })
       setShowDialog(false)
     } catch (error) {
       console.error("OCR failed:", error)
@@ -188,6 +210,15 @@ function PhotoSourceMenu({
   onClosed: () => void
 }) {
   const dismiss = useBackDismiss(at !== null, onClosed)
+  // Focus moves INTO the menu as it opens (Muse audit, Dec 2026): Escape is
+  // handled on the menu, so with focus left on the button it did nothing, and
+  // a keyboard had to Tab to reach the first row.
+  const open = at !== null
+  useEffect(() => {
+    if (!open) return
+    const id = requestAnimationFrame(() => document.getElementById(`${cameraId}-row`)?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(id)
+  }, [open, cameraId])
   if (typeof document === "undefined") return null
   // A label is not activated by Enter/Space, so the keyboard opens the input
   // itself — a key press is a gesture, so the browser allows it.
@@ -216,7 +247,7 @@ function PhotoSourceMenu({
             <div className="px-4 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Photo
             </div>
-            <label htmlFor={cameraId} role="menuitem" tabIndex={0} className={row} onClick={() => dismiss()} onKeyDown={onKey(cameraId)}>
+            <label id={`${cameraId}-row`} htmlFor={cameraId} role="menuitem" tabIndex={0} className={row} onClick={() => dismiss()} onKeyDown={onKey(cameraId)}>
               <Camera className="h-4 w-4 text-muted-foreground" aria-hidden />
               Take Photo
             </label>

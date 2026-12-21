@@ -7,6 +7,7 @@ import { usePersonnel } from "@/hooks/data/use-crew"
 import { pickSelfCard } from "@/lib/utils/self-card"
 import { seatOf, withLoggingPreferences, type Seat } from "@/lib/utils/roster/pilot-role"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { useAirlineCode } from "@/hooks/use-airline-code"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { FormSection } from "@/components/ui/form-section"
@@ -18,7 +19,8 @@ import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 import { AppearanceSettings } from "@/components/appearance-settings"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound } from "lucide-react"
+import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
+import { StorageOfflineSection } from "@/components/settings/storage-offline-section"
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
@@ -43,7 +45,7 @@ const AUTO_FILL_HOW: Record<keyof AutoFillPreferences, string> = {
   simInst: "Flight time, every flight.",
 }
 
-type SectionKey = "appearance" | "logging" | "navigation" | "display" | "autofill" | "duty"
+type SectionKey = "appearance" | "logging" | "navigation" | "display" | "autofill" | "duty" | "storage"
 
 interface SectionDef {
   key: SectionKey
@@ -59,6 +61,7 @@ const SECTIONS: SectionDef[] = [
   { key: "display", label: "Display Options", icon: Monitor, description: "Times, airports, coordinates" },
   { key: "autofill", label: "Auto-Fill Fields", icon: Clock, description: "Times filled in for you" },
   { key: "duty", label: "Duty Time Defaults", icon: Plane, description: "Report and debrief times" },
+  { key: "storage", label: "Storage & Offline", icon: HardDrive, description: "Storage, offline photo reading, last sync" },
 ]
 
 // ─── Detail panel content for each section ──────────────────
@@ -155,6 +158,11 @@ function LoggingSection({ preferences, updateLogging }: {
  * and then "TR" to every device.
  */
 function AirlineRow({ value, onCommit }: { value: string | null; onCommit: (airline: string | null) => void }) {
+  // Unset, the row shows the airline the app is using anyway — the company on
+  // the pilot's crew card — not another airline's code as an example (it read
+  // "TR" to a pilot whose profile names another airline; Muse audit, Dec 2026).
+  const inForce = useAirlineCode()
+  const fromCard = value ? null : inForce
   const [draft, setDraft] = useState(value ?? "")
   const [seen, setSeen] = useState(value)
   // Follow the stored value when it changes underneath (another device).
@@ -168,16 +176,20 @@ function AirlineRow({ value, onCommit }: { value: string | null; onCommit: (airl
     <SettingsRow
       label="Airline"
       description={
-        valid
-          ? "Prefixes flight numbers: 288 → TR288."
-          : "Two letters or digits, e.g. TR, 3K."
+        !valid
+          ? "Two letters or digits, e.g. TR, 3K."
+          : code
+            ? `Prefixes flight numbers: 288 → ${code}288.`
+            : fromCard
+              ? `From your crew card: 288 → ${fromCard}288.`
+              : "Prefixes flight numbers, e.g. 288 → TR288."
       }
       value={draft}
       onChange={(v) => setDraft(v.toUpperCase().slice(0, 2))}
       onBlur={() => {
         if (valid && (code || null) !== value) onCommit(code || null)
       }}
-      placeholder="TR"
+      placeholder={fromCard ?? "None"}
       uppercase
       maxLength={2}
     />
@@ -406,6 +418,8 @@ export default function SettingsPage() {
         return <AutoFillSection preferences={preferences} updateAutoFill={prefs.updateAutoFill} />
       case "duty":
         return <DutyTimeSection preferences={preferences} updateDutyTimeDefaults={prefs.updateDutyTimeDefaults} />
+      case "storage":
+        return <StorageOfflineSection />
       default:
         return null
     }

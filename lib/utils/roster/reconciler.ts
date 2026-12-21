@@ -41,6 +41,7 @@ import type { ImportDefaults } from "@/types/db/stores.types";
 import { isSamePersonName } from "@/lib/utils/parsers/shared/name-normalize";
 import { inferPilotFlying } from "@/lib/utils/flight-evidence";
 import { isPositioningEntry } from "@/lib/utils/entry-type";
+import { importedFlightNumber } from "@/lib/utils/flight-seed";
 import { categoryState, isBlockFollowingField } from "@/lib/utils/flight-calculations";
 
 // ============================================================
@@ -270,6 +271,11 @@ export type EditReason =
   | "has_manual_overrides";
 
 export interface ReconcileInput {
+  /**
+   * The pilot's airline designator ("TR"), which a bare report number ("288")
+   * takes (`importedFlightNumber`). Omitted, a bare number stays bare.
+   */
+  airline?: string | null;
   sectors: ParsedSector[];
   existingFlights: FlightLog[];
   csvDateRange: { start: string; end: string };
@@ -535,7 +541,14 @@ export function sameFlightNumber(a: string, b: string): boolean {
   return !(pa.length === 2 && pb.length === 2 && pa !== pb);
 }
 
-function isAirlineFlight(flightNumber: string): boolean {
+/**
+ * A flight of the pilot's airline — one a roster lists, so its absence from
+ * the roster means something. Legacy TR when no airline is passed (the
+ * schedule report's own format).
+ */
+function isAirlineFlight(flightNumber: string, airline?: string | null): boolean {
+  const code = airline?.trim().toUpperCase();
+  if (code && code !== "TR") return new RegExp(`^${code.replace(/[^A-Z0-9]/g, "")}\\d+R?$`, "i").test(flightNumber.trim());
   return AIRLINE_FLIGHT_NUMBER_RE.test(flightNumber.trim());
 }
 
@@ -799,18 +812,14 @@ function diffSectorVsFlight(
   flight: FlightLog,
   currentUser?: CurrentUserCrew,
   nonPicPfRole?: ImportDefaults["nonPicPfRole"],
-  pfRoleFrom?: string | null
+  pfRoleFrom?: string | null,
+  airline?: string | null
 ): SectorDiff {
   const changes: FieldDiff[] = [];
   const convention = nonPicPfRole ?? "SIC";
   const conventionOnDate = pfRoleOn(convention, pfRoleFrom, flight.date || sector.date);
 
-  const csvFullFlightNum =
-    sector.flightNumber && sector.flightNumber.startsWith("TR")
-      ? sector.flightNumber
-      : sector.flightNumber
-        ? `TR${normalizeFlightNumber(sector.flightNumber)}`
-        : "";
+  const csvFullFlightNum = importedFlightNumber(sector.flightNumber, airline);
 
   if (
     csvFullFlightNum &&
@@ -1264,7 +1273,8 @@ export function reconcileRoster(
       match,
       currentUser,
       input.nonPicPfRole,
-      input.pfRoleFrom
+      input.pfRoleFrom,
+      input.airline
     );
     if (changes.length === 0) {
       // Nothing to ask — but if the silence is because of earlier decisions,
@@ -1337,7 +1347,7 @@ export function reconcileRoster(
     if (matchedFlightIds.has(flight.id)) continue;
     if (!dateInRange(flight.date, csvDateRange)) continue;
 
-    if (isAirlineFlight(flight.flightNumber)) {
+    if (isAirlineFlight(flight.flightNumber, input.airline)) {
       operations.push({
         kind: "delete_missing",
         flight,

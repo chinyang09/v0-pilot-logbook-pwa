@@ -25,6 +25,12 @@
 
 import { DEFAULT_SHEET } from "@/lib/theme/apply"
 
+/**
+ * The rounded icon for "any", and a SOLID square one for "maskable" (Muse
+ * audit, Dec 2026): the launcher cuts its own shape out of a maskable icon,
+ * and the rounded icon's see-through corners showed through on some Android
+ * launchers. Same mark, same place — well inside the maskable safe zone.
+ */
 const ICONS = [
   {
     "src": "/icon-192.png",
@@ -33,7 +39,7 @@ const ICONS = [
     "purpose": "any"
   },
   {
-    "src": "/icon-192.png",
+    "src": "/icon-maskable-192.png",
     "sizes": "192x192",
     "type": "image/png",
     "purpose": "maskable"
@@ -45,11 +51,31 @@ const ICONS = [
     "purpose": "any"
   },
   {
-    "src": "/icon-512.png",
+    "src": "/icon-maskable-512.png",
     "sizes": "512x512",
     "type": "image/png",
     "purpose": "maskable"
   }
+]
+
+/**
+ * Long-press the installed icon (Android): straight to a new flight or the
+ * logbook. New Flight is the logbook's own Add (`?new=flight`), so a blank
+ * left untouched is taken back as one made with + is.
+ */
+const SHORTCUTS = [
+  {
+    name: "New Flight",
+    short_name: "New Flight",
+    url: "/logbook?new=flight",
+    icons: [{ src: "/icon-maskable-192.png", sizes: "192x192", type: "image/png" }],
+  },
+  {
+    name: "Logbook",
+    short_name: "Logbook",
+    url: "/logbook",
+    icons: [{ src: "/icon-maskable-192.png", sizes: "192x192", type: "image/png" }],
+  },
 ]
 
 /** What the cookie says: a #rrggbb sheet, "system" (the theme follows the phone), or null. */
@@ -73,11 +99,16 @@ export function buildManifest(bar: string | null) {
     // phone decides (the app's default theme is dark).
     background_color: colour,
     ...(system ? {} : { theme_color: colour }),
-    orientation: "portrait-primary",
+    // Not locked (Muse audit, Dec 2026). "portrait-primary" held Android
+    // tablets upright against the landscape iPad layout; iPadOS and iOS never
+    // read the field, so an iPhone already turns, and the app is laid out for
+    // both. One look on every platform.
+    orientation: "any",
     scope: "/",
     id: "/",
     categories: ["productivity", "utilities"],
     edge_side_panel: { preferred_width: 400 },
     icons: ICONS,
+    shortcuts: SHORTCUTS,
   }
 }

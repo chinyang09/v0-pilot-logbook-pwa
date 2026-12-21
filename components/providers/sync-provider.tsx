@@ -105,9 +105,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   // render, and not on same-user updates (callsign change, silent reauth).
   const syncedUserId = useRef<string | null>(null)
 
-  // Initialization is driven by auth state, not by mount: the provider mounts
-  // once at the root and never remounts across login/logout (those are route
-  // changes). So a login that happens after mount must (re)initialize here.
+  // Initialization is driven by auth state, not by mount: the provider is the
+  // signed-in (app) layout's, but a session can still arrive after it mounts
+  // (a cold open whose session is read a beat later, a silent reauth). So a
+  // login that happens after mount must (re)initialize here.
   useEffect(() => {
     // Logged out (or not yet authenticated) — tear down any running triggers
     // so a stale session's listeners can't keep firing, and reset so the next

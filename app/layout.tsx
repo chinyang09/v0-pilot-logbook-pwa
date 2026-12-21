@@ -2,11 +2,9 @@ import type React from "react"
 import type { Metadata, Viewport } from "next"
 import { ServiceWorkerRegister } from "@/components/service-worker-register"
 import { NativeFeel } from "@/components/native-feel"
-import { SyncProvider } from "@/components/providers/sync-provider"
 import { AuthProvider } from "@/components/providers/auth-provider"
 import { ThemeProvider } from "@/components/providers/theme-provider"
 
-import { OCRModelsPreloader } from "@/components/ocr-models-preloader"
 import { AppAlertHost } from "@/components/ui/app-alert-host"
 import { PALETTE_BOOT_SCRIPT } from "@/lib/theme/apply"
 import { STARTUP_IMAGES } from "@/lib/pwa/startup-images"
@@ -16,7 +14,10 @@ export const metadata: Metadata = {
   title: "OOOI",
   description: "Professional pilot logbook with offline capability and cloud sync",
   other: {
-    "mobile-web-app-capable": "yes",
+    // Not "mobile-web-app-capable": Next already writes it for
+    // `appleWebApp.capable`, and the page carried it twice. The Apple
+    // spelling is for the iOS versions that still read it.
+    "apple-mobile-web-app-capable": "yes",
     "application-name": "OOOI",
   },
   appleWebApp: {
@@ -29,8 +30,10 @@ export const metadata: Metadata = {
     startupImage: STARTUP_IMAGES,
   },
   icons: {
-    icon: "/icon-192.png",
-    apple: "/icon-192.png",
+    icon: [{ url: "/favicon.ico", sizes: "48x48" }, { url: "/icon-192.png", type: "image/png", sizes: "192x192" }],
+    // Solid and 180px, as iOS wants it: it rounds the corners itself, and the
+    // 192px rounded icon's see-through corners came out black.
+    apple: "/apple-touch-icon.png",
   },
 }
 
@@ -74,26 +77,18 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
         {/* Windows tile colour: the header band, as theme-color. */}
         <meta name="msapplication-TileColor" content="#090a0d" />
-        {/* Inter is the single app typeface (sans + numbers). */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        {/* crossOrigin: fetched in CORS mode the response is readable, so the
-            service worker can cache it (an opaque no-cors response is never
-            stored) and the app keeps Inter offline. */}
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap"
-          rel="stylesheet"
-          crossOrigin="anonymous"
-        />
+        {/* Inter is the single app typeface (sans + numbers), served by the
+            app itself (@font-face in globals.css). The Latin face is asked for
+            at once rather than when the first text is laid out. */}
+        <link rel="preload" href="/fonts/inter/inter-v21-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="bg-background font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
           <ServiceWorkerRegister />
           <NativeFeel />
-          <OCRModelsPreloader />
-          <AuthProvider>
-            <SyncProvider>{children}</SyncProvider>
-          </AuthProvider>
+          {/* The sync engine is the signed-in app's (app/(app)/layout.tsx): the
+              sign-in page no longer loads it (Muse audit, Dec 2026). */}
+          <AuthProvider>{children}</AuthProvider>
           {/* The app's own confirm/alert — asked from anywhere, login included. */}
           <AppAlertHost />
         </ThemeProvider>

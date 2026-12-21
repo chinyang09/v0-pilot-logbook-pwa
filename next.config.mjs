@@ -51,6 +51,29 @@ function patchesFingerprint() {
 }
 const PATCHES_FINGERPRINT = patchesFingerprint();
 
+/**
+ * The Content Security Policy the app should run under — sent REPORT-ONLY
+ * for now (see `headers()`). Everything is same-origin: the lookups go
+ * through the app's own /api, the fonts and OCR files are served from
+ * public/. `'unsafe-inline'` scripts for the palette boot script and Next's
+ * inline payloads (a nonce would make every page dynamic); `'wasm-unsafe-eval'`
+ * for the OCR engine; `blob:` for its worker and the photo previews.
+ */
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   typescript: {
@@ -107,7 +130,48 @@ const nextConfig = {
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
+          // Defence in depth for a passkey and authenticator-code sign-in
+          // (Muse audit, Dec 2026): the site only had HSTS and the two above.
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Never framed, anywhere (clickjacking). Both spellings: the CSP
+          // directive is the standard, X-Frame-Options the older browsers'.
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Off what the app never uses. Not the camera: the photo import is a
+          // file input, which the policy does not govern, and a future
+          // in-app camera should not have to find this line first.
+          { key: "Permissions-Policy", value: "microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+          // The full policy, REPORTED only, so a missed source shows in the
+          // console instead of breaking the app. Promote it to
+          // Content-Security-Policy once a release runs clean. It allows the
+          // two inline start-up scripts (the palette, Next's own) and
+          // WebAssembly for the OCR engine.
+          { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
         ],
+      },
+      {
+        // Versioned names (`inter-v21-…`): a new version is a new URL.
+        source: "/fonts/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        // The two PP-OCRv4 models and their keys are fixed files of the
+        // @gutenye package; a new model comes with a new name. Cached for a
+        // year, so a check costs nothing. NOT the runtime beside them
+        // (`ort-wasm-simd-threaded.*`): it follows onnxruntime-web at the same
+        // URL and must match the code loading it, so it is still revalidated.
+        source: "/models/:file(ch_PP-OCRv4_det_infer\\.onnx|ch_PP-OCRv4_rec_infer\\.onnx|ppocr_keys_v1\\.txt)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
+        // The app icons and launch screens: a day, then revalidated.
+        source: "/:file(icon-[a-z0-9-]+\\.png|apple-icon\\.png|favicon\\.ico|icon\\.svg)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
+      {
+        source: "/splash/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       },
     ];
   },

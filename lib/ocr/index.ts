@@ -12,6 +12,8 @@ export {
 export {
   extractFlightData,
   validateExtractedData,
+  unsureTimes,
+  timesRead,
   type OcrResult,
   type ExtractedFlightData,
 } from "./oooi-extractor"

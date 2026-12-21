@@ -70,6 +70,8 @@ import {
   type ImportDecisions,
 } from "@/lib/utils/roster/import-decisions";
 import { TRACKED_FIELDS } from "@/lib/utils/roster/classification";
+import { importedFlightNumber } from "@/lib/utils/flight-seed";
+import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 import { entryTypePatch, isSimulatorEntry } from "@/lib/utils/entry-type";
 import {
   isSameSimSession,
@@ -151,7 +153,8 @@ async function hydrateFlightFromSector(
   currentUser: Personnel,
   reportGeneratedAt: number | null | undefined,
   importSource: FlightLog["importSource"],
-  importDefaults: ImportDefaults
+  importDefaults: ImportDefaults,
+  airline: string
 ): Promise<FlightLogCreate> {
   // The parsers resolved each code to the airport it meant when the sector
   // flew (a code can move — VTZ, VOVZ → VOVI); the IATA lookup is the fallback,
@@ -200,11 +203,7 @@ async function hydrateFlightFromSector(
 
   const create: FlightLogCreate = {
     date: sector.date,
-    flightNumber: sector.flightNumber
-      ? sector.flightNumber.startsWith("TR")
-        ? sector.flightNumber
-        : `TR${sector.flightNumber.replace(/\D/g, "")}`
-      : "",
+    flightNumber: importedFlightNumber(sector.flightNumber, airline),
     aircraftReg: (sector.aircraftReg || "").toUpperCase(),
     aircraftType: sector.aircraftType,
     departureIcao: depAirport?.icao || "",
@@ -772,6 +771,9 @@ export async function executeRosterImport(
     ...DEFAULT_IMPORT_DEFAULTS,
     ...(storedPrefs?.importDefaults ?? {}),
   };
+  // The airline a bare report number takes: the pilot's own.
+  const airline =
+    (await resolvePilotAirline(storedPrefs?.logging?.airline, currentUser.organization)) ?? REPORT_FORMAT_AIRLINE;
 
   // ----- 1. Personnel (always applied; not part of user-reviewed diff) -----
   //
@@ -879,7 +881,8 @@ export async function executeRosterImport(
             currentUser,
             reportGeneratedAt,
             importSource,
-            importDefaults
+            importDefaults,
+            airline
           );
           const created = await addFlight({ ...payload, ...reportStamps });
           touchedFlightIds.push(created.id);

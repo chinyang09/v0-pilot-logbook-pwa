@@ -617,7 +617,7 @@ export default function LoginPage() {
           <h1 className="text-5xl font-bold text-white tracking-[0.3em] mb-1 [@media(max-height:500px)]:text-3xl">
             OOOI
           </h1>
-          <p className="text-white/50 text-xs tracking-[0.5em] uppercase font-medium">
+          <p className="text-white/70 text-xs tracking-[0.5em] uppercase font-medium">
             Out &middot; Off &middot; On &middot; In
           </p>
         </div>
@@ -679,7 +679,7 @@ export default function LoginPage() {
                       <span className="w-full border-t border-white/15" />
                     </div>
                     <div className="relative flex justify-center text-xs uppercase">
-                      <span className="px-3 text-white/40">or</span>
+                      <span className="px-3 text-white/60">or</span>
                     </div>
                   </div>
 
@@ -747,7 +747,7 @@ export default function LoginPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                    className="h-11 w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                     onClick={() => {
                       setStep("initial")
                       setError("")
@@ -782,13 +782,13 @@ export default function LoginPage() {
                       onChange={(e) => setCallsign(e.target.value)}
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                     />
-                    <p className="text-xs text-white/40 text-center">
+                    <p className="text-xs text-white/60 text-center">
                       Check your authenticator app label: OOOI:{"{callsign}"}
                     </p>
                   </div>
 
                   <div className="flex justify-center">
-                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} className="justify-center" disabled={isLoading}>
+                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} className="justify-center" disabled={isLoading} aria-label="6-digit code">
                       <BorderGlide active={totpStatus === "loading"} radius={8}>
                         <InputOTPGroup className={totpInputClass}>
                           <InputOTPSlot index={0} className="h-12 w-10 text-lg bg-white/10 border-white/20 text-white" />
@@ -821,7 +821,7 @@ export default function LoginPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                    className="h-11 w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                     onClick={() => {
                       setStep("initial")
                       setError("")
@@ -891,7 +891,7 @@ export default function LoginPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                    className="h-11 w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                     onClick={() => {
                       setStep("register-callsign")
                       setError("")
@@ -918,14 +918,14 @@ export default function LoginPage() {
                   {/* TOTP Setup */}
                   <div className="space-y-3">
                     <h3 className="font-medium text-sm text-white/90 text-center">1. Save Recovery Code</h3>
-                    <p className="text-xs text-white/50 text-center">
+                    <p className="text-xs text-white/60 text-center">
                       Scan this QR code with Google Authenticator, Authy, or similar app
                     </p>
                     <div className="flex justify-center p-4 bg-white rounded-lg">
                       <QRCodeSVG value={totpUri} size={180} />
                     </div>
                     <div className="text-center">
-                      <p className="text-xs text-white/50 mb-1">Or enter manually:</p>
+                      <p className="text-xs text-white/60 mb-1">Or enter manually:</p>
                       <button
                         type="button"
                         onClick={copyToClipboard}
@@ -945,7 +945,7 @@ export default function LoginPage() {
                   {/* Passkey Setup */}
                   <div className="space-y-3">
                     <h3 className="font-medium text-sm text-white/90 text-center">2. Create Passkey</h3>
-                    <p className="text-xs text-white/50 text-center">
+                    <p className="text-xs text-white/60 text-center">
                       This enables fast login with Face ID, Touch ID, or device PIN
                     </p>
                     <Button
@@ -968,7 +968,7 @@ export default function LoginPage() {
                         Account. */}
                     <Button
                       variant="ghost"
-                      className="w-full text-white/60 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                      className="h-11 w-full text-white/60 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                       onClick={() => {
                         setError("")
                         setTotpCode("")
@@ -1001,7 +1001,7 @@ export default function LoginPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="flex w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                      className="flex h-11 w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                       onClick={() => {
                         setError("")
                         setTotpCode("")
@@ -1030,7 +1030,7 @@ export default function LoginPage() {
                   )}
 
                   <div className="flex justify-center">
-                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} className="justify-center" disabled={isLoading}>
+                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} className="justify-center" disabled={isLoading} aria-label="6-digit code">
                       <BorderGlide active={totpStatus === "loading"} radius={8}>
                         <InputOTPGroup className={totpInputClass}>
                           <InputOTPSlot index={0} className="h-12 w-10 text-lg bg-white/10 border-white/20 text-white" />
@@ -1114,7 +1114,7 @@ export default function LoginPage() {
                   </Button>
                   <Button
                     variant="ghost"
-                    className="w-full text-white/50 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                    className="h-11 w-full text-white/60 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
                     onClick={() => router.push("/")}
                     disabled={isLoading}
                   >
