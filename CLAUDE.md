@@ -2196,11 +2196,15 @@ instead (`header: "label"`), so no name appears twice.
   does not hide it: the round before it stayed over the next page, and the
   round after that it was closed on leaving. A card's links no longer close
   it first (`ctx.go` is a plain navigation); only Collapse, Escape and Back
-  close it. Back on the deck the card READS THE GRID AGAIN (`remeasure` —
-  once the page is shown, a frame later and after the return's crossfade),
-  and on any scroll of the deck's scroller or of the visible viewport: it is
-  placed on the screen, and came back offset from the grid after a link and
-  Back on the owner's Pixel (Dec 2026). A FLIGHT
+  close it. Back on the deck the card READS THE GRID AGAIN (`remeasure`, in
+  the LAYOUT phase of the commit that shows it, before it paints, and a frame
+  later), and on any scroll of the deck's scroller or of the visible
+  viewport — never while the deck is hidden, and not on the open itself: it
+  is placed on the screen, and came back offset from the grid after a link
+  and Back on the owner's Pixel (Dec 2026). An open card that has come to
+  rest TAKES a new place at once (`WidgetSheet`'s `replace`, no tween): read
+  a frame late and eased there, it slid into place — the owner's "still
+  bounces but fits the screen now". Only a change of its own height eases. A FLIGHT
   opens over the dashboard itself (its detail panel), not on another route,
   so it is dismissed with `{ overlay: true }` and has "arrived" the moment
   the flight is asked for — waiting for a route change held the card up for

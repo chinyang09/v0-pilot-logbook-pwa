@@ -943,7 +943,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // drawn), so `away` changes only while one is open.
   const sheetOpenRef = React.useRef(false)
   const [away, setAway] = React.useState(false)
-  usePageHiddenRef((hidden) => {
+  const pageHiddenRef = usePageHiddenRef((hidden) => {
     if (!hidden) setArranging(false)
     // Leaving the page KEEPS the flight's hold: the deck's flight stays open
     // in its detail panel while the pilot is away (its selection is the
@@ -1033,6 +1033,10 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // and the card left alone when neither moved (half a pixel), so a re-read
   // never re-renders the card for nothing.
   const remeasure = React.useCallback(() => {
+    // Off the page nothing is drawn, and what can be read there (a keyboard
+    // open on the page visited, a page still sliding) is not where the deck
+    // will be: read it again on the way back, never while away.
+    if (pageHiddenRef.current) return
     const region = gridBoxNow()
     setSheet((s) => {
       if (!s) return s
@@ -1042,7 +1046,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       if (!region) return s
       return sameBox(region, s.region) && sameBox(anchor, s.anchor) ? s : { ...s, region, anchor }
     })
-  }, [gridBoxNow])
+  }, [gridBoxNow, pageHiddenRef])
   React.useEffect(() => {
     if (!sheetOpen) return
     // Read again whenever the DECK changes size — not only the window:
@@ -1085,21 +1089,23 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // to, a tab, the sidebar: the card was placed where the grid was when it
   // opened, and the page it comes back to need not be where it was left (on
   // the owner's Pixel the expanded card came back offset from the grid after
-  // a link and Back, Dec 2026). Read the grid again once the page is shown,
-  // and once more when the return's crossfade has settled.
-  React.useEffect(() => {
-    if (!sheetOpen || away) return
-    let raf2 = 0
-    const raf1 = window.requestAnimationFrame(() => {
-      remeasure()
-      raf2 = window.requestAnimationFrame(remeasure)
-    })
-    const settle = window.setTimeout(remeasure, 450)
-    return () => {
-      window.cancelAnimationFrame(raf1)
-      window.cancelAnimationFrame(raf2)
-      window.clearTimeout(settle)
-    }
+  // a link and Back, Dec 2026). The grid is read again in the LAYOUT phase
+  // of the commit that shows the card again — before it paints, while its
+  // return fade starts from nothing — so it comes back where it belongs. It
+  // was read a frame later, and the card was seen to slide from its old
+  // place to the new one (the owner, Dec 2026: "still bounces but fits the
+  // screen now"). Once more a frame on, for a layout that lands late; a
+  // move then is a jump, not a slide (`WidgetSheet`'s re-placing).
+  // Only on a RETURN: on the open itself the card has its place from the tap,
+  // and nothing should move the place it is growing to.
+  const wasAwayRef = React.useRef(away)
+  React.useLayoutEffect(() => {
+    const returned = wasAwayRef.current && !away
+    wasAwayRef.current = away
+    if (!sheetOpen || !returned) return
+    remeasure()
+    const raf = window.requestAnimationFrame(remeasure)
+    return () => window.cancelAnimationFrame(raf)
   }, [sheetOpen, away, remeasure])
   const loading = flightsLoading || statusLoading
   if (loading) {
