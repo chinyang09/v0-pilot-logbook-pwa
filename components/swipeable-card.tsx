@@ -548,6 +548,22 @@ export function SwipeableCard({
     },
     [openWidth, settle, x]
   )
+  // A RIGHT-CLICK (a mouse, or an iPad's trackpad) opens the trailing actions,
+  // as a swipe does: with a trackpad there was no visible way to delete or
+  // duplicate a flight (the audit, 21 Dec 2026). A second right-click shuts
+  // them. Touch keeps its own long-press (the browser's contextmenu after a
+  // long press is left to the row's hold), so only a mouse-type pointer counts.
+  const lastPointerTypeRef = useRef<string>("")
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (disabled || actions.length === 0 || lastPointerTypeRef.current !== "mouse") return
+      e.preventDefault()
+      arm()
+      window.dispatchEvent(new CustomEvent(SWIPE_CLOSE_EVENT, { detail: { id: cardId.current } }))
+      settle(x.get() <= -openWidth + 1 ? 0 : -openWidth)
+    },
+    [disabled, actions.length, arm, settle, x, openWidth]
+  )
   const onLeadFocus = useCallback(
     (e: React.FocusEvent) => {
       if (!(e.target as HTMLElement).matches?.(":focus-visible")) return
@@ -757,7 +773,11 @@ export function SwipeableCard({
       // the compositor. Untouchable and still scrollable is exactly the state
       // the menu wants everything behind it to be in.
       style={menuOpen ? { pointerEvents: "none" } : undefined}
-      onPointerDownCapture={onArmDown}
+      onPointerDownCapture={(e) => {
+        lastPointerTypeRef.current = e.pointerType
+        onArmDown(e)
+      }}
+      onContextMenu={onContextMenu}
       onPointerMoveCapture={onArmMove}
       onPointerUpCapture={onArmEnd}
       onPointerCancelCapture={onArmEnd}

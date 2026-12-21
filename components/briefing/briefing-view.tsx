@@ -66,7 +66,9 @@ export interface BriefingSectionDef {
 export const BRIEFING_SECTIONS: BriefingSectionDef[] = [
   { key: "init-a", letter: "I", label: "Init A", title: "INIT A" },
   { key: "fpln", letter: "F", label: "F-PLN", title: "Flight Plan" },
-  { key: "sec", letter: "S", label: "Alternates", title: "Alternates" },
+  // "S" is DIFSRIP's SEC F-PLN, where the alternates go; the label names the
+  // page, as the other rows' do, so the letter is not a riddle (the audit).
+  { key: "sec", letter: "S", label: "SEC · Alternates", title: "Alternates" },
   { key: "init-b", letter: "I", label: "Init B", title: "INIT B · Fuel Pred" },
   { key: "perf", letter: "P", label: "Perf", title: "Performance" },
   { key: "notams", label: "NOTAMs", title: "NOTAMs" },

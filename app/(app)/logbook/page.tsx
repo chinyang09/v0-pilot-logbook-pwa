@@ -581,6 +581,18 @@ export default function LogbookPage() {
       })
     }, 1500)
   }, [selectedFlightId])
+  // Beside the list (iPad, desktop) the logbook opens on the most recent flight
+  // flown, not on an empty "Select a flight or a duty" panel that took most of
+  // the width (the audit, 21 Dec 2026). Once per visit, never over a pick, and
+  // not explicit, so a phone never gets an overlay it did not ask for.
+  const autoOpenedRef = useRef(false)
+  useEffect(() => {
+    if (autoOpenedRef.current || !isSplitLayout || selectedFlightId || flights.length === 0 || hiddenRef.current) return
+    autoOpenedRef.current = true
+    const today = new Date().toISOString().slice(0, 10)
+    const recent = flights.find((f) => f.date <= today) ?? flights[0]
+    setSelectedFlightId(recent.id, { explicit: false })
+  }, [isSplitLayout, selectedFlightId, flights, hiddenRef, setSelectedFlightId])
   const handleAddFlight = useCallback(async () => {
     if (creatingFlightRef.current) return
     creatingFlightRef.current = true

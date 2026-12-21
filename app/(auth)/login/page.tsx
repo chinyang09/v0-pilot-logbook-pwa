@@ -64,6 +64,9 @@ export default function LoginPage() {
     userId: string
     registrationOptions: PublicKeyCredentialCreationOptions
   } | null>(null)
+  // The account is being made with the authenticator app alone (no passkey on
+  // this device): the verify step then FINISHES the registration.
+  const [totpOnly, setTotpOnly] = useState(false)
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [passkeySupported, setPasskeySupported] = useState(false)
@@ -221,17 +224,30 @@ export default function LoginPage() {
     setTotpStatus("loading")
 
     try {
-      const res = await fetch("/api/auth/login/totp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          callsign,
-          code: totpCode,
-          deviceId: getOrCreateDeviceId(),
-        }),
-      })
+      const res = totpOnly && registrationData
+        ? // No passkey: the code itself completes the registration.
+          await fetch("/api/auth/register/complete-totp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              challenge: registrationData.registrationOptions.challenge,
+              code: totpCode,
+              deviceId: getOrCreateDeviceId(),
+            }),
+          })
+        : await fetch("/api/auth/login/totp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              callsign,
+              code: totpCode,
+              deviceId: getOrCreateDeviceId(),
+            }),
+          })
 
       if (!res.ok) {
+        if (res.status === 409) throw new Error("This callsign is already taken")
+        if (totpOnly && res.status === 400) throw new Error("This setup has expired. Go back and start again.")
         throw new Error("Invalid code. Make sure you scanned the QR code correctly.")
       }
       const data = await res.json()
@@ -879,6 +895,7 @@ export default function LoginPage() {
                       setTotpSecret("")
                       setTotpUri("")
                       setRegistrationData(null)
+                      setTotpOnly(false)
                     }}
                   >
                     <ArrowLeft className="h-4 w-4 mr-1" />
@@ -941,6 +958,24 @@ export default function LoginPage() {
                       )}
                       Create Passkey
                     </Button>
+                    {/* Older phones and some shared iPads cannot make a passkey,
+                        and the account could not be made at all (the audit,
+                        21 Dec 2026). The authenticator app alone is the same
+                        bar as signing in by code; a passkey can follow from
+                        Account. */}
+                    <Button
+                      variant="ghost"
+                      className="w-full text-white/60 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                      onClick={() => {
+                        setError("")
+                        setTotpCode("")
+                        setTotpOnly(true)
+                        setStep("register-verify")
+                      }}
+                      disabled={isLoading}
+                    >
+                      No passkey on this device? Use the code only
+                    </Button>
                   </div>
                 </div>
               </Surface>
@@ -959,8 +994,29 @@ export default function LoginPage() {
             >
               <Surface cornerRadius={16}>
                 <div className="px-6 pt-6 pb-2 text-center">
-                  <h2 className="text-lg font-semibold text-white">Verify Setup</h2>
-                  <p className="text-sm text-white/60 mt-1">Enter the code from your authenticator app to confirm setup</p>
+                  {totpOnly && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="flex w-fit -ml-2 mb-2 text-white/70 hover:text-white hover:bg-white/10 active:scale-[1.03] transition-transform"
+                      onClick={() => {
+                        setError("")
+                        setTotpCode("")
+                        setTotpOnly(false)
+                        setStep("register-setup")
+                      }}
+                      disabled={isLoading}
+                    >
+                      <ArrowLeft className="h-4 w-4 mr-1" />
+                      Back
+                    </Button>
+                  )}
+                  <h2 className="text-lg font-semibold text-white">{totpOnly ? "Create with Code" : "Verify Setup"}</h2>
+                  <p className="text-sm text-white/60 mt-1">
+                    {totpOnly
+                      ? "Enter the code from the authenticator app you just set up. You can add a passkey later in Account."
+                      : "Enter the code from your authenticator app to confirm setup"}
+                  </p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
                   {error && (
