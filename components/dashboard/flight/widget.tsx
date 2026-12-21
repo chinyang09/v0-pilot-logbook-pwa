@@ -36,6 +36,7 @@ import { setArranging, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { ChevronRight, Minimize2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useSyncState } from "@/components/sync-status"
+import { onPushShift, PUSH_MS } from "@/hooks/use-push-shift"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
 export type WidgetId = DashboardTile
@@ -472,6 +473,69 @@ export function WidgetSheet({
       el.classList.remove("deck-card-back")
     }
   }, [active])
+  // The open sidebar PUSHES the deck across on a transform (`usePushShift`)
+  // and lays it out at its new place only once the slide ends; the card is
+  // placed on the screen from the grid's LAYOUT box, so it stood still for
+  // the slide and then jumped (the owner's iPad recording, Dec 2026: "card
+  // moves later. It is not a smooth shift"). For the slide, and until the
+  // grid is read again, the card is moved by how far the grid is DRAWN from
+  // the place it was read at — so it rides the push on the same frames.
+  const regionRef = React.useRef(region)
+  const followRef = React.useRef<() => void>(() => {})
+  React.useLayoutEffect(() => {
+    regionRef.current = region
+    followRef.current()
+  }, [region])
+  React.useEffect(() => {
+    if (!region) return
+    let raf = 0
+    let until = 0
+    const offset = () => {
+      const r = regionRef.current
+      const grid = document.querySelector("[data-bento-scroll]")
+      if (!r || !grid) return 0
+      const dx = grid.getBoundingClientRect().left - r.left
+      return Math.abs(dx) < 0.5 ? 0 : dx
+    }
+    const write = (dx: number) => {
+      const el = rootRef.current
+      if (el) el.style.translate = dx ? `${dx}px 0` : ""
+    }
+    // Once the grid is read again in the commit that follows a slide, the
+    // move is dropped in that same commit (the layout effect above).
+    followRef.current = () => {
+      if (until) write(offset())
+    }
+    let deadline = 0
+    const tick = () => {
+      const now = performance.now()
+      // A grid never read again (the page left mid-slide): give up at once.
+      if (now > deadline) {
+        write(0)
+        until = 0
+        return
+      }
+      const dx = offset()
+      write(dx)
+      // Past the slide, kept until the grid has been read at its new place.
+      if (now < until || dx !== 0) raf = requestAnimationFrame(tick)
+      else until = 0
+    }
+    const off = onPushShift(() => {
+      cancelAnimationFrame(raf)
+      until = performance.now() + PUSH_MS + 50
+      deadline = until + 1500
+      raf = requestAnimationFrame(tick)
+    })
+    return () => {
+      off()
+      cancelAnimationFrame(raf)
+      followRef.current = () => {}
+      write(0)
+    }
+    // Only whether it is in the grid's place: the place itself is read live.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [region !== null])
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
     closeRef.current = onClose
