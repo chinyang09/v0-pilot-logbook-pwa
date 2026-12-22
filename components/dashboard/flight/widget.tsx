@@ -35,6 +35,8 @@ import { beginArrangeFrom } from "./bento"
 import { setArranging, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { ChevronRight, Minimize2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePhotoInputs } from "@/components/photo-inputs"
+import { warmOCR } from "@/lib/ocr/ocr-service"
 import { useSyncState } from "@/components/sync-status"
 import { onPushShift, PUSH_MS } from "@/hooks/use-push-shift"
 
@@ -272,15 +274,22 @@ function CardTitle({
             {a.icon}
           </button>
           </React.Fragment>
+        ) : a.onPhoto ? (
+          <PhotoAction key={a.id} action={a} onPhoto={a.onPhoto} />
         ) : (
           <button
             key={a.id}
             type="button"
             onClick={a.run}
-            className="control-surface -my-1 flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground"
+            aria-label={a.short ? a.label : undefined}
+            className={cn(
+              "control-surface -my-1 flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-3 pr-2 text-[13px] font-medium",
+              a.primary ? "control-surface-primary" : "text-foreground",
+            )}
           >
-            {a.label}
-            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+            {a.icon && <span className="mr-1 flex">{a.icon}</span>}
+            {a.short ?? a.label}
+            <ChevronRight className={cn("h-3.5 w-3.5", a.primary ? "opacity-70" : "text-muted-foreground")} aria-hidden />
           </button>
         ),
       )}
@@ -295,6 +304,34 @@ function CardTitle({
         </button>
       )}
     </div>
+  )
+}
+
+/**
+ * A title-bar capsule that IS the camera: a label for a hidden capture input
+ * (`usePhotoInputs`), so the tap opens the camera itself.
+ */
+function PhotoAction({ action: a, onPhoto }: { action: WidgetAction; onPhoto: (file: File) => void }) {
+  const { cameraId, inputs, keyOpens } = usePhotoInputs(onPhoto)
+  return (
+    <>
+      {inputs}
+      <label
+        htmlFor={cameraId}
+        role="button"
+        tabIndex={0}
+        aria-label={a.label}
+        onPointerDown={() => warmOCR()}
+        onKeyDown={keyOpens(cameraId)}
+        className={cn(
+          "control-surface -my-1 flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full pl-2.5 pr-3 text-[13px] font-medium",
+          a.primary ? "control-surface-primary" : "text-foreground",
+        )}
+      >
+        {a.icon && <span className="flex">{a.icon}</span>}
+        {a.short ?? a.label}
+      </label>
+    </>
   )
 }
 
@@ -313,6 +350,15 @@ export interface WidgetAction {
   busy?: boolean
   /** It asks the network, so it is greyed while offline. */
   online?: boolean
+  /** The card's main offer (the photo of a leg to log): the primary fill. */
+  primary?: boolean
+  /** Said on the capsule in place of `label`, which stays its accessible name (a short word beside an icon). */
+  short?: string
+  /**
+   * The capsule opens the CAMERA, as the tap's own action (only a tap may, on
+   * iOS), and the photo goes here — `run` is not called.
+   */
+  onPhoto?: (file: File) => void
 }
 
 /**

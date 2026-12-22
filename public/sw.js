@@ -22,6 +22,14 @@ const ASSET_CACHE = `${CACHE_PREFIX}assets-${CACHE_VERSION}`
 // however old their entries are — a hashed file that did not change between
 // deploys keeps its FIRST entry, and plain FIFO would drop it first.
 const ASSET_CACHE_MAX_ENTRIES = 600
+// A photo SHARED into the installed app (the manifest's `share_target`, the
+// re-audit, 22 Dec 2026), held for the page to take (`takeSharedPhoto`,
+// lib/ocr/photo-intent.ts — the same names). One entry, replaced by the next
+// share and deleted as the page reads it. Unversioned: an update must not
+// drop a photo shared a moment before it.
+const SHARE_CACHE = `${CACHE_PREFIX}share`
+const SHARED_PHOTO_KEY = "/__shared-photo"
+const SHARE_PATH = "/share-photo"
 
 // OCR model files for offline support (critical for offline OCR functionality).
 // NOT fetched by the install (Muse audit, Dec 2026): that downloaded ~27MB
@@ -358,7 +366,7 @@ self.addEventListener("activate", (event) => {
     (async () => {
       // Clean up old caches
       const cacheNames = await caches.keys()
-      const validCaches = [STATIC_CACHE, DYNAMIC_CACHE, CDN_CACHE, MODELS_CACHE, ASSET_CACHE]
+      const validCaches = [STATIC_CACHE, DYNAMIC_CACHE, CDN_CACHE, MODELS_CACHE, ASSET_CACHE, SHARE_CACHE]
       await Promise.all(
         cacheNames
           .filter((name) => {
@@ -565,10 +573,40 @@ async function getOfflineFallback() {
   )
 }
 
+/** The share's photo kept for the page; the app opened on it either way. */
+async function receiveSharedPhoto(request) {
+  try {
+    const form = await request.formData()
+    const file = form.getAll("photo").find((f) => f && typeof f === "object" && String(f.type).startsWith("image/"))
+    if (file) {
+      const cache = await caches.open(SHARE_CACHE)
+      await cache.put(
+        SHARED_PHOTO_KEY,
+        new Response(file, { headers: { "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name || "shared-photo") } }),
+      )
+      return Response.redirect("/logbook?capture=shared", 303)
+    }
+  } catch (e) {
+    console.warn("[SW] Shared photo not kept:", e)
+  }
+  // Nothing readable came with it: the logbook, as the app opens.
+  return Response.redirect("/logbook", 303)
+}
+
 // Fetch event - handle different request types with appropriate strategies
 self.addEventListener("fetch", (event) => {
   const { request } = event
   const url = request.url
+
+  // A photo shared into the app from the camera or the gallery (Android): the
+  // share arrives as a POST of the form the manifest's `share_target` names.
+  // The photo is kept for the page, which opens on the sector just flown and
+  // reads it (`/logbook?capture=shared`). Answered with a redirect, so a
+  // reload of the page does not post the share again.
+  if (request.method === "POST" && new URL(url).pathname === SHARE_PATH) {
+    event.respondWith(receiveSharedPhoto(request))
+    return
+  }
 
   // Skip non-GET requests
   if (request.method !== "GET") {

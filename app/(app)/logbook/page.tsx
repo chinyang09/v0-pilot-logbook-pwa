@@ -39,6 +39,8 @@ import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active"
 import { isShortcut } from "@/lib/utils/shortcuts"
 import { whenIdle } from "@/lib/utils/idle"
+import { flightToComplete } from "@/lib/utils/flight-to-complete"
+import { askPhotoFor, takeSharedPhoto } from "@/lib/ocr/photo-intent"
 import { prewarmAirportClocks } from "@/lib/db/stores/reference/airports.store"
 import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions"
 import { HEADER_BUTTON, HeaderControl, HeaderIconButton, HeaderToggleButton } from "@/components/ui/header-controls"
@@ -595,8 +597,8 @@ export default function LogbookPage() {
     const recent = flights.find((f) => f.date <= today) ?? flights[0]
     setSelectedFlightId(recent.id, { explicit: false })
   }, [isSplitLayout, selectedFlightId, flights, hiddenRef, setSelectedFlightId])
-  const handleAddFlight = useCallback(async () => {
-    if (creatingFlightRef.current) return
+  const handleAddFlight = useCallback(async (): Promise<FlightLog | null> => {
+    if (creatingFlightRef.current) return null
     creatingFlightRef.current = true
     try {
       const newFlight = await createFlight(selectedDateRef.current || undefined)
@@ -612,6 +614,7 @@ export default function LogbookPage() {
       blankFlightRef.current = newFlight
       rememberBlankFlight(newFlight)
       setSelectedFlightId(newFlight.id)
+      return newFlight
     } finally {
       creatingFlightRef.current = false
     }
@@ -632,6 +635,33 @@ export default function LogbookPage() {
     window.history.replaceState(window.history.state, "", url.toString())
     void handleAddFlight()
   }, [wantsNewFlight, dbReady, handleAddFlight])
+
+  // `?capture=1` — the installed app's "Capture Times" shortcut — and
+  // `?capture=shared`, where a photo SHARED into the app lands (the service
+  // worker keeps it, `takeSharedPhoto`). The photo is for the sector just
+  // flown (`flightToComplete`), else a new flight as Add makes one; the
+  // flight opens and its form takes the ask (`photo-intent.ts`): a shared
+  // photo is read at once, the shortcut lights the form's photo row for the
+  // tap that opens the camera. Once, when the logbook has its flights, with
+  // the parameter dropped so a reload does not ask again (the re-audit, 22
+  // Dec 2026: "photo as the primary action").
+  const capture = searchParams.get("capture")
+  const captureAskedRef = useRef(false)
+  useEffect(() => {
+    if (!capture) captureAskedRef.current = false
+    if (!capture || isLoading || flightsLoading || captureAskedRef.current) return
+    captureAskedRef.current = true
+    const url = new URL(window.location.href)
+    url.searchParams.delete("capture")
+    window.history.replaceState(window.history.state, "", url.toString())
+    void (async () => {
+      const file = capture === "shared" ? await takeSharedPhoto() : null
+      const target = flightToComplete(flights, Date.now()) ?? (await handleAddFlight())
+      if (!target) return
+      askPhotoFor(target.id, file)
+      setSelectedFlightId(target.id)
+    })()
+  }, [capture, isLoading, flightsLoading, flights, handleAddFlight, setSelectedFlightId])
 
   // A new duty opens in the detail panel on the day in view (the calendar's
   // tapped day), else today; nothing is written until it is saved.

@@ -13,7 +13,9 @@
 import * as React from "react"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
-import { ChevronRight, RefreshCw } from "lucide-react"
+import { Camera, ChevronRight, RefreshCw } from "lucide-react"
+import { askPhotoFor } from "@/lib/ocr/photo-intent"
+import { flightToComplete } from "@/lib/utils/flight-to-complete"
 import { TimeTap } from "./time-tap"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
@@ -119,6 +121,10 @@ export function widgetContent(
           actions: [],
         }
       const legs = brief.duty.legs
+      // The leg just flown and not yet logged: its photo is the card's first
+      // offer (the re-audit, 22 Dec 2026 — "Complete flight", one tap to the
+      // camera). The flight opens with its photo row lit (`photo-intent.ts`).
+      const toLog = flightToComplete(legs, brief.now)
       return {
         header: "label",
         body: <FlightBody brief={brief} ctx={ctx} />,
@@ -127,6 +133,26 @@ export function widgetContent(
         // Each leg opens from its own row; what to DO is ask again, and read
         // the briefing of the leg the tile is on.
         actions: [
+          ...(toLog
+            ? [
+                {
+                  id: "photo",
+                  label: "Log times from a photo",
+                  short: "Log",
+                  primary: true,
+                  icon: <Camera className="h-3.5 w-3.5" aria-hidden />,
+                  run: () => {
+                    askPhotoFor(toLog.id)
+                    ctx.openFlight(toLog.id)
+                  },
+                  // One tap to the camera; the photo is read as its flight opens.
+                  onPhoto: (file: File) => {
+                    askPhotoFor(toLog.id, file)
+                    ctx.openFlight(toLog.id)
+                  },
+                },
+              ]
+            : []),
           ...(legs.length && brief.duty.lookups
             ? [
                 {

@@ -1,152 +1,54 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { AnimatePresence } from "framer-motion"
 import { MorphSurface, controlBox, menuHeight, placeOver, type Placement } from "@/components/ui/option-menu"
 import { Camera, Images } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  extractTextFromImage,
-  extractFlightData,
-  validateExtractedData,
-  unsureTimes,
-  timesRead,
-  warmOCR,
-  type ExtractedFlightData,
-} from "@/lib/ocr"
-import { ImportStatusDialog } from "@/components/import/import-status-dialog"
+import { warmOCR } from "@/lib/ocr/ocr-service"
+import { usePhotoInputs } from "@/components/photo-inputs"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 
-/** What a read found besides its values: the times it was unsure of. */
-export interface PhotoReadNotes {
-  unsure: Array<"outTime" | "offTime" | "onTime" | "inTime">
-}
-
-/**
- * A photo the reader found no time in. It used to close the dialog with
- * nothing filled and nothing said (Muse audit, Dec 2026) — in a logbook the
- * silence reads as "done". It names what the reader knows instead.
- */
-export const NO_TIMES_READ =
-  "Couldn't read times from this photo. It reads the MCDU AOC voyage report and the EFB Time Summary, with the whole screen in the frame."
+export { NO_TIMES_READ, type PhotoReadNotes } from "@/components/photo-reader"
 
 interface ImageImportButtonProps {
-  onDataExtracted: (data: ExtractedFlightData, notes: PhotoReadNotes) => void
+  /** A photo chosen or taken — the form's reader (`usePhotoReader`) reads it. */
+  onFile: (file: File) => void
+  /** A photo is being read: the button waits. */
+  busy?: boolean
   variant?: "ghost" | "default" | "outline"
   size?: "sm" | "default" | "lg" | "icon" | "icon-sm"
   className?: string
 }
 
+/**
+ * The camera in the flight form's header: Take Photo or Choose Photo, from a
+ * menu that grows out of the button. The reading itself is the form's
+ * (`usePhotoReader`), shared with the row above the times and with a photo
+ * that arrives from outside.
+ */
 export function ImageImportButton({
-  onDataExtracted,
+  onFile,
+  busy = false,
   variant = "ghost",
   size = "icon",
   className = "",
 }: ImageImportButtonProps) {
-  const [loading, setLoading] = useState(false)
-  const [progress, setProgress] = useState<{ percent: number; stage: string; detail?: string } | null>(null)
-  const [showDialog, setShowDialog] = useState(false)
-  // A failed read stays on screen until it is dismissed. It used to show as
-  // "Error" for two seconds and close itself — gone before it could be read.
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const cameraInputRef = useRef<HTMLInputElement>(null)
-  const libraryInputRef = useRef<HTMLInputElement>(null)
+  const { cameraId, libraryId, inputs, keyOpens } = usePhotoInputs(onFile)
   const buttonRef = useRef<HTMLButtonElement>(null)
   // Where the source menu hangs, read off the button in the tap.
   const [menuAt, setMenuAt] = useState<Placement | null>(null)
-  const ids = useId()
-  const cameraId = `${ids}-camera`
-  const libraryId = `${ids}-library`
-
-  const processImage = async (file: File) => {
-    setLoading(true)
-    setErrorMsg(null)
-    setShowDialog(true)
-    setProgress({ percent: 30, stage: "Reading", detail: "Reading times…" })
-
-    try {
-      // Extract with geometry. The service caps the size itself — for an
-      // upload it re-encodes at OCR_MAX_SIDE, on the device it decodes
-      // straight to that size, without a JPEG round trip in between.
-      const ocrResults = await extractTextFromImage(file)
-
-      // Parse layout
-      setProgress({ percent: 70, stage: "Analyzing", detail: "Extracting times…" })
-      const flightData = extractFlightData(ocrResults)
-
-      // Validate
-      const validation = validateExtractedData(flightData)
-      const pct = Math.round(flightData.confidence * 100)
-
-      setProgress({
-        percent: 100,
-        stage: "Complete!",
-        detail: `Confidence: ${pct}%${validation.issues.length ? ` (${validation.issues.length} warnings)` : ""}`,
-      })
-
-      if (validation.issues.length) {
-        console.log("[OCR] Warnings:", validation.issues)
-      }
-
-      if (timesRead(flightData) === 0) {
-        // Nothing to fill: the dialog stays, saying so, until it is dismissed.
-        setErrorMsg(NO_TIMES_READ)
-        return
-      }
-
-      // Straight into the form — the filled rows are the confirmation, with
-      // the times the read was unsure of marked on their rows and a toast
-      // that says how many were read (and takes them back).
-      onDataExtracted(flightData, { unsure: unsureTimes(flightData) })
-      setShowDialog(false)
-    } catch (error) {
-      console.error("OCR failed:", error)
-      setErrorMsg(error instanceof Error ? error.message : "The photo couldn't be read.")
-    } finally {
-      setLoading(false)
-      setProgress(null)
-      for (const input of [cameraInputRef.current, libraryInputRef.current]) if (input) input.value = ""
-    }
-  }
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file?.type.startsWith("image/")) {
-      await processImage(file)
-    }
-  }
 
   return (
     <>
-      {/* TWO inputs, one per source. A single image input with no `capture`
-          was meant to bring up the OS sheet offering both — and on iOS it
-          does — but Android 14+ answers `image/*` with its Photo Picker,
-          which has no camera: the pilot could only choose a photo. With
-          `capture` the camera opens directly; without it, the library. */}
-      <input
-        id={cameraId}
-        type="file"
-        ref={cameraInputRef}
-        className="hidden"
-        accept="image/*"
-        capture="environment"
-        onChange={handleFileChange}
-      />
-      <input
-        id={libraryId}
-        type="file"
-        ref={libraryInputRef}
-        className="hidden"
-        accept="image/*"
-        onChange={handleFileChange}
-      />
+      {inputs}
       <Button
         ref={buttonRef}
         variant={variant}
         size={size}
         className={className}
-        disabled={loading}
+        disabled={busy}
         aria-label="Read times from a photo"
         aria-haspopup="menu"
         aria-expanded={menuAt !== null}
@@ -169,24 +71,7 @@ export function ImageImportButton({
             every frame while the photo is being read. */}
         <Camera className="h-4 w-4" />
       </Button>
-      <PhotoSourceMenu at={menuAt} cameraId={cameraId} libraryId={libraryId} onClosed={() => setMenuAt(null)} />
-
-      {/* The app's one progress surface — the same dialog a report import
-          shows — rather than a stock dialog with a bare progress bar. */}
-      <ImportStatusDialog
-        open={showDialog}
-        onOpenChange={(open) => {
-          if (!open && !loading) setShowDialog(false)
-        }}
-        progress={progress}
-        errorMsg={errorMsg}
-        summary={null}
-        context="Photo"
-        onDone={() => {
-          setShowDialog(false)
-          setErrorMsg(null)
-        }}
-      />
+      <PhotoSourceMenu at={menuAt} cameraId={cameraId} libraryId={libraryId} keyOpens={keyOpens} onClosed={() => setMenuAt(null)} />
     </>
   )
 }
@@ -202,11 +87,13 @@ function PhotoSourceMenu({
   at,
   cameraId,
   libraryId,
+  keyOpens,
   onClosed,
 }: {
   at: Placement | null
   cameraId: string
   libraryId: string
+  keyOpens: (inputId: string, after?: () => void) => (e: React.KeyboardEvent) => void
   onClosed: () => void
 }) {
   const dismiss = useBackDismiss(at !== null, onClosed)
@@ -220,14 +107,7 @@ function PhotoSourceMenu({
     return () => cancelAnimationFrame(id)
   }, [open, cameraId])
   if (typeof document === "undefined") return null
-  // A label is not activated by Enter/Space, so the keyboard opens the input
-  // itself — a key press is a gesture, so the browser allows it.
-  const onKey = (inputId: string) => (e: React.KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return
-    e.preventDefault()
-    document.getElementById(inputId)?.click()
-    dismiss()
-  }
+  const onKey = (inputId: string) => keyOpens(inputId, dismiss)
   const row =
     "relative z-[2] flex min-h-11 w-full cursor-pointer items-center gap-3 px-4 text-[15px] hover:bg-[var(--on-surface-fill-soft)] active:bg-[var(--on-surface-fill)]"
   return createPortal(

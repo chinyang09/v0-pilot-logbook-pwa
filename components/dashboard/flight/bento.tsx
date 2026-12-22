@@ -558,16 +558,18 @@ export function BentoGrid({
                       onPointerDown={(e) => startResize(e, id, edge)}
                       className={cn(
                         "absolute z-[2] flex items-center justify-center",
-                        (edge === "t" || edge === "b") && "inset-x-5 h-6 cursor-ns-resize",
-                        (edge === "l" || edge === "r") && "inset-y-5 w-6 cursor-ew-resize",
-                        edge === "t" && "-top-3",
-                        edge === "b" && "-bottom-3",
-                        edge === "l" && "-left-3",
-                        edge === "r" && "-right-3",
+                        // 32px bands (were 24): a thumb's grip, half
+                        // outside the tile (the re-audit, 22 Dec 2026).
+                        (edge === "t" || edge === "b") && "inset-x-6 h-8 cursor-ns-resize",
+                        (edge === "l" || edge === "r") && "inset-y-6 w-8 cursor-ew-resize",
+                        edge === "t" && "-top-4",
+                        edge === "b" && "-bottom-4",
+                        edge === "l" && "-left-4",
+                        edge === "r" && "-right-4",
                       )}
                       style={{ touchAction: "none" }}
                     >
-                      <span className="pointer-events-none h-2.5 w-2.5 rounded-full border-[1.5px] border-foreground/85 bg-[var(--control)]" />
+                      <span className={cn("pointer-events-none rounded-full border-[1.5px] border-foreground/85 bg-[var(--control)]", edge === "t" || edge === "b" ? "h-2.5 w-6" : "h-6 w-2.5")} />
                     </span>
                   ))}
                 </>

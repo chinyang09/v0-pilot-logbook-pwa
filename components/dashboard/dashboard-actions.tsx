@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Calendar, Check, Plus, SlidersHorizontal } from "lucide-react"
+import { Calendar, Check, Plus, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { motion } from "framer-motion"
-import { DASHBOARD_TILES, addTile, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
+import { DASHBOARD_TILES, addTile, resetDeck, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
 import { WIDGET_HINT, WIDGET_TITLE } from "./flight/details"
-import { showToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 
 import { HEADER_BUTTON, HeaderControl, HeaderToggleButton } from "@/components/ui/header-controls"
 import {
@@ -54,6 +54,20 @@ export function ArrangeBar() {
       className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-foreground/25 px-3 text-center"
     >
       <div className="flex items-center gap-2">
+        {/* Back to the default deck (the re-audit, 22 Dec 2026), at once and
+            with Undo — recoverable, not confirmed, like every delete here. */}
+        <button
+          type="button"
+          aria-label="Reset to the default layout"
+          title="Reset to the default layout"
+          onClick={() => {
+            const undo = resetDeck()
+            showUndoToast("Flight Deck reset to the default layout", undo)
+          }}
+          className="control-surface flex h-11 w-11 items-center justify-center rounded-full text-foreground"
+        >
+          <RotateCcw className="h-[18px] w-[18px]" />
+        </button>
         <AddWidget />
         <button
           type="button"
@@ -90,7 +104,17 @@ function AddWidget() {
       onValueChange={(v) => {
         const id = v as DashboardTile
         // A home screen with no room says so, rather than pushing a tile off.
-        if (!addTile(id)) showToast(`No room for ${WIDGET_TITLE[id]} — remove a tile or make one smaller`)
+        if (!addTile(id)) {
+          showToast(`No room for ${WIDGET_TITLE[id]} — remove a tile or make one smaller`)
+          return
+        }
+        // The tile lands where it is SEEN: a free place on the second screen
+        // was below the fold, and the menu closed on nothing (the re-audit).
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() =>
+            document.querySelector(`[data-tile-slot="${id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+          ),
+        )
       }}
       className="control-surface flex h-11 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-sm font-semibold text-foreground disabled:opacity-40"
     >
