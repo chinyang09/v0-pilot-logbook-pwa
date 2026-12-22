@@ -3389,6 +3389,9 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
   A wheel row ticks while a finger turns it (`useWheelTicks` in
   `wheel-sheet.tsx`, read off the highlight list's transform — the library
   reports a value only on settle), Save taps, and a switch taps on change.
+  One result taps too: a photo's times landing in the form (the re-audit, Dec
+  2026 — the pilot is waiting on it, phone in hand). A limit appearing does
+  NOT buzz: nothing vibrates on its own.
 
 ### The Logbook's Virtualized List
 
@@ -4060,6 +4063,38 @@ and says so: a toast "4 times read from the photo" with Undo (the fields put
 back as they were), and the times the read was UNSURE of (`unsureTimes`: in a
 check `validateTimes` failed) say "From photo · check" under their label until
 the pilot changes them.
+
+**The photo is the front door** (the re-audit, 22 Dec 2026: "one photo at
+the end of the flight, no keying" was a camera icon in the form's header).
+ONE reader per form (`usePhotoReader`, `components/photo-reader.tsx`: the
+progress dialog, the messages, a `tap` haptic when the times land) and every
+way in calls its `read(file)`:
+
+| Way in | Where | What it does |
+|---|---|---|
+| Read Times from Photo | `PhotoTimesRow`, right above Out | one tap to the camera, the library beside it; shown on a flight (not a simulator or positioning) that has begun, or is within the hour, while any of OUT / OFF / ON / IN is empty |
+| the header's camera | `ImageImportButton` | Take Photo / Choose Photo, as before |
+| Log, on the Flight Deck's flight card | `widgetContent` "flight", `PhotoAction` in `widget.tsx` | the capsule IS the camera (a label for a capture input); the photo goes with the flight as it opens |
+| Capture Times (Android shortcut) | `/logbook?capture=1` | opens the sector just flown with its photo row lit (a new flight when none) |
+| a photo SHARED into the app (Android) | manifest `share_target` → `POST /share-photo` → `receiveSharedPhoto` in sw.js → `/logbook?capture=shared` | the worker keeps the photo (`oooi-share`, one entry), the logbook opens the sector just flown and reads it |
+
+- **Which flight** a photo from outside is for: `flightToComplete`
+  (`lib/utils/flight-to-complete.ts`) — the latest sector that has begun (its
+  OUT, else scheduled OUT, else its day; up to an hour early) and still lacks
+  a time, within 36 hours; a flight only. Pinned in its test.
+- **The ask crosses a navigation** as module state (`lib/ocr/photo-intent.ts`,
+  `askPhotoFor` / `takePhotoIntent`), dropped after two minutes untaken. The
+  form takes it for the flight it shows: a file is read at once; none lights
+  the photo row and brings it into view — the camera opens only inside a tap
+  on iOS, so that tap stays the pilot's.
+- `usePhotoInputs` (`components/photo-inputs.tsx`) is the two hidden inputs
+  (camera with `capture`, library without) — light, so the deck imports it
+  without the reader. Import `warmOCR` from `@/lib/ocr/ocr-service`, not the
+  barrel, outside the form.
+- `/share-photo` also exists as a route (`app/share-photo/route.ts`) for a
+  share that reaches the server before a worker controls the app: it opens
+  the logbook. A changed manifest reaches an installed app when Chrome next
+  checks it (about daily).
 
 The flight number is deliberately NOT read from the Time Summary header — it is
 the ICAO callsign (`TGW216`) where the logbook uses IATA (`TR216`).
@@ -6670,8 +6705,13 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 - **The manifest** is not orientation-locked (`"any"`; iOS never read it, and
   "portrait-primary" held Android tablets upright), has a SOLID square
   maskable icon (`icon-maskable-*.png` — the rounded one's corners showed
-  through on Android launchers) and Android shortcuts: New Flight
-  (`/logbook?new=flight`, the logbook's own Add) and Logbook. iOS gets a solid
+  through on Android launchers) and Android shortcuts: Capture Times
+  (`/logbook?capture=1`, the re-audit, Dec 2026 — see Camera OCR), New Flight
+  (`/logbook?new=flight`, the logbook's own Add) and Logbook. It takes a
+  shared photo (`share_target`). No `window-controls-overlay` and no
+  `edge_side_panel` (the re-audit): nothing lays out around
+  `titlebar-area-*`, so a desktop install put the header under the window's
+  own controls — a desktop install is a plain standalone window. iOS gets a solid
   180px `apple-touch-icon.png`; `/favicon.ico` exists.
 - **Every route is cached for an offline cold start** (`OFFLINE_PAGES` in
   `auth-provider.tsx`), not just the five list tabs.
@@ -6735,7 +6775,7 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   — "NO FLIGHTS YET" over a full logbook.
 
 - **Service worker** (`public/sw.js`): precaches static assets, login page, and OCR models; runtime caches app routes and CDN resources; versioned caches (v4)
-- **Manifest** (`/manifest.json`, rewritten to `/api/manifest`, built by `lib/pwa/manifest.ts`): standalone display mode, window controls overlay for desktop — answered PER DEVICE.
+- **Manifest** (`/manifest.json`, rewritten to `/api/manifest`, built by `lib/pwa/manifest.ts`): standalone display mode (no window controls overlay, Dec 2026) — answered PER DEVICE.
 - **Android's navigation bar follows the theme** (the owner, Dec 2026: "mine is black while the other PWA … is light blue. Make it theme aware"). Chrome paints an installed app's navigation bar (the gesture area) with the manifest's `theme_color` and its window with `background_color` — the page's `<meta name="theme-color">` reaches the STATUS bar only. The static manifest carried the dark band (#090a0d), so a light theme sat over a black bar. Now the boot script keeps a cookie, `oooi-bar` (`BAR_COOKIE`), on the SHEET's colour (`--background`, `paletteSheetHex`, `DEFAULT_SHEET` #f8f9fb / #121417) of the mode on screen — the sheet is what meets the bar at the foot of the screen, as the band meets the status bar at the top — and `/api/manifest` answers `theme_color` and `background_color` with it (the dark sheet without one). The link is `crossOrigin="use-credentials"` (the root layout, not `metadata.manifest`): a manifest is fetched WITHOUT cookies otherwise. The worker serves it network-first. The URL stays `/manifest.json`, the one every installed app was made from. Chrome takes a changed manifest only when it next checks the installed app for updates (about daily; a reinstall at once), so a colour in the manifest follows a theme change then, not on the tap — the owner's dark deck over a LIGHT gesture bar (Dec 2026). So a device whose theme FOLLOWS THE PHONE ("System") keeps the cookie on `system` and its manifest names NO `theme_color`: Chrome then leaves the bar to the platform, which follows the phone's light or dark mode at once — the mode the app is drawn in. Only a theme forced against the phone carries its sheet's colour, and that changes when the pilot changes it. A manifest has one colour and no dark variant (the spec's override is implemented nowhere, Dec 2026; reports from other apps: Chrome 153–155 black, 156+ `theme_color` when present, else the phone's), so there is no third way. Appearance's mode buttons re-run the sync (`syncThemeColor`) because System ⇄ the same mode moves no class. Measured in Chromium: the light sheet in light, the dark sheet in dark, no `theme_color` in System.
 - **Offline fallback**: full offline operation with cached data; `offline.html` as last resort
 - **OCR models** (~16MB): cached by service worker after first load
@@ -6874,6 +6914,16 @@ improvements, 2 cuts). What a new surface owes:
 - **One drawer button at every width**: the header's hides while the sidebar
   is open, a phone's overlay sidebar included.
 - **A switch is 28×48**, its knob stretching under a press, and taps.
+- **Arranging the deck can go back** (the re-audit, 22 Dec 2026): Reset
+  (`resetDeck`, the ↺ beside Add Widget) puts the default tiles and places
+  back on every grid at once, with Undo; an added tile is scrolled into view;
+  the resize bands are 32px with a bar grip; a menu's hints wrap instead of
+  cutting (the Add Widget catalogue).
+- **A figure not in force yet is not a zero**: Total Time on a flight not
+  flown shows `--:--` and "Scheduled 2:05 · counted once Out and In are in";
+  a deck leg with an IN and no block shows its schedule, not "0:00 hrs".
+- **The window title is HELD** (`DocumentTitle` watches the head): the root
+  metadata's "OOOI", streamed after a navigation, put the bare name back.
 - **A pager's pages are all readable to a screen reader** ("Page 2 of 2"),
   and **a tap on its dots' row moves to the next page** (wrapping), never
   opening the tile's card (`PagerDots`' `onStep`).

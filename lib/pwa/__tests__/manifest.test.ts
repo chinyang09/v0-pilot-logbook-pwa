@@ -37,6 +37,19 @@ describe("the per-device manifest", () => {
     expect(m.orientation).toBe("any")
     const maskable = m.icons.filter((i) => i.purpose === "maskable").map((i) => i.src)
     expect(maskable).toEqual(["/icon-maskable-192.png", "/icon-maskable-512.png"])
-    expect(m.shortcuts.map((s) => s.url)).toEqual(["/logbook?new=flight", "/logbook"])
+    expect(m.shortcuts.map((s) => s.url)).toEqual(["/logbook?capture=1", "/logbook?new=flight", "/logbook"])
+  })
+
+  it("takes a shared photo, and opens as a plain window on a desktop (the re-audit)", () => {
+    const m = buildManifest(null)
+    expect(m.share_target).toEqual({
+      action: "/share-photo",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "photo", accept: ["image/*"] }] },
+    })
+    expect(m.display).toBe("standalone")
+    expect("display_override" in m).toBe(false)
+    expect("edge_side_panel" in m).toBe(false)
   })
 })

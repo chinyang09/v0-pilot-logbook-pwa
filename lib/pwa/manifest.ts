@@ -59,11 +59,21 @@ const ICONS = [
 ]
 
 /**
- * Long-press the installed icon (Android): straight to a new flight or the
- * logbook. New Flight is the logbook's own Add (`?new=flight`), so a blank
- * left untouched is taken back as one made with + is.
+ * Long-press the installed icon (Android): straight to the photo of the times,
+ * a new flight or the logbook. Capture Times (the re-audit, 22 Dec 2026) opens
+ * the sector just flown with its photo row lit (`?capture=1`,
+ * `flightToComplete`) — a new flight when there is none. New Flight is the
+ * logbook's own Add (`?new=flight`), so a blank left untouched is taken back
+ * as one made with + is.
  */
 const SHORTCUTS = [
+  {
+    name: "Capture Times",
+    short_name: "Capture Times",
+    description: "Read the times of the flight just flown from a photo",
+    url: "/logbook?capture=1",
+    icons: [{ src: "/icon-maskable-192.png", sizes: "192x192", type: "image/png" }],
+  },
   {
     name: "New Flight",
     short_name: "New Flight",
@@ -93,8 +103,12 @@ export function buildManifest(bar: string | null) {
     short_name: "OOOI",
     description: "Professional pilot logbook with offline capability",
     start_url: "/",
+    // No `window-controls-overlay` (the re-audit, 22 Dec 2026): it puts the
+    // page under a desktop window's title bar, and nothing here lays out
+    // around `titlebar-area-*` — the header's controls sat under the
+    // window's own. Nor `edge_side_panel`: the app is not made for Edge's
+    // sidebar. A desktop install is a plain standalone window.
     display: "standalone",
-    display_override: ["window-controls-overlay", "standalone"],
     // The splash and the window under the page; the dark sheet when the
     // phone decides (the app's default theme is dark).
     background_color: colour,
@@ -107,8 +121,17 @@ export function buildManifest(bar: string | null) {
     scope: "/",
     id: "/",
     categories: ["productivity", "utilities"],
-    edge_side_panel: { preferred_width: 400 },
     icons: ICONS,
     shortcuts: SHORTCUTS,
+    // A photo shared from the camera or the gallery lands in the app
+    // (Android; iOS has no share target for web apps): the service worker
+    // keeps it and the logbook reads it on the sector just flown
+    // (`receiveSharedPhoto` in sw.js, `/logbook?capture=shared`).
+    share_target: {
+      action: "/share-photo",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { files: [{ name: "photo", accept: ["image/*"] }] },
+    },
   }
 }

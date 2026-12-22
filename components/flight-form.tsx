@@ -87,7 +87,11 @@ import {
 import { usePersonnel } from "@/hooks/data";
 import { nonPicPfRoleOf, reconcilePilotRole, withLoggingPreferences } from "@/lib/utils/roster/pilot-role";
 import { usePreferences } from "@/components/providers/preferences-provider";
-import { ImageImportButton, type PhotoReadNotes } from "@/components/image-import-button";
+import { ImageImportButton } from "@/components/image-import-button";
+import { PhotoTimesRow, usePhotoReader, type PhotoReadNotes } from "@/components/photo-reader";
+import { onPhotoIntent, takePhotoIntent } from "@/lib/ocr/photo-intent";
+import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
+import { formatScheduledDuration } from "@/components/flight-card-body";
 import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
 import { showUndoToast } from "@/lib/utils/undo-toast";
 import { HEADER_BUTTON, HeaderControl } from "@/components/ui/header-controls";
@@ -724,8 +728,14 @@ function TimeDisplayRow({
   showUseButton = false,
   onEdit,
   locked = false,
+  placeholder,
 }: {
   label: string;
+  /**
+   * Shown muted in place of the value: the figure is not in force yet (Total
+   * Time on a flight not flown, whose zero read as a zero-hour flight).
+   */
+  placeholder?: string;
   /** Tapping the row enters a figure of the pilot's own. */
   onEdit?: () => void;
   /** The figure is the pilot's own (`categoryState` "pinned"): no recalculation touches it. */
@@ -805,9 +815,9 @@ function TimeDisplayRow({
             {useLabel || "USE"}
           </Button>
         ) : (
-          <span className="flex items-center gap-1.5 text-foreground">
+          <span className={cn("flex items-center gap-1.5", placeholder ? "text-muted-foreground" : "text-foreground")}>
             {locked && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-label="Entered by hand" />}
-            {formatTimeShort(value)}
+            {placeholder ?? formatTimeShort(value)}
           </span>
         )}
       </div>
@@ -1789,6 +1799,42 @@ function FlightFormImpl({
     []
   );
 
+  // ONE photo reader for the form: the header's camera, the row above the
+  // times and a photo asked for from outside all read through it.
+  const photo = usePhotoReader(handleOCRDataExtracted);
+  const photoRead_ = photo.read;
+  // A photo asked for from OUTSIDE the form (the Capture Times shortcut, a
+  // deck card, a photo shared into the app — `photo-intent.ts`): with the
+  // photo, read it now; without, bring the photo row into view, lit, for the
+  // tap that opens the camera (only a tap may, on iOS).
+  const photoRowRef = useRef<HTMLDivElement>(null);
+  const [photoRowLit, setPhotoRowLit] = useState(false);
+  const shownFlightId = formData.id;
+  useEffect(() => {
+    if (!shownFlightId) return;
+    const take = () => {
+      const intent = takePhotoIntent(shownFlightId);
+      if (!intent) return;
+      if (intent.file) {
+        void photoRead_(intent.file);
+        return;
+      }
+      setPhotoRowLit(true);
+      // After the lower sections may have mounted: the row sits under the
+      // schedule, below a phone's first screen on a long form.
+      requestAnimationFrame(() =>
+        photoRowRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      );
+    };
+    take();
+    return onPhotoIntent(take);
+  }, [shownFlightId, photoRead_]);
+  useEffect(() => {
+    if (!photoRowLit) return;
+    const id = window.setTimeout(() => setPhotoRowLit(false), 2400);
+    return () => window.clearTimeout(id);
+  }, [photoRowLit]);
+
   /**
    * Switch this record between flight, simulator and positioning.
    *
@@ -2193,6 +2239,24 @@ function FlightFormImpl({
     () => checkOooi({ outTime: formData.outTime, offTime: formData.offTime, onTime: formData.onTime, inTime: formData.inTime }),
     [formData.outTime, formData.offTime, formData.onTime, formData.inTime]
   );
+  // A flight not flown yet has no block: its Total Time read "0:00" beside a
+  // schedule, a zero-hour flight at a glance (the re-audit, 22 Dec 2026). It
+  // says the scheduled span, muted, until Out and In are both in.
+  const plannedSpan =
+    (formData.blockTime || "00:00").replace(/^0(\d):/, "$1:") === "0:00" &&
+    !(isValidHHMM(formData.outTime || "") && isValidHHMM(formData.inTime || "")) &&
+    isValidHHMM(formData.scheduledOut || "") &&
+    isValidHHMM(formData.scheduledIn || "")
+      ? formatScheduledDuration(formData.scheduledOut!, formData.scheduledIn!)
+      : null;
+  // The photo row: on a FLIGHT (positioning is flown from the cabin, a
+  // simulator holds no OOOI) that has begun — or is within the hour of it —
+  // and still lacks a time. Next month's roster has nothing to photograph.
+  const sectorStart = sectorStartMs(formData as FlightLog);
+  const photoRowShown =
+    entryKind === "flight" &&
+    !(["outTime", "offTime", "onTime", "inTime"] as const).every((k) => isValidHHMM(formData[k] || "")) &&
+    (sectorStart === null || sectorStart <= Date.now() + COMPLETE_EARLY_MS);
   const timeNote = (field: OooiField): { text: string; warning?: boolean } | undefined => {
     if (oooi.outOfOrder?.field === field) return { text: oooi.outOfOrder.message, warning: true };
     const read = photoRead?.values[field];
@@ -2373,14 +2437,15 @@ function FlightFormImpl({
     return (
       <HeaderControl>
         <ImageImportButton
-          onDataExtracted={handleOCRDataExtracted}
+          onFile={photo.read}
+          busy={photo.busy}
           variant="ghost"
           size="icon"
           className={cn(HEADER_BUTTON, "w-11 [&_svg]:!size-5")}
         />
       </HeaderControl>
     );
-  }, [handleOCRDataExtracted]);
+  }, [photo.read, photo.busy]);
 
   useRegisterDetailActions(detailActions, true);
 
@@ -2415,6 +2480,7 @@ function FlightFormImpl({
 
   return (
     <div className="h-full relative">
+    {photo.dialog}
     <div ref={scrollContainerRef} onScroll={handleScroll} className="h-full overflow-y-auto overscroll-contain bg-background scrollbar-hide">
       <ScrollIndicator />
       <div className="min-h-full pt-chrome pb-chrome">
@@ -2649,6 +2715,14 @@ function FlightFormImpl({
             />
           </SwipeableRow>
 
+          {/* The photo, right above the four times it fills — the form's
+              first offer for them while any is missing (the re-audit, 22 Dec
+              2026: the founding action was a camera icon in the header). A
+              flight only: positioning is flown from the cabin. */}
+          {photoRowShown && (
+              <PhotoTimesRow onFile={photo.read} busy={photo.busy} rowRef={photoRowRef} lit={photoRowLit} />
+            )}
+
           <SwipeableRow onClear={() => clearField("outTime")}>
             <TimeRow
               label="Out"
@@ -2874,8 +2948,15 @@ function FlightFormImpl({
               <TimeDisplayRow
                 label="Total Time"
                 value={formData.blockTime || "00:00"}
-                helper={oooi.longBlock ? "Over 20 hours · check Out and In" : undefined}
+                helper={
+                  oooi.longBlock
+                    ? "Over 20 hours · check Out and In"
+                    : plannedSpan
+                      ? `Scheduled ${plannedSpan} · counted once Out and In are in`
+                      : undefined
+                }
                 warning={oooi.longBlock}
+                placeholder={plannedSpan ? "--:--" : undefined}
               />
 
               <TimeDisplayRow

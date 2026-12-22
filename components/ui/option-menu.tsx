@@ -566,8 +566,12 @@ function OptionMenu<T extends string>({
                 >
                   <span className="min-w-0 flex-1 py-2.5">
                     <span className={cn("block truncate", selected && "font-semibold")}>{option.label}</span>
+                    {/* A hint WRAPS: cut at the menu's width it lost the
+                        half that said what the choice is (the Add Widget
+                        catalogue, the re-audit, 22 Dec 2026). The menu
+                        scrolls when the rows outgrow it. */}
                     {option.hint && (
-                      <span className={cn("block truncate text-xs", selected ? "text-[var(--on-surface-active-fg)] opacity-80" : "text-muted-foreground")}>
+                      <span className={cn("block text-xs leading-snug", selected ? "text-[var(--on-surface-active-fg)] opacity-80" : "text-muted-foreground")}>
                         {option.hint}
                       </span>
                     )}

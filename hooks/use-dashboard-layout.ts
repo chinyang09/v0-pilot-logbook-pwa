@@ -507,6 +507,38 @@ export function addTile(id: DashboardTile, grid: GridKind = currentGrid): boolea
   return true
 }
 
+/**
+ * The deck back to its defaults — the tiles and their places on every grid
+ * (the re-audit, 22 Dec 2026: edit mode had no way back from a layout gone
+ * wrong). Answers the way back to the deck as it was, for the toast's Undo:
+ * a destructive action here is recoverable, not confirmed.
+ */
+export function resetDeck(): () => void {
+  hydrateEnabled()
+  hydratePositions()
+  const was = { enabled: [...enabled], arrangements: { ...arrangements } }
+  const write = (list: DashboardTile[], places: Record<GridKind, Arrangement | null>) => {
+    enabled = [...list]
+    saveEnabled()
+    for (const grid of ["narrow", "wide", "tall"] as const) {
+      arrangements[grid] = places[grid]
+      try {
+        const a = places[grid]
+        if (a) window.localStorage.setItem(KEYS[grid], JSON.stringify(a))
+        else window.localStorage.removeItem(KEYS[grid])
+        // An older arrangement is read when the current one is missing: gone too.
+        window.localStorage.removeItem(KEYS_V8[grid])
+      } catch {
+        // Kept for this session only.
+      }
+    }
+    positionsVersion++
+    emit()
+  }
+  write([...DEFAULT_ENABLED], { narrow: null, wide: null, tall: null })
+  return () => write(was.enabled, was.arrangements)
+}
+
 /** A tile taken off the deck: its cells are left empty, the others where they are. */
 export function removeTile(id: DashboardTile): void {
   hydrateEnabled()

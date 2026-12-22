@@ -706,8 +706,12 @@ export function LegCardBody({
   // says flown or planned, and the times keep their room.
   const narrow = dateCol !== "full"
   const blockUnit = (u: string) => (narrow ? "" : ` ${u}`)
-  const block = flown
-    ? `${formatHHMMDisplay(f.blockTime || "0:00", display?.timeFormat)}${blockUnit("hrs")}`
+  // An IN with no OUT (a tracked arrival, a half-typed leg) holds no block:
+  // its "0:00 hrs" beside a schedule read as a zero-hour flight (the
+  // re-audit, 22 Dec 2026) — the schedule stands until there is one.
+  const hasBlock = flown && isHHMM(f.blockTime) && !/^0?0:00$/.test(f.blockTime)
+  const block = hasBlock
+    ? `${formatHHMMDisplay(f.blockTime, display?.timeFormat)}${blockUnit("hrs")}`
     : isHHMM(f.scheduledOut) && isHHMM(f.scheduledIn)
       ? `${formatScheduledDuration(f.scheduledOut, f.scheduledIn)}${blockUnit("sch")}`
       : t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs

@@ -21,7 +21,10 @@
  * was not felt at all (the owner, Dec 2026, after the Claude app's tick per
  * tab).
  *
- * Never on a scroll, a render or a timer: only inside the gesture that caused it.
+ * Never on a scroll, a render or a timer: only inside the gesture that caused it
+ * — and one result the pilot is WAITING on, phone in hand: a photo's times
+ * landing in the form (`tap`, `usePhotoReader`; the re-audit, 22 Dec 2026).
+ * Not a limit appearing, an alert or a sync: nothing buzzes on its own.
  */
 const WEIGHT = { tick: 14, tap: 20, thud: 30 } as const
 
