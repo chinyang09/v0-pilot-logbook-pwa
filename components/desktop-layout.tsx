@@ -5,16 +5,11 @@ import { usePathname, useSearchParams } from "next/navigation"
 import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
-import type { ImperativePanelHandle } from "react-resizable-panels"
-import { SINGLE_MONTH_PX, DUAL_MONTH_PX, DETAIL_MIN_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
+import { DUAL_MONTH_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
 import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
-import {
-  ResizablePanelGroup,
-  ResizablePanel,
-  ResizableHandle,
-} from "@/components/ui/resizable"
+import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
 import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
@@ -36,9 +31,6 @@ import { CACHE_KEYS } from "@/hooks/data"
 import { syncService } from "@/lib/sync"
 import { findVisibleScrollTarget, scrollHome, TAB_RESELECT_EVENT } from "@/lib/utils/scroll"
 import { EdgeSwipeBack } from "@/components/edge-swipe-back"
-
-/** Layout width of ResizableHandle (w-px) — used to convert between pixel widths and panel percentages */
-const HANDLE_WIDTH_PX = 1
 
 interface AppShellProps {
   children: React.ReactNode
@@ -171,11 +163,8 @@ function AppShellContent({ children }: AppShellProps) {
   const { selectedId, backFromDetail, selectionExplicit } = useDetailPanel()
   const isDesktop = useIsDesktop()
   const hydrated = useHydrated()
-  // Sidebar UI (pill↔sidebar morph) exists only at the desktop-pill tier —
-  // the push spacer and the width-lock must gate on the same breakpoint.
+  // Sidebar UI (pill↔sidebar morph) exists only at the desktop-pill tier.
   const canPushSidebar = useDesktopPill()
-  // The open sidebar pushes the panels across from 720 (`TabletSidebar`).
-  const sidebarPushes = isDesktop
   // Too narrow for two panels beside it (below 920), the open sidebar leaves
   // the MAIN panel alone, as the Claude app does (the owner's video, Dec
   // 2026): the detail steps aside (`data-main-full`) until it closes.
@@ -204,125 +193,39 @@ function AppShellContent({ children }: AppShellProps) {
   // below) and its rows are a fixed height, so a resize never changes its
   // height.
   const [detailStowed, setDetailStowed] = useState(false)
-  const detailPanelHandleRef = useRef<ImperativePanelHandle>(null)
-  // The container's width, for the panels' px floors (the library takes
-  // percents). Read by a ResizeObserver below.
-  const [groupPx, setGroupPx] = useState(0)
 
   // Refs for scroll-to-top tap zones
   const mainPanelRef = useRef<HTMLDivElement>(null)
   const detailPanelRef = useRef<HTMLDivElement>(null)
   const overlayPanelRef = useRef<HTMLDivElement>(null)
 
-  // Imperative panel handle — used to maintain main panel pixel width on sidebar toggle
-  const mainPanelHandleRef = useRef<ImperativePanelHandle>(null)
+  // The panels are ONE grid (`SplitPanels`): the main panel's width is
+  // pixels, so the sidebar opening beside them leaves it as it is and the
+  // detail takes the difference in the same layout. (With the library's
+  // percentages the shell held the main panel still with a min/max-width
+  // lock and handed the library its new share on a 300 ms timer — two more
+  // layouts after the slide.)
   const panelGroupContainerRef = useRef<HTMLDivElement>(null)
-  const prevSidebarOpenRef = useRef(sidebarOpen)
 
-  // When sidebar opens/closes, CSS-lock the main panel's pixel width so it
-  // cannot visually resize during the sidebar animation (200ms).
-  // Uses min-width/max-width which are hard flexbox constraints — the panel
-  // physically stays at the locked width while the detail panel absorbs the change.
-  // Only needed when the sidebar pushes content (wide desktop ≥ 920px).
-  useEffect(() => {
-    if (!isDesktop || !sidebarPushes) return
-    if (prevSidebarOpenRef.current === sidebarOpen) return
-    // A page taking the whole width (`useMainPanelFullWidth`) has no main
-    // width to hold — it IS the container. Locking it here capped the FDP
-    // chart at the split's main width for the length of the morph, so it
-    // shrank to the main panel and then sprang back to full width.
-    if (mainFullWidth || !splitBesideSidebar) {
-      prevSidebarOpenRef.current = sidebarOpen
-      return
-    }
-
-    const handle = mainPanelHandleRef.current
-    const container = panelGroupContainerRef.current
-    if (!handle || !container) {
-      prevSidebarOpenRef.current = sidebarOpen
-      return
-    }
-
-    // Get the ResizablePanel DOM element (parent of the inner content div)
-    const mainPanelEl = mainPanelRef.current?.parentElement
-    if (!mainPanelEl) {
-      prevSidebarOpenRef.current = sidebarOpen
-      return
-    }
-
-    // Capture current pixel width before container starts resizing
-    const currentPercent = handle.getSize()
-    const currentContainerWidth = container.offsetWidth
-    const pixelWidth = (currentContainerWidth - HANDLE_WIDTH_PX) * currentPercent / 100
-
-    // CSS lock — prevents any visual change during sidebar animation
-    mainPanelEl.style.minWidth = `${pixelWidth}px`
-    mainPanelEl.style.maxWidth = `${pixelWidth}px`
-
-    prevSidebarOpenRef.current = sidebarOpen
-
-    // After sidebar animation settles (200ms + buffer), sync library state and unlock
-    const timer = setTimeout(() => {
-      const newContainerWidth = container.offsetWidth
-      const newAvailable = newContainerWidth - HANDLE_WIDTH_PX
-      const newPercent = (pixelWidth / newAvailable) * 100
-      // Within both panels' phone-wide floors.
-      const floorMain = Math.min(50, (SINGLE_MONTH_PX / newAvailable) * 100)
-      const floorDetail = Math.min(50, (DETAIL_MIN_PX / newAvailable) * 100)
-      const clampedPercent = Math.min(Math.max(newPercent, floorMain), 100 - floorDetail)
-
-      // Update library's internal percentage to match the locked pixel width
-      handle.resize(clampedPercent)
-
-      // Remove CSS locks after library has applied new flex-basis, then snap
-      requestAnimationFrame(() => {
-        mainPanelEl.style.minWidth = ''
-        mainPanelEl.style.maxWidth = ''
-      })
-    }, 300)
-
-    return () => {
-      clearTimeout(timer)
-      if (mainPanelEl) {
-        mainPanelEl.style.minWidth = ''
-        mainPanelEl.style.maxWidth = ''
-      }
-    }
-  }, [sidebarOpen, isDesktop, sidebarPushes, mainFullWidth, splitBesideSidebar])
-
-  // The container's width, for the panels' floors in percent.
-  useEffect(() => {
-    if (!isDesktop) return
-    const container = panelGroupContainerRef.current
-    if (!container) return
-    const ro = new ResizeObserver(([entry]) => setGroupPx(Math.round(entry.contentRect.width)))
-    ro.observe(container)
-    return () => ro.disconnect()
-  }, [isDesktop])
-  // Each panel at least a phone wide (`SINGLE_MONTH_PX`, `DETAIL_MIN_PX`), as
-  // a percent of what the two share — never more than half, so both fit.
-  const available = Math.max(1, groupPx - HANDLE_WIDTH_PX)
-  const mainMinPct = groupPx > 0 ? Math.min(50, (SINGLE_MONTH_PX / available) * 100) : 30
-  const detailMinPct = groupPx > 0 ? Math.min(50, (DETAIL_MIN_PX / available) * 100) : 30
-
+  // Stowed as it was left — read once the split exists (a phone has none,
+  // and the server snapshot is a phone).
+  const [stowedRestored, setStowedRestored] = useState(false)
+  if (isDesktop && !stowedRestored) {
+    setStowedRestored(true)
+    setDetailStowed(readSavedSplit(window.innerWidth).stowed)
+  }
   // A record opened while the detail is stowed brings it back (the owner:
-  // "for the detail panel to pop out again when we select a card").
+  // "for the detail panel to pop out again when we select a card") — only as
+  // a record is opened.
+  const [openSeen, setOpenSeen] = useState({ selectedId, selectionExplicit })
+  if (openSeen.selectedId !== selectedId || openSeen.selectionExplicit !== selectionExplicit) {
+    setOpenSeen({ selectedId, selectionExplicit })
+    if (isDesktop && detailStowed && selectedId && selectionExplicit) setDetailStowed(false)
+  }
+  // Kept for the next visit, however it changed.
   useEffect(() => {
-    if (!isDesktop || !detailStowed || !selectedId || !selectionExplicit) return
-    detailPanelHandleRef.current?.expand()
-    // Only as a record is opened.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectionExplicit])
-  // Stowed as it was left (the library restores the layout it saved).
-  useLayoutEffect(() => {
-    if (isDesktop) setDetailStowed(detailPanelHandleRef.current?.isCollapsed() ?? false)
-  }, [isDesktop])
-  const toggleDetail = useCallback(() => {
-    const h = detailPanelHandleRef.current
-    if (!h) return
-    if (h.isCollapsed()) h.expand()
-    else h.collapse()
-  }, [])
+    if (stowedRestored) saveSplit(null, detailStowed)
+  }, [detailStowed, stowedRestored])
 
   // The header's main region spans the main PANEL, so it needs the panel's
   // width. Written as a CSS variable from the observer's own callback — after
@@ -332,7 +235,7 @@ function AppShellContent({ children }: AppShellProps) {
   // The open sidebar pushes the content area across on a transform; the
   // spacer beside it takes its width once (`usePushShift`).
   const pushedBy = usePushedBy()
-  const pushLayout = usePushShift(contentAreaRef, isDesktop ? pushedBy : 0)
+  const pushLayout = usePushShift(contentAreaRef, isDesktop ? pushedBy : 0, { reveal: true })
   useEffect(() => {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
@@ -507,6 +410,9 @@ function AppShellContent({ children }: AppShellProps) {
         // The nav pill sits centred in the header row here, so the header's
         // regions keep clear of it (see `.header-regions` in globals.css).
         data-pill-top={canPushSidebar && !sidebarOpen ? "" : undefined}
+        // The panel that ends the row, whose right corner a push's opening
+        // slide carries to the screen's edge (`data-push-reveal`).
+        data-push-edge={isDesktop ? (detailStowed || mainFullWidth || oneBesideSidebar ? "main" : "detail") : undefined}
       >
         {/* Header bar — the solid band, visible on both mobile and desktop.
             Hidden on mobile when detail overlay is shown (detail overlay has its own header). */}
@@ -614,54 +520,25 @@ function AppShellContent({ children }: AppShellProps) {
           className="h-full md:overflow-x-auto"
           data-main-full={isDesktop && (mainFullWidth || oneBesideSidebar) ? "" : undefined}
         >
-          <ResizablePanelGroup
-            direction="horizontal"
-            autoSaveId="desktop-panel-layout"
+          <SplitPanels
+            stowed={detailStowed}
+            onStowedChange={setDetailStowed}
             // 720 = SPLIT_MIN_PX (two phone-width panels); see lib/layout/panel-widths.
             // Not while the open sidebar leaves room for one panel only.
-            className={cn("h-full", !oneBesideSidebar && "md:min-w-[720px]")}
-          >
-            {/* At least a phone wide: `minSize` is a PERCENT, worked out from
-                the container's width (`mainMinPct`). */}
-            <ResizablePanel ref={mainPanelHandleRef} defaultSize={45} minSize={mainMinPct} className="split-main">
+            className={cn(!oneBesideSidebar && "md:min-w-[720px]")}
+            main={
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}
                 <TabSlideSheet />
                 {isDesktop && <SheetCorners slot="main" />}
               </div>
-            </ResizablePanel>
-
-            {/* The divider — dragged to resize (past the detail's floor it
-                stows it), and its button stows the detail or brings it back. */}
-            <ResizableHandle
-              className="split-handle hidden md:flex"
-              // A finger's reach either side of the line, but not so far that
-              // it takes the logbook's year rail beside it.
-              hitAreaMargins={{ coarse: 10, fine: 4 }}
-              toggle={toggleDetail}
-              toggleLabel={detailStowed ? "Show the detail panel" : "Hide the detail panel"}
-              toggleActive={detailStowed}
-              // Stowed, the divider is at the screen's edge: its button sits
-              // inside it, not half off.
-              toggleClassName={detailStowed ? "-translate-x-3.5" : undefined}
-            />
-
-            {/* Detail panel — desktop only. Pre-hydration, `isDesktop` is
-                forced false (server snapshot) while the CSS `md:` panel is
-                already visible — without the placeholder the panel painted as
-                a bare void until hydration. The placeholder is display:none'd
-                by the same md: rule on phones, so it costs nothing there. */}
-            {/* At least a phone wide (`detailMinPct`), or stowed to nothing. */}
-            <ResizablePanel
-              ref={detailPanelHandleRef}
-              defaultSize={55}
-              minSize={detailMinPct}
-              collapsible
-              collapsedSize={0}
-              onCollapse={() => setDetailStowed(true)}
-              onExpand={() => setDetailStowed(false)}
-              className="split-detail hidden md:block"
-            >
+            }
+            // Detail panel — desktop only. Pre-hydration, `isDesktop` is
+            // forced false (server snapshot) while the CSS `md:` panel is
+            // already visible — without the placeholder the panel painted as
+            // a bare void until hydration. The placeholder is display:none'd
+            // by the same md: rule on phones, so it costs nothing there.
+            detail={
               <div ref={detailPanelRef} className="relative h-full">
                 <SheetCorners slot="detail" />
                 {isDesktop ? (
@@ -672,8 +549,8 @@ function AppShellContent({ children }: AppShellProps) {
                   </div>
                 ) : null}
               </div>
-            </ResizablePanel>
-          </ResizablePanelGroup>
+            }
+          />
         </div>
       </div>
 

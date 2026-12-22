@@ -74,6 +74,7 @@ import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { onPushShift } from "@/hooks/use-push-shift"
 import { useDetailOverlayCovers } from "@/lib/layout/panel-mode"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
@@ -1086,6 +1087,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     const scroller = deckRef.current?.closest("main")
     scroller?.addEventListener("scroll", onResize, { passive: true })
     window.addEventListener("scroll", onResize, { passive: true })
+    // The sidebar's push lays the deck out at its new place as it starts
+    // (`usePushShift`) — a move with no change of size, which no observer
+    // reports. Read then, the grid's layout box is the new place, and the
+    // card rides the slide to it (`WidgetSheet`'s follow).
+    const offPush = onPushShift(onResize)
     const deck = deckRef.current
     let first = true
     const ro = deck
@@ -1105,6 +1111,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       vv?.removeEventListener("scroll", onResize)
       scroller?.removeEventListener("scroll", onResize)
       window.removeEventListener("scroll", onResize)
+      offPush()
       ro?.disconnect()
     }
   }, [sheetOpen, remeasure])
