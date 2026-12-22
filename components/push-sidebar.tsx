@@ -17,9 +17,9 @@ export function usePushedBy(): number {
 /**
  * Push sidebar spacer — an invisible flex child as wide as the content is
  * pushed. It does NOT animate its width (a layout of the whole app per
- * frame): the shell lays it out at `width` (from `usePushShift`, which holds
- * the old width through an opening slide) and the content area beside it
- * slides on a transform.
+ * frame): the shell lays it out at `width` at once, both ways, and the
+ * content area beside it slides from where it stood on a transform
+ * (`usePushShift`).
  *
  * Gated on where a sidebar that pushes is drawn: the tablet's from 720px
  * (`TabletSidebar`), the retired top nav's from 1120. (Gated on 920 while

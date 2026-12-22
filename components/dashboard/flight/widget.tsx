@@ -519,13 +519,14 @@ export function WidgetSheet({
       el.classList.remove("deck-card-back")
     }
   }, [active])
-  // The open sidebar PUSHES the deck across on a transform (`usePushShift`)
-  // and lays it out at its new place only once the slide ends; the card is
-  // placed on the screen from the grid's LAYOUT box, so it stood still for
-  // the slide and then jumped (the owner's iPad recording, Dec 2026: "card
-  // moves later. It is not a smooth shift"). For the slide, and until the
-  // grid is read again, the card is moved by how far the grid is DRAWN from
-  // the place it was read at — so it rides the push on the same frames.
+  // The open sidebar PUSHES the deck across on a transform (`usePushShift`):
+  // the deck is laid out at its new place in the tap and slides there from
+  // the old one. The card is placed on the screen from the grid's LAYOUT box
+  // (read again as the push starts, `FlightDashboard`), so on its own it
+  // would jump to the end of the slide (the owner's iPad recording, Dec 2026:
+  // "card moves later. It is not a smooth shift"). For the slide, the card is
+  // moved by how far the grid is DRAWN from the place it was read at — so it
+  // rides the push on the same frames.
   const regionRef = React.useRef(region)
   const followRef = React.useRef<() => void>(() => {})
   React.useLayoutEffect(() => {
