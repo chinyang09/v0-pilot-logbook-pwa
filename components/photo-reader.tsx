@@ -13,17 +13,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePhotoInputs } from "@/components/photo-inputs"
-import { Camera, Images } from "lucide-react"
+import { Camera, Check, Images } from "lucide-react"
 import {
   extractTextFromImage,
   extractFlightData,
   validateExtractedData,
   unsureTimes,
   timesRead,
+  locateReadTimes,
   warmOCR,
   type ExtractedFlightData,
+  type OooiReadField,
 } from "@/lib/ocr"
 import { ImportStatusDialog } from "@/components/import/import-status-dialog"
+import { PhotoReviewDialog, REVIEW_FIELDS, type PhotoReview } from "@/components/photo-review"
 import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
 
@@ -44,11 +47,18 @@ export interface PhotoReader {
   /** Read a photo; the result goes to the reader's `onDataExtracted`. */
   read: (file: File) => Promise<void>
   busy: boolean
-  /** The progress / error dialog — rendered once, by the reader's owner. */
+  /** The progress / error dialog and the check of a read — rendered once, by the reader's owner. */
   dialog: React.ReactNode
 }
 
-export function usePhotoReader(onDataExtracted: (data: ExtractedFlightData, notes: PhotoReadNotes) => void): PhotoReader {
+/**
+ * `tracked` — flight tracking's times for the flight the photo is for, where
+ * it has them: the check says a read time an hour or more away from them.
+ */
+export function usePhotoReader(
+  onDataExtracted: (data: ExtractedFlightData, notes: PhotoReadNotes) => void,
+  tracked?: () => Partial<Record<OooiReadField, string>> | undefined,
+): PhotoReader {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; stage: string; detail?: string } | null>(null)
   const [showDialog, setShowDialog] = useState(false)
@@ -56,9 +66,21 @@ export function usePhotoReader(onDataExtracted: (data: ExtractedFlightData, note
   // "Error" for two seconds and close itself — gone before it could be read.
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const onDataRef = useRef(onDataExtracted)
+  const trackedRef = useRef(tracked)
   useEffect(() => {
     onDataRef.current = onDataExtracted
+    trackedRef.current = tracked
   })
+  // The read waiting on the pilot's check (`PhotoReviewDialog`), and what it read.
+  const [review, setReview] = useState<PhotoReview | null>(null)
+  const readRef = useRef<ExtractedFlightData | null>(null)
+  const closeReview = useCallback(() => {
+    setReview((r) => {
+      if (r) URL.revokeObjectURL(r.url)
+      return null
+    })
+    readRef.current = null
+  }, [])
   const busyRef = useRef(false)
 
   const read = useCallback(async (file: File) => {
@@ -84,11 +106,18 @@ export function usePhotoReader(onDataExtracted: (data: ExtractedFlightData, note
         setErrorMsg(NO_TIMES_READ)
         return
       }
-      // Straight into the form — the filled rows are the confirmation, with
-      // the times the read was unsure of marked on their rows and a toast
-      // that says how many were read (and takes them back). A tap the pilot
-      // can feel: they took the photo and are waiting on it, phone in hand.
-      onDataRef.current(flightData, { unsure: unsureTimes(flightData) })
+      // Not straight into the form: the photo first, each time outlined where
+      // it was read, beside the four times to check (the owner, 22 Dec 2026).
+      // Only "Use Times" writes them. A tap the pilot can feel: they took the
+      // photo and are waiting on it, phone in hand.
+      readRef.current = flightData
+      setReview({
+        url: URL.createObjectURL(file),
+        times: { outTime: flightData.outTime, offTime: flightData.offTime, onTime: flightData.onTime, inTime: flightData.inTime },
+        unsure: unsureTimes(flightData),
+        regions: locateReadTimes(ocrResults, flightData),
+        tracked: trackedRef.current?.(),
+      })
       haptic("tap")
       setShowDialog(false)
     } catch (error) {
@@ -120,62 +149,129 @@ export function usePhotoReader(onDataExtracted: (data: ExtractedFlightData, note
     />
   )
 
-  return { read, busy, dialog }
+  const reviewDialog = (
+    <PhotoReviewDialog
+      review={review}
+      onCancel={closeReview}
+      onUse={(times) => {
+        const read = readRef.current
+        if (!read) return closeReview()
+        // The times as CHECKED: one the pilot cleared is not written, one they
+        // changed is theirs — and then the screen's own block and flight time
+        // may no longer fit, so the form works them out.
+        const edited = REVIEW_FIELDS.some((k) => (times[k] ?? undefined) !== (read[k] ?? undefined))
+        const data: ExtractedFlightData = { ...read }
+        for (const k of REVIEW_FIELDS) data[k] = times[k]
+        if (edited) {
+          data.blockTime = undefined
+          data.flightTime = undefined
+        }
+        closeReview()
+        // Checked: nothing is left marked unsure.
+        onDataRef.current(data, { unsure: [] })
+      }}
+    />
+  )
+
+  return {
+    read,
+    busy,
+    dialog: (
+      <>
+        {dialog}
+        {reviewDialog}
+      </>
+    ),
+  }
 }
 
 /**
  * The photo as the FORM's first offer for its times: a row right above Out,
  * Off, On and In — "Read Times from Photo", one tap to the camera, and the
- * library beside it. Shown while any of the four is still to fill (a row
- * that offers to fill a finished record would only be a row to step over).
+ * library beside it — and, while flight tracking's times wait to be
+ * confirmed, Confirm at its end (the owner, 22 Dec 2026: the photo first, the
+ * pilot's own hand the fail-safe, tracking a ballpark that never enters the
+ * logbook by itself).
+ *
+ * The row does not come and go with the times: it is the same height whether
+ * or not Confirm is on it, so nothing under it moves.
  */
 export function PhotoTimesRow({
   onFile,
   busy,
   rowRef,
   lit = false,
+  photo = true,
+  onConfirm,
+  confirmLabel = "Confirm tracked times",
 }: {
   onFile: (file: File) => void
   busy: boolean
   rowRef?: React.Ref<HTMLDivElement>
   /** Asked for from outside (the Capture Times shortcut, a deck card): lit for a moment. */
   lit?: boolean
+  /** The camera and the library — not on a positioning sector, flown from the cabin. */
+  photo?: boolean
+  /** Tracked times wait to be confirmed: Confirm writes them as the flight's own. */
+  onConfirm?: () => void
+  confirmLabel?: string
 }) {
   const { cameraId, libraryId, inputs, keyOpens } = usePhotoInputs(onFile)
   return (
-    <div ref={rowRef} className="flex items-center gap-2 px-4 py-2.5 row-divider" data-photo-row="">
-      {inputs}
-      <label
-        htmlFor={cameraId}
-        role="button"
-        tabIndex={0}
-        aria-disabled={busy || undefined}
-        onPointerDown={() => warmOCR()}
-        onKeyDown={keyOpens(cameraId)}
-        className={cn(
-          "control-surface control-surface-primary flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-shadow duration-300",
-          busy && "pointer-events-none opacity-60",
-          lit && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-        )}
-      >
-        <Camera className="h-[18px] w-[18px] shrink-0" aria-hidden />
-        <span className="truncate">Read Times from Photo</span>
-      </label>
-      <label
-        htmlFor={libraryId}
-        role="button"
-        tabIndex={0}
-        aria-label="Choose a photo"
-        aria-disabled={busy || undefined}
-        onPointerDown={() => warmOCR()}
-        onKeyDown={keyOpens(libraryId)}
-        className={cn(
-          "control-surface flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full",
-          busy && "pointer-events-none opacity-60",
-        )}
-      >
-        <Images className="h-[18px] w-[18px]" aria-hidden />
-      </label>
+    <div ref={rowRef} className="flex h-16 items-center gap-2 px-4 row-divider" data-photo-row="">
+      {photo && (
+        <>
+          {inputs}
+          <label
+            htmlFor={cameraId}
+            role="button"
+            tabIndex={0}
+            aria-disabled={busy || undefined}
+            onPointerDown={() => warmOCR()}
+            onKeyDown={keyOpens(cameraId)}
+            className={cn(
+              "control-surface control-surface-primary flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-shadow duration-300",
+              busy && "pointer-events-none opacity-60",
+              lit && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+            )}
+          >
+            <Camera className="h-[18px] w-[18px] shrink-0" aria-hidden />
+            {/* With Confirm beside it a 360px phone has room for "Read Photo". */}
+            <span className="truncate">
+              Read{onConfirm ? <span className="hidden min-[420px]:inline"> Times from</span> : " Times from"} Photo
+            </span>
+          </label>
+          <label
+            htmlFor={libraryId}
+            role="button"
+            tabIndex={0}
+            aria-label="Choose a photo"
+            aria-disabled={busy || undefined}
+            onPointerDown={() => warmOCR()}
+            onKeyDown={keyOpens(libraryId)}
+            className={cn(
+              "control-surface flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full",
+              busy && "pointer-events-none opacity-60",
+            )}
+          >
+            <Images className="h-[18px] w-[18px]" aria-hidden />
+          </label>
+        </>
+      )}
+      {onConfirm && (
+        <button
+          type="button"
+          onClick={onConfirm}
+          aria-label={confirmLabel}
+          className={cn(
+            "control-surface flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[15px] font-semibold text-primary",
+            !photo && "flex-1",
+          )}
+        >
+          <Check className="h-[18px] w-[18px] shrink-0" aria-hidden />
+          {photo ? "Confirm" : confirmLabel}
+        </button>
+      )}
     </div>
   )
 }

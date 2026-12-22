@@ -791,3 +791,99 @@ export function validateExtractedData(data: ExtractedFlightData): {
 
   return { score: data.confidence, issues }
 }
+
+// ============================================
+// Where each time was read (the photo check)
+// ============================================
+
+export type OooiReadField = "outTime" | "offTime" | "onTime" | "inTime"
+
+/** A region of the image the engine read, in its pixels (the photo at `OCR_MAX_SIDE`). */
+export interface ReadRegion {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Each field's label as the time summary (a row) and the MCDU report (a token) write it. */
+const FIELD_LABELS: Record<OooiReadField, { row: RegExp; token: string[] }> = {
+  outTime: { row: /OFF\s*-?\s*BLOCK/, token: ["OUT"] },
+  offTime: { row: /TAKE\s*-?\s*OFF/, token: ["OFF", "0FF"] },
+  onTime: { row: /LANDING/, token: ["ON", "0N"] },
+  inTime: { row: /ON\s*-?\s*BLOCK/, token: ["IN"] },
+}
+
+interface Hit extends ReadRegion {
+  cx: number
+  cy: number
+}
+
+/** Every place `value` ("04:55") appears: a four-digit slot or a clock, each cut out of its line's box. */
+function hitsOf(results: OcrResult[], value: string): Hit[] {
+  const out: Hit[] = []
+  for (const r of results) {
+    const text = r.text
+    if (!text.trim()) continue
+    const x0 = Math.min(r.box[0][0], r.box[3][0])
+    const x1 = Math.max(r.box[1][0], r.box[2][0])
+    const y0 = Math.min(r.box[0][1], r.box[1][1])
+    const y1 = Math.max(r.box[2][1], r.box[3][1])
+    const len = text.length || 1
+    for (const m of text.matchAll(/\S+/g)) {
+      const token = m[0]
+      // "0455", "O455", or a clock inside a cell ("27 Jul 04:55").
+      const clock = token.match(/(?<![+\-\d])(\d{1,2}:\d{2})(?!\d)/)
+      const read = clock ? formatTime(clock[1].padStart(5, "0")) : /^[\dOoQIilLSsB]{4}$/.test(token) ? formatTime(token) : undefined
+      if (read !== value) continue
+      const a = x0 + (m.index! / len) * (x1 - x0)
+      const b = x0 + ((m.index! + token.length) / len) * (x1 - x0)
+      out.push({ x: a, y: y0, w: b - a, h: y1 - y0, cx: (a + b) / 2, cy: (y0 + y1) / 2 })
+    }
+  }
+  return out
+}
+
+/**
+ * Where on the photo each of OUT / OFF / ON / IN was read, so the check
+ * before the times go in can mark them (the owner, 22 Dec 2026: "the photo
+ * will be shown along with where and what was OCRed"). A value found once is
+ * that place; found more than once (a planned time equal to the actual, a
+ * block equal to a time), the one its LABEL points to — on the time summary
+ * the rightmost on the label's row (the ACTUAL column), on the MCDU report
+ * the nearest below its label — and never one already given to another time.
+ * A field it cannot place is left out: the check still lists it.
+ */
+export function locateReadTimes(input: OcrResult[], data: ExtractedFlightData): Partial<Record<OooiReadField, ReadRegion>> {
+  const results = input.filter((r) => r.text && r.box?.length === 4)
+  const tokens = placeTokens(results)
+  const used: Hit[] = []
+  const out: Partial<Record<OooiReadField, ReadRegion>> = {}
+  for (const field of ["outTime", "offTime", "onTime", "inTime"] as const) {
+    const value = data[field]
+    if (!value) continue
+    const hits = hitsOf(results, value).filter((h) => !used.some((u) => Math.abs(u.cx - h.cx) < 1 && Math.abs(u.cy - h.cy) < 1))
+    if (hits.length === 0) continue
+    let pick = hits[0]
+    if (hits.length > 1) {
+      const labels = FIELD_LABELS[field]
+      const row = results.find((r) => labels.row.test(r.text.toUpperCase()))
+      if (row) {
+        const y = getBoxMidY(row.box)
+        const h = getBoxHeight(row.box) || 1
+        const onRow = hits.filter((t) => Math.abs(t.cy - y) < h)
+        if (onRow.length) pick = onRow.reduce((a, b) => (b.cx > a.cx ? b : a))
+      } else {
+        const label = tokens.find((t) => labels.token.includes(t.text))
+        if (label) {
+          const below = hits.filter((t) => t.cy > label.y)
+          const pool = below.length ? below : hits
+          pick = pool.reduce((a, b) => (b.cy - label.y + Math.abs(b.cx - label.x) < a.cy - label.y + Math.abs(a.cx - label.x) ? b : a))
+        }
+      }
+    }
+    used.push(pick)
+    out[field] = { x: pick.x, y: pick.y, w: pick.w, h: pick.h }
+  }
+  return out
+}

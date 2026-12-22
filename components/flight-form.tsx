@@ -116,9 +116,11 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
-import { trackedFieldsOf } from "@/lib/utils/tracked-times";
+import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
 const EMPTY_OWNED: LookupOwned = {};
+/** How long after a sector begins the photo row stays on its form. */
+const PHOTO_ROW_DAYS = 14;
 
 /** Two spellings of one flight number — "288" with the airline, "TR0288", "TR288". */
 function sameFlightNumber(a: string | undefined, b: string | undefined, airline: string | null): boolean {
@@ -567,12 +569,14 @@ function TimeRow({
    */
   note?: { text: string; warning?: boolean };
   /**
-   * The time was written by flight tracking once the flight arrived
-   * (`lib/utils/tracked-times.ts`) and the pilot has not changed it — as
-   * recorded by a source, or an estimate: said under the label, so it is
-   * checked against the aircraft's own.
+   * Flight tracking's time for this row (`lib/utils/tracked-times.ts`), not
+   * yet confirmed: `pending` — the row is blank and the tracked time is shown
+   * MUTED in its place (in force on the Flight Deck and the FDP, not logged)
+   * until the pilot confirms it, reads a photo or enters their own;
+   * `unconfirmed` — the row holds it as written before Dec 2026. Said under
+   * the label either way.
    */
-  tracked?: "tracked" | "estimated";
+  tracked?: TrackedState;
   utcValue: string;
   timezoneOffset: number;
   /**
@@ -601,12 +605,14 @@ function TimeRow({
   openFrame?: "utc" | "local" | null;
 }) {
   const tzLabel = zoneKnown ? formatTimezoneOffset(timezoneOffset) : "Local";
+  // A tracked time held back stands in the row, muted, as a derived one does.
+  const derived = derivedValue || (tracked?.state === "pending" ? tracked.value : undefined);
   const hasValue = isValidHHMM(utcValue);
-  const hasDerived = !hasValue && isValidHHMM(derivedValue || "");
+  const hasDerived = !hasValue && isValidHHMM(derived || "");
   // A derived value is in force, so its local time is shown beside it (muted,
   // like the UTC) rather than NOW — the Report row read "20:55 UTC | NOW"
   // under rows that each carried both clocks.
-  const localValue = utcToLocal(hasValue ? utcValue : hasDerived ? derivedValue! : "", timezoneOffset);
+  const localValue = utcToLocal(hasValue ? utcValue : hasDerived ? derived! : "", timezoneOffset);
   // NOW sits OVER the local column while the row is empty (the owner's
   // choice): the row keeps its height and its two columns, and the picker's
   // UTC | Local switch is how an empty row is started from local time.
@@ -616,7 +622,7 @@ function TimeRow({
   // exactly like one tapped on the right one.
   const [stamped, setStamped] = useState(0);
 
-  const shown = hasValue ? utcValue : hasDerived ? derivedValue! : "not set";
+  const shown = hasValue ? utcValue : hasDerived ? derived! : "not set";
   const valueClass = cn("text-lg leading-7 tabular-nums", hasValue ? "text-foreground" : "text-muted-foreground");
   return (
     // The WHOLE row opens the picker — it was only the time column, so a tap
@@ -642,7 +648,10 @@ function TimeRow({
       ) : tracked ? (
         <span className="flex flex-col">
           <span className="text-foreground">{label}</span>
-          <span className="text-xs text-muted-foreground">{tracked === "estimated" ? "Estimated · check" : "Tracked · check"}</span>
+          <span className="text-xs text-muted-foreground">
+            {tracked.kind === "estimated" ? "Estimated" : "Tracked"}
+            {tracked.state === "pending" ? " · not confirmed" : " · check"}
+          </span>
         </span>
       ) : (
         <span className="text-foreground">{label}</span>
@@ -665,7 +674,7 @@ function TimeRow({
             {hasValue
               ? formatClockDisplay(utcValue, clockSeparator)
               : hasDerived
-                ? formatClockDisplay(derivedValue!, clockSeparator)
+                ? formatClockDisplay(derived!, clockSeparator)
                 : formatClockDisplay("--:--", clockSeparator, "--:--")}
           </span>
           <span className="text-xs text-muted-foreground">UTC</span>
@@ -1728,6 +1737,7 @@ function FlightFormImpl({
     for (const k of READ_FIELDS) {
       if (data[k]) (before as Record<string, unknown>)[k] = prev[k];
     }
+    before.trackedTimes = prev.trackedTimes;
     const timesCount = (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => data[k]).length;
     setPhotoRead({
       values: { outTime: data.outTime, offTime: data.offTime, onTime: data.onTime, inTime: data.inTime },
@@ -1789,6 +1799,11 @@ function FlightFormImpl({
     if (data.flightTime) {
       updateField("flightTime", data.flightTime);
     }
+    // The pilot has checked these against the photo: what tracking held is
+    // settled, and its marks go (its distance check stays).
+    if (timesCount > 0) {
+      setFormData((cur) => ({ ...cur, ...(markTrackedConfirmed(cur as FlightLog, Date.now()) ?? {}) }));
+    }
   }, [updateField]);
 
   // Mark manual override
@@ -1801,7 +1816,10 @@ function FlightFormImpl({
 
   // ONE photo reader for the form: the header's camera, the row above the
   // times and a photo asked for from outside all read through it.
-  const photo = usePhotoReader(handleOCRDataExtracted);
+  const photo = usePhotoReader(handleOCRDataExtracted, () => {
+    const t = formDataRef.current.trackedTimes;
+    return t ? { outTime: t.outTime, offTime: t.offTime, onTime: t.onTime, inTime: t.inTime } : undefined;
+  });
   const photoRead_ = photo.read;
   // A photo asked for from OUTSIDE the form (the Capture Times shortcut, a
   // deck card, a photo shared into the app — `photo-intent.ts`): with the
@@ -2230,8 +2248,19 @@ function FlightFormImpl({
   const nextStamp = canStampNow
     ? (["outTime", "offTime", "onTime", "inTime"] as const).find((k) => !formData[k]) ?? null
     : null;
-  // The times flight tracking wrote that still stand as written.
-  const trackedFields = trackedFieldsOf(formData as FlightLog);
+  // Flight tracking's times, as they stand against the form's: held back
+  // (shown muted in a blank row) or as written and never confirmed.
+  const trackedFields = trackedStateOf(formData as FlightLog);
+  const toConfirm = trackedFields.size > 0 && !formData.isLocked && !formData.signature;
+  // Confirm: the tracked times into the blank rows, the tracking marked
+  // confirmed — the times are then the flight's own, the marks gone (the
+  // owner, 22 Dec 2026: there was no way to say "checked, correct").
+  const confirmTracked = useCallback(() => {
+    const patch = confirmTrackedPatch(formDataRef.current as FlightLog, Date.now());
+    if (!patch) return;
+    haptic("tap");
+    setFormData((prev) => ({ ...prev, ...patch }));
+  }, []);
   // How the four times sit against each other: "+1" on a time on the next
   // UTC day, a warning on one out of order, a long block called out on the
   // Total Time row (`checkOooi`). Said, never enforced.
@@ -2250,15 +2279,28 @@ function FlightFormImpl({
       ? formatScheduledDuration(formData.scheduledOut!, formData.scheduledIn!)
       : null;
   // The photo row: on a FLIGHT (positioning is flown from the cabin, a
-  // simulator holds no OOOI) that has begun — or is within the hour of it —
-  // and still lacks a time. Next month's roster has nothing to photograph.
+  // simulator holds no OOOI) that has begun — or is within the hour of it.
+  // Next month's roster has nothing to photograph.
   const sectorStart = sectorStartMs(formData as FlightLog);
+  // It STAYS once shown, whatever the times hold: it used to come and go with
+  // them, so clearing Out slid it into Out's place under the finger, and the
+  // lift of that swipe could land on "choose a photo" (the owner, 22 Dec
+  // 2026). A positioning sector has no photo to take, but its tracked times
+  // still want confirming: the row then carries Confirm alone.
+  // Shown on a flight begun within the last fortnight and not signed or
+  // locked — a rule of the clock and the record, never of the times on it.
+  const sectorBegun = sectorStart === null || sectorStart <= Date.now() + COMPLETE_EARLY_MS;
+  const sectorRecent = sectorStart === null || Date.now() - sectorStart <= PHOTO_ROW_DAYS * 86_400_000;
   const photoRowShown =
-    entryKind === "flight" &&
-    !(["outTime", "offTime", "onTime", "inTime"] as const).every((k) => isValidHHMM(formData[k] || "")) &&
-    (sectorStart === null || sectorStart <= Date.now() + COMPLETE_EARLY_MS);
+    (entryKind === "flight" && sectorBegun && sectorRecent && !formData.isLocked && !formData.signature) ||
+    (entryKind === "positioning" && toConfirm);
   const timeNote = (field: OooiField): { text: string; warning?: boolean } | undefined => {
     if (oooi.outOfOrder?.field === field) return { text: oooi.outOfOrder.message, warning: true };
+    // The check tracking gives (the owner, 22 Dec 2026: "basic audit of
+    // timing in the event timing is totally wrong"): a time an hour or more
+    // from the tracked one is said, never changed.
+    const gap = trackedGap(formData as FlightLog, field);
+    if (gap) return { text: `Tracked ${formatClockDisplay(gap.tracked, clockSeparator)} · ${Math.floor(gap.minutes / 60)}:${String(gap.minutes % 60).padStart(2, "0")} apart` };
     const read = photoRead?.values[field];
     if (read && photoRead?.unsure.includes(field) && formData[field] === read) return { text: "From photo · check" };
     return undefined;
@@ -2720,7 +2762,15 @@ function FlightFormImpl({
               2026: the founding action was a camera icon in the header). A
               flight only: positioning is flown from the cabin. */}
           {photoRowShown && (
-              <PhotoTimesRow onFile={photo.read} busy={photo.busy} rowRef={photoRowRef} lit={photoRowLit} />
+              <PhotoTimesRow
+                onFile={photo.read}
+                busy={photo.busy}
+                rowRef={photoRowRef}
+                lit={photoRowLit}
+                photo={entryKind === "flight"}
+                onConfirm={toConfirm ? confirmTracked : undefined}
+                confirmLabel={[...trackedFields.values()].some((t) => t.kind === "estimated") ? "Confirm estimated and tracked times" : "Confirm tracked times"}
+              />
             )}
 
           <SwipeableRow onClear={() => clearField("outTime")}>
@@ -3382,7 +3432,13 @@ function FlightFormImpl({
         <TimePicker
           key={activeTimePicker}
           isOpen={!!activeTimePicker}
-          initialTime={formData[activeTimePicker as keyof FlightLog] as string}
+          // A blank row holding a tracked time starts the picker there: the
+          // pilot adjusts a minute or two rather than winding from nothing.
+          initialTime={
+            (formData[activeTimePicker as keyof FlightLog] as string) ||
+            trackedFields.get(activeTimePicker as OooiField)?.value ||
+            ""
+          }
           onSelect={handleTimeSelect}
           onClose={() => setActiveTimePicker(null)}
           label={TIME_ROW_LABEL[activeTimePicker] ?? flightFieldLabel(activeTimePicker)}

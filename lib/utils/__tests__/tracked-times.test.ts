@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { parseFlightTimesPage, type FlightTimesRecord } from "@/lib/lookup/flightstats"
-import { trackedFieldsOf, trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes } from "../tracked-times"
+import { confirmTrackedPatch, markTrackedConfirmed, provisionalFlight, trackedFieldsOf, trackedGap, trackedStateOf, trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes, withProvisionalTimes } from "../tracked-times"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const record = (name: string): FlightTimesRecord => {
@@ -36,7 +36,7 @@ const flight = (over: Partial<FlightLog> = {}): FlightLog =>
 
 const NOW = Date.parse("2026-11-28T03:00:00Z")
 
-describe("closing a flight from its tracked times", () => {
+describe("holding a flight's tracked times back until the pilot confirms them", () => {
   it("asks for a flight due in, unlogged, inside the page's reach — not before, not past it", () => {
     expect(wantsTrackedTimes(flight(), NOW)).toBe(true)
     expect(wantsTrackedTimes(flight(), Date.parse("2026-11-27T23:00:00Z"))).toBe(false) // still due in at 01:15
@@ -58,28 +58,30 @@ describe("closing a flight from its tracked times", () => {
     expect(trackedTimesQuery(flight({ departureTimezone: 0 }))?.tz).toBeUndefined()
   })
 
-  it("writes all four times of an arrived flight, the date of its OUT, the aeroplane, and marks them", () => {
+  it("stores all four times of an arrived flight apart, the date of its OUT, and fills only the aeroplane", () => {
     const patch = trackedTimesPatch(flight(), arrived, NOW)
     expect(patch).toEqual({
-      outTime: "22:30",
-      offTime: "22:42",
-      onTime: "01:50",
-      inTime: "01:59",
-      date: "2026-11-27",
       aircraftReg: "9V-NCB",
-      trackedTimes: { at: NOW, outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59" },
+      trackedTimes: { at: NOW, date: "2026-11-27", outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59" },
     })
-  })
-
-  it("keeps every time and the aeroplane the pilot entered, filling only the blanks", () => {
-    const patch = trackedTimesPatch(flight({ outTime: "22:28", aircraftReg: "9V-NCC" }), arrived, NOW)
-    expect(patch).toMatchObject({ offTime: "22:42", onTime: "01:50", inTime: "01:59" })
+    // The flight's own times are never written.
     expect(patch).not.toHaveProperty("outTime")
+    expect(patch).not.toHaveProperty("inTime")
     expect(patch).not.toHaveProperty("date")
-    expect(patch).not.toHaveProperty("aircraftReg")
   })
 
-  it("writes nothing for a flight still in the air, another leg, or times that cannot be this flight's", () => {
+  it("keeps the aeroplane the pilot entered, and stores tracking's times beside the pilot's own for the check", () => {
+    const patch = trackedTimesPatch(flight({ outTime: "22:28", aircraftReg: "9V-NCC" }), arrived, NOW)
+    expect(patch).not.toHaveProperty("aircraftReg")
+    expect(patch?.trackedTimes).toMatchObject({ outTime: "22:30", inTime: "01:59" })
+  })
+
+  it("asks no more once a tracked IN is held", () => {
+    const held = flight({ trackedTimes: { at: NOW, inTime: "01:59" } })
+    expect(wantsTrackedTimes(held, NOW)).toBe(false)
+  })
+
+  it("stores nothing for a flight still in the air, another leg, or times that cannot be this flight's", () => {
     expect(trackedTimesPatch(flight({ flightNumber: "TR289" }), record("cruising-tr289-2026-11-30"), NOW)).toBeNull()
     expect(trackedTimesPatch(flight({ departureIata: "SIN", departureIcao: "WSSS" }), arrived, NOW)).toBeNull()
     expect(trackedTimesPatch(flight({ arrivalIata: "CEB", arrivalIcao: "RPVM" }), arrived, NOW)).toBeNull()
@@ -87,19 +89,68 @@ describe("closing a flight from its tracked times", () => {
     expect(trackedTimesPatch(flight(), { ...arrived, status: "diverted" }, NOW)).toBeNull()
   })
 
-  it("writes a tracking page's estimated OUT / IN marked as estimates, its tracked OFF / ON as tracked", () => {
+  it("marks a tracking page's estimated OUT / IN as estimates, its tracked OFF / ON as tracked", () => {
     const fromTrack = { ...arrived, out: "2026-11-27T22:13:00.000Z", derived: ["out" as const, "in" as const] }
     const patch = trackedTimesPatch(flight(), fromTrack, NOW)
-    expect(patch).toMatchObject({ outTime: "22:13", offTime: "22:42", onTime: "01:50", inTime: "01:59" })
+    expect(patch?.trackedTimes).toMatchObject({ outTime: "22:13", offTime: "22:42", onTime: "01:50", inTime: "01:59" })
     expect(patch?.trackedTimes?.estimated).toEqual(["outTime", "inTime"])
-    // The pilot's OUT stays; only the IN written is an estimate.
-    expect(trackedTimesPatch(flight({ outTime: "22:30" }), fromTrack, NOW)?.trackedTimes?.estimated).toEqual(["inTime"])
   })
 
   it("drops an OFF or ON that does not lie between OUT and IN", () => {
     const patch = trackedTimesPatch(flight(), { ...arrived, on: "2026-11-28T03:00:00.000Z" }, NOW)
-    expect(patch).toMatchObject({ outTime: "22:30", offTime: "22:42", inTime: "01:59" })
-    expect(patch).not.toHaveProperty("onTime")
+    expect(patch?.trackedTimes).toMatchObject({ outTime: "22:30", offTime: "22:42", inTime: "01:59" })
+    expect(patch?.trackedTimes).not.toHaveProperty("onTime")
+  })
+
+  const held = { at: NOW, date: "2026-11-27", outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59" }
+
+  it("lays the held times into the BLANK times for the Flight Deck and the FDP, with a block and flight time", () => {
+    const p = provisionalFlight(flight({ date: "2026-11-28", trackedTimes: held }))
+    expect(p).toMatchObject({ outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59", date: "2026-11-27", blockTime: "03:29", flightTime: "03:08" })
+    expect(p.provisional).toEqual(["outTime", "offTime", "onTime", "inTime"])
+    // The pilot's own OUT stands; the date is theirs too.
+    const own = provisionalFlight(flight({ outTime: "22:28", trackedTimes: held }))
+    expect(own).toMatchObject({ outTime: "22:28", inTime: "01:59", date: "2026-11-27" })
+    expect(own.provisional).toEqual(["offTime", "onTime", "inTime"])
+    // Logged (an IN of its own), or nothing held: the same flight back.
+    const logged = flight({ inTime: "02:00", trackedTimes: held })
+    expect(provisionalFlight(logged)).toBe(logged)
+    const none = flight()
+    expect(provisionalFlight(none)).toBe(none)
+  })
+
+  it("hands back the same list for the same list, and the list itself when nothing is held", () => {
+    const plain = [flight(), flight({ id: "f2" })]
+    expect(withProvisionalTimes(plain)).toBe(plain)
+    const mixed = [flight({ trackedTimes: held }), flight({ id: "f2" })]
+    const a = withProvisionalTimes(mixed)
+    expect(a).not.toBe(mixed)
+    expect(withProvisionalTimes(mixed)).toBe(a)
+    expect(a[1]).toBe(mixed[1])
+  })
+
+  it("says each time as held back (blank) or unconfirmed (as written), and nothing once confirmed", () => {
+    const state = trackedStateOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "", trackedTimes: held })
+    expect(state.get("outTime")).toEqual({ state: "unconfirmed", kind: "tracked", value: "22:30" })
+    expect(state.get("inTime")).toEqual({ state: "pending", kind: "tracked", value: "01:59" })
+    expect(trackedStateOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "", trackedTimes: held }).has("outTime")).toBe(false)
+    expect(trackedStateOf({ outTime: "", offTime: "", onTime: "", inTime: "", trackedTimes: { ...held, confirmedAt: NOW } }).size).toBe(0)
+  })
+
+  it("confirms: the blank times take the held ones, the date its OUT's, and the tracking is marked", () => {
+    const patch = confirmTrackedPatch(flight({ date: "2026-11-28", offTime: "22:44", trackedTimes: held }), NOW + 1)
+    expect(patch).toMatchObject({ outTime: "22:30", onTime: "01:50", inTime: "01:59", date: "2026-11-27" })
+    expect(patch).not.toHaveProperty("offTime")
+    expect(patch?.trackedTimes?.confirmedAt).toBe(NOW + 1)
+    expect(confirmTrackedPatch(flight({ trackedTimes: { ...held, confirmedAt: 1 } }), NOW)).toBeNull()
+    expect(markTrackedConfirmed({ trackedTimes: held }, 5)?.trackedTimes?.confirmedAt).toBe(5)
+    expect(markTrackedConfirmed({ trackedTimes: undefined }, 5)).toBeNull()
+  })
+
+  it("says a logged time an hour or more from the tracked one, the short way round the clock", () => {
+    expect(trackedGap({ outTime: "03:30", offTime: "", onTime: "", inTime: "", trackedTimes: held }, "outTime")).toEqual({ minutes: 300, tracked: "22:30" })
+    expect(trackedGap({ outTime: "22:59", offTime: "", onTime: "", inTime: "", trackedTimes: held }, "outTime")).toBeNull()
+    expect(trackedGap({ outTime: "", offTime: "", onTime: "", inTime: "00:58", trackedTimes: held }, "inTime")).toEqual({ minutes: 61, tracked: "01:59" })
   })
 
   it("marks a time as tracked only while it is as written", () => {

@@ -25,8 +25,13 @@ export type SeenGates = Record<string, SeenGate>
 
 /** How long a change is shown after it is seen. */
 export const CHANGE_SHOWN_MS = 6 * 3600_000
-/** How long an end is remembered after it was last seen. */
-export const SEEN_KEEP_MS = 3 * 86_400_000
+/**
+ * How long an end is remembered after it was last seen — long enough that a
+ * flown leg keeps its gates on the deck (the owner, 22 Dec 2026: old flights'
+ * gates were gone after three days), and the newest `SEEN_KEEP_MAX` at most.
+ */
+export const SEEN_KEEP_MS = 120 * 86_400_000
+export const SEEN_KEEP_MAX = 1000
 
 /** The key of one end of one leg. */
 export const gateKey = (legId: string, end: "dep" | "arr") => `${legId}:${end}`
@@ -56,7 +61,7 @@ export function gateWas(seen: SeenGates, key: string, gate: string | undefined, 
   return now - s.changedAt <= CHANGE_SHOWN_MS ? s.was : null
 }
 
-/** The record without ends not seen for `SEEN_KEEP_MS`. */
+/** The record without ends not seen for `SEEN_KEEP_MS`, and only the newest `SEEN_KEEP_MAX`. */
 export function pruneGates(seen: SeenGates, now: number): SeenGates {
   let out: SeenGates | null = null
   for (const [k, v] of Object.entries(seen)) {
@@ -65,5 +70,9 @@ export function pruneGates(seen: SeenGates, now: number): SeenGates {
       delete out[k]
     }
   }
-  return out ?? seen
+  const kept = out ?? seen
+  const keys = Object.keys(kept)
+  if (keys.length <= SEEN_KEEP_MAX) return kept
+  const newest = keys.sort((a, b) => kept[b].at - kept[a].at).slice(0, SEEN_KEEP_MAX)
+  return Object.fromEntries(newest.map((k) => [k, kept[k]]))
 }

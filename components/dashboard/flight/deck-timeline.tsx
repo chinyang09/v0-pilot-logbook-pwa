@@ -730,16 +730,29 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
             <div className="absolute inset-x-0" style={{ top: TOP_PX + Math.round((stripH - barH) / 2), height: barH }}>
               <Bars blocks={shownBlocks} xOf={xOf} now={now} selectedId={selectedId} fromMs={Math.max(fromMs, labelFrom)} toMs={Math.min(toMs, labelTo)} />
             </div>
-            {/* NOW: a DOT ON the hours' line — centred on the figures' row, not
-                above it (the owner, Dec 2026: "on-line with time axis") — in
-                the pointer's colour, ringed in the card so a figure behind it
-                stops at its edge. */}
+            {/* NOW: an inverted TRIANGLE (the owner, 22 Dec 2026: "instead of
+                dot use an inverted triangle. It can 'point' to a time"), its
+                base where the pointer line ends, so following now the line
+                runs down into it, and its tip on the hours' row. In the
+                pointer's colour, edged in the card's so a figure or a mark
+                behind it stops at its edge. */}
             {now > fromMs && now < toMs && (
-              <span
+              <svg
                 aria-hidden
-                className="pointer-events-none absolute z-[1] size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-card"
-                style={{ left: xOf(now), top: TOP_PX + stripH + 1 + HOURS_ROW_PX / 2 }}
-              />
+                width={NOW_MARK_W + 2}
+                height={NOW_MARK_H + 2}
+                viewBox={`-1 -1 ${NOW_MARK_W + 2} ${NOW_MARK_H + 2}`}
+                className="pointer-events-none absolute z-[1] -translate-x-1/2 overflow-visible"
+                style={{ left: xOf(now), top: TOP_PX + Math.round((stripH - barH) / 2) + barH + POINTER_REACH_PX - 1 }}
+              >
+                <path
+                  d={`M0 0 H${NOW_MARK_W} L${NOW_MARK_W / 2} ${NOW_MARK_H} Z`}
+                  className="fill-primary stroke-card"
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                />
+              </svg>
             )}
             {/* The figures under the majors — never under the hour — graded:
                 midnight in ink, the six-hourly ones firmer than the rest, so
@@ -753,7 +766,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
                       "absolute -translate-x-1/2 whitespace-nowrap",
                       m.midnight ? "font-semibold text-foreground" : m.minute % 360 === 0 && majorMin < 360 && "font-medium text-foreground/75",
                     )}
-                    // A figure under the NOW dot gives way to it: the dot sat
+                    // A figure under the now triangle gives way to it: the old dot sat
                     // over "21", cutting the figure in half (Dec 2026 audit).
                     style={{ left: xOf(m.ms), opacity: Math.abs(xOf(m.ms) - xOf(now)) < 15 ? 0 : undefined }}
                   >
@@ -974,6 +987,9 @@ function PointerLabel({
 
 /** How far the pointer's line reaches past the bars, above and below (the owner, Dec 2026: "slightly longer"). */
 const POINTER_REACH_PX = 7
+/** The now triangle: its base across, its depth down to the tip. */
+const NOW_MARK_W = 10
+const NOW_MARK_H = 7
 
 // The duty and its FDP are solid tones of the card (`DUTY_FILL`, `FDP_FILL`,
 // shared with the duty tile's bar): the duty's own tone a clear step off the

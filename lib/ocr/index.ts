@@ -14,6 +14,9 @@ export {
   validateExtractedData,
   unsureTimes,
   timesRead,
+  locateReadTimes,
+  type ReadRegion,
+  type OooiReadField,
   type OcrResult,
   type ExtractedFlightData,
 } from "./oooi-extractor"

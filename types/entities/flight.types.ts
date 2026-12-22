@@ -256,10 +256,12 @@ export interface FlightLog {
   logbookReportAt?: number
   importSource?: "logbook" | "schedule" | "cross_hydrated" | "manual"
   /**
-   * The times flight tracking WROTE onto this flight once it had arrived
-   * (`lib/utils/tracked-times.ts`): each as written, and when. A time still
-   * equal to its entry here came from tracking (the form says so); one the
-   * pilot changed no longer matches. Absent: nothing was tracked.
+   * The times flight tracking found once the flight had arrived
+   * (`lib/utils/tracked-times.ts`), HELD BACK: they are not the flight's
+   * OUT / OFF / ON / IN until the pilot confirms them (photo, Confirm, or
+   * their own). The Flight Deck and the FDP use them for a flight with blank
+   * times; the logbook does not. A flight written before Dec 2026 carries
+   * them in its times as well, unconfirmed. Absent: nothing was tracked.
    */
   trackedTimes?: {
     at: number
@@ -269,6 +271,10 @@ export interface FlightLog {
     inTime?: string
     /** Which of those were ESTIMATES (a tracking page's gate times), not recorded. */
     estimated?: ("outTime" | "offTime" | "onTime" | "inTime")[]
+    /** The UTC date of the tracked OUT. */
+    date?: string
+    /** When the pilot confirmed them — no more marks. */
+    confirmedAt?: number
   }
   /**
    * When the user last made a call on this flight's day/night takeoff+landing

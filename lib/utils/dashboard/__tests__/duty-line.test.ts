@@ -77,6 +77,21 @@ describe("the duty band's line", () => {
     ])
   })
 
+  it("draws the gate last seen at an end the lookups leave blank — offline, or a flown leg", () => {
+    const seen = { [`a:dep`]: { gate: "C11", at: 1 }, [`b:arr`]: { gate: "D41", at: 1 } }
+    // Not asked at all (a flown duty), and asked but failed (offline in the air).
+    expect(describeDuty(legs, null, false, () => {}, undefined, seen).legGates).toEqual([
+      { dep: "C11", arr: "" },
+      { dep: "", arr: "D41" },
+    ])
+    expect(describeDuty(legs, lookups({ gates: { a: { status: "failed" }, b: gates("E2", "") } }), false, () => {}, undefined, seen).legGates).toEqual([
+      { dep: "C11", arr: "" },
+      { dep: "E2", arr: "D41" },
+    ])
+    // A gate published now wins over the one seen before.
+    expect(describeDuty(legs, lookups({ gates: { a: gates("C12", "") } }), false, () => {}, undefined, seen).legGates[0].dep).toBe("C12")
+  })
+
   it("says so when the registration has no flights", () => {
     expect(line(lookups({ inbound: { status: "missing" } }))).toBe("9V-NCA · no recent flights found")
   })

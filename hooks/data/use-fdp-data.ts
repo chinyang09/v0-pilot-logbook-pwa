@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState, useEffect } from "react"
-import { useFlights } from "./use-flights"
+import { useDeckFlights } from "./use-flights"
 import { useScheduleEntries } from "./use-schedule"
 import { useDayKey } from "@/hooks/use-day-key"
 import { useDBReady } from "./use-db"
@@ -124,7 +124,7 @@ function computeFDPResult(
  */
 export function useFDPData() {
   const { isReady: dbReady } = useDBReady()
-  const { flights, isLoading: flightsLoading } = useFlights()
+  const { flights, isLoading: flightsLoading } = useDeckFlights()
   const { scheduleEntries, isLoading: scheduleLoading } = useScheduleEntries()
 
   // Pre-resolve airport timezone offsets for schedule entries.

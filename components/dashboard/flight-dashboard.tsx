@@ -25,7 +25,7 @@ import * as React from "react"
 import { whenIdle } from "@/lib/utils/idle"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAircraftRecords } from "@/hooks/data/use-aircraft-records"
-import { useFlights } from "@/hooks/data/use-flights"
+import { useDeckFlights } from "@/hooks/data/use-flights"
 import { usePersonnel } from "@/hooks/data/use-crew"
 import { useCurrencies } from "@/hooks/data/use-currencies"
 import { currencySummary } from "@/lib/utils/dashboard/currency-summary"
@@ -66,7 +66,8 @@ import { useChosenDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckPointerMinute, useDeckSettled } from "@/hooks/use-deck-pointer"
 import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
-import { recordGates } from "@/hooks/use-gate-changes"
+import { recordGates, useSeenGates } from "@/hooks/use-gate-changes"
+import { loggedTypeFor } from "@/lib/utils/dashboard/logged-type"
 import { gateKey } from "@/lib/utils/dashboard/gate-changes"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
@@ -431,7 +432,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const { preferences } = usePreferences()
   const display = preferences?.display
   const authority = preferences?.logging?.authority ?? "CAAS"
-  const { flights, isLoading: flightsLoading } = useFlights()
+  const { flights, isLoading: flightsLoading } = useDeckFlights()
   const { personnel } = usePersonnel()
   const { currencies } = useCurrencies()
   // Every airport the logbook names, read once at idle (`readAirportsByIcao`
@@ -594,12 +595,17 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // to now — or to its landing — so the pointer following now stays inside it
   // rather than passing on to the next duty (`withRunningDuties`).
   const deckBlocks = React.useMemo(() => withRunningDuties(blocks, nowMinute * 60_000, landings), [blocks, nowMinute, landings])
+  // The gates last seen at each leg end stand in where the lookups have none:
+  // offline in the air, and on a flown duty the sources no longer answer for.
+  const seenGates = useSeenGates()
   const info = React.useMemo(
     () =>
       lookupsClose && lookups.legs.length > 0
-        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display)
-        : null,
-    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display],
+        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates)
+        : legs.length > 0
+          ? describeDuty(legs, null, false, lookups.refresh, display, seenGates)
+          : null,
+    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, legs],
   )
   // Every PUBLISHED gate seen is remembered by leg end, so a later answer
   // naming another gate shows as a change on the ticket ("B14, was B12" —
@@ -724,6 +730,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     return out.filter(Boolean)
   }, [legs, planned, lookupsClose, lookups.lookups])
   const fleet = useAircraftRecords(fleetRegs)
+  // Where no registration is known yet, the TYPE the logbook flies the leg on.
+  const loggedTypes = React.useMemo(() => legs.map((l) => loggedTypeFor(l, flights)), [legs, flights])
 
   /* ── The tiles a pilot adds — each worked out only while it is on the deck ── */
   const sunOn = enabled.has("sun")
@@ -832,6 +840,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       destinations,
       airports,
       fleet,
+      loggedTypes,
       planned,
       airportInfo,
       runways,
@@ -842,7 +851,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

@@ -21,7 +21,7 @@ import { DutyTimeline, type TimelineScenario } from "@/components/roster/duty-ti
 import { buildDutyTimeline, withRunningDuties, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
-import { useFlights } from "@/hooks/data/use-flights"
+import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useScheduleEntries } from "@/hooks/data/use-schedule"
 import { useCurrencies } from "@/hooks/data/use-currencies"
 import { QuickCheckPanel } from "@/components/roster/quick-check-panel"
@@ -83,7 +83,7 @@ export default function FDPPage() {
   } = useFDPData()
   // The duty timeline draws each duty's sectors, so it needs the rows they
   // name, and the roster for the ground duties the pipeline does not count.
-  const { flights } = useFlights()
+  const { flights } = useDeckFlights()
   const { scheduleEntries } = useScheduleEntries()
   const { currencies } = useCurrencies()
   const flightsById = useMemo(() => new Map(flights.map((f) => [f.id, f])), [flights])

@@ -30,7 +30,7 @@ import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
 import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { HeadroomSpark } from "./headroom-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay, shortName } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody, AirportCardDots, airportsOf } from "./airport-tile"
@@ -65,17 +65,6 @@ export const WIDGET_HINT: Record<WidgetId, string> = {
 }
 
 /* ── Building blocks ─────────────────────────────────────────────────────── */
-
-/** "WL" — a crew member's initials, the avatar a contacts list draws. */
-function Initials({ name, morph }: { name: string; morph?: string }) {
-  const parts = shortName(name).split(/\s+/).filter(Boolean)
-  const text = ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase()
-  return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground" data-morph={morph}>
-      {text || "?"}
-    </span>
-  )
-}
 
 /* ── Bodies ──────────────────────────────────────────────────────────────── */
 
@@ -347,7 +336,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     tone: r.compliant ? undefined : "fail",
   })
   const last: DutyRow[] = lastDuty
-    ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Off ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
+    ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
 
   /* A STANDBY: its window, what it counts toward the limits (para 6(7):
@@ -513,9 +502,11 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
 /**
  * Who — the flight crew, then the cabin under a caption of its own — a LINE
  * each in one column (the owner, Dec 2026: "like previous - each a line one
- * column will do"; the grid of two cut the names): the initials, the whole
- * name over the seat and how often flown together, and when last at the
- * right. A tap opens their card.
+ * column will do"; the grid of two cut the names): the whole name with the
+ * seat right after it (the owner, 22 Dec 2026: "crew role to be inline with
+ * name, after name"), and at the right how often flown together and when
+ * last. No initials badge: two letters "doesn't correlate to anyone" (the
+ * owner). A tap opens their card.
  */
 function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => void }) {
   return (
@@ -529,21 +520,19 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
             )}
             <Box
               {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
-              className={cn("flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
+              className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
             >
-              {/* The tile's initials, name, seat and history fly into these (shared morph). */}
-              <Initials name={m.name} morph={`crew-ini-${crewKey(m)}`} />
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+              {/* The tile's name, seat and history fly into these (shared morph). */}
+              <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
+                <span className="min-w-0 truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
                   {m.name}
                 </span>
-                <span className="mt-0.5 block truncate text-[12px] tabular-nums text-muted-foreground">
-                  <span data-morph={`crew-role-${crewKey(m)}`}>{crewRole(m.role, brief.authority)}</span>
-                  {m.count ? ` · ${m.count}× together` : null}
+                <span className="shrink-0 text-[12px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+                  {crewRole(m.role, brief.authority)}
                 </span>
               </span>
               <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
-                {m.last ? shortDay(m.last.date) : "New"}
+                {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
               </span>
               {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
             </Box>
