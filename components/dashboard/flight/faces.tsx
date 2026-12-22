@@ -744,8 +744,9 @@ export function LegCardBody({
   const time = (e: LegEndTime | null, end: "dep" | "arr") =>
     e ? (
       <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
+        {/* On the narrowest row the label goes last of all, after the figures late. */}
         {(e.label === "Live" || e.label === "Trk") && (
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
+          <span className="hidden text-[11px] font-semibold uppercase tracking-wide text-muted-foreground @[13rem]/times:inline" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
             {e.label}
           </span>
         )}
@@ -755,8 +756,10 @@ export function LegCardBody({
             <ClockText text={e.time} />
           </span>
         </TimeTap>
+        {/* Too narrow for both ends with their figures, the figures give way
+            (the card's Inbound / turn rows still say a delay). */}
         {e.late && e.late !== "Not logged" && (
-          <span className={cn("text-[11px]", e.tone === "caution" ? "font-semibold text-status-warning" : muted)}>{e.late}</span>
+          <span className={cn("hidden text-[11px] @[17rem]/times:inline", e.tone === "caution" ? "font-semibold text-status-warning" : muted)}>{e.late}</span>
         )}
       </span>
     ) : (
@@ -795,11 +798,13 @@ export function LegCardBody({
             2026). Hidden below the width it needs, by how much the ends say. */}
         <div className={cn("@container/times flex h-6 items-center justify-between gap-1 overflow-hidden leading-tight tabular-nums", narrow ? "text-[14px]" : "text-[15px]")}>
           {time(dep, "dep")}
-          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+          {/* Its two rules meet as ONE where the block gives way ("— —" read as
+              something missing, the owner's recording). */}
+          <span className="flex min-w-0 flex-1 items-center overflow-hidden">
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
             <span
               className={cn(
-                "whitespace-nowrap px-0.5 text-[13px] font-medium",
+                "whitespace-nowrap px-1.5 text-[13px] font-medium",
                 crowd >= 3 ? "hidden @[23rem]/times:inline" : crowd === 2 ? "hidden @[20rem]/times:inline" : crowd === 1 ? "hidden @[16rem]/times:inline" : undefined,
               )}
               data-morph={`fl-blk-${i}`}
@@ -1551,22 +1556,64 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
  * legs together and the open card one at a time with dots (the audit, 21 Dec
  * 2026). A phone keeps a leg a page.
  */
+/**
+ * Two legs side by side only where the CARD is wide enough for both — it was
+ * the screen's width (`useIsDesktop`), so narrowing the deck's side of the
+ * iPad split squeezed two legs into a column with room for one, their codes,
+ * gates and times drawn over each other (the owner's recording, 22 Dec 2026).
+ * The card measures itself (`useCardLegsWidth`); the dots at its foot read
+ * the same width. Until it has been measured, the screen decides, as before.
+ */
+const TWO_LEGS_MIN_PX = 480
+let cardLegsWidth: number | null = null
+const cardLegsListeners = new Set<() => void>()
+function setCardLegsWidth(w: number | null) {
+  if (w === cardLegsWidth) return
+  cardLegsWidth = w
+  for (const l of cardLegsListeners) l()
+}
+function subscribeCardLegs(l: () => void) {
+  cardLegsListeners.add(l)
+  return () => {
+    cardLegsListeners.delete(l)
+  }
+}
 function useCardLegsPerPage(count: number): number {
   const wide = useIsDesktop()
-  return wide && count >= 2 ? 2 : 1
+  const width = React.useSyncExternalStore(subscribeCardLegs, () => cardLegsWidth, () => null)
+  if (count < 2) return 1
+  return (width === null ? wide : width >= TWO_LEGS_MIN_PX) ? 2 : 1
+}
+/** The card's legs report their width while they are on screen. */
+function useCardLegsWidth(): React.RefObject<HTMLDivElement | null> {
+  const ref = React.useRef<HTMLDivElement | null>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setCardLegsWidth(Math.round(el.getBoundingClientRect().width))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      setCardLegsWidth(null)
+    }
+  }, [])
+  return ref
 }
 
 export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: FlightBrief; openFlight: (id: string) => void; duty?: React.ReactNode }) {
   const { duty } = brief
   const count = duty.legs.length
   const per = useCardLegsPerPage(count)
+  const widthRef = useCardLegsWidth()
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
   if (duty.atMs === null) return <p className="py-1 text-[13px] text-muted-foreground">Nothing rostered</p>
   // The leg's Open goes with the LEG, its dots under it (not swiped); the
   // duty's table follows the pager, apart from it (the owner, Nov 2026: Open
   // "should not be in duty & FDP area").
   return (
-    <div>
+    <div ref={widthRef}>
       {/* No eyebrow: the leg's day is the card's own, large; which leg, its dots at the foot. */}
       {count === 0 ? (
         <>

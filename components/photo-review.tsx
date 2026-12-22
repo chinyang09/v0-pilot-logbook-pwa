@@ -19,7 +19,7 @@
  * closes as this one opens.
  */
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -69,23 +69,45 @@ export function PhotoReviewDialog({
   onUse: (times: Partial<Record<OooiReadField, string>>) => void
   onCancel: () => void
 }) {
-  // What the pilot has in each box, as typed ("0455"); reset for every photo.
-  const [typed, setTyped] = useState<Record<OooiReadField, string>>({ outTime: "", offTime: "", onTime: "", inTime: "" })
+  return (
+    <Dialog open={!!review} onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent
+        className="z-[110] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl sm:max-w-md"
+        overlayClassName={cn("z-[105]", MODAL_SCRIM)}
+        backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
+        showCloseButton={false}
+      >
+        <DialogHeader className="space-y-0 px-5 pt-5 text-left">
+          <DialogTitle className="text-base">Check the times</DialogTitle>
+          <DialogDescription className="text-xs">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
+        </DialogHeader>
+        {/* Keyed on the photo: each read starts from what it read. */}
+        {review && <ReviewBody key={review.url} review={review} onUse={onUse} onCancel={onCancel} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ReviewBody({
+  review,
+  onUse,
+  onCancel,
+}: {
+  review: PhotoReview
+  onUse: (times: Partial<Record<OooiReadField, string>>) => void
+  onCancel: () => void
+}) {
+  // What the pilot has in each box, as typed ("0455").
+  const [typed, setTyped] = useState<Record<OooiReadField, string>>(() => ({
+    outTime: (review.times.outTime ?? "").replace(":", ""),
+    offTime: (review.times.offTime ?? "").replace(":", ""),
+    onTime: (review.times.onTime ?? "").replace(":", ""),
+    inTime: (review.times.inTime ?? "").replace(":", ""),
+  }))
   const [focus, setFocus] = useState<OooiReadField | null>(null)
   // The photo's size as drawn by the browser, oriented — the engine read it at
   // `OCR_MAX_SIDE`, so its regions are scaled by the same factor.
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
-  useEffect(() => {
-    if (!review) return
-    setTyped({
-      outTime: (review.times.outTime ?? "").replace(":", ""),
-      offTime: (review.times.offTime ?? "").replace(":", ""),
-      onTime: (review.times.onTime ?? "").replace(":", ""),
-      inTime: (review.times.inTime ?? "").replace(":", ""),
-    })
-    setFocus(null)
-    setSize(null)
-  }, [review])
 
   const parsed = useMemo(() => {
     const out = {} as Record<OooiReadField, string | null | "">
@@ -101,19 +123,9 @@ export function PhotoReviewDialog({
   const stroke = Math.max(1.5, Math.min(vw, vh) / 220)
 
   return (
-    <Dialog open={!!review} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent
-        className="z-[110] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl sm:max-w-md"
-        overlayClassName={cn("z-[105]", MODAL_SCRIM)}
-        backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
-        showCloseButton={false}
-      >
-        <DialogHeader className="space-y-0 px-5 pt-5 text-left">
-          <DialogTitle className="text-base">Check the times</DialogTitle>
-          <DialogDescription className="text-xs">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
-        </DialogHeader>
+    <>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-3 overscroll-contain">
-          {review && (
+          {(
             // The photo, the outlines laid exactly over it: the box is the
             // image's own drawn size, so the SVG's viewBox maps 1:1.
             <div className="flex justify-center rounded-2xl bg-black/80">
@@ -167,10 +179,10 @@ export function PhotoReviewDialog({
           <div className="mt-3 overflow-hidden rounded-2xl border border-border">
             {REVIEW_FIELDS.map((k) => {
               const value = parsed[k]
-              const unsure = review?.unsure.includes(k) && typed[k] === (review?.times[k] ?? "").replace(":", "")
-              const tracked = review?.tracked?.[k]
+              const unsure = review.unsure.includes(k) && typed[k] === (review.times[k] ?? "").replace(":", "")
+              const tracked = review.tracked?.[k]
               const gap = value && tracked ? apart(value, tracked) : 0
-              const located = !!review?.regions[k]
+              const located = !!review.regions[k]
               const note =
                 value === null
                   ? { text: "Not a time", warn: true }
@@ -178,7 +190,7 @@ export function PhotoReviewDialog({
                     ? { text: "Unsure · check", warn: true }
                     : gap >= 60
                       ? { text: `Tracked ${tracked} · ${Math.floor(gap / 60)}:${String(gap % 60).padStart(2, "0")} apart`, warn: true }
-                      : value && !located && review?.times[k]
+                      : value && !located && review.times[k]
                         ? { text: "Read, not placed on the photo", warn: false }
                         : !value
                           ? { text: "Not read", warn: false }
@@ -233,7 +245,6 @@ export function PhotoReviewDialog({
             Use Times
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+    </>
   )
 }

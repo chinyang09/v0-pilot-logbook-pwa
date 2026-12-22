@@ -156,6 +156,16 @@ describe("one cell size, the screen's own count, stretched to the edges (the own
     expect(Math.abs(up.colPx - side.colPx)).toBeLessThan(3)
   })
 
+  it("keeps the timeline's height as the width moves — dragging the iPad's split", () => {
+    // The owner's recording, 22 Dec 2026: the timeline grew and shrank, an
+    // open card under it the other way, as the deck's side was narrowed.
+    for (const h of [712, 820, 990]) {
+      const heights = new Set<number>()
+      for (let w = 240; w <= 1200; w += 3) heights.add(deckMetrics(w, h).timelinePx)
+      expect(heights.size).toBe(1)
+    }
+  })
+
   it("gives the timeline two rows of ~60px cells", () => {
     const phone = deckMetrics(388, 783)
     expect(phone.timelinePx).toBeGreaterThan(110)

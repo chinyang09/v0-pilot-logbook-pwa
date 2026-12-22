@@ -134,7 +134,10 @@ describe("holding a flight's tracked times back until the pilot confirms them", 
     expect(state.get("outTime")).toEqual({ state: "unconfirmed", kind: "tracked", value: "22:30" })
     expect(state.get("inTime")).toEqual({ state: "pending", kind: "tracked", value: "01:59" })
     expect(trackedStateOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "", trackedTimes: held }).has("outTime")).toBe(false)
-    expect(trackedStateOf({ outTime: "", offTime: "", onTime: "", inTime: "", trackedTimes: { ...held, confirmedAt: NOW } }).size).toBe(0)
+    // Confirmed: no marks on the times as written…
+    expect(trackedStateOf({ outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59", trackedTimes: { ...held, confirmedAt: NOW } }).size).toBe(0)
+    // …but a time cleared since shows the held one again, as the Flight Deck uses it.
+    expect(trackedStateOf({ outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "", trackedTimes: { ...held, confirmedAt: NOW } }).get("inTime")?.state).toBe("pending")
   })
 
   it("confirms: the blank times take the held ones, the date its OUT's, and the tracking is marked", () => {
@@ -142,7 +145,9 @@ describe("holding a flight's tracked times back until the pilot confirms them", 
     expect(patch).toMatchObject({ outTime: "22:30", onTime: "01:50", inTime: "01:59", date: "2026-11-27" })
     expect(patch).not.toHaveProperty("offTime")
     expect(patch?.trackedTimes?.confirmedAt).toBe(NOW + 1)
-    expect(confirmTrackedPatch(flight({ trackedTimes: { ...held, confirmedAt: 1 } }), NOW)).toBeNull()
+    // Confirmed, and nothing cleared since: nothing to do; a time cleared since: filled again.
+    expect(confirmTrackedPatch(flight({ outTime: "22:30", offTime: "22:42", onTime: "01:50", inTime: "01:59", trackedTimes: { ...held, confirmedAt: 1 } }), NOW)).toBeNull()
+    expect(confirmTrackedPatch(flight({ outTime: "22:30", offTime: "22:42", onTime: "01:50", trackedTimes: { ...held, confirmedAt: 1 } }), NOW)).toMatchObject({ inTime: "01:59" })
     expect(markTrackedConfirmed({ trackedTimes: held }, 5)?.trackedTimes?.confirmedAt).toBe(5)
     expect(markTrackedConfirmed({ trackedTimes: undefined }, 5)).toBeNull()
   })
