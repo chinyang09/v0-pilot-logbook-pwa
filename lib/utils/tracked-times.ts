@@ -145,20 +145,23 @@ export function trackedTimesPatch(f: FlightLog, r: FlightTimesRecord, nowMs: num
  * | `pending` | the pilot's time is blank and a tracked one is held — shown muted, in force on the Flight Deck and the FDP, not logged |
  * | `tracked` / `estimated` | the time equals the tracked one and was never confirmed (a flight written before Dec 2026, or typed to match) |
  *
- * Nothing once confirmed (`confirmedAt`).
+ * Once confirmed (`confirmedAt`), only a time the pilot has since cleared.
  */
 export type TrackedState = { state: "pending" | "unconfirmed"; kind: "tracked" | "estimated"; value: string }
 
 export function trackedStateOf(f: Pick<FlightLog, TrackedField | "trackedTimes">): Map<TrackedField, TrackedState> {
   const t = f.trackedTimes as TrackedTimes | undefined
   const out = new Map<TrackedField, TrackedState>()
-  if (!t || t.confirmedAt) return out
+  if (!t) return out
   for (const k of TRACKED_FIELDS) {
     const v = t[k]
     if (!v || blank(v)) continue
     const kind = t.estimated?.includes(k) ? "estimated" : "tracked"
+    // A blank time always shows the held one, confirmed before or not: a time
+    // the pilot clears after confirming is in force on the Flight Deck again
+    // (`provisionalFlight`), so the form says so too — the two read alike.
     if (blank(f[k])) out.set(k, { state: "pending", kind, value: v })
-    else if (f[k] === v) out.set(k, { state: "unconfirmed", kind, value: v })
+    else if (!t.confirmedAt && f[k] === v) out.set(k, { state: "unconfirmed", kind, value: v })
   }
   return out
 }
@@ -194,11 +197,12 @@ export function trackedGap(f: Pick<FlightLog, TrackedField | "trackedTimes">, k:
  */
 export function confirmTrackedPatch(f: Pick<FlightLog, TrackedField | "trackedTimes" | "date">, nowMs: number): Partial<FlightLog> | null {
   const t = f.trackedTimes as TrackedTimes | undefined
-  if (!t || t.confirmedAt) return null
+  if (!t) return null
   const patch: Partial<FlightLog> = {}
   for (const k of TRACKED_FIELDS) {
     if (blank(f[k]) && t[k] && !blank(t[k])) patch[k] = t[k]
   }
+  if (t.confirmedAt && Object.keys(patch).length === 0) return null
   if (patch.outTime && t.date) patch.date = t.date
   patch.trackedTimes = { ...t, confirmedAt: nowMs }
   return patch

@@ -6,6 +6,7 @@ import { useMemo } from "react"
 import { useFDPData } from "./use-fdp-data"
 import { useCurrencies } from "./use-currencies"
 import { useFlights } from "./use-flights"
+import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { buildLegalityModel } from "@/lib/utils/dashboard/legality"
@@ -69,7 +70,12 @@ export function usePilotStatus(
   const liveLandings = useLiveLandings()
   const flightArrivals = useMemo(() => {
     const map = new Map<string, number>()
-    for (const f of flights) {
+    // A flight whose tracked times are held back for the pilot to confirm has
+    // LANDED all the same: its tracked IN ends the duty, as it does on the
+    // Flight Deck's timeline and the FDP (`withProvisionalTimes`). Read off the
+    // record alone, a duty flown and tracked hours ago ran on as "on duty,
+    // FDP over" (the owner's recording, 22 Dec 2026).
+    for (const f of withProvisionalTimes(flights)) {
       // Not logged yet, but a live source has it down: that ends the duty
       // too (`useLiveLandings`), or the duty status ran on while the timeline
       // had ended it.
