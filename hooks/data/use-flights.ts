@@ -1,11 +1,12 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 import useSWR, { mutate } from "swr"
 import { cache as swrCache } from "swr/_internal"
 import { getAllFlights, type FlightLog } from "@/lib/db"
 import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
+import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 
 /** One empty list, so "no data yet" is the same reference every render. */
 const NONE: never[] = []
@@ -68,4 +69,17 @@ export function useFlights() {
     error,
     refresh,
   }
+}
+
+/**
+ * The flights as the Flight Deck and the FDP see them: a flight whose times
+ * are blank but whose TRACKED times are held (`lib/utils/tracked-times.ts`)
+ * has them laid in, so its duty closes and rest counts from its IN while the
+ * logbook still waits for the pilot to confirm them. Every other surface reads
+ * `useFlights` — the record as logged. The same array while the flights are.
+ */
+export function useDeckFlights() {
+  const r = useFlights()
+  const flights = useMemo(() => withProvisionalTimes(r.flights), [r.flights])
+  return { ...r, flights }
 }

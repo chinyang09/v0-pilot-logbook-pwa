@@ -57,7 +57,7 @@ const TRACKED_EVERY_MS = 5 * 60_000
 async function closeTrackedFlights(force = false): Promise<void> {
   const written = await fillTrackedTimes(Date.now(), force)
   if (written > 0) {
-    console.warn(`[Sync] logged the tracked times of ${written} arrived flights`)
+    console.warn(`[Sync] held the tracked times of ${written} arrived flights for confirmation`)
     await refreshAllData()
   }
 }

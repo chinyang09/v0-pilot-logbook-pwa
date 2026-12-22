@@ -6,10 +6,11 @@
  *
  * Each flight is asked at most once per `ASK_EVERY_MS`; a page that says it
  * no longer reaches the date, or has no such flight, is not asked again for
- * `GIVE_UP_MS`. A written flight goes through `updateFlight` (an ordinary
- * field patch every device pulls, its date moving with its OUT) and then the
- * same recalculation an import runs, so its block, flight and night time,
- * its takeoffs and landings follow.
+ * `GIVE_UP_MS`. What it finds goes into the flight's `trackedTimes` only
+ * (`updateFlight`, an ordinary field patch every device pulls) — HELD BACK
+ * from its OUT / OFF / ON / IN until the pilot confirms them, so nothing is
+ * recalculated: the Flight Deck and the FDP lay them in for themselves
+ * (`withProvisionalTimes`).
  */
 
 import { getAirportByIata, getAirportByIcao, getUserPreferences, updateFlight, userDb } from "@/lib/db"
@@ -86,7 +87,7 @@ async function pass(nowMs: number, force: boolean): Promise<number> {
     if (!patch) continue
     if (await updateFlight(current.id, patch)) {
       written++
-      await recalculateStoredFlight(current.id).catch((err) => console.error("[Tracked] recalculation failed:", err))
+      // A registration filled in changes nothing derived; the times are held back.
     }
   }
   return written

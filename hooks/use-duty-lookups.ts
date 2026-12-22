@@ -22,7 +22,7 @@
 import { useCallback, useMemo } from "react"
 import useSWR from "swr"
 import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
-import { useFlights } from "@/hooks/data"
+import { useDeckFlights } from "@/hooks/data/use-flights"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber, type FlightGates } from "@/lib/lookup/flight-suggest"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
@@ -131,7 +131,7 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
 const shiftDay = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
 export function useDutyLookups(atMs: number | null, opts: { fast?: boolean } = {}) {
-  const { flights } = useFlights()
+  const { flights } = useDeckFlights()
   const legs = useMemo(() => (atMs === null ? NO_FLIGHTS : dutyFlights(flights ?? NO_FLIGHTS, atMs)), [flights, atMs])
   // The key names what is asked, so a leg renumbered, re-tailed or pushed
   // back (the inbound moves to the next leg) asks again. A hidden page asks

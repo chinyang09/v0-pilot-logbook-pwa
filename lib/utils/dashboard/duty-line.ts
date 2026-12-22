@@ -11,6 +11,7 @@ import type { DisplayPreferences } from "@/types/db/stores.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { normalizeRegistration } from "@/lib/utils/string"
+import { gateKey, type SeenGates } from "@/lib/utils/dashboard/gate-changes"
 
 /** What the duty band shows under the chain, from the duty's lookups. */
 export interface DutyInfo {
@@ -78,18 +79,29 @@ export function acrossTurns(legs: FlightLog[], gates: LegGates[]): LegGates[] {
   return out
 }
 
+/**
+ * `seen` — the gates the deck has seen published (`gate-changes.ts`): an end
+ * the lookups leave blank takes the one last seen there (the owner, 22 Dec
+ * 2026: "gate does [not] stay when I go offline in the air … old flights'
+ * gate are no longer available"). A gate does not stop being where the
+ * aeroplane went because the phone lost its signal or the sources forgot it.
+ */
 export function describeDuty(
   legs: FlightLog[],
   lookups: DutyLookups | null,
   loading: boolean,
   onRefresh: () => void,
   display?: DisplayPreferences,
+  seen?: SeenGates,
 ): DutyInfo {
+  const last = (id: string, end: "dep" | "arr") => seen?.[gateKey(id, end)]?.gate ?? ""
   const legGates = acrossTurns(
     legs,
     legs.map((f) => {
       const g = lookups?.gates[f.id]
-      return g?.status === "done" ? { dep: g.gates.departure.gate, arr: g.gates.arrival.gate } : { dep: "", arr: "" }
+      const dep = g?.status === "done" ? g.gates.departure.gate : ""
+      const arr = g?.status === "done" ? g.gates.arrival.gate : ""
+      return { dep: dep || last(f.id, "dep"), arr: arr || last(f.id, "arr") }
     }),
   )
   return { legGates, line: dutyLine(legs, lookups, loading, display), loading, onRefresh }

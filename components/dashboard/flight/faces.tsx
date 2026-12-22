@@ -7,6 +7,7 @@
  * move as the answers land). The detail behind each is in `details.tsx`.
  */
 
+import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
 import { formatDay, formatDayAt, parseYMDLocal } from "@/lib/utils/date"
@@ -106,13 +107,16 @@ export function crewRole(role: string, authority: LogbookAuthority): string {
   return /relief/i.test(role) ? "Relief" : role
 }
 
-/** The key a crew member's initials and name fly between the tile and the card under. */
+/** The key a crew member's name, seat and history fly between the tile and the card under. */
 export const crewKey = (m: { personId?: string | null; name: string }) => (m.personId ?? m.name).replace(/\s+/g, "_")
 
-/** "Woon Kok Heng" → "WK". */
-export function initialsOf(name: string): string {
-  const parts = shortName(name).split(/\s+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase() || "?"
+/**
+ * "Woon Kok Heng" → "Woon" — a name cut to its first word where the room is
+ * short. It used to be the initials ("WK"), which the owner found meant
+ * nobody at a glance (22 Dec 2026).
+ */
+export function briefName(name: string): string {
+  return shortName(name).split(/\s+/).filter(Boolean)[0] || name
 }
 
 /** The leg the duty is on now: the first not yet on blocks, else the last. */
@@ -315,7 +319,8 @@ export function legAircraft(
     const p = legAircraft(brief, i - 1)
     if (p.reg) return { reg: p.reg, type: f.aircraftType || p.type, expected: true, from: prev.flightNumber || "" }
   }
-  return { reg: "", type: f.aircraftType || "", expected: false, from: "" }
+  // No registration anywhere: the type the logbook flies it on (A20N, A21N…).
+  return { reg: "", type: f.aircraftType || brief.loggedTypes?.[i]?.type || "", expected: false, from: "" }
 }
 
 /** Why the flights tile's edge is amber, per leg: it leaves late, or its inbound lands too late to turn round. */
@@ -380,7 +385,8 @@ function GateChip({
 
 /**
  * One end of a leg's time as the ticket shows it: what the time IS
- * ("STD" the schedule, "OUT" / "IN" recorded, "LIVE" a source's actual) and
+ * ("STD" the schedule, "OUT" / "IN" recorded, "TRK" tracked and held back for
+ * the pilot to confirm, "LIVE" a source's actual) and
  * how late against the schedule — amber from 10 minutes; an arrival an hour
  * overdue with no IN is "Not logged".
  */
@@ -410,7 +416,10 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   if (isHHMM(recorded)) {
     const at = end === "dep" ? (t?.departMs ?? null) : (t?.arriveMs ?? null)
     const time = at === null ? `${formatClockDisplay(recorded, brief.display?.clockSeparator)}Z` : brief.clock(at)
-    return { label: which, time, ms: at, ...lateOf(offSchedule(f, which, at)) }
+    // A TRACKED time held back for the pilot to confirm (`withProvisionalTimes`):
+    // in force on the deck, said as tracked — "Trk" — not as logged.
+    const held = (f as ProvisionalFlight).provisional?.includes(end === "dep" ? "outTime" : "inTime")
+    return { label: held ? "Trk" : which, time, ms: at, ...lateOf(offSchedule(f, which, at)) }
   }
   const liveMs = end === "dep" ? (e?.outKind === "actual" ? e.outMs : null) : e?.inKind === "actual" ? e.inMs : null
   if (liveMs != null) return { label: "Live", time: brief.clock(liveMs), ms: liveMs, ...lateOf(offSchedule(f, which, liveMs)) }
@@ -574,7 +583,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
           <span className="min-w-0 truncate text-muted-foreground">
             {"\u00a0·\u00a0"}
             <span data-morph={`fl-ac-${i}`}>
-              <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || "Aircraft TBA"}</span>
+              <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || type || "Aircraft TBA"}</span>
               {reg && type && ` ${type}`}
               {expected && " · expected"}
             </span>
@@ -610,7 +619,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
       </p>
       {lines >= 2 && (
         <p className="truncate text-[12px] leading-tight tabular-nums" data-morph={`fl-ac-${i}`}>
-          <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || "Aircraft TBA"}</span>
+          <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || type || "Aircraft TBA"}</span>
           {reg && type && <span className="text-muted-foreground"> {type}</span>}
           {expected && <span className="text-muted-foreground"> · expected</span>}
         </p>
@@ -734,8 +743,12 @@ export function LegCardBody({
   const flightCrew = crew.filter((m) => !m.cabin)
   const time = (e: LegEndTime | null, end: "dep" | "arr") =>
     e ? (
-      <span className="inline-flex min-w-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
-        {e.label === "Live" && <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Live</span>}
+      <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
+        {(e.label === "Live" || e.label === "Trk") && (
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
+            {e.label}
+          </span>
+        )}
         {/* In the card a time takes the timeline there (the owner, Dec 2026). */}
         <TimeTap at={variant === "card" ? e.ms : null} label={`${e.label} ${f.flightNumber || ""}`.trim()}>
           <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
@@ -749,6 +762,10 @@ export function LegCardBody({
     ) : (
       <span />
     )
+  // How much the two ends carry beyond their clocks: each "Live" and each
+  // figure late or early takes the room the block between them would use.
+  const said = (e: LegEndTime | null) => (e ? (e.label === "Live" || e.label === "Trk" ? 1 : 0) + (e.late && e.late !== "Not logged" ? 1 : 0) : 0)
+  const crowd = said(dep) + said(arr)
   return (
     <div className={cn("flex min-w-0 items-start gap-2", planned && "text-primary dark:text-primary/85")}>
       {/* The day, large — the leg's own (a red-eye's second leg is the next
@@ -771,12 +788,23 @@ export function LegCardBody({
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* OUT — block — IN, the schedule until recorded. */}
-        <div className={cn("flex h-6 items-center justify-between gap-1 leading-tight tabular-nums", narrow ? "text-[14px]" : "text-[15px]")}>
+        {/* OUT — block — IN, the schedule until recorded. The two ends never
+            give way; the block between them does, before they could meet —
+            "LIVE 0455Z +0:20" at both ends left a 412px phone no room for
+            "1:42 sch", which was drawn over the arrival (the owner, 22 Dec
+            2026). Hidden below the width it needs, by how much the ends say. */}
+        <div className={cn("@container/times flex h-6 items-center justify-between gap-1 overflow-hidden leading-tight tabular-nums", narrow ? "text-[14px]" : "text-[15px]")}>
           {time(dep, "dep")}
-          <span className="flex min-w-0 flex-1 items-center gap-1">
+          <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
-            <span className="whitespace-nowrap px-0.5 text-[13px] font-medium" data-morph={`fl-blk-${i}`} suppressHydrationWarning>
+            <span
+              className={cn(
+                "whitespace-nowrap px-0.5 text-[13px] font-medium",
+                crowd >= 3 ? "hidden @[23rem]/times:inline" : crowd === 2 ? "hidden @[20rem]/times:inline" : crowd === 1 ? "hidden @[16rem]/times:inline" : undefined,
+              )}
+              data-morph={`fl-blk-${i}`}
+              suppressHydrationWarning
+            >
               {unlogged ? <span className="text-status-warning">not logged</span> : block}
             </span>
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
@@ -828,7 +856,8 @@ export function LegCardBody({
                 {expected && " · expected"}
               </>
             ) : (
-              "Aircraft TBA"
+              // The type the logbook flies it on, until a registration is named.
+              type || "Aircraft TBA"
             )}
           </span>
           {/* The row's gap is the space before it: an 8px pad on top of it cut the
@@ -841,8 +870,8 @@ export function LegCardBody({
         {/* The crew, and beside them the turn, the report or the inbound. */}
         {variant === "crew" && (
           <div className="mt-0.5 flex h-[1.25em] min-w-0 items-center gap-2 text-[13px] leading-tight">
-            {/* Narrowed, the crew are their initials: the foot line keeps its room. */}
-            <span className={cn("min-w-0 flex-1 truncate", muted)}>{flightCrew.map((m) => (narrow ? initialsOf(m.name) : shortName(m.name))).join(narrow ? " " : ", ")}</span>
+            {/* Narrowed, the crew are their first names: the foot line keeps its room. */}
+            <span className={cn("min-w-0 flex-1 truncate", muted)}>{flightCrew.map((m) => (narrow ? briefName(m.name) : shortName(m.name))).join(", ")}</span>
             {foot && (
               <span
                 className={cn("max-w-[60%] shrink-0 truncate", foot.warn ? "font-semibold text-status-warning" : "text-foreground/80")}
@@ -888,8 +917,8 @@ export function compactLegLine(text: string, roomy: boolean): string {
  *
  * | | |
  * |---|---|
- * | `names` | a chip each — initials, the name, and (where the tile is tall) the seat as the pilot's logbook rules name it and how often they have flown together under it — as many as the width gives ~150px, "+N" for the rest |
- * | `initials` | the initials alone, a row of them, "+N" |
+ * | `names` | a chip each — the name with the seat right after it as the pilot's logbook rules name it, and (where the tile is tall) how often they have flown together — as many as the width gives ~150px, "+N" for the rest |
+ * | `initials` | the surname alone, a row of them, "+N" (the initials it once showed meant nothing at a glance — the owner, 22 Dec 2026) |
  *
  * The cabin is the card's.
  */
@@ -912,8 +941,8 @@ function CrewStrip({
   const flightCrew = crew.filter((m) => !m.cabin)
   if (flightCrew.length === 0) return null
   if (mode === "list") return <CrewList brief={brief} crew={flightCrew} rows={rows} narrow={cols < 2.5} narrowest={cols < 2} />
-  // A phone's third is ~120px: a chip wants ~150, initials ~28.
-  const fits = mode === "names" ? Math.max(1, Math.floor((cols * 120) / 150)) : Math.max(1, Math.floor((cols * 120) / 30) - 1)
+  // A phone's third is ~120px: a chip wants ~150, a short name alone ~70.
+  const fits = mode === "names" ? Math.max(1, Math.floor((cols * 120) / 150)) : Math.max(1, Math.floor((cols * 120) / 70) - 1)
   const n = flightCrew.length > fits ? Math.max(1, fits - (mode === "names" ? 0 : 1)) : flightCrew.length
   const shown = flightCrew.slice(0, n)
   const more = flightCrew.length - shown.length
@@ -924,30 +953,23 @@ function CrewStrip({
       aria-label={mode === "names" ? undefined : `Crew: ${shown.map((m) => shortName(m.name)).join(", ")}`}
     >
       {shown.map((m) => (
-        <div key={m.personId ?? m.name} className={cn("flex min-w-0 items-center gap-1.5", mode === "names" && "flex-1")}>
-          <span
-            title={shortName(m.name)}
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-card text-[9px] font-semibold text-foreground"
-            data-morph={`crew-ini-${crewKey(m)}`}
-          >
-            {initialsOf(m.name)}
+        // The name with its seat right after it (the owner, 22 Dec 2026) —
+        // no initials badge: two letters "doesn't correlate to anyone".
+        <div key={m.personId ?? m.name} className={cn("flex min-w-0 items-baseline gap-1.5 leading-tight", mode === "names" && "flex-1")}>
+          {/* The NAME keeps its room; the seat gives way first. */}
+          <span className="min-w-0 truncate text-[12px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+            {mode === "names" ? shortName(m.name) : briefName(m.name)}
           </span>
+          {/* The role and the history fly into the card's row. */}
           {mode === "names" && (
-            <span className={cn("min-w-0 leading-tight", !tall && "flex items-baseline gap-1.5")}>
-              {/* The NAME keeps its room; the seat gives way first. */}
-              <span className={cn("block truncate text-[12px] font-medium text-foreground", !tall && "max-w-full shrink-0")} data-morph={`crew-name-${crewKey(m)}`}>
-                {shortName(m.name)}
-              </span>
-              {/* The role and the history fly into the card's row. */}
-              <span className="block min-w-0 truncate text-[11px] tabular-nums text-muted-foreground">
-                <span data-morph={`crew-role-${crewKey(m)}`}>{role(m.role)}</span>
-                {tall && (
-                  <>
-                    {" · "}
-                    <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}×` : "New"}</span>
-                  </>
-                )}
-              </span>
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+              <span data-morph={`crew-role-${crewKey(m)}`}>{role(m.role)}</span>
+              {tall && (
+                <>
+                  {" · "}
+                  <span data-morph={`crew-last-${crewKey(m)}`}>{m.last ? `${m.count}×` : "New"}</span>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -960,7 +982,7 @@ function CrewStrip({
 /**
  * The flight crew a LINE each, one column (the owner, Dec 2026: "each a line
  * one column will do … show how many and last flown with crew"): the
- * initials, the name, the seat as the pilot's logbook rules name it, and at
+ * name, the seat right after it as the pilot's logbook rules name it, and at
  * the right how often flown together and when last — "New" never before. As
  * many lines as the tile has room for, the last saying "+N more" for the rest.
  */
@@ -975,12 +997,6 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
     <div className="-mx-3 -mb-3 mt-1.5 flex min-w-0 shrink-0 flex-col border-t border-border/60 bg-muted/40 px-3 py-1">
       {shown.map((m) => (
         <div key={m.personId ?? m.name} className="flex h-[22px] min-w-0 items-center gap-2 text-[12px] leading-tight">
-          <span
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-card text-[8px] font-semibold text-foreground"
-            data-morph={`crew-ini-${crewKey(m)}`}
-          >
-            {initialsOf(m.name)}
-          </span>
           <span className="min-w-0 truncate font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
             {shortName(m.name)}
           </span>
@@ -1353,8 +1369,10 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   }
   rows.push({
     label: "Aircraft",
-    value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : "TBA",
-    sub: ac.via
+    value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : ac.type || "TBA",
+    sub: !ac.reg && ac.type
+      ? "Registration not named yet"
+      : ac.via
       ? `Expected · as ${ac.from}, the connecting flight`
       : ac.expected
         ? `Expected · after ${ac.from || "the leg before"}, not yet confirmed`

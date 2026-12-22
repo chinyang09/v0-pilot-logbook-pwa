@@ -4,6 +4,7 @@
  * answer and nothing queries twice.
  */
 
+import type { LoggedType } from "@/lib/utils/dashboard/logged-type"
 import type { AircraftName } from "@/hooks/data/use-aircraft-records"
 import type { LimitDetail } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -115,6 +116,8 @@ export interface FlightBrief {
   airports: Map<string, Airport>
   /** The aircraft database's record for each aeroplane the duty names, by `normalizeRegistration` — how it is spelled and typed everywhere. */
   fleet?: ReadonlyMap<string, AircraftName>
+  /** Each leg's aeroplane TYPE as the logbook has it (`loggedTypeFor`), by leg — said where no registration is known. */
+  loggedTypes?: (LoggedType | null)[]
   /** Each leg's imported briefing's aeroplane (the OFP's registration and type), by leg; null without one. */
   planned?: ({ registration: string; aircraftType: string } | null)[]
   /** Runways and frequencies for the destinations, by ICAO (undefined while asked, null when the source has none). */
