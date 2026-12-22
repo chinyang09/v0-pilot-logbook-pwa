@@ -122,37 +122,52 @@ export interface DeckMetrics {
 }
 
 /**
+ * The timeline's rows are this tall, about, WHATEVER the deck's width: their
+ * height is the screen's height divided into rows of about this, so it never
+ * moves as the width does.
+ */
+export const TIMELINE_ROW_PX = 58
+
+/**
  * The deck in a box `widthPx` × `heightPx` (the whole Flight Deck, the
- * timeline included): its columns at the screen's width, and its rows — the
- * timeline's one or two and the tiles' — as many cells about a column's
- * width as the height holds, ROUNDED, then each row stretched so they fill
- * it exactly: the timeline, the gap under it and the tiles' rows end on the
- * box's foot to the pixel. A screen too short for four rows of tiles (a
- * phone on its side) keeps square cells and scrolls.
+ * timeline included): its columns at the screen's width, and its rows.
+ *
+ * The TIMELINE's height is read off the HEIGHT alone — the screen divided
+ * into rows of about `TIMELINE_ROW_PX`, the timeline taking one or two. It
+ * used to be one of the tiles' rows, and those are a column's width, which
+ * the columns' rounding saws up and down as the width moves: dragging the
+ * iPad's split made the timeline taller, shorter, taller, with an open card
+ * under it going the other way (the owner's recording, 22 Dec 2026).
+ *
+ * The TILES' rows are as many about a column's width as the rest of the
+ * height holds, ROUNDED, then each stretched so they end on the box's foot to
+ * the pixel. A screen too short for four rows of tiles (a phone on its side)
+ * keeps square cells and scrolls.
  */
 export function deckMetrics(widthPx: number, heightPx: number): DeckMetrics {
   const grid = gridKindFor(widthPx, heightPx)
   const columns = grid === "narrow" ? GRID_COLUMNS : columnsFor(widthPx)
   const colPx = widthPx > 0 ? Math.max(1, (widthPx - GRID_GAP_PX * (columns - 1)) / columns) : DESIGN_CELL_PX[grid]
-  const t = timelineRowsFor(colPx)
   if (!(heightPx > 0)) {
+    const t = timelineRowsFor(colPx)
     return { grid, widthPx, columns, colPx, cellPx: colPx, rows: rowsOf(grid), timelinePx: Math.round(t * colPx + (t - 1) * GRID_GAP_PX) }
   }
-  // Every row on the deck — the timeline's and the tiles' — is one more cell
-  // and one more gap (the gap under the timeline is a grid gap too).
-  const total = Math.round((heightPx + GRID_GAP_PX) / (colPx + GRID_GAP_PX))
-  if (total - t < MIN_SCREEN_ROWS) {
-    const timelinePx = Math.round(t * colPx + (t - 1) * GRID_GAP_PX)
-    const rows = Math.max(MIN_SCREEN_ROWS, Math.floor((heightPx - timelinePx) / (colPx + GRID_GAP_PX)))
+  // The timeline: rows of about TIMELINE_ROW_PX dividing the height evenly.
+  const n = Math.max(1, Math.round((heightPx + GRID_GAP_PX) / (TIMELINE_ROW_PX + GRID_GAP_PX)))
+  const tRow = (heightPx - GRID_GAP_PX * (n - 1)) / n
+  const t = timelineRowsFor(tRow)
+  const timelinePx = Math.round(t * tRow + (t - 1) * GRID_GAP_PX)
+  // Under it (and the gap under it), the tiles' rows.
+  const rest = heightPx - timelinePx - GRID_GAP_PX
+  const fits = Math.round((rest + GRID_GAP_PX) / (colPx + GRID_GAP_PX))
+  if (fits < MIN_SCREEN_ROWS) {
+    const rows = Math.max(MIN_SCREEN_ROWS, Math.floor((rest + GRID_GAP_PX) / (colPx + GRID_GAP_PX)))
     return { grid, widthPx, columns, colPx, cellPx: colPx, rows, timelinePx }
   }
-  const row = (heightPx - GRID_GAP_PX * (total - 1)) / total
-  const timelinePx = Math.round(t * row + (t - 1) * GRID_GAP_PX)
-  const rows = total - t
-  // The tiles' rows take what the timeline's rounding left: they end on the
-  // foot. Floored to a hundredth, so their sum never runs a hair past it (and
-  // scrolls).
-  const cellPx = Math.floor(((heightPx - timelinePx - GRID_GAP_PX * rows) / rows) * 100) / 100
+  // The tiles' rows take what is left: they end on the foot. Floored to a
+  // hundredth, so their sum never runs a hair past it (and scrolls).
+  const rows = fits
+  const cellPx = Math.floor(((rest - GRID_GAP_PX * (rows - 1)) / rows) * 100) / 100
   return { grid, widthPx, columns, colPx, cellPx, rows, timelinePx }
 }
 
