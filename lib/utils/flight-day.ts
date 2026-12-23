@@ -9,14 +9,17 @@
  * FDP read its report as 01:35 the next morning, and the Flight Deck a delay
  * of −23:27 (the owner's red-eye, Nov 2026).
  *
- * The rule both ways: an actual OUT lies between two hours BEFORE its
- * scheduled OUT and twenty-two hours after it — a departure is never much
- * early, a delay can run long.
+ * The rule both ways: an actual OUT lies between six hours BEFORE its
+ * scheduled OUT and eighteen hours after it. It was two and twenty-two, and an
+ * OUT of 11:09 against a 16:05 schedule — the outbound's times on the return
+ * leg (the owner, 23 Dec 2026) — read as nineteen hours late: the flight moved
+ * to the next day, and clearing the times then moved it a day back. Five hours
+ * early is a schedule that has changed, or the wrong leg; either is this day.
  */
 
 const DAY_MIN = 1440
 /** How early a departure can be before it reads as the day before. */
-export const EARLY_OUT_MIN = 120
+export const EARLY_OUT_MIN = 360
 
 const isClock = (t?: string | null): t is string => !!t && /^\d{1,2}:\d{2}$/.test(t)
 const minutesOf = (t: string) => {
@@ -29,7 +32,7 @@ type Timed = { outTime?: string | null; scheduledOut?: string | null; scheduledI
 /**
  * The scheduled OUT in minutes from the flight DATE's midnight: read on the
  * date when nothing has flown, else moved by whole days so the actual OUT
- * (on the date) lies within [scheduled − 2h, scheduled + 22h). −5 for a 23:55
+ * (on the date) lies within [scheduled − 6h, scheduled + 18h). −5 for a 23:55
  * schedule of a flight off blocks at 00:28. Null without a schedule.
  */
 export function scheduledOutMinutes(f: Timed): number | null {
@@ -77,6 +80,13 @@ const shiftDate = (date: string, days: number) => {
   return d === null ? date : new Date(d + days * 86_400_000).toISOString().slice(0, 10)
 }
 
+/** How far a schedule moved, the short way round the clock; 0 where either is blank. */
+const retimed = (was?: string | null, now?: string | null) => {
+  if (!isClock(was) || !isClock(now)) return 0
+  const d = minutesOf(now) - minutesOf(was)
+  return d > DAY_MIN / 2 ? d - DAY_MIN : d < -DAY_MIN / 2 ? d + DAY_MIN : d
+}
+
 /**
  * The date a flight is keyed on once its OUT changes from `before` to
  * `after` — what an import writes, for an OUT typed by hand. From no OUT the
@@ -84,17 +94,24 @@ const shiftDate = (date: string, days: number) => {
  * schedule; from an OUT, against that OUT (the nearest day). Clearing the OUT
  * dates it by its schedule again. The date unchanged where nothing says
  * otherwise.
+ *
+ * `scheduledOut` — the schedule the SAME edit writes, where it writes one (a
+ * photo carries its planned times, its Undo puts the old ones back): the OUT
+ * is placed against that one, not the one it replaces. The row's date is the
+ * old schedule's, so the new one is taken as the nearest to it.
  */
 export function dateForOut(
   row: { date: string; outTime?: string | null; scheduledOut?: string | null },
   out: string | null | undefined,
+  scheduledOut: string | null | undefined = row.scheduledOut,
 ): string {
   if (!row.date) return row.date
   const had = isClock(row.outTime)
   if (!isClock(out)) {
     // Back to the schedule's own day.
     if (!had) return row.date
-    const s = scheduledOutMinutes(row)
+    const was = scheduledOutMinutes(row)
+    const s = was === null ? scheduledOutMinutes({ outTime: row.outTime, scheduledOut }) : was + retimed(row.scheduledOut, scheduledOut)
     return s === null ? row.date : shiftDate(row.date, Math.floor(s / DAY_MIN))
   }
   let ref: number
@@ -102,8 +119,8 @@ export function dateForOut(
   if (had) {
     ref = minutesOf(row.outTime!)
     earliest = ref - DAY_MIN / 2
-  } else if (isClock(row.scheduledOut)) {
-    ref = minutesOf(row.scheduledOut)
+  } else if (isClock(scheduledOut)) {
+    ref = isClock(row.scheduledOut) ? minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut) : minutesOf(scheduledOut)
     earliest = ref - EARLY_OUT_MIN
   } else return row.date
   let a = minutesOf(out)

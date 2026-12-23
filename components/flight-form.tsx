@@ -89,7 +89,10 @@ import { nonPicPfRoleOf, reconcilePilotRole, withLoggingPreferences } from "@/li
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { ImageImportButton } from "@/components/image-import-button";
 import { PhotoTimesRow, usePhotoReader, type PhotoReadNotes } from "@/components/photo-reader";
-import { onPhotoIntent, takePhotoIntent } from "@/lib/ocr/photo-intent";
+import { askPhotoFor, onPhotoIntent, takePhotoIntent, type ReadPhoto } from "@/lib/ocr/photo-intent";
+import type { PhotoAbout } from "@/components/photo-review";
+import { photoFlight } from "@/lib/utils/photo-flight";
+import { dateForOut } from "@/lib/utils/flight-day";
 import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
 import { formatScheduledDuration } from "@/components/flight-card-body";
 import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
@@ -1739,6 +1742,17 @@ function FlightFormImpl({
       if (data[k]) (before as Record<string, unknown>)[k] = prev[k];
     }
     before.trackedTimes = prev.trackedTimes;
+    // The day with them: an OUT past midnight moves it as it is saved.
+    before.date = prev.date;
+    // Checked and used within the form's first half-second (a photo handed
+    // over from another flight): the auto-save's baseline is the flight as it
+    // stood, or it would take these times as what was already there.
+    if (prev.id && baselineFlightIdRef.current !== prev.id) {
+      baselineFlightIdRef.current = prev.id;
+      lastSavedStateRef.current = "";
+      baselineRef.current = { ...prev };
+      baselineOverridesRef.current = manualOverridesRef.current;
+    }
     const timesCount = (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => data[k]).length;
     setPhotoRead({
       values: { outTime: data.outTime, offTime: data.offTime, onTime: data.onTime, inTime: data.inTime },
@@ -1817,11 +1831,43 @@ function FlightFormImpl({
 
   // ONE photo reader for the form: the header's camera, the row above the
   // times and a photo asked for from outside all read through it.
-  const photo = usePhotoReader(handleOCRDataExtracted, () => {
-    const t = formDataRef.current.trackedTimes;
-    return t ? { outTime: t.outTime, offTime: t.offTime, onTime: t.onTime, inTime: t.inTime } : undefined;
-  });
+  const airportPref = preferences.display.airportIdentifier;
+  const photoAbout = useCallback(async (read: ExtractedFlightData): Promise<PhotoAbout> => {
+    const f = formDataRef.current as FlightLog;
+    const t = f.trackedTimes;
+    const title = (x: FlightLog) =>
+      [
+        x.flightNumber,
+        x.departureIcao && x.arrivalIcao
+          ? `${getAirportDisplayCode(x.departureIcao, x.departureIata, airportPref)}–${getAirportDisplayCode(x.arrivalIcao, x.arrivalIata, airportPref)}`
+          : "",
+        x.date ? formatDay(x.date) : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    // Its neighbours, two days either way: the photo may be of one of them.
+    const day = (n: number) => new Date(Date.parse(`${f.date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const near = f.date
+      ? (await userDb.flights.where("date").between(day(-2), day(2), true, true).toArray()).filter(isLiveFlight)
+      : [];
+    const other = f.date ? photoFlight(read, f, near, Date.now()) : null;
+    return {
+      name: f.flightNumber || "This flight",
+      title: title(f),
+      tracked: t ? { outTime: t.outTime, offTime: t.offTime, onTime: t.onTime, inTime: t.inTime } : undefined,
+      movesTo: (out) => {
+        const d = dateForOut(f, out, read.scheduledOut || f.scheduledOut);
+        return d && d !== f.date ? formatDay(d) : null;
+      },
+      other: other ? { id: other.id, name: other.flightNumber || "another flight", title: title(other) } : undefined,
+    };
+  }, [airportPref]);
+  // The photo is of another flight: handed to that one's form, which the check
+  // opens (`photo-review.tsx`), to be checked there.
+  const photoToOther = useCallback((flightId: string, read: ReadPhoto) => askPhotoFor(flightId, null, Date.now(), read), []);
+  const photo = usePhotoReader(handleOCRDataExtracted, photoAbout, photoToOther);
   const photoRead_ = photo.read;
+  const photoCheck = photo.check;
   // A photo asked for from OUTSIDE the form (the Capture Times shortcut, a
   // deck card, a photo shared into the app — `photo-intent.ts`): with the
   // photo, read it now; without, bring the photo row into view, lit, for the
@@ -1834,6 +1880,10 @@ function FlightFormImpl({
     const take = () => {
       const intent = takePhotoIntent(shownFlightId);
       if (!intent) return;
+      if (intent.done) {
+        void photoCheck(intent.done);
+        return;
+      }
       if (intent.file) {
         void photoRead_(intent.file);
         return;
@@ -1847,7 +1897,7 @@ function FlightFormImpl({
     };
     take();
     return onPhotoIntent(take);
-  }, [shownFlightId, photoRead_]);
+  }, [shownFlightId, photoRead_, photoCheck]);
   useEffect(() => {
     if (!photoRowLit) return;
     const id = window.setTimeout(() => setPhotoRowLit(false), 2400);

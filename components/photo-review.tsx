@@ -11,6 +11,7 @@
  * |---|---|
  * | the photo | as taken, each time it read OUTLINED where it was read and named (OUT / OFF / ON / IN) — `locateReadTimes` |
  * | the times | Out, Off, On, In in a column, each as read, editable in place; one the read was unsure of says so; one an hour or more from flight tracking's says that too |
+ * | the flight | which flight they go into, and its day; an OUT that puts it on another day says which. When the photo is of ANOTHER flight (`lib/utils/photo-flight.ts` — the outbound's photo opened on the return, 23 Dec 2026) it says so and offers that one first |
  * | a row tapped | its outline is lit on the photo and the others dimmed, so "is this the number it took?" is one look |
  * | Use Times | the times — as checked — go into the form, the flight's own; nothing is written before |
  * | Cancel | nothing is written |
@@ -19,13 +20,15 @@
  * closes as this one opens.
  */
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { AlertTriangle } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MODAL_SCRIM, RadialBlurBackdrop } from "@/components/ui/chrome-overlays"
 import { OCR_MAX_SIDE } from "@/lib/ocr/limits"
 import type { OooiReadField, ReadRegion } from "@/lib/ocr"
+import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { cn } from "@/lib/utils"
 
 export const REVIEW_FIELDS: readonly OooiReadField[] = ["outTime", "offTime", "onTime", "inTime"]
@@ -38,8 +41,21 @@ export interface PhotoReview {
   times: Partial<Record<OooiReadField, string>>
   unsure: OooiReadField[]
   regions: Partial<Record<OooiReadField, ReadRegion>>
+  about?: PhotoAbout
+}
+
+/** The flight the times are about to go into. */
+export interface PhotoAbout {
+  /** "TR125" — or "This flight". */
+  name: string
+  /** "TR125 · CSX–SIN · Wed, 23 Dec 26". */
+  title: string
   /** Flight tracking's times for this flight, where it has them — the distance check. */
   tracked?: Partial<Record<OooiReadField, string>>
+  /** The day an OUT of `out` puts the flight on, where that is not the day it is on. */
+  movesTo?: (out: string) => string | null
+  /** The flight the photo is of, when it is not this one. */
+  other?: { id: string; name: string; title: string }
 }
 
 /** "0455" / "4:55" / "04:55" → "04:55"; "" stays blank; anything else null. */
@@ -63,38 +79,73 @@ const apart = (a: string, b: string) => {
 export function PhotoReviewDialog({
   review,
   onUse,
+  onOther,
   onCancel,
 }: {
   review: PhotoReview | null
   onUse: (times: Partial<Record<OooiReadField, string>>) => void
+  onOther: (flightId: string, times: Partial<Record<OooiReadField, string>>) => void
   onCancel: () => void
 }) {
+  // Opening another flight waits for the dialog to have CLOSED: it closes
+  // through its own history entry, and a flight opened first was undone by it.
+  const afterRef = useRef<(() => void) | null>(null)
   return (
-    <Dialog open={!!review} onOpenChange={(open) => !open && onCancel()}>
+    <Dialog
+      open={!!review}
+      onOpenChange={(open) => {
+        if (open) return
+        const after = afterRef.current
+        afterRef.current = null
+        if (after) after()
+        else onCancel()
+      }}
+    >
       <DialogContent
         className="z-[110] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl sm:max-w-md"
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
         backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
         showCloseButton={false}
+        // Not into Out: that raised a phone's keyboard and dimmed the other outlines.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement).focus()
+        }}
       >
         <DialogHeader className="space-y-0 px-5 pt-5 text-left">
           <DialogTitle className="text-base">Check the times</DialogTitle>
-          <DialogDescription className="text-xs">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
+          {review?.about && <p className="pt-1 text-sm font-medium tabular-nums">{review.about.title}</p>}
+          <DialogDescription className="pt-0.5 text-xs">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
         </DialogHeader>
         {/* Keyed on the photo: each read starts from what it read. */}
-        {review && <ReviewBody key={review.url} review={review} onUse={onUse} onCancel={onCancel} />}
+        {review && <ReviewBody key={review.url} review={review} onUse={onUse} onOther={onOther} onCancel={onCancel} afterRef={afterRef} />}
       </DialogContent>
     </Dialog>
   )
 }
 
+/** Opens another flight where this one is open: the page's own detail, else the logbook's. */
+function useOpenFlight() {
+  const { setSelectedId } = useDetailPanel()
+  const router = useRouter()
+  const pathname = usePathname()
+  return (id: string) => {
+    if (pathname === "/" || pathname === "/logbook" || pathname === "/summary") setSelectedId(id)
+    else router.push(`/logbook?selected=${id}`)
+  }
+}
+
 function ReviewBody({
   review,
   onUse,
+  onOther,
   onCancel,
+  afterRef,
 }: {
+  afterRef: React.RefObject<(() => void) | null>
   review: PhotoReview
   onUse: (times: Partial<Record<OooiReadField, string>>) => void
+  onOther: (flightId: string, times: Partial<Record<OooiReadField, string>>) => void
   onCancel: () => void
 }) {
   // What the pilot has in each box, as typed ("0455").
@@ -117,6 +168,16 @@ function ReviewBody({
   const invalid = REVIEW_FIELDS.some((k) => parsed[k] === null)
   const any = REVIEW_FIELDS.some((k) => parsed[k])
 
+  const about = review.about
+  const openFlight = useOpenFlight()
+  const other = about?.other
+  const moved = parsed.outTime ? about?.movesTo?.(parsed.outTime) : null
+  const checkedTimes = () => {
+    const times: Partial<Record<OooiReadField, string>> = {}
+    for (const k of REVIEW_FIELDS) if (parsed[k]) times[k] = parsed[k] as string
+    return times
+  }
+
   const view = size ? Math.min(1, OCR_MAX_SIDE / Math.max(size.w, size.h)) : 1
   const vw = size ? size.w * view : 0
   const vh = size ? size.h * view : 0
@@ -125,6 +186,15 @@ function ReviewBody({
   return (
     <>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-3 overscroll-contain">
+          {/* Not this flight's photo: said before anything else, with the flight it is of. */}
+          {other && (
+            <div role="alert" className="mb-3 rounded-2xl border border-status-warning/60 px-4 py-3 text-sm">
+              <p className="font-semibold text-status-warning">
+                These look like {other.name}&rsquo;s times, not {about.name === "This flight" ? "this flight" : about.name}&rsquo;s
+              </p>
+              <p className="pt-0.5 text-xs text-muted-foreground tabular-nums">{other.title}</p>
+            </div>
+          )}
           {(
             // The photo, the outlines laid exactly over it: the box is the
             // image's own drawn size, so the SVG's viewBox maps 1:1.
@@ -180,7 +250,7 @@ function ReviewBody({
             {REVIEW_FIELDS.map((k) => {
               const value = parsed[k]
               const unsure = review.unsure.includes(k) && typed[k] === (review.times[k] ?? "").replace(":", "")
-              const tracked = review.tracked?.[k]
+              const tracked = about?.tracked?.[k]
               const gap = value && tracked ? apart(value, tracked) : 0
               const located = !!review.regions[k]
               const note =
@@ -188,6 +258,8 @@ function ReviewBody({
                   ? { text: "Not a time", warn: true }
                   : unsure
                     ? { text: "Unsure · check", warn: true }
+                    : k === "outTime" && moved
+                      ? { text: `Moves the flight to ${moved}`, warn: true }
                     : gap >= 60
                       ? { text: `Tracked ${tracked} · ${Math.floor(gap / 60)}:${String(gap % 60).padStart(2, "0")} apart`, warn: true }
                       : value && !located && review.times[k]
@@ -230,20 +302,34 @@ function ReviewBody({
           </div>
         </div>
         <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-          <Button variant="outline" className="h-11 px-4" onClick={onCancel}>
+          <Button variant="outline" className={cn("h-11", other ? "px-3.5" : "px-4")} onClick={onCancel}>
             Cancel
           </Button>
           <Button
-            className="h-11 px-5 font-semibold"
+            variant={other ? "outline" : "default"}
+            className={cn("h-11 font-semibold", other ? "px-3.5" : "px-5")}
             disabled={invalid || !any}
-            onClick={() => {
-              const times: Partial<Record<OooiReadField, string>> = {}
-              for (const k of REVIEW_FIELDS) if (parsed[k]) times[k] = parsed[k] as string
-              onUse(times)
-            }}
+            onClick={() => onUse(checkedTimes())}
           >
-            Use Times
+            {other ? "Use Here" : "Use Times"}
           </Button>
+          {other && (
+            <DialogClose asChild>
+              <Button
+                className="h-11 px-3.5 font-semibold"
+                disabled={invalid || !any}
+                onClick={() => {
+                  const times = checkedTimes()
+                  afterRef.current = () => {
+                    onOther(other.id, times)
+                    openFlight(other.id)
+                  }
+                }}
+              >
+                Open {other.name}
+              </Button>
+            </DialogClose>
+          )}
         </div>
     </>
   )
