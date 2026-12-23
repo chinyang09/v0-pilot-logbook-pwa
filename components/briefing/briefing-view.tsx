@@ -35,11 +35,11 @@ import { NoteText } from "./note-text"
 import { firCrossings } from "@/lib/briefing/journal"
 import { hhmm, initA, initB, tonnes, type McduPage } from "@/lib/briefing/mcdu"
 import { groupNotams, notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/notams"
-import { highlightSpans, notamBody, notamTitle, reflowLines, type TextBlock } from "@/lib/briefing/notam-text"
+import { highlightSpans, notamBody, notamTitle, reflowLines, splitItem, type TextBlock } from "@/lib/briefing/notam-text"
 import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alternate-wx"
 import { routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
-import { stationsOf, type Briefing, type BriefingStation } from "@/lib/briefing/types"
+import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
 import { saveBriefingNote, setNotamFlag } from "@/lib/db"
 import { refreshBriefingCaches, useBriefingNote, useNotamRegister } from "@/hooks/data/use-briefings"
 import { useAirportInfo } from "@/hooks/use-airport-info"
@@ -53,7 +53,7 @@ import type { BriefingNoteRecord, BriefingRecord, FrequencyNote, ProcedureRow } 
 
 /* ── the sections ────────────────────────────────────────────────────────── */
 
-export type BriefingSectionKey = "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather" | "changes"
+export type BriefingSectionKey = "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather" | "changes" | "revision"
 
 export interface BriefingSectionDef {
   key: BriefingSectionKey
@@ -77,6 +77,8 @@ export const BRIEFING_SECTIONS: BriefingSectionDef[] = [
   { key: "weather", label: "Weather", title: "Weather" },
   // The top up: what this flight's brief says differently from the one it was prepared from (`prep.ts`).
   { key: "changes", label: "Changes", title: "Changes" },
+  // What a newer plan of the SAME flight changed from the one held before it (`revision.ts`).
+  { key: "revision", label: "What Changed", title: "What Changed" },
 ]
 
 /** The sections that come with a brief and are read, not keyed — the page's Brief list. */
@@ -566,6 +568,14 @@ function FplnSection({ b }: { b: Briefing }) {
           <Fig label="Distance" value={b.route.groundNm !== null ? `${b.route.groundNm}nm` : "—"} sub={b.route.airNm !== null ? `${b.route.airNm}nm air` : undefined} />
           <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${b.route.schedDep}–${b.route.schedArr}Z`} />
         </div>
+        {(b.route.levels?.length ?? 0) > 1 && (
+          <div className="border-t border-border/70 px-4 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Levels</p>
+            <p data-selectable className="mt-0.5 text-[14px] leading-snug tabular-nums text-foreground">
+              {b.route.levels!.map((l) => (l.at ? `${l.at}/FL${l.fl}` : `FL${l.fl}`)).join(" • ")}
+            </p>
+          </div>
+        )}
         <NavLog b={b} />
       </FormSection>
       <Procedures b={b} note={note} route={route} />
@@ -742,14 +752,14 @@ function Blocks({ blocks }: { blocks: TextBlock[] }) {
 
 /** "- TEXT", "A) TEXT", "2.1 TEXT": the marker in a gutter so the lines under it align. */
 function ItemLine({ text }: { text: string }) {
-  const m = text.match(/^(\S+)\s+([\s\S]*)$/) ?? text.match(/^(\d+\.)([\s\S]*)$/)
+  const m = splitItem(text)
   if (!m) return <p><Marked text={text} /></p>
-  const marker = m[1] === "-" || m[1] === "*" ? "•" : m[1]
+  const marker = m.marker === "-" || m.marker === "*" ? "•" : m.marker
   return (
     <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
       <span className="min-w-3 tabular-nums text-muted-foreground">{marker}</span>
       <span>
-        <Marked text={m[2]} />
+        <Marked text={m.text} />
       </span>
     </p>
   )
@@ -1259,6 +1269,7 @@ export function BriefingSectionPanel({
       {section === "airports" && <AirportsSection airports={airportsOfBriefing(b)} />}
       {section === "weather" && <WeatherSection b={b} />}
       {section === "changes" && changesFrom?.data && <ChangesSection from={changesFrom} latest={b} />}
+      {section === "revision" && b.revision && <RevisionSection b={b} revision={b.revision} />}
     </ReadingPanel>
   )
 }
@@ -1302,7 +1313,11 @@ export function RouteNotesPanel({ dep, arr, description, sectors }: { dep: strin
 /* ── the top up: what changed since the brief it was prepared from ──────── */
 
 const CHANGE_GROUPS: { title: string; kinds: BriefingChange["kind"][] }[] = [
+  { title: "Aircraft", kinds: ["aircraft"] },
+  { title: "Schedule", kinds: ["schedule"] },
   { title: "Route", kinds: ["route", "runway", "procedure", "level"] },
+  { title: "Fuel", kinds: ["fuel"] },
+  { title: "Weights · Take-Off", kinds: ["weight"] },
   { title: "Alternates", kinds: ["alternate"] },
   { title: "NOTAMs", kinds: ["notam"] },
   { title: "INTAMs", kinds: ["intam"] },
@@ -1324,12 +1339,48 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
       <p className="px-1 text-[12px] text-muted-foreground">
         Since {since}. The aeroplane, fuel and weights are this flight&apos;s own, so they are not compared.
       </p>
+      <ChangeGroups changes={changes} />
+    </div>
+  )
+}
+
+/**
+ * What a newer plan of this flight changed from the one held before it — the
+ * aeroplane, fuel and weights too, which are the pilot's to key again.
+ */
+function RevisionSection({ b, revision }: { b: Briefing; revision: BriefingRevision }) {
+  if (revision.changes.length === 0)
+    return <p className="px-1 text-[14px] text-muted-foreground">OFP {b.flight.ofpVersion} says the same as OFP {revision.ofpVersion}.</p>
+  return (
+    <div className="space-y-3">
+      <p className="px-1 text-[12px] text-muted-foreground">
+        OFP {b.flight.ofpVersion} replaced OFP {revision.ofpVersion}.
+      </p>
+      <ChangeGroups changes={revision.changes} />
+    </div>
+  )
+}
+
+/** A figure's change fits one line: the label, what it was, what it is. */
+const isFigure = (c: BriefingChange) => !!c.before && !!c.after && c.before.length <= 14 && c.after.length <= 14
+
+function ChangeGroups({ changes }: { changes: readonly BriefingChange[] }) {
+  return (
+    <>
       {CHANGE_GROUPS.map((g) => {
         const rows = changes.filter((c) => g.kinds.includes(c.kind))
         if (rows.length === 0) return null
         return (
           <FormSection key={g.title} title={g.title}>
-            {rows.map((c, i) => (
+            {rows.map((c, i) => isFigure(c) ? (
+              <div key={`${c.label}:${i}`} className="row-divider flex items-baseline justify-between gap-3 px-4 py-2.5 text-[13px] tabular-nums">
+                <p className="min-w-0 truncate text-muted-foreground">{c.label}</p>
+                <p data-selectable className="shrink-0">
+                  <span className="mr-2 text-[12px] text-muted-foreground line-through">{c.before}</span>
+                  <span className="font-semibold text-foreground">{c.after}</span>
+                </p>
+              </div>
+            ) : (
               <div key={`${c.label}:${i}`} className="row-divider px-4 py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{c.label}</p>
@@ -1352,7 +1403,7 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
           </FormSection>
         )
       })}
-    </div>
+    </>
   )
 }
 
@@ -1391,6 +1442,7 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
     case "weather":
       return join(briefingAirports(airportsOfBriefing(b)).main.map((s) => s.icao))
     case "changes":
+    case "revision":
       return ""
   }
 }

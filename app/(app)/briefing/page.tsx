@@ -31,7 +31,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Building2, Check, ChevronRight, CloudSun, FileText, FileUp, History, MapPinned, ScrollText } from "lucide-react"
+import { Building2, Check, ChevronRight, CloudSun, FileDiff, FileText, FileUp, History, MapPinned, ScrollText } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
@@ -61,6 +61,7 @@ import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useNotamRegister, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
 import { importBriefingFile } from "@/lib/briefing/import"
+import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
 import { groupNotams, notamCounts } from "@/lib/briefing/notams"
 import { showToast } from "@/lib/utils/undo-toast"
 import { appAlert } from "@/lib/utils/app-alert"
@@ -81,6 +82,7 @@ const ICONS: Partial<Record<BriefingSectionKey, React.ComponentType<{ className?
   airports: Building2,
   weather: CloudSun,
   changes: History,
+  revision: FileDiff,
 }
 
 const isSection = (s: string | null): s is BriefingSectionKey => !!s && BRIEFING_SECTIONS.some((x) => x.key === s)
@@ -205,7 +207,8 @@ function BriefingPage() {
     if (!file) return
     setBusy(true)
     try {
-      const { record, notams, newNotams, aircraft } = await importBriefingFile(file)
+      const result = await importBriefingFile(file)
+      const { record, aircraft } = result
       await refreshBriefingCaches()
       if (aircraft) void refreshAllData()
       // Another flight's brief, to prepare this one from: kept as that
@@ -215,7 +218,9 @@ function BriefingPage() {
         showToast(`${record.flightNumber} ${record.dep}–${record.arr} · ${formatDay(record.date, { weekday: false })} saved · preparing from it`)
         return
       }
-      showToast(`${record.flightNumber} ${record.dep}–${record.arr} briefing saved · ${notams} NOTAMs, ${newNotams} new`)
+      showToast(importMessage(result))
+      // A new plan over this one: beside the list, straight to what it changed.
+      if (result.kind === "revised" && isDesktop && record.id === id) setSelectedId("revision", { explicit: false })
       if (record.id !== id) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
     } catch (e) {
       void appAlert({ title: "Briefing Not Imported", message: e instanceof Error ? e.message : "This PDF could not be read as a briefing package." })
@@ -271,8 +276,9 @@ function BriefingPage() {
     let first: BriefingSectionKey | null = null
     let panel: (key: BriefingSectionKey) => ReactNode = () => null
     if (briefing && b) {
-      available = BRIEFING_SECTIONS.map((s) => s.key).filter((k) => k !== "changes" || !!startingPoint)
-      first = "init-a"
+      available = BRIEFING_SECTIONS.map((s) => s.key).filter((k) => (k === "changes" ? !!startingPoint : k !== "revision" || !!b.revision))
+      // A plan that replaced another opens on what it changed.
+      first = b.revision?.changes.length ? "revision" : "init-a"
       panel = (key) =>
         key === "changes" ? (
           <BriefingSectionPanel record={briefing} section="changes" changesFrom={startingPoint} sectors={detailSwitch} />
@@ -346,6 +352,17 @@ function BriefingPage() {
             {formatDay(b.flight.date)} · {b.route.schedDep}–{b.route.schedArr}Z · {b.flight.registration} {b.flight.aircraftType} · OFP{" "}
             {b.flight.ofpVersion}
           </p>
+          {b.revision && (
+            <SectionList
+              title={`Revised · OFP ${b.revision.ofpVersion} → OFP ${b.flight.ofpVersion}`}
+              keys={["revision"]}
+              render={() => revisionSummary(b.revision!)}
+              selected={isDesktop ? selectedId : null}
+              onSelect={(k) => setSelectedId(k)}
+              // Another aeroplane is a caution: its fuel, weights and speeds are all to be keyed again.
+              tone={() => (aircraftChange(b.revision!) ? "text-status-warning" : b.revision!.changes.length ? "text-primary" : undefined)}
+            />
+          )}
           {changes && startingPoint && (
             <SectionList
               title="Top Up"

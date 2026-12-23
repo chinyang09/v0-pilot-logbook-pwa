@@ -37,6 +37,28 @@ export interface Briefing {
   stations: BriefingStation[]
   notams: NotamBulletin
   intams: Intam[]
+  /** The plan this one REPLACED on the device and what it changed (`revision.ts`). Absent on a first import. */
+  revision?: BriefingRevision
+}
+
+export interface BriefingRevision {
+  /** The plan that was held before ("3"). */
+  ofpVersion: string
+  /** The aeroplane it was planned on. */
+  registration: string
+  changes: BriefingChange[]
+}
+
+export type ChangeKind = "aircraft" | "schedule" | "route" | "runway" | "procedure" | "level" | "fuel" | "weight" | "alternate" | "notam" | "intam"
+
+export interface BriefingChange {
+  kind: ChangeKind
+  /** What it is about ("Route", "SID", "Alternate WADL"). */
+  label: string
+  /** Then ("" for an addition). */
+  before: string
+  /** Now ("" for one that is gone). */
+  after: string
 }
 
 export interface BriefingFlight {
@@ -69,7 +91,10 @@ export interface BriefingRoute {
   atc: string
   depRunway: string
   arrRunway: string
+  /** The level the flight first climbs to; the steps after it are in `levels`. */
   cruiseFl: number | null
+  /** Every cruise level in order, `at` where it is taken up ("" for the first). Absent on a briefing read before Dec 2026. */
+  levels?: { at: string; fl: number }[]
   costIndex: number | null
   rules: string
   groundNm: number | null

@@ -75,6 +75,7 @@ import { ImportStatusDialog, type ImportStage } from "./import-status-dialog";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/lib/utils/undo-toast";
 import { importBriefingFile, isBriefingFile } from "@/lib/briefing/import";
+import { importsMessage } from "@/lib/briefing/revision";
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
@@ -343,11 +344,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         }
         const last = saved[saved.length - 1];
         const r = last.record;
-        showToast(
-          saved.length > 1
-            ? `${saved.length} briefings saved · ${saved.map((s) => s.record.flightNumber).join(", ")}`
-            : `${r.flightNumber} ${r.dep}–${r.arr} briefing saved · ${last.notams} NOTAMs${last.newNotams ? `, ${last.newNotams} new` : ""}`,
-        );
+        showToast(importsMessage(saved));
         if (files.length === 0) {
           setBusy(false);
           onResetPicker();
