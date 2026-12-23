@@ -69,7 +69,10 @@ export interface BriefingRoute {
   atc: string
   depRunway: string
   arrRunway: string
+  /** The level the flight first climbs to; the steps after it are in `levels`. */
   cruiseFl: number | null
+  /** Every cruise level in order, `at` where it is taken up ("" for the first). Absent on a briefing read before Dec 2026. */
+  levels?: { at: string; fl: number }[]
   costIndex: number | null
   rules: string
   groundNm: number | null

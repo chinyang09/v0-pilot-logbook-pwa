@@ -9,7 +9,8 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { isBriefingPackage, notamKey, parseBriefing, readRoute, splitSections } from "../parse"
+import { isBriefingPackage, latestOf, notamKey, parseBriefing, readLevels, readRoute, splitSections } from "../parse"
+import { initA } from "../mcdu"
 import { firCrossings, journalOf } from "../journal"
 
 const pages = (name: string): string[][] => JSON.parse(readFileSync(path.join(__dirname, "fixtures", `${name}.pages.json`), "utf8"))
@@ -17,6 +18,12 @@ const out = pages("tr438-wsss-wbgg")
 const back = pages("tr439-wbgg-wsss")
 /** TR552 WSSS–VVTS (25 Nov 26): a route too long for one line of the print. */
 const wrapped = pages("tr552-wsss-vvts")
+/**
+ * TR125 ZGHA–WSSS (23 Dec 26): two plans in one PDF, cruise levels that step
+ * (China's metres), navaids on the route. Of plan 1's package only the first
+ * page of each section is kept.
+ */
+const revised = pages("tr125-zgha-wsss")
 
 describe("the package's sections", () => {
   it("are found by their titles, the OFP printed twice", () => {
@@ -279,7 +286,62 @@ describe("TR552 WSSS–VVTS — the route wraps onto a second line", () => {
   })
 })
 
+describe("TR125 ZGHA–WSSS — a revised plan, stepped levels, navaids on the route", () => {
+  const b = parseBriefing(revised)
+
+  it("reads every section from the LATEST plan the PDF holds", () => {
+    const sections = splitSections(revised)
+    expect(sections.filter((s) => s.title === "NOTAM").map((s) => s.plan)).toEqual([1, 2])
+    expect(latestOf(sections, "INTAM")!.plan).toBe(2)
+    expect(latestOf(sections, "OPTIFLIGHT BRIEFING")).toBeNull()
+    expect(b.flight).toMatchObject({ number: "TR125", dep: "ZGHA", arr: "WSSS", registration: "9V-NCH", ofpVersion: "2" })
+    // Plan 2 adds 200kg over plan 1, and files F360 at 459 knots where plan 1 had 458.
+    expect([b.fuel.additional.kg, b.fuel.inTanks.kg]).toEqual([200, 14014])
+    expect(b.route.atc).toMatch(/ESPOB\/N0459F360 DCT ELALO$/)
+    expect(b.notams.items).toHaveLength(120)
+    expect(b.intams).toHaveLength(8)
+  })
+
+  it("reads the cruise levels, the first of them the one keyed on INIT A", () => {
+    expect(b.route.cruiseFl).toBe(246)
+    expect(b.route.levels!.map((l) => `${l.at}/${l.fl}`)).toEqual(["/246", "IDAXI/311", "NNX/321", "NLG/331", "TAMOT/320", "EXOTO/350", "ESPOB/360"])
+    expect(b.winds).toMatchObject({ cruiseOat: -18, tropopause: 517 })
+    expect(initA(b).rows[5][0]).toMatchObject({ label: "CRZ FL/TEMP", value: "FL246/-18°" })
+  })
+
+  it("keeps the navaids in the nav log", () => {
+    const names = b.navlog.map((p) => p.name)
+    for (const vor of ["NNX", "WYN", "NLG", "PTH", "CN"]) expect(names).toContain(vor)
+    expect(b.navlog.find((p) => p.name === "CN")).toMatchObject({ elapsedMin: 180, level: "350", legNm: 101, toGoNm: 520, fuelRemainingKg: 5300 })
+  })
+})
+
+describe("the nav log is whole", () => {
+  it.each([
+    ["TR438", out],
+    ["TR439", back],
+    ["TR552", wrapped],
+    ["TR125", revised],
+  ])("%s's legs add up to the OFP's ground miles", (_, p) => {
+    const b = parseBriefing(p)
+    const sum = b.navlog.reduce((a, x) => a + (x.legNm ?? 0), 0)
+    expect(Math.abs(sum - b.route.groundNm!)).toBeLessThanOrEqual(3)
+  })
+})
+
+describe("cruise levels", () => {
+  it("reads one level, a stepped profile, and one wrapped onto a second line", () => {
+    expect(readLevels(["SIN/290"])).toEqual([{ at: "", fl: 290 }])
+    expect(readLevels(["CSX/246/IDAXI/311/", "NNX/321"])).toEqual([{ at: "", fl: 246 }, { at: "IDAXI", fl: 311 }, { at: "NNX", fl: 321 }])
+    expect(readLevels(["SIN/260/ROBMO/290", "SCHED DEP 0530 UTC"])).toHaveLength(2)
+    expect(readLevels(["TGW/125/ZGHA-WSSS"])).toEqual([])
+  })
+})
+
 describe("a NOTAM's key", () => {
+  it("tells two runways apart when they are printed against RWY", () => {
+    expect(notamKey("ZHHH", "RWY04/22 CLSD DUE TO MAINT.")).not.toBe(notamKey("ZHHH", "RWY05/23 CLSD DUE TO MAINT."))
+  })
   it("is the same when it is re-issued under a new number or new dates", () => {
     const a = notamKey("WSSS", "SX0151/26 AIP SUPPLEMENT\nVALIDITY:03SEP26 - 24DEC26\nRWY 02R/20L WILL NOT BE AVBL")
     const b = notamKey("WSSS", "SX0188/26 AIP SUPPLEMENT\nVALIDITY: 03SEP26 - 31JAN27\nRWY 02R/20L  WILL NOT BE AVBL")

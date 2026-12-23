@@ -35,7 +35,7 @@ import { NoteText } from "./note-text"
 import { firCrossings } from "@/lib/briefing/journal"
 import { hhmm, initA, initB, tonnes, type McduPage } from "@/lib/briefing/mcdu"
 import { groupNotams, notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/notams"
-import { highlightSpans, notamBody, notamTitle, reflowLines, type TextBlock } from "@/lib/briefing/notam-text"
+import { highlightSpans, notamBody, notamTitle, reflowLines, splitItem, type TextBlock } from "@/lib/briefing/notam-text"
 import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alternate-wx"
 import { routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
@@ -566,6 +566,14 @@ function FplnSection({ b }: { b: Briefing }) {
           <Fig label="Distance" value={b.route.groundNm !== null ? `${b.route.groundNm}nm` : "—"} sub={b.route.airNm !== null ? `${b.route.airNm}nm air` : undefined} />
           <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${b.route.schedDep}–${b.route.schedArr}Z`} />
         </div>
+        {(b.route.levels?.length ?? 0) > 1 && (
+          <div className="border-t border-border/70 px-4 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Levels</p>
+            <p data-selectable className="mt-0.5 text-[14px] leading-snug tabular-nums text-foreground">
+              {b.route.levels!.map((l) => (l.at ? `${l.at}/FL${l.fl}` : `FL${l.fl}`)).join(" • ")}
+            </p>
+          </div>
+        )}
         <NavLog b={b} />
       </FormSection>
       <Procedures b={b} note={note} route={route} />
@@ -742,14 +750,14 @@ function Blocks({ blocks }: { blocks: TextBlock[] }) {
 
 /** "- TEXT", "A) TEXT", "2.1 TEXT": the marker in a gutter so the lines under it align. */
 function ItemLine({ text }: { text: string }) {
-  const m = text.match(/^(\S+)\s+([\s\S]*)$/) ?? text.match(/^(\d+\.)([\s\S]*)$/)
+  const m = splitItem(text)
   if (!m) return <p><Marked text={text} /></p>
-  const marker = m[1] === "-" || m[1] === "*" ? "•" : m[1]
+  const marker = m.marker === "-" || m.marker === "*" ? "•" : m.marker
   return (
     <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
       <span className="min-w-3 tabular-nums text-muted-foreground">{marker}</span>
       <span>
-        <Marked text={m[2]} />
+        <Marked text={m.text} />
       </span>
     </p>
   )

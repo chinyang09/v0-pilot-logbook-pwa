@@ -7,7 +7,9 @@
  *
  * - SECTIONS by the title under the running header ("OFP", "NOTAM",
  *   "INTAM" …); a page with no title continues the one before. The OFP is
- *   printed twice (alone, then in the package) and the first copy is read.
+ *   printed twice (alone, then in the package). After a revision the PDF holds
+ *   a whole package PER PLAN, oldest first: every section is read from the
+ *   LATEST (`latestOf`).
  * - The OFP's figures by their LABELS ("BURNOFF 01.07 002566", "PZFW 54877
  *   ...... 64300"), dots read as nothing.
  * - The nav log as its two-line records: name / elapsed / leg time, then the
@@ -59,21 +61,47 @@ const FURNITURE = [
   /^\s*[A-Z]{3} ?\d+\/\d{1,2}[A-Za-z]{3}\d{2}\/[A-Z]{4}-[A-Z]{4} Reg:/,
   /^\s*[A-Z]{3}\/\d+\/[A-Z]{4}-[A-Z]{4}\s*$/,
 ]
+/** The package header's plan: "TGW 125/23Dec26/ZGHA-WSSS Reg:9VNCH OFP:2/0/0" → 2. */
+const HEADER_OFP = /^\s*[A-Z]{3} ?\d+\/\d{1,2}[A-Za-z]{3}\d{2}\/[A-Z]{4}-[A-Z]{4} Reg:\s*\w+\s+OFP:\s*(\d+)/
 const isFurniture = (l: string) => FURNITURE.some((r) => r.test(l))
 
+export interface Section {
+  title: string
+  lines: string[]
+  /** Which plan it belongs to: its page header's OFP number, else the "PLAN n" printed in it, else the section before it's. */
+  plan: number
+}
+
 /** The package as its sections, each the lines it holds (furniture removed). */
-export function splitSections(pages: string[][]): { title: string; lines: string[] }[] {
-  const out: { title: string; lines: string[] }[] = []
+export function splitSections(pages: string[][]): Section[] {
+  const out: Section[] = []
   for (const page of pages) {
     const lines = page.filter((l) => !isFurniture(l))
     const first = lines.findIndex((l) => l.trim() !== "")
     if (first < 0) continue
     const title = TITLES.find((t) => lines[first].trim() === t)
-    if (title) out.push({ title, lines: lines.slice(first + 1) })
+    const plan = Number(find(page, HEADER_OFP)?.[1] ?? 0)
+    if (title) out.push({ title, lines: lines.slice(first + 1), plan })
     else if (out.length) out[out.length - 1].lines.push(...lines)
-    else out.push({ title: "", lines })
+    else out.push({ title: "", lines, plan })
   }
+  // A page with no header (the cover's OFP, the OptiClimb sheet) says its plan itself, or is in its neighbour's.
+  out.forEach((s, i) => {
+    if (!s.plan) s.plan = Number(find(s.lines, /^\s*PLAN (\d+)\s*$/)?.[1] ?? out[i - 1]?.plan ?? 0)
+  })
   return out
+}
+
+/**
+ * A section's lines from the latest plan the PDF holds. TR125 (23 Dec 26) came
+ * as plan 1 and plan 2 in one file; read by the first title found, the fuel
+ * was plan 2's (its OFP leads the file) while the NOTAMs, the INTAMs and the
+ * "OFP 1" on the page were the plan it replaced.
+ */
+export function latestOf(sections: Section[], title: string): Section | null {
+  let best: Section | null = null
+  for (const s of sections) if (s.title === title && (!best || s.plan > best.plan)) best = s
+  return best
 }
 
 /* ── small readers ───────────────────────────────────────────────────────── */
@@ -167,6 +195,49 @@ export function readRoute(ofp: string[]): RegExpMatchArray | null {
     }
   }
   return null
+}
+
+export interface LevelStep {
+  /** Where the level is taken up: "" for the first, from departure. */
+  at: string
+  fl: number
+}
+
+/**
+ * The cruise levels in order — "SIN/290", or with steps
+ * "CSX/246/IDAXI/311/NNX/321". The first is the level the flight climbs to
+ * (INIT A's CRZ FL). Only a line that was one level alone used to be read, so
+ * a flight with a step had none.
+ */
+export function readLevels(ofp: string[]): LevelStep[] {
+  const i = ofp.findIndex((l) => /^\s*[A-Z]{3}\/\d{3}(?:\/[A-Z0-9]{2,7}\/\d{3})*(?:\/[A-Z0-9]{0,7})?\s*$/.test(l))
+  if (i < 0) return []
+  let joined = ofp[i].trim()
+  // A long profile runs past the print's width, as the route does.
+  for (let j = i + 1; j < Math.min(ofp.length, i + 4) && /^\s*\/?[A-Z0-9]{2,7}(?:\/[A-Z0-9]{2,7})*\/?\s*$/.test(ofp[j]) && /\//.test(ofp[j]); j++) {
+    const next = ofp[j].trim()
+    joined += joined.endsWith("/") || next.startsWith("/") ? next : `/${next}`
+  }
+  return [...joined.matchAll(/([A-Z0-9]{2,7})\/(\d{3})(?=\/|$)/g)].map((m, k) => ({ at: k === 0 ? "" : m[1], fl: Number(m[2]) }))
+}
+
+/** The filed level where the OFP prints no profile: "F320", or China's metres in tens, "S0750" → 246. */
+function filedLevel(atc: string): number | null {
+  const m = atc.match(/^[NKM]\d{3,4}([FS])(\d{3,4})\b/)
+  if (!m) return null
+  return m[1] === "F" ? Number(m[2]) : Math.round((Number(m[2]) * 10) / 0.3048 / 100)
+}
+
+/** The route as filed, joined over the lines it wraps onto, to the bulletin's first banner. */
+function readAtc(bulletin: string[]): string {
+  const i = bulletin.findIndex((l) => /^\s*[NKM]\d{3,4}[FSAM]\d{3,4}\s/.test(l))
+  if (i < 0) return ""
+  const out: string[] = []
+  for (let j = i; j < Math.min(bulletin.length, i + 10); j++) {
+    if (!bulletin[j].trim() || BANNER.test(bulletin[j])) break
+    out.push(bulletin[j].trim())
+  }
+  return out.join(" ")
 }
 
 function fuelLine(lines: string[], label: string): FuelLine {
@@ -265,7 +336,10 @@ function readProcedure(lines: string[], kind: "SID" | "STAR"): Procedure | null 
   return { name: head[3], runway: head[2], waypoints, totalNm }
 }
 
-const NAV_HEAD = /^\s*(-?[A-Z0-9]{2,7})\s+(\d{2}\.\d{2})\s+(\d+\.\d{2})\b(.*)$/
+// A navaid prints its frequency after its name ("WYN   113.9  00.40 0.06",
+// "CN    375    03.00 0.13"): read without it, every VOR and NDB on the route
+// was missing from the nav log.
+const NAV_HEAD = /^\s*(-?[A-Z0-9]{2,7})\s+(?:\d{3,4}(?:\.\d{1,3})?\s+)?(\d{2}\.\d{2})\s+(\d+\.\d{2})\b(.*)$/
 const NAV_POS = /^\s*([NS]\d{2} \d{2}\.\d) ([EW]\d{3} \d{2}\.\d)\s+(.*)$/
 
 /** The nav log, point by point. */
@@ -423,12 +497,14 @@ function hash(s: string): string {
  * number, a "VALIDITY:" line, the schedule — and their spacing.
  */
 export function notamKey(location: string, text: string): string {
+  // "RWY04/22" is a runway, not a NOTAM number: dropped, two runways' closures
+  // in the same words were one NOTAM, and the second read as already seen.
   const words = text
     .toUpperCase()
     .split("\n")
     .filter((l) => !/^\s*VALIDITY\s*:/.test(l))
     .join(" ")
-    .replace(/\b[A-Z0-9]{1,3}\d{2,5}\/\d{2}\b/g, " ")
+    .replace(/\b(?!RWY)[A-Z0-9]{1,3}\d{2,5}\/\d{2}\b/g, " ")
     .replace(/[^A-Z0-9]+/g, " ")
     .trim()
   return `${location}|${hash(words)}`
@@ -593,24 +669,25 @@ export function isBriefingPackage(pages: string[][]): boolean {
 
 export function parseBriefing(pages: string[][]): Briefing {
   const sections = splitSections(pages)
-  const of = (title: string) => sections.find((s) => s.title === title)?.lines ?? []
+  const of = (title: string) => latestOf(sections, title)?.lines ?? []
   const all = sections.flatMap((s) => s.lines)
   const ofp = of("OFP").length ? of("OFP") : all
+  const plan = Math.max(0, ...sections.map((s) => s.plan))
 
   const flightLine = find(ofp, /^\s*(\w{4,6})\s+([A-Z]{3})(\d{1,4}[A-Z]?)\s+([A-Z]{3})\/([A-Z]{3})\s+ETD\s+(\d{4})\s+(\d{2}[A-Z]{3}\d{2})/)
   const routeNo = find(ofp, /RTE\s+NO\s+(\S+)\s+(\S+)\s+CAPT\s+(.+?)\s*$/)
   const routeText = readRoute(ofp)
   const sched = find(ofp, /SCHED\s+DEP\s+(\d{4})\s+UTC\s+SCHED\s+ARR\s+(\d{4})/)
   const rules = find(ofp, /FLT\s+RULES:\s*(\S+)\s+CRUISE\s+CI\s*(\d+)/)
-  const cruise = find(ofp, /^\s*[A-Z]{3}\/(\d{3})\s*$/)
+  const levels = readLevels(ofp)
   const bulletin = of("NOTAM")
-  const atc = bulletin.find((l) => /^\s*N\d{4}F\d{3}\s/.test(l))?.trim() ?? ""
-  const cruiseFl = num(cruise?.[1]) ?? num(atc.match(/^N\d{4}F(\d{3})/)?.[1])
+  const atc = readAtc(bulletin)
+  const cruiseFl = levels[0]?.fl ?? filedLevel(atc)
   const fuel = readFuel(ofp)
 
   // The IATA number from the dispatch line ("I N F O TR438 WSSS/WBGG").
   const iata = find(of("Additional Info"), /I\s*N\s*F\s*O\s+([A-Z0-9]{2})(\d{1,4}[A-Z]?)\s/)
-  const header = find(pages.flat(), /Reg:\s*(\w+)\s+OFP:\s*(\d+)/)
+  const header = find(pages.flat(), /Reg:\s*(\w+)\s+OFP:/)
   const generated = find(pages.flat(), /Generated\s+Date\s+Time:\s*(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}) UTC/)
   const utcVar = find(ofp, /UTC VAR\s+([+-])(\d{2})(\d{2})/)
 
@@ -639,6 +716,8 @@ export function parseBriefing(pages: string[][]): Briefing {
     : null
 
   const winds = readWinds(ofp, cruiseFl)
+  // Its speeds are for one take-off weight: an older plan's are never shown.
+  const opti = latestOf(sections, "OPTIFLIGHT BRIEFING")
   const airNm = num(find(ofp, /AIR\s+MILES\s+(\d+)/)?.[1])
 
   return {
@@ -651,9 +730,9 @@ export function parseBriefing(pages: string[][]): Briefing {
       arr,
       depIata: iataOf(dep, flightLine?.[4] ?? ""),
       arrIata: iataOf(arr, flightLine?.[5] ?? ""),
-      registration: dashRegistration(header?.[1] ?? flightLine?.[1] ?? ""),
+      registration: dashRegistration(flightLine?.[1] ?? header?.[1] ?? ""),
       aircraftType: routeNo?.[2] ?? "",
-      ofpVersion: header?.[2] ?? find(ofp, /^\s*PLAN (\d+)/)?.[1] ?? "",
+      ofpVersion: plan ? String(plan) : "",
       routeNumber: routeNo?.[1] ?? "",
       captain: routeNo ? titleCase(routeNo[3]) : "",
       arrUtcOffsetMinutes: utcVar ? (utcVar[1] === "-" ? -1 : 1) * (Number(utcVar[2]) * 60 + Number(utcVar[3])) : null,
@@ -667,6 +746,7 @@ export function parseBriefing(pages: string[][]): Briefing {
       depRunway: routeText?.[2] ?? "",
       arrRunway: routeText?.[5] ?? "",
       cruiseFl,
+      levels,
       costIndex: num(rules?.[2]),
       rules: rules?.[1] ?? "",
       groundNm: num(find(ofp, /GND\s+MILES\s+(\d+)/)?.[1]),
@@ -684,7 +764,7 @@ export function parseBriefing(pages: string[][]): Briefing {
     star: readProcedure(ofp, "STAR"),
     navlog: readNavlog(ofp),
     winds,
-    optiClimb: readOptiClimb(of("OPTIFLIGHT BRIEFING")),
+    optiClimb: opti && opti.plan === plan ? readOptiClimb(opti.lines) : null,
     stations,
     notams: readNotams(bulletin),
     intams: readIntams(of("INTAM")),
