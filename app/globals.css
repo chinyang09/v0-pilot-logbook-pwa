@@ -815,11 +815,8 @@ textarea:focus-within {
    move the whole screen): the shell's header takes the arriving page's
    animation, and a copy of the leaving header rides in the leaving page
    (`KeepAlivePages`). */
-/* The Flight Deck's open card leaves and comes back with its page: it fades
-   out on the route's own crossfade, then is hidden, and fades back in. */
-@keyframes deck-card-away { to { opacity: 0; visibility: hidden; } }
-.deck-card-away { animation: deck-card-away var(--nav-cross-ms) linear forwards; }
-.deck-card-back { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
+/* The Flight Deck's open card leaves and comes back WITH its page: it rides
+   the page's own slide and fade frame by frame (`WidgetSheet`), no class. */
 /* A modal's own surface and its scrim (design audit, Dec 2026). The scrim
    fades on the same clock as the surface in BOTH directions — it used to snap
    on at full strength under a sheet that slid in, and the whole thing vanished

@@ -39,6 +39,7 @@ import { usePhotoInputs } from "@/components/photo-inputs"
 import { warmOCR } from "@/lib/ocr/ocr-service"
 import { useSyncState } from "@/components/sync-status"
 import { onPushShift, PUSH_MS } from "@/hooks/use-push-shift"
+import { layoutRectOf } from "@/lib/utils/layout-rect"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
 export type WidgetId = DashboardTile
@@ -73,6 +74,33 @@ const LONG_PRESS_MS = 450
 const CARD_MAX_PX = 480
 /** A card in the grid's place on a wide grid keeps a readable width, over its tile. */
 const REGION_MAX_PX = 720
+/** How long the card rides its page as it comes or goes: the longest of the
+ *  route's slides (globals.css `--nav-axis-ms`, 240ms) with a frame to spare. */
+const RIDE_MS = 280
+type RideMode = "in" | "out" | "move"
+
+/** The card in the grid's place: as tall as the grid's visible part, as wide up to `REGION_MAX_PX`, over its tile. */
+function regionRestOf(region: WidgetAnchor, anchor: WidgetAnchor): WidgetAnchor {
+  const width = Math.min(region.width, REGION_MAX_PX)
+  return {
+    left: Math.min(region.left + region.width - width, Math.max(region.left, anchor.left + anchor.width / 2 - width / 2)),
+    top: region.top,
+    width,
+    height: region.height,
+  }
+}
+/** The veil over the grid: its box a hair wider, on down to the screen's foot. */
+function veilOf(region: WidgetAnchor, vh: number): WidgetAnchor {
+  return { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
+}
+/**
+ * What of the grid the card COVERS: a card filling the grid (a phone) covers
+ * it as its solid veil does, to the screen's foot; a capped one (a wide grid,
+ * the tiles beside it veiled at 75%) only its own box.
+ */
+function coverOf(region: WidgetAnchor, anchor: WidgetAnchor, vh: number): WidgetAnchor {
+  return region.width <= REGION_MAX_PX ? veilOf(region, vh) : regionRestOf(region, anchor)
+}
 
 /** A flagged card's edge: its section's worst state, so the card says it at a glance. */
 const TONE_BORDER = {
@@ -498,91 +526,192 @@ export function WidgetSheet({
 }) {
   // Away from the page, or under a flight: kept, hidden, out of reach.
   const aside = suspended || !active
-  // Away from the PAGE it leaves and comes back WITH the page — the page's own
-  // crossfade (`.deck-card-away` / `.deck-card-back`, the route's timings),
-  // not hidden on the frame the route changed while the deck under it was
-  // still fading out (the owner, Dec 2026: "expanded widget card doesn't have
-  // any transition"). A return is marked for one transition's length.
+  // The card RIDES ITS PAGE. It is portalled to the body (fixed), so on its
+  // own it stands still while the page under it moves: the deck slides back
+  // in from the left on a Back (`.page-pop-in`, a tenth of the screen over
+  // 240ms), across on a tab (`.page-tab-in`), back out from under a flight
+  // (`.behind-pop`), across on the sidebar's push (`usePushShift`). A card
+  // that only faded in place (`.deck-card-back`, 90ms) over a page still
+  // sliding read as the card arriving on its own, the timeline moving under
+  // it, and — through the card at half strength — the tiles it covers
+  // showing for a moment: the owner's "expanded card still flashes when
+  // navigating back" (Dec 2026). Now, for as long as the page moves, each
+  // frame puts the card where the grid is DRAWN (its layout box, read for the
+  // card, plus every transform above it) at the page's own OPACITY (the
+  // product of its ancestors'), so the card and the page are one picture.
+  // The tiles under a card that fills the grid (a phone, a solid veil) are
+  // hidden for the ride: nothing is meant to be seen there.
   const rootRef = React.useRef<HTMLDivElement>(null)
   // A card that MOUNTS away from its page has nothing to fade out of.
   const [startedActive] = React.useState(active)
-  const wasActiveRef = React.useRef(active)
-  React.useLayoutEffect(() => {
-    const was = wasActiveRef.current
-    wasActiveRef.current = active
-    const el = rootRef.current
-    if (!el || was === active || !active) return
-    el.classList.add("deck-card-back")
-    const id = window.setTimeout(() => el.classList.remove("deck-card-back"), 400)
-    return () => {
-      window.clearTimeout(id)
-      el.classList.remove("deck-card-back")
-    }
-  }, [active])
-  // The open sidebar PUSHES the deck across on a transform (`usePushShift`):
-  // the deck is laid out at its new place in the tap and slides there from
-  // the old one. The card is placed on the screen from the grid's LAYOUT box
-  // (read again as the push starts, `FlightDashboard`), so on its own it
-  // would jump to the end of the slide (the owner's iPad recording, Dec 2026:
-  // "card moves later. It is not a smooth shift"). For the slide, the card is
-  // moved by how far the grid is DRAWN from the place it was read at — so it
-  // rides the push on the same frames.
   const regionRef = React.useRef(region)
   const followRef = React.useRef<() => void>(() => {})
+  // `in`: the page arriving (its opacity only rises); `out`: leaving (only
+  // falls, and the card stays at nothing when the ride ends — the page's own
+  // classes come off as it is hidden, and read then the card would show at
+  // full strength for a frame); `move`: the sidebar's push, position only.
+  const rideRef = React.useRef<(ms: number, mode: RideMode) => void>(() => {})
+  const releaseRef = React.useRef<() => void>(() => {})
+  // Where the card covers the grid, on the screen's layout (`coverOf`).
+  const anchorRef = React.useRef(anchor)
+  React.useLayoutEffect(() => {
+    anchorRef.current = anchor
+  }, [anchor])
+  const activeRef = React.useRef(active)
+  React.useLayoutEffect(() => {
+    activeRef.current = active
+  }, [active])
   React.useLayoutEffect(() => {
     regionRef.current = region
     followRef.current()
   }, [region])
   React.useEffect(() => {
-    if (!region) return
     let raf = 0
     let until = 0
+    let deadline = 0
+    let mode: RideMode | null = null
+    let shown = 1
+    let hiddenGrid: HTMLElement | null = null
+    const gridEl = () => document.querySelector<HTMLElement>("[data-bento-scroll]")
     const offset = () => {
       const r = regionRef.current
-      const grid = document.querySelector("[data-bento-scroll]")
+      const grid = gridEl()
       if (!r || !grid) return 0
       const dx = grid.getBoundingClientRect().left - r.left
       return Math.abs(dx) < 0.5 ? 0 : dx
     }
-    const write = (dx: number) => {
+    // The page's opacity as drawn: every ancestor's, multiplied. A page
+    // hidden (visibility, inherited — read on the grid's parent, which is not
+    // hidden here) is nothing.
+    const pageOpacity = () => {
+      const grid = gridEl()
+      const from = grid?.parentElement
+      if (!from) return 1
+      if (getComputedStyle(from).visibility === "hidden") return 0
+      let o = 1
+      for (let n: HTMLElement | null = from; n && n !== document.body; n = n.parentElement) {
+        o *= parseFloat(getComputedStyle(n).opacity) || 0
+        if (o <= 0) return 0
+      }
+      return o
+    }
+    const opacityNow = () => {
+      if (mode === "in") shown = Math.max(shown, pageOpacity())
+      else if (mode === "out") shown = Math.min(shown, pageOpacity())
+      return mode === "move" ? null : shown
+    }
+    const write = (dx: number, opacity: number | null) => {
       const el = rootRef.current
-      if (el) el.style.translate = dx ? `${dx}px 0` : ""
+      if (!el) return
+      el.style.translate = dx ? `${dx}px 0` : ""
+      el.style.opacity = opacity === null || opacity >= 0.999 ? "" : String(opacity)
     }
-    // Once the grid is read again in the commit that follows a slide, the
-    // move is dropped in that same commit (the layout effect above).
+    // The part of the grid UNDER the card is clipped away for the ride: the
+    // card at the page's opacity over the page at its own let what it covers
+    // show through it (at most a quarter, mid-fade). Only that part — on a
+    // wide grid the tiles beside a capped card are meant to show, veiled.
+    // In the grid's own coordinates, so the clip slides with it.
+    const hideGrid = (hide: boolean) => {
+      if (hide) {
+        const g = gridEl()
+        const r = regionRef.current
+        const hole = r ? coverOf(r, anchorRef.current, window.innerHeight) : null
+        if (!g || hiddenGrid || !hole) return
+        const box = layoutRectOf(g)
+        const x = hole.left - box.left
+        const y = hole.top - box.top
+        const W = Math.max(box.width, x + hole.width) + 4
+        const H = Math.max(box.height, y + hole.height) + 4
+        g.style.clipPath = `path(evenodd, "M-4 -4H${W}V${H}H-4Z M${x} ${y}h${hole.width}v${hole.height}h${-hole.width}Z")`
+        hiddenGrid = g
+      } else if (hiddenGrid) {
+        hiddenGrid.style.clipPath = ""
+        hiddenGrid = null
+      }
+    }
+    const stop = () => {
+      cancelAnimationFrame(raf)
+      // Gone with its page: it stays at nothing (and is hidden, below). Gone
+      // under a flight, it is shown again under it (the flight covers it, and
+      // it is set aside once covered) — so a flight that never came cannot
+      // leave it unseen.
+      write(0, mode === "out" && !activeRef.current ? 0 : null)
+      hideGrid(false)
+      until = 0
+      mode = null
+    }
     followRef.current = () => {
-      if (until) write(offset())
+      if (until) write(offset(), opacityNow())
     }
-    let deadline = 0
     const tick = () => {
       const now = performance.now()
       // A grid never read again (the page left mid-slide): give up at once.
-      if (now > deadline) {
-        write(0)
-        until = 0
-        return
-      }
+      if (now > deadline) return stop()
       const dx = offset()
-      write(dx)
-      // Past the slide, kept until the grid has been read at its new place.
+      write(dx, opacityNow())
+      // Past the move, kept until the grid has been read at its new place.
       if (now < until || dx !== 0) raf = requestAnimationFrame(tick)
-      else until = 0
+      else stop()
     }
-    const off = onPushShift(() => {
+    rideRef.current = (ms, next) => {
       cancelAnimationFrame(raf)
-      until = performance.now() + PUSH_MS + 50
+      // A push while the page comes or goes keeps the fade it is riding.
+      if (next !== "move" || mode === null) {
+        if (next !== mode) shown = next === "in" ? 0 : 1
+        mode = next
+      }
+      if (next !== "move") hideGrid(true)
+      until = Math.max(until, performance.now() + ms)
       deadline = until + 1500
+      // The first frame is drawn before the page's own transition is read
+      // (its classes land after this commit): an arrival starts from nothing.
+      write(offset(), mode === "move" ? null : shown)
       raf = requestAnimationFrame(tick)
-    })
+    }
+    // Closing over a grid still hidden for the ride: the tiles come back.
+    releaseRef.current = () => hideGrid(false)
+    const off = onPushShift(() => rideRef.current(PUSH_MS + 50, "move"))
     return () => {
       off()
       cancelAnimationFrame(raf)
+      write(0, null)
+      hideGrid(false)
       followRef.current = () => {}
-      write(0)
+      rideRef.current = () => {}
+      releaseRef.current = () => {}
     }
-    // Only whether it is in the grid's place: the place itself is read live.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [region !== null])
+  }, [])
+  // Back on the page, or out from under a flight: ride the page's arrival.
+  // Leaving it: ride its departure, then the card is hidden.
+  const shownNow = active && !suspended
+  const [shownSeen, setShownSeen] = React.useState(shownNow)
+  const [leftPage, setLeftPage] = React.useState(!active)
+  if (shownSeen !== shownNow) {
+    setShownSeen(shownNow)
+    if (shownNow) setLeftPage(false)
+  }
+  const shownRef = React.useRef(shownNow)
+  React.useLayoutEffect(() => {
+    const was = shownRef.current
+    shownRef.current = shownNow
+    if (was === shownNow) return
+    if (shownNow) {
+      rideRef.current(RIDE_MS, "in")
+    } else if (!active) {
+      rideRef.current(RIDE_MS, "out")
+      const id = window.setTimeout(() => setLeftPage(true), RIDE_MS)
+      return () => window.clearTimeout(id)
+    }
+  }, [shownNow, active])
+  // A flight opened from the card slides in OVER it on a phone, and the deck
+  // under them slides away (`.behind-push`): the card goes with the deck
+  // rather than standing still while the timeline leaves beside it.
+  const underRef = React.useRef(under)
+  React.useLayoutEffect(() => {
+    const was = underRef.current
+    underRef.current = under
+    if (!was && under && active && !suspended) rideRef.current(RIDE_MS, "out")
+  }, [under, active, suspended])
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
     closeRef.current = onClose
@@ -672,6 +801,8 @@ export function WidgetSheet({
   const startClose = React.useCallback(() => {
     if (closingRef.current) return
     closingRef.current = true
+    // Shrinking back onto its tile: the tiles hidden for a ride are needed.
+    releaseRef.current()
     setClosing(true)
     window.setTimeout(finishClose, 650)
     // Never held for ever: a navigation that does not happen still closes it.
@@ -696,8 +827,18 @@ export function WidgetSheet({
   }, [aside, inRegion])
   React.useEffect(() => {
     if (aside) return
+    // Escape closes the card only when it is the card's: not one something
+    // else already took, and not one pressed inside another layer over it —
+    // a menu, a picker, the sidebar, or a field being typed in (a flight's
+    // form beside the card on an iPad). Those listen on the window too, and
+    // one press closed that layer AND the card under it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") requestClose()
+      if (e.key !== "Escape" || e.defaultPrevented) return
+      const target = e.target instanceof Element ? e.target : null
+      const layer = target?.closest('nav, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], input, textarea, select, [contenteditable="true"]')
+      if (layer && !dialogRef.current?.contains(layer)) return
+      e.preventDefault()
+      requestClose()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -769,15 +910,7 @@ export function WidgetSheet({
   const vh = window.innerHeight
   // In the grid's place: as tall as the grid, as wide (up to a readable
   // width, over its tile, inside the grid).
-  const regionWidth = region ? Math.min(region.width, REGION_MAX_PX) : 0
-  const regionRest = region
-    ? {
-        left: Math.min(region.left + region.width - regionWidth, Math.max(region.left, anchor.left + anchor.width / 2 - regionWidth / 2)),
-        top: region.top,
-        width: regionWidth,
-        height: region.height,
-      }
-    : null
+  const regionRest = region ? regionRestOf(region, anchor) : null
   // A full-width tile keeps its width; a narrow one opens to the width a
   // full-width tile has — and so does one WIDER than a card (a desktop's
   // full-width page), which narrows to it, centred.
@@ -812,9 +945,7 @@ export function WidgetSheet({
   // the tiles below the grid's visible part peeked out between the card and
   // the bar, and round the bar's corners.
   const regionFills = region !== null && region.width <= REGION_MAX_PX
-  const veil = region
-    ? { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
-    : undefined
+  const veil = region ? veilOf(region, vh) : undefined
   const fromRight = anchor.left - rest.left > rest.left + rest.width - (anchor.left + anchor.width) + 1
   const cardW = (regionRest ? regionRest.width : width) - 2
   const crossfade = !(seamless && wide)
@@ -833,7 +964,8 @@ export function WidgetSheet({
         under ? "z-[54]" : inRegion ? "z-[90]" : "z-[210]",
         inRegion && "pointer-events-none",
         (leaving || aside) && "pointer-events-none",
-        suspended || (!active && !startedActive) ? "invisible" : !active && "deck-card-away",
+        // Off the page: hidden once it has ridden the page away (above).
+        (suspended || (!active && (!startedActive || leftPage))) && "invisible",
       )}
       inert={aside || undefined}
     >

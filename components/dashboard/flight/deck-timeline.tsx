@@ -574,7 +574,20 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
       }
     }
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return
+      if (!e.ctrlKey) {
+        // A mouse wheel turns the STRIP as a trackpad's sideways swipe does —
+        // and only the strip: handled on React's passive listener it could
+        // not stop the page, so over the timeline one turn of the wheel moved
+        // both the strip and the tiles under it (the deck scrolls under its
+        // sticky timeline). A sideways move is the scroller's own.
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
+        e.preventDefault()
+        pinned.current = null
+        stopTravel()
+        jumping.current = null
+        el.scrollBy({ left: e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY })
+        return
+      }
       e.preventDefault()
       const now = performance.now()
       left = el.getBoundingClientRect().left
@@ -604,7 +617,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
       el.removeEventListener("wheel", onWheel)
       el.removeEventListener("gesturestart", onGesture)
     }
-  }, [])
+  }, [stopTravel])
   // The pointer as of this render (the scroll keeps the slider's value current between renders).
   const shownPointer = getDeckPointer()
   // The strip between the top line and the hours; the bars in its middle.
@@ -639,12 +652,14 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
         className="absolute inset-0 overflow-x-auto overflow-y-hidden overscroll-contain scrollbar-hide [contain:strict]"
         // The FDP chart's: a vertical swipe still moves the page.
         style={{ touchAction: "pan-x pan-y" }}
-        // A mouse wheel turns the strip as a trackpad's sideways swipe does.
+        // A mouse wheel turns the strip (the native listener above); a
+        // sideways swipe on a trackpad is the scroller's own, and releases a
+        // card's pin as a hand on the strip does.
         onWheel={(e) => {
+          if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) return
           pinned.current = null
           stopTravel()
           jumping.current = null
-          if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) scrollRef.current?.scrollBy({ left: e.deltaY })
         }}
         role="slider"
         tabIndex={0}
