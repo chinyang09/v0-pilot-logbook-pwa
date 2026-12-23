@@ -9,7 +9,8 @@
  * brings — a TEMPO or PROB group's own words, a base or FM group's whole
  * conditions — and named the way the TAF names it: thunderstorms, rain
  * (light rain is not named), snow, fog, freezing precipitation, squalls,
- * CB; visibility under 5 km and a ceiling under 1,000 ft. A forecast below
+ * CB; visibility under 5 km, a ceiling under 1,000 ft and wind or gusts of
+ * 25 knots or more. A forecast below
  * the alternate's OWN minima (the OFP's "200FT/550M") is UNSUITABLE; anything
  * else named is a CAUTION. Pure.
  */
@@ -28,6 +29,7 @@ export interface AlternateConcern {
 
 const CAUTION_VIS_M = 5000
 const CAUTION_CEILING_FT = 1000
+const CAUTION_WIND_KT = 25
 
 /** "200FT/550M" → its decision height and visibility; either may be missing. */
 export function parseMinima(text: string): { ft: number | null; m: number | null } {
@@ -62,6 +64,9 @@ export function alternateConcerns(taf: ParsedTaf, fromMs: number, toMs: number, 
       words.push(`Ceiling ${ceil}ft`)
       if (min.ft !== null && ceil < min.ft) unsuitable = true
     }
+    // A wind that could close it to us: a gust or a mean of 25 knots or more.
+    const kt = Math.max(own.gustKt ?? 0, own.windKt ?? 0)
+    if (kt >= CAUTION_WIND_KT) words.push(own.gustKt && own.gustKt >= CAUTION_WIND_KT ? `G${own.gustKt}kt` : `${own.windKt}kt`)
     if (words.length === 0) continue
     const tag = p.kind === "PROB" ? `PROB${p.prob ?? ""}${p.tempo ? " TEMPO" : ""}` : p.kind === "base" ? "" : p.kind
     out.push({ tag, words, fromMs: Math.max(p.from, fromMs), toMs: Math.min(p.to, toMs), severity: unsuitable ? "unsuitable" : "caution" })

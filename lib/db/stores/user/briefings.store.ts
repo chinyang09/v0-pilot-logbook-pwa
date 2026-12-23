@@ -10,13 +10,14 @@
 
 import type { Table } from "dexie"
 import { userDb } from "../../user-db"
-import type { BriefingNoteRecord, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
+import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord, ProcedureRow } from "@/types/entities/briefing.types"
 import type { Briefing, Notam } from "@/lib/briefing/types"
 import { briefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
+import { withFrequency } from "@/lib/briefing/frequencies"
 import { registerChanges, registerRecordOf } from "@/lib/briefing/notams"
 import { diffFields } from "@/lib/sync/changes"
 import { purgeEntity, silentDeleteEntity, updateEntity, type SyncableEntity, type SyncableTableName } from "./crud-helpers"
-import { addToSyncQueue, getDeviceId } from "./sync-queue.store"
+import { addToSyncQueue, enqueueInTransaction, getDeviceId, notifySyncService } from "./sync-queue.store"
 
 /** Write these fields of a derived-id record, creating it as a patch from base 0 when it is not here yet. */
 async function upsertDerived<T extends SyncableEntity>(
@@ -26,8 +27,7 @@ async function upsertDerived<T extends SyncableEntity>(
   patch: Partial<T>,
   defaults: Omit<T, "id" | "createdAt">,
 ): Promise<T> {
-  const existing = await table.get(id)
-  if (existing) return (await updateEntity<T>(table as unknown as Table<T>, name, id, patch)) ?? existing
+  const deviceId = await getDeviceId()
   const now = Date.now()
   const row = {
     ...defaults,
@@ -35,12 +35,20 @@ async function upsertDerived<T extends SyncableEntity>(
     id,
     createdAt: now,
     updatedAt: now,
-    deviceId: await getDeviceId(),
+    deviceId,
     syncStatus: "pending",
   } as unknown as T
-  await table.put(row)
-  const fields = diffFields({ id } as never, row as never)
-  await addToSyncQueue("update", name, row as never, { changedFields: fields, baseSeq: 0 })
+  // Looked for and created in one transaction: two first notes on one airport
+  // each found nothing, and the second row took the first one's place.
+  const existing = await userDb.transaction("rw", [table as unknown as Table, userDb.syncQueue], async () => {
+    const held = await table.get(id)
+    if (held) return held
+    await table.put(row)
+    await enqueueInTransaction("update", name, row as never, { changedFields: diffFields({ id } as never, row as never), baseSeq: 0 })
+    return null
+  })
+  if (existing) return (await updateEntity<T>(table as unknown as Table<T>, name, id, patch)) ?? existing
+  notifySyncService()
   return row
 }
 
@@ -134,7 +142,7 @@ export async function setNotamFlag(n: Notam, flagged: boolean, briefingId: strin
 
 /* ── notes ───────────────────────────────────────────────────────────────── */
 
-const NOTE_DEFAULTS = (scope: "route" | "airport", ref: string): Omit<BriefingNoteRecord, "id" | "createdAt"> => ({
+const NOTE_DEFAULTS = (scope: BriefingNoteScope, ref: string): Omit<BriefingNoteRecord, "id" | "createdAt"> => ({
   scope,
   ref: ref.toUpperCase(),
   procedures: null,
@@ -144,17 +152,34 @@ const NOTE_DEFAULTS = (scope: "route" | "airport", ref: string): Omit<BriefingNo
   notes: "",
 })
 
-export async function getBriefingNote(scope: "route" | "airport", ref: string): Promise<BriefingNoteRecord | undefined> {
+export async function getBriefingNote(scope: BriefingNoteScope, ref: string): Promise<BriefingNoteRecord | undefined> {
   const r = await userDb.briefingNotes.get(noteId(scope, ref))
   return r && !r.deletedAt ? r : undefined
 }
 
 export async function saveBriefingNote(
-  scope: "route" | "airport",
+  scope: BriefingNoteScope,
   ref: string,
-  patch: Partial<Pick<BriefingNoteRecord, "procedures" | "frequencies" | "company" | "community" | "notes">>,
+  patch: Partial<Pick<BriefingNoteRecord, "procedures" | "frequencies" | "company" | "community" | "notes" | "blockKg" | "zfwKg">>,
 ): Promise<BriefingNoteRecord> {
   return upsertDerived<BriefingNoteRecord>(userDb.briefingNotes, "briefingNotes", noteId(scope, ref), patch, NOTE_DEFAULTS(scope, ref))
+}
+
+/**
+ * One cell of a route's procedures. Laid over the row AS STORED: the table is
+ * one field of the record, and a cell saved over the copy on screen put back
+ * whatever the cell before it, or another device, had just written.
+ */
+export async function saveProcedureNote(ref: string, row: ProcedureRow, side: "plan" | "sector", text: string): Promise<BriefingNoteRecord> {
+  const stored = (await getBriefingNote("route", ref))?.procedures ?? {}
+  const cell = { plan: stored[row]?.plan ?? "", sector: stored[row]?.sector ?? "", [side]: text }
+  return saveBriefingNote("route", ref, { procedures: { ...stored, [row]: cell } })
+}
+
+/** One waypoint's frequency on a route, laid over the rows AS STORED (see `saveProcedureNote`); `order` is the plan's waypoints. */
+export async function saveFrequencyNote(ref: string, point: { wp: string; fir: string }, freq: string, order: readonly string[]): Promise<BriefingNoteRecord> {
+  const stored = (await getBriefingNote("route", ref))?.frequencies ?? []
+  return saveBriefingNote("route", ref, { frequencies: withFrequency(stored, point, freq, order) })
 }
 
 /* ── sync ────────────────────────────────────────────────────────────────── */

@@ -3,25 +3,23 @@
 /**
  * A flight's BRIEFING in sections, read the way the pilot prepares the
  * aeroplane — DIFSRIP, the Airbus MCDU order (DATA, INIT A, F-PLN, SEC F-PLN,
- * RAD NAV, INIT B, PERF) — then the NOTAMs, INTAMs, the airports and their
- * LIVE weather. The page lists the sections (`BRIEFING_SECTIONS`) and each
+ * RAD NAV, INIT B, PERF) — under the four answers the page leads with
+ * (`answers.tsx`: aircraft, weather, NOTAMs, fuel). The page lists the sections (`BRIEFING_SECTIONS`) and each
  * opens in the detail panel, as a Settings section does (the owner, Nov 2026:
  * "scrolling of the briefing should be like the other pages").
  *
  * | section | from | the pilot |
  * |---|---|---|
  * | INIT A, INIT B | the OFP as the MCDU's own pages (`mcdu.ts`); INIT B's fuel and its breakdown, folded | keys it |
- * | F-PLN | the route with its nav log folded under it; procedures (OFP · sector info), FIR · WP · freq | writes sector info and frequencies, per ROUTE |
+ * | F-PLN | the route with its nav log folded under it; procedures (OFP · sector info), the frequency changes at the plan's waypoints | writes sector info and frequencies, per ROUTE |
  * | Alternates | runway, approach, minima, distance, time, fuel, route — and what the TAF brings over the time it could be needed (`alternateConcerns`) | reads |
  * | PERF | the weights against their maxima, OptiClimb | reads |
- * | NOTAMs | the bulletin by section → airport → category, a row each, its words reflowed and its keywords marked (`notam-text.ts`) | flags |
+ * | NOTAMs | what matters to this flight, then the bulletin by section → airport → category, a row each, its words reflowed and its keywords marked (`notam-text.ts`) | flags |
  * | Airports | each airport's runways and the company and community notes per AIRPORT | writes notes |
- * | Weather | live METAR / TAF (`useAirportWeather`) with the flight's times lit | reads |
  */
 
-import { Disclosure } from "@/components/ui/disclosure"
 import * as React from "react"
-import { Bookmark, ChevronDown, GripVertical, Plus, RefreshCw, X } from "lucide-react"
+import { ChevronDown, GripVertical, Plus, X } from "lucide-react"
 import { Reorder, useDragControls } from "framer-motion"
 import { SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
@@ -32,28 +30,33 @@ import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { NoteText } from "./note-text"
-import { firCrossings } from "@/lib/briefing/journal"
+import { NotamRow } from "./notam-row"
+import { AircraftSection, FuelSection, IntamRows, SignificantSection, useFlightAnswers, useFuelChoice, WeatherSection, type AircraftQuestion } from "./answers"
+import { Fig, Fold, FoldButton, kg, Line, Marked, useBriefingWeather } from "./parts"
+import { frequencyPlan } from "@/lib/briefing/frequencies"
+import { flightWeather } from "@/lib/briefing/flight-wx"
+import type { FuelPlan } from "@/lib/briefing/fuel"
+import type { SignificantNotam } from "@/lib/briefing/significant"
 import { hhmm, initA, initB, tonnes, type McduPage } from "@/lib/briefing/mcdu"
 import { groupNotams, notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/notams"
-import { highlightSpans, notamBody, notamTitle, reflowLines, splitItem, type TextBlock } from "@/lib/briefing/notam-text"
 import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alternate-wx"
 import { routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
-import { saveBriefingNote, setNotamFlag } from "@/lib/db"
+import { saveBriefingNote, saveFrequencyNote, saveProcedureNote } from "@/lib/db"
 import { refreshBriefingCaches, useBriefingNote, useNotamRegister } from "@/hooks/data/use-briefings"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
-import { useAirportWeather } from "@/hooks/use-airport-weather"
-import { briefStations, metarReadings, stationWindows, WINDOW_MS, type StationWindow } from "@/lib/weather/brief"
-import { StationWeather, weatherStatus } from "@/components/dashboard/flight/weather"
+import { metarReadings } from "@/lib/weather/brief"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import type { BriefingNoteRecord, BriefingRecord, FrequencyNote, ProcedureRow } from "@/types/entities/briefing.types"
 
 /* ── the sections ────────────────────────────────────────────────────────── */
 
-export type BriefingSectionKey = "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather" | "changes" | "revision"
+export { useBriefingWeather } from "./parts"
+
+export type BriefingSectionKey = "aircraft" | "fuel" | "init-a" | "fpln" | "sec" | "init-b" | "perf" | "notams" | "intams" | "airports" | "weather" | "changes" | "revision"
 
 export interface BriefingSectionDef {
   key: BriefingSectionKey
@@ -71,64 +74,26 @@ export const BRIEFING_SECTIONS: BriefingSectionDef[] = [
   { key: "sec", letter: "S", label: "SEC · Alternates", title: "Alternates" },
   { key: "init-b", letter: "I", label: "Init B", title: "INIT B · Fuel Pred" },
   { key: "perf", letter: "P", label: "Perf", title: "Performance" },
+  { key: "aircraft", label: "Aircraft", title: "Aircraft" },
+  { key: "weather", label: "Weather", title: "Weather" },
   { key: "notams", label: "NOTAMs", title: "NOTAMs" },
+  { key: "fuel", label: "Fuel", title: "Fuel" },
   { key: "intams", label: "INTAMs", title: "INTAMs" },
   { key: "airports", label: "Airports", title: "Airports" },
-  { key: "weather", label: "Weather", title: "Weather" },
   // The top up: what this flight's brief says differently from the one it was prepared from (`prep.ts`).
   { key: "changes", label: "Changes", title: "Changes" },
   // What a newer plan of the SAME flight changed from the one held before it (`revision.ts`).
   { key: "revision", label: "What Changed", title: "What Changed" },
 ]
 
-/** The sections that come with a brief and are read, not keyed — the page's Brief list. */
-export const BRIEF_KEYS: BriefingSectionKey[] = ["notams", "intams", "airports", "weather"]
+/** The four questions the brief answers, first on the page and in the order they are asked (`answers.tsx`). */
+export const ANSWER_KEYS: BriefingSectionKey[] = ["aircraft", "weather", "notams", "fuel"]
+
+/** What is there to look up, last on the page. */
+export const READ_KEYS: BriefingSectionKey[] = ["intams", "airports"]
 
 /** What a flight prepared from an EARLIER brief can show before its own comes: the aeroplane, fuel and weights are this flight's, so Init A, Init B and Perf wait. */
 export const PREP_KEYS: BriefingSectionKey[] = ["fpln", "sec"]
-
-/* ── shared pieces ───────────────────────────────────────────────────────── */
-
-const kg = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-GB"))
-
-/** A disclosure that needs no measuring (`Disclosure`: its height at once, its content fading in). */
-function Fold({ open, children }: { open: boolean; children: React.ReactNode }) {
-  return <Disclosure open={open}>{children}</Disclosure>
-}
-
-function FoldButton({ open, onClick, children, className }: { open: boolean; onClick: () => void; children: React.ReactNode; className?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-expanded={open}
-      className={cn("flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left text-[13px] text-muted-foreground", className)}
-    >
-      <span className="min-w-0 truncate">{children}</span>
-      <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform duration-200", open && "rotate-180")} aria-hidden />
-    </button>
-  )
-}
-
-/** Label over value, a hairline row of them. */
-function Fig({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <div className="min-w-0 px-4 py-2">
-      <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-      <p className="truncate text-[15px] font-semibold leading-tight tabular-nums text-foreground">{value}</p>
-      {sub ? <p className="truncate text-[11px] leading-tight tabular-nums text-muted-foreground">{sub}</p> : null}
-    </div>
-  )
-}
-
-function Line({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="row-divider flex min-h-11 items-baseline justify-between gap-3 px-4 py-2.5">
-      <span className="shrink-0 text-[14px] text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right text-[14px] tabular-nums text-foreground">{children}</span>
-    </div>
-  )
-}
 
 /* ── the MCDU screen ─────────────────────────────────────────────────────── */
 
@@ -188,51 +153,6 @@ function McduSlot({ slot, side, wide = false }: { slot: NonNullable<McduPage["ro
   )
 }
 
-/* ── weather: live, for the flight's airports ────────────────────────────── */
-
-/** The flight's departure and arrival instants, from the OFP's schedule. */
-function flightTimes(b: Briefing): { depMs: number | null; arrMs: number | null } {
-  const at = (hm: string, dayOffset = 0) => {
-    const m = hm.match(/^(\d{2}):(\d{2})$/)
-    if (!m || !b.flight.date) return null
-    return Date.parse(`${b.flight.date}T${m[1]}:${m[2]}:00Z`) + dayOffset * 86_400_000
-  }
-  const depMs = at(b.route.schedDep)
-  let arrMs = at(b.route.schedArr)
-  if (depMs !== null && arrMs !== null && arrMs < depMs) arrMs += 86_400_000
-  return { depMs, arrMs }
-}
-
-/**
- * Live METAR and TAF for every airport the briefing names — departure,
- * destination, alternates, en route — read over the flight's times there
- * (± an hour; an alternate at the arrival plus its diversion). The PDF's own
- * reports are not kept: these are newer (the owner, Nov 2026).
- */
-export function useBriefingWeather(b: Briefing) {
-  const stations = React.useMemo(() => stationsOf(b), [b])
-  const ids = React.useMemo(() => {
-    const out = [b.flight.dep, b.flight.arr, ...b.alternates.map((a) => a.icao), ...stations.map((s) => s.icao)]
-    return [...new Set(out.filter(Boolean))].slice(0, 24)
-  }, [b, stations])
-  const wx = useAirportWeather(ids, true)
-  const windows = React.useMemo(() => {
-    const { depMs, arrMs } = flightTimes(b)
-    const out: StationWindow[] = stationWindows([
-      { label: b.flight.number, departureIcao: b.flight.dep, arrivalIcao: b.flight.arr, departMs: depMs, arriveMs: arrMs },
-    ])
-    if (arrMs !== null)
-      for (const a of b.alternates) {
-        const div = a.time?.match(/^(\d+):(\d{2})$/)
-        const atMs = arrMs + (div ? (Number(div[1]) * 60 + Number(div[2])) * 60_000 : 0)
-        out.push({ station: a.icao, role: "arr", label: "ALTN", atMs, fromMs: atMs - WINDOW_MS, toMs: atMs + WINDOW_MS })
-      }
-    return out
-  }, [b])
-  const briefs = React.useMemo(() => briefStations(ids, windows, wx.weather), [ids, windows, wx.weather])
-  return { ids, briefs, ...wx }
-}
-
 /* ── INIT A / INIT B ─────────────────────────────────────────────────────── */
 
 function InitASection({ b }: { b: Briefing }) {
@@ -261,8 +181,7 @@ function FuelTable({ b }: { b: Briefing }) {
     { label: "Final Reserve", kg: f.finalReserve.kg, time: f.finalReserve.time },
     { label: "Additional", kg: f.additional.kg, time: f.additional.time },
     { label: "60 Min Top-Up", kg: f.topup60.kg, time: f.topup60.time },
-    { label: "Extra", kg: f.extra.kg ?? 0, time: f.extra.time },
-    { label: "Taxi", kg: f.taxi.kg },
+        { label: "Taxi", kg: f.taxi.kg },
     { label: "Block", kg: f.inTanks.kg, time: f.inTanks.time, strong: true },
     { label: "Min Diversion", kg: f.mdf },
   ]
@@ -274,7 +193,7 @@ function FuelTable({ b }: { b: Briefing }) {
   return (
     <FormSection>
       <FoldButton open={open} onClick={() => setOpen((o) => !o)}>
-        Fuel · Block {kg(f.inTanks.kg)} kg
+        OFP Fuel · Block {kg(f.inTanks.kg)} kg
       </FoldButton>
       <Fold open={open}>
         {open && (
@@ -309,10 +228,18 @@ function FuelTable({ b }: { b: Briefing }) {
   )
 }
 
-function InitBSection({ b }: { b: Briefing }) {
+function InitBSection({ b, flightId }: { b: Briefing; flightId: string }) {
+  const choice = useFuelChoice(flightId)
+  const own = [choice.blockKg !== null ? "block" : "", choice.zfwKg !== null ? "ZFW" : ""].filter(Boolean).join(" and ")
   return (
     <div className="space-y-3">
-      <McduScreen page={initB(b)} />
+      <McduScreen page={initB(b, choice)} />
+      {/* Never the pilot's figure passed off as the OFP's. */}
+      {own && (
+        <p className="px-1 text-[12px] tabular-nums text-muted-foreground">
+          Your {own}, set in Fuel. The OFP plans {tonnes(b.fuel.inTanks.kg)} and {tonnes(b.weights.zfw.planned)}.
+        </p>
+      )}
       <FuelTable b={b} />
     </div>
   )
@@ -340,9 +267,7 @@ function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNote
     taxiIn: b.route.arrRunway ? `${b.flight.arr} RWY ${b.route.arrRunway}` : "",
       }
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => {
-    const procs = { ...(note?.procedures ?? {}) }
-    procs[row] = { plan: procs[row]?.plan ?? "", sector: procs[row]?.sector ?? "", [side]: text }
-    void saveBriefingNote("route", route, { procedures: procs }).then(refreshBriefingCaches)
+    void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   }
   return (
     <FormSection title={`Procedures · ${route.replace("-", "–")}`}>
@@ -366,6 +291,8 @@ function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNote
   )
 }
 
+const NO_ROWS: FrequencyNote[] = []
+
 /** A frequency row with a key of its own, so a row and what is typed in it move together. */
 interface KeyedFrequency {
   k: number
@@ -373,7 +300,8 @@ interface KeyedFrequency {
 }
 
 /**
- * The route's FIR · WP · Freq rows, in the order they come — and in the order
+ * The route's FIR · WP · Freq rows with NO plan to lay them along (a flight
+ * with no brief to start from; with one, `PlanFrequencies`), in the order they come — and in the order
  * the PILOT puts them (the owner, Dec 2026: "there is no way I can reorder …
  * missed out a freq in between and had to delete those below in order to add
  * the missing one"). Each row has a GRIP: dragged, the row moves (the Reorder
@@ -381,10 +309,8 @@ interface KeyedFrequency {
  * keyboard ↑ / ↓ on the grip moves it a place. A missed row is added at the
  * foot and carried up to where it goes; the order is saved when it is let go.
  */
-function Frequencies({ b, note, route }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string }) {
-  const suggested = React.useMemo(() => (b ? firCrossings(b) : []), [b])
-  const rows: FrequencyNote[] = note?.frequencies?.length ? note.frequencies : suggested
-  const fromOfp = !note?.frequencies?.length
+function Frequencies({ note, route }: { note: BriefingNoteRecord | null | undefined; route: string }) {
+  const rows: FrequencyNote[] = note?.frequencies ?? NO_ROWS
   const nextKey = React.useRef(0)
   const keyed = (list: FrequencyNote[], keep: KeyedFrequency[] = []): KeyedFrequency[] =>
     list.map((r, i) => ({ k: keep[i]?.k ?? nextKey.current++, r }))
@@ -418,15 +344,11 @@ function Frequencies({ b, note, route }: { b: Briefing | null; note: BriefingNot
   }
   return (
     <FormSection title="FIR · WP · Freq">
-      {fromOfp && items.length > 0 && (
-        <p className="border-b border-border/70 px-4 py-2 text-[12px] text-muted-foreground">The route&apos;s FIR boundaries, off the nav log — add the frequencies.</p>
-      )}
       <Reorder.Group as="div" axis="y" values={items} onReorder={setItems}>
         {items.map((x, i) => (
           <FrequencyRow
             key={x.k}
             item={x}
-            muted={fromOfp}
             first={i === 0}
             last={i === items.length - 1}
             onEdit={edit}
@@ -449,7 +371,6 @@ function Frequencies({ b, note, route }: { b: Briefing | null; note: BriefingNot
 
 function FrequencyRow({
   item,
-  muted,
   first,
   last,
   onEdit,
@@ -459,7 +380,6 @@ function FrequencyRow({
   onDragEnd,
 }: {
   item: KeyedFrequency
-  muted: boolean
   first: boolean
   last: boolean
   onEdit: (k: number, field: keyof FrequencyNote, text: string) => void
@@ -503,7 +423,7 @@ function FrequencyRow({
         <GripVertical className="h-4 w-4" aria-hidden />
       </button>
       <div className="py-2 pr-3">
-        <NoteText single label="FIR" value={r.fir} placeholder="FIR" onCommit={(t) => onEdit(k, "fir", t)} className={cn(muted && "text-muted-foreground")} />
+        <NoteText single label="FIR" value={r.fir} placeholder="FIR" onCommit={(t) => onEdit(k, "fir", t)} />
       </div>
       <div className="border-l border-border/70 px-3 py-2">
         <NoteText single label="Waypoint" value={r.wp} placeholder="WP" onCommit={(t) => onEdit(k, "wp", t)} />
@@ -518,6 +438,67 @@ function FrequencyRow({
   )
 }
 
+
+const elapsed = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`
+
+/**
+ * The frequency changes AT THE PLAN'S WAYPOINTS (the owner, Dec 2026: "we
+ * already have the waypoint from flight plan … record at which waypoints do we
+ * expect freq change and what freq. That can be used for future same
+ * flights"): the first waypoint past each FIR boundary, where a change is
+ * expected, and every one that has a frequency — in the order flown, with its
+ * time from take-off. "All Waypoints" opens the rest, so a change anywhere is
+ * written where it happens. Kept for the ROUTE (`frequencyPlan`).
+ */
+function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRecord | null | undefined; route: string }) {
+  const [all, setAll] = React.useState(false)
+  const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])
+  const order = React.useMemo(() => points.map((p) => p.wp), [points])
+  const save = (point: { wp: string; fir: string }, freq: string) => void saveFrequencyNote(route, point, freq, order).then(refreshBriefingCaches)
+  const shown = all ? points : points.filter((p) => p.boundary || p.freq)
+  const hidden = points.length - points.filter((p) => p.boundary || p.freq).length
+  return (
+    <FormSection title={`Frequencies · ${route.replace("-", "–")}`}>
+      {shown.map((p, i) => (
+        <React.Fragment key={p.wp}>
+          {p.fir && p.fir !== shown[i - 1]?.fir && (
+            <p className="border-b border-border/70 bg-secondary/40 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{p.fir}</p>
+          )}
+          <label className="grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1.1fr)] items-center gap-x-3 border-b border-border/70 px-4 last:border-b-0">
+            <span className="truncate text-[14px] font-semibold text-foreground">{p.wp}</span>
+            <span className="text-right text-[12px] tabular-nums text-muted-foreground">{elapsed(p.elapsedMin)}</span>
+            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder={p.boundary ? "Change expected" : "Freq"} onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
+          </label>
+        </React.Fragment>
+      ))}
+      {hidden > 0 && (
+        <FoldButton open={all} onClick={() => setAll((o) => !o)}>
+          {all ? "Only the changes" : `All Waypoints · ${points.length}`}
+        </FoldButton>
+      )}
+      {others.length > 0 && (
+        <div className="border-t border-border/70">
+          <p className="px-4 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Not on this plan</p>
+          {others.map((n, i) => (
+            <div key={`${n.fir}:${n.wp}:${i}`} className="flex min-h-11 items-center gap-3 px-4 text-[14px] tabular-nums">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{[n.fir, n.wp].filter(Boolean).join(" · ") || "No waypoint"}</span>
+              <span className="text-foreground">{n.freq}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${n.wp || n.fir || n.freq}`}
+                onClick={() => void saveBriefingNote("route", route, { frequencies: (note?.frequencies ?? []).filter((x) => x !== n) }).then(refreshBriefingCaches)}
+                className="-mr-3 flex h-11 w-11 items-center justify-center text-muted-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">Kept for this route, so the next flight on it starts with them.</p>
+    </FormSection>
+  )
+}
 
 /** The nav log, folded under the route it is the detail of. */
 function NavLog({ b }: { b: Briefing }) {
@@ -579,7 +560,7 @@ function FplnSection({ b }: { b: Briefing }) {
         <NavLog b={b} />
       </FormSection>
       <Procedures b={b} note={note} route={route} />
-      <Frequencies b={b} note={note} route={route} />
+      <PlanFrequencies b={b} note={note} route={route} />
     </div>
   )
 }
@@ -629,6 +610,7 @@ function ConcernLine({ c, clock }: { c: AlternateConcern; clock: (ms: number) =>
 function SecSection({ b }: { b: Briefing }) {
   const wx = useBriefingWeather(b)
   const concerns = useAlternateConcerns(b, wx)
+  const reach = React.useMemo(() => new Map(flightWeather(b, wx.briefs).filter((v) => v.role === "alternate").map((v) => [v.icao, v.taf])), [b, wx.briefs])
   const { preferences } = usePreferences()
   const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
   if (b.alternates.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">The OFP names no alternate.</p>
@@ -658,10 +640,18 @@ function SecSection({ b }: { b: Briefing }) {
                 <p className="text-[12px] text-muted-foreground">Getting the TAF…</p>
               ) : list === null ? (
                 <p className="text-[12px] text-muted-foreground">No TAF</p>
-              ) : list.length === 0 ? (
-                <p className="text-[12px] text-muted-foreground">Nothing in the TAF for this flight&apos;s times</p>
               ) : (
-                list.map((c, i) => <ConcernLine key={i} c={c} clock={clock} />)
+                <>
+                  {list.map((c, i) => (
+                    <ConcernLine key={i} c={c} clock={clock} />
+                  ))}
+                  {/* A TAF that stops short of the time says nothing about it: never "nothing forecast". */}
+                  {reach.get(a.icao) === "outside" ? (
+                    <p className="text-[12px] text-muted-foreground">The TAF does not cover this flight&apos;s time there</p>
+                  ) : list.length === 0 ? (
+                    <p className="text-[12px] text-muted-foreground">Nothing in the TAF for this flight&apos;s times</p>
+                  ) : null}
+                </>
               )}
             </div>
           </div>
@@ -700,135 +690,6 @@ function PerfSection({ b }: { b: Briefing }) {
 
 /* ── NOTAMs and INTAMs: words reflowed, keywords marked ──────────────────── */
 
-const validity = (n: NotamView["notam"]) => {
-  if (n.toMs === null) return n.toText === "UFN" ? "UFN" : "PERM"
-  const d = new Date(n.toMs)
-  return `to ${formatDay(d.toISOString().slice(0, 10), { weekday: false })} ${String(d.getUTCHours()).padStart(2, "0")}${String(d.getUTCMinutes()).padStart(2, "0")}Z`
-}
-
-/** A line with its facilities in bold and what closes them in the caution colour. */
-function Marked({ text }: { text: string }) {
-  return (
-    <>
-      {highlightSpans(text).map((s, i) =>
-        s.tone === "status" ? (
-          <strong key={i} className="font-semibold text-status-warning">
-            {s.text}
-          </strong>
-        ) : s.tone === "facility" ? (
-          <strong key={i} className="font-semibold text-foreground">
-            {s.text}
-          </strong>
-        ) : (
-          <React.Fragment key={i}>{s.text}</React.Fragment>
-        ),
-      )}
-    </>
-  )
-}
-
-/** Reflowed blocks: paragraphs, items hung on their marker, headings, rules. */
-function Blocks({ blocks }: { blocks: TextBlock[] }) {
-  return (
-    <div data-selectable className="space-y-1.5 text-[13px] leading-snug text-foreground/85">
-      {blocks.map((bl, i) =>
-        bl.kind === "rule" ? (
-          <hr key={i} className="border-border/70" />
-        ) : bl.kind === "heading" ? (
-          <p key={i} className="pt-1 text-[12px] font-semibold text-foreground">
-            <Marked text={bl.text} />
-          </p>
-        ) : bl.kind === "item" ? (
-          <ItemLine key={i} text={bl.text} />
-        ) : (
-          <p key={i}>
-            <Marked text={bl.text} />
-          </p>
-        ),
-      )}
-    </div>
-  )
-}
-
-/** "- TEXT", "A) TEXT", "2.1 TEXT": the marker in a gutter so the lines under it align. */
-function ItemLine({ text }: { text: string }) {
-  const m = splitItem(text)
-  if (!m) return <p><Marked text={text} /></p>
-  const marker = m.marker === "-" || m.marker === "*" ? "•" : m.marker
-  return (
-    <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-      <span className="min-w-3 tabular-nums text-muted-foreground">{marker}</span>
-      <span>
-        <Marked text={m.text} />
-      </span>
-    </p>
-  )
-}
-
-/**
- * One NOTAM as an ACCORDION row (the owner, Nov 2026: "ID or header or
- * title, with validity shown when collapsed, then expanded for fine
- * details"). The bookmark is its own target beside the row, never inside it;
- * a NOTAM whose title is all of it does not expand.
- */
-function NotamRow({ v, briefingId }: { v: NotamView; briefingId: string }) {
-  const [open, setOpen] = React.useState(false)
-  const n = v.notam
-  const flagged = v.status === "flagged"
-  const body = React.useMemo(() => notamBody(n), [n])
-  const more = body.length > 0 || v.ids.length > 1 || !!n.limits
-  return (
-    <div className={cn("relative border-b border-border/60 last:border-b-0", v.status === "new" && "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary")}>
-      <div className="flex items-stretch">
-        <button
-          type="button"
-          aria-pressed={flagged}
-          aria-label={flagged ? `Unflag ${v.ids[0]}` : `Flag ${v.ids[0]}`}
-          onClick={() => void setNotamFlag(n, !flagged, briefingId).then(refreshBriefingCaches)}
-          className="flex w-11 shrink-0 items-start justify-center pt-3"
-        >
-          <Bookmark className={cn("h-[18px] w-[18px]", flagged ? "fill-status-warning text-status-warning" : "text-muted-foreground/60")} />
-        </button>
-        <button
-          type="button"
-          aria-expanded={more ? open : undefined}
-          disabled={!more}
-          onClick={() => setOpen((o) => !o)}
-          className="flex min-h-12 min-w-0 flex-1 items-start gap-2 py-2.5 pr-3 text-left disabled:cursor-default"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums text-muted-foreground">
-              <span className="font-semibold text-foreground">{v.ids[0]}</span>
-              {v.status === "new" && <span className="font-semibold uppercase tracking-[0.08em] text-primary">New</span>}
-              <span>{validity(n)}</span>
-              {n.schedule && <span className="truncate">· {n.schedule}</span>}
-            </span>
-            {/* Clamped only while the row can open to show the rest. A NOTAM with no body is
-                all title, and a clamp there hid its last words with no way to read them. */}
-            <span className={cn("mt-0.5 block text-[13px] leading-snug text-foreground", more && !open && "line-clamp-2")}>
-              <Marked text={notamTitle(n)} />
-            </span>
-          </span>
-          {more && <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden />}
-        </button>
-      </div>
-      {more && (
-        <Fold open={open}>
-          {open && (
-            <div className="space-y-1.5 pb-3 pl-11 pr-4">
-              {(v.ids.length > 1 || n.limits) && (
-                <p className="text-[11px] tabular-nums text-muted-foreground">
-                  {[v.ids.length > 1 ? `Also ${v.ids.slice(1).join(" · ")}` : "", n.limits].filter(Boolean).join(" · ")}
-                </p>
-              )}
-              <Blocks blocks={body} />
-            </div>
-          )}
-        </Fold>
-      )}
-    </div>
-  )
-}
 
 /** Rows grouped under their category ("RUNWAY", "APPROACH PROCEDURE"…), in the bulletin's order. */
 function ByCategory({ views, briefingId }: { views: NotamView[]; briefingId: string }) {
@@ -876,10 +737,15 @@ function NotamLocation({ g, mode, briefingId }: { g: NotamGroup; mode: "review" 
   )
 }
 
+/** Past this many new ones the bulletin's sections start folded. */
+const NEW_TO_OPEN = 12
+
 /** A `====` section of the bulletin — Departure Airport, Destination Alternate(s), an area — with its airports. */
-function NotamSectionBlock({ section, groups, mode, briefingId }: { section: string; groups: NotamGroup[]; mode: "review" | "flagged"; briefingId: string }) {
+function NotamSectionBlock({ section, groups, mode, briefingId, many }: { section: string; groups: NotamGroup[]; mode: "review" | "flagged"; briefingId: string; many: boolean }) {
   const c = notamCounts(groups)
-  const active = mode === "flagged" ? c.flagged > 0 : c.flagged + c.new > 0
+  // What is new opens by itself while it is a list to read. A first import,
+  // where a hundred are new, opened twelve screens of it.
+  const active = c.flagged > 0 || (mode === "review" && !many && c.new > 0)
   const [open, setOpen] = React.useState(active)
   if (mode === "flagged" && c.flagged === 0) return null
   return (
@@ -909,7 +775,7 @@ function NotamSectionBlock({ section, groups, mode, briefingId }: { section: str
   )
 }
 
-function NotamsSection({ record }: { record: BriefingRecord }) {
+function NotamsSection({ record, flightId }: { record: BriefingRecord; flightId: string | null }) {
   const register = useNotamRegister()
   const b = record.data!
   const groups = React.useMemo(() => groupNotams(b.notams.items, register, record.id), [b, register, record.id])
@@ -921,11 +787,16 @@ function NotamsSection({ record }: { record: BriefingRecord }) {
     }
     return out
   }, [groups])
+  const answers = useFlightAnswers(b, flightId)
+  // The pick shows each NOTAM as the list does: its numbers folded, its flag.
+  const views = React.useMemo(() => new Map(groups.flatMap((g) => [...g.flagged, ...g.fresh, ...g.known]).map((v) => [v.key, v])), [groups])
+  const view = (n: SignificantNotam): NotamView => views.get(n.notam.key) ?? { key: n.notam.key, ids: [n.id], notam: n.notam, status: "known" }
   const counts = notamCounts(groups)
   const [mode, setMode] = React.useState<"review" | "flagged">("review")
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 px-1">
+      <SignificantSection a={answers} view={view} briefingId={record.id} />
+      <div className="flex items-center justify-between gap-3 px-1 pt-1">
         <p className="text-[12px] tabular-nums text-muted-foreground">
           <span className={cn(counts.flagged && "font-semibold text-status-warning")}>{counts.flagged} flagged</span> ·{" "}
           <span className={cn(counts.new && "font-semibold text-primary")}>{counts.new} new</span> · {counts.known} seen
@@ -944,38 +815,15 @@ function NotamsSection({ record }: { record: BriefingRecord }) {
           Nothing flagged yet. A flagged NOTAM stays flagged on every briefing that carries it — through a re-issue — until it lapses.
         </p>
       ) : (
-        sections.map((s) => <NotamSectionBlock key={`${mode}:${s.section}`} section={s.section} groups={s.groups} mode={mode} briefingId={record.id} />)
+        sections.map((s) => <NotamSectionBlock key={`${mode}:${s.section}`} section={s.section} groups={s.groups} mode={mode} briefingId={record.id} many={counts.new > NEW_TO_OPEN} />)
       )}
     </div>
   )
 }
 
 function IntamsSection({ b }: { b: Briefing }) {
-  const [open, setOpen] = React.useState<string | null>(null)
   if (b.intams.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">No INTAMs in this package.</p>
-  return (
-    <FormSection>
-      {b.intams.map((i) => (
-        <div key={i.id} className="border-b border-border/70 last:border-b-0">
-          <button type="button" aria-expanded={open === i.id} onClick={() => setOpen((o) => (o === i.id ? null : i.id))} className="flex min-h-12 w-full items-start gap-3 px-4 py-2.5 text-left">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-semibold tabular-nums text-muted-foreground">{i.id}</span>
-              <span className={cn("block text-[14px] leading-snug text-foreground", open !== i.id && "line-clamp-2")}>{i.title}</span>
-            </span>
-            <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open === i.id && "rotate-180")} />
-          </button>
-          <Fold open={open === i.id}>
-            {open === i.id && (
-              <div className="space-y-1.5 px-4 pb-3">
-                <Blocks blocks={reflowLines(i.body.split("\n"))} />
-                {i.auth ? <p className="text-[11px] text-muted-foreground">Auth: {i.auth}</p> : null}
-              </div>
-            )}
-          </Fold>
-        </div>
-      ))}
-    </FormSection>
-  )
+  return <IntamRows list={b.intams.map((intam) => ({ intam }))} />
 }
 
 /* ── the airports: who they are and what pilots say ──────────────────────── */
@@ -1007,20 +855,6 @@ export function briefingAirports(a: FlightAirports): { main: BriefingStation[]; 
     (s, i, xs) => !!s.icao && xs.findIndex((x) => x.icao === s.icao) === i,
   )
   return { main, enroute: all.filter((s) => !main.some((m) => m.icao === s.icao)) }
-}
-
-function AirportHeader({ station }: { station: BriefingStation }) {
-  // The airport database's name, as everywhere (see `AirportRow`).
-  const name = useAirportByIcao(station.icao)?.name || station.name
-  return (
-    <div className="flex items-baseline justify-between gap-2 px-4 pb-1 pt-3">
-      <p className="min-w-0 truncate text-[15px] font-semibold text-foreground">
-        {station.icao}
-        {name ? <span className="font-normal text-muted-foreground"> · {name}</span> : null}
-      </p>
-      <p className="shrink-0 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">{ROLE_NAME[station.role]}</p>
-    </div>
-  )
 }
 
 function NoteRow({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void }) {
@@ -1157,62 +991,6 @@ export function AirportsSection({ airports }: { airports: FlightAirports }) {
   )
 }
 
-/* ── the weather: live, for every airport of the flight ──────────────────── */
-
-function WeatherSection({ b }: { b: Briefing }) {
-  const wx = useBriefingWeather(b)
-  const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
-  const [showEnroute, setShowEnroute] = React.useState(false)
-  // The reports' ages are read against when the section opened.
-  const [now] = React.useState(Date.now)
-  const { main, enroute } = briefingAirports(airportsOfBriefing(b))
-  const block = (s: BriefingStation) => {
-    const brief = wx.briefs.find((x) => x.station === s.icao)
-    return (
-      <FormSection key={s.icao}>
-        <AirportHeader station={s} />
-        <div className="px-4 pb-3">
-          {brief ? <StationWeather b={brief} clock={clock} now={now} /> : <p className="text-[12px] text-muted-foreground">{wx.loading ? "Getting the weather…" : "No weather"}</p>}
-        </div>
-      </FormSection>
-    )
-  }
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2 px-1">
-        {/* The Flight Deck's weather card says it the same way: the status
-            words beside a re-check icon — no "Refresh" button (the owner, Dec
-            2026: not apt; the reports follow by themselves every ten minutes). */}
-        <p className="text-[12px] text-muted-foreground" suppressHydrationWarning>
-          {weatherStatus(
-            {
-              ...wx,
-              asked: true,
-              checkedAt: wx.weather?.checkedAt ?? null,
-              sourceAt: null,
-              stale: !!wx.weather?.stale,
-            },
-            clock,
-          ) ?? "The flight's times lit"}
-        </p>
-        <button type="button" onClick={wx.refresh} className="control-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-full" aria-label="Check the weather again">
-          <RefreshCw className={cn("h-3.5 w-3.5", wx.refreshing && "animate-spin")} aria-hidden />
-        </button>
-      </div>
-      {main.map(block)}
-      {enroute.length > 0 && (
-        <FormSection>
-          <FoldButton open={showEnroute} onClick={() => setShowEnroute((o) => !o)}>
-            En route · {enroute.map((s) => s.icao).join(" • ")}
-          </FoldButton>
-        </FormSection>
-      )}
-      {showEnroute && enroute.map(block)}
-    </div>
-  )
-}
-
 /* ── the duty's other sectors ─────────────────────────────────────────────── */
 
 export interface BriefingSector {
@@ -1240,12 +1018,15 @@ export function SectorSwitch({ sectors, value, onChange }: { sectors: BriefingSe
 export function BriefingSectionPanel({
   record,
   section,
+  aircraft,
   from,
   changesFrom,
   sectors,
 }: {
   record: BriefingRecord
   section: BriefingSectionKey
+  /** The aeroplane and the sector before, off the logbook (`AircraftSection`). */
+  aircraft: AircraftQuestion
   /** Prepared from an earlier brief (`prepBriefing`): that brief, as the description names it ("TR438 · 22 Nov"). */
   from?: string
   /** The brief this one is topped up from, for the Changes section. */
@@ -1262,14 +1043,34 @@ export function BriefingSectionPanel({
       {section === "init-a" && <InitASection b={b} />}
       {section === "fpln" && <FplnSection b={b} />}
       {section === "sec" && <SecSection b={b} />}
-      {section === "init-b" && <InitBSection b={b} />}
+      {section === "init-b" && <InitBSection b={b} flightId={record.id} />}
+      {section === "aircraft" && <AircraftSection question={aircraft} b={from ? null : b} />}
+      {section === "fuel" && <FuelPanel b={b} flightId={record.id} />}
       {section === "perf" && <PerfSection b={b} />}
-      {section === "notams" && <NotamsSection record={record} />}
+      {section === "notams" && <NotamsSection record={record} flightId={from ? null : record.id} />}
       {section === "intams" && <IntamsSection b={b} />}
       {section === "airports" && <AirportsSection airports={airportsOfBriefing(b)} />}
-      {section === "weather" && <WeatherSection b={b} />}
+      {section === "weather" && <WeatherPanel b={b} prepared={!!from} />}
       {section === "changes" && changesFrom?.data && <ChangesSection from={changesFrom} latest={b} />}
       {section === "revision" && b.revision && <RevisionSection b={b} revision={b.revision} />}
+    </ReadingPanel>
+  )
+}
+
+function FuelPanel({ b, flightId }: { b: Briefing; flightId: string }) {
+  return <FuelSection b={b} a={useFlightAnswers(b, flightId)} flightId={flightId} />
+}
+
+function WeatherPanel({ b, prepared }: { b: Briefing; prepared: boolean }) {
+  return <WeatherSection b={b} a={useFlightAnswers(b, null)} prepared={prepared} />
+}
+
+/** The Aircraft section for a flight with no brief yet: which one, where it is, its defects. */
+export function FlightAircraftPanel({ aircraft, description, sectors }: { aircraft: AircraftQuestion; description: string; sectors?: React.ReactNode }) {
+  return (
+    <ReadingPanel title="Aircraft" description={description}>
+      {sectors}
+      <AircraftSection question={aircraft} b={null} />
     </ReadingPanel>
   )
 }
@@ -1304,7 +1105,7 @@ export function RouteNotesPanel({ dep, arr, description, sectors }: { dep: strin
       <div className="space-y-3">
         <p className="px-1 text-[12px] text-muted-foreground">The OFP&apos;s route and nav log come with the brief. These notes are the route&apos;s, kept for every flight on it.</p>
         <Procedures b={null} note={note} route={route} />
-        <Frequencies b={null} note={note} route={route} />
+        <Frequencies note={note} route={route} />
       </div>
     </ReadingPanel>
   )
@@ -1408,8 +1209,9 @@ function ChangeGroups({ changes }: { changes: readonly BriefingChange[] }) {
 }
 
 export interface SummaryContext {
-  notams?: { flagged: number; new: number }
   groundTempC?: number | null
+  /** The fuel with the pilot's own block and ZFW in it. */
+  plan?: FuelPlan
 }
 
 /** The one-line summary under each section's row on the page, its parts set apart by "•". */
@@ -1428,19 +1230,18 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
     case "sec":
       return join(b.alternates.map((a) => a.icao)) || "None"
     case "init-b":
-      return join([`Block ${tonnes(b.fuel.inTanks.kg)}`, `Trip ${tonnes(b.fuel.trip.kg)}`, `MDF ${tonnes(b.fuel.mdf)}`])
+      return join([`Block ${tonnes(ctx.plan?.blockKg ?? b.fuel.inTanks.kg)}`, `Trip ${tonnes(b.fuel.trip.kg)}`, `MDF ${tonnes(b.fuel.mdf)}`])
     case "perf":
       return b.optiClimb?.steps.length ? join(b.optiClimb.steps.map((s) => `IAS ${s.ias} to FL${s.fl}`)) : "No OptiClimb"
-    case "notams": {
-      const n = ctx.notams
-      if (!n) return `${b.notams.items.length}`
-      return n.flagged + n.new === 0 ? "Nothing flagged or new" : join([n.flagged ? `${n.flagged} flagged` : "", n.new ? `${n.new} new` : ""])
-    }
     case "intams":
       return b.intams.length ? join([`${b.intams.length}`, b.intams[0].title]) : "None"
     case "airports":
-    case "weather":
       return join(briefingAirports(airportsOfBriefing(b)).main.map((s) => s.icao))
+    // The page's own: the four answers, and what a newer plan or the top up changed.
+    case "aircraft":
+    case "weather":
+    case "notams":
+    case "fuel":
     case "changes":
     case "revision":
       return ""

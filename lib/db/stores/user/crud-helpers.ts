@@ -4,7 +4,8 @@
  */
 
 import type { Table } from "dexie"
-import { addToSyncQueue, enqueueMany, getDeviceId } from "./sync-queue.store"
+import { userDb } from "../../user-db"
+import { enqueueInTransaction, enqueueManyInTransaction, getDeviceId, notifySyncService } from "./sync-queue.store"
 import { DELETED_RETENTION_MS, isWithinRetention } from "@/lib/utils/retention"
 import { compareAuthorship as compareAuthorshipPure } from "@/lib/sync/authorship"
 import { diffFields } from "@/lib/sync/changes"
@@ -69,6 +70,28 @@ export type SyncableTableName =
   | "briefingNotes"
 
 /**
+ * Run a record write and its queue row as ONE transaction.
+ *
+ * Every write here reads the row, lays an edit over it and puts the whole row
+ * back. With an await between the read and the put, two writers of one row —
+ * the form's auto-save, a NOW tap on the Flight Deck, tracked times landing, a
+ * pull being applied — could each read the same copy, and the second put sent
+ * the first one's fields back to what they were: an OUT the pilot had just
+ * logged gone, locally AND on the queue (the row pushed is the row put). Inside
+ * a read-write transaction the second reads what the first wrote. It also
+ * means a tab killed between the two leaves neither, never a record with no
+ * queue row.
+ *
+ * `body` may only await this transaction's own tables: read the device id (and
+ * anything else) before.
+ */
+async function inOneWrite<R>(table: Table, body: () => Promise<R>): Promise<R> {
+  const result = await userDb.transaction("rw", [table, userDb.syncQueue], body)
+  notifySyncService()
+  return result
+}
+
+/**
  * Generic add operation for syncable entities
  */
 export async function createEntity<T extends SyncableEntity>(
@@ -88,10 +111,12 @@ export async function createEntity<T extends SyncableEntity>(
     syncStatus: "pending" as const,
   } as unknown as T
 
-  await table.put(newEntity)
-  // An empty field set: nothing has changed since the create. Edits that
-  // collapse into this row add to it.
-  await addToSyncQueue("create", tableName, newEntity, { changedFields: [] })
+  await inOneWrite(table, async () => {
+    await table.put(newEntity)
+    // An empty field set: nothing has changed since the create. Edits that
+    // collapse into this row add to it.
+    await enqueueInTransaction("create", tableName, newEntity as never, { changedFields: [] })
+  })
 
   return newEntity
 }
@@ -131,53 +156,55 @@ export async function putManyWithSync<T extends SyncableEntity>(
     syncStatus: "pending" as const,
   })) as T[]
 
-  // An UPDATE says which fields it changed, so the server applies only those
-  // (see lib/sync/changes.ts). That needs the rows as they were.
-  const before = type === "update" ? await table.bulkGet(stamped.map((e) => e.id)) : []
+  return inOneWrite(table, async () => {
+    // An UPDATE says which fields it changed, so the server applies only those
+    // (see lib/sync/changes.ts). That needs the rows as they were.
+    const before = type === "update" ? await table.bulkGet(stamped.map((e) => e.id)) : []
 
-  // An update that changes nothing is not written at all — the same rule
-  // `updateEntity` applies to an edit. Re-uploading a report used to rewrite
-  // and queue every currency it named (ten empty patches per upload, each one
-  // a pending-sync count and a round trip for nothing).
-  const rows = stamped
-    .map((data, i) => {
-      const prior = before[i]
-      const changedFields = prior ? diffFields(prior as never, data as never) : undefined
-      return { data, prior, changedFields }
-    })
-    .filter((row) => !row.prior || row.changedFields!.length > 0)
-  if (rows.length === 0) return []
+    // An update that changes nothing is not written at all — the same rule
+    // `updateEntity` applies to an edit. Re-uploading a report used to rewrite
+    // and queue every currency it named (ten empty patches per upload, each one
+    // a pending-sync count and a round trip for nothing).
+    const rows = stamped
+      .map((data, i) => {
+        const prior = before[i]
+        const changedFields = prior ? diffFields(prior as never, data as never) : undefined
+        return { data, prior, changedFields }
+      })
+      .filter((row) => !row.prior || row.changedFields!.length > 0)
+    if (rows.length === 0) return []
 
-  await table.bulkPut(rows.map((row) => row.data))
-  await enqueueMany(
-    rows.map(({ data, prior, changedFields }) =>
-      prior
-        ? {
-            type,
-            collection: tableName,
-            data,
-            changedFields,
-            baseSeq: prior.serverSeq ?? 0,
-          }
-        : type === "create"
-          ? { type, collection: tableName, data, changedFields: [] }
-          : // An UPDATE of a row this device does not hold (another device
-            // created it). As a whole record it REPLACED the stored document,
-            // clearing every key the import does not carry — a comparison's
-            // `acceptedAt`, say. As a patch of exactly the keys it carries,
-            // from base 0, the rest of the record stands and any field another
-            // device set is arbitrated (and kept in syncConflicts if it loses).
-            {
+    await table.bulkPut(rows.map((row) => row.data))
+    await enqueueManyInTransaction(
+      rows.map(({ data, prior, changedFields }) =>
+        prior
+          ? {
               type,
               collection: tableName,
               data,
-              changedFields: Object.keys(data).filter((k) => !QUEUE_BOOKKEEPING.has(k)),
-              baseSeq: 0,
+              changedFields,
+              baseSeq: prior.serverSeq ?? 0,
             }
+          : type === "create"
+            ? { type, collection: tableName, data, changedFields: [] }
+            : // An UPDATE of a row this device does not hold (another device
+              // created it). As a whole record it REPLACED the stored document,
+              // clearing every key the import does not carry — a comparison's
+              // `acceptedAt`, say. As a patch of exactly the keys it carries,
+              // from base 0, the rest of the record stands and any field another
+              // device set is arbitrated (and kept in syncConflicts if it loses).
+              {
+                type,
+                collection: tableName,
+                data,
+                changedFields: Object.keys(data).filter((k) => !QUEUE_BOOKKEEPING.has(k)),
+                baseSeq: 0,
+              }
+      ) as never
     )
-  )
 
-  return rows.map((row) => row.data)
+    return rows.map((row) => row.data)
+  })
 }
 
 /**
@@ -191,32 +218,38 @@ export async function updateEntity<T extends SyncableEntity>(
   /** Fields that follow from this edit on THIS row, judged against the row as it was. */
   follow?: (existing: T, updates: Partial<T>) => Partial<T>
 ): Promise<T | null> {
-  const existing = await table.get(id)
-  if (!existing) return null
-
   const deviceId = await getDeviceId()
-  const updatedEntity = {
-    ...existing,
-    ...(follow ? follow(existing, updates) : {}),
-    ...updates,
-    updatedAt: Date.now(),
-    deviceId,
-    syncStatus: "pending",
-  } as T
+  let changed = false
+  const result = await userDb.transaction("rw", [table, userDb.syncQueue], async () => {
+    const existing = await table.get(id)
+    if (!existing) return null
 
-  // What this edit actually changes. The push carries only these fields and
-  // the server version they were made against, so a device that hasn't caught
-  // up cannot overwrite fields another device changed in the meantime.
-  const changedFields = diffFields(existing as never, updatedEntity as never)
-  if (changedFields.length === 0) return existing
+    const updatedEntity = {
+      ...existing,
+      ...(follow ? follow(existing, updates) : {}),
+      ...updates,
+      updatedAt: Date.now(),
+      deviceId,
+      syncStatus: "pending",
+    } as T
 
-  await table.put(updatedEntity)
-  await addToSyncQueue("update", tableName, updatedEntity, {
-    changedFields,
-    baseSeq: existing.serverSeq ?? 0,
+    // What this edit actually changes. The push carries only these fields and
+    // the server version they were made against, so a device that hasn't caught
+    // up cannot overwrite fields another device changed in the meantime.
+    const changedFields = diffFields(existing as never, updatedEntity as never)
+    if (changedFields.length === 0) return existing
+
+    await table.put(updatedEntity)
+    await enqueueInTransaction("update", tableName, updatedEntity as never, {
+      changedFields,
+      baseSeq: existing.serverSeq ?? 0,
+    })
+    changed = true
+
+    return updatedEntity
   })
-
-  return updatedEntity
+  if (changed) notifySyncService()
+  return result
 }
 
 /**
@@ -263,20 +296,22 @@ export async function purgeEntity<T extends SyncableEntity>(
   tableName: SyncableTableName,
   id: string
 ): Promise<boolean> {
-  const existing = await table.get(id)
-  if (!existing) return false
+  return inOneWrite(table, async () => {
+    const existing = await table.get(id)
+    if (!existing) return false
 
-  await table.delete(id)
-  // The seq this device saw the record BINNED at. A device that has not
-  // caught up may purge a copy another device has since RESTORED — the
-  // server refuses a purge of a live record that moved on past this base and
-  // answers with the restored record instead (see `decidePush`).
-  const seen = (existing as { serverSeq?: number; deletedAt?: unknown }).deletedAt != null
-    ? (existing as { serverSeq?: number }).serverSeq
-    : undefined
-  await addToSyncQueue("delete", tableName, { id }, typeof seen === "number" ? { baseSeq: seen } : {})
+    await table.delete(id)
+    // The seq this device saw the record BINNED at. A device that has not
+    // caught up may purge a copy another device has since RESTORED — the
+    // server refuses a purge of a live record that moved on past this base and
+    // answers with the restored record instead (see `decidePush`).
+    const seen = (existing as { serverSeq?: number; deletedAt?: unknown }).deletedAt != null
+      ? (existing as { serverSeq?: number }).serverSeq
+      : undefined
+    await enqueueInTransaction("delete", tableName, { id } as never, typeof seen === "number" ? { baseSeq: seen } : {})
 
-  return true
+    return true
+  })
 }
 
 /** Destroy everything whose window has closed. Returns how many went. */

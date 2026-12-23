@@ -62,8 +62,10 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  * 7 adds the settings' `display_runwayLength` (feet or metres; null until chosen).
  * 8 adds a flight's `trackedTimes` (the OUT / OFF / ON / IN flight tracking
  *   wrote once the flight arrived; null when nothing was tracked).
+ * 9 adds a briefing note's `blockKg` and `zfwKg` (a flight's own fuel and load
+ *   decision; null = as the OFP plans).
  */
-export const SYNC_SCHEMA_VERSION = 8
+export const SYNC_SCHEMA_VERSION = 9
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -402,6 +404,8 @@ const BRIEFING_NOTE_FIELDS = {
   company: "",
   community: "",
   notes: "",
+  blockKg: opt("number"),
+  zfwKg: opt("number"),
 } satisfies FieldTable<BriefingNoteRecord>
 
 /**

@@ -266,6 +266,7 @@ export type ReconcilerOperation =
 
 export type EditReason =
   | "has_signature"
+  | "is_locked"
   | "user_modified_after_sync"
   | "has_remarks"
   | "has_manual_overrides";
@@ -704,6 +705,12 @@ function detectEditReasons(flight: FlightLog): EditReason[] {
 
   if (flight.signature) {
     reasons.push("has_signature");
+  }
+
+  // Locked by the pilot: closed, exactly as a signed entry is. It was not
+  // asked about, so a report rewrote a locked flight like any other.
+  if (flight.isLocked) {
+    reasons.push("is_locked");
   }
 
   if (

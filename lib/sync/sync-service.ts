@@ -818,6 +818,8 @@ class SyncService {
       for (const id of ids) {
         const flight = await userDb.flights.get(id)
         if (!flight || isSimulatorEntry(flight) || flight.deletedAt != null) continue
+        // Signed or locked: its figures are the ones signed for, whatever was merged into it.
+        if (flight.signature || flight.isLocked) continue
         const [dep, arr] = await Promise.all([
           flight.departureIcao ? db.getAirportByIcao(flight.departureIcao) : flight.departureIata ? db.getAirportByIata(flight.departureIata) : undefined,
           flight.arrivalIcao ? db.getAirportByIcao(flight.arrivalIcao) : flight.arrivalIata ? db.getAirportByIata(flight.arrivalIata) : undefined,
@@ -856,9 +858,11 @@ class SyncService {
     }
     if (deadLettered) {
       try {
-        const table = userDb[compactedItem.collection]
-        const record = await table.get(recordId)
-        if (record) await table.put({ ...record, syncStatus: "error" } as never)
+        // The flag alone, in place: a whole-row put wrote back the copy read a
+        // moment earlier, over an edit made meanwhile.
+        await (userDb[compactedItem.collection] as unknown as { update: (id: string, c: object) => Promise<number> }).update(recordId, {
+          syncStatus: "error",
+        })
       } catch (e) {
         console.error("[Sync] failed to flag dead-lettered record:", e)
       }

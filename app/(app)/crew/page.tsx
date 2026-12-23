@@ -10,9 +10,10 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { Button } from "@/components/ui/button";
 import { usePersonnel, useFlights, useCrewHistory } from "@/hooks/data";
 import { formatDay } from "@/lib/utils/date";
-import { assignCrewToFlight, deletePersonnel, restorePersonnel, updatePersonnel, type Personnel } from "@/lib/db";
+import { deletePersonnel, restorePersonnel, updatePersonnel, type Personnel } from "@/lib/db";
 import { showUndoToast } from "@/lib/utils/undo-toast";
 import { syncService } from "@/lib/sync";
+import { assignCrew } from "@/lib/utils/assign-to-flight";
 import {
   Loader2,
   User,
@@ -418,7 +419,7 @@ export default function CrewPage() {
   const handleCrewSelect = useCallback(async (crew: (typeof personnel)[0]) => {
     if (fieldType && flightId) {
       try {
-        await assignCrewToFlight(flightId, fieldType, crew);
+        await assignCrew(flightId, fieldType, crew);
         syncService.notifyDataChange();
       } catch (error) {
         console.error("Failed to update flight with crew:", error);

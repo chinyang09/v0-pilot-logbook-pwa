@@ -49,11 +49,13 @@ import {
   toDashboardCategory,
 } from "@/lib/utils/parsers/shared/aircraft-classify";
 import {
+  getReportWatermarks,
   recordReportImport,
   stampsFor,
   type ReportSource,
 } from "@/lib/utils/roster/report-tracking";
-import type { ImportDefaults } from "@/types/db/stores.types";
+import type { AutoFillPreferences, ImportDefaults } from "@/types/db/stores.types";
+import { currencyFromReport, currencyOfCode } from "@/lib/utils/roster/currency-import";
 import { isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations";
 import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map";
 import { hhmmToMinutes } from "@/lib/utils/time";
@@ -405,17 +407,25 @@ function buildUpdatePatch(op: AcceptableOperation): Partial<FlightLog> {
  * fills it, never changes it), the offset that should have come with it is
  * set from the same airport.
  */
-async function backfillTimezones(patch: Partial<FlightLog>): Promise<void> {
+async function backfillTimezones(flight: FlightLog, patch: Partial<FlightLog>): Promise<void> {
   const [dep, arr] = await Promise.all([
     patch.departureIcao ? getAirportByIcao(patch.departureIcao) : undefined,
     patch.arrivalIcao ? getAirportByIcao(patch.arrivalIcao) : undefined,
   ]);
-  if (dep?.tz) patch.departureTimezone = getAirportTimeInfo(dep.tz).offset;
-  if (arr?.tz) patch.arrivalTimezone = getAirportTimeInfo(arr.tz).offset;
+  // On the day it flew, not today's: the two differ across a summer-time change.
+  const f = { ...flight, ...patch };
+  const out = f.outTime || f.scheduledOut;
+  const at = (ms: number | null) => new Date(ms ?? Date.now());
+  if (dep?.tz) patch.departureTimezone = getAirportTimeInfo(dep.tz, at(flightInstantMs(f.date, out))).offset;
+  if (arr?.tz) {
+    patch.arrivalTimezone = getAirportTimeInfo(arr.tz, at(flightInstantMs(f.date, f.inTime || f.scheduledIn || out, out))).offset;
+  }
 }
 
 async function postWriteRecalculate(
-  flightId: string
+  flightId: string,
+  /** The pilot's Auto-fill switches: with none passed every category was filled, the ones turned off included. */
+  autoFill: AutoFillPreferences | undefined
 ): Promise<void> {
   const flight = await userDb.flights.get(flightId);
   if (!flight) return;
@@ -433,7 +443,8 @@ async function postWriteRecalculate(
   const updates = recalculateFlightFields(
     flight,
     depAp ?? null,
-    arrAp ?? null
+    arrAp ?? null,
+    autoFill
   );
   if (Object.keys(updates).length > 0) {
     await updateFlight(flightId, updates);
@@ -818,6 +829,8 @@ export async function executeRosterImport(
 
   // ----- 2. Flight operations -----
   const touchedFlightIds: string[] = [];
+  /** Touched only to remember that the pilot turned the report's values down. */
+  const keptAsIs = new Set<string>();
 
   for (const op of plan.operations) {
     // For any update op, work out whether the user was shown a TO/LDG diff
@@ -859,6 +872,9 @@ export async function executeRosterImport(
             if (Object.keys(patch).length > 0) {
               await updateFlight(op.flight.id, patch);
               touchedFlightIds.push(op.flight.id);
+              // Nothing it states changed, so nothing is worked out again:
+              // turning a change down used to recompute the flight anyway.
+              keptAsIs.add(op.flight.id);
             }
           }
         } catch (error) {
@@ -894,7 +910,7 @@ export async function executeRosterImport(
         case "update_safe":
         case "update_consult": {
           const patch = buildUpdatePatch(op);
-          await backfillTimezones(patch);
+          await backfillTimezones(op.flight, patch);
           if (reportGeneratedAt) patch.reportGeneratedAt = reportGeneratedAt;
           patch.importSource = importSource;
           Object.assign(patch, reportStamps);
@@ -1055,24 +1071,21 @@ export async function executeRosterImport(
     }
   }
 
-  // ----- 4. Currencies (always applied) -----
+  // ----- 4. Currencies (`currency-import.ts` — what a report may write) -----
   // Batched through the sync queue for the same reason as personnel above.
   try {
     const toWrite: Currency[] = [];
+    const newest = (await getReportWatermarks()).schedule;
+    const older = !!newest && !!scheduleGeneratedAt && scheduleGeneratedAt < newest;
+    const held = plan.currencies.length ? await userDb.currencies.toArray() : [];
     for (const currency of plan.currencies) {
-      const existing = await userDb.currencies
-        .where("code")
-        .equals(currency.code)
-        .first();
-      toWrite.push(
-        existing
-          ? ({ ...existing, ...currency } as Currency)
-          : ({
-              ...currency,
-              id: crypto.randomUUID(),
-              createdAt: Date.now(),
-            } as Currency)
-      );
+      const existing = currencyOfCode(held, currency.code);
+      if (existing) {
+        const next = currencyFromReport(existing, currency, older);
+        if (next) toWrite.push(next);
+      } else {
+        toWrite.push({ ...currency, id: crypto.randomUUID(), createdAt: Date.now() } as Currency);
+      }
     }
     const written = await putManyWithSync(
       userDb.currencies,
@@ -1136,7 +1149,7 @@ export async function executeRosterImport(
           type: flight.aircraftType || "",
         });
       }
-      await postWriteRecalculate(id);
+      if (!keptAsIs.has(id)) await postWriteRecalculate(id, storedPrefs?.autoFill);
     } catch {
       // Recompute failures aren't fatal — leave the flight as-is.
     }

@@ -13,10 +13,8 @@
  * (`withProvisionalTimes`).
  */
 
-import { getAirportByIata, getAirportByIcao, getUserPreferences, updateFlight, userDb } from "@/lib/db"
+import { updateFlight, userDb } from "@/lib/db"
 import { isLiveFlight } from "@/lib/db/stores/user/flights.store"
-import { flightInstantMs } from "@/lib/airports/code-changes"
-import { recalculateFlightFields } from "@/lib/utils/flight-calculations"
 import { trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes } from "@/lib/utils/tracked-times"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { loadAirlines, resolveAirline } from "@/lib/airlines/airlines"
@@ -31,30 +29,6 @@ const MAX_PER_PASS = 8
 const askedAt = new Map<string, number>()
 const gaveUpAt = new Map<string, number>()
 let running: Promise<number> | null = null
-
-async function airportOf(icao?: string, iata?: string, at?: number | null) {
-  const byIcao = icao ? await getAirportByIcao(icao) : undefined
-  if (byIcao) return byIcao
-  return iata ? getAirportByIata(iata, at ?? undefined) : undefined
-}
-
-/**
- * A stored flight's derived fields (block, flight and night time, the role
- * times) worked out again after a time was written outside the form — here,
- * and by the Flight Deck's NOW buttons (`hooks/use-stamp-now.ts`).
- */
-export async function recalculateStoredFlight(id: string): Promise<void> {
-  const flight = await userDb.flights.get(id)
-  if (!flight) return
-  const out = flight.outTime || flight.scheduledOut
-  const [dep, arr] = await Promise.all([
-    airportOf(flight.departureIcao, flight.departureIata, flightInstantMs(flight.date, out)),
-    airportOf(flight.arrivalIcao, flight.arrivalIata, flightInstantMs(flight.date, flight.inTime || flight.scheduledIn || out, out)),
-  ])
-  const autoFill = (await getUserPreferences().catch(() => null))?.autoFill
-  const updates = recalculateFlightFields(flight, dep ?? null, arr ?? null, autoFill)
-  if (Object.keys(updates).length > 0) await updateFlight(id, updates)
-}
 
 async function pass(nowMs: number, force: boolean): Promise<number> {
   if (typeof navigator !== "undefined" && !navigator.onLine) return 0

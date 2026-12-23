@@ -170,3 +170,28 @@ describe("classifyChanges", () => {
     ).toBe("edited_conflict");
   });
 });
+
+describe("a report never closes over the pilot's record unasked", () => {
+  const today = "2026-05-09";
+  const times: FieldDiff[] = [{ field: "outTime", from: "04:00", to: "04:49" }];
+
+  it("asks before changing a signed or locked flight, whatever its date", () => {
+    for (const reason of ["has_signature", "is_locked"] as const) {
+      expect(classifyChanges(makeFlight({ date: today }), times, [reason], today)).toBe("edited_conflict");
+      expect(classifyChanges(makeFlight({ date: "2026-06-01", outTime: "", inTime: "" }), times, [reason], today)).toBe("edited_conflict");
+    }
+  });
+
+  it("judges a flight already flown TODAY as flown", () => {
+    const flown = makeFlight({ date: today, outTime: "01:00", inTime: "03:00" });
+    expect(classifyChanges(flown, [{ field: "pilotFlying", from: "true", to: "false" }], [], today)).toBe("update_consult");
+    expect(classifyChanges(flown, times, ["has_remarks"], today)).toBe("edited_conflict");
+    expect(classifyChanges(flown, times, [], today)).toBe("update_safe");
+  });
+
+  it("asks before replacing an aeroplane already named on a flight ahead, and fills a blank", () => {
+    const ahead = makeFlight({ date: "2026-06-01", outTime: "", inTime: "" });
+    expect(classifyChanges(ahead, [{ field: "aircraftReg", from: "9V-NCA", to: "9V-NCH" }], [], today)).toBe("update_consult");
+    expect(classifyChanges(ahead, [{ field: "aircraftReg", from: "", to: "9V-NCH" }], [], today)).toBe("update_safe");
+  });
+});

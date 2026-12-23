@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formPatch, rebaseForm } from "@/lib/utils/form-patch"
+import { formPatch, rebaseForm, settledBaseline } from "@/lib/utils/form-patch"
 
 type F = Record<string, unknown>
 
@@ -52,5 +52,30 @@ describe("rebaseForm — a pull lands under an open form", () => {
     const r = rebaseForm({ form: withRemark, baseline: withRemark, previous: withRemark, live })
     expect(r.form).not.toHaveProperty("remarks")
     expect(r.adopted).toEqual(["remarks"])
+  })
+})
+
+describe("settledBaseline — what a form's first save is judged against", () => {
+  const derived = new Set(["blockTime", "nightTime", "arrivalIata"])
+  const row: F = { id: "f1", outTime: "08:00", inTime: "", remarks: "", blockTime: "00:00", nightTime: "01:10", manualOverrides: {} }
+
+  it("writes nothing for a flight only looked at, whatever the form worked out", () => {
+    const form: F = { ...row, nightTime: "01:12", arrivalIata: "PEN" }
+    const { baseline, edited } = settledBaseline(form, row, derived)
+    expect(edited).toBe(false)
+    expect(formPatch(form, baseline)).toEqual({})
+  })
+
+  it("keeps an edit begun before the form settled, with the figures that follow from it", () => {
+    const form: F = { ...row, inTime: "09:30", remarks: "typed at once", blockTime: "01:30" }
+    const { baseline, edited } = settledBaseline(form, row, derived)
+    expect(edited).toBe(true)
+    expect(formPatch(form, baseline)).toEqual({ inTime: "09:30", remarks: "typed at once", blockTime: "01:30" })
+  })
+
+  it("takes a figure entered by hand as an edit: its pin says so", () => {
+    const form: F = { ...row, nightTime: "00:30", manualOverrides: { nightTime: true } }
+    const { baseline } = settledBaseline(form, row, derived)
+    expect(formPatch(form, baseline)).toEqual({ nightTime: "00:30", manualOverrides: { nightTime: true } })
   })
 })

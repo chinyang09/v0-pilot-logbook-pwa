@@ -17,8 +17,13 @@
 
 const RELOAD_KEY = "oooi:chunk-reload-at"
 const RELOAD_WINDOW_MS = 60_000
-/** `STATIC_CACHE` in `public/sw.js`, without its version suffix. */
-const PAGE_CACHE_PREFIX = "skylog-static-"
+/**
+ * `STATIC_CACHE` in `public/sw.js`, without its version suffix. It kept the
+ * caches' OLD name after they were renamed, so a recovery dropped nothing and
+ * reloaded into the same stale page — `chunk-recovery.test.ts` reads the
+ * worker's own name now.
+ */
+export const PAGE_CACHE_PREFIX = "oooi-static-"
 
 /** True for the ways webpack and the browsers report a code chunk that would not load. */
 export function isChunkLoadError(error: unknown): boolean {

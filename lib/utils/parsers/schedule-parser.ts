@@ -1216,7 +1216,8 @@ export async function parseScheduleCSV(
               id: crypto.randomUUID(),
               name: member.name,
               crewId: member.crewId,
-              organization: "Scoot",
+              // The pilot's own company, as their crew card names it: it is their roster.
+              organization: currentUser.organization || "Scoot",
               roles: member.role === "FO" || member.role === "SO" ? ["SIC"] : ["PIC"],
               isMe: false,
               createdAt: Date.now(),

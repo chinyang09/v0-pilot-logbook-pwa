@@ -45,8 +45,17 @@ export function NoteText({
     timer.current = null
     if (next !== value) commitRef.current(next)
   }, [value])
+  // Leaving with words not yet committed COMMITS them: a system Back takes the
+  // page away with no blur, and the last second of typing went with it.
+  const draftRef = React.useRef(draft)
+  React.useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
   React.useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
+    if (!timer.current) return
+    clearTimeout(timer.current)
+    timer.current = null
+    commitRef.current(draftRef.current)
   }, [])
   const text = "block w-full leading-snug [grid-area:1/1] whitespace-pre-wrap break-words"
   return (

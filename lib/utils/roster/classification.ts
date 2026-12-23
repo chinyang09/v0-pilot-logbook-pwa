@@ -130,18 +130,26 @@ export function classifyChanges(
   editReasons: EditReason[],
   todayUtc: string = TODAY_UTC_FN()
 ): UpdateClassification {
-  // Past flights with edit reasons (signature, remarks, manualOverrides) are
-  // always "edited_conflict" regardless of which fields changed.
-  if (editReasons.length > 0 && flight.date < todayUtc) {
+  // A signed or locked entry is closed, whatever its date.
+  if (editReasons.includes("has_signature") || editReasons.includes("is_locked")) {
     return "edited_conflict";
   }
 
-  // Future flights: every change is safe — they haven't been flown yet.
-  if (flight.date >= todayUtc) {
-    return "update_safe";
+  // Not FLOWN yet: the plan is the company's, so its changes are safe — all but
+  // the aeroplane. One already named is never replaced unasked, whoever put it
+  // there (the owner, 23 Dec 2026). "Not flown" is the record's own times, not
+  // the date alone: a sector flown and logged TODAY took every field of a
+  // report without asking, the pilot's PF/PM and landings included.
+  if (flight.date >= todayUtc && !flight.outTime && !flight.inTime) {
+    return changes.some((c) => c.field === "aircraftReg" && !!c.from) ? "update_consult" : "update_safe";
   }
 
-  // Past flights without edit reasons: split by field bucket.
+  // Flown, and the pilot has worked on it (remarks, their own figures).
+  if (editReasons.length > 0) {
+    return "edited_conflict";
+  }
+
+  // Flown, untouched since the import: split by field bucket.
   const hasCritical = changes.some((c) => !isSafeChange(c, flight));
   return hasCritical ? "update_consult" : "update_safe";
 }

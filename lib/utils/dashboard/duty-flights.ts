@@ -27,7 +27,10 @@ export function dutyFlights(flights: readonly FlightLog[], atMs: number): Flight
     // `== null`: a restored flight carries `deletedAt: null` (isLiveFlight).
     if (f.deletedAt != null || getEntryType(f) === "simulator" || !f.date) continue
     const out = f.outTime || f.scheduledOut
-    const departs = flightInstantMs(f.date, out)
+    // No time at all is not noon (what `flightInstantMs` answers): a flight
+    // just added and still blank became a leg of today's duty, and the deck
+    // opened on it instead of the leg being flown.
+    const departs = out ? flightInstantMs(f.date, out) : null
     if (departs === null || departs < atMs - BEFORE_MS || departs > atMs + DUTY_SPAN_MS) continue
     const arrives = flightInstantMs(f.date, f.inTime || f.scheduledIn, out) ?? departs
     legs.push({ f, departs, arrives: Math.max(arrives, departs) })

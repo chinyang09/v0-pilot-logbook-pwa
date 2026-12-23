@@ -8,8 +8,9 @@ import { useCommitActions } from "@/hooks/use-commit-actions"
 import { SettingsRow, ReadOnlyRow } from "@/components/ui/settings-row"
 import { Loader2, AlertCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { addCustomAirport, getAirportByIcao, updateFlight } from "@/lib/db"
+import { addCustomAirport, getAirportByIcao } from "@/lib/db"
 import { syncService } from "@/lib/sync"
+import { assignAirportToFlight } from "@/lib/utils/assign-to-flight"
 import { submitAirportToServer } from "@/lib/submissions/submit"
 import { useRegisterDetailActions, useRegisterMainActions } from "@/hooks/use-page-actions"
 import { lookupAirportOnline } from "@/lib/airports/online-lookup"
@@ -269,15 +270,7 @@ export function AirportNewForm({
       }
 
       if (fieldType && flightId) {
-        const updates: Record<string, string> = {}
-        if (fieldType === "departureIcao") {
-          updates.departureIcao = icaoCode
-          updates.departureIata = iata.trim().toUpperCase()
-        } else if (fieldType === "arrivalIcao") {
-          updates.arrivalIcao = icaoCode
-          updates.arrivalIata = iata.trim().toUpperCase()
-        }
-        await updateFlight(flightId, updates)
+        await assignAirportToFlight(flightId, fieldType as "departureIcao" | "arrivalIcao", icaoCode, iata.trim().toUpperCase())
         syncService.notifyDataChange()
       }
 

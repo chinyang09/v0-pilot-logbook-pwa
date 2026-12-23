@@ -29,6 +29,11 @@ describe("a duty's legs", () => {
     expect(legs.map((l) => l.id)).toEqual(["flown"])
   })
 
+  it("leave out a flight with no times yet — it is not a leg at noon", () => {
+    const legs = dutyFlights([leg("out", "02:25"), leg("blank", ""), leg("back", "06:20")], at)
+    expect(legs.map((l) => l.id)).toEqual(["out", "back"])
+  })
+
   it("stop at the first long time on the ground — that is the next duty", () => {
     const legs = dutyFlights(
       [

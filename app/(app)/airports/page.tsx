@@ -12,12 +12,12 @@ import {
   hasExactAirportCodeMatch,
   toggleAirportFavorite,
   getAirportByIcao,
-  updateFlight,
   addCustomAirport,
   toAirportListRow,
   type AirportListRow,
 } from "@/lib/db";
 import { syncService } from "@/lib/sync";
+import { assignAirportToFlight } from "@/lib/utils/assign-to-flight";
 import { submitAirportToServer } from "@/lib/submissions/submit";
 import { Star, Plus, MapPin, Loader2 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -475,16 +475,8 @@ export default function AirportsPage() {
 
   const handleAirportSelect = useCallback(async (icao: string) => {
     if (fieldType && flightId) {
-      const updates: Partial<{ departureIcao: string; departureIata: string; arrivalIcao: string; arrivalIata: string }> = {};
-      if (fieldType === "departureIcao") {
-        updates.departureIcao = icao;
-        updates.departureIata = "";
-      } else if (fieldType === "arrivalIcao") {
-        updates.arrivalIcao = icao;
-        updates.arrivalIata = "";
-      }
       try {
-        await updateFlight(flightId, updates);
+        await assignAirportToFlight(flightId, fieldType as "departureIcao" | "arrivalIcao", icao);
         syncService.notifyDataChange();
       } catch (error) {
         console.error("Failed to update flight with airport:", error);
@@ -543,16 +535,8 @@ export default function AirportsPage() {
       setFr24Result(null);
 
       if (fieldType && flightId) {
-        const updates: Partial<{ departureIcao: string; departureIata: string; arrivalIcao: string; arrivalIata: string }> = {};
-        if (fieldType === "departureIcao") {
-          updates.departureIcao = result.icao;
-          updates.departureIata = result.iata;
-        } else if (fieldType === "arrivalIcao") {
-          updates.arrivalIcao = result.icao;
-          updates.arrivalIata = result.iata;
-        }
         try {
-          await updateFlight(flightId, updates);
+          await assignAirportToFlight(flightId, fieldType as "departureIcao" | "arrivalIcao", result.icao, result.iata);
           syncService.notifyDataChange();
         } catch (error) {
           console.error("Failed to update flight with airport:", error);
@@ -744,7 +728,10 @@ export default function AirportsPage() {
             {debouncedSearchQuery.trim() && (
               <div className="space-y-3">
                 {/* FR24 result — shown at top when no exact ICAO/IATA match in local DB */}
-                {!hasExactMatch && isFr24Loading && (
+                {/* A table still loading (or, on a new install, still filling)
+                    has not said "no such airport" — it offered to ADD one the
+                    app was about to list. */}
+                {!hasExactMatch && (isFr24Loading || waitingForTable) && (
                   <div className="flex items-center gap-2 py-4 justify-center">
                     <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                     <span className="text-sm text-muted-foreground">Searching…</span>
@@ -776,7 +763,7 @@ export default function AirportsPage() {
                 )}
 
                 {/* Empty state — no local or online results */}
-                {filteredAirports.length === 0 && !isFr24Loading && !fr24Result && (
+                {filteredAirports.length === 0 && !waitingForTable && !isFr24Loading && !fr24Result && (
                   <EmptyState
                     icon={MapPin}
                     title="No Airport Match"
