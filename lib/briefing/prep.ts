@@ -16,7 +16,10 @@
  * Pure: no database, no React.
  */
 
-import type { Briefing, Notam } from "./types"
+import { notamTitle } from "./notam-text"
+import type { Briefing, BriefingChange, ChangeKind, Notam } from "./types"
+
+export type { BriefingChange, ChangeKind } from "./types"
 
 /** What the page knows of the flight being prepared, from the logbook. */
 export interface PrepFlight {
@@ -81,6 +84,8 @@ export function prepBriefing(ref: Briefing, flight: PrepFlight): Briefing {
   const at = departureMs(flight)
   return {
     ...ref,
+    // What a revision of THAT flight's plan changed is no news about this one.
+    revision: undefined,
     flight: {
       ...ref.flight,
       number: flight.flightNumber || ref.flight.number,
@@ -98,18 +103,6 @@ export function prepBriefing(ref: Briefing, flight: PrepFlight): Briefing {
 }
 
 /* ── the top up ──────────────────────────────────────────────────────────── */
-
-export type ChangeKind = "route" | "runway" | "procedure" | "level" | "alternate" | "notam" | "intam"
-
-export interface BriefingChange {
-  kind: ChangeKind
-  /** What it is about ("Route", "SID", "Alternate WADL"). */
-  label: string
-  /** Then, as the starting point had it ("" for an addition). */
-  before: string
-  /** Now, as this flight's brief has it ("" for one that is gone). */
-  after: string
-}
 
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim().toUpperCase() === b.replace(/\s+/g, " ").trim().toUpperCase()
 
@@ -147,8 +140,8 @@ export function briefingChanges(ref: Briefing, latest: Briefing): BriefingChange
   for (const n of latest.notams.items) if (!refKeys.has(n.key) && !added.has(n.key)) added.set(n.key, n)
   const gone = new Map<string, Notam>()
   for (const n of ref.notams.items) if (!latestKeys.has(n.key) && !gone.has(n.key)) gone.set(n.key, n)
-  for (const n of added.values()) out.push({ kind: "notam", label: `NOTAM ${n.location} ${n.id}`, before: "", after: firstLine(n.text) })
-  for (const n of gone.values()) out.push({ kind: "notam", label: `NOTAM ${n.location} ${n.id}`, before: firstLine(n.text), after: "" })
+  for (const n of added.values()) out.push({ kind: "notam", label: `NOTAM ${n.location} ${n.id}`, before: "", after: notamTitle(n) })
+  for (const n of gone.values()) out.push({ kind: "notam", label: `NOTAM ${n.location} ${n.id}`, before: notamTitle(n), after: "" })
 
   const refIntams = new Set(ref.intams.map((i) => i.id))
   const latestIntams = new Set(latest.intams.map((i) => i.id))
@@ -156,8 +149,6 @@ export function briefingChanges(ref: Briefing, latest: Briefing): BriefingChange
   for (const i of ref.intams) if (!latestIntams.has(i.id)) out.push({ kind: "intam", label: `INTAM ${i.id}`, before: i.title, after: "" })
   return out
 }
-
-const firstLine = (text: string) => text.split("\n").map((l) => l.trim()).find(Boolean) ?? ""
 
 /** The changes counted for the page's one line ("Route changed • 3 NOTAMs new • 1 gone"). */
 export function changesSummary(changes: readonly BriefingChange[]): string {

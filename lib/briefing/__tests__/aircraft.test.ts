@@ -39,6 +39,13 @@ describe("briefingAircraftPatch", () => {
     expect(briefingAircraftPatch({ ...blank, outTime: "02:00", aircraftReg: "9V-NCA", aircraftType: "A320" }, OFP)).toBeNull()
     expect(briefingAircraftPatch({ ...blank, outTime: "02:00" }, OFP)).toEqual({ aircraftReg: "9V-TNG", aircraftType: "A20N" })
   })
+  it("off blocks, still follows a revised OFP where the aeroplane was the replaced plan's", () => {
+    const flown = { ...blank, outTime: "02:00", aircraftReg: "9VNCA", aircraftType: "A21N" }
+    expect(briefingAircraftPatch(flown, OFP, null, "9V-NCA")).toEqual({ aircraftReg: "9V-TNG", aircraftType: "A20N" })
+    // The pilot's own, neither plan's: theirs.
+    expect(briefingAircraftPatch({ ...flown, aircraftReg: "9V-NCB" }, OFP, null, "9V-NCA")).toBeNull()
+    expect(briefingAircraftPatch({ ...flown, isLocked: true }, OFP, null, "9V-NCA")).toBeNull()
+  })
   it("never touches a signed or locked entry, or writes from an OFP with no registration", () => {
     expect(briefingAircraftPatch({ ...blank, isLocked: true }, OFP)).toBeNull()
     expect(briefingAircraftPatch({ ...blank, signature: {} as never }, OFP)).toBeNull()

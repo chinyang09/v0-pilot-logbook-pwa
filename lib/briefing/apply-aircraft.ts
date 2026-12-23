@@ -21,6 +21,8 @@ import type { FlightLog } from "@/types/entities/flight.types"
 export async function applyBriefingAircraft(
   record: Pick<BriefingRecord, "id" | "registration" | "aircraftType">,
   all?: readonly FlightLog[],
+  /** The aeroplane of the plan just replaced — at an import only (`briefingAircraftPatch`). */
+  replacedReg?: string | null,
 ): Promise<number> {
   if (!record.registration?.trim()) return 0
   const flights = (all ?? (await getAllFlights())).filter(
@@ -30,7 +32,7 @@ export async function applyBriefingAircraft(
   const known = [...(await batchGetAircraftByRegistrations([record.registration]).catch(() => new Map())).values()][0]
   let moved = 0
   for (const f of flights) {
-    const patch = briefingAircraftPatch(f, record, known ?? null)
+    const patch = briefingAircraftPatch(f, record, known ?? null, replacedReg)
     if (patch && (await updateFlight(f.id, patch))) moved++
   }
   return moved

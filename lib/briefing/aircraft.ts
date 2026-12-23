@@ -45,16 +45,24 @@ export interface BriefingAircraft {
  * then); a flight still to fly takes the OFP's aeroplane — the plan issued
  * on the day is newer than any roster. `known` is the aircraft database's
  * record of the registration, whose spelling and type win.
+ *
+ * `replacedReg`: the aeroplane of the plan this one has just REPLACED. A
+ * flight off blocks that still names it was given it by that plan, not by the
+ * pilot, so it follows the new one (TR124, 23 Dec 26: OFP 3's 9V-NCH stayed
+ * on a flight OFP 4 had moved to 9V-NCA). Passed at the import alone — on
+ * every launch it would undo a pilot who put the old one back.
  */
 export function briefingAircraftPatch(
   flight: Pick<FlightLog, "aircraftReg" | "aircraftType" | "outTime" | "isLocked" | "signature">,
   b: BriefingAircraft,
   known?: { registration: string; typecode: string } | null,
+  replacedReg?: string | null,
 ): Pick<FlightLog, "aircraftReg" | "aircraftType"> | null {
   if (!b.registration?.trim() || flight.isLocked || flight.signature) return null
   const reg = known?.registration || b.registration.trim().toUpperCase()
   const type = known?.typecode || icaoTypeOfOfp(b.aircraftType)
-  const flown = !!flight.outTime
+  const fromOldPlan = !!replacedReg?.trim() && normalizeRegistration(flight.aircraftReg || "") === normalizeRegistration(replacedReg)
+  const flown = !!flight.outTime && !fromOldPlan
   const haveReg = !!flight.aircraftReg?.trim()
   const sameReg = haveReg && normalizeRegistration(flight.aircraftReg) === normalizeRegistration(reg)
   const patch: Partial<Pick<FlightLog, "aircraftReg" | "aircraftType">> = {}

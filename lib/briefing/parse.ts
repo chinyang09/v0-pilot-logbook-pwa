@@ -667,8 +667,14 @@ export function isBriefingPackage(pages: string[][]): boolean {
   return /STANDARD OFP/.test(text) && /PLAN \d+/.test(text) && /FLT PLAN REQMT/.test(text)
 }
 
-export function parseBriefing(pages: string[][]): Briefing {
-  const sections = splitSections(pages)
+/** The plans a package holds an OFP for, oldest first ("OFP:3" and "OFP:4" in one file → [3, 4]). */
+export function plansOf(pages: string[][]): number[] {
+  return [...new Set(splitSections(pages).filter((s) => s.title === "OFP" && s.plan > 0).map((s) => s.plan))].sort((a, b) => a - b)
+}
+
+/** The package read from its LATEST plan — or, with `onlyPlan`, an older one it still holds (what a revision is compared with). */
+export function parseBriefing(pages: string[][], onlyPlan?: number): Briefing {
+  const sections = splitSections(pages).filter((s) => onlyPlan === undefined || s.plan === onlyPlan)
   const of = (title: string) => latestOf(sections, title)?.lines ?? []
   const all = sections.flatMap((s) => s.lines)
   const ofp = of("OFP").length ? of("OFP") : all
