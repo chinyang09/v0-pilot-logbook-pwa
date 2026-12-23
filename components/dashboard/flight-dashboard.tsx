@@ -59,7 +59,7 @@ import { getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress, peekA
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
 import { usePageTick } from "./flight/instruments"
-import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legDelay } from "./flight/faces"
+import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legAircraft, legDelay } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty } from "@/hooks/use-dashboard-duty"
@@ -124,9 +124,11 @@ function tileTones(brief: FlightBrief): Partial<Record<WidgetId, RequirementStat
   // The flights tile: a leg still to fly that the sources now expect late,
   // or whose inbound aeroplane lands too late to turn round in time.
   const flightLate = brief.duty.legs.some((_, i) => legDelay(brief, i) !== null || inboundLate(brief, i))
+  // …or that its OFP or a live source has on another aeroplane than the logbook.
+  const flightSwapped = brief.duty.legs.some((_, i) => !!legAircraft(brief, i).other)
   return {
     duty: dutyTone(brief),
-    flight: flightLate ? "caution" : null,
+    flight: flightLate || flightSwapped ? "caution" : null,
     airport: airportPoor ? "caution" : null,
     currency: worstOf(currencyRows(brief).map((r) => r.state)),
     // The limits as the timeline's pointer reads them (`limitsAt`), once it has come to rest.
@@ -715,7 +717,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
       const r = l.flightNumber ? byId.get(flightBriefingId(l)) : undefined
-      return r?.registration ? { registration: r.registration, aircraftType: r.aircraftType } : null
+      return r?.registration ? { registration: r.registration, aircraftType: r.aircraftType, ofp: r.ofpVersion } : null
     })
   }, [legs, planRecords])
 

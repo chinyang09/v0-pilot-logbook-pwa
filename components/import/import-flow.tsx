@@ -76,6 +76,7 @@ import { useRouter } from "next/navigation";
 import { showToast } from "@/lib/utils/undo-toast";
 import { importBriefingFile, isBriefingFile } from "@/lib/briefing/import";
 import { importsMessage } from "@/lib/briefing/revision";
+import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft";
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
@@ -330,7 +331,9 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         }
         if (saved.length) {
           await refreshBriefingCaches();
-          if (saved.some((s) => s.aircraft)) void refreshAllData();
+          // A flight logged on another aeroplane than its OFP: asked, never written unasked.
+          const changed = await confirmAircraftChanges(saved.flatMap((s) => s.aircraftChanges));
+          if (changed || saved.some((s) => s.aircraft)) void refreshAllData();
         }
         files = files.filter((f) => !briefingFiles.includes(f));
         if (failed.length) {

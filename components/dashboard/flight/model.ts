@@ -119,7 +119,7 @@ export interface FlightBrief {
   /** Each leg's aeroplane TYPE as the logbook has it (`loggedTypeFor`), by leg — said where no registration is known. */
   loggedTypes?: (LoggedType | null)[]
   /** Each leg's imported briefing's aeroplane (the OFP's registration and type), by leg; null without one. */
-  planned?: ({ registration: string; aircraftType: string } | null)[]
+  planned?: ({ registration: string; aircraftType: string; ofp: string } | null)[]
   /** Runways and frequencies for the destinations, by ICAO (undefined while asked, null when the source has none). */
   airportInfo: Record<string, AirportInfo | null>
   /** Runway geometry (thresholds, true headings) by ICAO — OurAirports; undefined while asked, null when it has none. */

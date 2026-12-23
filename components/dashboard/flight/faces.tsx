@@ -38,7 +38,7 @@ import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts
 import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { ClockText } from "./clock-text"
-import { icaoTypeOfOfp } from "@/lib/briefing/aircraft"
+import { icaoTypeOfOfp, otherAircraft } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { ChevronRight, Plane } from "lucide-react"
@@ -285,11 +285,15 @@ function LegChip({ brief, i }: { brief: FlightBrief; i: number }) {
  * pilot takes over, the source's), else — a turnaround, leaving where the leg
  * before arrived — the leg before's, marked EXPECTED (the owner, Nov 2026:
  * "Aircraft TBA" beside a known tail read as missing data).
+ *
+ * `other`: until the leg is flown, the OFP or a live source naming ANOTHER
+ * aeroplane than the one shown. The logbook's won and nothing said so (the
+ * owner, 23 Dec 26: the logbook on 9V-NCH, the new OFP on 9V-NCA).
  */
 export function legAircraft(
   brief: FlightBrief,
   i: number,
-): { reg: string; type: string; expected: boolean; from: string; via?: boolean } {
+): { reg: string; type: string; expected: boolean; from: string; via?: boolean; other?: { reg: string; source: string } } {
   const { duty } = brief
   const f = duty.legs[i]
   if (!f) return { reg: "", type: "", expected: false, from: "" }
@@ -299,9 +303,22 @@ export function legAircraft(
   const own = f.aircraftReg || (g?.status === "done" ? g.gates.flight.registration : "") || ""
   // As the aircraft database spells and types it (the Aircraft page's name).
   const rec = own ? brief.fleet?.get(normalizeRegistration(own)) : undefined
-  if (own) return { reg: rec?.registration || own, type: rec?.typecode || f.aircraftType || "", expected: false, from: "" }
   // The leg's OFP names the aeroplane it is planned on.
   const plan = brief.planned?.[i]
+  if (own) {
+    const live = g?.status === "done" && g.gates.flight.basis === "scheduled" ? g.gates.flight.registration : ""
+    const other = isHHMM(f.inTime)
+      ? null
+      : otherAircraft(own, [plan && { reg: plan.registration, source: `OFP ${plan.ofp}`.trim() }, { reg: live, source: "Live" }])
+    const spelled = other ? brief.fleet?.get(normalizeRegistration(other.reg))?.registration : undefined
+    return {
+      reg: rec?.registration || own,
+      type: rec?.typecode || f.aircraftType || "",
+      expected: false,
+      from: "",
+      other: other ? { ...other, reg: spelled || other.reg } : undefined,
+    }
+  }
   if (plan?.registration) {
     const p = brief.fleet?.get(normalizeRegistration(plan.registration))
     return { reg: p?.registration || plan.registration, type: p?.typecode || f.aircraftType || icaoTypeOfOfp(plan.aircraftType), expected: false, from: "" }
@@ -323,9 +340,15 @@ export function legAircraft(
   return { reg: "", type: f.aircraftType || brief.loggedTypes?.[i]?.type || "", expected: false, from: "" }
 }
 
-/** Why the flights tile's edge is amber, per leg: it leaves late, or its inbound lands too late to turn round. */
-export function legLate(brief: FlightBrief, i: number): boolean {
-  return legDelay(brief, i) !== null || inboundLate(brief, i)
+/** Beside a leg's aeroplane, the one its OFP or a live source names instead: " · OFP 4 9V-NCA", amber. */
+function OtherAircraft({ other }: { other?: { reg: string; source: string } }) {
+  if (!other) return null
+  return <span className="font-semibold text-status-warning">{` · ${other.source} ${other.reg}`}</span>
+}
+
+/** Why the flights tile's edge is amber, per leg: it leaves late, its inbound lands too late to turn round, or its aeroplane is in question. */
+export function legConcern(brief: FlightBrief, i: number): boolean {
+  return legDelay(brief, i) !== null || inboundLate(brief, i) || !!legAircraft(brief, i).other
 }
 
 /**
@@ -554,7 +577,7 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
   const { duty, code } = brief
   const f = duty.legs[i]
   const gates = duty.info?.legGates[i]
-  const { reg, type, expected } = legAircraft(brief, i)
+  const { reg, type, expected, other } = legAircraft(brief, i)
   const foot = legFootLine(brief, i, compactLine, showGates)
   // The gates BESIDE their airports (the owner, Nov 2026: the departure gate
   // left of the departure, the arrival gate right of the arrival), a dashed
@@ -584,8 +607,9 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
             {"\u00a0·\u00a0"}
             <span data-morph={`fl-ac-${i}`}>
               <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || type || "Aircraft TBA"}</span>
-              {reg && type && ` ${type}`}
+              {reg && type && !other && ` ${type}`}
               {expected && " · expected"}
+              <OtherAircraft other={other} />
             </span>
           </span>
         </p>
@@ -620,8 +644,9 @@ function LegPage({ brief, i, more = false, lines = 3, gates: showGates = true, c
       {lines >= 2 && (
         <p className="truncate text-[12px] leading-tight tabular-nums" data-morph={`fl-ac-${i}`}>
           <span className={cn("font-semibold", reg ? "text-foreground" : "text-muted-foreground")}>{reg || type || "Aircraft TBA"}</span>
-          {reg && type && <span className="text-muted-foreground"> {type}</span>}
+          {reg && type && !other && <span className="text-muted-foreground"> {type}</span>}
           {expected && <span className="text-muted-foreground"> · expected</span>}
+          <OtherAircraft other={other} />
         </p>
       )}
       {lines >= 3 && (
@@ -731,7 +756,7 @@ export function LegCardBody({
   const month = `${MONTHS[date.getMonth()]} ${String(date.getFullYear()).slice(2)}`
   const gates = duty.info?.legGates[i]
   const asked = !!duty.lookups
-  const { reg, type, expected } = legAircraft(brief, i)
+  const { reg, type, expected, other } = legAircraft(brief, i)
   const foot = legFootLine(brief, i, variant !== "foot", false)
   const depCode = code(f.departureIcao, f.departureIata)
   const arrCode = code(f.arrivalIcao, f.arrivalIata)
@@ -862,8 +887,9 @@ export function LegCardBody({
             {reg ? (
               <>
                 <span className={cn(!planned && "text-foreground")}>{reg}</span>
-                {type && `, ${type}`}
+                {type && (!other || variant === "card") && `, ${type}`}
                 {expected && " · expected"}
+                {variant !== "card" && <OtherAircraft other={other} />}
               </>
             ) : (
               // The type the logbook flies it on, until a registration is named.
@@ -1110,7 +1136,7 @@ export function FlightFace({
               // The logbook's card, a leg a page; the dots under the day, where
               // the card has room beside its lines (the owner's 6 × 2 has none under them).
               <div className="relative flex min-h-0 flex-1 flex-col">
-                <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
+                <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legConcern(brief, i) ? "caution" : undefined)}>
                   {(i) => (
                     <>
                       <LegCardBody brief={brief} i={i} variant={fit.card!} cities={fit.cities} date={fit.date} crew={brief.legCrew[i] ?? brief.crew} />
@@ -1119,7 +1145,7 @@ export function FlightFace({
                         <TileRows
                           rows={legRows(brief, i)
                             // Not what the card's lines already say: its foot line, the aeroplane.
-                            .filter((r) => r.morph !== legFootLine(brief, i)?.morph && !(r.label === "Aircraft" && !r.sub))
+                            .filter((r) => r.morph !== legFootLine(brief, i)?.morph && !(r.label === "Aircraft" && (!r.sub || legAircraft(brief, i).other)))
                             .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
                         />
                       )}
@@ -1136,12 +1162,12 @@ export function FlightFace({
                     // Right under the day and month (their height in each variant), not at the tile's foot.
                     style={fit.date === "none" ? undefined : { top: fit.date === "small" ? 66 : fit.card === "short" ? 70 : 86 }}
                   >
-                    <PagerDots count={count} page={page} morph="fl" tone={(i) => legLate(brief, i)} />
+                    <PagerDots count={count} page={page} morph="fl" tone={(i) => legConcern(brief, i)} />
                   </span>
                 )}
               </div>
             ) : (
-              <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}>
+              <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={fit.dots} dotTone={(i) => (legConcern(brief, i) ? "caution" : undefined)}>
                 {(i) => <LegPage brief={brief} i={i} more={fill} lines={fit.lines} gates={fit.gates} compactLine={!fit.wide} ticket={fit.ticket} />}
               </Pager>
             )
@@ -1380,7 +1406,11 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   rows.push({
     label: "Aircraft",
     value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : ac.type || "TBA",
-    sub: !ac.reg && ac.type
+    // The card's say of another aeroplane: on the leg's line, Open cut it short.
+    tone: ac.other ? "caution" : undefined,
+    sub: ac.other
+      ? `${ac.other.source} names ${ac.other.reg}`
+      : !ac.reg && ac.type
       ? "Registration not named yet"
       : ac.via
       ? `Expected · as ${ac.from}, the connecting flight`
@@ -1633,7 +1663,7 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
           onPage={setPage}
           morph="fl"
           perPage={per}
-          dotTone={(i) => (legLate(brief, i) ? "caution" : undefined)}
+          dotTone={(i) => (legConcern(brief, i) ? "caution" : undefined)}
           // The dots are at the card's foot (`FlightCardDots`), as the tile's are at its own.
           dots={false}
         >
@@ -1657,7 +1687,7 @@ export function FlightCardDots({ brief }: { brief: FlightBrief }) {
       count={Math.ceil(count / per)}
       page={Math.floor(page / per)}
       morph="fl"
-      tone={(g) => Array.from({ length: Math.min(per, count - g * per) }, (_, j) => legLate(brief, g * per + j)).some(Boolean)}
+      tone={(g) => Array.from({ length: Math.min(per, count - g * per) }, (_, j) => legConcern(brief, g * per + j)).some(Boolean)}
     />
   )
 }

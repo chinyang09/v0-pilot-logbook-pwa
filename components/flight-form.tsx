@@ -116,6 +116,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
 const EMPTY_OWNED: LookupOwned = {};
@@ -2674,6 +2675,15 @@ function FlightFormImpl({
               icon={<Plane className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {entryKind === "flight" && (
+            <OfpAircraftNote
+              flight={formData as FlightLog}
+              onUse={(reg, type) => {
+                updateField("aircraftReg", reg);
+                if (type) updateField("aircraftType", type);
+              }}
+            />
+          )}
 
           <SwipeableRow
             onClear={() => {
