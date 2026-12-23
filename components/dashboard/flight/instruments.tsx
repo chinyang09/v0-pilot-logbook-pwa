@@ -164,17 +164,24 @@ function startMinuteTicks(setNow: React.Dispatch<React.SetStateAction<number>>):
 }
 
 function tickEachMinute(setNow: React.Dispatch<React.SetStateAction<number>>): () => void {
-  let interval = 0
   const tick = () => setNow((prev) => (Math.floor(prev / 60_000) === Math.floor(Date.now() / 60_000) ? prev : Date.now()))
   const catchUp = window.setTimeout(tick, 0)
-  const align = window.setTimeout(() => {
-    tick()
-    interval = window.setInterval(tick, 60_000)
-  }, 60_000 - (Date.now() % 60_000))
+  // Each tick is aimed at the NEXT minute's boundary, read off the clock then
+  // (a few ms past it). A 60-second interval drifts: each firing a little
+  // late, the deck's clock came to change ever later in its minute, and a
+  // firing a hair EARLY read the old minute and left it on screen for a
+  // whole minute more.
+  let align = 0
+  const next = () => {
+    align = window.setTimeout(() => {
+      tick()
+      next()
+    }, 60_000 - (Date.now() % 60_000) + 15)
+  }
+  next()
   return () => {
     window.clearTimeout(catchUp)
     window.clearTimeout(align)
-    if (interval) window.clearInterval(interval)
   }
 }
 
