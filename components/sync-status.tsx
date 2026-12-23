@@ -17,7 +17,7 @@
  *
  * The detail and the manual sync (`SyncStatus`) live where there is room for
  * words: the sidebar's top strip, one tap away on the button carrying the
- * badge — "Synced", "3 to Sync", "Offline", "Sync Failed · Retry". The
+ * badge — "Synced", "3 to Sync", "Offline", "Failed · Retry" (one that fits the strip). The
  * sidebar button's accessible name carries the state too, so a screen reader
  * hears it where a sighted reader sees the badge.
  */
@@ -105,7 +105,7 @@ export function SyncStatus({ className }: { className?: string }) {
   const Icon = status === "offline" ? CloudOff : status === "syncing" ? RefreshCw : status === "error" ? AlertTriangle : Cloud
   const label =
     status === "error"
-      ? "Sync Failed · Retry"
+      ? "Failed · Retry"
       : status === "syncing"
         ? "Syncing…"
         : status === "offline"

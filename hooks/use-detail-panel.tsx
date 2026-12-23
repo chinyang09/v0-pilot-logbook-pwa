@@ -437,6 +437,7 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
   // to the keep-alive set can't silently miss this list again.
   const prevPathnameRef = useRef(pathname)
   useEffect(() => {
+    const loading = prevPathnameRef.current === pathname
     const prevBase = "/" + (prevPathnameRef.current?.split("/").filter(Boolean)[0] || "")
     const currBase = "/" + (pathname?.split("/").filter(Boolean)[0] || "")
     prevPathnameRef.current = pathname
@@ -455,8 +456,10 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
       return
     }
     // The arriving page has already set its own content (its mount effect ran
-    // first); only someone else's is stale.
-    if (prevBase !== currBase && contentOwnerRef.current === currBase) return
+    // first); only someone else's is stale. The same on a fresh LOAD, where no
+    // route changed: Account reloaded with Profile open lit the row and wiped
+    // its panel to "Select a section".
+    if ((loading || prevBase !== currBase) && contentOwnerRef.current === currBase) return
 
     setDetailContent(null)
   }, [pathname, setDetailContent])

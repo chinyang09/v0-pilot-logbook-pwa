@@ -1011,7 +1011,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           >
             <div style={{ height: topSpacerHeight }} />
             {headerContent}
-            <div className="px-panel pt-2">
+            <div className="px-panel">
               {emptyState ?? (
                 <EmptyState
                   icon={Plane}

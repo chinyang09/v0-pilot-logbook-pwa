@@ -20,6 +20,8 @@ export function TimeRow({
   required = false,
   description,
   placeholder = "Select",
+  duration = false,
+  shown = value,
 }: {
   label: string
   /** HH:MM in UTC, or "" when unset. */
@@ -28,6 +30,10 @@ export function TimeRow({
   required?: boolean
   description?: string
   placeholder?: string
+  /** A length of time (H:MM), not a time of day: no clock to choose, no "Now". */
+  duration?: boolean
+  /** The value as the pilot writes it, where that is not how it is stored. */
+  shown?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -35,7 +41,7 @@ export function TimeRow({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`${label}: ${value || "not set"}`}
+        aria-label={`${label}: ${shown || "not set"}`}
         className="row-divider flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-muted/50"
       >
         <span className="mr-4 min-w-0 flex-1">
@@ -46,11 +52,11 @@ export function TimeRow({
           {description && <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>}
         </span>
         <span className="tabular-nums text-muted-foreground">
-          {value || placeholder}
+          {shown || placeholder}
         </span>
       </button>
       {open && (
-        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} />
+        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} duration={duration} />
       )}
     </>
   )

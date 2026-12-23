@@ -4,7 +4,8 @@ import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
 
 import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
-import { formatDecimalHours } from "@/lib/utils/dashboard-aggregate"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { formatMinutesDisplay } from "@/lib/utils/time"
 import { cn } from "@/lib/utils"
 
 interface PeriodSummaryProps {
@@ -38,6 +39,7 @@ export function PeriodSummary({
   className,
 }: PeriodSummaryProps) {
   const { resolved } = useDashboardPeriod()
+  const { timeFormat } = usePreferences().preferences.display
 
   const split = dayMinutes + nightMinutes
   const dayPct = split > 0 ? (dayMinutes / split) * 100 : 0
@@ -45,13 +47,13 @@ export function PeriodSummary({
   return (
     <section
       className={cn(
-        "@container rounded-3xl border border-border bg-card p-4",
+        "@container rounded-xl border border-border bg-card p-4",
         className,
       )}
       aria-label="Period totals"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {resolved.rangeLabel}
         </p>
         <Link
@@ -70,16 +72,16 @@ export function PeriodSummary({
             one. */}
         <div className="flex items-baseline gap-1.5">
           <span className="text-[3.25rem] font-semibold leading-[0.9] tracking-tight text-foreground">
-            {formatDecimalHours(blockMinutes)}
+            {formatMinutesDisplay(blockMinutes, timeFormat)}
           </span>
-          <span className="text-sm font-medium text-muted-foreground">h block</span>
+          <span className="text-sm font-medium text-muted-foreground">block</span>
         </div>
 
         <div className="flex items-end gap-4">
           <Stat label="Sectors" value={String(flightCount)} />
-          {/* Only a period that HAD a session says so. "Sim 0.0h" beside
+          {/* Only a period that HAD a session says so. "Sim 0:00" beside
               every month of line flying was a figure that told nothing. */}
-          {simMinutes > 0 && <Stat label="Sim" value={formatDecimalHours(simMinutes)} unit="h" />}
+          {simMinutes > 0 && <Stat label="Sim" value={formatMinutesDisplay(simMinutes, timeFormat)} />}
         </div>
       </div>
 
@@ -94,8 +96,8 @@ export function PeriodSummary({
             <div className="h-full flex-1 rounded-full bg-chart-3" />
           </div>
           <div className="mt-1.5 flex items-center gap-3 text-[11px]">
-            <Key className="bg-chart-4" label="Day" value={formatDecimalHours(dayMinutes)} />
-            <Key className="bg-chart-3" label="Night" value={formatDecimalHours(nightMinutes)} />
+            <Key className="bg-chart-4" label="Day" value={formatMinutesDisplay(dayMinutes, timeFormat)} />
+            <Key className="bg-chart-3" label="Night" value={formatMinutesDisplay(nightMinutes, timeFormat)} />
           </div>
         </div>
       )}
@@ -103,13 +105,12 @@ export function PeriodSummary({
   )
 }
 
-function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="text-right">
       <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
       <p className="text-lg font-semibold leading-tight text-foreground">
         {value}
-        {unit && <span className="text-xs font-medium text-muted-foreground">{unit}</span>}
       </p>
     </div>
   )

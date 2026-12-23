@@ -675,8 +675,8 @@ export default function CrewPage() {
               />
             )
           ) : (
-            /* Virtualized crew list */
-            <div>
+            /* Virtualized crew list — each row carries its gap on TOP (pt-1); pulled up by it, the first card starts where every page's first card does. */
+            <div className="-mt-1">
               <div
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,

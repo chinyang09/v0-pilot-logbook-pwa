@@ -40,7 +40,7 @@ const isStandalone = () =>
 
 export default function AccountPage() {
   const { user, logout } = useAuth()
-  const { profile } = useAccountProfile()
+  const { profile, isLoading: profileLoading } = useAccountProfile()
   const { sessions, isLoading: sessionsLoading, failed: sessionsFailed } = useAccountSessions()
   const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
   const isDesktop = useIsDesktop()
@@ -138,7 +138,7 @@ export default function AccountPage() {
       icon: KeyRound,
       summary:
         passkeyCount == null
-          ? ""
+          ? profileLoading ? "" : "Unavailable"
           : `${passkeyCount} · ${deviceHasPasskey(profile?.passkeys, myDeviceId) ? "on this device" : "not on this device"}`,
     },
     sessions: {

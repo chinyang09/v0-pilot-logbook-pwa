@@ -3,10 +3,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
 import { WheelPicker, WheelPickerWrapper } from "@ncdai/react-wheel-picker"
 import "@ncdai/react-wheel-picker/style.css"
-import { WheelSheet, SHEET_TEXT_BUTTON } from "@/components/ui/wheel-sheet"
+import { WheelSheet } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useLeaveThen } from "@/hooks/use-exit-presence"
+import { formatDay } from "@/lib/utils/date"
 
 interface DatePickerProps {
   isOpen?: boolean
@@ -25,6 +26,12 @@ const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "Ju
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
+}
+
+/** The wheels as a stored date — a day past the month's end (31 Feb, mid-spin) held to its last. */
+function toYMD(year: number, month: number, day: number): string {
+  const d = Math.min(day, getDaysInMonth(year, month))
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
 }
 
 // Generate month options
@@ -127,8 +134,7 @@ export function DatePicker({
   const dismiss = useBackDismiss(isOpen, leave)
 
   const handleConfirm = useCallback(() => {
-    const formatted = `${year}-${(month + 1).toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`
-    onSelect?.(formatted)
+    onSelect?.(toYMD(year, month, day))
     dismiss()
   }, [day, month, year, onSelect, dismiss])
 
@@ -145,21 +151,24 @@ export function DatePicker({
       label={label || "Select date"}
       dismiss={dismiss}
       onSave={handleConfirm}
-      middle={
-        <>
-          {label && (
-            <span className="text-xs text-muted-foreground mb-1">{label}</span>
-          )}
-          <button
-            type="button"
-            onClick={handleSetToday}
-            className={SHEET_TEXT_BUTTON}
-          >
-            TODAY
-          </button>
-        </>
-      }
+      middle={label && <span className="text-sm font-semibold text-foreground">{label}</span>}
     >
+      {/* The time picker's own row: what the wheels say, whole — with the
+          WEEKDAY, which the wheels cannot show and a pilot plans by — and the
+          jump to today as the same capsule as its "Now". */}
+      <div className="flex items-center justify-between gap-3 px-4 pt-3">
+        <span className="text-sm tabular-nums text-muted-foreground" aria-live="polite">
+          {formatDay(toYMD(year, month, day))}
+        </span>
+        <button
+          type="button"
+          onClick={handleSetToday}
+          className="h-9 rounded-full px-4 text-sm font-semibold text-primary control-surface"
+        >
+          Today
+        </button>
+      </div>
+
       {/* Wheel Picker */}
       <div className="relative px-4 py-4">
         {/* Highlight bar */}

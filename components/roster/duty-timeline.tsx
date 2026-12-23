@@ -41,7 +41,7 @@ import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { FDP_COLORS } from "@/components/roster/fdp-colors"
 import { formatInstant, formatZulu, tzFormatter } from "@/lib/utils/tz-format"
-import { formatHHMMDisplay, minutesToHHMM } from "@/lib/utils/time"
+import { formatMinutesDisplay } from "@/lib/utils/time"
 import { pointerState, REST_RULE_LABEL, type DutyBlock, type OpenRest, type RestBefore } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingSeries, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
@@ -131,6 +131,8 @@ function hatch(color: string): string {
 /** What runs past a limit: red stripes over whatever is beneath. */
 const BREACH = `repeating-linear-gradient(135deg, ${OVER} 0 2px, transparent 2px 5px)`
 
+/** A sector's own length, inside its solid bar: the bar's contrast ink. In the foreground it was grey on white behind a halo. */
+const ON_SECTOR = { flown: { color: "var(--background)" }, planned: { color: "var(--primary-foreground)" } } as const
 /** Text over a bar: the foreground, lifted off whatever colour is under it. */
 const ON_BAR = { color: "var(--foreground)", textShadow: "0 0 3px var(--background), 0 0 1px var(--background)" }
 
@@ -283,7 +285,7 @@ export function DutyTimeline({
     [display, zulu],
   )
   const duration = useCallback(
-    (min: number) => formatHHMMDisplay(minutesToHHMM(Math.max(0, Math.round(min))), display.timeFormat === "12h" ? "24h" : display.timeFormat),
+    (min: number) => formatMinutesDisplay(min, display.timeFormat),
     [display.timeFormat],
   )
   const fmt = useMemo(() => {
@@ -672,7 +674,7 @@ export function DutyTimeline({
         if (s.positioning || s.simulator) continue
         const sw = xOf(s.inMs) - xOf(s.outMs)
         const st = duration((s.inMs - s.outMs) / MIN)
-        if (fits(sw, st)) sector.push({ key: `s${s.id}`, y: DUTY_Y + DUTY_H - LABEL_H - 2, x: xOf(s.outMs) + sw / 2, text: st, tone: null, onBar: true })
+        if (fits(sw, st)) sector.push({ key: `s${s.id}`, y: DUTY_Y + DUTY_H - LABEL_H - 2, x: xOf(s.outMs) + sw / 2, text: st, tone: null, onBar: true, sector: s.planned ? "planned" : "flown" })
       }
       const r = b.restBefore
       if (r) {
@@ -882,7 +884,7 @@ export function DutyTimeline({
                     style={{
                       left: l.x,
                       top: l.y,
-                      ...(l.onBar ? ON_BAR : { color: "var(--muted-foreground)" }),
+                      ...(l.sector ? ON_SECTOR[l.sector] : l.onBar ? ON_BAR : { color: "var(--muted-foreground)" }),
                       ...(l.tone === "over" ? { color: OVER } : null),
                     }}
                   >
@@ -909,7 +911,7 @@ export function DutyTimeline({
                             gone ? "bg-destructive/90 text-white" : "bg-status-warning/90 text-background",
                           )}
                         >
-                          {l.name} exp
+                          {l.short} exp
                         </span>
                       </div>
                     )
@@ -1033,6 +1035,8 @@ interface Label {
   tone: "over" | null
   /** Drawn over a bar rather than on the chart's ground. */
   onBar: boolean
+  /** On a sector's solid bar: which one. */
+  sector?: "flown" | "planned"
 }
 
 /** When the pointer is — the instant, to the minute. */
@@ -1178,7 +1182,7 @@ function PointerStateRow({
   const t = usePointer(store)
   const cells = stateCells(blocks, t, clock, dayMonth, duration)
   return (
-    <div className="grid grid-cols-[1.25fr_1fr_1fr] gap-1 rounded-lg bg-muted/50 px-1 py-1">
+    <div className="grid grid-cols-[1.1fr_1fr_1.15fr] gap-1 rounded-lg bg-muted/50 px-1 py-1">
       {cells.map((c, i) => (
         <div key={i} className="min-w-0 px-1.5">
           <span className="block truncate text-[11px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>

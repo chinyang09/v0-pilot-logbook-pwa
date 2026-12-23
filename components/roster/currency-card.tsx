@@ -85,7 +85,8 @@ export const CurrencyCard = memo(function CurrencyCard({ currency, selected = fa
       >
         <Icon className={cn("h-5 w-5 shrink-0", status.text)} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium leading-snug text-foreground">
+          {/* Two lines before it is cut: the name is what the row is about. */}
+          <p className="line-clamp-2 text-[15px] font-medium leading-snug text-foreground">
             {currency.description}
           </p>
           {subtitle && <p className="truncate text-xs text-muted-foreground">{subtitle}</p>}

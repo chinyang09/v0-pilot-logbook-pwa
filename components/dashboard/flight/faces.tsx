@@ -769,6 +769,10 @@ export function LegCardBody({
   // figure late or early takes the room the block between them would use.
   const said = (e: LegEndTime | null) => (e ? (e.label === "Live" || e.label === "Trk" ? 1 : 0) + (e.late && e.late !== "Not logged" ? 1 : 0) : 0)
   const crowd = said(dep) + said(arr)
+  // Under 17rem the figures late have already given way (above), so with no
+  // "Live" at either end the block has its room back — without this a leg
+  // that ran six minutes early lost its "1:48 hrs" to nothing at all.
+  const labelled = [dep, arr].some((e) => e?.label === "Live" || e?.label === "Trk")
   return (
     <div className={cn("flex min-w-0 items-start gap-2", planned && "text-primary dark:text-primary/85")}>
       {/* The day, large — the leg's own (a red-eye's second leg is the next
@@ -806,6 +810,7 @@ export function LegCardBody({
               className={cn(
                 "whitespace-nowrap px-1.5 text-[13px] font-medium",
                 crowd >= 3 ? "hidden @[23rem]/times:inline" : crowd === 2 ? "hidden @[20rem]/times:inline" : crowd === 1 ? "hidden @[16rem]/times:inline" : undefined,
+                crowd > 0 && !labelled && "@max-[17rem]/times:inline",
               )}
               data-morph={`fl-blk-${i}`}
               suppressHydrationWarning

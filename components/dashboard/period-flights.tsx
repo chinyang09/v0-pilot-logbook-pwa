@@ -7,7 +7,7 @@ import { useIsDesktop } from "@/hooks/use-is-desktop"
 
 import { usePreferences } from "@/components/providers/preferences-provider"
 import type { PeriodFlight } from "@/lib/utils/dashboard-aggregate"
-import { formatHHMMDisplay, minutesToHHMM } from "@/lib/utils/time"
+import { formatMinutesDisplay } from "@/lib/utils/time"
 import type { DisplayPreferences } from "@/types/db/stores.types"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatYMDShort } from "@/lib/utils/date"
@@ -54,13 +54,13 @@ export function PeriodFlights({
   return (
     <section
       className={cn(
-        "@container flex min-h-0 flex-col rounded-3xl border border-border bg-card p-4",
+        "@container flex min-h-0 flex-col rounded-xl border border-border bg-card p-4",
         className,
       )}
       aria-label="Flights in period"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Flights</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Flights</p>
         <span className="text-[11px] tabular-nums text-muted-foreground">
           {flights.length}
         </span>
@@ -72,7 +72,7 @@ export function PeriodFlights({
         </p>
       ) : (
         <ul
-          className="mt-1 overflow-y-auto overscroll-contain scrollbar-hide"
+          className="-mx-2 mt-1 overflow-y-auto overscroll-contain scrollbar-hide"
           style={{ maxHeight: LIST_MAX_HEIGHT }}
         >
           {shown.map((f) => (
@@ -119,13 +119,13 @@ function FlightRow({
   const arr = getAirportDisplayCode(flight.arrivalIcao, flight.arrivalIata, airportPref)
 
   return (
-    <li className="border-b border-border/40 last:border-b-0">
+    <li className="mx-2 border-b border-border/60 last:border-b-0">
       <button
         type="button"
         onClick={() => onOpen(flight.id)}
         aria-current={selected || undefined}
         className={cn(
-          "flex min-h-9 w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs transition-colors hover:bg-[var(--on-surface-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "-mx-2 flex min-h-10 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--on-surface-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           selected && "bg-primary/10",
         )}
       >
@@ -142,10 +142,7 @@ function FlightRow({
           {dep || "—"}–{arr || "—"}
         </span>
         <span className="ml-auto shrink-0 tabular-nums text-foreground">
-          {/* The block as the logbook card writes it — the pilot's duration
-              format — so a row reads the same here as there. The period's
-              TOTAL above stays in decimal hours. */}
-          {formatHHMMDisplay(minutesToHHMM(flight.blockMinutes), timeFormat === "12h" ? "24h" : timeFormat)}
+          {formatMinutesDisplay(flight.blockMinutes, timeFormat)}
         </span>
         <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>

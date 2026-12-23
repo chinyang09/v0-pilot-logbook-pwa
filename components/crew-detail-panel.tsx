@@ -59,11 +59,7 @@ export function CrewDetailPanel({ crewId, isNew = false, onUpdated, onCancelNew 
       onCancel={isNew ? (onCancelNew ?? (() => {})) : form.resetForm}
     >
       {/* What a pilot opens a crew card for, ahead of the fields to edit. */}
-      {!isNew && crew && !crew.isMe && (
-        <div className="mb-4">
-          <CrewFlyingTogether crewId={crew.id} />
-        </div>
-      )}
+      {!isNew && crew && !crew.isMe && <CrewFlyingTogether crewId={crew.id} />}
       <CrewFormBody
         formData={formData}
         existingSelfId={form.existingSelfId}

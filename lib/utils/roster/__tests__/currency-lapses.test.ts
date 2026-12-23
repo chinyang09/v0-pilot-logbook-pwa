@@ -26,14 +26,14 @@ describe("currencies on the FDP page", () => {
   it("flags the first duty that flies on an expired document — and only that one", () => {
     const blocks = [block("274", "2026-11-18T22:55:00Z"), block("438", "2026-11-22T21:30:00Z"), block("552", "2026-11-25T00:00:00Z")]
     expect(currencyFindings([cur({})], blocks, now)).toEqual([
-      { key: "cur-med", atMs: Date.parse("2026-11-22T21:30:00Z"), severity: "violation", text: "TR438 after Medical expires", source: "Medical" },
+      { key: "cur-med", atMs: Date.parse("2026-11-22T21:30:00Z"), severity: "violation", text: "TR438 after Medical expires", source: "Valid to 21 Nov" },
     ])
   })
 
   it("leaves a duty on the last valid day alone, and a simulator session — it may be the renewal", () => {
     const blocks = [block("274", "2026-11-21T15:00:00Z"), block("sim", "2026-11-23T00:00:00Z", { simulator: true })]
     expect(currencyFindings([cur({})], blocks, now)).toEqual([
-      { key: "cur-med", atMs: lapseOf("2026-11-21")!, severity: "caution", text: "Medical expires", source: "Medical" },
+      { key: "cur-med", atMs: lapseOf("2026-11-21")!, severity: "caution", text: "Medical expires", source: "Valid to 21 Nov" },
     ])
   })
 
@@ -43,5 +43,13 @@ describe("currencies on the FDP page", () => {
 
   it("lists the lapses soonest first", () => {
     expect(currencyLapses([cur({ id: "a", expiryDate: "2027-01-01" }), cur({ id: "b" })]).map((l) => l.id)).toEqual(["b", "a"])
+  })
+
+  it("flags the chart with the code only where the name would be cut", () => {
+    const short = (o: Partial<Currency>) => currencyLapses([cur(o)])[0].short
+    expect(short({})).toBe("Medical")
+    expect(short({ code: "DG", description: "Dangerous Goods" })).toBe("DG")
+    expect(short({ code: "CUSTOM", description: "Dangerous Goods" })).toBe("Dangerous Goods")
+    expect(short({ code: "", description: "Dangerous Goods" })).toBe("Dangerous Goods")
   })
 })

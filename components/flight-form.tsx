@@ -798,14 +798,14 @@ function TimeDisplayRow({
       <div className="flex shrink-0 items-center gap-4">
         {secondaryLabel && secondaryValue ? (
           <>
-            <span className="text-foreground">{formatTimeShort(value)}</span>
+            <span className={placeholder ? "text-muted-foreground" : "text-foreground"}>{placeholder ?? formatTimeShort(value)}</span>
             <div className="h-4 w-px bg-border" />
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground text-sm">
                 {secondaryLabel}
               </span>
-              <span className="text-foreground">
-                {formatTimeShort(secondaryValue)}
+              <span className={placeholder ? "text-muted-foreground" : "text-foreground"}>
+                {placeholder ?? formatTimeShort(secondaryValue)}
               </span>
             </div>
           </>
@@ -3016,6 +3016,9 @@ function FlightFormImpl({
                 secondaryValue={
                   formData.dayTime || calculatedFields?.dayTime || "00:00"
                 }
+                // Not flown yet: Night and Day are no more a zero than the
+                // Total Time over them.
+                placeholder={plannedSpan ? "--:--" : undefined}
               />
 
               {/* One row per hour category, named by the pilot's logbook
@@ -3050,6 +3053,7 @@ function FlightFormImpl({
                       helper={warning ?? helper}
                       warning={!!warning}
                       value={value}
+                      placeholder={plannedSpan && value === "00:00" ? "--:--" : undefined}
                       showUseButton={offerUse}
                       useLabel={`USE ${formatTimeShort(formData.blockTime || "00:00")}`}
                       onUse={() => {
@@ -3326,7 +3330,8 @@ function FlightFormImpl({
                   aria-expanded={signatureSectionOpen}
                   aria-controls={signatureSectionId}
                   onClick={() => setSignatureSectionOpen((open) => !open)}
-                  className="flex w-full flex-1 items-center justify-between font-medium"
+                  // The header band is the target, not the 16px line in it.
+                  className="relative flex w-full flex-1 items-center justify-between font-medium after:absolute after:-inset-x-4 after:-inset-y-2.5 after:content-['']"
                 >
                   <div className="flex items-center gap-2">
                     <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -3457,7 +3462,7 @@ function FlightFormImpl({
             updateField("date", value);
           }}
           onClose={() => setDatePickerOpen(false)}
-          label="Select Date"
+          label="Date (UTC)"
         />
       )}
 

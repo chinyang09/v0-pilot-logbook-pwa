@@ -37,7 +37,7 @@ function FlightLink({ label, flight }: { label: string; flight: FlightTogether }
         <span className="min-w-0">
           <span className="block truncate text-foreground">{formatDay(flight.date)}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {[flight.flightNumber, flight.route].filter(Boolean).join(" · ")}
+            {[flight.flightNumber, flight.route.replace("-", "–")].filter(Boolean).join(" · ")}
           </span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
