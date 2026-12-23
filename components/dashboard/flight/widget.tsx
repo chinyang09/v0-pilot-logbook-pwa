@@ -39,6 +39,7 @@ import { usePhotoInputs } from "@/components/photo-inputs"
 import { warmOCR } from "@/lib/ocr/ocr-service"
 import { useSyncState } from "@/components/sync-status"
 import { onPushShift, PUSH_MS } from "@/hooks/use-push-shift"
+import { layoutRectOf } from "@/lib/utils/layout-rect"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
 export type WidgetId = DashboardTile
@@ -77,6 +78,29 @@ const REGION_MAX_PX = 720
  *  route's slides (globals.css `--nav-axis-ms`, 240ms) with a frame to spare. */
 const RIDE_MS = 280
 type RideMode = "in" | "out" | "move"
+
+/** The card in the grid's place: as tall as the grid's visible part, as wide up to `REGION_MAX_PX`, over its tile. */
+function regionRestOf(region: WidgetAnchor, anchor: WidgetAnchor): WidgetAnchor {
+  const width = Math.min(region.width, REGION_MAX_PX)
+  return {
+    left: Math.min(region.left + region.width - width, Math.max(region.left, anchor.left + anchor.width / 2 - width / 2)),
+    top: region.top,
+    width,
+    height: region.height,
+  }
+}
+/** The veil over the grid: its box a hair wider, on down to the screen's foot. */
+function veilOf(region: WidgetAnchor, vh: number): WidgetAnchor {
+  return { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
+}
+/**
+ * What of the grid the card COVERS: a card filling the grid (a phone) covers
+ * it as its solid veil does, to the screen's foot; a capped one (a wide grid,
+ * the tiles beside it veiled at 75%) only its own box.
+ */
+function coverOf(region: WidgetAnchor, anchor: WidgetAnchor, vh: number): WidgetAnchor {
+  return region.width <= REGION_MAX_PX ? veilOf(region, vh) : regionRestOf(region, anchor)
+}
 
 /** A flagged card's edge: its section's worst state, so the card says it at a glance. */
 const TONE_BORDER = {
@@ -528,6 +552,15 @@ export function WidgetSheet({
   // full strength for a frame); `move`: the sidebar's push, position only.
   const rideRef = React.useRef<(ms: number, mode: RideMode) => void>(() => {})
   const releaseRef = React.useRef<() => void>(() => {})
+  // Where the card covers the grid, on the screen's layout (`coverOf`).
+  const anchorRef = React.useRef(anchor)
+  React.useLayoutEffect(() => {
+    anchorRef.current = anchor
+  }, [anchor])
+  const activeRef = React.useRef(active)
+  React.useLayoutEffect(() => {
+    activeRef.current = active
+  }, [active])
   React.useLayoutEffect(() => {
     regionRef.current = region
     followRef.current()
@@ -573,22 +606,36 @@ export function WidgetSheet({
       el.style.translate = dx ? `${dx}px 0` : ""
       el.style.opacity = opacity === null || opacity >= 0.999 ? "" : String(opacity)
     }
+    // The part of the grid UNDER the card is clipped away for the ride: the
+    // card at the page's opacity over the page at its own let what it covers
+    // show through it (at most a quarter, mid-fade). Only that part — on a
+    // wide grid the tiles beside a capped card are meant to show, veiled.
+    // In the grid's own coordinates, so the clip slides with it.
     const hideGrid = (hide: boolean) => {
       if (hide) {
         const g = gridEl()
         const r = regionRef.current
-        if (!g || hiddenGrid || !r || r.width > REGION_MAX_PX) return
-        g.style.visibility = "hidden"
+        const hole = r ? coverOf(r, anchorRef.current, window.innerHeight) : null
+        if (!g || hiddenGrid || !hole) return
+        const box = layoutRectOf(g)
+        const x = hole.left - box.left
+        const y = hole.top - box.top
+        const W = Math.max(box.width, x + hole.width) + 4
+        const H = Math.max(box.height, y + hole.height) + 4
+        g.style.clipPath = `path(evenodd, "M-4 -4H${W}V${H}H-4Z M${x} ${y}h${hole.width}v${hole.height}h${-hole.width}Z")`
         hiddenGrid = g
       } else if (hiddenGrid) {
-        hiddenGrid.style.visibility = ""
+        hiddenGrid.style.clipPath = ""
         hiddenGrid = null
       }
     }
     const stop = () => {
       cancelAnimationFrame(raf)
-      // Gone with its page: it stays at nothing (and is hidden, below).
-      write(0, mode === "out" ? 0 : null)
+      // Gone with its page: it stays at nothing (and is hidden, below). Gone
+      // under a flight, it is shown again under it (the flight covers it, and
+      // it is set aside once covered) — so a flight that never came cannot
+      // leave it unseen.
+      write(0, mode === "out" && !activeRef.current ? 0 : null)
       hideGrid(false)
       until = 0
       mode = null
@@ -656,6 +703,15 @@ export function WidgetSheet({
       return () => window.clearTimeout(id)
     }
   }, [shownNow, active])
+  // A flight opened from the card slides in OVER it on a phone, and the deck
+  // under them slides away (`.behind-push`): the card goes with the deck
+  // rather than standing still while the timeline leaves beside it.
+  const underRef = React.useRef(under)
+  React.useLayoutEffect(() => {
+    const was = underRef.current
+    underRef.current = under
+    if (!was && under && active && !suspended) rideRef.current(RIDE_MS, "out")
+  }, [under, active, suspended])
   const closeRef = React.useRef(onClose)
   React.useEffect(() => {
     closeRef.current = onClose
@@ -771,8 +827,18 @@ export function WidgetSheet({
   }, [aside, inRegion])
   React.useEffect(() => {
     if (aside) return
+    // Escape closes the card only when it is the card's: not one something
+    // else already took, and not one pressed inside another layer over it —
+    // a menu, a picker, the sidebar, or a field being typed in (a flight's
+    // form beside the card on an iPad). Those listen on the window too, and
+    // one press closed that layer AND the card under it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") requestClose()
+      if (e.key !== "Escape" || e.defaultPrevented) return
+      const target = e.target instanceof Element ? e.target : null
+      const layer = target?.closest('nav, [role="dialog"], [role="menu"], [role="listbox"], [aria-modal="true"], input, textarea, select, [contenteditable="true"]')
+      if (layer && !dialogRef.current?.contains(layer)) return
+      e.preventDefault()
+      requestClose()
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -844,15 +910,7 @@ export function WidgetSheet({
   const vh = window.innerHeight
   // In the grid's place: as tall as the grid, as wide (up to a readable
   // width, over its tile, inside the grid).
-  const regionWidth = region ? Math.min(region.width, REGION_MAX_PX) : 0
-  const regionRest = region
-    ? {
-        left: Math.min(region.left + region.width - regionWidth, Math.max(region.left, anchor.left + anchor.width / 2 - regionWidth / 2)),
-        top: region.top,
-        width: regionWidth,
-        height: region.height,
-      }
-    : null
+  const regionRest = region ? regionRestOf(region, anchor) : null
   // A full-width tile keeps its width; a narrow one opens to the width a
   // full-width tile has — and so does one WIDER than a card (a desktop's
   // full-width page), which narrows to it, centred.
@@ -887,9 +945,7 @@ export function WidgetSheet({
   // the tiles below the grid's visible part peeked out between the card and
   // the bar, and round the bar's corners.
   const regionFills = region !== null && region.width <= REGION_MAX_PX
-  const veil = region
-    ? { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
-    : undefined
+  const veil = region ? veilOf(region, vh) : undefined
   const fromRight = anchor.left - rest.left > rest.left + rest.width - (anchor.left + anchor.width) + 1
   const cardW = (regionRest ? regionRest.width : width) - 2
   const crossfade = !(seamless && wide)
