@@ -21,7 +21,7 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import { hasArrived, type FlightTimesRecord } from "@/lib/lookup/flightstats"
-import { EARLY_OUT_MIN, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 
 /**
@@ -31,6 +31,8 @@ import { isSimulatorEntry } from "@/lib/utils/entry-type"
 export const TRACKED_REACH_MS = 12 * 86_400_000
 /** Not asked before the flight is due in, less this. */
 export const TRACKED_EARLIEST_BEFORE_IN_MS = 30 * 60_000
+/** A page's OUT earlier than this before the schedule is another flight. */
+const TRACKED_EARLY_OUT_MIN = 120
 const MAX_BLOCK_MS = 20 * 3600_000
 
 export type TrackedField = "outTime" | "offTime" | "onTime" | "inTime"
@@ -114,7 +116,7 @@ export function trackedTimesPatch(f: FlightLog, r: FlightTimesRecord, nowMs: num
   const inMs = Date.parse(r.in)
   if (!(inMs > outMs) || inMs - outMs > MAX_BLOCK_MS) return null
   const planned = plannedOutMs(f)
-  if (planned !== null && (outMs < planned - EARLY_OUT_MIN * 60_000 || outMs > planned + 22 * 3600_000)) return null
+  if (planned !== null && (outMs < planned - TRACKED_EARLY_OUT_MIN * 60_000 || outMs > planned + 22 * 3600_000)) return null
 
   const instants: Record<TrackedField, string | null> = { outTime: r.out, offTime: r.off, onTime: r.on, inTime: r.in }
   // OFF and ON only where they lie between OUT and IN.

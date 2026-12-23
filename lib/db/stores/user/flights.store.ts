@@ -83,7 +83,7 @@ export async function updateFlight(id: string, updates: Partial<FlightLog>): Pro
  */
 function outDatePatch(existing: FlightLog, updates: Partial<FlightLog>): Partial<FlightLog> {
   if (!("outTime" in updates) || "date" in updates || (updates.outTime || "") === (existing.outTime || "")) return {}
-  const date = dateForOut(existing, updates.outTime)
+  const date = dateForOut(existing, updates.outTime, "scheduledOut" in updates ? updates.scheduledOut : existing.scheduledOut)
   return date !== existing.date ? { date } : {}
 }
 

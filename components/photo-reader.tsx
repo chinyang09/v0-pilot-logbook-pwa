@@ -26,7 +26,8 @@ import {
   type OooiReadField,
 } from "@/lib/ocr"
 import { ImportStatusDialog } from "@/components/import/import-status-dialog"
-import { PhotoReviewDialog, REVIEW_FIELDS, type PhotoReview } from "@/components/photo-review"
+import { PhotoReviewDialog, REVIEW_FIELDS, type PhotoAbout, type PhotoReview } from "@/components/photo-review"
+import type { ReadPhoto } from "@/lib/ocr/photo-intent"
 import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
 
@@ -46,18 +47,23 @@ export const NO_TIMES_READ =
 export interface PhotoReader {
   /** Read a photo; the result goes to the reader's `onDataExtracted`. */
   read: (file: File) => Promise<void>
+  /** Check a photo another flight's form has already read. */
+  check: (photo: ReadPhoto) => Promise<void>
   busy: boolean
   /** The progress / error dialog and the check of a read — rendered once, by the reader's owner. */
   dialog: React.ReactNode
 }
 
 /**
- * `tracked` — flight tracking's times for the flight the photo is for, where
- * it has them: the check says a read time an hour or more away from them.
+ * `about` — what the check says of the flight the photo is about to go into:
+ * its name, flight tracking's times for it (a read time an hour or more away
+ * is said), and the OTHER flight the photo turns out to be of
+ * (`lib/utils/photo-flight.ts`), which it offers through `onOther`.
  */
 export function usePhotoReader(
   onDataExtracted: (data: ExtractedFlightData, notes: PhotoReadNotes) => void,
-  tracked?: () => Partial<Record<OooiReadField, string>> | undefined,
+  about?: (data: ExtractedFlightData) => Promise<PhotoAbout>,
+  onOther?: (flightId: string, photo: ReadPhoto) => void,
 ): PhotoReader {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ percent: number; stage: string; detail?: string } | null>(null)
@@ -66,14 +72,16 @@ export function usePhotoReader(
   // "Error" for two seconds and close itself — gone before it could be read.
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const onDataRef = useRef(onDataExtracted)
-  const trackedRef = useRef(tracked)
+  const aboutRef = useRef(about)
+  const onOtherRef = useRef(onOther)
   useEffect(() => {
     onDataRef.current = onDataExtracted
-    trackedRef.current = tracked
+    aboutRef.current = about
+    onOtherRef.current = onOther
   })
   // The read waiting on the pilot's check (`PhotoReviewDialog`), and what it read.
   const [review, setReview] = useState<PhotoReview | null>(null)
-  const readRef = useRef<ExtractedFlightData | null>(null)
+  const readRef = useRef<ReadPhoto | null>(null)
   const closeReview = useCallback(() => {
     setReview((r) => {
       if (r) URL.revokeObjectURL(r.url)
@@ -82,6 +90,20 @@ export function usePhotoReader(
     readRef.current = null
   }, [])
   const busyRef = useRef(false)
+
+  /** Put a read to the pilot: the photo, its times, and the flight they are for. */
+  const check = useCallback(async (photo: ReadPhoto) => {
+    const { data } = photo
+    const flight = await aboutRef.current?.(data).catch(() => undefined)
+    readRef.current = photo
+    setReview({
+      url: URL.createObjectURL(photo.file),
+      times: { outTime: data.outTime, offTime: data.offTime, onTime: data.onTime, inTime: data.inTime },
+      unsure: unsureTimes(data),
+      regions: photo.regions,
+      about: flight,
+    })
+  }, [])
 
   const read = useCallback(async (file: File) => {
     if (busyRef.current || !file.type.startsWith("image/")) return
@@ -110,14 +132,7 @@ export function usePhotoReader(
       // it was read, beside the four times to check (the owner, 22 Dec 2026).
       // Only "Use Times" writes them. A tap the pilot can feel: they took the
       // photo and are waiting on it, phone in hand.
-      readRef.current = flightData
-      setReview({
-        url: URL.createObjectURL(file),
-        times: { outTime: flightData.outTime, offTime: flightData.offTime, onTime: flightData.onTime, inTime: flightData.inTime },
-        unsure: unsureTimes(flightData),
-        regions: locateReadTimes(ocrResults, flightData),
-        tracked: trackedRef.current?.(),
-      })
+      await check({ file, data: flightData, regions: locateReadTimes(ocrResults, flightData) })
       haptic("tap")
       setShowDialog(false)
     } catch (error) {
@@ -128,7 +143,7 @@ export function usePhotoReader(
       setBusy(false)
       setProgress(null)
     }
-  }, [])
+  }, [check])
 
   const dialog = (
     // The app's one progress surface — the same dialog a report import
@@ -149,22 +164,37 @@ export function usePhotoReader(
     />
   )
 
+  /** The read with the times as CHECKED: one the pilot cleared is not written,
+   *  one they changed is theirs — and then the screen's own block and flight
+   *  time may no longer fit, so the form works them out. */
+  const checked = (read: ExtractedFlightData, times: Partial<Record<OooiReadField, string>>): ExtractedFlightData => {
+    const data: ExtractedFlightData = { ...read }
+    for (const k of REVIEW_FIELDS) data[k] = times[k]
+    if (REVIEW_FIELDS.some((k) => (times[k] ?? undefined) !== (read[k] ?? undefined))) {
+      data.blockTime = undefined
+      data.flightTime = undefined
+    }
+    return data
+  }
+
   const reviewDialog = (
     <PhotoReviewDialog
       review={review}
       onCancel={closeReview}
+      onOther={(flightId, times) => {
+        const photo = readRef.current
+        closeReview()
+        if (photo) onOtherRef.current?.(flightId, { ...photo, data: checked(photo.data, times) })
+      }}
       onUse={(times) => {
-        const read = readRef.current
-        if (!read) return closeReview()
-        // The times as CHECKED: one the pilot cleared is not written, one they
-        // changed is theirs — and then the screen's own block and flight time
-        // may no longer fit, so the form works them out.
-        const edited = REVIEW_FIELDS.some((k) => (times[k] ?? undefined) !== (read[k] ?? undefined))
-        const data: ExtractedFlightData = { ...read }
-        for (const k of REVIEW_FIELDS) data[k] = times[k]
-        if (edited) {
-          data.blockTime = undefined
-          data.flightTime = undefined
+        const photo = readRef.current
+        if (!photo) return closeReview()
+        const data = checked(photo.data, times)
+        // Used here although the photo is another flight's: its planned times
+        // are that flight's schedule, not this one's.
+        if (review?.about?.other) {
+          data.scheduledOut = undefined
+          data.scheduledIn = undefined
         }
         closeReview()
         // Checked: nothing is left marked unsure.
@@ -175,6 +205,7 @@ export function usePhotoReader(
 
   return {
     read,
+    check,
     busy,
     dialog: (
       <>

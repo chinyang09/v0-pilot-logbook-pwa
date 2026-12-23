@@ -126,7 +126,7 @@ export function widgetContent(
             ? [
                 {
                   id: "photo",
-                  label: "Log times from a photo",
+                  label: `Log ${toLog.flightNumber || "the flight"} from a photo`,
                   short: "Log",
                   primary: true,
                   icon: <Camera className="h-3.5 w-3.5" aria-hidden />,

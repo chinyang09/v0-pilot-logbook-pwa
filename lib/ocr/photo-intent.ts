@@ -15,11 +15,22 @@
  * must not start reading a photo the pilot has forgotten about.
  */
 
+import type { ExtractedFlightData, OooiReadField, ReadRegion } from "./oooi-extractor"
+
 export interface PhotoIntent {
   flightId: string
   /** The photo itself (shared into the app), or none: the pilot is to take one. */
   file: File | null
+  /** Already read, on a flight it was not of: checked again on this one, not read again. */
+  done?: ReadPhoto
   at: number
+}
+
+/** A photo and what was read from it, handed from one flight's form to another's. */
+export interface ReadPhoto {
+  file: File
+  data: ExtractedFlightData
+  regions: Partial<Record<OooiReadField, ReadRegion>>
 }
 
 const FRESH_MS = 2 * 60_000
@@ -28,8 +39,8 @@ let pending: PhotoIntent | null = null
 const listeners = new Set<() => void>()
 
 /** Ask for a photo on `flightId` — with the photo, when it came with the ask. */
-export function askPhotoFor(flightId: string, file: File | null = null, now = Date.now()): void {
-  pending = { flightId, file, at: now }
+export function askPhotoFor(flightId: string, file: File | null = null, now = Date.now(), done?: ReadPhoto): void {
+  pending = { flightId, file, at: now, done }
   for (const l of listeners) l()
 }
 
