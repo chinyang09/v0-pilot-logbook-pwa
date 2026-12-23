@@ -129,14 +129,14 @@ export function AlertsDropdown() {
                             <AlertCircle
                               className={cn(
                                 "mt-0.5 h-4 w-4 shrink-0",
-                                d.severity === "error" ? "text-destructive" : "text-chart-4",
+                                d.severity === "error" ? "text-destructive" : "text-status-warning",
                               )}
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-foreground">
                                 {DISCREPANCY_TYPE_CONFIG[d.type]?.label ?? "Import Note"}
                               </p>
-                              <p className="truncate text-xs text-muted-foreground">{d.message ?? "Unresolved"}</p>
+                              <p className="line-clamp-3 text-xs text-muted-foreground">{d.message ?? "Unresolved"}</p>
                             </div>
                           </Link>
                         </li>

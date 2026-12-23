@@ -65,6 +65,8 @@ const DETAIL_PLACEHOLDER: Record<string, string> = {
   "/recently-deleted": "Select a deleted item",
   "/settings": "Select a section",
   "/account": "Select a section",
+  "/briefing": "Select a section",
+  "/feedback": "Select a report",
 }
 function detailPlaceholder(pathname: string | null): string {
   return (pathname && DETAIL_PLACEHOLDER[pathname]) || "Select an item to view details"

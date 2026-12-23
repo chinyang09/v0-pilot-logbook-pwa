@@ -130,6 +130,9 @@ export function AppearanceSettings() {
               selected={isCustom}
               onSelect={chooseCustom}
               icon={SlidersHorizontal}
+              // Seven cards in two or three columns: the last one closes the
+              // grid rather than standing alone at its corner.
+              className="col-span-full"
             />
           </div>
         </div>
@@ -156,6 +159,7 @@ function PaletteCard({
   selected,
   onSelect,
   icon: Icon,
+  className,
 }: {
   name: string
   description: string
@@ -164,6 +168,7 @@ function PaletteCard({
   selected: boolean
   onSelect: () => void
   icon?: typeof Sun
+  className?: string
 }) {
   return (
     <button
@@ -172,7 +177,8 @@ function PaletteCard({
       onClick={onSelect}
       className={cn(
         "relative flex flex-col gap-2 rounded-lg border-2 p-2 text-left transition-colors",
-        selected ? "border-primary bg-primary/10" : "border-border hover:border-primary/50"
+        selected ? "border-primary bg-primary/10" : "border-border hover:border-primary/50",
+        className
       )}
     >
       <PaletteSwatch seed={seed} mode={mode} />

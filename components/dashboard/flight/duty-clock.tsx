@@ -364,8 +364,10 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
         ))}
       </dl>
     )
+  // Each column its own words' width, the spare shared: in equal halves "max
+  // 14:14Z" was cut on a 360px phone beside room "max 13:15" did not use.
   return (
-    <dl className={cn("mt-auto grid auto-cols-fr grid-flow-col gap-x-3 pt-1", cols >= 2.5 && "w-fit gap-x-8")}>
+    <dl className={cn("mt-auto grid auto-cols-auto grid-flow-col gap-x-3 pt-1", cols >= 2.5 && "w-fit gap-x-8")}>
       {shown.map((f) => (
         <div key={f.key} className="min-w-0">
           <dt className="text-[11px] font-medium uppercase leading-[12px] tracking-wider text-muted-foreground">{f.label}</dt>

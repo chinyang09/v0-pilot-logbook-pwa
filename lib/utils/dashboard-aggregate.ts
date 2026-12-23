@@ -477,8 +477,3 @@ export function aggregateDashboard({
   return result
 }
 
-export function formatDecimalHours(minutes: number): string {
-  const dec = minutes / 60
-  if (!Number.isFinite(dec) || dec <= 0) return "0.0"
-  return dec.toFixed(1)
-}

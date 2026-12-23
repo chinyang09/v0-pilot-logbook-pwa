@@ -13,6 +13,7 @@ import { syncService } from "@/lib/sync"
 import { submitAirportToServer } from "@/lib/submissions/submit"
 import { useRegisterDetailActions, useRegisterMainActions } from "@/hooks/use-page-actions"
 import { lookupAirportOnline } from "@/lib/airports/online-lookup"
+import { FormSection } from "@/components/ui/form-section"
 import { SuggestionList } from "@/components/ui/suggestion-list"
 import { lookup } from "@/lib/lookup/client"
 import type { AirportCandidate } from "@/lib/lookup/types"
@@ -320,13 +321,13 @@ export function AirportNewForm({
   const formContent = (
     <div className="container mx-auto px-panel pt-4">
       {/* Main Info Card */}
-      <div className="bg-card rounded-xl overflow-hidden mb-6 border border-border">
+      <FormSection title="Details" className="mb-4">
         <div>
           <SettingsRow
             label="ICAO Code"
             value={icao}
             onChange={setIcao}
-            placeholder="e.g. WSSL"
+            placeholder="WSSL"
             uppercase
             required
           />
@@ -335,7 +336,7 @@ export function AirportNewForm({
           {isDuplicateChecking && icao.trim().length >= 3 && (
             <div className="flex items-center gap-2 px-4 py-2.5 row-divider text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Checking database...
+              Checking database…
             </div>
           )}
           {existingAirport && (
@@ -369,7 +370,7 @@ export function AirportNewForm({
           {!existingAirport && isFr24Loading && icao.trim().length >= 3 && (
             <div className="flex items-center gap-2 px-4 py-2.5 row-divider text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Searching...
+              Searching…
             </div>
           )}
 
@@ -411,7 +412,7 @@ export function AirportNewForm({
           {/* No results — editable fields below */}
           {!existingAirport && !isFr24Loading && !fr24Found && fr24Searched && candidates.length === 0 && icao.trim().length >= 4 && (
             <div className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-              Not found online — enter details manually below.
+              Not found online. Enter the details below.
             </div>
           )}
 
@@ -432,7 +433,7 @@ export function AirportNewForm({
                 label="IATA Code"
                 value={iata}
                 onChange={setIata}
-                placeholder="e.g. XSP"
+                placeholder="XSP"
                 uppercase
               />
               <SettingsRow
@@ -451,47 +452,47 @@ export function AirportNewForm({
                 label="Country"
                 value={country}
                 onChange={setCountry}
-                placeholder="e.g. Singapore"
+                placeholder="Singapore"
               />
             </>
           )}
         </div>
-      </div>
+      </FormSection>
 
       {/* Location Card — read-only when FR24 found, editable when FR24 failed */}
       {fr24Found && fr24Data && (
-        <div className="bg-card rounded-xl overflow-hidden mb-6 border border-border">
+        <FormSection title="Position" className="mb-4">
           <div>
             <ReadOnlyRow label="Latitude" value={fr24Data.latitude ? String(fr24Data.latitude) : "-"} />
             <ReadOnlyRow label="Longitude" value={fr24Data.longitude ? String(fr24Data.longitude) : "-"} />
             <ReadOnlyRow label="Elevation (ft)" value={fr24Data.elevation ? String(fr24Data.elevation) : "-"} />
             <ReadOnlyRow label="Timezone" value={fr24Data.timezone || "-"} />
           </div>
-        </div>
+        </FormSection>
       )}
 
       {showManualFields && (
-        <div className="bg-card rounded-xl overflow-hidden mb-6 border border-border">
+        <FormSection title="Position" className="mb-4">
           <div>
             <SettingsRow
               label="Latitude"
               value={latitude}
               onChange={setLatitude}
-              placeholder="e.g. 1.3644"
+              placeholder="1.3644"
               inputMode="decimal"
             />
             <SettingsRow
               label="Longitude"
               value={longitude}
               onChange={setLongitude}
-              placeholder="e.g. 103.9915"
+              placeholder="103.9915"
               inputMode="decimal"
             />
             <SettingsRow
               label="Elevation (ft)"
               value={elevation}
               onChange={setElevation}
-              placeholder="e.g. 40"
+              placeholder="40"
               inputMode="numeric"
             />
             <div className="flex items-center justify-between px-4 py-3.5 row-divider">
@@ -514,15 +515,13 @@ export function AirportNewForm({
               </div>
             </div>
           </div>
-        </div>
+        </FormSection>
       )}
 
-      <p className="text-xs text-muted-foreground px-4">
-        {fr24Found
-          ? "Airport details found and will be saved automatically."
-          : "Enter the ICAO code. Additional details can be entered manually if not found online."
-        }
-      </p>
+      {/* A line only once there is something to say. */}
+      {fr24Found && (
+        <p className="px-4 text-xs text-muted-foreground">Details found. Save to add it.</p>
+      )}
     </div>
   )
 

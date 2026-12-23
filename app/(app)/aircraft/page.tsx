@@ -451,7 +451,8 @@ export default function AircraftPage() {
       return
     }
 
-    if (allSortedAircraft.length === 0) {
+    const named = !!selectedAircraftReg && selectedAircraftReg !== NEW_SENTINEL
+    if (allSortedAircraft.length === 0 && !named) {
       // Blank: the list's own empty state already says there is nothing and
       // offers the way to add one. The panel said it again, in other words.
       setDetailContent(<div className="h-full" />)
@@ -810,8 +811,8 @@ export default function AircraftPage() {
               )}
             </div>
 
-            {/* Virtualized aircraft list */}
-            <div>
+            {/* Virtualized aircraft list — each row carries its gap on TOP (pt-1); pulled up by it, the first card starts where every page's first card does. */}
+            <div className="-mt-1">
               <div
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,

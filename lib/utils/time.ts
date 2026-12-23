@@ -122,6 +122,15 @@ export function formatHHMMDisplay(
 }
 
 /**
+ * A total of minutes as the pilot writes a duration ("71:36"). One spelling
+ * for a sum and for the rows it adds up: the Summary said "71.6 h" over a list
+ * reading 8:00 and 1:55.
+ */
+export function formatMinutesDisplay(minutes: number, format: "24h" | "24h-padded" | "12h" = "24h"): string {
+  return formatHHMMDisplay(minutesToHHMM(Math.max(0, minutes)), format)
+}
+
+/**
  * Format time as H:MM (no leading zero on hours)
  * @alias formatHHMMDisplay
  */

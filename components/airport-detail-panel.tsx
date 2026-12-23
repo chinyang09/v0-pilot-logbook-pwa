@@ -41,11 +41,11 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
   }, [icao])
 
   // The airport's clock now, punctuated as every clock in the app is
-  // (`clockSeparator`) — "14:05 (GMT+8)".
+  // (`clockSeparator`) — "14:05 (UTC+8)", the offset named as it is everywhere else.
   const separator = usePreferences().preferences.display.clockSeparator
   const timeInfo = useMemo(() => {
     if (!airport) return null
-    return getAirportLocalTime(airport.tz).replace(/^(\d{2}:\d{2})/, (hhmm) => formatClockDisplay(hhmm, separator))
+    return getAirportLocalTime(airport.tz).replace(/^(\d{2}:\d{2})/, (hhmm) => formatClockDisplay(hhmm, separator)).replace("GMT", "UTC")
   }, [airport, separator])
 
   const handleToggleFavorite = async () => {

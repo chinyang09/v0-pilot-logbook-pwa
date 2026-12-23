@@ -620,7 +620,9 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
       )}
       {logbook.map((r) => {
         const shown = recencyRows.find((x) => x.key === r.id)
-        // Recency: both halves, and when it lapses; not logged: which sectors.
+        // Recency: both halves, and when it lapses; not logged: which sectors
+        // — or, for one, its DAY: the figure already names it ("TR491 TR491").
+        const oneSector = r.id === "unlogged" && r.detail?.length === 1
         const sub =
           (r.detail ?? [])
             .filter((d) => d.label !== "Status")
@@ -629,7 +631,9 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
                 ? d.label === "Lapses"
                   ? `to ${d.value}`
                   : `${d.label === "Takeoffs" ? "T/O" : "LDG"} ${d.value.split(" / ")[0]}`
-                : d.value,
+                : oneSector
+                  ? d.label
+                  : d.value,
             )
             .join(" · ") || ""
         return row(r.id, shown?.name ?? r.label, sub, shown ? shown.figure.split(" · ")[0] : r.value, shown?.state ?? r.state)
@@ -768,7 +772,8 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
       <div className="mt-1 border-t border-border/70">
         <CardTable rows={foot} inlineSub />
       </div>
-      {breach && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
+      {/* Only when the row above has not already said it, in red ("6:30 over"). */}
+      {breach && !(tight && tight.leftMinutes <= 0) && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
     </div>
   )
 }

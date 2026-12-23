@@ -107,13 +107,14 @@ export function SettingsRow({
           aria-label={label}
           aria-required={required || undefined}
           maxLength={maxLength}
-          style={maxLength ? { width: `${maxLength + 2}ch` } : undefined}
+          // …and never narrower than its own placeholder ("None" was cut to "NON").
+          style={maxLength ? { width: `${Math.max(maxLength + 2, (placeholder?.length ?? 0) + 1)}ch` } : undefined}
           {...(uppercase ? CODE_INPUT_PROPS : null)}
           className={cn(
             // Blend the input into the row: no box/shadow/border, and keep the
             // same font size as the read-only value (override the base md:text-sm).
             "text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
-            uppercase && "uppercase",
+            uppercase && "uppercase placeholder:normal-case",
             // A count is a few digits; reserving a text field's width for it
             // is what broke its label over three lines.
             (inputMode === "numeric" || inputMode === "decimal") && "max-w-[6rem]"

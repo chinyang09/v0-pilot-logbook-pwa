@@ -6,12 +6,12 @@ import { ArrowUpRight } from "lucide-react"
 
 import { usePreferences } from "@/components/providers/preferences-provider"
 import {
-  formatDecimalHours,
   type AutoFillKey,
   type AutoFillMinutes,
   type DashboardAggregates,
 } from "@/lib/utils/dashboard-aggregate"
 import { cn } from "@/lib/utils"
+import { formatMinutesDisplay } from "@/lib/utils/time"
 import { TIME_CATEGORIES, categoryLabel } from "@/lib/utils/logbook-rules"
 import { Key } from "@/components/dashboard/period-summary"
 
@@ -48,6 +48,7 @@ export function BreakdownPanel({
   className?: string
 }) {
   const { preferences } = usePreferences()
+  const hours = (minutes: number) => formatMinutesDisplay(minutes, preferences.display.timeFormat)
 
   // Every category that holds time, named the way the pilot's logbook rules
   // name it. Whether a switch in Auto-fill is on says how a figure got there,
@@ -89,7 +90,7 @@ export function BreakdownPanel({
   return (
     <section
       className={cn(
-        "@container rounded-3xl border border-border bg-card p-4",
+        "@container rounded-xl border border-border bg-card p-4",
         className,
       )}
       aria-label="Period breakdown"
@@ -99,15 +100,15 @@ export function BreakdownPanel({
       <div className="grid gap-x-6 gap-y-4 @[34rem]:grid-cols-2">
         {roles.length > 0 && (
           <div>
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Role &amp; conditions
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Role &amp; Conditions
             </p>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 @[22rem]:grid-cols-3 @[34rem]:grid-cols-2">
               {roles.map((r) => (
                 <MagnitudeRow
                   key={r.key}
                   label={r.label}
-                  value={`${formatDecimalHours(r.minutes)}h`}
+                  value={hours(r.minutes)}
                   fraction={totalBlockMinutes > 0 ? r.minutes / totalBlockMinutes : 0}
                 />
               ))}
@@ -118,7 +119,7 @@ export function BreakdownPanel({
         {(showEngineSplit || topTypes.length > 0) && (
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Aircraft</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Aircraft</p>
               <Link
                 href="/aircraft"
                 className="relative inline-flex items-center gap-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
@@ -143,7 +144,7 @@ export function BreakdownPanel({
                       key={e.key}
                       className={e.tone}
                       label={e.label}
-                      value={formatDecimalHours(e.minutes)}
+                      value={hours(e.minutes)}
                     />
                   ))}
                 </div>
@@ -156,7 +157,7 @@ export function BreakdownPanel({
                   <MagnitudeRow
                     key={t.type}
                     label={t.type}
-                    value={`${formatDecimalHours(t.minutes)}h`}
+                    value={hours(t.minutes)}
                     fraction={t.minutes / maxType}
                     inline
                   />
@@ -208,7 +209,7 @@ function MagnitudeRow({
           {label}
         </span>
         <div className="min-w-0 flex-1">{bar}</div>
-        <span className="w-10 shrink-0 text-right text-[11px] font-semibold tabular-nums text-foreground">
+        <span className="min-w-11 shrink-0 text-right text-[11px] font-semibold tabular-nums text-foreground">
           {value}
         </span>
       </div>

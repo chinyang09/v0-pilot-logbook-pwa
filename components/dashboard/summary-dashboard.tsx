@@ -41,9 +41,9 @@ export function SummaryDashboard({ className }: { className?: string }) {
   if (isLoading) {
     return (
       <div className={cn("flex flex-col gap-3", className)}>
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-48 rounded-2xl" />
-        <Skeleton className="h-32 rounded-2xl" />
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+        <Skeleton className="h-32 rounded-xl" />
       </div>
     )
   }

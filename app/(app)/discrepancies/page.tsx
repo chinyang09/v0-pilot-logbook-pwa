@@ -360,7 +360,7 @@ export default function DiscrepanciesPage() {
         {(filterType === "comparisons" || filterType === "accepted") &&
           cardGroups.length > 0 && (
           <>
-            <p className="text-xs text-muted-foreground">
+            <p className="px-1 text-xs text-muted-foreground">
               {filterType === "comparisons"
                 ? "Where your entry and the company report differ. Tap a side to put it on record — you can switch back at any time."
                 : "Changes where you took the company's figure. Tap your value to put it back — after 90 days these are cleared and it can't be recovered."}

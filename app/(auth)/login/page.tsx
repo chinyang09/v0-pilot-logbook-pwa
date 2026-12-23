@@ -674,13 +674,13 @@ export default function LoginPage() {
                     </Button>
                   )}
 
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t border-white/15" />
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className="px-3 text-white/60">or</span>
-                    </div>
+                  {/* Two rules with the word between them: one rule ran
+                      behind it, and with nothing opaque under the letters it
+                      struck them through. */}
+                  <div className="flex items-center gap-3 text-xs uppercase text-white/60">
+                    <span aria-hidden className="h-px flex-1 bg-white/15" />
+                    or
+                    <span aria-hidden className="h-px flex-1 bg-white/15" />
                   </div>
 
                   <Button
@@ -856,10 +856,10 @@ export default function LoginPage() {
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                       autoFocus
                     />
-                    {/* The one line that says how to get back in: 13px at 75% white with a
-                        soft shadow under the words, so the photo cannot wash
-                        them out (it was 12px at 40%, design audit Dec 2026). */}
-                    <p className="text-[13px] leading-snug text-white/75 text-center [text-shadow:0_1px_6px_rgb(0_0_0/0.6)]">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
+                    {/* The one line that says how to get back in: 13px at 75% white (it
+                        was 12px at 40%, design audit Dec 2026). No shadow: the
+                        card under it is solid. */}
+                    <p className="text-[13px] leading-snug text-white/75 text-center">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
                   </div>
 
                   <Button

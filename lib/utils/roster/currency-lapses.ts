@@ -19,6 +19,7 @@
  */
 
 import type { Currency } from "@/types/entities/roster.types"
+import { formatDay } from "@/lib/utils/date"
 import type { DutyBlock } from "./duty-timeline"
 
 const DAY = 86_400_000
@@ -28,6 +29,8 @@ export interface CurrencyLapse {
   id: string
   /** "MEDICAL", "OPC 320" — what the pilot calls it. */
   name: string
+  /** What fits on the chart's flag: the name, or its code where the name is long ("DG"). */
+  short: string
   /** The last valid day, "YYYY-MM-DD". */
   expiryDate: string
   /** 00:00 SGT the day after — the first instant it is not valid. */
@@ -41,6 +44,9 @@ export interface CurrencyFinding {
   text: string
   source: string
 }
+
+/** The most letters a lapse's flag holds beside "EXP" before it is cut. */
+const FLAG_CHARS = 12
 
 /** The first instant a currency is not valid, or null for a date it cannot read. */
 export function lapseOf(expiryDate: string): number | null {
@@ -56,10 +62,17 @@ export function currencyLapses(currencies: readonly Currency[]): CurrencyLapse[]
     if (c.deletedAt != null) continue
     const lapseMs = lapseOf(c.expiryDate)
     if (lapseMs === null) continue
-    out.push({ id: c.id, name: (c.description || c.code || "Currency").trim(), expiryDate: c.expiryDate, lapseMs })
+    const name = (c.description || c.code || "Currency").trim()
+    const code = (c.code || "").trim()
+    // A code only where the name would be cut, and never the catch-all "CUSTOM".
+    const short = name.length > FLAG_CHARS && code && code !== "CUSTOM" && code.length < name.length ? code : name
+    out.push({ id: c.id, name, short, expiryDate: c.expiryDate, lapseMs })
   }
   return out.sort((a, b) => a.lapseMs - b.lapseMs)
 }
+
+/** The last valid day, short. The row's text already names the document. */
+const dayOf = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
 
 const flies = (b: DutyBlock) => b.kind === "flight" && b.sectors.some((s) => !s.simulator)
 
@@ -83,9 +96,9 @@ export function currencyFindings(
     const hit = ahead.find((b) => b.startMs >= lapseMs)
     if (hit) {
       const what = hit.sectors.find((s) => !s.simulator)?.flightNumber || hit.route || "Duty"
-      out.push({ key: `cur-${c.id}`, atMs: hit.startMs, severity: "violation", text: `${what} after ${name} expires`, source: name })
+      out.push({ key: `cur-${c.id}`, atMs: hit.startMs, severity: "violation", text: `${what} after ${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
     } else if (lapseMs >= nowMs && lapseMs - nowMs <= Math.max(1, c.warningDays || 30) * DAY) {
-      out.push({ key: `cur-${c.id}`, atMs: lapseMs, severity: "caution", text: `${name} expires`, source: name })
+      out.push({ key: `cur-${c.id}`, atMs: lapseMs, severity: "caution", text: `${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
     }
   }
   return out

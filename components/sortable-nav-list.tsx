@@ -42,7 +42,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
 
   return (
     <div className="select-none">
-      <div className="pb-2 text-xs font-medium text-muted-foreground">
+      <div className="pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {top ? "Top Bar" : "Bottom Bar"} · {selectedTabs.length} of {MAX_NAV_TABS}
       </div>
 
@@ -105,12 +105,12 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
       </div>
 
       <p className="pt-2 text-xs text-muted-foreground">
-        Drag a tab sideways to move it. {MIN_NAV_TABS} to {MAX_NAV_TABS} tabs.
+        Drag a tab sideways to move it.
       </p>
 
       {available.length > 0 && (
         <>
-          <div className="pb-2 pt-4 text-xs font-medium text-muted-foreground">Add a Tab</div>
+          <div className="pb-2 pt-4 text-xs font-medium uppercase tracking-wide text-muted-foreground">Add a Tab</div>
           <div className="flex flex-wrap gap-2">
             {available.map((key) => {
               const tab = TAB_CONFIG[key]

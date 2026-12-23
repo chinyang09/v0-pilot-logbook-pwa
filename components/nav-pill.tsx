@@ -1425,15 +1425,17 @@ const SidebarNavItem = memo(function SidebarNavItem({
         if (e.pointerType === "mouse") playNavGlyph(e.currentTarget)
       }}
       className={cn(
-        "relative z-[1] flex items-center gap-3 px-3 py-2 rounded-full text-sm transition-[background-color,color,scale] duration-150",
+        "relative z-[1] flex min-h-10 items-center gap-3 px-3 py-2 rounded-full text-sm transition-[background-color,color,scale] duration-150",
         "active:scale-[0.98]",
         isActive
           ? "text-[var(--on-surface-active-fg)] font-medium"
           : "text-foreground hover:bg-[var(--on-surface-fill-soft)]"
       )}
     >
-      <span className={cn("flex-shrink-0", isActive ? "text-[var(--on-surface-active-fg)]" : "text-foreground")}>
-        <NavGlyph tab={glyph} outline className="block h-5 w-5" />
+      {/* A flex box: on a text line the inline glyph sat on the baseline, 2–3px
+          above its label. */}
+      <span className={cn("flex shrink-0", isActive ? "text-[var(--on-surface-active-fg)]" : "text-foreground")}>
+        <NavGlyph tab={glyph} outline className="h-5 w-5" />
       </span>
       {/* ONE line, always. The active weight is wider than the resting one,
           and a label that only just fitted broke onto a second line when its

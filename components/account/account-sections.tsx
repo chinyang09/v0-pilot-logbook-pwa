@@ -13,7 +13,6 @@
 
 import { useCallback, useState, type ReactNode } from "react"
 import dynamic from "next/dynamic"
-import { AnimatePresence, motion } from "framer-motion"
 import {
   Check,
   CheckCircle2,
@@ -37,6 +36,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
+import { Disclosure } from "@/components/ui/disclosure"
 import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { Label } from "@/components/ui/label"
@@ -81,9 +81,13 @@ function useCopy() {
 
 // ─── Profile ────────────────────────────────────────────────
 
+/** One of the profile's facts: the settings row's height, inset and rule. */
+const PROFILE_FACT = "flex min-h-[3.25rem] items-center justify-between gap-3 px-4"
+const PROFILE_ROW = `row-divider ${PROFILE_FACT}`
+
 function ProfileSection() {
   const { user, updateCallsign } = useAuth()
-  const { profile, refresh } = useAccountProfile()
+  const { profile, isLoading, refresh } = useAccountProfile()
   const { copiedKey, copy } = useCopy()
 
   // Inline callsign edit
@@ -195,12 +199,11 @@ function ProfileSection() {
   return (
     <ReadingPanel title="Profile">
       <FormSection>
-        <div className="px-4 py-3 space-y-3">
           {/* Callsign row with inline edit */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground">Callsign</span>
-            <div className="flex items-center gap-1.5">
-              <span className="font-medium">{profile?.callsign || user?.callsign}</span>
+          <div className={PROFILE_ROW}>
+            <span className="text-foreground">Callsign</span>
+            <div className="-mr-2 flex items-center gap-1">
+              <span className="text-muted-foreground">{profile?.callsign || user?.callsign}</span>
               <Button
                 variant="ghost"
                 size="icon"
@@ -213,17 +216,11 @@ function ProfileSection() {
             </div>
           </div>
 
-          <AnimatePresence initial={false}>
+          {/* The app's disclosure: its height at once, its content fading in.
+              Both of these animated their height, a layout on every frame. */}
+          <Disclosure open={isEditingCallsign}>
             {isEditingCallsign && (
-              <motion.div
-                key="callsign-editor"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-4 border-t border-border/60 pt-3">
+                <div className="space-y-4 px-4 py-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="new-callsign" className="text-xs text-muted-foreground">New Callsign</Label>
                     <Input
@@ -249,7 +246,7 @@ function ProfileSection() {
                     ) : (
                       <Fingerprint className="h-4 w-4 mr-2" />
                     )}
-                    Verify with passkey & save
+                    Verify With Passkey & Save
                   </Button>
 
                   <div className="relative">
@@ -287,12 +284,11 @@ function ProfileSection() {
                   {callsignError && <p className="text-sm text-destructive">{callsignError}</p>}
                   {callsignSuccess && <p className="text-sm text-status-valid">{callsignSuccess}</p>}
                 </div>
-              </motion.div>
             )}
-          </AnimatePresence>
+          </Disclosure>
 
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-muted-foreground shrink-0">User ID</span>
+          <div className={PROFILE_ROW}>
+            <span className="shrink-0 text-foreground">User ID</span>
             <button
               type="button"
               onClick={() => copy(profile?.userId || user?.userId || "", "userId")}
@@ -301,7 +297,7 @@ function ProfileSection() {
               className="relative flex items-center gap-1.5 min-w-0 text-muted-foreground hover:text-foreground transition-colors after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
               aria-label="Copy User ID"
             >
-              <span className="text-sm truncate">{profile?.userId || user?.userId}</span>
+              <span className="truncate">{profile?.userId || user?.userId}</span>
               {copiedKey === "userId" ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-status-valid" />
               ) : (
@@ -311,22 +307,25 @@ function ProfileSection() {
           </div>
           {/* Always render so the value loading in doesn't shove other rows
               down (no cascade). */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Member Since</span>
+          <div className={PROFILE_ROW}>
+            <span className="text-foreground">Member Since</span>
             {profile?.createdAt ? (
-              <span className="text-sm">{formatDate(profile.createdAt)}</span>
-            ) : (
+              <span className="text-muted-foreground">{formatDate(profile.createdAt)}</span>
+            ) : isLoading ? (
               <Skeleton className="h-4 w-24" />
+            ) : (
+              // Asked and not answered (offline): a skeleton pulsed for ever.
+              <span className="text-muted-foreground">Unavailable</span>
             )}
           </div>
           {/* TOTP is mandatory at sign-up, so an "Enabled" chip is redundant —
               this row is just the re-add affordance. */}
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Authenticator (2FA)</span>
+          <div className={PROFILE_FACT}>
+            <span className="text-foreground">Authenticator (2FA)</span>
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              className="h-9 px-2.5 text-xs text-muted-foreground"
+              className="control-surface-inset -mr-1"
               onClick={handleRevealTotp}
               disabled={isRevealing}
               aria-label="Re-add authenticator"
@@ -336,19 +335,11 @@ function ProfileSection() {
             </Button>
           </div>
 
-          {revealError && <p className="text-sm text-destructive">{revealError}</p>}
+          {revealError && <p className="px-4 pb-3 text-sm text-destructive">{revealError}</p>}
 
-          <AnimatePresence initial={false}>
+          <Disclosure open={!!totpReveal}>
             {totpReveal && (
-              <motion.div
-                key="totp-reveal"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-3 border-t border-border/60 pt-3">
+                <div className="space-y-3 px-4 py-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
                       Scan this with your authenticator app to re-add your account, or copy the key manually.
@@ -379,10 +370,8 @@ function ProfileSection() {
                     )}
                   </button>
                 </div>
-              </motion.div>
             )}
-          </AnimatePresence>
-        </div>
+          </Disclosure>
       </FormSection>
     </ReadingPanel>
   )

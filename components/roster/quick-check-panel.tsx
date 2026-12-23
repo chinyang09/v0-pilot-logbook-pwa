@@ -3,10 +3,12 @@
 import { formatDay } from "@/lib/utils/date"
 import { useState, useCallback, useMemo } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { DatePicker } from "@/components/date-picker"
-import { TimePicker } from "@/components/time-picker"
+import { FormSection } from "@/components/ui/form-section"
+import { DateRow } from "@/components/ui/date-row"
+import { TimeRow } from "@/components/ui/time-row"
+import { SettingsRow } from "@/components/ui/settings-row"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { formatMinutesDisplay } from "@/lib/utils/time"
 import {
   Plus,
   Trash2,
@@ -55,67 +57,7 @@ const VIOLATION_TYPE_LABELS: Record<string, string> = {
   flight365: "Flight 12m",
 }
 
-/**
- * A compact field that opens the app's wheel picker — the same picker every
- * other date and time in the app uses. It was `<input type="date">` /
- * `type="time"`: the browser's own controls, boxed "mm/dd/yyyy" in the
- * browser's locale and with no word on which clock the time was in. The
- * scenario reads report and debrief as UTC, and the picker says so.
- *
- * `duration` is the flight time, H:MM through the same wheel the flight form
- * uses for its hours (design audit, Dec 2026). It was a decimal number field
- * stepping by 0.5 — "1.5" here and "1:30" everywhere else in the app.
- */
-function PickerField({
-  kind,
-  label,
-  value,
-  onChange,
-}: {
-  kind: "date" | "time" | "duration"
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const shown = value ? (kind === "date" ? formatDateShort(value) : value) : "—"
-  return (
-    <div>
-      <span className={QC_LABEL}>{label}</span>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`${label}: ${value || "not set"}${kind === "time" ? " UTC" : ""}`}
-        className={cn(QC_FIELD, "flex items-center bg-transparent text-left text-foreground transition-colors active:bg-muted/50")}
-      >
-        {shown}
-        {kind === "time" && value && <span className="ml-1 text-xs text-muted-foreground">Z</span>}
-      </button>
-      {open &&
-        (kind === "date" ? (
-          <DatePicker initialDate={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} />
-        ) : (
-          <TimePicker
-            initialTime={value}
-            onSelect={onChange}
-            onClose={() => setOpen(false)}
-            label={label}
-            duration={kind === "duration"}
-          />
-        ))}
-    </div>
-  )
-}
-
 let nextChangeId = 1
-
-/**
- * The Quick Check's fields are text-sized like every other field on a phone
- * (16px — the app's rule, so iOS never zooms into one), with 11px labels, the
- * app's floor for words (design audit, Dec 2026; they were 12 and 10).
- */
-const QC_LABEL = "text-[11px] text-muted-foreground"
-const QC_FIELD = "mt-0.5 h-10 w-full rounded-md border border-input px-2 text-base tabular-nums md:text-sm"
 
 /** "6:00" → 360. Anything unreadable counts as no flight time. */
 function minutesOf(hmm: string): number {
@@ -243,6 +185,10 @@ export function QuickCheckPanel({
   )
 
   const addEntries = changes.filter((c) => c.type === "add")
+  const { timeFormat } = usePreferences().preferences.display
+  // Hours as every other page writes them — the check answered "96.5h / 90h"
+  // to a question the page behind it puts as 96:30/90:00.
+  const span = (minutes: number) => formatMinutesDisplay(Math.round(minutes), timeFormat)
 
   return (
     // The same shell as every other detail form — one title (which rides the
@@ -250,7 +196,7 @@ export function QuickCheckPanel({
     // to draw its own title bar with a "View Chart" button, which on a phone
     // did what Back does and on a tablet pointed at the chart beside it.
     <ReadingPanel title="Legality Check">
-      <div className="space-y-3">
+      <div className="space-y-4">
         {/* Mode selector — the app's segmented control, not two filled
             rectangles. And named for what each mode DOES to the roster: it
             said "Add Flight" here and again on the button below, which adds
@@ -261,33 +207,35 @@ export function QuickCheckPanel({
           onChange={setMode}
         />
 
-        {/* Swap mode: show future DPs to remove */}
+        {/* Swap mode: the duties ahead, a tap striking one off the roster */}
         {mode === "swap" && futureDPs.length > 0 && (
-          <div className="space-y-1">
-            <p className="text-[11px] text-muted-foreground">Tap scheduled duties to remove/swap:</p>
-            {/* pr-1: lane for the overlay scrollbar so it doesn't draw over the
-                right-aligned duty times (same fix as the dashboard flight list). */}
-            <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1">
+          <FormSection title="Tap a Duty to Remove It">
+            <div className="max-h-[220px] overflow-y-auto overscroll-contain scrollbar-hide">
               {futureDPs.map((dp) => {
                 const isRemoved = removedDutyIds.has(dp.id)
                 return (
-                  <div key={dp.id} className="flex items-center gap-1.5">
+                  <div key={dp.id} className="row-divider flex items-center pr-2">
                     <button
+                      type="button"
+                      aria-pressed={isRemoved}
                       onClick={() => toggleRemoveDuty(dp.id, dp.date)}
                       className={cn(
-                        "flex-1 flex h-9 items-center justify-between px-2 rounded text-xs transition-colors",
-                        isRemoved ? "bg-status-error/10 text-status-error line-through" : "bg-secondary/50 text-foreground hover:bg-secondary"
+                        "flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 text-left text-sm tabular-nums transition-colors active:bg-muted/50",
+                        isRemoved ? "text-status-error line-through" : "text-foreground"
                       )}
                     >
-                      <span className="font-medium tabular-nums">{formatDateShort(dp.date)}</span>
-                      <span className="tabular-nums">{dp.reportTime}–{dp.debriefTime} ({(dp.flightMinutes / 60).toFixed(1)}h)</span>
+                      <span className="font-medium">{formatDateShort(dp.date)}</span>
+                      <span className={isRemoved ? undefined : "text-muted-foreground"}>
+                        {dp.reportTime}–{dp.debriefTime}Z{dp.flightMinutes > 0 && ` · ${span(dp.flightMinutes)}`}
+                      </span>
                     </button>
                     {isRemoved && (
                       <button
+                        type="button"
                         onClick={() => addSwap(dp.id, dp.date)}
-                        className="control-surface shrink-0 flex h-9 w-9 items-center justify-center rounded-full"
-                        title="Add replacement flight"
-                        aria-label="Add replacement flight"
+                        className="control-surface control-surface-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                        title="Add a duty in its place"
+                        aria-label="Add a duty in its place"
                       >
                         <ArrowLeftRight className="h-4 w-4" />
                       </button>
@@ -296,82 +244,52 @@ export function QuickCheckPanel({
                 )
               })}
             </div>
-          </div>
+          </FormSection>
         )}
 
         {mode === "swap" && futureDPs.length === 0 && (
-          <p className="text-[11px] text-muted-foreground text-center py-2">No scheduled future duties to swap.</p>
+          <p className="px-1 py-2 text-center text-xs text-muted-foreground">No scheduled duties ahead to swap.</p>
         )}
 
-        {/* Add entries */}
-        {addEntries.length > 0 && (
-          <div className="space-y-2">
-            {addEntries.length > 1 && (
-              <p className="text-[11px] text-muted-foreground">{addEntries.length} flights to add:</p>
-            )}
-            {addEntries.map((entry) => (
-              <div key={entry.id} className="relative bg-secondary/30 rounded-md p-2.5 space-y-2">
-                {addEntries.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label="Remove this flight"
-                    onClick={() => removeChange(entry.id)}
-                    className="absolute top-0 right-0 flex h-9 w-9 items-center justify-center rounded text-muted-foreground hover:text-status-error transition-colors"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                <div className="grid grid-cols-3 gap-2">
-                  <PickerField
-                    kind="date"
-                    label="Date"
-                    value={entry.date}
-                    onChange={(date) => updateChange(entry.id, { date })}
-                  />
-                  <PickerField
-                    kind="time"
-                    label="Report"
-                    value={entry.reportTime}
-                    onChange={(reportTime) => updateChange(entry.id, { reportTime })}
-                  />
-                  <PickerField
-                    kind="time"
-                    label="Debrief"
-                    value={entry.debriefTime}
-                    onChange={(debriefTime) => updateChange(entry.id, { debriefTime })}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <PickerField
-                    kind="duration"
-                    label="Flight Time"
-                    value={entry.flightTime}
-                    onChange={(flightTime) => updateChange(entry.id, { flightTime })}
-                  />
-                  <div>
-                    <Label htmlFor={`qc-${entry.id}-sectors`} className={QC_LABEL}>Sectors</Label>
-                    <Input
-                      id={`qc-${entry.id}-sectors`}
-                      type="number"
-                      min="1"
-                      inputMode="numeric"
-                      value={entry.sectors}
-                      onChange={(e) => updateChange(entry.id, { sectors: e.target.value })}
-                      className={QC_FIELD}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        {/* The duties to try, each a section of the app's own rows — the only
+            form left drawing boxed fields of its own (Dec 2026). */}
+        {addEntries.map((entry, i) => (
+          <FormSection
+            key={entry.id}
+            title={addEntries.length > 1 ? `Duty ${i + 1}` : "Duty"}
+            action={
+              addEntries.length > 1 ? (
+                <button
+                  type="button"
+                  aria-label={`Remove duty ${i + 1}`}
+                  onClick={() => removeChange(entry.id)}
+                  className="relative -my-1 text-muted-foreground transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              ) : undefined
+            }
+          >
+            <DateRow label="Date (UTC)" value={entry.date} onChange={(date) => updateChange(entry.id, { date })} />
+            <TimeRow label="Report (UTC)" value={entry.reportTime} onChange={(reportTime) => updateChange(entry.id, { reportTime })} />
+            <TimeRow label="Debrief (UTC)" value={entry.debriefTime} onChange={(debriefTime) => updateChange(entry.id, { debriefTime })} />
+            <TimeRow label="Flight Time" duration value={entry.flightTime} shown={span(minutesOf(entry.flightTime))} onChange={(flightTime) => updateChange(entry.id, { flightTime })} />
+            <SettingsRow
+              label="Sectors"
+              inputMode="numeric"
+              value={entry.sectors}
+              onChange={(v) => updateChange(entry.id, { sectors: v.replace(/\D/g, "").slice(0, 2) })}
+              swipeToClear={false}
+            />
+          </FormSection>
+        ))}
 
         {/* Action buttons */}
-        <div className="flex gap-1.5">
-          <Button onClick={addChange} variant="outline" size="sm" className="flex-1 h-9 text-xs">
-            <Plus className="h-3 w-3 mr-1" /> Another Duty
+        <div className="flex gap-2">
+          <Button onClick={addChange} variant="outline" className="h-11 flex-1">
+            <Plus className="h-4 w-4" /> Another Duty
           </Button>
-          <Button onClick={handleCheck} size="sm" className="flex-1 h-9 text-xs">
+          <Button onClick={handleCheck} className="h-11 flex-1">
             Check Legality
           </Button>
         </div>
@@ -380,27 +298,27 @@ export function QuickCheckPanel({
         {result && (
           <div className="space-y-2">
             {/* Overall verdict */}
-            <div className={cn(
-              "rounded-md py-2 text-center font-semibold text-xs",
+            <div role="status" className={cn(
+              "rounded-xl py-3 text-center text-sm font-semibold",
               result.overallLegal
                 ? "bg-status-valid/10 text-status-valid"
                 : "bg-status-error/10 text-status-error"
             )}>
-              {result.overallLegal ? "ALL CHANGES LEGAL" : "VIOLATIONS DETECTED"}
+              {result.overallLegal ? "All Changes Legal" : "Not Legal"}
             </div>
 
             {/* Violations list with type labels */}
             {result.violations.length > 0 && (
               <div className="space-y-1">
                 {result.violations.map((v, idx) => (
-                  <div key={idx} className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded bg-status-error/10">
-                    <div className="flex items-center gap-1.5">
-                      <AlertTriangle className="h-3 w-3 text-status-error shrink-0" />
-                      <span className="text-status-error font-medium">{formatDateShort(v.date)}</span>
-                      <span className="text-status-error/80">{VIOLATION_TYPE_LABELS[v.type] ?? v.type}</span>
-                    </div>
-                    <span className="text-status-error tabular-nums font-medium">
-                      {v.projected.toFixed(1)}h / {v.limit.toFixed(0)}h
+                  // The FDP page's finding row, the same colours and weight.
+                  <div key={idx} className="flex min-h-9 items-center justify-between gap-3 rounded-md bg-status-error/10 px-3 py-1.5 text-xs text-status-error">
+                    <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                      {formatDateShort(v.date)} · {VIOLATION_TYPE_LABELS[v.type] ?? v.type}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {span(v.projected * 60)}/{span(v.limit * 60)}
                     </span>
                   </div>
                 ))}
@@ -408,16 +326,18 @@ export function QuickCheckPanel({
             )}
 
             {/* Summary of changes */}
-            <div className="text-[11px] text-muted-foreground px-1">
-              {result.modifiedDates.size > 0 && (
-                <span>{result.modifiedDates.size} flight{result.modifiedDates.size !== 1 ? "s" : ""} added</span>
-              )}
-              {result.removedDates.size > 0 && (
-                <span>{result.modifiedDates.size > 0 ? " · " : ""}{result.removedDates.size} removed</span>
-              )}
+            <div className="px-1 text-xs text-muted-foreground">
+              {/* The DUTIES, not the dates they fall on: two tried on one day
+                  read "1 added". */}
+              {[
+                addEntries.length > 0 && `${addEntries.length} ${addEntries.length === 1 ? "duty" : "duties"} added`,
+                removedDutyIds.size > 0 && `${removedDutyIds.size} removed`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </div>
 
-            <Button variant="outline" onClick={handleReset} className="w-full h-9 text-xs" size="sm">
+            <Button variant="outline" onClick={handleReset} className="h-11 w-full">
               Reset
             </Button>
           </div>

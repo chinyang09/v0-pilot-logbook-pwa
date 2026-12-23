@@ -380,7 +380,7 @@ function BriefingPage() {
               <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{busy ? "Reading the PDF…" : "Import PDF"}</span>
-                <span className="block truncate text-xs text-muted-foreground">INIT A to PERF, NOTAMs and INTAMs come with it</span>
+                <span className="block truncate text-xs text-muted-foreground">INIT A to PERF, NOTAMs, INTAMs</span>
               </span>
               <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
             </button>

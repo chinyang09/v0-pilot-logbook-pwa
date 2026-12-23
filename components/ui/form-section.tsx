@@ -11,10 +11,13 @@ import { cn } from "@/lib/utils"
  */
 export function FormSection({
   title,
+  action,
   children,
   className,
 }: {
   title?: string
+  /** One control at the header's end (remove this section). */
+  action?: React.ReactNode
   children: React.ReactNode
   className?: string
 }) {
@@ -26,10 +29,11 @@ export function FormSection({
       )}
     >
       {title && (
-        <div className="px-4 py-2 bg-muted/30">
+        <div className="relative flex items-center justify-between px-4 py-2 bg-muted/30">
           <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
             {title}
           </h2>
+          {action}
         </div>
       )}
       {children}

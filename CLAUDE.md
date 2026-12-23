@@ -2812,7 +2812,7 @@ note is named by its type's label (`DISCREPANCY_TYPE_CONFIG`), never the code
 - The hero is a **figure, not a ring**. The ring it replaced was metered against
   a hardcoded 100-hour maximum, so 48 hours in a week and 48 hours in a year drew
   the same arc. A ratio needs a real denominator; period block hours have none.
-  It uses **proportional figures** — `tabular-nums` gives every digit the width
+  It is written H:MM like the rows under it. It uses **proportional figures** — `tabular-nums` gives every digit the width
   of a zero, which reads loose at display size. Tabular is for columns, and for
   the legal page's CLOCKS, which would otherwise shift sideways every tick.
 - **Day/night IS drawn** — it partitions the block time, so it has a
@@ -4537,7 +4537,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   edge, inset past the rounded ends; the sweep is a transform, and runs only
   while a cycle really syncs. The words and the manual sync (`SyncStatus`,
   through `ensureValidSession`) are in the sidebar's top strip — "Synced",
-  "3 to Sync", "Offline", "Sync Failed · Retry" — and the sidebar button's
+  "3 to Sync", "Offline", "Failed · Retry" (the strip cut "Sync Failed · R…", Dec 2026) — and the sidebar button's
   accessible name carries the state ("Open sidebar · Offline"). The queue
   count is ONE module store for every reader (both bars are mounted).
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
@@ -5056,7 +5056,8 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   wherever a pilot reads it — the resolve sheet, the comparison cards, the
   import card (hour categories ask `TIME_CATEGORIES` first). Each surface kept
   its own short list, so anything off it reached the screen as "outTime".
-  The FDP Quick Check's date/report/debrief are wheel-picker fields too; its
+  The FDP Quick Check is `FormSection` rows (`DateRow`, `TimeRow`, Dec 2026 — it was
+  the last form drawing boxed fields of its own) on the same pickers; its
   times are UTC and the field says so.
 - **Every input has a label bound to it** (`htmlFor`/`id`, `useId` where a
   component can appear twice), and the login callsign carries
@@ -6408,7 +6409,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
 - **The pilot's documents are on the same axis** (`lib/utils/roster/currency-lapses.ts`,
   the owner, Nov 2026). A currency's `expiryDate` is its LAST VALID DAY, so it
   lapses at 00:00 SGT the day after (`lapseOf`), drawn as an amber marker
-  ("MEDICAL EXP") — RED once it has gone (before now). In the findings list, the first duty that FLIES on or after
+  ("MEDICAL EXP"; a name over 12 letters by its code, "DG EXP") — RED once it has gone (before now). In the findings list, the first duty that FLIES on or after
   a lapse is a violation ("TR438 after Medical expires"); otherwise a lapse
   inside its own warning window is a caution. A simulator session or a ground
   duty never counts — it may be the renewal itself — and a standby only flies
@@ -6889,6 +6890,36 @@ app's look:
   which only an installed iOS app has. Android's window already excludes its
   gesture bar, so there is no band to fade toward and nothing renders. Same
   rule, different OS geometry.
+
+### The polish pass (23 Dec 2026)
+
+Every page, overlay, empty state and the sign-in screen looked at on a phone
+and an iPad in both themes ("make the entire PWA UI/UX more polished and
+refined"). What it settled:
+
+- **A total is written as the rows it adds up** — `formatMinutesDisplay`
+  (`lib/utils/time.ts`), the pilot's Durations format. The Summary read
+  "71.6 h block" over a list of 8:00s, and the Quick Check "96.5h / 90h" beside
+  a page saying 96:30/90:00. `formatDecimalHours` is gone.
+- **The Summary's blocks are the app's cards** (`rounded-xl`, `FormSection`'s
+  caption), and its flight rows start on the caption's own line.
+- **A date is picked as a time is**: the sheet is named for its ROW, and over
+  the wheels sit the whole date with its WEEKDAY and a Today capsule.
+- **The first thing under a title starts at 16px on every page** — the reference
+  lists pull up by their rows' own `pt-1` (`-mt-1`), the logbook's empty state
+  has no gap of its own. Free text between cards is `px-1`, on the title's line.
+- **Not in force yet is `--:--` for every figure**, not Total Time alone: Night,
+  Day and the role times on a flight not flown.
+- **Unavailable is said**: Passkeys and Member Since pulsed or stood blank for
+  ever offline.
+- **A panel set on a fresh LOAD is kept** (`use-detail-panel.tsx`): the
+  provider's reset ran after the page had filled it, so reloading Account with
+  Profile open lit the row over "Select a section".
+- **An unknown record says so even over an empty list** (Aircraft).
+- **A sector's length on its solid bar is the bar's contrast ink** (FDP
+  timeline, `ON_SECTOR`); the halo is for a label over a tint.
+- **A leg's block comes back where the late figures have given way**
+  (`LegCardBody`, under 17rem with no "Live"): it was hidden for room nothing used.
 
 ### The design audit's rules (Android and iOS, Dec 2026)
 
@@ -7562,6 +7593,14 @@ When making changes, be aware of these high-impact files:
 - Do not give inline form inputs a visible box — keep `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none` so they blend with the row (and `md:text-base` so the font doesn't shrink in edit mode)
 - Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
 - Do not fetch anything to choose, edit or restore a palette, and do not apply the stored palette before the preferences row has loaded — the boot script has already painted it from localStorage, and applying the in-memory default first flashes Graphite on every launch
+
+- Do not write hours as a decimal ("71.6h") anywhere — `formatMinutesDisplay`, the pilot's Durations format, for a total and for a row alike
+- Do not draw a boxed field in a form — `DateRow`, `TimeRow` (`duration` for a length of time) and `SettingsRow` in a `FormSection`, which takes one header `action` (remove this section)
+- Do not hang an inline icon on a text line beside its label — a flex box; the sidebar's glyphs sat 2–3px high on the baseline. And keep a sidebar row at least 40px (`min-h-10`)
+- Do not draw an "or" over a rule — two rules with the word between; with nothing opaque under it the rule struck the word through
+- Do not say one fact on both ends of a row ("Not Logged TR491 TR491", "Medical expires · Medical") — the second place says what the first does not: the day, how long it is valid
+- Do not leave a skeleton up once the ask has failed — "Unavailable"
+- Do not let `SettingsRow`'s placeholder take the field's `uppercase`, or size a short code field under its placeholder ("NON", "E.G. WSSL")
 
 **Report import:**
 - Do not concatenate the two parsers' new crew cards in a cross-hydrated import — each invents a card for a captain it cannot find (the logbook from a truncated name, the schedule from the full one), so the same person got two. `mergeImportPersonnel` keeps the schedule's card, points the logbook's sectors at it, and drops a logbook card nothing uses
