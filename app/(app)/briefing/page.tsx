@@ -60,6 +60,7 @@ import type { Briefing } from "@/lib/briefing/types"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useNotamRegister, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
+import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft"
 import { importBriefingFile } from "@/lib/briefing/import"
 import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
 import { groupNotams, notamCounts } from "@/lib/briefing/notams"
@@ -208,9 +209,11 @@ function BriefingPage() {
     setBusy(true)
     try {
       const result = await importBriefingFile(file)
-      const { record, aircraft } = result
+      const { record, aircraft, aircraftChanges } = result
       await refreshBriefingCaches()
-      if (aircraft) void refreshAllData()
+      // A flight logged on another aeroplane than its OFP: asked, never written unasked.
+      const changed = await confirmAircraftChanges(aircraftChanges)
+      if (changed || aircraft) void refreshAllData()
       // Another flight's brief, to prepare this one from: kept as that
       // flight's, and this page stays on this flight.
       if (asStart && record.id !== id) {

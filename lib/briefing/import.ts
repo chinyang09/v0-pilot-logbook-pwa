@@ -12,6 +12,7 @@ import { briefingId } from "./ids"
 import { reviseBriefing, type ImportOutcome } from "./revision"
 import { getBriefing, saveBriefing } from "@/lib/db/stores/user/briefings.store"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
+import type { AircraftChange } from "./aircraft"
 import { applyBriefingAircraft } from "./apply-aircraft"
 
 /** Whether a chosen file is a company briefing package — read off its first pages only. */
@@ -29,8 +30,10 @@ export async function isBriefingFile(file: File): Promise<boolean> {
 
 export interface BriefingImport extends ImportOutcome {
   record: BriefingRecord
-  /** How many logbook flights took the OFP's aeroplane (`applyBriefingAircraft`). */
+  /** How many logbook flights had a blank aeroplane filled (`applyBriefingAircraft`). */
   aircraft: number
+  /** The flights logged on ANOTHER aeroplane than the OFP's — for the caller to ask about (`confirmAircraftChanges`). */
+  aircraftChanges: AircraftChange[]
 }
 
 export async function importBriefingFile(file: File): Promise<BriefingImport> {
@@ -43,12 +46,11 @@ export async function importBriefingFile(file: File): Promise<BriefingImport> {
   const plan = briefing.flight.ofpVersion
   const notams = briefing.notams.items.length
   // A newer plan is held already: it stays, whichever order two PDFs are read in.
-  if (outcome.kind === "older" && held) return { kind: "older", plan, record: held, notams, newNotams: 0, aircraft: 0 }
+  if (outcome.kind === "older" && held) return { kind: "older", plan, record: held, notams, newNotams: 0, aircraft: 0, aircraftChanges: [] }
   const { record, newNotams } = await saveBriefing(outcome.kind === "older" ? briefing : outcome.briefing, file.name)
-  const replacedReg = outcome.kind === "revised" ? outcome.briefing.revision?.registration : null
-  const aircraft = await applyBriefingAircraft(record, undefined, replacedReg).catch((e) => {
+  const { filled: aircraft, changes: aircraftChanges } = await applyBriefingAircraft(record).catch((e) => {
     console.warn("[Briefing] aircraft not applied", e)
-    return 0
+    return { filled: 0, changes: [] }
   })
-  return { kind: outcome.kind, plan, record, notams, newNotams, aircraft }
+  return { kind: outcome.kind, plan, record, notams, newNotams, aircraft, aircraftChanges }
 }

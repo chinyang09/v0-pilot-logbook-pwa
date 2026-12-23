@@ -38,36 +38,77 @@ export interface BriefingAircraft {
   aircraftType: string
 }
 
+type AircraftFields = Pick<FlightLog, "aircraftReg" | "aircraftType">
+type AircraftFlight = Pick<FlightLog, "aircraftReg" | "aircraftType" | "outTime" | "isLocked" | "signature">
+type KnownAircraft = { registration: string; typecode: string } | null
+
+/** The OFP's aeroplane as the logbook writes one: the aircraft database's spelling and type first. */
+export function namedAircraft(b: BriefingAircraft, known?: KnownAircraft): AircraftFields {
+  return {
+    aircraftReg: known?.registration || (b.registration || "").trim().toUpperCase(),
+    aircraftType: known?.typecode || icaoTypeOfOfp(b.aircraftType),
+  }
+}
+
+const sameReg = (a: string | null | undefined, b: string | null | undefined) => normalizeRegistration(a || "") === normalizeRegistration(b || "")
+
 /**
- * What a briefing writes onto its flight, or null when nothing. A signed or
- * locked entry is the pilot's record and is never touched; a flight already
- * off blocks has only its BLANKS filled (the aeroplane it flew is a fact by
- * then); a flight still to fly takes the OFP's aeroplane — the plan issued
- * on the day is newer than any roster. `known` is the aircraft database's
- * record of the registration, whose spelling and type win.
- *
- * `replacedReg`: the aeroplane of the plan this one has just REPLACED. A
- * flight off blocks that still names it was given it by that plan, not by the
- * pilot, so it follows the new one (TR124, 23 Dec 26: OFP 3's 9V-NCH stayed
- * on a flight OFP 4 had moved to 9V-NCA). Passed at the import alone — on
- * every launch it would undo a pilot who put the old one back.
+ * What a briefing FILLS on its flight, or null when nothing. Blanks only: an
+ * aeroplane the flight already names is never replaced here, whoever put it
+ * there (the owner, 23 Dec 26: 9V-NCA chosen in the flight form went back to
+ * the held OFP's 9V-NCH at every launch, on every device — "it is important
+ * to not silently change info"). A different one is a QUESTION
+ * (`briefingAircraftChange`, asked at the import) and is said wherever the
+ * flight is shown (`otherAircraft`). A signed or locked entry is never touched.
  */
-export function briefingAircraftPatch(
-  flight: Pick<FlightLog, "aircraftReg" | "aircraftType" | "outTime" | "isLocked" | "signature">,
-  b: BriefingAircraft,
-  known?: { registration: string; typecode: string } | null,
-  replacedReg?: string | null,
-): Pick<FlightLog, "aircraftReg" | "aircraftType"> | null {
+export function briefingAircraftPatch(flight: AircraftFlight, b: BriefingAircraft, known?: KnownAircraft): Partial<AircraftFields> | null {
   if (!b.registration?.trim() || flight.isLocked || flight.signature) return null
-  const reg = known?.registration || b.registration.trim().toUpperCase()
-  const type = known?.typecode || icaoTypeOfOfp(b.aircraftType)
-  const fromOldPlan = !!replacedReg?.trim() && normalizeRegistration(flight.aircraftReg || "") === normalizeRegistration(replacedReg)
-  const flown = !!flight.outTime && !fromOldPlan
+  const ofp = namedAircraft(b, known)
   const haveReg = !!flight.aircraftReg?.trim()
-  const sameReg = haveReg && normalizeRegistration(flight.aircraftReg) === normalizeRegistration(reg)
-  const patch: Partial<Pick<FlightLog, "aircraftReg" | "aircraftType">> = {}
-  if (!haveReg || (!flown && !sameReg)) patch.aircraftReg = reg
-  const regChanges = patch.aircraftReg !== undefined && !sameReg
-  if (type && (!flight.aircraftType?.trim() || (regChanges && !flown)) && flight.aircraftType !== type) patch.aircraftType = type
-  return Object.keys(patch).length ? (patch as Pick<FlightLog, "aircraftReg" | "aircraftType">) : null
+  if (haveReg && !sameReg(flight.aircraftReg, ofp.aircraftReg)) return null
+  const patch: Partial<AircraftFields> = {}
+  if (!haveReg) patch.aircraftReg = ofp.aircraftReg
+  // A registration given here brings its type, over a roster's guess — once off blocks only into a blank.
+  if (ofp.aircraftType && flight.aircraftType !== ofp.aircraftType && (!flight.aircraftType?.trim() || (!haveReg && !flight.outTime)))
+    patch.aircraftType = ofp.aircraftType
+  return Object.keys(patch).length ? patch : null
+}
+
+/** The aeroplane a briefing would put in place of the one its flight names; null when there is nothing to ask. */
+export function briefingAircraftChange(flight: AircraftFlight, b: BriefingAircraft, known?: KnownAircraft): { from: string; to: AircraftFields } | null {
+  if (!b.registration?.trim() || !flight.aircraftReg?.trim() || flight.isLocked || flight.signature) return null
+  const to = namedAircraft(b, known)
+  return sameReg(flight.aircraftReg, to.aircraftReg) ? null : { from: flight.aircraftReg, to }
+}
+
+/**
+ * The first source naming ANOTHER aeroplane than `shown`, so a difference is
+ * said rather than hidden behind whichever source is drawn.
+ */
+export function otherAircraft<T extends { reg: string }>(shown: string, sources: readonly (T | null | undefined)[]): T | null {
+  if (!shown.trim()) return null
+  return sources.find((s): s is T => !!s?.reg.trim() && !sameReg(s.reg, shown)) ?? null
+}
+
+/** One flight a briefing names another aeroplane for. */
+export interface AircraftChange {
+  flightId: string
+  flightNumber: string
+  /** The plan that names it. */
+  ofp: string
+  from: string
+  to: AircraftFields
+}
+
+/** The question an import asks before it changes a logbook aeroplane. Null when nothing differs. */
+export function aircraftQuestion(changes: readonly AircraftChange[]): { title: string; message: string; confirmLabel: string; cancelLabel: string } | null {
+  if (changes.length === 0) return null
+  const lines = changes.map((c) => `${c.flightNumber} OFP ${c.ofp}: ${c.from} → ${c.to.aircraftReg}`)
+  const one = changes.length === 1 ? changes[0] : null
+  return {
+    title: "Change Aircraft in Logbook?",
+    message: one ? `${one.flightNumber} is logged on ${one.from}.\nOFP ${one.ofp} is planned on ${one.to.aircraftReg}.` : lines.join("\n"),
+    confirmLabel: one ? `Use ${one.to.aircraftReg}` : changes.length === 2 ? "Change Both" : "Change All",
+    cancelLabel: one ? `Keep ${one.from}` : "Keep Mine",
+  }
 }
