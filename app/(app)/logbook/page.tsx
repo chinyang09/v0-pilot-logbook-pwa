@@ -487,10 +487,12 @@ export default function LogbookPage() {
   // and this page re-renders on scroll (the top-flight date) and on every
   // keystroke in search. The cards are `memo`'d; unstable callbacks were the
   // one thing defeating it.
-  const handleFlightDeleted = useCallback(async () => {
+  const handleFlightDeleted = useCallback(async (flightId: string) => {
     // Clear the detail panel — the deleted flight's form must not remain open.
     // This also prevents FlightForm's auto-save from re-creating the deleted record in Dexie.
-    setSelectedFlightId(null)
+    // ONLY that flight's: it closed whatever was open, so binning one row — or
+    // tapping Undo, or locking a flight — shut the form of the flight being edited.
+    if (selectedFlightIdRef.current === flightId) setSelectedFlightId(null)
     // Flights already removed optimistically from SWR cache in FlightList.
     // Only revalidate stats so totals reflect the deletion.
     await mutate(CACHE_KEYS.stats, undefined, { revalidate: true })
@@ -597,11 +599,11 @@ export default function LogbookPage() {
     const recent = flights.find((f) => f.date <= today) ?? flights[0]
     setSelectedFlightId(recent.id, { explicit: false })
   }, [isSplitLayout, selectedFlightId, flights, hiddenRef, setSelectedFlightId])
-  const handleAddFlight = useCallback(async (): Promise<FlightLog | null> => {
+  const createOn = useCallback(async (date?: string): Promise<FlightLog | null> => {
     if (creatingFlightRef.current) return null
     creatingFlightRef.current = true
     try {
-      const newFlight = await createFlight(selectedDateRef.current || undefined)
+      const newFlight = await createFlight(date)
       // Placed by the shared comparator, not prepended: a new flight
       // belongs at its date and time straight away, or it sits at the
       // top of the logbook until the next refetch and then jumps.
@@ -620,6 +622,11 @@ export default function LogbookPage() {
     }
   }, [createFlight, setSelectedFlightId])
 
+  // + takes the calendar's chosen day. An ask from OUTSIDE the page (a
+  // shortcut, a shared photo) starts today: a day tapped in the calendar
+  // yesterday is not what the pilot means by it, and it dated the flight.
+  const handleAddFlight = useCallback(() => createOn(selectedDateRef.current || undefined), [createOn])
+
   // `?new=flight` — the installed app's "New Flight" shortcut (long-press the
   // icon, manifest `shortcuts`): Add, as the + does, so a blank left
   // untouched is taken back the same way. Once, when the logbook is ready,
@@ -633,8 +640,8 @@ export default function LogbookPage() {
     const url = new URL(window.location.href)
     url.searchParams.delete("new")
     window.history.replaceState(window.history.state, "", url.toString())
-    void handleAddFlight()
-  }, [wantsNewFlight, dbReady, handleAddFlight])
+    void createOn()
+  }, [wantsNewFlight, dbReady, createOn])
 
   // `?capture=1` — the installed app's "Capture Times" shortcut — and
   // `?capture=shared`, where a photo SHARED into the app lands (the service
@@ -656,12 +663,12 @@ export default function LogbookPage() {
     window.history.replaceState(window.history.state, "", url.toString())
     void (async () => {
       const file = capture === "shared" ? await takeSharedPhoto() : null
-      const target = flightToComplete(flights, Date.now()) ?? (await handleAddFlight())
+      const target = flightToComplete(flights, Date.now()) ?? (await createOn())
       if (!target) return
       askPhotoFor(target.id, file)
       setSelectedFlightId(target.id)
     })()
-  }, [capture, isLoading, flightsLoading, flights, handleAddFlight, setSelectedFlightId])
+  }, [capture, isLoading, flightsLoading, flights, createOn, setSelectedFlightId])
 
   // A new duty opens in the detail panel on the day in view (the calendar's
   // tapped day), else today; nothing is written until it is saved.

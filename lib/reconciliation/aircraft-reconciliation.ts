@@ -34,9 +34,9 @@ export async function reconcileFlightsForAircraft(
 
   // Find all flights where aircraftReg matches (normalized). The recycle bin
   // is skipped — enriching a flight the user deleted would only bring it back
-  // changed.
-  const allFlights = (await userDb.flights.toArray()).filter(isLiveFlight)
-  const matchingFlights = allFlights.filter((f) => {
+  // changed — and so is a signed or locked one, which nothing changes unasked.
+  const allFlights = (await userDb.flights.toArray()).filter((f: FlightLog) => isLiveFlight(f) && !f.signature && !f.isLocked)
+  const matchingFlights = allFlights.filter((f: FlightLog) => {
     const normalizedFlight = normalizeReg(f.aircraftReg)
     return normalizedFlight === normalizedOriginal || normalizedFlight === normalizedEnriched
   })

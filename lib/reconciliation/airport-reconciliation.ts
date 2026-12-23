@@ -11,6 +11,7 @@ import { userDb } from "@/lib/db/user-db"
 import { updateFlight, isLiveFlight } from "@/lib/db/stores/user/flights.store"
 import { getAirportByIcao } from "@/lib/db/stores/reference/airports.store"
 import { getAirportTimeInfo } from "@/lib/db/stores/reference/airports.store"
+import { flightInstantMs } from "@/lib/airports/code-changes"
 import { recalculateFlightFields } from "@/lib/utils/flight-calculations"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Airport } from "@/types/entities/airport.types"
@@ -25,6 +26,8 @@ import type { Airport } from "@/types/entities/airport.types"
  *   - nightTime, dayTime, day/night takeoffs/landings (recalculated with airport lat/lon)
  *
  * Respects manualOverrides — recalculateFlightFields() handles this automatically.
+ * A SIGNED or LOCKED flight is the pilot's certified record and is left alone:
+ * nobody is asked here, so nothing it states may move.
  *
  * Returns the number of flights updated.
  */
@@ -41,9 +44,9 @@ export async function reconcileFlightsForAirport(
 
   // Find all flights referencing this airport. The recycle bin is skipped —
   // enriching a flight the user deleted would only bring it back changed.
-  const allFlights = (await userDb.flights.toArray()).filter(isLiveFlight)
+  const allFlights = (await userDb.flights.toArray()).filter((f: FlightLog) => isLiveFlight(f) && !f.signature && !f.isLocked)
   const matchingFlights = allFlights.filter(
-    (f) => f.departureIcao === icaoUpper || f.arrivalIcao === icaoUpper
+    (f: FlightLog) => f.departureIcao === icaoUpper || f.arrivalIcao === icaoUpper
   )
 
   if (matchingFlights.length === 0) return 0
@@ -63,10 +66,10 @@ export async function reconcileFlightsForAirport(
     tz: enrichedData.timezone,
   }
 
-  // Get timezone offset from IANA timezone string
-  const tzInfo = enrichedData.timezone
-    ? getAirportTimeInfo(enrichedData.timezone)
-    : null
+  // The offset in force when each flight flew — today's is an hour out for a
+  // flight on the other side of a summer-time change.
+  const offsetAt = (ms: number | null) =>
+    enrichedData.timezone ? getAirportTimeInfo(enrichedData.timezone, new Date(ms ?? Date.now())).offset : 0
 
   let updatedCount = 0
   for (const flight of matchingFlights) {
@@ -89,13 +92,18 @@ export async function reconcileFlightsForAirport(
     }
 
     // Update timezone offset
-    if (tzInfo) {
-      if (isDep && flight.departureTimezone === 0 && tzInfo.offset !== 0) {
-        updates.departureTimezone = tzInfo.offset
+    const out = flight.outTime || flight.scheduledOut
+    if (isDep && flight.departureTimezone === 0) {
+      const offset = offsetAt(flightInstantMs(flight.date, out))
+      if (offset !== 0) {
+        updates.departureTimezone = offset
         hasChanges = true
       }
-      if (isArr && flight.arrivalTimezone === 0 && tzInfo.offset !== 0) {
-        updates.arrivalTimezone = tzInfo.offset
+    }
+    if (isArr && flight.arrivalTimezone === 0) {
+      const offset = offsetAt(flightInstantMs(flight.date, flight.inTime || flight.scheduledIn || out, out))
+      if (offset !== 0) {
+        updates.arrivalTimezone = offset
         hasChanges = true
       }
     }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { dateForOut, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
+import { createEmptyFlightLog } from "../flight-calculations"
+import { deriveFlight } from "../derive-flight"
+import type { FlightLog } from "@/types/entities/flight.types"
+import { arrivalDateOf, dateForOut, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
 
 /**
  * A flight is dated by its actual OUT once there is one (as every import
@@ -52,5 +55,47 @@ describe("the date an OUT typed by hand puts a flight on", () => {
 
   it("leaves a flight with no schedule and no OUT alone", () => {
     expect(dateForOut({ date: "2026-11-18", scheduledOut: "", outTime: "" }, "00:28")).toBe("2026-11-18")
+  })
+})
+
+describe("the date a flight arrives on", () => {
+  it("is the next day once the IN, or the schedule, is past midnight", () => {
+    expect(arrivalDateOf({ date: "2026-12-22", outTime: "22:10", inTime: "01:05" })).toBe("2026-12-23")
+    expect(arrivalDateOf({ date: "2026-12-22", outTime: "11:09", inTime: "15:59", scheduledOut: "16:05" })).toBe("2026-12-22")
+    expect(arrivalDateOf({ date: "2026-12-22", scheduledOut: "22:10", scheduledIn: "01:05" })).toBe("2026-12-23")
+    // A red-eye dated by its OUT after midnight arrives that same day.
+    expect(arrivalDateOf({ date: "2026-11-19", scheduledOut: "23:55", scheduledIn: "01:50", outTime: "00:28" })).toBe("2026-11-19")
+    expect(arrivalDateOf({ date: "2026-12-22" })).toBe("2026-12-22")
+  })
+
+  it("is the day a next leg or a return starts on; a repeat keeps its source's", () => {
+    const late = { ...createEmptyFlightLog(), id: "a", createdAt: 1, date: "2026-12-22", outTime: "22:10", inTime: "01:05", departureIcao: "WSSS", arrivalIcao: "VTBS" } as FlightLog
+    expect(deriveFlight(late, "return-trip")).toMatchObject({ date: "2026-12-23", departureIcao: "VTBS", outTime: "" })
+    expect(deriveFlight(late, "next-leg").date).toBe("2026-12-23")
+    expect(deriveFlight(late, "duplicate").date).toBe("2026-12-22")
+  })
+})
+
+describe("the day, against flights whose true day is known", () => {
+  // Every schedule through the day, every real departure from six hours early
+  // to just under eighteen late: the OUT's own UTC date, each time — and back
+  // to the schedule's when it is cleared.
+  it("is the OUT's UTC date for any schedule and any delay in reach", () => {
+    const base = Date.parse("2026-12-23T00:00:00Z")
+    const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+    const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+    for (let s = 0; s < 1440; s += 35) {
+      const sched = base + s * 60_000
+      const row = { date: ymd(sched), scheduledOut: hhmm(sched), scheduledIn: hhmm(sched + 150 * 60_000), outTime: "" }
+      for (let late = -360; late < 1080; late += 47) {
+        const out = sched + late * 60_000
+        const date = dateForOut(row, hhmm(out))
+        expect(`${s}/${late} ${date}`).toBe(`${s}/${late} ${ymd(out)}`)
+        const flown = { ...row, date, outTime: hhmm(out) }
+        expect(scheduledOutMs(flown)).toBe(sched)
+        expect(scheduledInMs(flown)).toBe(sched + 150 * 60_000)
+        expect(dateForOut(flown, "")).toBe(ymd(sched))
+      }
+    }
   })
 })

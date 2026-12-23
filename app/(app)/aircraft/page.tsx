@@ -15,7 +15,6 @@ import {
   type AircraftRecord,
   getUserPreferences,
   toggleFavoriteAircraft,
-  updateFlight,
   addCustomAircraftToDatabase,
   deleteAircraftFromDatabase,
   restoreAircraftInDatabase,
@@ -26,6 +25,7 @@ import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { lookup } from "@/lib/lookup/client"
 import { syncService } from "@/lib/sync"
+import { assignAircraftToFlight } from "@/lib/utils/assign-to-flight"
 import { Button } from "@/components/ui/button"
 import { PageContainer } from "@/components/page-container"
 import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-scroll"
@@ -524,10 +524,7 @@ export default function AircraftPage() {
     async (aircraft: NormalizedAircraft) => {
       if (selectMode && flightId) {
         try {
-          await updateFlight(flightId, {
-            aircraftReg: aircraft.registration,
-            aircraftType: aircraft.typecode,
-          })
+          await assignAircraftToFlight(flightId, aircraft.registration, aircraft.typecode)
           syncService.notifyDataChange()
         } catch (error) {
           console.error("Failed to update flight with aircraft:", error)

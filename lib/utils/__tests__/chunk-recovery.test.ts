@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { isChunkLoadError } from "@/lib/utils/chunk-recovery"
+import { PAGE_CACHE_PREFIX, isChunkLoadError } from "@/lib/utils/chunk-recovery"
 
 describe("isChunkLoadError", () => {
   it("recognises webpack's and the browsers' wording", () => {
@@ -14,5 +15,14 @@ describe("isChunkLoadError", () => {
     expect(isChunkLoadError(new TypeError("Cannot read properties of undefined (reading 'localeCompare')"))).toBe(false)
     expect(isChunkLoadError(null)).toBe(false)
     expect(isChunkLoadError("Loading chunk 1 failed")).toBe(false)
+  })
+})
+
+describe("the recovery", () => {
+  it("looks for the page cache by the name the worker gives it", () => {
+    const sw = readFileSync("public/sw.js", "utf8")
+    const prefix = /const CACHE_PREFIX = "([^"]+)"/.exec(sw)?.[1]
+    expect(sw).toContain("const STATIC_CACHE = `${CACHE_PREFIX}static-${CACHE_VERSION}`")
+    expect(PAGE_CACHE_PREFIX).toBe(`${prefix}static-`)
   })
 })

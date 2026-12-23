@@ -19,9 +19,9 @@ import { useRouter } from "next/navigation"
 import {
   addCustomAircraftToDatabase,
   getAircraftByRegistrationFromDB,
-  updateFlight,
 } from "@/lib/db"
 import { syncService } from "@/lib/sync"
+import { assignAircraftToFlight } from "@/lib/utils/assign-to-flight"
 import { submitAircraftToServer } from "@/lib/submissions/submit"
 import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import type { AircraftType } from "@/types/entities/aircraft-type.types"
@@ -252,10 +252,7 @@ export function AircraftNewForm({
       })
 
       if (selectMode && flightId) {
-        await updateFlight(flightId, {
-          aircraftReg: finalReg,
-          aircraftType: record.typecode || "",
-        })
+        await assignAircraftToFlight(flightId, finalReg, record.typecode)
         syncService.notifyDataChange()
       }
 

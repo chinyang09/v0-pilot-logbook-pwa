@@ -10,7 +10,7 @@ import { useCrewForm } from "@/hooks/use-crew-form";
 import { CrewFormBody } from "@/components/crew-form-body";
 import { Loader2 } from "lucide-react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
-import { assignCrewToFlight } from "@/lib/db";
+import { assignCrew } from "@/lib/utils/assign-to-flight";
 import { syncService } from "@/lib/sync";
 
 /**
@@ -54,7 +54,7 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
       if (flightId) {
         // Put them on the flight, then step back past the picker to the form
         // (form → picker → new).
-        void assignCrewToFlight(flightId, fieldType, saved)
+        void assignCrew(flightId, fieldType, saved)
           .then(() => syncService.notifyDataChange())
           .catch((error) => console.error("Failed to update flight with crew:", error))
           .finally(() => window.history.go(-2));

@@ -856,9 +856,11 @@ class SyncService {
     }
     if (deadLettered) {
       try {
-        const table = userDb[compactedItem.collection]
-        const record = await table.get(recordId)
-        if (record) await table.put({ ...record, syncStatus: "error" } as never)
+        // The flag alone, in place: a whole-row put wrote back the copy read a
+        // moment earlier, over an edit made meanwhile.
+        await (userDb[compactedItem.collection] as unknown as { update: (id: string, c: object) => Promise<number> }).update(recordId, {
+          syncStatus: "error",
+        })
       } catch (e) {
         console.error("[Sync] failed to flag dead-lettered record:", e)
       }

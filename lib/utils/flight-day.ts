@@ -75,6 +75,22 @@ export function scheduledInMs(f: Timed & { date: string }): number | null {
   return m === null || d === null ? null : d + m * 60_000
 }
 
+/**
+ * The UTC date a flight ARRIVES on: its IN (after midnight when earlier in the
+ * day than its OUT), else its scheduled IN, else the date it is keyed on.
+ */
+export function arrivalDateOf(f: Timed & { date: string; inTime?: string | null }): string {
+  const d = midnightMs(f.date)
+  if (d === null) return f.date
+  let ms: number | null = null
+  if (isClock(f.inTime)) {
+    const out = isClock(f.outTime) ? minutesOf(f.outTime) : scheduledOutMinutes(f)
+    const m = minutesOf(f.inTime)
+    ms = d + (out !== null && m < out ? m + DAY_MIN : m) * 60_000
+  } else ms = scheduledInMs(f)
+  return ms === null ? f.date : new Date(ms).toISOString().slice(0, 10)
+}
+
 const shiftDate = (date: string, days: number) => {
   const d = midnightMs(date)
   return d === null ? date : new Date(d + days * 86_400_000).toISOString().slice(0, 10)

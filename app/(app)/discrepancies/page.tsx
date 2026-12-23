@@ -55,6 +55,7 @@ import {
 } from "@/components/roster/flight-mismatch-card"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import {
+  getLoggingProfile,
   updateFlight,
   setDiscrepancyHolding,
   purgeExpiredAcceptedDiscrepancies,
@@ -62,6 +63,8 @@ import {
 import type { Discrepancy } from "@/types/entities/roster.types"
 import { COMPARISON_TYPES } from "@/lib/utils/roster/discrepancy-kinds"
 import { showToast } from "@/lib/utils/undo-toast"
+import { recalculateStoredFlight } from "@/lib/utils/recalculate-stored-flight"
+import { nonPicPfRoleOf, reconcilePilotRole } from "@/lib/utils/roster/pilot-role"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /**
@@ -236,9 +239,21 @@ export default function DiscrepanciesPage() {
         return
       }
       try {
-        await updateFlight(row.flightLogId, {
-          [row.field]: coerce(row.field, value),
-        } as Partial<FlightLog>)
+        const taken = coerce(row.field, value)
+        const patch = { [row.field]: taken } as Partial<FlightLog>
+        // PF and the role are a PAIR, as the form's switch and every import keep
+        // them: taking "Pilot Monitoring" alone left the leg logged PICUS, with
+        // its hours and landings still a flying pilot's.
+        if (row.field === "pilotFlying" && flight) {
+          const role = reconcilePilotRole({
+            currentRole: flight.pilotRole,
+            pilotFlying: taken === true,
+            nonPicPfRole: nonPicPfRoleOf(await getLoggingProfile().catch(() => null), undefined, flight.date),
+          })
+          if (role !== flight.pilotRole) patch.pilotRole = role
+        }
+        await updateFlight(row.flightLogId, patch)
+        if (row.field === "pilotFlying" || row.field === "pilotRole") await recalculateStoredFlight(row.flightLogId)
         await setDiscrepancyHolding(row.id, holding)
       } catch (error) {
         console.error("[Discrepancies] Taking a side failed:", error)

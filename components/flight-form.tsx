@@ -51,7 +51,9 @@ import {
   isLiveFlight,
   getAirportTimeInfo,
 } from "@/lib/db";
-import { formPatch, rebaseForm } from "@/lib/utils/form-patch";
+import { formPatch, rebaseForm, settledBaseline } from "@/lib/utils/form-patch";
+import { flightInstantMs } from "@/lib/airports/code-changes";
+import { recalculateStoredFlight } from "@/lib/utils/recalculate-stored-flight";
 import { insertFlightSorted } from "@/lib/utils/flight-sort";
 import { pickSelfCard } from "@/lib/utils/self-card";
 import { useAirportByIcao, prefetchAirports } from "@/hooks/data";
@@ -96,7 +98,7 @@ import { dateForOut } from "@/lib/utils/flight-day";
 import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
 import { formatScheduledDuration } from "@/components/flight-card-body";
 import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
-import { showUndoToast } from "@/lib/utils/undo-toast";
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast";
 import { HEADER_BUTTON, HeaderControl } from "@/components/ui/header-controls";
 import { SwipeableCard } from "@/components/swipeable-card";
 import { useRegisterDetailActions } from "@/hooks/use-page-actions";
@@ -125,6 +127,9 @@ import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, 
 const EMPTY_OWNED: LookupOwned = {};
 /** How long after a sector begins the photo row stays on its form. */
 const PHOTO_ROW_DAYS = 14;
+
+/** Hours east of UTC for a zone at an instant (now where the flight has no date yet). */
+const offsetOn = (tz: string, atMs: number | null) => getAirportTimeInfo(tz, new Date(atMs ?? Date.now())).offset;
 
 /** Two spellings of one flight number — "288" with the airline, "TR0288", "TR288". */
 function sameFlightNumber(a: string | undefined, b: string | undefined, airline: string | null): boolean {
@@ -415,6 +420,18 @@ const PICKER_FIELDS: ReadonlySet<string> = new Set([
 // empty data while useLiveQuery resolves asynchronously, briefly showing blank
 // times before snapping to the real values. Cleared when the PWA is closed.
 const flightDataCache = new Map<string, FlightLog>();
+
+/**
+ * Fields the form fills in by itself on opening a flight — a difference in one
+ * of them is not an edit (`settledBaseline`). An hour the pilot enters by hand
+ * is told by its pin (`manualOverrides`), which is not on this list.
+ */
+const FORM_DERIVED_FIELDS: ReadonlySet<string> = new Set([
+  "blockTime", "flightTime", "nightTime", "dayTime",
+  "dayTakeoffs", "nightTakeoffs", "dayLandings", "nightLandings",
+  ...BLOCK_FOLLOWING_FIELDS,
+  "departureIata", "arrivalIata", "departureTimezone", "arrivalTimezone",
+]);
 
 /**
  * Two copies of a flight from the same write of its row: the list's copy and
@@ -900,6 +917,41 @@ function ToggleRow({
   );
 }
 
+/**
+ * What a closed entry says, over the rows it keeps from changing: a LOCKED
+ * flight (the pilot's own lock) and a SIGNED one. The logbook card would not
+ * open a locked flight, but every other way in did — the tablet's first
+ * flight, the Flight Deck, the Summary, a note — and there it could be typed
+ * and swiped over like any other; a signed one anywhere at all.
+ */
+function SealBar({ locked, signedBy, onOpen }: { locked: boolean; signedBy?: string; onOpen: () => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-card py-2 pl-4 pr-2" role="status">
+      <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-foreground">{locked ? "Locked" : signedBy ? `Signed by ${signedBy}` : "Signed"}</span>
+      <Button variant="outline" size="sm" onClick={onOpen}>
+        {locked ? "Unlock" : "Edit"}
+      </Button>
+    </div>
+  );
+}
+
+/** Stops every way into the rows of a closed entry, and leaves them to be scrolled and read. */
+const stopEvent = (e: React.SyntheticEvent) => {
+  e.preventDefault();
+  e.stopPropagation();
+};
+const SEALED_PROPS = {
+  className: "space-y-4 pointer-events-none",
+  "aria-disabled": true,
+  onClickCapture: stopEvent,
+  onBeforeInputCapture: stopEvent,
+  onKeyDownCapture: (e: React.KeyboardEvent) => {
+    // Tab and the scroll keys still move through it.
+    if (!/^(Tab|Arrow|Page|Home|End|Escape)/.test(e.key)) stopEvent(e);
+  },
+} as const;
+
 /** A flight created this recently is being filled in, from the top. */
 const FRESH_FLIGHT_MS = 60_000;
 
@@ -1048,6 +1100,14 @@ function FlightFormImpl({
   // The signature section starts open on a signed flight, as the accordion did.
   const [signatureSectionOpen, setSignatureSectionOpen] = useState(() => !!formData.signature);
   const signatureSectionId = useId();
+  // A closed entry (`SealBar`): locked, or signed — until the pilot opens this
+  // one to edit. Signing it here leaves it open: they are still filling it in.
+  const [openedSigned, setOpenedSigned] = useState<string | null>(null);
+  const sealed = !!formData.isLocked || (!!formData.signature && openedSigned !== formData.id);
+  const sealedRef = useRef(sealed);
+  useLayoutEffect(() => {
+    sealedRef.current = sealed;
+  }, [sealed]);
   // The latest form state, for effects that must not re-run on every keystroke.
   const formDataRef = useRef(formData);
   useLayoutEffect(() => {
@@ -1086,9 +1146,16 @@ function FlightFormImpl({
     (!!formData.departureIcao && depLookup === undefined) ||
     (!!formData.arrivalIcao && arrLookup === undefined);
 
-  // Helper to get numeric offset from IANA string
-  const getNumericOffset = (tzString?: string) =>
-    tzString ? getAirportTimeInfo(tzString).offset : 0;
+  // An airport's offset ON THE DAY of the flight. It was today's: a flight
+  // logged on the other side of a summer-time change (Melbourne in March,
+  // opened in May) showed its local times an hour out, and a time entered in
+  // LOCAL was stored an hour wrong in UTC.
+  const depInstant = flightInstantMs(formData.date || "", formData.outTime || formData.scheduledOut);
+  const arrInstant = flightInstantMs(
+    formData.date || "",
+    formData.inTime || formData.scheduledIn || formData.outTime || formData.scheduledOut,
+    formData.outTime || formData.scheduledOut
+  );
 
   // The airport's zone when it is known; until then the offset the flight
   // already carries. Defaulting to 0 while the lookup was pending — every
@@ -1096,13 +1163,20 @@ function FlightFormImpl({
   // column as a second copy of UTC, and a local edit made then was stored as
   // if it were UTC.
   const depTimezone = useMemo(
-    () => (depAirport?.tz ? getNumericOffset(depAirport.tz) : formData.departureTimezone ?? 0),
-    [depAirport, formData.departureTimezone]
+    () => (depAirport?.tz ? offsetOn(depAirport.tz, depInstant) : formData.departureTimezone ?? 0),
+    [depAirport, depInstant, formData.departureTimezone]
   );
   const arrTimezone = useMemo(
-    () => (arrAirport?.tz ? getNumericOffset(arrAirport.tz) : formData.arrivalTimezone ?? 0),
-    [arrAirport, formData.arrivalTimezone]
+    () => (arrAirport?.tz ? offsetOn(arrAirport.tz, arrInstant) : formData.arrivalTimezone ?? 0),
+    [arrAirport, arrInstant, formData.arrivalTimezone]
   );
+  // For the effect that names a newly chosen airport: it runs on the airport, not on every time typed.
+  const depInstantRef = useRef(depInstant);
+  const arrInstantRef = useRef(arrInstant);
+  useLayoutEffect(() => {
+    depInstantRef.current = depInstant;
+    arrInstantRef.current = arrInstant;
+  }, [depInstant, arrInstant]);
   // Tracks the flight currently loaded into the form. The instant-swap handling
   // when this changes lives in a useLayoutEffect defined after forceSave (below),
   // so it can flush the outgoing flight before swapping.
@@ -1141,15 +1215,15 @@ function FlightFormImpl({
     const previous = prevLiveFlightRef.current;
     prevLiveFlightRef.current = liveFlight;
     if (!previous || previous.id !== liveFlight.id) return;
-    // The baseline is taken on the first debounced state; until then the form
-    // still IS the row it loaded, so only the pickers need following.
+    // The baseline is taken on the first debounced state; until then the row
+    // the form was following is what it last agreed with.
     const baseline = baselineRef.current?.id === liveFlight.id ? baselineRef.current : null;
 
     const current = formDataRef.current;
     if (current.id !== liveFlight.id) return;
     const next = rebaseForm<FlightLog>({
       form: current,
-      baseline: baseline ?? current,
+      baseline: baseline ?? previous,
       previous,
       live: liveFlight,
       alwaysAdopt: PICKER_FIELDS,
@@ -1193,7 +1267,7 @@ function FlightFormImpl({
           (!prev.departureIata || prev.departureTimezone === undefined)
         ) {
           updated.departureIata = airport.iata || "";
-          updated.departureTimezone = getNumericOffset(airport.tz);
+          updated.departureTimezone = offsetOn(airport.tz, depInstantRef.current);
           changed = true;
         }
       }
@@ -1206,7 +1280,7 @@ function FlightFormImpl({
           (!prev.arrivalIata || prev.arrivalTimezone === undefined)
         ) {
           updated.arrivalIata = airport.iata || "";
-          updated.arrivalTimezone = getNumericOffset(airport.tz);
+          updated.arrivalTimezone = offsetOn(airport.tz, arrInstantRef.current);
           changed = true;
         }
       }
@@ -1557,24 +1631,36 @@ function FlightFormImpl({
     async (
       data: Partial<FlightLog>,
       overrides: FlightLog["manualOverrides"],
-    ): Promise<FlightLog | boolean> => {
+    ): Promise<FlightLog | false | "same"> => {
       if (!data?.id) return false;
 
       const stored = await getFlightById(data.id);
       if (!stored || !isLiveFlight(stored)) return false;
 
       // Only what changed since the baseline. With no baseline for THIS flight
-      // (a flush in the first half-second after a swap) the stored row is the
-      // baseline, which is the same thing a moment earlier.
-      const baseline = baselineRef.current?.id === data.id ? baselineRef.current : stored;
-      const patch = formPatch<FlightLog>(
-        { ...data, manualOverrides: overrides },
-        { ...baseline, manualOverrides: baselineRef.current?.id === data.id ? baselineOverridesRef.current : stored.manualOverrides }
-      );
+      // yet (it was left in its first half-second) it is judged against the
+      // stored row, and only an EDIT is written: the figures the form works
+      // out on opening used to be, so flicking through flights on a tablet
+      // restated their hours, signed ones included.
+      const form = { ...data, manualOverrides: overrides };
+      const held = baselineRef.current?.id === data.id ? baselineRef.current : null;
+      const baseline = held
+        ? { ...held, manualOverrides: baselineOverridesRef.current }
+        : settledBaseline<FlightLog>(form, stored, FORM_DERIVED_FIELDS).baseline;
+      const patch = formPatch<FlightLog>(form, baseline);
+      const before = { row: baselineRef.current, overrides: baselineOverridesRef.current };
       baselineRef.current = { ...data };
       baselineOverridesRef.current = overrides;
-      if (Object.keys(patch).length === 0) return true;
-      return (await updateFlight(data.id, patch)) ?? true;
+      if (Object.keys(patch).length === 0) return "same";
+      try {
+        return (await updateFlight(data.id, patch)) ?? false;
+      } catch (error) {
+        // Not written, so not agreed: put back, or the next save would find
+        // nothing to send and the edit was gone with no more said.
+        baselineRef.current = before.row;
+        baselineOverridesRef.current = before.overrides;
+        throw error;
+      }
     },
     []
   );
@@ -1588,12 +1674,11 @@ function FlightFormImpl({
    * one changed row (~150ms at a 4× CPU throttle on 1,200 flights, per save,
    * while the pilot is typing). `insertFlightSorted` drops the old copy by id
    * and places the new one, so an edit that moves the flight's date or time
-   * still lands in the right place. Without the stored row to hand (`true`),
-   * it falls back to the full revalidation.
+   * still lands in the right place.
    */
-  const refreshSavedFlight = useCallback((saved: FlightLog | boolean) => {
-    if (saved === false) return;
-    if (saved === true || !isLiveFlight(saved)) {
+  const refreshSavedFlight = useCallback((saved: FlightLog | false | "same") => {
+    if (saved === false || saved === "same") return;
+    if (!isLiveFlight(saved)) {
       mutate(CACHE_KEYS.flights);
       return;
     }
@@ -1622,14 +1707,19 @@ function FlightFormImpl({
     const timer = setTimeout(async () => {
       const currentState = JSON.stringify({ ...formData, manualOverrides });
 
-      // A new flight: capture the baseline from its first SETTLED state — after
-      // the form's own calculations have run — and save nothing.
+      // A new flight: its baseline is taken from the first SETTLED state —
+      // after the form's own calculations have run — and nothing is saved,
+      // unless the pilot has edited it already (`settledBaseline`).
       if (baselineFlightIdRef.current !== id) {
         baselineFlightIdRef.current = id;
-        lastSavedStateRef.current = currentState;
-        baselineRef.current = { ...formData };
-        baselineOverridesRef.current = manualOverrides;
-        return;
+        const row = prevLiveFlightRef.current?.id === id ? prevLiveFlightRef.current : resolvedFlight;
+        const { baseline, edited } = settledBaseline<FlightLog>({ ...formData, manualOverrides }, row, FORM_DERIVED_FIELDS);
+        baselineRef.current = baseline;
+        baselineOverridesRef.current = baseline.manualOverrides;
+        if (!edited) {
+          lastSavedStateRef.current = currentState;
+          return;
+        }
       }
 
       if (lastSavedStateRef.current === currentState) return;
@@ -1728,7 +1818,18 @@ function FlightFormImpl({
   // What the last photo read wrote, and the times it was unsure of — marked
   // "From photo · check" until the pilot changes them (Muse audit, Dec 2026).
   const [photoRead, setPhotoRead] = useState<{ values: Partial<Record<OooiField, string>>; unsure: OooiField[] } | null>(null);
+  /** The flight the photo being checked was put to — a read is never written onto another one opened meanwhile. */
+  const photoForRef = useRef<string | null>(null);
   const handleOCRDataExtracted = useCallback((data: ExtractedFlightData, notes: PhotoReadNotes) => {
+    const about = formDataRef.current;
+    if (photoForRef.current && photoForRef.current !== about.id) {
+      showToast("Another flight was opened · no times written");
+      return;
+    }
+    if (sealedRef.current) {
+      showToast(`${about.flightNumber || "This flight"} is ${about.isLocked ? "locked" : "signed"} · no times written`);
+      return;
+    }
     // The fields the read is about to write, as they stood — the toast's Undo
     // puts them back.
     const READ_FIELDS = [
@@ -1744,15 +1845,6 @@ function FlightFormImpl({
     before.trackedTimes = prev.trackedTimes;
     // The day with them: an OUT past midnight moves it as it is saved.
     before.date = prev.date;
-    // Checked and used within the form's first half-second (a photo handed
-    // over from another flight): the auto-save's baseline is the flight as it
-    // stood, or it would take these times as what was already there.
-    if (prev.id && baselineFlightIdRef.current !== prev.id) {
-      baselineFlightIdRef.current = prev.id;
-      lastSavedStateRef.current = "";
-      baselineRef.current = { ...prev };
-      baselineOverridesRef.current = manualOverridesRef.current;
-    }
     const timesCount = (["outTime", "offTime", "onTime", "inTime"] as const).filter((k) => data[k]).length;
     setPhotoRead({
       values: { outTime: data.outTime, offTime: data.offTime, onTime: data.onTime, inTime: data.inTime },
@@ -1834,6 +1926,7 @@ function FlightFormImpl({
   const airportPref = preferences.display.airportIdentifier;
   const photoAbout = useCallback(async (read: ExtractedFlightData): Promise<PhotoAbout> => {
     const f = formDataRef.current as FlightLog;
+    photoForRef.current = f.id ?? null;
     const t = f.trackedTimes;
     const title = (x: FlightLog) =>
       [
@@ -2097,21 +2190,24 @@ function FlightFormImpl({
 
   // Force-save current form data before navigating away (bypasses debounce)
   // Skips save if nothing changed from last saved state to avoid sync queue bloat
-  const forceSave = useCallback(async () => {
+  // Answers the flight's id when something was written.
+  const forceSave = useCallback(async (): Promise<string | null> => {
     const effectiveId = resolvedFlight?.id || flightIdProp;
-    if (!formData?.id || !effectiveId) return;
+    if (!formData?.id || !effectiveId) return null;
     const currentState = JSON.stringify({ ...formData, manualOverrides });
-    if (lastSavedStateRef.current === currentState) return;
+    if (lastSavedStateRef.current === currentState) return null;
     try {
       const written = await persistFlight(formData, manualOverrides);
-      if (!written) return;
+      if (!written) return null;
       lastSavedStateRef.current = currentState;
       // Refresh the list too. A forced save is the LAST write before the form
       // goes away, so if it doesn't update the cache nothing else will — the
       // logbook would keep showing pre-edit values until something refetched.
       refreshSavedFlight(written);
+      return written === "same" ? null : written.id;
     } catch (error) {
       console.error("Force save failed:", error);
+      return null;
     }
   }, [formData, resolvedFlight?.id, flightIdProp, manualOverrides, persistFlight, refreshSavedFlight]);
 
@@ -2127,14 +2223,20 @@ function FlightFormImpl({
     forceSaveRef.current = forceSave;
   }, [forceSave]);
 
+  const lowerMountedRef = useRef(lowerMounted);
+  useEffect(() => {
+    lowerMountedRef.current = lowerMounted;
+  }, [lowerMounted]);
   const flushPendingEdit = useCallback(() => {
-    // No baseline captured yet means the debounced auto-save has not completed
-    // a single pass, so nothing on screen is user-authored — the form is still
-    // showing what it loaded. Skip rather than write it back: it would enqueue a
-    // sync item for an unchanged record, and in development StrictMode's
-    // mount/unmount/remount would do exactly that on every open.
-    if (lastSavedStateRef.current === null) return;
-    void forceSaveRef.current();
+    // Before the first auto-save too: a form left within half a second of
+    // opening may hold an edit (NOW, then Back). With none, `persistFlight`
+    // finds only what the form worked out for itself, and writes nothing.
+    // Left before it had worked anything out (its lower sections, and the hours
+    // with them, mount a beat later), the row is worked out where it lies.
+    const worked = lowerMountedRef.current;
+    void forceSaveRef.current().then((id) => {
+      if (id && !worked) return recalculateStoredFlight(id);
+    });
   }, []);
 
   // Flush an edit that the 500ms auto-save debounce has not written yet.
@@ -2192,6 +2294,7 @@ function FlightFormImpl({
     if (outgoingId) void forceSave();
 
     // Reset transient UI + reconciliation refs for the incoming flight.
+    baselineFlightIdRef.current = null;
     setIsSubmitting(false);
     setActiveTimePicker(null);
     setDatePickerOpen(false);
@@ -2291,6 +2394,15 @@ function FlightFormImpl({
       const now = getCurrentTimeUTC();
       haptic("tap");
       updateField(field, now);
+      if (field !== "outTime") return;
+      // Off blocks NOW is off blocks today: the flight is keyed on that UTC
+      // date (`nowStampPatch`, the Flight Deck's own rule), and a day that
+      // moves under a tap is said, never silent.
+      const today = new Date().toISOString().slice(0, 10);
+      const was = formDataRef.current.date;
+      if (was === today) return;
+      updateField("date", today);
+      if (was) showToast(`Flight date is now ${formatDay(today)}`);
     },
     [updateField]
   );
@@ -2474,6 +2586,7 @@ function FlightFormImpl({
 
   // Signature handling
   const handleSignatureSave = useCallback((signature: FlightSignature) => {
+    setOpenedSigned(formDataRef.current.id ?? null);
     setFormData((prev) => ({
       ...prev,
       signature,
@@ -2540,7 +2653,8 @@ function FlightFormImpl({
     );
   }, [photo.read, photo.busy]);
 
-  useRegisterDetailActions(detailActions, true);
+  // No camera over a closed entry: it takes no times.
+  useRegisterDetailActions(detailActions, !sealed);
 
   // A flight that is not on this device, or is in Recently Deleted, says so.
   // Only once the query has ANSWERED (null), and never over a draft.
@@ -2584,6 +2698,18 @@ function FlightFormImpl({
       {/* Form Content — pt only: a pb here would stack under pb-chrome and
           push this panel's rest line 16px above every other panel's */}
       <div className="space-y-4 px-panel pt-4">
+        {sealed && (
+          <SealBar
+            locked={!!formData.isLocked}
+            signedBy={formData.signature?.signerName}
+            onOpen={() => {
+              setOpenedSigned(formData.id ?? null);
+              if (formData.isLocked) updateField("isLocked", false);
+            }}
+          />
+        )}
+        {/* The rows of a closed entry are read, not changed. */}
+        <div {...(sealed ? SEALED_PROPS : { className: "space-y-4" })}>
         {/* FLIGHT Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
@@ -3526,6 +3652,7 @@ function FlightFormImpl({
         />
       )}
 
+      </div>
       </div>
       </div>
 

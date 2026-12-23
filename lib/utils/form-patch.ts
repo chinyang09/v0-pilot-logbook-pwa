@@ -85,3 +85,29 @@ export function rebaseForm<T extends object>(args: {
   }
   return { form: form as Partial<T>, baseline: baseline as Partial<T>, adopted }
 }
+
+/**
+ * The BASELINE of a form that has just settled — what its first save, or the
+ * flush of a form left before its first save, is diffed against.
+ *
+ * A form that works figures out for itself differs from its row as soon as it
+ * opens, with nobody touching it: those differences are not an edit, and
+ * writing them restated a flight's hours because it had been LOOKED at. So the
+ * settled form was simply taken as the baseline — which made an edit begun in
+ * its first half-second the baseline too. Opening a flight and typing at once
+ * was the worst of it: the timer restarts with every key, so the whole remark
+ * became "what was already there" and was never saved.
+ *
+ * What differs says which it is. Only `derived` fields differing: nobody has
+ * edited anything, and the form as it stands is the baseline. Any OTHER field
+ * differing is the pilot's: the ROW is the baseline, so the edit is written,
+ * and with it the figures that follow from it.
+ */
+export function settledBaseline<T extends object>(
+  form: Partial<T>,
+  row: Partial<T>,
+  derived: ReadonlySet<string>,
+): { baseline: Partial<T>; edited: boolean } {
+  const edited = Object.keys(formPatch(form, row)).some((key) => !derived.has(key))
+  return edited ? { baseline: { ...row }, edited } : { baseline: { ...form }, edited }
+}

@@ -53,12 +53,17 @@ vi.mock("../../../user-db", () => ({
     get flights() {
       return flightsTable;
     },
+    syncQueue: {},
+    // The record and its queue row land in one transaction; what that is worth
+    // is `write-races.test.ts`'s, against a real IndexedDB.
+    transaction: async (_mode: string, _tables: unknown, body: () => Promise<unknown>) => body(),
   },
 }));
 
 const queued: Array<{ type: string; id: string }> = [];
 vi.mock("../sync-queue.store", () => ({
-  addToSyncQueue: vi.fn(async (type: string, _table: string, data: { id: string }) => {
+  notifySyncService: vi.fn(),
+  enqueueInTransaction: vi.fn(async (type: string, _table: string, data: { id: string }) => {
     queued.push({ type, id: data.id });
   }),
   getDeviceId: vi.fn(async () => "test-device"),

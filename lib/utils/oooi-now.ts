@@ -43,13 +43,18 @@ export function nextOooi(f: Stampable): OooiField | null {
 /** What a tap on `field` at `nowMs` writes, or null where it may write nothing. */
 export function nowStampPatch(f: Stampable, field: OooiField, nowMs: number): Partial<FlightLog> | null {
   if (!canStampNow(f) || !oooiFieldsFor(f).includes(field) || !blank(f[field])) return null
+  // An OUT stamped now IS now: the flight is keyed on today's UTC date. Left to
+  // the store's rule (`dateForOut`, which has only a clock time and the
+  // schedule to go on) a return leg with no schedule stayed on the day before,
+  // and one off blocks a day late stayed on the day it was planned for.
+  if (field === "outTime") return { outTime: utcHHMM(nowMs), date: new Date(nowMs).toISOString().slice(0, 10) }
   return { [field]: utcHHMM(nowMs) }
 }
 
 /**
  * What puts the leg back as it was before a stamp: the time blank again, and
- * its date — an OUT moves a flight to the UTC date of its OUT (`outDatePatch`),
- * and naming the date keeps that rule from running on the way back.
+ * its date — an OUT moves a flight to the UTC date of its OUT, and naming the
+ * date keeps the store's rule (`outDatePatch`) from running on the way back.
  */
 export function undoStampPatch(before: Stampable, field: OooiField): Partial<FlightLog> {
   return { [field]: before[field] ?? "", date: before.date }

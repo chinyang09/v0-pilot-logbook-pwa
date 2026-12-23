@@ -1,6 +1,7 @@
 import type { FlightLog } from "@/lib/db"
 import { createEmptyFlightLog, type NewFlightStart } from "@/lib/utils/flight-calculations"
 import { reconcilePilotRole } from "@/lib/utils/roster/pilot-role"
+import { arrivalDateOf } from "@/lib/utils/flight-day"
 
 export type DeriveKind = "next-leg" | "return-trip" | "duplicate"
 
@@ -63,7 +64,10 @@ export function deriveFlight(
   return {
     ...empty,
     ...route,
-    date: source.date,
+    // A next leg or a return leaves after the source has ARRIVED: off a flight
+    // that lands past midnight UTC, that is the next day. It took the source's
+    // date, so the return of a late outbound was logged a day early.
+    date: kind === "duplicate" ? source.date : arrivalDateOf(source),
     aircraftReg: source.aircraftReg,
     aircraftType: source.aircraftType,
     picId: source.picId,

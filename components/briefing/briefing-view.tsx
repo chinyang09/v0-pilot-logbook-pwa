@@ -40,7 +40,7 @@ import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alterna
 import { routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
-import { saveBriefingNote, setNotamFlag } from "@/lib/db"
+import { saveBriefingNote, saveProcedureNote, setNotamFlag } from "@/lib/db"
 import { refreshBriefingCaches, useBriefingNote, useNotamRegister } from "@/hooks/data/use-briefings"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
@@ -340,9 +340,7 @@ function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNote
     taxiIn: b.route.arrRunway ? `${b.flight.arr} RWY ${b.route.arrRunway}` : "",
       }
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => {
-    const procs = { ...(note?.procedures ?? {}) }
-    procs[row] = { plan: procs[row]?.plan ?? "", sector: procs[row]?.sector ?? "", [side]: text }
-    void saveBriefingNote("route", route, { procedures: procs }).then(refreshBriefingCaches)
+    void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   }
   return (
     <FormSection title={`Procedures · ${route.replace("-", "–")}`}>

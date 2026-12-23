@@ -127,6 +127,7 @@ export {
   setNotamFlag,
   getBriefingNote,
   saveBriefingNote,
+  saveProcedureNote,
 } from "./stores/user/briefings.store";
 
 export {

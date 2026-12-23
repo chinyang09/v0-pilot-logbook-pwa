@@ -18,7 +18,16 @@ const leg = {
 describe("OOOI now", () => {
   it("writes the UTC minute", () => {
     expect(utcHHMM(at)).toBe("04:35")
-    expect(nowStampPatch(leg, "outTime", at)).toEqual({ outTime: "04:35" })
+    expect(nowStampPatch(leg, "outTime", at)).toEqual({ outTime: "04:35", date: "2026-12-21" })
+    expect(nowStampPatch(leg, "inTime", at)).toEqual({ inTime: "04:35" })
+  })
+
+  it("dates an OUT by the moment it was tapped, whatever day the leg was on", () => {
+    // The return of a late outbound, made without a schedule and still on the
+    // outbound's day; and a leg that left more than a day late.
+    const past = Date.UTC(2026, 11, 22, 0, 28)
+    expect(nowStampPatch({ ...leg, date: "2026-12-21" }, "outTime", past)).toEqual({ outTime: "00:28", date: "2026-12-22" })
+    expect(nowStampPatch({ ...leg, date: "2026-12-20" }, "outTime", past)?.date).toBe("2026-12-22")
   })
 
   it("never writes over a time already there", () => {

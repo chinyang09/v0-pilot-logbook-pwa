@@ -14,7 +14,8 @@ import { earlierBase, sameValue, unionFields } from "@/lib/sync/changes";
 
 type SyncQueueData = SyncQueueItem["data"];
 
-function notifySyncService() {
+/** Tell the sync a change is waiting — after the transaction that queued it has committed. */
+export function notifySyncService() {
   if (typeof window !== "undefined") {
     // Dynamically import to avoid circular dependency
     import("@/lib/sync")
@@ -47,7 +48,12 @@ export async function addToSyncQueue(
   notifySyncService();
 }
 
-async function enqueueInTransaction(
+/**
+ * The queue half of an edit, for a caller that already holds a transaction
+ * over the record's table AND `syncQueue` (`crud-helpers.ts`), so the record and
+ * its queue row land together. The caller notifies the sync once it commits.
+ */
+export async function enqueueInTransaction(
   type: SyncOperationType,
   collection: SyncCollection,
   data: SyncQueueData,
@@ -127,6 +133,14 @@ export async function enqueueMany(
   items: ({ type: SyncOperationType; collection: SyncCollection; data: SyncQueueData } & SyncChangeMeta)[]
 ): Promise<void> {
   if (items.length === 0) return;
+  await enqueueManyInTransaction(items);
+  notifySyncService();
+}
+
+/** `enqueueMany` for a caller already holding the transaction (`crud-helpers.ts`). */
+export async function enqueueManyInTransaction(
+  items: ({ type: SyncOperationType; collection: SyncCollection; data: SyncQueueData } & SyncChangeMeta)[]
+): Promise<void> {
   const now = Date.now();
   const rows: SyncQueueItem[] = items.map((it) => ({
     id: crypto.randomUUID(),
@@ -140,7 +154,6 @@ export async function enqueueMany(
     ...(it.baseSeq !== undefined ? { baseSeq: it.baseSeq } : {}),
   }));
   await userDb.syncQueue.bulkPut(rows);
-  notifySyncService();
 }
 
 /**
@@ -173,13 +186,12 @@ export async function clearSyncQueueItem(id: string): Promise<void> {
  * Increment retry count for a sync queue item
  */
 export async function incrementRetryCount(id: string): Promise<void> {
-  const item = await userDb.syncQueue.get(id);
-  if (item) {
-    await userDb.syncQueue.put({
-      ...item,
-      retryCount: (item.retryCount || 0) + 1,
-    });
-  }
+  // In place. A get and a put of the whole row let an edit collapse into it in
+  // between, and the put then sent the row as it was BEFORE that edit — the
+  // edit stayed on this device and was never pushed.
+  await userDb.syncQueue.where("id").equals(id).modify((row: SyncQueueItem) => {
+    row.retryCount = (row.retryCount || 0) + 1;
+  });
 }
 
 // ---------------------------------------------------------------------------

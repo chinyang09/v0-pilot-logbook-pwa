@@ -108,7 +108,8 @@ interface FlightListProps {
   onDeleteDuty?: (entries: ScheduleEntry[]) => void;
   isLoading?: boolean;
   onEdit?: (flight: FlightLog) => void;
-  onDeleted?: () => void;
+  /** A flight was binned or brought back — which one, so only ITS open form is closed. */
+  onDeleted?: (flightId: string) => void;
   onTopFlightChange?: (top: TopRow | null) => void;
   onScrollStart?: () => void;
   /** CSS length: the header offset plus whatever floats above the list. */
@@ -846,12 +847,12 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       );
       await deleteFlight(flight.id);
       if (navigator.onLine) syncService.fullSync();
-      onDeleted?.();
+      onDeleted?.(flight.id);
       showUndoToast(`${flight.flightNumber || "Flight"} deleted`, async () => {
         await restoreFlight(flight.id);
         await mutate(CACHE_KEYS.flights);
         if (navigator.onLine) syncService.fullSync();
-        onDeleted?.();
+        void mutate(CACHE_KEYS.stats, undefined, { revalidate: true });
       });
     }, [onDeleted]);
 
@@ -865,8 +866,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
         { revalidate: false }
       );
       await updateFlight(flight.id, { isLocked: !flight.isLocked });
-      onDeleted?.();
-    }, [onDeleted]);
+    }, []);
 
     // ─── The press-and-hold context preview ───
     // A LOOK at one row without leaving your place in the list, and the one

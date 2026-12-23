@@ -335,10 +335,11 @@ export async function repairReassignedAirports(): Promise<{ corrected: number; f
 /**
  * Give a flight with no OFF/ON its OUT→IN flight time (`flightTimeRepairPatch`)
  * — rows written before the gate fallback carry 00:00. Through `updateFlight`,
- * so it is an ordinary field patch every device pulls.
+ * so it is an ordinary field patch every device pulls. Never a signed or
+ * locked flight: what the pilot certified is not restated behind them.
  */
 export async function repairMissingFlightTimes(): Promise<number> {
-  const flights = await userDb.flights.filter((f: FlightLog) => isLiveFlight(f)).toArray()
+  const flights = await userDb.flights.filter((f: FlightLog) => isLiveFlight(f) && !f.signature && !f.isLocked).toArray()
   let repaired = 0
   for (const flight of flights) {
     const patch = flightTimeRepairPatch(flight)
