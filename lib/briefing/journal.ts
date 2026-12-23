@@ -21,8 +21,8 @@
  * the fuel in tanks. Pure.
  */
 
+import { fuelPlan } from "./fuel"
 import type { Briefing } from "./types"
-import type { FrequencyNote } from "@/types/entities/briefing.types"
 
 export interface JournalCard {
   date: string
@@ -117,27 +117,10 @@ export function journalOf(b: Briefing): JournalCard {
       avgWindKt: b.route.avgWindKt,
     },
     optiClimb: b.optiClimb?.steps ?? [],
-    extra: f.extra.kg ?? 0,
+    extra: fuelPlan(b).extraKg,
     topup60: f.topup60.kg,
     additional: f.additional.kg,
   }
-}
-
-/**
- * The FIRs the route crosses, in order, each with the first named waypoint
- * after the boundary — the rows of the card's FIR | WP | FREQ table before
- * the pilot has written any (the frequency is theirs to fill).
- */
-export function firCrossings(b: Briefing): FrequencyNote[] {
-  const out: FrequencyNote[] = []
-  const nav = b.navlog
-  for (let i = 0; i < nav.length; i++) {
-    const fir = nav[i].fir
-    if (!fir || out[out.length - 1]?.fir === fir) continue
-    const next = nav.slice(i + 1).find((p) => !p.fir && p.name !== "TOC" && p.name !== "TOD")
-    out.push({ fir, wp: next?.name ?? "", freq: "" })
-  }
-  return out
 }
 
 export interface FuelHistory {

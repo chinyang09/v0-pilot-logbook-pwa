@@ -11,7 +11,8 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { isBriefingPackage, latestOf, notamKey, parseBriefing, readLevels, readRoute, splitSections } from "../parse"
 import { initA } from "../mcdu"
-import { firCrossings, journalOf } from "../journal"
+import { journalOf } from "../journal"
+import { frequencyPlan } from "../frequencies"
 
 const pages = (name: string): string[][] => JSON.parse(readFileSync(path.join(__dirname, "fixtures", `${name}.pages.json`), "utf8"))
 const out = pages("tr438-wsss-wbgg")
@@ -137,10 +138,10 @@ describe("TR438 WSSS–WBGG", () => {
     // The last point has no level and no wind column.
     expect(b.navlog.at(-1)).toMatchObject({ name: "WBGG", elapsedMin: 67, toGoNm: 0, fuelRemainingKg: 3400 })
     // Each boundary with the first named point after it (TOC / TOD are not points to call at).
-    expect(firCrossings(b).map((f) => `${f.fir}@${f.wp}`)).toEqual([
+    // WIIF is clipped and left before the next waypoint: the change to make is WSJC's.
+    expect(frequencyPlan(b, []).points.filter((p) => p.boundary).map((f) => `${f.fir}@${f.wp}`)).toEqual([
       "WMFC@MOXIB",
       "WSJC@HOSBA",
-      "WIIF@VEBMA",
       "WSJC@VEBMA",
       "WBFC@ATETI",
       "WIIF@MOXUN",

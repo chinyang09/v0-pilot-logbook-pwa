@@ -22,6 +22,7 @@
  */
 
 import { dashRegistration } from "@/lib/utils/string"
+import { readSigmets } from "./sigmet"
 import type {
   Briefing,
   BriefingAlternate,
@@ -248,10 +249,11 @@ function fuelLine(lines: string[], label: string): FuelLine {
 function readFuel(lines: string[]): BriefingFuel {
   const alternate = fuelLine(lines, "ALTN FUEL")
   const finalReserve = fuelLine(lines, "ALTN HOLD")
-  const additionalReasons: { reason: string; kg: number }[] = []
+  const additionalReasons: BriefingFuel["additionalReasons"] = []
   for (const l of lines) {
-    const m = l.match(/^\s*\d\.([A-Z ]+?)\s+(\d+)KG/)
-    if (m) additionalReasons.push({ reason: titleCase(m[1].trim()), kg: Number(m[2]) })
+    const m = l.match(/^\s*\d\.([A-Z ]+?)\s+(\d+)KG(?:\s*\(([^)]+)\))?/)
+    // INTAM, FMC, MEL and FTL are the company's own abbreviations, not words.
+    if (m) additionalReasons.push({ reason: /^[A-Z]{3}$|^INTAM$/.test(m[1].trim()) ? m[1].trim() : titleCase(m[1].trim()), kg: Number(m[2]), ...(m[3] ? { note: m[3].trim() } : {}) })
     if (/^\s*PLAN \d/.test(l)) break
   }
   return {
@@ -695,6 +697,9 @@ export function parseBriefing(pages: string[][], onlyPlan?: number): Briefing {
   const iata = find(of("Additional Info"), /I\s*N\s*F\s*O\s+([A-Z0-9]{2})(\d{1,4}[A-Z]?)\s/)
   const header = find(pages.flat(), /Reg:\s*(\w+)\s+OFP:/)
   const generated = find(pages.flat(), /Generated\s+Date\s+Time:\s*(\d{1,2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}) UTC/)
+  const generatedAtMs = generated
+    ? Date.UTC(Number(generated[3]), MONTHS[generated[2].toUpperCase()], Number(generated[1]), Number(generated[4]), Number(generated[5]))
+    : null
   const utcVar = find(ofp, /UTC VAR\s+([+-])(\d{2})(\d{2})/)
 
   const dep = routeText?.[1] ?? ""
@@ -742,9 +747,7 @@ export function parseBriefing(pages: string[][], onlyPlan?: number): Briefing {
       routeNumber: routeNo?.[1] ?? "",
       captain: routeNo ? titleCase(routeNo[3]) : "",
       arrUtcOffsetMinutes: utcVar ? (utcVar[1] === "-" ? -1 : 1) * (Number(utcVar[2]) * 60 + Number(utcVar[3])) : null,
-      generatedAtMs: generated
-        ? Date.UTC(Number(generated[3]), MONTHS[generated[2].toUpperCase()], Number(generated[1]), Number(generated[4]), Number(generated[5]))
-        : null,
+      generatedAtMs,
     },
     route: {
       text: routeText ? routeText[0].trim() : "",
@@ -772,6 +775,7 @@ export function parseBriefing(pages: string[][], onlyPlan?: number): Briefing {
     winds,
     optiClimb: opti && opti.plan === plan ? readOptiClimb(opti.lines) : null,
     stations,
+    sigmets: readSigmets(of("Airport WX List"), generatedAtMs ?? Date.parse(flightLine ? isoDay(flightLine[7]) : "")),
     notams: readNotams(bulletin),
     intams: readIntams(of("INTAM")),
   }

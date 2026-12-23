@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { parseBriefing } from "../parse"
+import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
+import { initB } from "../mcdu"
+import { applies, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
+import { routeSigmets, sigmetArea } from "../sigmet"
+import { frequencyPlan, withFrequency } from "../frequencies"
+import { flightWeather } from "../flight-wx"
+import { aeroplaneAnswer } from "../aeroplane"
+import { briefStations } from "@/lib/weather/brief"
+
+const load = (f: string) => parseBriefing(JSON.parse(readFileSync(join(__dirname, "fixtures", `${f}.pages.json`), "utf8")))
+const tr124 = load("tr124-wsss-zgha")
+const tr125 = load("tr125-zgha-wsss")
+const tr438 = load("tr438-wsss-wbgg")
+const tr552 = load("tr552-wsss-vvts")
+const z = (s: string) => Date.parse(`${s}:00Z`)
+
+describe("EXTRA, as INIT B works it out", () => {
+  it("agrees with the owner's photo of the page, slot by slot", () => {
+    // 57.3 ZFW, 10.8 block, 0.2 taxi, 3.8 trip, 0.2 reserve, 1.3 alternate, 1.3 final → 4.0/0131.
+    const photo = {
+      ...tr438,
+      fuel: {
+        ...tr438.fuel,
+        taxi: { kg: 200, time: null },
+        trip: { kg: 3800, time: "1:22" },
+        contingency: { kg: 200, time: "0:04" },
+        contingencyPct: 5.2,
+        alternate: { kg: 1300, time: null },
+        finalReserve: { kg: 1300, time: "0:30" },
+        mdf: 2600,
+        inTanks: { kg: 10800, time: null },
+      },
+      weights: { ...tr438.weights, zfw: { planned: 57300, max: 64300 } },
+    }
+    const cell = (label: string) => initB(photo).rows.flat().find((s) => s?.label === label)?.value
+    expect(cell("TOW/LW")).toBe("67.9/64.1")
+    expect(cell("MIN DEST FOB")).toBe("2.6")
+    expect(cell("RTE RSV/%")).toBe("0.2/5.2")
+    expect(cell("EXTRA/TIME")?.slice(0, 4)).toBe("4.0/")
+    // The FMS holds unrounded figures: its 0131 against 0132 off the rounded ones.
+    expect(Math.abs(fuelPlan(photo).extraMin! - 91)).toBeLessThanOrEqual(1)
+  })
+
+  it("is what the dispatcher added, not the captain's blank line", () => {
+    // TR124: 200kg FTL buffer. TR125: that and a 491kg 60-minute top-up.
+    expect(fuelPlan(tr124)).toMatchObject({ extraKg: 200, extraMin: 5 })
+    expect(fuelPlan(tr125)).toMatchObject({ extraKg: 691, extraMin: 20 })
+    expect(fuelPlan(tr438)).toMatchObject({ extraKg: 0, extraMin: 0, towKg: 60802, lwKg: 58236 })
+    expect(tr125.fuel.additionalReasons.find((r) => r.kg)).toEqual({ reason: "Others", kg: 200, note: "FTL BUFFER" })
+  })
+
+  it("follows the pilot's block: the trip burns more, and the tightest limit is named", () => {
+    const p = fuelPlan(tr438, { blockKg: 8125, zfwKg: null })
+    expect(p.tripKg).toBe(2566 + 50)
+    expect(p.extraKg).toBe(2000 - 50)
+    expect(p.towKg).toBe(62802)
+    // Max LW 67,400 against RTOW 69,966: 7,164 left on the RTOW, 7,214 on the landing.
+    expect(p).toMatchObject({ spareLimit: "RTOW", spareKg: 69966 - 62802 })
+  })
+})
+
+describe("a NOTAM's schedule against the flight's time", () => {
+  const n = { fromMs: z("2026-12-02T17:30"), toMs: z("2026-12-30T21:30") }
+  const touches = (s: string, a: string, b: string) => scheduleTouches(s, n, z(a), z(b))
+  it("reads the bulletin's forms", () => {
+    expect(touches("DEC 02 09 16 23 30 1730-2130", "2026-12-23T20:00", "2026-12-23T21:00")).toBe(true)
+    expect(touches("DEC 02 09 16 23 30 1730-2130", "2026-12-24T20:00", "2026-12-24T21:00")).toBe(false)
+    expect(touches("DAILY 1010-1025 2300-2345", "2026-12-24T22:30", "2026-12-24T23:10")).toBe(true)
+    expect(touches("DAILY 1010-1025 2300-2345", "2026-12-24T12:00", "2026-12-24T14:00")).toBe(false)
+    expect(touches("1700-2230", "2026-12-24T18:00", "2026-12-24T19:00")).toBe(true)
+    expect(touches("21 23 25 1830-2200", "2026-12-23T19:00", "2026-12-23T20:00")).toBe(true)
+    expect(touches("DEC 17 1300-1700 1800-2300, 18-23 1300-2300, 24 1300-1700", "2026-12-22T14:00", "2026-12-22T15:00")).toBe(true)
+    expect(touches("", "2026-12-22T14:00", "2026-12-22T15:00")).toBe(true)
+  })
+  it("runs past midnight, and into the next month", () => {
+    expect(touches("DAILY 2200-0200", "2026-12-23T01:00", "2026-12-23T01:30")).toBe(true)
+    expect(scheduleTouches("30 31 01 1000-1100", { fromMs: z("2026-12-30T10:00"), toMs: z("2027-01-01T11:00") }, z("2027-01-01T10:00"), z("2027-01-01T10:30"))).toBe(true)
+  })
+  it("never calls what it cannot read clear", () => {
+    expect(touches("SR-SS", "2026-12-22T14:00", "2026-12-22T15:00")).toBeNull()
+    expect(applies({ ...tr124.notams.items[0], schedule: "SR-SS", fromMs: 0, toMs: null }, 1, 2)).toBe("check")
+  })
+})
+
+describe("what matters to the flight", () => {
+  it("reads Changi's weekly closures off the supplement", () => {
+    const sup = tr125.notams.items.find((n) => n.id === "SX184/26")!
+    // Wednesday 23 Dec: 02L/20R is shut 1730–2130Z, 02C/20C (Tuesday, Friday) is not.
+    const wed = runwayClosures(sup, z("2026-12-23T19:50"), z("2026-12-23T21:50"))
+    expect(wed).toContainEqual({ runway: "02L/20R", applies: "yes" })
+    expect(wed).toContainEqual({ runway: "02C/20C", applies: "no" })
+    expect(wed).toContainEqual({ runway: "02R/20L", applies: "yes" })
+    const fri = runwayClosures(sup, z("2026-12-25T18:00"), z("2026-12-25T19:00"))
+    expect(fri).toContainEqual({ runway: "02C/20C", applies: "yes" })
+  })
+
+  it("TR125 home at 2050Z on a Wednesday: one runway open, and the slot over Sanya", () => {
+    const list = significantNotams(tr125, { WSSS: ["02L/20R", "02C/20C", "02R/20L"] })
+    const dest = list.filter((s) => s.why === "Destination")
+    expect(dest[0].headline).toContain("only 02C/20C open")
+    expect(dest[0].fuel).toBe(true)
+    expect(list.some((s) => /CTOT/.test(s.notam.text) && s.why === "On route")).toBe(true)
+    expect(list.some((s) => s.location === "WYN")).toBe(true)
+    // Seventy-odd in the bulletin; a list to read, not another bulletin.
+    expect(list.length).toBeLessThanOrEqual(14)
+    // Nothing about taxiways, stands or cranes.
+    expect(list.some((s) => /^TWY|STAND|CRANE/.test(s.headline))).toBe(false)
+  })
+
+  it("reads the ways a closure is written, and never passes one over", () => {
+    const n = (text: string) => ({ ...tr125.notams.items[0], text, schedule: "", fromMs: 0, toMs: null })
+    const shut = (text: string) => runwayClosures(n(text), 1, 2).map((c) => `${c.runway}:${c.applies}`)
+    expect(shut("RWY 07L/R CLSD DUE WIP.")).toEqual(["07L/25R:yes", "07R/25L:yes"])
+    expect(shut("RWY 16/34 AND 17/35 CLSD")).toEqual(["16/34:yes", "17/35:yes"])
+    expect(shut("RWY04/22 CLSD DUE TO MAINT.")).toEqual(["04/22:yes"])
+    expect(shut("CLOSURE OF RWY 34 AT MACAU INTL AP")).toEqual(["16/34:check"])
+    expect(shut("TWY A BTN RWY 02L AND TWY B CLSD")).toEqual([])
+    expect(shut("RWY 02C/20C RAPID EXIT TWY A CLSD")).toEqual([])
+  })
+
+  it("calls the planned runway closed a stop", () => {
+    const friday = { ...tr125, flight: { ...tr125.flight, date: "2026-12-25" } }
+    expect(significantNotams(friday).find((s) => s.why === "Destination")).toMatchObject({ severity: "stop" })
+    expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toContain("Runway 02C/20C closed · planned")
+  })
+
+  it("leaves a closure outside the flight's time out", () => {
+    // Batam's runway inspection 2300–2345Z: TR438's alternates are needed 0105Z.
+    expect(significantNotams(tr438).some((s) => s.location === "WIDD" && /closed/i.test(s.headline))).toBe(false)
+  })
+
+  it("picks the company bulletins that name this flight", () => {
+    expect(relevantIntams(tr552).map((x) => [x.intam.id, x.why])).toEqual(
+      expect.arrayContaining([
+        ["26026", "VVTS"],
+        ["26100", "WSSS"],
+      ]),
+    )
+    // The border bulletin names VTBB and VDPF; TR124 crosses neither.
+    expect(relevantIntams(tr124).some((x) => x.intam.id === "25148")).toBe(false)
+    expect(relevantIntams(tr124).find((x) => x.intam.id === "26090")?.why).toMatch(/A321|WSSS/)
+  })
+})
+
+describe("SIGMETs of the package", () => {
+  it("reads the message, its FIR, its times and its area", () => {
+    const s = tr124.sigmets![0]
+    expect(s).toMatchObject({ fir: "WIIF", fromMs: z("2026-12-23T08:45"), toMs: z("2026-12-23T11:45") })
+    expect(s.text).toContain("EMBD TS")
+    const area = sigmetArea("EMBD TS OBS WI S0355 E11023 - S0558 E11023 - S0618 E10935 - S0355 E11023 TOP FL490")!
+    expect(area[0][0]).toBeCloseTo(-3.917, 2)
+    expect(area[0][1]).toBeCloseTo(110.383, 2)
+    expect(tr438.sigmets).toEqual([])
+    expect(tr552.sigmets!.map((x) => x.fir)).toEqual(["WMFC", "WMFC", "WSJC"])
+  })
+  it("keeps what is in force over a FIR of the route, and drops an area the route misses", () => {
+    const t = flightClock(tr552)!
+    const mine = routeSigmets(tr552, z("2026-11-25T01:30"), z("2026-11-25T03:30"))
+    expect(mine.length).toBeGreaterThan(0)
+    expect(mine[0]).toMatchObject({ phenomenon: "EMBD TS" })
+    expect(routeSigmets(tr124, t.depMs, t.arrMs)).toEqual([])
+  })
+})
+
+describe("frequencies along the plan", () => {
+  it("puts each note at its waypoint, in the order flown, and expects a change past each FIR", () => {
+    const { points, others } = frequencyPlan(tr124, [
+      { fir: "", wp: "DUDIS", freq: "120.9" },
+      { fir: "", wp: "vmr", freq: "133.25" },
+      { fir: "", wp: "ELALO", freq: "124.05" },
+    ])
+    const names = points.map((p) => p.wp)
+    expect(names.indexOf("VMR")).toBeLessThan(names.indexOf("DUDIS"))
+    expect(names).not.toContain("TOC")
+    expect(points.find((p) => p.wp === "VMR")!.freq).toBe("133.25")
+    expect(points.find((p) => p.wp === "RAXIM")).toMatchObject({ fir: "WSJC", boundary: true })
+    expect(points.find((p) => p.wp === "DAGAG")).toMatchObject({ fir: "VVHM", boundary: false })
+    // Another day's route: kept, and listed apart.
+    expect(others).toEqual([{ fir: "", wp: "ELALO", freq: "124.05" }])
+  })
+  it("adds a missed one where the plan flies it, and takes a blank one off", () => {
+    const order = ["VMR", "RAXIM", "DUDIS"]
+    const kept = [
+      { fir: "WMFC", wp: "VMR", freq: "133.25" },
+      { fir: "VVHM", wp: "DUDIS", freq: "120.9" },
+    ]
+    const next = withFrequency(kept, { wp: "RAXIM", fir: "WSJC" }, " 134.4 ", order)
+    expect(next.map((n) => n.wp)).toEqual(["VMR", "RAXIM", "DUDIS"])
+    expect(withFrequency(next, { wp: "RAXIM", fir: "WSJC" }, "", order)).toEqual(kept)
+    // Waypoints another plan had stay.
+    expect(withFrequency([{ fir: "", wp: "ELALO", freq: "1" }], { wp: "VMR", fir: "" }, "2", order)).toHaveLength(2)
+  })
+})
+
+describe("the weather and the fuel together", () => {
+  const wx = (icao: string, taf: string) => briefStations([icao], [], { fetchedAt: 0, checkedAt: 0, stale: false, metar: {}, taf: { [icao]: { raw: taf, issued: z("2026-12-23T17:00") } } } as never)
+  const storm = wx("WSSS", "TAF WSSS 231700Z 2318/2424 35008KT 9999 SCT020 TEMPO 2319/2323 3000 TSRA FEW012CB BKN015")
+
+  it("says a storm at the arrival, and what the extra holds", () => {
+    const v = flightWeather(tr125, storm).find((x) => x.role === "destination")!
+    expect(v).toMatchObject({ taf: "covers", tone: "caution" })
+    const plan = fuelPlan(tr125)
+    const r = fuelReasons(tr125, plan, { destination: { text: "TEMPO TSRA", belowMinima: false }, alternates: [], others: [] })
+    expect(r[0].text).toBe("TEMPO TSRA at arrival. Extra holds 0:20 before going to WIDD.")
+  })
+  it("never calls an airport clear when its TAF does not reach the flight", () => {
+    const early = wx("WSSS", "TAF WSSS 230500Z 2306/2312 35008KT 9999 SCT020")
+    expect(flightWeather(tr125, early).find((x) => x.role === "destination")!.taf).toBe("outside")
+    expect(flightWeather(tr125, []).find((x) => x.role === "destination")!.taf).toBe("none")
+  })
+  it("prices the next alternate when the planned one cannot be used", () => {
+    const r = fuelReasons(tr125, fuelPlan(tr125), {
+      destination: null,
+      alternates: [{ icao: "WIDD", unusable: "Below minima", caution: null }],
+      others: [],
+    })
+    // WSAP 951 against WIDD 569: 382 more, inside the 691 extra.
+    expect(r[0].text).toBe("Below minima. WSAP takes 382kg more, inside the extra.")
+    expect(r[0]).toMatchObject({ moreKg: undefined, severity: "caution" })
+    // 691 less those 382 leaves 309kg: nine minutes.
+    expect(fuelVerdict(tr125, fuelPlan(tr125), [{ icao: "WIDD", unusable: "Below minima", caution: null }], r)).toEqual({ text: "Covers WSAP with 0:09 of holding first", covered: true })
+    expect(fuelVerdict(tr125, fuelPlan(tr125), [], [])).toMatchObject({ text: "Covers WIDD with 0:20 of holding first" })
+    expect(fuelVerdict(tr438, fuelPlan(tr438), [], [])).toEqual({ text: "Covers WSSS, no holding on top", covered: true })
+    const none = ["WIDD", "WSAP", "WMKK"].map((icao) => ({ icao, unusable: "Below minima", caution: null }))
+    expect(fuelVerdict(tr125, fuelPlan(tr125), none, [])).toMatchObject({ covered: false })
+  })
+  it("puts a block short of its reserves first", () => {
+    const plan = fuelPlan(tr438, { blockKg: 5900, zfwKg: null })
+    expect(fuelReasons(tr438, plan, { destination: null, alternates: [], others: [] })[0]).toMatchObject({ about: "Block", severity: "stop" })
+  })
+})
+
+describe("the aeroplane", () => {
+  const inbound = { flightNumber: "TR289", origin: { icao: "WADD", iata: "DPS" }, destination: null, scheduledDeparture: null, scheduledArrival: null, actualDeparture: null, estimatedArrival: null }
+  const w = (status: "landed" | "airborne", arrival: string) => ({ registration: "9V-NCA", typecode: "A21N", at: "", next: null, inbound: { ...inbound, actualArrival: null, status, arrival, arrivalGate: "D41", arrivalTerminal: "" } }) as never
+  it("says where it is and how long its engines will have been off", () => {
+    const offMs = z("2026-12-23T10:15")
+    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from DPS", gate: "D41" })
+    expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
+    expect(aeroplaneAnswer({ whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
+    expect(aeroplaneAnswer({ whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })
+  })
+})

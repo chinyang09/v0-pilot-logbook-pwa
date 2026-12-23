@@ -10,9 +10,10 @@
 
 import type { Table } from "dexie"
 import { userDb } from "../../user-db"
-import type { BriefingNoteRecord, BriefingRecord, NotamRecord, ProcedureRow } from "@/types/entities/briefing.types"
+import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord, ProcedureRow } from "@/types/entities/briefing.types"
 import type { Briefing, Notam } from "@/lib/briefing/types"
 import { briefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
+import { withFrequency } from "@/lib/briefing/frequencies"
 import { registerChanges, registerRecordOf } from "@/lib/briefing/notams"
 import { diffFields } from "@/lib/sync/changes"
 import { purgeEntity, silentDeleteEntity, updateEntity, type SyncableEntity, type SyncableTableName } from "./crud-helpers"
@@ -141,7 +142,7 @@ export async function setNotamFlag(n: Notam, flagged: boolean, briefingId: strin
 
 /* ── notes ───────────────────────────────────────────────────────────────── */
 
-const NOTE_DEFAULTS = (scope: "route" | "airport", ref: string): Omit<BriefingNoteRecord, "id" | "createdAt"> => ({
+const NOTE_DEFAULTS = (scope: BriefingNoteScope, ref: string): Omit<BriefingNoteRecord, "id" | "createdAt"> => ({
   scope,
   ref: ref.toUpperCase(),
   procedures: null,
@@ -151,15 +152,15 @@ const NOTE_DEFAULTS = (scope: "route" | "airport", ref: string): Omit<BriefingNo
   notes: "",
 })
 
-export async function getBriefingNote(scope: "route" | "airport", ref: string): Promise<BriefingNoteRecord | undefined> {
+export async function getBriefingNote(scope: BriefingNoteScope, ref: string): Promise<BriefingNoteRecord | undefined> {
   const r = await userDb.briefingNotes.get(noteId(scope, ref))
   return r && !r.deletedAt ? r : undefined
 }
 
 export async function saveBriefingNote(
-  scope: "route" | "airport",
+  scope: BriefingNoteScope,
   ref: string,
-  patch: Partial<Pick<BriefingNoteRecord, "procedures" | "frequencies" | "company" | "community" | "notes">>,
+  patch: Partial<Pick<BriefingNoteRecord, "procedures" | "frequencies" | "company" | "community" | "notes" | "blockKg" | "zfwKg">>,
 ): Promise<BriefingNoteRecord> {
   return upsertDerived<BriefingNoteRecord>(userDb.briefingNotes, "briefingNotes", noteId(scope, ref), patch, NOTE_DEFAULTS(scope, ref))
 }
@@ -173,6 +174,12 @@ export async function saveProcedureNote(ref: string, row: ProcedureRow, side: "p
   const stored = (await getBriefingNote("route", ref))?.procedures ?? {}
   const cell = { plan: stored[row]?.plan ?? "", sector: stored[row]?.sector ?? "", [side]: text }
   return saveBriefingNote("route", ref, { procedures: { ...stored, [row]: cell } })
+}
+
+/** One waypoint's frequency on a route, laid over the rows AS STORED (see `saveProcedureNote`); `order` is the plan's waypoints. */
+export async function saveFrequencyNote(ref: string, point: { wp: string; fir: string }, freq: string, order: readonly string[]): Promise<BriefingNoteRecord> {
+  const stored = (await getBriefingNote("route", ref))?.frequencies ?? []
+  return saveBriefingNote("route", ref, { frequencies: withFrequency(stored, point, freq, order) })
 }
 
 /* ── sync ────────────────────────────────────────────────────────────────── */

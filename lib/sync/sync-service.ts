@@ -818,6 +818,8 @@ class SyncService {
       for (const id of ids) {
         const flight = await userDb.flights.get(id)
         if (!flight || isSimulatorEntry(flight) || flight.deletedAt != null) continue
+        // Signed or locked: its figures are the ones signed for, whatever was merged into it.
+        if (flight.signature || flight.isLocked) continue
         const [dep, arr] = await Promise.all([
           flight.departureIcao ? db.getAirportByIcao(flight.departureIcao) : flight.departureIata ? db.getAirportByIata(flight.departureIata) : undefined,
           flight.arrivalIcao ? db.getAirportByIcao(flight.arrivalIcao) : flight.arrivalIata ? db.getAirportByIata(flight.arrivalIata) : undefined,

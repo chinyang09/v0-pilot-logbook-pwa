@@ -7,7 +7,7 @@
  * |---|---|---|
  * | `briefings` | flight — the package as read (`Briefing`) | `brief:<flight digits>:<date>:<dep>` |
  * | `notams` | NOTAM, by what it SAYS where — whatever number it is issued under | `notam:<location>|<text hash>` |
- * | `briefingNotes` | route ("WSSS-WBGG") or airport ("WBGG") — the pilot's own and the community's notes | `note:route:WSSS-WBGG`, `note:airport:WBGG` |
+ * | `briefingNotes` | route ("WSSS-WBGG"), airport ("WBGG"), aeroplane or type, flight — the pilot's own and the community's notes | `note:route:WSSS-WBGG`, `note:airport:WBGG`, `note:aircraft:9V-NCA`, `note:flight:<briefing id>` |
  */
 
 import type { Briefing } from "@/lib/briefing/types"
@@ -77,8 +77,15 @@ export interface FrequencyNote {
 
 export type ProcedureRow = "taxiOut" | "sid" | "star" | "app" | "taxiIn"
 
+/**
+ * What a note is about. `aircraft` is a registration ("9V-NCA" — its defects,
+ * which follow the aeroplane from sector to sector) or a type ("A21N" — its
+ * warm-up rule); `flight` a briefing's id — the block and ZFW decided for it.
+ */
+export type BriefingNoteScope = "route" | "airport" | "aircraft" | "flight"
+
 export interface BriefingNoteRecord extends Envelope {
-  scope: "route" | "airport"
+  scope: BriefingNoteScope
   /** "WSSS-WBGG" for a route, "WBGG" for an airport. */
   ref: string
   /** A route's TAXI / SID / STAR / APP / TAXI rows. */
@@ -89,5 +96,9 @@ export interface BriefingNoteRecord extends Envelope {
   company: string
   /** An airport's pilot-community notes (the pink box). */
   community: string
+  /** An aeroplane's defects, or a type's warm-up rule, in the pilot's words. */
   notes: string
+  /** A flight's block and ZFW as the pilot settled them, kg; null = as the OFP plans. */
+  blockKg?: number | null
+  zfwKg?: number | null
 }

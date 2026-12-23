@@ -1,0 +1,67 @@
+/**
+ * Which aeroplane, where it is, and how long its engines will have been off at
+ * our start (the owner, Dec 2026: "is the aircraft on ground already or still in
+ * the air and how long more. Essentially the question to answer is do I need
+ * engine idle time after starting").
+ *
+ * The engines-off time is measured from the aeroplane's arrival to our scheduled
+ * off. A tracker's arrival is the LANDING, a taxi earlier than shutdown, so the
+ * figure is "about"; off our own leg's IN it is exact. The app gives the time
+ * and never the idle minutes: those are the FCOM's, by engine, which it does
+ * not hold. Pure.
+ */
+
+import type { AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"
+
+export interface AeroplaneAnswer {
+  state: "ground" | "air" | "due" | "ours" | "unknown"
+  /** "On the ground", "In the air", "Not left yet", "Yours off TR124". */
+  headline: string
+  /** The flight bringing it ("TR289 from DPS"). */
+  flight: string
+  gate: string
+  /** When it arrives or arrived, ms. */
+  arrivalMs: number | null
+  /** Minutes from that arrival to our scheduled off; null when not known. */
+  offMin: number | null
+  /** It cannot be turned round by our scheduled off. */
+  late: boolean
+}
+
+const TURN_MIN = 30
+const minutes = (ms: number) => Math.round(ms / 60_000)
+
+export function aeroplaneAnswer(q: {
+  whereabouts: AircraftWhereabouts | null
+  /** Our own sector on this aeroplane into the departure airport, just before. */
+  own: { flightNumber: string; inMs: number; landed: boolean } | null
+  offMs: number | null
+}): AeroplaneAnswer {
+  const { whereabouts: w, own, offMs } = q
+  const off = (at: number | null) => (at !== null && offMs !== null ? Math.max(0, minutes(offMs - at)) : null)
+  const late = (at: number | null) => at !== null && offMs !== null && at + TURN_MIN * 60_000 > offMs
+  if (own)
+    return {
+      state: "ours",
+      headline: own.landed ? `Yours, off ${own.flightNumber}` : `Yours, on ${own.flightNumber}`,
+      flight: "",
+      gate: "",
+      arrivalMs: own.inMs,
+      offMin: off(own.inMs),
+      late: !own.landed && late(own.inMs),
+    }
+  const i = w?.inbound
+  if (!i) return { state: "unknown", headline: "Not known", flight: "", gate: "", arrivalMs: null, offMin: null, late: false }
+  const at = i.arrival ? Date.parse(i.arrival) : NaN
+  const arrivalMs = Number.isNaN(at) ? null : at
+  const from = i.origin ? ` from ${i.origin.iata || i.origin.icao}` : ""
+  return {
+    state: i.status === "landed" ? "ground" : i.status === "airborne" ? "air" : "due",
+    headline: i.status === "landed" ? "On the ground" : i.status === "airborne" ? "In the air" : "Not left yet",
+    flight: `${i.flightNumber || "Flight"}${from}`,
+    gate: i.arrivalGate,
+    arrivalMs,
+    offMin: off(arrivalMs),
+    late: i.status !== "landed" && late(arrivalMs),
+  }
+}

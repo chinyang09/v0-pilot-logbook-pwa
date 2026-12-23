@@ -12,7 +12,7 @@ import useSWR, { mutate as globalMutate } from "swr"
 import { getBriefing, getBriefingNote, getNotamRegister, getRouteBriefings } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
-import type { BriefingNoteRecord, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
+import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
 
 const OPTS = { revalidateOnFocus: false, revalidateOnMount: true, dedupingInterval: 0 } as const
 const EMPTY_REGISTER: ReadonlyMap<string, NotamRecord> = new Map()
@@ -21,7 +21,7 @@ export const BRIEFING_KEYS = {
   one: (id: string) => `idb:briefing:${id}`,
   route: (dep: string, arr: string) => `idb:briefing:route:${dep.toUpperCase()}-${arr.toUpperCase()}`,
   register: "idb:notams",
-  note: (scope: "route" | "airport", ref: string) => `idb:${noteId(scope, ref)}`,
+  note: (scope: BriefingNoteScope, ref: string) => `idb:${noteId(scope, ref)}`,
 }
 
 /** A briefing by id; `null` once IndexedDB has answered that there is none. */
@@ -146,7 +146,7 @@ export function useNotamRegister(): ReadonlyMap<string, NotamRecord> {
   return useMemo(() => (data ? new Map(data.map((r) => [r.id, r])) : EMPTY_REGISTER), [data])
 }
 
-export function useBriefingNote(scope: "route" | "airport", ref: string | null) {
+export function useBriefingNote(scope: BriefingNoteScope, ref: string | null) {
   const { isReady } = useDBReady()
   const { data } = useSWR(
     isReady && ref ? BRIEFING_KEYS.note(scope, ref) : null,

@@ -19,6 +19,8 @@
  * Times are UTC. A figure the PDF leaves as dots ("......") is null.
  */
 
+import type { Sigmet } from "./sigmet"
+
 export interface Briefing {
   /** Bumped when the shape changes — a stored briefing older than this is re-read from its source, never guessed at. */
   version: 2
@@ -35,6 +37,8 @@ export interface Briefing {
   optiClimb: OptiClimb | null
   /** The airports of the flight by role — their weather is asked live. */
   stations: BriefingStation[]
+  /** The SIGMETs the package prints (`sigmet.ts`). Absent on a briefing read before 23 Dec 2026. */
+  sigmets?: Sigmet[]
   notams: NotamBulletin
   intams: Intam[]
   /** The plan this one REPLACED on the device and what it changed (`revision.ts`). Absent on a first import. */
@@ -130,8 +134,8 @@ export interface BriefingFuel {
   inTanks: FuelLine
   /** Minimum diversion fuel: alternate + final reserve. */
   mdf: number | null
-  /** "ADDITIONAL FUEL: 1.INTAM 0KG …" — each reason and its kilograms. */
-  additionalReasons: { reason: string; kg: number }[]
+  /** "ADDITIONAL FUEL: 6.OTHERS 200KG (FTL BUFFER)" — each reason, its kilograms, and the dispatcher's words. */
+  additionalReasons: { reason: string; kg: number; note?: string }[]
   /** Burn per tonne of ZFW above plan ("P1000KG BURN ADD 25KG"). */
   burnPerTonneZfw: number | null
   /** Extra burn 2000ft below plan. */

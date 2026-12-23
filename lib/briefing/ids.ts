@@ -5,6 +5,7 @@
  */
 
 import { scheduledOutMs } from "@/lib/utils/flight-day"
+import type { BriefingNoteScope } from "@/types/entities/briefing.types"
 
 /** "TR438" / "TGW438" → "438": the digits a flight number and a callsign share. */
 export const flightDigits = (n: string) => (n.match(/(\d+)[A-Z]?$/)?.[0] ?? n).replace(/^0+(?=\d)/, "")
@@ -33,4 +34,4 @@ export function flightBriefingId(f: {
 export const notamRecordId = (key: string) => `notam:${key}`
 
 export const routeRef = (dep: string, arr: string) => `${dep.toUpperCase()}-${arr.toUpperCase()}`
-export const noteId = (scope: "route" | "airport", ref: string) => `note:${scope}:${ref.toUpperCase()}`
+export const noteId = (scope: BriefingNoteScope, ref: string) => `note:${scope}:${ref.toUpperCase()}`
