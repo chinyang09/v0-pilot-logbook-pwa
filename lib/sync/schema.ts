@@ -68,8 +68,9 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   debrief times, the engine warm-up rule; null until chosen).
  * 11 adds a flight's `diversion` (where a diverted flight was going) and the
  *   settings' `experienceBefore` (hours flown before this logbook).
+ * 12 adds a roster day's `reportAt` (the report it was last read from).
  */
-export const SYNC_SCHEMA_VERSION = 11
+export const SYNC_SCHEMA_VERSION = 12
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -323,6 +324,7 @@ const SCHEDULE_ENTRY_FIELDS = {
   linkedFlightIds: opt("array"),
   sourceFile: opt("string"),
   importedAt: (src) => toTimestamp(src.createdAt) ?? 0,
+  reportAt: opt("number"),
 } satisfies FieldTable<ScheduleEntry>
 
 const CURRENCY_FIELDS = {

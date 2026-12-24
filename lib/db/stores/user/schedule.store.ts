@@ -171,6 +171,9 @@ export async function bulkUpsertScheduleEntries(
         // re-upload of the same report — 22 sync rows for nothing, and an
         // import summary claiming "22 standby/ground duties" changed.
         if (changedFields.every((field) => field === "importedAt")) continue
+        // Nor is hearing the same from a newer report: written — it is what
+        // stops an older one undoing this day — but not counted as a change.
+        const restamped = changedFields.every((field) => field === "importedAt" || field === "reportAt")
         await userDb.scheduleEntries.put(merged)
         toEnqueue.push({
           type: "update",
@@ -179,7 +182,7 @@ export async function bulkUpsertScheduleEntries(
           changedFields,
           baseSeq: existing.serverSeq ?? 0,
         })
-        updated++
+        if (!restamped) updated++
       } else {
         const newEntry: ScheduleEntry = {
           ...entry,

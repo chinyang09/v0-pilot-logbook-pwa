@@ -157,6 +157,12 @@ export interface ScheduleEntry {
   // Source tracking
   sourceFile?: string               // Original filename
   importedAt: number
+  /**
+   * "Generated on" of the newest schedule report this day was read from (epoch
+   * ms) — so an older report cannot put back what a newer one took off
+   * (`lib/utils/roster/roster-diff.ts`). Absent on a duty the pilot added.
+   */
+  reportAt?: number
 
   // Sync
   createdAt: number

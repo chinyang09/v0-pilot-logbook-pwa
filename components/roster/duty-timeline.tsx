@@ -1189,7 +1189,13 @@ function PointerStateRow({
     <div className="grid grid-cols-[1.4fr_1fr_1fr] rounded-lg bg-muted/50 px-1 py-1">
       {cells.map((c, i) => (
         <div key={i} className="min-w-0 px-1 min-[400px]:px-1.5">
-          <span className="block truncate text-[11px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
+          {/* One line: a second part that does not fit drops whole — on a phone
+              the rest's minimum was cut to "Mi…". */}
+          <span className="flex h-[1.25em] flex-wrap gap-x-1 overflow-hidden text-[11px] font-medium leading-tight text-muted-foreground">
+            {(c.caption || "\u00a0").split(" · ").map((part, j) => (
+              <span key={j} className="max-w-full truncate">{j > 0 ? `· ${part}` : part}</span>
+            ))}
+          </span>
           <span
             className={cn(
               "block truncate text-[13px] font-semibold leading-tight tabular-nums min-[400px]:text-sm",

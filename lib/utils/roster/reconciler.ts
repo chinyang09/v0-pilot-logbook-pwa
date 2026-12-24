@@ -1396,6 +1396,9 @@ export function reconcileRoster(
   for (const flight of existingFlights) {
     if (matchedFlightIds.has(flight.id) || onwardIds.has(flight.id)) continue;
     if (!dateInRange(flight.date, csvDateRange)) continue;
+    // Read from a NEWER report than this one: it was rostered after this one
+    // was printed, so its absence here says nothing.
+    if (staleAgainst(flight, input)) continue;
 
     if (isAirlineFlight(flight.flightNumber, input.airline)) {
       operations.push({

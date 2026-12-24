@@ -67,3 +67,52 @@ export function isSameSimSession(
   // lone sim on that date as the same session rather than adding another.
   return !existingCode && !existing.outTime;
 }
+
+export interface SimPair<S> {
+  session: S;
+  /** The logged session it is — the earliest, the one most likely edited or signed. */
+  keep: FlightLog | null;
+  /** Further copies of the same one, left by an earlier build. */
+  extras: FlightLog[];
+}
+
+/**
+ * Which logged session each of a report's sessions is, decided for ALL of
+ * them together. One at a time, EBT1 on the 10th claimed EBT2 on the 11th by
+ * its start time (both 02:30Z, a day apart is allowed) and binned it as a
+ * duplicate: two days' training at the same hour is the ordinary case.
+ * So the CODES are paired first, across the whole report, and only what is
+ * left on both sides is paired by its start time or for want of any detail.
+ */
+export function pairSimSessions<S extends { date: string; code: string; outUtc?: string }>(
+  existing: readonly FlightLog[],
+  sessions: readonly S[]
+): SimPair<S>[] {
+  const free = new Set(existing);
+  const apart = (f: FlightLog, s: S) =>
+    Math.abs(Date.parse(`${f.date}T00:00:00Z`) - Date.parse(`${s.date}T00:00:00Z`));
+  const claim = (s: S, ok: (f: FlightLog) => boolean): SimPair<S> => {
+    const found = [...free].filter(ok);
+    // The nearest day decides which it is; copies are ones on that same day.
+    const near = Math.min(...found.map((f) => apart(f, s)));
+    const [keep = null, ...extras] = found
+      .filter((f) => apart(f, s) === near)
+      .sort((a, b) => a.createdAt - b.createdAt);
+    for (const f of keep ? [keep, ...extras] : []) free.delete(f);
+    return { session: s, keep, extras };
+  };
+  const codeOf = (f: FlightLog) => (f.simSessionCode || "").toUpperCase();
+  const pairs = sessions.map((s) =>
+    claim(s, (f) => !!s.code && codeOf(f) === s.code && isSameSimSession(f, s))
+  );
+  return pairs.map((pair) => {
+    const { session: s } = pair;
+    if (!pair.keep) return claim(s, (f) => isSameSimSession(f, s));
+    // A copy with no code of its own, on the day already matched.
+    const day = pair.keep.date;
+    const more = [...free].filter((f) => !codeOf(f) && f.date === day && isSameSimSession(f, s));
+    for (const f of more) free.delete(f);
+    const [keep, ...extras] = [pair.keep, ...pair.extras, ...more].sort((a, b) => a.createdAt - b.createdAt);
+    return { session: s, keep, extras };
+  });
+}

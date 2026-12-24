@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/chrome-overlays";
 import { cn } from "@/lib/utils";
 import { formatDayAt, formatDayRange } from "@/lib/utils/date";
+import type { RosterChange } from "@/lib/utils/roster/roster-diff";
+import { RosterChangesList } from "./roster-changes";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 
 export interface ImportStage {
@@ -53,6 +55,7 @@ export function ImportStatusDialog({
   errorMsg,
   summary,
   totals,
+  changes,
   question,
   context,
   onDone,
@@ -64,6 +67,8 @@ export function ImportStatusDialog({
   summary: string | null;
   /** The report's own totals against the logbook's, once written. */
   totals?: ReportTotalsCheck | null;
+  /** The days whose roster the report changed. */
+  changes?: RosterChange[];
   question?: ImportQuestion | null;
   context?: string;
   onDone: () => void;
@@ -179,6 +184,17 @@ export function ImportStatusDialog({
 
         {summary && !errorMsg && !progress && !asking && (
           <p className="mt-4 text-sm text-foreground">{summary}</p>
+        )}
+
+        {changes && changes.length > 0 && summary && !errorMsg && !progress && !asking && (
+          <section className="mt-4" aria-label="Roster changes">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Roster Changes · {changes.length} {changes.length === 1 ? "Day" : "Days"}
+            </h3>
+            <div className="mt-1 max-h-[38dvh] overflow-y-auto overflow-x-hidden overscroll-contain">
+              <RosterChangesList changes={changes} />
+            </div>
+          </section>
         )}
 
         {totals && summary && !errorMsg && !progress && !asking && <TotalsCheck check={totals} />}

@@ -37,6 +37,8 @@ import {
   getLoggingProfile,
   getUserPreferences,
   bulkUpsertScheduleEntries,
+  updateScheduleEntry,
+  deleteScheduleEntry,
   addAircraft,
   updateAircraft,
   getAircraftType,
@@ -51,9 +53,19 @@ import {
 import {
   getReportWatermarks,
   recordReportImport,
+  recordRosterRead,
   stampsFor,
   type ReportSource,
 } from "@/lib/utils/roster/report-tracking";
+import {
+  flightDay,
+  planRosterDuties,
+  rosterByDay,
+  rosterChanges,
+  speaksFor,
+  type ReportDays,
+  type RosterChange,
+} from "@/lib/utils/roster/roster-diff";
 import type { AutoFillPreferences, ImportDefaults } from "@/types/db/stores.types";
 import { currencyFromReport, currencyOfCode } from "@/lib/utils/roster/currency-import";
 import { isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations";
@@ -76,7 +88,7 @@ import { importedFlightNumber } from "@/lib/utils/flight-seed";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 import { entryTypePatch, isSimulatorEntry } from "@/lib/utils/entry-type";
 import {
-  isSameSimSession,
+  pairSimSessions,
   looksLikeSimulator,
 } from "@/lib/utils/roster/sim-sessions";
 
@@ -109,6 +121,10 @@ export interface ExecutionResult {
   /** Standby / leave / off / ground duties written to the roster table. */
   groundDutiesCreated: number;
   groundDutiesUpdated: number;
+  /** Roster duties a newer report no longer carries, binned. */
+  groundDutiesWithdrawn: number;
+  /** The days whose roster this report changed, each with what stood there and what does now. */
+  rosterChanges: RosterChange[];
   personnelCreated: number;
   personnelUpdated: number;
   aircraftCreated: number;
@@ -553,10 +569,11 @@ async function applySimSessions(
     reportGeneratedAt: number | null | undefined;
     importSource: FlightLog["importSource"];
     reportStamps: Partial<FlightLog>;
+    rosterDays: ReportDays | null;
     result: ExecutionResult;
   }
 ): Promise<void> {
-  const { currentUser, reportGeneratedAt, importSource, reportStamps, result } =
+  const { currentUser, reportGeneratedAt, importSource, reportStamps, rosterDays, result } =
     ctx;
 
   let existingSims: FlightLog[] = [];
@@ -570,45 +587,56 @@ async function applySimSessions(
     // Can't read what's there — fall through and create (rare).
   }
 
-  for (const sim of simSessions) {
-    try {
-      const code = (sim.sessionCode || sim.component || "SIM").toUpperCase();
-      const incoming = { date: sim.date, code, outUtc: sim.outUtc };
-      const already = existingSims.filter((f) =>
-        isSameSimSession(f, incoming)
-      );
+  const today = new Date().toISOString().slice(0, 10);
+  // A session still ahead is the company's plan, unless it is closed or a
+  // newer report than this one has already spoken for it.
+  const isPlan = (f: FlightLog) =>
+    f.date >= today &&
+    !f.signature &&
+    !f.isLocked &&
+    !(f.scheduleReportAt && reportGeneratedAt && f.scheduleReportAt > reportGeneratedAt);
 
-      if (already.length > 0) {
-        // Collapse anything a previous build duplicated: keep the earliest
-        // (the one the user has most likely edited or signed) and drop the
-        // rest, so the list stops growing an entry per upload.
-        const [keep, ...extras] = [...already].sort(
-          (a, b) => a.createdAt - b.createdAt
-        );
+  const pairs = pairSimSessions(
+    existingSims,
+    simSessions.map((sim) => ({
+      sim,
+      date: sim.date,
+      code: (sim.sessionCode || sim.component || "SIM").toUpperCase(),
+      outUtc: sim.outUtc,
+    }))
+  );
+  for (const { session, keep, extras } of pairs) {
+    const { sim, code } = session;
+    try {
+      if (keep) {
+        // Collapse what an earlier build duplicated.
         for (const extra of extras) {
           await deleteFlight(extra.id);
-          existingSims = existingSims.filter((f) => f.id !== extra.id);
           result.simDuplicatesRemoved++;
         }
+        const patch: Partial<FlightLog> = {};
         // Backfill the identity fields on the survivor so the next import
         // recognises it without needing the structural fallback.
         if (!isSimulatorEntry(keep) || !keep.simSessionCode) {
-          await updateFlight(keep.id, {
-            ...entryTypePatch("simulator"),
-            simSessionCode: keep.simSessionCode || code,
-          });
+          Object.assign(patch, entryTypePatch("simulator"), { simSessionCode: keep.simSessionCode || code });
         }
+        // Moved while still ahead: the logbook held the old hour, and the
+        // Flight Deck told the pilot to be there then.
+        if (isPlan(keep) && sim.outUtc && sim.inUtc && (keep.date !== sim.date || keep.outTime !== sim.outUtc || keep.inTime !== sim.inUtc)) {
+          const next = buildSimFlight(sim, currentUser, reportGeneratedAt, importSource);
+          Object.assign(patch, reportStamps, {
+            date: next.date,
+            outTime: next.outTime,
+            inTime: next.inTime,
+            simulatedInstrumentTime: next.simulatedInstrumentTime,
+          });
+          result.updated++;
+        }
+        if (Object.keys(patch).length > 0) await updateFlight(keep.id, patch);
         continue;
       }
-
-      const payload = buildSimFlight(
-        sim,
-        currentUser,
-        reportGeneratedAt,
-        importSource
-      );
-      const created = await addFlight({ ...payload, ...reportStamps });
-      existingSims.push(created);
+      const payload = buildSimFlight(sim, currentUser, reportGeneratedAt, importSource);
+      await addFlight({ ...payload, ...reportStamps });
       result.simSessionsCreated++;
     } catch (error) {
       result.errors.push({
@@ -616,6 +644,15 @@ async function applySimSessions(
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }
+  }
+
+  // Sessions still ahead that the company has taken off.
+  const claimed = new Set(pairs.flatMap((p) => [p.keep?.id, ...p.extras.map((f) => f.id)]));
+  for (const f of existingSims) {
+    if (claimed.has(f.id) || !rosterDays || !f.scheduleReportAt || !isPlan(f)) continue;
+    if (!speaksFor(rosterDays, flightDay(f, rosterDays.offsetMin))) continue;
+    await deleteFlight(f.id);
+    result.deleted++;
   }
 }
 
@@ -731,6 +768,8 @@ export async function executeRosterImport(
     simSessionsCreated: 0,
     groundDutiesCreated: 0,
     groundDutiesUpdated: 0,
+    groundDutiesWithdrawn: 0,
+    rosterChanges: [],
     simDuplicatesRemoved: 0,
     personnelCreated: 0,
     personnelUpdated: 0,
@@ -785,6 +824,13 @@ export async function executeRosterImport(
   // The airline a bare report number takes: the pilot's own.
   const airline =
     (await resolvePilotAirline(storedPrefs?.logging?.airline, currentUser.organization)) ?? REPORT_FORMAT_AIRLINE;
+
+  // The roster as it stood, for saying what this report changed.
+  const rosterNow = async () =>
+    plan.rosterDays
+      ? rosterByDay(await userDb.flights.toArray(), await userDb.scheduleEntries.toArray(), plan.rosterDays)
+      : null;
+  const rosterBefore = await rosterNow();
 
   // ----- 1. Personnel (always applied; not part of user-reviewed diff) -----
   //
@@ -1024,12 +1070,13 @@ export async function executeRosterImport(
 
   // ----- 3. Sim sessions → logbook flight entries (deduped on re-import) ----
   const simSessions = options.simSessions ?? [];
-  if (simSessions.length > 0) {
+  if (simSessions.length > 0 || plan.rosterDays) {
     await applySimSessions(simSessions, {
       currentUser,
       reportGeneratedAt,
       importSource,
       reportStamps,
+      rosterDays: plan.rosterDays,
       result,
     });
   }
@@ -1044,9 +1091,23 @@ export async function executeRosterImport(
   //
   // `bulkUpsertScheduleEntries` keys on date + dutyCode and enqueues for sync,
   // so re-importing the same report updates rather than duplicates.
-  const groundDuties = plan.groundDuties ?? [];
-  if (groundDuties.length > 0) {
+  //
+  // And what the report no longer carries is withdrawn (`roster-diff.ts`).
+  const reported = plan.groundDuties ?? [];
+  if (reported.length > 0 || plan.rosterDays) {
     try {
+      const { write: groundDuties, withdraw } = planRosterDuties({
+        report: plan.rosterDays,
+        generatedAt: scheduleGeneratedAt,
+        duties: reported,
+        entries: await userDb.scheduleEntries.toArray(),
+        flights: await userDb.flights.toArray(),
+      });
+      for (const entry of withdraw) {
+        await updateScheduleEntry(entry.id, { reportAt: scheduleGeneratedAt ?? undefined });
+        await deleteScheduleEntry(entry.id);
+        result.groundDutiesWithdrawn++;
+      }
       const { created, updated } = await bulkUpsertScheduleEntries(
         groundDuties.map((duty) => ({
           date: duty.date,
@@ -1059,6 +1120,7 @@ export async function executeRosterImport(
           sectors: [],
           crew: [],
           importedAt: Date.now(),
+          ...(scheduleGeneratedAt ? { reportAt: scheduleGeneratedAt } : {}),
         }))
       );
       result.groundDutiesCreated += created;
@@ -1192,6 +1254,16 @@ export async function executeRosterImport(
     // Watermarks are advisory — never fail an import over them.
   }
 
+  const rosterAfter = await rosterNow();
+  if (rosterBefore && rosterAfter) {
+    result.rosterChanges = rosterChanges(rosterBefore, rosterAfter);
+    await recordRosterRead({
+      generatedAt: scheduleGeneratedAt ?? null,
+      importedAt: Date.now(),
+      range: plan.rosterDays!.range,
+      changes: result.rosterChanges,
+    }).catch(() => {});
+  }
   result.touchedFlightIds = touchedFlightIds;
   return result;
 }

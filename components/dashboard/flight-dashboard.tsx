@@ -98,7 +98,7 @@ import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
 
-/** The tiles a standby has nothing for: no legs, no OFP, no sunrise to fly through. */
+/** The tiles a standby or a simulator day has nothing for: no legs, no OFP, no sunrise to fly through. */
 const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
 
 /** How far either side of now a duty's gates and aeroplane are worth asking about. */
@@ -455,12 +455,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       ? sbyNow.startMs
       : (nextStandby?.atMs ?? status.duty.next?.reportMs ?? null)
   const defaultId = onDuty ? status.duty.active!.id : sbyNow ? sbyNow.id : (nextStandby?.id ?? status.duty.next?.id ?? null)
-  // Every duty the timeline can select — with flying in it, or a standby —
+  // Every duty the timeline can select — flying, a standby or a simulator —
   // past ones included, in time order. The default (in progress or next) is
   // among them; where the pipeline names it otherwise, it is put in where it
   // falls.
   const selectable = React.useMemo(
-    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby").map((dp) => dp.id)),
+    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby" || dp.dutyKind === "training").map((dp) => dp.id)),
     [allDutyPeriods],
   )
   const choices: DutyChoice[] = React.useMemo(() => {
@@ -485,28 +485,40 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const index = at - Math.max(0, defaultIndex)
   const current = onDuty && index === 0
   const dutyAtMs = choice?.atMs ?? null
-  // The chosen duty is a standby: no flights, no airports — its window only.
+  // The chosen duty is a standby or a simulator day: no flights, no airports —
+  // its window only. A simulator was taken for a flight duty: an empty "SIM"
+  // tile, an "FDP" it has none of, and "Off Duty" while in it.
   const standby = React.useMemo(() => {
     const dp = choice?.period
-    if (!dp || dp.dutyKind !== "standby") return null
+    if (!dp || (dp.dutyKind !== "standby" && dp.dutyKind !== "training")) return null
     const w = dutyWindow(dp)
     if (!w) return null
+    if (dp.dutyKind === "training") {
+      return {
+        startMs: w.startMs,
+        endMs: w.endMs,
+        current: index === 0 && onDuty,
+        code: "Simulator",
+        sessions: (dp.flightIds ?? []).flatMap((id) => flightsById.get(id) ?? []),
+      }
+    }
     return {
       startMs: w.startMs,
       endMs: w.endMs,
+      sessions: null,
       current: index === 0 && !!sbyNow && sbyNow.id === dp.id,
       code: dp.standbyKind === "airport" ? "Airport Standby" : "Standby",
     }
-  }, [choice, index, sbyNow])
+  }, [choice, index, sbyNow, onDuty, flightsById])
   const fdp = React.useMemo(() => {
-    if (current || !choice || choice.period?.dutyKind === "standby") return null
+    if (current || !choice || standby) return null
     if (index === 0 && status.duty.next) {
       const n = status.duty.next
       return n.plannedFdpMinutes > 0 ? { planned: n.plannedFdpMinutes, max: n.maxFdpMinutes } : null
     }
     const dp = choice.period
     return dp && dp.maxFdpMinutes > 0 ? { planned: fdpMinutesOf(dp), max: dp.maxFdpMinutes } : null
-  }, [current, choice, index, status.duty.next])
+  }, [current, choice, index, status.duty.next, standby])
   // The limits in detail, as of the minute: the chosen duty's share when it
   // is not counted yet.
   const nowMinute = Math.floor(now / 60_000)
@@ -646,7 +658,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // the standby, and an hour past its end.
   const windows = React.useMemo<StationWindow[]>(
     () =>
-      standby
+      standby?.sessions
+        ? []
+        : standby
         ? [{ station: stations[0], role: "dep", label: "SBY", atMs: standby.startMs, fromMs: standby.startMs, toMs: standby.endMs + WINDOW_MS }]
         : stationWindows(times),
     [standby, stations, times],

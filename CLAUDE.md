@@ -60,7 +60,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 
 | Area | What it pins down |
 |---|---|
-| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass timeline sums and acclimatisation equal their per-item definitions, the rolling windows in six time zones, the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Quick Check's violations, what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
+| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass timeline sums and acclimatisation equal their per-item definitions, the rolling windows in six time zones, the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Quick Check's violations, what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
@@ -987,6 +987,26 @@ that out. Both are now the review's **Check** tab: unticked, saying why ("You
 deleted this 2 days ago"), and an import that has any always opens the review.
 `isAutoApplied` is the ONE rule for the plan and the dialog. Simulator
 sessions and roster days still come back: there the report is the authority.
+
+**A new roster is read for what it no longer SAYS** (`lib/utils/roster/roster-diff.ts`,
+Dec 2026, the pilot's audit). Roster duties were only ever ADDED: a standby
+the company turned into leave stayed beside it for good (production held four
+such days), counted toward the limits and could be the deck's next duty; and
+an OLDER report put back what a newer one had withdrawn.
+
+| | Rule |
+|---|---|
+| the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
+| a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`. Nor does it offer a flight a newer report brought for removal |
+| a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
+| a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
+| said | `rosterChanges`: each changed day, what stood there struck through beside what does now, in the finished import's dialog and kept on the Import page as **Last Roster** with when the report was generated (`recordRosterRead`). Only days inside what was held: a new month is a new roster, not a list of changes |
+
+Simulator sessions are paired with the logged ones ALL TOGETHER
+(`pairSimSessions`): codes first, start times for what is left. One at a time,
+EBT1 took EBT2 a day later at the same hour for a copy of itself and binned
+it. A session's date is shifted to UTC with its time, as a ground duty's is.
 
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
@@ -2032,6 +2052,14 @@ pilot's OWN arrangement, never stored — the duty takes the flights' place
 GROWING into it, a whole row or column along an edge at a time; no tile moves
 away or shrinks. Arrange shows the stored arrangement as it is (the empty
 cells included) — it is the flight duty's home screen being arranged.
+
+**A SIMULATOR day is a duty with no flying in it** (Dec 2026, the pilot's
+audit), so it goes through the same field (`brief.duty.standby`, with its
+`sessions`): the duty tile takes the flights' place and says "Simulator in
+15:45", "2:57 left in sim", Start and End; the card adds the session, where
+and the instructor, and **Open ›** to its entry. It was taken for a flight
+duty: an empty "SIM" tile, an "FDP" of 4:00 it has none of, and "Off Duty"
+while in it. A positioning-only duty's figure is "Duty", not "FDP".
 
 **The Flight Deck is read along a TIMELINE** (the owner, Nov 2026: "instead
 of timeline being shown on a flight card, and selection of flights turning the
@@ -8099,3 +8127,8 @@ When making changes, be aware of these high-impact files:
 - Do not put a flight card action that belongs to ONE leg in the card's title bar — on the leg (`DivertLeg`, `OooiNow`, Open); the title gives way to it on a 360px phone
 - Do not put hours from before this logbook in a recent window, the 90-day recency or a duty limit — they are totals only; and do not count PIC U/S as certified on the co-pilot's own signature
 - Do not add a second way to name an aircraft's type for a breakdown — `aircraftTypeResolver`
+- Do not only ADD what a schedule report holds — what it no longer carries is withdrawn (`planRosterDuties`), and never on a day it could not read, for a duty the pilot wrote or changed, or against a newer report
+- Do not match a report's simulator sessions one at a time, or by start time before every code is paired (`pairSimSessions`)
+- Do not finish an import that changed the roster with counts alone — the days are listed (`rosterChanges`)
+- Do not give a simulator day an FDP, a flight tile or "Off Duty" while it runs — it is chosen like a standby, with its sessions
+- Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)

@@ -5,6 +5,7 @@
  * branches of the unified import button (and drifted). One definition now.
  */
 
+import type { FlightLog } from "@/types/entities/flight.types";
 import type { ReconcilerOperation } from "./reconciler";
 
 /** Op kinds that are safe to apply without the user opting in per row. */
@@ -46,11 +47,13 @@ export function isAutoApplied(op: ReconcilerOperation): boolean {
  * class of change that never gets looked at.
  */
 export function applyDefaultAcceptance(
-  operations: ReconcilerOperation[]
+  operations: ReconcilerOperation[],
+  /** A flight ahead the company has dropped: its removal is offered ticked. */
+  withdrawn: (flight: FlightLog) => boolean = () => false
 ): AcceptedOperation[] {
   return operations.map((op) => ({
     ...op,
-    accepted: isAutoApplied(op),
+    accepted: isAutoApplied(op) || (op.kind === "delete_missing" && withdrawn(op.flight)),
   }));
 }
 

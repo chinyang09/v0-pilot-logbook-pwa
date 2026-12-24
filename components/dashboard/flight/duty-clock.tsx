@@ -14,6 +14,7 @@
  * | inside its FDP | On Duty | "2:35 FDP left" at that instant; on duty now, a live delay or an exceeded FDP first |
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
+ * | a simulator day | Off / On Duty | "Simulator in 5:20", "2:10 left" — no FDP, it has none |
  * | nothing ahead | Off Duty | the rest to legal |
  *
  * A duty on another day than today names it, muted at the right. The card
@@ -136,7 +137,7 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
     return make(w.startMs, w.startMs, w.startMs + fdpMinutesOf(dp) * MIN, dp.maxFdpMinutes, duty.index < 0)
   }
   if (phase === "on_duty" && active) {
-    if (active.maxFdpMinutes <= 0) return null
+    if (active.maxFdpMinutes <= 0 && !active.notFdp) return null
     const fdpOpen = active.startMs - (active.fdpElapsedMinutes - active.elapsedMinutes) * MIN
     // "Sch" is the SCHEDULE — the last leg's scheduled IN, the STA the flight
     // tile prints. It read the OUT + the planned block once off blocks, which
@@ -157,7 +158,8 @@ function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
     { key: "start", label: "Report", value: brief.clock(c.startMs), morph: "duty-start" },
     {
       key: "fdp",
-      label: "FDP",
+      // A duty of positioning alone is no flight duty period (para 8).
+      label: brief.duty.period?.dutyKind === "positioning" ? "Duty" : "FDP",
       value: formatDutyClock(c.fdpMin),
       max: c.maxMin > 0 ? formatDutyClock(c.maxMin) : undefined,
       tone: over ? "fail" : undefined,
@@ -225,6 +227,25 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
     const before = t < sb.startMs
     const inside = !before && t < sb.endMs
     const short = before && r ? !r.compliant : false
+    if (sb.sessions) {
+      return {
+        state: inside ? "On Duty" : before ? "Off Duty" : "Duty Complete",
+        stateTone: short ? "action_required" : "current",
+        headline: short
+          ? `Rest short by ${formatDutyClock(r!.requiredRestMinutes - r!.restMinutes)}`
+          : before
+            ? `${sb.code} in ${spanText((sb.startMs - t) / MIN)}`
+            : inside
+              ? `${formatDutyClock(Math.round((sb.endMs - t) / MIN))} left in sim`
+              : `${formatDutyClock(len)} in sim`,
+        when: whenOf(sb.startMs),
+        figures: [
+          { key: "begin", label: "Start", value: clock(sb.startMs), morph: "duty-from" },
+          { key: "until", label: "End", value: clock(sb.endMs), morph: "duty-until" },
+        ],
+        tone: short ? "fail" : null,
+      }
+    }
     return {
       state: inside ? `On ${sb.code}` : before ? "Off Duty" : `${sb.code} Done`,
       stateTone: short ? "action_required" : "current",
@@ -265,7 +286,7 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
         headline:
           late && stateTone === "current"
             ? late.headline
-            : active.exceeded
+            : active.exceeded || active.notFdp
               ? status.dutyAction.headline
               : `${formatDutyClock(Math.max(0, left))} FDP left`,
         figures,

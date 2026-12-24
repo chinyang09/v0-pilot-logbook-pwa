@@ -22,6 +22,11 @@ import { cn } from "@/lib/utils"
 import { useFlights } from "@/hooks/data/use-flights"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
+import { RosterChangesList } from "@/components/import/roster-changes"
+import { ReadOnlyRow } from "@/components/ui/settings-row"
+import { useLastRoster } from "@/hooks/data/use-last-roster"
+import { formatDayAt, formatDayRange } from "@/lib/utils/date"
+import { formatZulu } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
 
 /** Hand the browser a file to save. iOS's installed app offers it to the share sheet. */
@@ -47,6 +52,7 @@ const READS = [
 export default function ImportPage() {
   useMainPanelFullWidth(true)
   const { open, take, working, element } = useImportPicker({ onComplete: () => void refreshAllData() })
+  const roster = useLastRoster()
   const [over, setOver] = useState(false)
   const { flights, isLoading: flightsLoading } = useFlights()
   const { preferences } = usePreferences()
@@ -98,6 +104,18 @@ export default function ImportPage() {
             <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
           </button>
         </FormSection>
+
+        {roster && (
+          <FormSection title="Last Roster">
+            {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, "UTC")} ${formatZulu(roster.generatedAt, preferences.display)}`} />}
+            <ReadOnlyRow label="Covers" value={formatDayRange(roster.range.start, roster.range.end)} />
+            {roster.changes.length > 0 ? (
+              <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />
+            ) : (
+              <ReadOnlyRow label="Changes" value="None" />
+            )}
+          </FormSection>
+        )}
 
         <FormSection title="Export">
           <button

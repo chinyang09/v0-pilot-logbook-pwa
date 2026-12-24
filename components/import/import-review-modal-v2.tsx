@@ -95,7 +95,7 @@ const BUCKET_META: Record<
     label: "Remove",
     tone: "delete",
     selectable: true,
-    hint: "In your logbook but missing from this report. Tick to delete.",
+    hint: "Not on this report. A flight ahead that the company took off is ticked; untick to keep it.",
   },
   protected: {
     label: "Protected",
@@ -237,8 +237,8 @@ export function ImportReviewModalV2({
 
   if (!plan) return null;
 
-  const getAccept = (index: number, defaultValue: boolean) =>
-    acceptance.has(index) ? acceptance.get(index)! : defaultValue;
+  // As the plan has it (a flight the company dropped is already ticked) until the pilot says.
+  const getAccept = (index: number) => acceptance.get(index) ?? plan.operations[index].accepted;
 
   const setAccept = (index: number, value: boolean) => {
     setAcceptance((prev) => {
@@ -292,7 +292,7 @@ export function ImportReviewModalV2({
 
   const handleConfirm = () => {
     const updatedOperations = plan.operations.map((op, index) => {
-      const accepted = isAutoApplied(op) ? true : getAccept(index, false);
+      const accepted = isAutoApplied(op) ? true : getAccept(index);
 
       // Deliberate opt-out: swap our calculated day/night figures back to the
       // company's for this flight only. Untouched otherwise — our calculator
@@ -325,7 +325,7 @@ export function ImportReviewModalV2({
   };
 
   const countAccepted = (bucket: Bucket) =>
-    partitioned[bucket].filter((e) => getAccept(e.index, false)).length;
+    partitioned[bucket].filter((e) => getAccept(e.index)).length;
 
   const checkAccepted = countAccepted("check");
   const consultAccepted = countAccepted("consult");
@@ -438,7 +438,7 @@ export function ImportReviewModalV2({
                 tone={
                   isUserAuthored(op) ? "conflict" : meta?.tone ?? "safe"
                 }
-                checked={meta?.selectable ? getAccept(index, false) : undefined}
+                checked={meta?.selectable ? getAccept(index) : undefined}
                 onCheckedChange={
                   meta?.selectable ? (v) => setAccept(index, v) : undefined
                 }

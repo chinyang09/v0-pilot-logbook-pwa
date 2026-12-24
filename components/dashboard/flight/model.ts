@@ -67,11 +67,12 @@ export interface FlightBrief {
      */
     estimate: DutyInEstimate | null
     /**
-     * The chosen duty is a STANDBY (the owner, Nov 2026: on standby the
-     * flight tiles are not applicable) — its window, and whether it is the one
-     * in progress. The flights and airport tiles step aside while it is set.
+     * The chosen duty has NO FLYING in it — a STANDBY (the owner, Nov 2026: on
+     * standby the flight tiles are not applicable), or a SIMULATOR day, with
+     * its logged sessions — its window, and whether it is the one in progress.
+     * The tiles about a flight step aside while it is set.
      */
-    standby: { startMs: number; endMs: number; current: boolean; code: string } | null
+    standby: { startMs: number; endMs: number; current: boolean; code: string; sessions: FlightLog[] | null } | null
   }
   /** The four rolling limits in detail: headroom, what fills them, roll-off, the next duty's share (`limitDetails`). */
   limits: LimitDetail[]

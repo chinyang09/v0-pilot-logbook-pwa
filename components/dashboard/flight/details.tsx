@@ -24,7 +24,8 @@ import { circadianWords, dutyCore, FdpBar, type DutyCore } from "./duty-clock"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import { cn } from "@/lib/utils"
-import { formatDay } from "@/lib/utils/date"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { utcInstant } from "@/lib/utils/roster/roster-days"
 import { REQ_TONE } from "./instruments"
 import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
 import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
@@ -95,10 +96,13 @@ export function widgetContent(
   foot?: React.ReactNode
 } {
   const fdp: WidgetAction = { id: "fdp", label: "FDP", run: () => ctx.go(WIDGET_HREF.duty!) }
+  // A simulator day has no flight card to open its entry from.
+  const session = brief.duty.standby?.sessions?.[0]
+  const openSession: WidgetAction[] = session ? [{ id: "open", label: "Open", run: () => ctx.openFlight(session.id) }] : []
   switch (id) {
     case "duty":
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
-      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} /> : null, actions: [fdp] }
+      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} /> : null, actions: [...openSession, fdp] }
     case "flight": {
       // The flight card is the legs and the crew; the FDP is the duty card's
       // (the owner, Dec 2026: "flight card no longer deals with FDP").
@@ -346,6 +350,26 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const dp = duty.period
     const len = Math.round((sb.endMs - sb.startMs) / MIN_MS)
     const r = dp?.restBefore ?? null
+    if (sb.sessions) {
+      // What the training record says of each session, off its logbook entry.
+      const named = sb.sessions.length > 1
+      const sessions = sb.sessions.flatMap((s): DutyRow[] => {
+        const code = s.simSessionCode || s.aircraftType || "Simulator"
+        const at = /(?:^|— )@ ([^—]+)/.exec(s.remarks ?? "")?.[1]?.trim()
+        return [
+          { label: named ? code : "Session", value: named ? `${clock(utcInstant(s.date, s.outTime) ?? sb.startMs)}` : code, sub: at },
+          ...(s.picName && s.picName !== "Self" ? [{ label: "Instructor", value: s.picName }] : []),
+        ]
+      })
+      return [
+        ...(sb.current ? [] : last),
+        ...(!sb.current && r ? [restRow(r)] : []),
+        { label: "Start", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from", at: sb.startMs },
+        { label: "Length", value: span(len) },
+        { label: "End", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
+        ...sessions,
+      ]
+    }
     const counted = dp?.countedDutyMinutes ?? (dp?.standbyKind === "airport" ? 0 : Math.round(len * 0.2))
     return [
       ...(sb.current ? [] : last),
@@ -689,6 +713,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   const binding = tightestLimit(atPointer)
   const change = React.useMemo(() => (binding ? nextLimitChange(brief.rolling, binding.id, readAt) : null), [brief.rolling, binding, readAt])
   if (!binding) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
+  const startsMs = brief.rolling.blocks[0]?.startMs ?? null
   const toneClass = (state: LimitAt["state"]) => (state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground")
   const NONE = "—"
   const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
@@ -711,6 +736,10 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
     tight && ahead
       ? { label: "Tightest Ahead", value: leftText(tight.leftMinutes), sub: `${SHORT.get(ahead.x.id)} · ${shortDay(tight.date)}`, tone: tightTone }
       : { label: "Tightest Ahead", value: NONE },
+    // A logbook younger than the year: what was flown before it is not in the figures.
+    ...(startsMs !== null && startsMs > readAt - 365 * 86_400_000
+      ? [{ label: "Counted From", value: formatDayAt(startsMs, "UTC", { weekday: false }), sub: "Logbook starts" }]
+      : []),
   ]
   return (
     <div>

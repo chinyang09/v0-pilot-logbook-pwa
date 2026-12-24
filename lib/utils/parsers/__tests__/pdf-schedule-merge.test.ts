@@ -39,7 +39,8 @@ vi.mock("@/lib/db", () => {
       flights: { toArray: vi.fn(async () => []) },
     },
     isLiveFlight: (f: { deletedAt?: number }) => f.deletedAt === undefined,
-    getAirportByIata: vi.fn(async (iata: string) => airports[iata?.toUpperCase()] ?? null),
+    getAirportTimeInfo: vi.fn(() => ({ offset: 8 })),
+  getAirportByIata: vi.fn(async (iata: string) => airports[iata?.toUpperCase()] ?? null),
     getAllPersonnel: vi.fn(async () => []),
     getCurrentUserPersonnel: vi.fn(async () => ({
       id: "self",

@@ -68,6 +68,7 @@ vi.mock("../shared/airport-enricher", () => ({
 import { extractPdfRows } from "../extractors/pdf.extractor";
 import { parseScheduleCSV, readReportSubject } from "../schedule-parser";
 import type { NormalizedDocument } from "../types";
+import { speaksFor } from "@/lib/utils/roster/roster-diff";
 
 async function loadReport(): Promise<NormalizedDocument> {
   const buf = readFileSync(
@@ -114,6 +115,15 @@ describe("schedule PDF — October 2026 report", () => {
       ["2026-10-13", "01:30", "07:30"],
       ["2026-10-14", "05:15", "11:15"],
     ]);
+  });
+
+  it("speaks for every day of its month, the overnight's second one included", async () => {
+    // What a later report is held to when it withdraws a duty (`roster-diff.ts`).
+    const { rosterDays } = await parseScheduleCSV(await loadReport());
+    expect(rosterDays).toMatchObject({ offsetMin: 480, unread: [] });
+    const silent = Array.from({ length: 31 }, (_, i) => `2026-10-${String(i + 1).padStart(2, "0")}`)
+      .filter((day) => !speaksFor(rosterDays, day));
+    expect(silent).toEqual([]);
   });
 
   it("names its subject before anything is parsed", async () => {
