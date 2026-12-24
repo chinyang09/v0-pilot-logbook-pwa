@@ -124,7 +124,7 @@ export function DutyCardBody({ entry, displayPrefs, calledOutAt, through, days =
     <div className="relative flex items-start gap-2">
       {/* The leading stripe: a duty reads as one before its words do. */}
       <span aria-hidden className={cn("absolute -left-3 top-0 bottom-0 w-1 rounded-r-full", tone.stripe)} />
-      <div className="flex w-16 shrink-0 flex-col items-center justify-start">
+      <div className="flex w-[4.25rem] shrink-0 flex-col items-center justify-start">
         <div className={cn("text-6xl font-bold leading-none tracking-tight", tone.text)}>{day}</div>
         <div className="mt-0.5 text-base tracking-wide text-muted-foreground">
           {month} {year}

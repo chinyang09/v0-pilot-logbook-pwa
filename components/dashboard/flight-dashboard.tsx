@@ -213,6 +213,24 @@ function useAirportsByIcao(icaos: readonly string[]): Map<string, Airport> {
   return found?.key === key ? found.map : seen
 }
 
+/** A stacked `TileRows` row, and the gap over the first, px. */
+const DUTY_ROW_PX = 43
+const DUTY_ROWS_GAP_PX = 9
+
+/** The duty tile with height to spare: its face, then the rows its card adds. */
+function WideDuty({ brief, size }: { brief: FlightBrief; size: TileSize }) {
+  const rows = dutyRows(brief)
+    .filter((r) => !r.morph && !r.pairs && !r.cardOnly)
+    // Narrower than a phone's row, the value alone: its words would be cut.
+    .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))
+  return (
+    <>
+      <DutyFace brief={brief} size={size} />
+      <TileRows stacked rows={rows} maxPx={rows.length * DUTY_ROW_PX + DUTY_ROWS_GAP_PX} />
+    </>
+  )
+}
+
 /** A card's header: the face at the card's full width (in face units — thirds of the row). */
 const CARD_SIZE: TileSize = { cols: 3, rows: 1 }
 
@@ -228,21 +246,11 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
   const wide = !inCard && fill
   switch (id) {
     case "duty":
-      // The duty clock's face; a tile with room says the rest of its card's table under it.
-      return (
-        <>
-          <DutyFace brief={brief} inCard={inCard} size={size} />
-          {/* Narrower than a phone's row, the value alone: its words would be cut. */}
-          {wide && (
-            <TileRows
-              stacked
-              rows={dutyRows(brief)
-                .filter((r) => !r.morph && !r.pairs && !r.cardOnly)
-                .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))}
-            />
-          )}
-        </>
-      )
+      // The duty clock's face; a tile with room says the rest of its card's
+      // table under it — in no more height than those rows need: sharing the
+      // tile evenly, one row left an empty half and squeezed out the FDP bar.
+      if (!wide) return <DutyFace brief={brief} inCard={inCard} size={size} />
+      return <WideDuty brief={brief} size={size} />
     case "flight":
       return <FlightFace brief={brief} size={size} inCard={inCard} fill={wide} />
     case "airport":

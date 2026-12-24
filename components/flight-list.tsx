@@ -19,7 +19,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import type { FlightLog } from "@/lib/db";
 import { deleteFlight, restoreFlight } from "@/lib/db";
-import { showUndoToast } from "@/lib/utils/undo-toast";
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast";
 import { parseYMDLocal as parseDateLocal } from "@/lib/utils/date";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import type { DisplayPreferences } from "@/types/db/stores.types";
@@ -896,9 +896,10 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           return;
         }
         if (action === "share") {
-          // TODO: sharing a flight (a rendered card / an ICS / a CSV row) is
-          // not designed yet. Left as an explicit no-op rather than a menu
-          // item that silently does nothing under a different name.
+          const { shareFlight } = await import("@/lib/utils/share-flight");
+          const done = await shareFlight(source);
+          if (done === "copied") showToast("Flight copied");
+          if (done === "failed") showToast("Couldn't share this flight");
           return;
         }
         const { addFlight } = await import("@/lib/db");

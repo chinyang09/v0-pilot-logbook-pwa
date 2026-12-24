@@ -225,16 +225,16 @@ function SettingsRow({
       }`}
       {...(onClick ? pressableRow(onClick, `${label}, ${value || placeholder || "not set"}`) : {})}
     >
-      <span className="text-foreground">{label}</span>
-      <div className="flex items-center gap-2">
+      <span className="mr-4 shrink-0 text-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-2">
         {children || (
-          <span className={value ? "text-foreground" : "text-muted-foreground"}>
+          <span className={cn("min-w-0 text-right", value ? "text-foreground" : "text-muted-foreground")}>
             {value || placeholder || "-"}
           </span>
         )}
-        {icon && <span className="text-muted-foreground">{icon}</span>}
+        {icon && <span className="shrink-0 text-muted-foreground">{icon}</span>}
         {showChevron && (
-          <ChevronRight className="h-5 w-5 text-muted-foreground/50" />
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/50" />
         )}
       </div>
     </div>
@@ -2408,8 +2408,11 @@ function FlightFormImpl({
   );
   // The form knows where the flight is in its own sequence: the first of
   // OUT / OFF / ON / IN still blank is the one that happens next.
+  // Only OUT and IN outside a flight flown: a passenger is not told when the
+  // wheels left, and a simulator has none — the form pointed at Off next.
+  const wheels = entryKind === "flight";
   const nextStamp = canStampNow
-    ? (["outTime", "offTime", "onTime", "inTime"] as const).find((k) => !formData[k]) ?? null
+    ? (wheels ? (["outTime", "offTime", "onTime", "inTime"] as const) : (["outTime", "inTime"] as const)).find((k) => !formData[k]) ?? null
     : null;
   // Flight tracking's times, as they stand against the form's: held back
   // (shown muted in a blank row) or as written and never confirmed.
@@ -2977,6 +2980,7 @@ function FlightFormImpl({
             />
           </SwipeableRow>
 
+          {(wheels || formData.offTime) && (
           <SwipeableRow onClear={() => clearField("offTime")}>
             <TimeRow
               label="Off"
@@ -2994,7 +2998,9 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
+          {(wheels || formData.onTime) && (
           <SwipeableRow onClear={() => clearField("onTime")}>
             <TimeRow
               label="On"
@@ -3012,6 +3018,7 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
           <SwipeableRow onClear={() => clearField("inTime")}>
             <TimeRow
@@ -3293,11 +3300,7 @@ function FlightFormImpl({
 
         {/* A positioning sector was not flown by this pilot: no role, no
             landings, no approaches to record. */}
-        {entryKind !== "positioning" && (
-        <>
-        </>
-        )}
-        {lowerStage >= 2 && (
+        {lowerStage >= 2 && entryKind !== "positioning" && (
         <>
         {/* DUTY Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
@@ -3403,6 +3406,7 @@ function FlightFormImpl({
         {lowerStage >= 3 && (
         <>
         {/* APPROACHES Section */}
+        {entryKind !== "positioning" && (
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -3456,13 +3460,12 @@ function FlightFormImpl({
             </div>
           ))}
 
-          <button
-            onClick={addApproach}
-            className="w-full py-3 px-4 flex items-center justify-center gap-2 text-primary"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Approach</span>
-          </button>
+          <div className="flex items-center justify-center py-1.5 row-divider">
+            <Button variant="ghost" size="sm" className="h-9 px-3 text-xs text-primary" onClick={addApproach}>
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              Add Approach
+            </Button>
+          </div>
 
           <NumberRow
             label="Holds"
@@ -3476,6 +3479,7 @@ function FlightFormImpl({
             onCheckedChange={(checked) => updateField("ipcIcc", checked)}
           />
         </div>
+        )}
 
         </>
         )}

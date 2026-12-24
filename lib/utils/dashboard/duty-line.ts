@@ -5,6 +5,7 @@
  * published yet", nor a question not yet asked as an answer.
  */
 
+import { formatInstant } from "@/lib/utils/tz-format"
 import { whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import type { DutyLookups } from "@/hooks/use-duty-lookups"
 import type { DisplayPreferences } from "@/types/db/stores.types"
@@ -117,7 +118,7 @@ function dutyLine(legs: FlightLog[], lookups: DutyLookups | null, loading: boole
     // published yet does the inbound's arrival gate stand in for it.
     const leg = lookups.inboundFlightId ? lookups.gates[lookups.inboundFlightId] : undefined
     const gateShown = leg?.status === "done" && !!leg.gates.departure.gate
-    const lines = whereaboutsLines(w.whereabouts, w.checkedAt, display?.clockSeparator, { gate: !gateShown })
+    const lines = whereaboutsLines(w.whereabouts, w.checkedAt, (ms) => formatInstant(ms, display), { gate: !gateShown })
     // The flight first, with its own gate and STD beside it, then what it is
     // doing — a gate said apart from its flight was the owner's question.
     return lines

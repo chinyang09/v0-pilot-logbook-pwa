@@ -8,8 +8,10 @@ import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { formatClockDisplay } from "@/lib/utils/time"
-import { getAirportByIcao, getAirportLocalTime, toggleAirportFavorite, type Airport } from "@/lib/db"
+import type { DisplayPreferences } from "@/types/db/stores.types"
+import { formatCoordinates } from "@/lib/utils/coordinates"
+import { formatInstant, tzOffsetName } from "@/lib/utils/tz-format"
+import { getAirportByIcao, toggleAirportFavorite, type Airport } from "@/lib/db"
 
 interface AirportDetailPanelProps {
   icao: string
@@ -17,6 +19,13 @@ interface AirportDetailPanelProps {
   onBack?: () => void
   /** Lets the parent list keep its own favorite state in sync after a toggle. */
   onToggleFavorite?: (icao: string) => void
+}
+
+/** "01:10 PM (UTC+8)" — the clock there now. */
+function clockAt(tz: string, display: DisplayPreferences): string {
+  const now = Date.now()
+  const offset = tzOffsetName(tz, "shortOffset", new Date(now)).replace("GMT", "UTC")
+  return `${formatInstant(now, { ...display, useZuluTime: false }, tz)}${offset ? ` (${offset})` : ""}`
 }
 
 export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDetailPanelProps) {
@@ -40,13 +49,10 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [icao])
 
-  // The airport's clock now, punctuated as every clock in the app is
-  // (`clockSeparator`) — "14:05 (UTC+8)", the offset named as it is everywhere else.
-  const separator = usePreferences().preferences.display.clockSeparator
-  const timeInfo = useMemo(() => {
-    if (!airport) return null
-    return getAirportLocalTime(airport.tz).replace(/^(\d{2}:\d{2})/, (hhmm) => formatClockDisplay(hhmm, separator)).replace("GMT", "UTC")
-  }, [airport, separator])
+  // The airport's clock now, written as every clock in the app is — the 12 or
+  // 24 hours the pilot chose, and their punctuation.
+  const { display } = usePreferences().preferences
+  const timeInfo = useMemo(() => (airport?.tz ? clockAt(airport.tz, display) : null), [airport, display])
 
   const handleToggleFavorite = async () => {
     if (!airport) return
@@ -88,7 +94,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
       <FormSection title="Position">
         <ReadOnlyRow
           label="Coordinates"
-          value={`${airport.latitude.toFixed(4)}, ${airport.longitude.toFixed(4)}`}
+          value={formatCoordinates(airport.latitude, airport.longitude, display.coordinateFormat)}
         />
         <ReadOnlyRow label="Elevation" value={`${airport.elevation} ft`} />
       </FormSection>

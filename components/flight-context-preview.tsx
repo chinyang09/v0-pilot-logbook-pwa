@@ -1,5 +1,8 @@
 "use client";
 
+import { usePreferences } from "@/components/providers/preferences-provider";
+import { isPositioningEntry } from "@/lib/utils/entry-type";
+import { roleLabel } from "@/lib/utils/logbook-rules";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
@@ -122,6 +125,9 @@ export function FlightContextPreview({
    *  copy lays its compact body out the same, or it shifts as it opens. */
   railClear?: boolean;
 }) {
+  // Named by the logbook rules, as the form and the deck name it ("P2" under
+  // CAAS) — this said "SIC" for the same flight.
+  const { authority } = usePreferences().preferences.logging;
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -314,7 +320,7 @@ export function FlightContextPreview({
                 <Row label="Flight" value={dur(flight.flightTime)} />
                 <Row label="Night" value={dur(flight.nightTime)} />
                 <Row label="IFR" value={dur(flight.ifrTime)} />
-                <Row label="Role" value={flight.pilotRole || "—"} />
+                <Row label="Role" value={flight.pilotRole && !isPositioningEntry(flight) ? roleLabel(flight.pilotRole, authority) : "—"} />
                 <Row label="Reg" value={flight.aircraftReg || "—"} />
                 <Row label="Take-off" value={dayNight(flight.dayTakeoffs, flight.nightTakeoffs)} />
                 <Row label="Landing" value={dayNight(flight.dayLandings, flight.nightLandings)} />

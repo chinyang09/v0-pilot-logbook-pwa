@@ -36,6 +36,7 @@ export function TileRows({
   caption,
   names = false,
   stacked = false,
+  maxPx,
 }: {
   rows: TileRow[]
   className?: string
@@ -44,6 +45,8 @@ export function TileRows({
   names?: boolean
   /** A narrow column (beside the FDP): the label over its value, the value's line truncated — side by side the label went and the value was cut. */
   stacked?: boolean
+  /** The most height it takes; what is left stays with the face above it. */
+  maxPx?: number
 }) {
   const box = React.useRef<HTMLDivElement>(null)
   const [fit, setFit] = React.useState(0)
@@ -66,7 +69,7 @@ export function TileRows({
   }, [rows.length])
   if (rows.length === 0) return null
   return (
-    <div className={cn("relative min-h-0 flex-1", className)}>
+    <div className={cn("relative min-h-0", maxPx === undefined && "flex-1", className)} style={maxPx === undefined ? undefined : { flex: `0 1 ${maxPx}px` }}>
       <div ref={box} className="absolute inset-0 overflow-hidden">
         {/* A caption only over rows that are shown. */}
         {caption && (

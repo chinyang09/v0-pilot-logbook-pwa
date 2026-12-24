@@ -113,8 +113,11 @@ export function SettingsRow({
           className={cn(
             // Blend the input into the row: no box/shadow/border, and keep the
             // same font size as the read-only value (override the base md:text-sm).
-            "text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
+            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
             uppercase && "uppercase placeholder:normal-case",
+            // Free text takes the row left of its label: capped at 200px, a
+            // long name was cut with half the row empty.
+            !maxLength && !description && inputMode === undefined && "flex-1 max-w-none",
             // A count is a few digits; reserving a text field's width for it
             // is what broke its label over three lines.
             (inputMode === "numeric" || inputMode === "decimal") && "max-w-[6rem]"

@@ -14,7 +14,7 @@
  */
 
 import type { Fr24Flight } from "@/lib/fr24/types"
-import { formatClockDisplay } from "@/lib/utils/time"
+import { formatZulu } from "@/lib/utils/tz-format"
 import { suggestedAirport, type SuggestedAirport } from "./flight-suggest"
 
 export interface AircraftMovement {
@@ -87,6 +87,13 @@ function span(ms: number): string {
 }
 
 /**
+ * How a clock is written — the caller's, so a line on the Flight Deck reads in
+ * the pilot's own (Zulu or local, 12 or 24 hours) like the times beside it.
+ * "Landed 03:00Z" sat under a leg written "11:05 AM" (Dec 2026 audit).
+ */
+type ClockOf = (ms: number) => string
+
+/**
  * The inbound flight in two lines, relative to `nowMs` — what it is doing, and
  * which flight it is with its own STD and arrival gate (the owner: the gate
  * means little without the flight it belongs to):
@@ -100,25 +107,24 @@ function span(ms: number): string {
 export function whereaboutsLines(
   w: AircraftWhereabouts,
   nowMs: number,
-  clockSeparator: "colon" | "none" = "colon",
+  clock: ClockOf = formatZulu,
   opts: { gate?: boolean } = {}
 ): { primary: string; secondary: string; flight: string; std: string; gate: string } | null {
   const inbound = w.inbound
   if (!inbound) return null
-  const zulu = (iso: string) => `${formatClockDisplay(iso.slice(11, 16), clockSeparator)}Z`
   const at = inbound.arrival ? Date.parse(inbound.arrival) : null
-  const clock = inbound.arrival ? zulu(inbound.arrival) : "time unknown"
+  const arrives = at !== null ? clock(at) : "time unknown"
   const primary =
     inbound.status === "landed"
-      ? `Landed ${clock}${at !== null ? ` · ${span(nowMs - at)} ago` : ""}`
+      ? `Landed ${arrives}${at !== null ? ` · ${span(nowMs - at)} ago` : ""}`
       : inbound.status === "airborne"
         ? at !== null && at < nowMs
-          ? `Landing ${clock} · due now`
-          : `Landing ${clock}${at !== null ? ` · in ${span(at - nowMs)}` : ""}`
-        : `Due ${clock} · not departed yet`
+          ? `Landing ${arrives} · due now`
+          : `Landing ${arrives}${at !== null ? ` · in ${span(at - nowMs)}` : ""}`
+        : `Due ${arrives} · not departed yet`
   const from = inbound.origin ? ` from ${inbound.origin.iata || inbound.origin.icao}` : ""
   const flight = `${inbound.flightNumber || "Flight"}${from}`
-  const std = inbound.scheduledDeparture ? `STD ${zulu(inbound.scheduledDeparture)}` : ""
+  const std = inbound.scheduledDeparture ? `STD ${clock(Date.parse(inbound.scheduledDeparture))}` : ""
   // The gate alone (the owner, Nov 2026: "remove all terminal … gate number is good enough").
   const gate = opts.gate === false || !inbound.arrivalGate ? "" : `Gate ${inbound.arrivalGate}`
   return { primary, secondary: [flight, std, gate].filter(Boolean).join(" · "), flight, std, gate }
@@ -138,15 +144,14 @@ const NEXT_CREW_BEFORE_MS = 3600_000
  */
 export function onwardLines(
   w: AircraftWhereabouts,
-  clockSeparator: "colon" | "none" = "colon",
+  clock: ClockOf = formatZulu,
 ): { flight: string; std: string; crew: string; line: string } | null {
   const next = w.next
   if (!next || !next.flightNumber) return null
-  const zulu = (ms: number) => `${formatClockDisplay(new Date(ms).toISOString().slice(11, 16), clockSeparator)}Z`
   const to = next.destination ? ` to ${next.destination.iata || next.destination.icao}` : ""
   const stdMs = next.scheduledDeparture ? Date.parse(next.scheduledDeparture) : NaN
   const flight = `${next.flightNumber}${to}`
-  const std = Number.isFinite(stdMs) ? `STD ${zulu(stdMs)}` : ""
-  const crew = Number.isFinite(stdMs) ? `crew ${zulu(stdMs - NEXT_CREW_BEFORE_MS)}` : ""
+  const std = Number.isFinite(stdMs) ? `STD ${clock(stdMs)}` : ""
+  const crew = Number.isFinite(stdMs) ? `crew ${clock(stdMs - NEXT_CREW_BEFORE_MS)}` : ""
   return { flight, std, crew, line: [flight, std, crew].filter(Boolean).join(" · ") }
 }

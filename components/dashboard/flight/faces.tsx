@@ -37,6 +37,7 @@ import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
+import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "./clock-text"
 import { icaoTypeOfOfp, otherAircraft } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -141,10 +142,9 @@ export function legLine(
   const { duty } = brief
   const f = duty.legs[i]
   if (!f) return null
-  const sep = brief.display?.clockSeparator
   if (i === legNow(brief) && !f.inTime && !f.outTime) {
     const inbound = duty.lookups?.inbound
-    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, sep) : null
+    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
     // The flight number only — where it came from is the card's; the time it
     // landed is what decides the engines' idle and the APU on the turn. Its
     // arrival GATE is where our aeroplane is (the owner, Nov 2026: "one glance
@@ -165,7 +165,7 @@ export function legLine(
     // said first, it decides how the aeroplane is left.
     const stop = nightStopAfter(brief, i)
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, sep) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
     const g = duty.lookups?.gates[f.id]
     const viaAirport = g?.status === "done" ? g.gates.onwardFlight : ""
     const next = o ? [o.flight.split(" ")[0], o.crew].filter(Boolean).join(" · ") : viaAirport
@@ -1354,7 +1354,6 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   const { duty } = brief
   const f = duty.legs[i]
   const t = duty.times[i]
-  const sep = brief.display?.clockSeparator
   const flown = !!f.inTime
   const g = duty.lookups?.gates[f.id]
   const gates = g?.status === "done" ? g.gates : null
@@ -1378,7 +1377,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const inbound = duty.lookups?.inbound
-  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, sep) : null
+  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
   if (line?.kind === "inbound") {
     rows.push({
       label: "Inbound",
@@ -1395,7 +1394,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // connecting flight").
   if (line?.kind === "onward") {
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, sep) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
     rows.push({
       label: "Next Flight",
       value: line.next || "Night stop",
@@ -1496,7 +1495,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
-      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow f={brief.duty.legs[i]} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1510,12 +1509,12 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
  * OUT, OFF, ON and IN, each a NOW tap, on the current leg of the duty in
  * progress (the owner, Dec 2026, from the first-time-pilot audit: on the day
  * the deck is where the pilot is when the doors close, and a time meant the
- * full form). A time already in shows as the logbook keeps it, UTC, and is
- * corrected in the form; the blank one a tap most likely means is lit. A
+ * full form). A time already in reads in the pilot's clock, as the leg over it
+ * does ("0458Z" sat under "12:58 PM"), and is corrected in the form; the blank one a tap most likely means is lit. A
  * written time comes with an Undo (`useStampNow`). A signed or locked flight
  * or a simulator shows no strip; a positioning sector has OUT and IN only.
  */
-function OooiNow({ f }: { f: FlightLog }) {
+function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
   const stamp = useStampNow()
   const [busy, setBusy] = React.useState<OooiField | null>(null)
   if (!canStampNow(f)) return null
@@ -1527,10 +1526,13 @@ function OooiNow({ f }: { f: FlightLog }) {
         const v = (f[k] || "").trim()
         const label = <span className="text-[11px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
         if (v) {
+          const at = flightInstantMs(f.date, v, f.outTime)
           return (
             <div key={k} className="flex h-11 flex-col items-center justify-center gap-1 rounded-xl bg-muted/50" aria-label={`${OOOI_LABEL[k]} ${v} UTC`}>
               {label}
-              <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">{v.replace(":", "")}Z</span>
+              <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">
+                <ClockText text={at !== null ? brief.clock(at) : v} />
+              </span>
             </div>
           )
         }

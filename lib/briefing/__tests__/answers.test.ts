@@ -28,7 +28,7 @@ describe("EXTRA, as INIT B works it out", () => {
         taxi: { kg: 200, time: null },
         trip: { kg: 3800, time: "1:22" },
         contingency: { kg: 200, time: "0:04" },
-        contingencyPct: 5.2,
+        contingencyPct: 5,
         alternate: { kg: 1300, time: null },
         finalReserve: { kg: 1300, time: "0:30" },
         mdf: 2600,

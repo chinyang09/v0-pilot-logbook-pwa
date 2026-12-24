@@ -133,8 +133,12 @@ const BREACH = `repeating-linear-gradient(135deg, ${OVER} 0 2px, transparent 2px
 
 /** A sector's own length, inside its solid bar: the bar's contrast ink. In the foreground it was grey on white behind a halo. */
 const ON_SECTOR = { flown: { color: "var(--background)" }, planned: { color: "var(--primary-foreground)" } } as const
-/** Text over a bar: the foreground, lifted off whatever colour is under it. */
-const ON_BAR = { color: "var(--foreground)", textShadow: "0 0 3px var(--background), 0 0 1px var(--background)" }
+/**
+ * A duty's figure over its bar, on a plate of the card's own colour: a bar is
+ * tint, solid flying, hatching and red stripes side by side, and no one ink
+ * reads over all four ("7:40/12:15" was pale on white across two flights).
+ */
+const ON_BAR = { color: "var(--foreground)", background: "color-mix(in oklch, var(--card) 86%, transparent)", borderRadius: 4, paddingInline: 3 }
 
 /** The Quick Check's what-if, as the timeline draws it. */
 export interface TimelineScenario {
@@ -1182,13 +1186,13 @@ function PointerStateRow({
   const t = usePointer(store)
   const cells = stateCells(blocks, t, clock, dayMonth, duration)
   return (
-    <div className="grid grid-cols-[1.1fr_1fr_1.15fr] gap-1 rounded-lg bg-muted/50 px-1 py-1">
+    <div className="grid grid-cols-[1.4fr_1fr_1fr] rounded-lg bg-muted/50 px-1 py-1">
       {cells.map((c, i) => (
-        <div key={i} className="min-w-0 px-1.5">
+        <div key={i} className="min-w-0 px-1 min-[400px]:px-1.5">
           <span className="block truncate text-[11px] font-medium leading-tight text-muted-foreground">{c.caption || "\u00a0"}</span>
           <span
             className={cn(
-              "block truncate text-sm font-semibold leading-tight tabular-nums",
+              "block truncate text-[13px] font-semibold leading-tight tabular-nums min-[400px]:text-sm",
               c.over ? "text-status-error" : c.muted ? "text-muted-foreground" : "text-foreground",
             )}
           >

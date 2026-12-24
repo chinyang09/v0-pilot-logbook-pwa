@@ -45,6 +45,9 @@ const DAY = [
   }),
 ]
 
+/** A clock as another setting writes it. */
+const bare = (ms: number) => `${new Date(ms).toISOString().slice(11, 16).replace(":", "")}Z`
+
 describe("aircraft whereabouts", () => {
   it("takes the last flight departing before ours as the inbound, and the one after it as next", () => {
     const { inbound, next } = pickWhereabouts(DAY, Date.parse("2026-10-30T06:25:00Z"))
@@ -78,7 +81,7 @@ describe("aircraft whereabouts", () => {
       secondary: "TR289 from DPS · STD 00:10Z · Gate D41",
     })
     const airborne = { ...landed, status: "airborne" as const, actualArrival: null, arrival: "2026-10-30T03:00:00.000Z", arrivalGate: "", arrivalTerminal: "" }
-    expect(whereaboutsLines(at(airborne), Date.parse("2026-10-30T02:30:00Z"), "none")?.primary).toBe("Landing 0300Z · in 30m")
+    expect(whereaboutsLines(at(airborne), Date.parse("2026-10-30T02:30:00Z"), bare)?.primary).toBe("Landing 0300Z · in 30m")
     expect(whereaboutsLines(at(airborne), Date.parse("2026-10-30T03:10:00Z"))?.primary).toBe("Landing 03:00Z · due now")
     expect(whereaboutsLines(at({ ...airborne, status: "scheduled" }), Date.parse("2026-10-30T00:00:00Z"))).toMatchObject({
       primary: "Due 03:00Z · not departed yet",
@@ -99,7 +102,7 @@ describe("onwardLines — the flight taking the aeroplane over after ours", () =
       next: movementOf(row("TR290", "SIN", "DPS", "2026-11-23T06:30:00Z")),
     }
     expect(onwardLines(w)?.line).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
-    expect(onwardLines(w, "none")?.crew).toBe("crew 0530Z")
+    expect(onwardLines(w, bare)?.crew).toBe("crew 0530Z")
   })
   it("says nothing when the list has no flight after ours", async () => {
     const { onwardLines } = await import("../aircraft-whereabouts")

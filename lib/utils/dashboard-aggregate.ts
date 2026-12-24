@@ -374,8 +374,12 @@ export function aggregateDashboard({
     result.totals.blockMinutes += blockM
     result.totals.flightCount += 1
 
-    result.dayMinutes += hhmmToMinutes(flight.dayTime)
-    result.nightMinutes += hhmmToMinutes(flight.nightTime)
+    // Day IS the block less the night (`calculateDayTime`), worked out here
+    // rather than read off the stored figure: an entry that never had it
+    // written (an import, a night figure typed in) drew the bar all night.
+    const nightM = hhmmToMinutes(flight.nightTime)
+    result.dayMinutes += Math.max(0, blockM - nightM)
+    result.nightMinutes += nightM
     result.xcMinutes += hhmmToMinutes(flight.crossCountryTime)
     result.actualIRMinutes += hhmmToMinutes(flight.actualInstrumentTime)
     result.simIRMinutes += simM

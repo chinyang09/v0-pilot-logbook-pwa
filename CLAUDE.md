@@ -72,6 +72,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
@@ -7008,6 +7009,29 @@ refined"). What it settled:
 - **A leg's block comes back where the late figures have given way**
   (`LegCardBody`, under 17rem with no "Live"): it was hidden for room nothing used.
 
+### Controls that did nothing (the audit of 24 Dec 2026)
+
+After INIT B's EXTRA (a figure read off a line that is always blank), every
+setting, menu item and choice was asked one question: what READS it. Settled:
+
+| Was | Is |
+|---|---|
+| Settings › Duty Time Defaults: Report and Debrief minutes nothing read; a Regulation (FAA, EASA) that moved only the FDP page's four hour limits while the FDP maximum, the rest and the Flight Deck stayed CAAS | **Duty Rules**, read-only: CAAS, 60 min before Scheduled Out, 30 after In, the four limits — the calculator's own constants. The stored `duty_*` fields stay in the schema, unread |
+| Coordinate Format: read by nothing | `formatCoordinates` (`lib/utils/coordinates.ts`) on the airport page |
+| an import note's "Keep Schedule Entry — update logbook if needed", "Merge Both": only marked the note handled | `noteChoices`: "Keep 9V-NCA" / "Change to 9V-NCH", the second WRITES the flight (`applyNoteValue`, as a pick would), blocked while it is signed or locked; anything else is "Mark as Handled" |
+| Share, in the flight card's hold: a no-op | `shareFlight` (`lib/utils/share-flight.ts`): the share sheet, else the clipboard; no crew names, no remarks |
+| the positioning form's role, landings and approaches: shown, against the rule (the guard had wrapped nothing since the staged mount) | hidden; Off and On too, for positioning and simulators, unless they hold a time — NOW pointed at Off for a passenger |
+| Summary's Day hours: the stored `dayTime`, 0:00 on entries that never had it | the block less the night, worked out |
+| INIT B's RTE RSV %: always the OFP's 5.0 | the reserve against the trip, cut to a tenth as the FMS shows it (the owner's photo: 5.2 for 5.26); the OFP's own figure where its 5% is what applied |
+
+Same pass: the inbound / next-flight lines and the deck's OUT button read in
+the pilot's clock (`whereaboutsLines` / `onwardLines` take a `clock`), as does
+the airport page's Local Time; a duty's figure on the FDP timeline sits on a
+plate of the card's colour (`ON_BAR`); the FDP state row gives its first cell
+the room of a date with an AM / PM; the wide duty tile keeps its FDP bar
+(`WideDuty`: the rows under it take no more height than they need); a free-text
+`SettingsRow` takes the row left of its label and ends in an ellipsis.
+
 ### The design audit's rules (Android and iOS, Dec 2026)
 
 From the owner's "Fix the design audit" (the audit doc: 10 bugs, 16
@@ -7796,6 +7820,12 @@ When making changes, be aware of these high-impact files:
 - Do not import a briefing over one already held without saying what changed (`reviseBriefing`) and which OFP is now held, or let an older plan replace a newer one — silence reads as "nothing changed", an aircraft change included. 
 - Do not drop a NOTAM line for looking like a header anywhere but directly under its number line (`headerLength`), and do not cut its title at a printed line — `notam-text.test.ts` checks every word of four packages is shown
 - Do not strip "RWY04/22" out of a NOTAM's key as if it were a NOTAM number — two runways' closures became one
+- Do not ship a setting, a menu item or a choice nothing reads — grep for its reader before adding or keeping one; what the app does not let the pilot choose is SAID (Duty Rules), not offered
+- Do not offer a regulation the FDP calculator does not apply whole — its tables, rest and definitions are CAAS's; a set of hour limits is not a regulation
+- Do not resolve an import note as "schedule" without writing its value to the flight (`applyNoteValue`), and never onto a signed or locked one
+- Do not read a flight's stored `dayTime` for a total — it is the block less the night
+- Do not print INIT B's RTE RSV percentage off the OFP's "5% CONT" where the 200kg minimum applied (`reservePct`)
+- Do not write a clock on the Flight Deck with a `clockSeparator` and a "Z" — pass `brief.clock`; and do not print a raw `pilotRole`: `roleLabel`
 - Do not take INIT B's EXTRA from the OFP's "EXTRA FUEL" line (the captain's, blank until ordered) — `fuelPlan` works it out as the FMS does
 - Do not say an airport's weather is clear when its TAF does not cover the flight's time there, a NOTAM clear when its schedule was not read, or the fuel weighed against a forecast that is not in — each says which it is
 - Do not tell the pilot how many minutes to idle, or that the fuel is legal — the app gives how long the engines have been off and what the block reaches; the numbers that decide are the FCOM's and the company's

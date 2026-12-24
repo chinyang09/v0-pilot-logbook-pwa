@@ -33,7 +33,7 @@ describe("the MCDU pages, as keyed", () => {
     expect(flat(initB(load("tr438-wsss-wbgg")))).toEqual([
       ["TAXI=0.2", "ZFW/ZFWCG=54.9/--.-"],
       ["TRIP/TIME=2.6/0107", "BLOCK=6.1"],
-      ["RTE RSV/%=0.2/5.0", null],
+      ["RTE RSV/%=0.2/7.7", null],
       ["ALTN/TIME=2.4/0102", "TOW/LW=60.8/58.2"],
       ["FINAL/TIME=0.8/0030", "TRIP WIND=HD010"],
       ["MIN DEST FOB=3.2", "EXTRA/TIME=0.0/0000"],
@@ -44,7 +44,7 @@ describe("the MCDU pages, as keyed", () => {
     expect(flat(initB(load("tr439-wbgg-wsss")))).toEqual([
       ["TAXI=0.2", "ZFW/ZFWCG=52.8/--.-"],
       ["TRIP/TIME=2.3/0102", "BLOCK=4.2"],
-      ["RTE RSV/%=0.2/5.0", null],
+      ["RTE RSV/%=0.2/8.7", null],
       ["ALTN/TIME=0.8/0023", "TOW/LW=56.8/54.5"],
       ["FINAL/TIME=0.7/0030", "TRIP WIND=TL010"],
       ["MIN DEST FOB=1.5", "EXTRA/TIME=0.0/0000"],

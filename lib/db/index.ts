@@ -203,7 +203,6 @@ export {
   getAirportByIata,
   addCustomAirport,
   toggleAirportFavorite,
-  getAirportLocalTime,
   getAirportList,
   toAirportListRow,
   type AirportListRow,

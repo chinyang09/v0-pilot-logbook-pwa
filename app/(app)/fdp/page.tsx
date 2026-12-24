@@ -12,11 +12,7 @@ import {
   Calculator,
 } from "lucide-react"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
-import { usePreferences } from "@/components/providers/preferences-provider"
-import {
-  FTL_PRESETS,
-  type RegulationType,
-} from "@/types/entities/roster.types"
+import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
 import { DutyTimeline, type TimelineScenario } from "@/components/roster/duty-timeline"
 import { buildDutyTimeline, withRunningDuties, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { useLiveLandings } from "@/hooks/use-live-landings"
@@ -97,8 +93,6 @@ export default function FDPPage() {
   const landings = useLiveLandings()
   const dutyBlocks = useMemo(() => withRunningDuties(baseBlocks, nowMinute * 60_000, landings) as DutyBlock[], [baseBlocks, nowMinute, landings])
 
-  const { preferences } = usePreferences()
-  const activeRule: RegulationType = preferences.dutyTimeDefaults?.regulationType ?? "CAAS"
 
   const { selectedId, setDetailContent, setSelectedId } = useDetailPanel()
   const [scenarioResult, setScenarioResult] = useState<ScenarioResult | null>(null)
@@ -125,11 +119,6 @@ export default function FDPPage() {
   useEffect(() => { setDetailContentRef.current = setDetailContent })
   useEffect(() => { setSelectedIdRef.current = setSelectedId })
 
-  const activeLimits = useMemo(
-    () => FTL_PRESETS[activeRule] ?? FTL_PRESETS.CAAS,
-    [activeRule]
-  )
-
   // Sync quickCheckOpen → detail panel. Uses refs to avoid infinite loop
   // from unstable setSelectedId/setDetailContent dependencies.
   //
@@ -150,11 +139,10 @@ export default function FDPPage() {
     prevQuickCheckOpenRef.current = quickCheckOpen
 
     if (quickCheckOpen) {
-      // Refresh panel content whenever relevant props change (dutyPeriods, limits, etc.)
+      // Refresh panel content whenever relevant props change (the duty periods)
       setDetailContentRef.current(
         <QuickCheckPanel
           dutyPeriods={allDutyPeriods}
-          limits={activeLimits}
           onScenarioResult={setScenarioResult}
         />
       )
@@ -170,7 +158,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, allDutyPeriods, activeLimits])
+  }, [quickCheckOpen, allDutyPeriods])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open
@@ -220,9 +208,9 @@ export default function FDPPage() {
         {dutyBlocks.length > 0 ? (
           <ChartErrorBoundary>
             <DutyTimeline
-              blocks={dutyBlocks}
-              limits={activeLimits}
-              forecast={forecast}
+              limits={DEFAULT_FTL_LIMITS}
+            blocks={dutyBlocks}
+                  forecast={forecast}
               scenario={timelineScenario}
               onClearScenario={() => setScenarioResult(null)}
               currencies={currencies}

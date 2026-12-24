@@ -11,12 +11,14 @@ import { useAirlineCode } from "@/hooks/use-airline-code"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { FormSection } from "@/components/ui/form-section"
-import { SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
+import { ReadOnlyRow, SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
 import { DateRow } from "@/components/ui/date-row"
 import { PageLoading } from "@/components/ui/page-loading"
 import { NavBarEditor } from "@/components/sortable-nav-list"
 import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
+import { POST_FLIGHT_CHECK_MIN, PRE_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
@@ -60,7 +62,7 @@ const SECTIONS: SectionDef[] = [
   { key: "navigation", label: "Navigation", icon: Navigation, description: "Tab bar" },
   { key: "display", label: "Display Options", icon: Monitor, description: "Times, airports, coordinates" },
   { key: "autofill", label: "Auto-Fill Fields", icon: Clock, description: "Times filled in for you" },
-  { key: "duty", label: "Duty Time Defaults", icon: Plane, description: "Report and debrief times" },
+  { key: "duty", label: "Duty Rules", icon: Plane, description: "Regulation, report and debrief" },
   { key: "storage", label: "Storage & Offline", icon: HardDrive, description: "Storage, offline photo reading, last sync" },
 ]
 
@@ -316,76 +318,30 @@ function AutoFillSection({ preferences, updateAutoFill }: {
   )
 }
 
-function DutyTimeSection({ preferences, updateDutyTimeDefaults }: {
-  preferences: ReturnType<typeof usePreferences>["preferences"]
-  updateDutyTimeDefaults: ReturnType<typeof usePreferences>["updateDutyTimeDefaults"]
-}) {
-  const regulation = preferences.dutyTimeDefaults.regulationType ?? "CAAS"
+/**
+ * What duty periods are worked out BY — said, not chosen. It offered FAA and
+ * EASA ("Rules for FDP limits and rest") and minutes for report and debrief:
+ * the regulation moved only the FDP page's four hour limits while the FDP
+ * maximum, the rest and the Flight Deck stayed CAAS, and nothing read the
+ * minutes at all. A choice that changes nothing is worse than none here (the
+ * audit, 24 Dec 2026); the figures are the calculator's own.
+ */
+function DutyRulesSection() {
+  const l = DEFAULT_FTL_LIMITS
   return (
-    <ReadingPanel title="Duty Time Defaults" description="Used to work out duty periods.">
-
+    <ReadingPanel title="Duty Rules" description="What FDP, rest and limits are worked out by.">
       <FormSection>
-        <SelectRow<"CAAS" | "FAA" | "EASA">
-          label="Regulation"
-          description="Rules for FDP limits and rest."
-          value={regulation}
-          onValueChange={(v) => updateDutyTimeDefaults({ regulationType: v })}
-          options={[
-            { value: "CAAS", label: "CAAS" },
-            { value: "FAA", label: "FAA" },
-            { value: "EASA", label: "EASA" },
-          ]}
-        />
-        <MinutesRow
-          label="Report"
-          description="Minutes before scheduled OUT."
-          minutes={preferences.dutyTimeDefaults.minutesBeforeOut}
-          onCommit={(minutesBeforeOut) => updateDutyTimeDefaults({ minutesBeforeOut })}
-        />
-        <MinutesRow
-          label="Debrief"
-          description="Minutes after IN."
-          minutes={preferences.dutyTimeDefaults.minutesAfterIn}
-          onCommit={(minutesAfterIn) => updateDutyTimeDefaults({ minutesAfterIn })}
-        />
+        <ReadOnlyRow label="Regulation" value="CAAS · ANR-121 Fifth Schedule" />
+        <ReadOnlyRow label="Report" value={`${PRE_FLIGHT_CHECK_MIN} min before Scheduled Out`} />
+        <ReadOnlyRow label="Debrief" value={`${POST_FLIGHT_CHECK_MIN} min after In`} />
+      </FormSection>
+      <FormSection title="Limits">
+        <ReadOnlyRow label="Duty 14d" value={`${l.maxDuty14Days} hours`} />
+        <ReadOnlyRow label="Duty 28d" value={`${l.maxDuty28Days} hours`} />
+        <ReadOnlyRow label="Flight 28d" value={`${l.maxFlight28Days} hours`} />
+        <ReadOnlyRow label="Flight 12m" value={`${l.maxFlight365Days} hours`} />
       </FormSection>
     </ReadingPanel>
-  )
-}
-
-/**
- * A minutes field that can be EDITED. Bound straight to the stored value, it
- * refused the empty string a backspace produces, so "60" could not be cleared
- * to type "45" — and every keystroke on the way was a saved, synced figure
- * (deleting "30" stored 3). It edits a draft and commits once, when the field
- * is left; a blank or out-of-range draft puts the stored figure back.
- */
-function MinutesRow({
-  label,
-  description,
-  minutes,
-  onCommit,
-}: {
-  label: string
-  description: string
-  minutes: number
-  onCommit: (minutes: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <SettingsRow
-      label={label}
-      description={description}
-      inputMode="numeric"
-      swipeToClear={false}
-      value={draft ?? String(minutes)}
-      onChange={(v) => setDraft(v.replace(/\D/g, "").slice(0, 3))}
-      onBlur={() => {
-        const val = draft === null ? Number.NaN : Number.parseInt(draft, 10)
-        if (!Number.isNaN(val) && val <= 240 && val !== minutes) onCommit(val)
-        setDraft(null)
-      }}
-    />
   )
 }
 
@@ -417,7 +373,7 @@ export default function SettingsPage() {
       case "autofill":
         return <AutoFillSection preferences={preferences} updateAutoFill={prefs.updateAutoFill} />
       case "duty":
-        return <DutyTimeSection preferences={preferences} updateDutyTimeDefaults={prefs.updateDutyTimeDefaults} />
+        return <DutyRulesSection />
       case "storage":
         return <StorageOfflineSection />
       default:
