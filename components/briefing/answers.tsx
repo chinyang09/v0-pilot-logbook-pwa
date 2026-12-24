@@ -43,6 +43,7 @@ import { concernText, couldHold, flightWeather, worstConcern, type StationVerdic
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
 import { flightClock, relevantIntams, significantNotams, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
+import { procedureText } from "@/lib/briefing/procedure"
 import { reflowLines } from "@/lib/briefing/notam-text"
 import type { NotamView } from "@/lib/briefing/notams"
 import type { Briefing, Intam } from "@/lib/briefing/types"
@@ -181,8 +182,9 @@ const parts = (...list: (Answer["parts"][number] | string | false | null | undef
 export function aircraftAnswerLine(a: AircraftAnswer, defects: string, clock: (ms: number) => string, rule: WarmUpRule): Answer {
   const done = a.status === "done"
   return {
-    headline: [a.registration, a.type].filter(Boolean).join(" ") || "Not assigned yet",
+    headline: a.registration ? [a.registration, a.type].filter(Boolean).join(" ") : "Not assigned yet",
     parts: parts(
+      !a.registration && a.type && `Rostered on ${a.type}`,
       a.other && { text: `OFP has ${a.other}`, tone: "caution" },
       a.registration && { text: whereLine(a, clock), tone: done && a.answer.late ? "caution" : null },
       done && enginesLine(a.answer),
@@ -208,7 +210,8 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
   return (
     <div className="space-y-3">
       <FormSection title="Aircraft">
-        <Line label="Registration">{[a.registration, a.type].filter(Boolean).join(" ") || "Not assigned yet"}</Line>
+        <Line label="Registration">{a.registration || "Not assigned yet"}</Line>
+        {a.type && <Line label="Type">{a.type}</Line>}
         {a.other && (
           <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning" role="status">
             OFP {b?.flight.ofpVersion} is planned on {a.other}. Its fuel and weights are that aeroplane&apos;s.
@@ -480,18 +483,21 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
 
 /* ── NOTAMs ──────────────────────────────────────────────────────────────── */
 
-export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; new: number }): Answer {
+/** `from`: the flight whose bulletin this is, where this one's own has not come ("TR552"). It can warn, never clear. */
+export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; new: number }, from?: string): Answer {
   const lead = a.notams.find((n) => n.severity !== "note") ?? a.notams[0]
   const more = a.notams.length - 1
   const stops = a.notams.filter((n) => n !== lead && n.severity === "stop").length
   return {
-    headline: lead ? `${lead.location} ${lead.headline}` : "Nothing that affects this flight",
+    headline: lead ? `${lead.location} ${lead.headline}` : from ? "Not in yet" : "Nothing that affects this flight",
     tone: lead?.severity === "note" ? null : lead?.severity,
     parts: parts(
+      from && (lead ? `From ${from}'s bulletin` : `Nothing found in ${from}'s`),
       more > 0 && { text: `${more} more that matter${more === 1 ? "s" : ""}`, tone: stops ? "stop" : null },
       a.intams.length > 0 && `${a.intams.length} INTAM${a.intams.length > 1 ? "s" : ""}`,
       !!counts?.flagged && { text: `${counts.flagged} flagged`, tone: "caution" },
-      !!counts?.new && { text: `${counts.new} new`, tone: "new" },
+      // New against a bulletin that is itself old says nothing.
+      !from && !!counts?.new && { text: `${counts.new} new`, tone: "new" },
     ),
   }
 }
@@ -499,11 +505,11 @@ export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; ne
 const ROLE_ORDER = ["Departure", "Destination", "Alternate", "On route", "En route airport"]
 
 /** What matters to this flight, by where it bears, over the whole bulletin. */
-export function SignificantSection({ a, view, briefingId }: { a: FlightAnswers; view: (n: SignificantNotam) => NotamView; briefingId: string }) {
+export function SignificantSection({ a, view, briefingId, from }: { a: FlightAnswers; view: (n: SignificantNotam) => NotamView; briefingId: string; from?: string }) {
   const groups = ROLE_ORDER.map((why) => ({ why, list: a.notams.filter((n) => n.why === why) })).filter((g) => g.list.length)
   return (
     <>
-      <FormSection title="For This Flight">
+      <FormSection title={from ? `From ${from}'s Bulletin` : "For This Flight"}>
         {groups.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nothing found that closes or takes away something this flight plans to use.</p>}
         {groups.map((g) => (
           <div key={g.why}>
@@ -513,7 +519,9 @@ export function SignificantSection({ a, view, briefingId }: { a: FlightAnswers; 
             ))}
           </div>
         ))}
-        <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">Picked by their words and times, as an aid. The whole bulletin is below.</p>
+        <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">
+          {from ? "Those still in force at your time. This flight's own bulletin comes with its brief." : "Picked by their words and times, as an aid. The whole bulletin is below."}
+        </p>
       </FormSection>
       {a.intams.length > 0 && <IntamRows title="INTAMs for This Flight" list={a.intams} />}
     </>
@@ -573,17 +581,18 @@ export function fuelAnswerLine(a: FlightAnswers): Answer {
  * then what stands in the way there, and the pilot's own taxi or approach for
  * that runway.
  */
-export function endAnswerLine(a: FlightAnswers, b: Briefing, end: "dep" | "arr", own: { runway: string | null; planned: string | null; procedures: BriefingNoteRecord["procedures"] }): Answer {
-  const { runway, planned, procedures } = own
+export function endAnswerLine(a: FlightAnswers, b: Briefing, end: "dep" | "arr", own: { runway: string | null; planned: string | null; procedures: BriefingNoteRecord["procedures"]; from?: string }): Answer {
+  const { runway, planned, procedures, from } = own
   const icao = end === "dep" ? b.flight.dep : b.flight.arr
-  const name = end === "dep" ? b.sid?.name : b.star?.name
+  const name = end === "dep" ? procedureText(b.sid, "SID") : procedureText(b.star, "STAR")
   const v = a.verdicts.find((x) => x.role === (end === "dep" ? "departure" : "destination"))
   const shut = a.notams.filter((n) => n.location === icao && n.why === (end === "dep" ? "Departure" : "Destination") && n.severity !== "note")
   const kept = procedures?.[end === "dep" ? "sid" : "star"]?.sector ?? ""
   const flown = procedures?.[end === "dep" ? "taxiOut" : "app"]?.sector ?? ""
   return {
-    headline: [runway ? `RWY ${runway}` : icao, runway === planned || !planned ? name : ""].filter(Boolean).join(" · "),
+    headline: [runway ? `RWY ${runway}` : icao, !from && (runway === planned || !planned) ? name : ""].filter(Boolean).join(" · "),
     parts: parts(
+      from && `${from} had ${[(end === "dep" ? b.route.depRunway : b.route.arrRunway) && `RWY ${end === "dep" ? b.route.depRunway : b.route.arrRunway}`, name].filter(Boolean).join(" · ") || "none"}`,
       runway && planned && runway !== planned && { text: `OFP has ${planned}`, tone: "caution" },
       planned && runway === planned && againstPlan(kept, planned, name) === "differs" && { text: "Your note has another", tone: "caution" },
       v?.tone && { text: concernText(worstConcern(v.concerns)!), tone: v.tone },

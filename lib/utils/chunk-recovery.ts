@@ -13,6 +13,11 @@
  * from the worker's page cache and reload ONCE. The guard stops a genuinely
  * missing chunk (offline, or a broken deploy) looping; the second failure is
  * shown as an error like any other.
+ *
+ * With no answer from the server there is no newer page to be had: the copy
+ * held is kept and the pilot told. It was dropped all the same, so one missing
+ * file in the cruise took the page with it, and the Flight Deck opened in its
+ * place until the next signal (the audit, 25 Dec 2026).
  */
 
 const RELOAD_KEY = "oooi:chunk-reload-at"
@@ -48,13 +53,28 @@ export function canRecoverFromChunkError(now = Date.now()): boolean {
   }
 }
 
-/** Drop this route's cached page and reload. Call only after `canRecoverFromChunkError`. */
-export async function recoverFromChunkError(): Promise<void> {
+/** Whether the server answers at all. HEAD: the worker leaves it to the network, where a page would come from its cache. */
+async function serverAnswers(): Promise<boolean> {
+  try {
+    await fetch(window.location.pathname, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(6000) })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Drop this route's cached page and reload. Call only after
+ * `canRecoverFromChunkError`. False, with nothing dropped, where no newer page
+ * can be fetched.
+ */
+export async function recoverFromChunkError(): Promise<boolean> {
+  if (!(await serverAnswers())) return false
   try {
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()))
   } catch {
     // No session storage: no guard, so no reload either.
-    return
+    return true
   }
   try {
     const { pathname, href } = window.location
@@ -67,4 +87,11 @@ export async function recoverFromChunkError(): Promise<void> {
     // No Cache Storage (or no worker): the reload alone still fetches fresh.
   }
   window.location.reload()
+  return true
+}
+
+/** What to say when the page's code is not on the device and cannot be fetched. */
+export const NEEDS_CONNECTION = {
+  title: "Needs a Connection Once",
+  message: "This page's code is not on this device yet. Open it once with a connection and it works without one. Your data is safe.",
 }

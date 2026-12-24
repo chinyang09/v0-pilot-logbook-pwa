@@ -72,6 +72,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
+| `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
@@ -1284,6 +1285,11 @@ ZGHA"). They were on four pages. A flight with no brief has both pages from its
 notes alone (`EndNotes`). F-PLN keeps the route, a row to each end, the levels,
 the nav log and the frequencies; Airports folds the en-route ones with no notes.
 
+**"DCT" is no procedure** (`lib/briefing/procedure.ts`): where no STAR is filed
+the OFP prints it for the name (TR308 into Jakarta, TR699 into Changi). Shown as
+"No STAR"; read as a name, any arrival NOTAM with "DCT" in it was "DCT not
+available · planned" in red.
+
 **INIT B's EXTRA was always 0.0**: it read the OFP's "EXTRA FUEL" line, which is
 what the CAPTAIN adds (dots until then), so the dispatcher's additional fuel and
 the 60-minute top-up were shown as nothing.
@@ -1337,6 +1343,7 @@ latest is uploaded"):
 |---|---|
 | starting point | a flight with no brief shows **Start From**: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
 | what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. Listed as "Prepare · from TR438 · 22 Nov" with F-PLN and Alternates only (`PREP_KEYS`), then the Brief list; Init A, Init B and Perf wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
+| said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `EndSection`, `RouteEnd`, `notamAnswerLine`, `endAnswerLine`) |
 | nothing to start from | the Brief list holds F-PLN as the route's own notes (`RouteNotesPanel`: Procedures with Sector Info, FIR · WP · Freq — no OFP prompts) and Airports, so the community input needs no PDF |
 | top up | once the flight's brief is in, a **Top Up** row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
@@ -6927,6 +6934,20 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   a page it cannot start. The page also hands the worker the files it started
   from (`CACHE_ASSETS`, at idle): on a first visit, before the worker
   controlled it, none of them passed through the worker.
+- **A page's own code counts among its files** (25 Dec 2026). `ASSET_RE` stopped
+  at a ")", and every signed-in page's code is under `app/(app)/`, so no page was
+  ever stored or checked with its own chunk: with no signal, a page not yet
+  opened on that build died, the recovery then dropped its cached copy, and the
+  Flight Deck opened at its address. `healCaches` now also fetches a page of this
+  build whose files are missing, the flight shell is stored with its own, and
+  `recoverFromChunkError` drops nothing when the server does not answer
+  (`NEEDS_CONNECTION`). Tested by a fresh profile that opened only the Flight
+  Deck, then cold-started every route offline
+  (`PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1`, so stubs reach the worker).
+- **The PDF reader is fetched ahead** (`lib/utils/pdf-reader.ts`): two chunks,
+  ~530KB gzipped, at idle on the Briefing and Import pages, once per build,
+  mobile data included, not with Data Saver. A PDF saved to the phone at the gate
+  is then read in the air.
 - **A launch that ran an older build moves to the new one before first use.**
   The router answers a page payload from another build with a full RELOAD, so
   after a deploy the first tab tap reloaded the app. When the background
@@ -7287,6 +7308,7 @@ The app knew the runway and never put the two together
 | read | `noteParts`: a runway's part starts at its label ("25R:", "07L: 2A / 25R: 2D" on one line, "02" for any of 02L / C / R) and holds the indented lines under it; every other line is every runway's. The parts joined ARE the note: nothing is rewritten, a frequency or a time is no label |
 | in the brief (F-PLN, `ProcedureEnd`) | Departure and Arrival each name their runway: the OFP's, or the one the pilot picks (ATIS changed, no brief yet; `useRunwayPick`, per flight, per device). That runway's lines are washed, the other runways' quiet (`NoteText`'s `paint`: the mirror under the field draws the text while nobody types in it — colour only, or the field's own words would no longer sit on it). A brief it was only PREPARED from says nothing of the runway |
 | against the OFP | "OFP has VMR6A" in amber where the note names the same fix with another designator for the planned runway (`staleProcedure`): designators move with each AIRAC cycle, notes do not. Silent where the note is about another fix or another runway |
+| a runway the note lacks | "Add 32L: 1E" (`addForRunway`): the OFP's own designator for the runway it plans, written as the pilot writes that airport's runways ("02", not "02C"); offered, one tap. Checked with the rest of these rules on the 17 routes of the owner's 21 packages: every note that covers the planned runway agrees |
 | from another route | a blank SID or STAR offers the note kept for the same fix on another route of that airport ("Use WSSS–VVTS's", `noteFromAnotherRoute`); one tap copies it, nothing is copied unasked |
 | on the airport card | under the reports (`airport-notes.tsx`): STAR / APP / Taxi for the next landing there, Taxi / SID for the next departure, each read for ONE runway (`noteForRunway`) and saying which: your pick, in use, OFP, by wind, in that order. A note that names runways but not this one is shown whole. The airport's Company / Community notes fold under them. A leg flown is not listed; nothing kept, nothing drawn |
 | passed on | Share on a route's Procedures and on an airport's Your Notes (`share-notes.ts`), as text |
@@ -8158,6 +8180,10 @@ When making changes, be aware of these high-impact files:
 - Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
+- Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
+- Do not read an OFP's SID or STAR name raw — `procedureNamed` to match by, `procedureText` to show ("DCT" is none filed)
+- Do not write a date beside times on another clock: the Flight Deck's leg takes its day from its OUT on the display clock (`displayDayKey`) — "26 DEC" over "06:50 AM" was the 27th at Changi
+- Do not narrow `ASSET_RE` in sw.js, or store a page or shell but through `storePage`; and do not call `import("unpdf")` anywhere but `loadPdfReader`
 - Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
 - Do not colour a whole answer by its worst part: the headline and each part have a tone of their own (`Answer`)
 - Do not show a note as a text box until it is tapped, focus it outside the tap, or close it on the press that leaves it; and do not draw a note's words from anything but slices of its text

@@ -77,6 +77,7 @@ import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { onPushShift } from "@/hooks/use-push-shift"
 import { useDetailOverlayCovers } from "@/lib/layout/panel-mode"
+import { procedureNamed } from "@/lib/briefing/procedure"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
 import { flightBriefingId, noteId, routeRef } from "@/lib/briefing/ids"
@@ -708,7 +709,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
       const d = l.flightNumber ? byId.get(flightBriefingId(l))?.data : undefined
-      return d ? { depRunway: d.route.depRunway, arrRunway: d.route.arrRunway, sid: d.sid?.name, star: d.star?.name } : null
+      return d ? { depRunway: d.route.depRunway, arrRunway: d.route.arrRunway, sid: procedureNamed(d.sid), star: procedureNamed(d.star) } : null
     })
   }, [legs, planRecords])
   const noteIds = React.useMemo(

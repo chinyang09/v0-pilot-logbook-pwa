@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isRunway, noteForRunway, noteFromAnotherRoute, noteParts, noteRunways, saysRunway, staleProcedure } from "@/lib/briefing/runway-notes"
+import { addForRunway, isRunway, noteForRunway, noteFromAnotherRoute, noteParts, noteRunways, saysRunway, staleProcedure } from "@/lib/briefing/runway-notes"
 
 /** Notes as the owner wrote them (production, Dec 2026) — spacing and all. */
 const VMR = "VMR\n02: 6A\n20: 9B"
@@ -94,5 +94,29 @@ describe("the same procedure noted for another route", () => {
     expect(noteFromAnotherRoute(notes, "WSSS-WIII", "sid", "ANITO7A")).toBeNull()
     expect(noteFromAnotherRoute(notes.slice(1, 2), "WSSS-VVTS", "sid", "VMR6A")).toBeNull()
     expect(noteFromAnotherRoute(notes, "WSSS-ZLXY", "sid", undefined)).toBeNull()
+  })
+})
+
+describe("the runway the OFP plans and the note lacks", () => {
+  const add = (note: string, rwy: string, plan: string | undefined, others?: string[]) => addForRunway(note, rwy, plan, others)
+  it("is offered as the pilot writes one, over what is everybody's", () => {
+    expect(add("RUSBU\n14R: 1B 6000'\n15: 1C 5000' (4000)\n33: 1F 4000’\nDEP Freq: 135.25", "32L", "RUSBU1E")).toEqual({
+      line: "32L: 1E",
+      text: "RUSBU\n14R: 1B 6000'\n15: 1C 5000' (4000)\n33: 1F 4000’\n32L: 1E\nDEP Freq: 135.25",
+    })
+    expect(add(CGK_SID, "25L", "DOLTA2C")?.text).toBe("DOLTA\n07L: 2A / 25R: 2D\n25L: 2C\nFL280")
+  })
+  it("starts an empty note, with Changi's runways as the other notes write them", () => {
+    expect(add("", "02C", "IDBUD1A", [VMR, "TOMAN\n02: 3A\n20: 5B"])).toEqual({ line: "IDBUD 02: 1A", text: "IDBUD\n02: 1A" })
+    expect(add(" \n", "18L", "MEX1W")).toEqual({ line: "MEX 18L: 1W", text: "MEX\n18L: 1W" })
+  })
+  it("is not offered where the note speaks of it, of another procedure, of every runway, or names it already", () => {
+    expect(add(VMR, "02C", "VMR6A")).toBeNull()
+    expect(add(VMR, "02C", "VMR6B")).toBeNull()
+    expect(add("BUNIK\n25R: 2H", "25L", "ESALA1A")).toBeNull()
+    expect(add("MOXUN1D 6000'", "07", "MOXUN1E")).toBeNull()
+    expect(add(KUL_STAR, "32L", "GUPTA1G")).toBeNull()
+    expect(add("", "25L", "DCT")).toBeNull()
+    expect(add("", "25L", undefined)).toBeNull()
   })
 })

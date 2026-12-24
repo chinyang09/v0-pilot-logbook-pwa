@@ -19,6 +19,7 @@
  * parser layer with no field parsing in either extractor.
  */
 
+import { loadPdfReader } from "@/lib/utils/pdf-reader";
 import type { NormalizedRow } from "../types";
 
 const Y_BUCKET_TOLERANCE = 1.5;
@@ -186,15 +187,7 @@ export async function extractPdfRows(file: File): Promise<{
     );
   }
 
-  let getDocumentProxy: GetDocumentProxy;
-  try {
-    const mod = (await import("unpdf")) as { getDocumentProxy: GetDocumentProxy };
-    getDocumentProxy = mod.getDocumentProxy;
-  } catch (err) {
-    throw new Error(
-      `[pdf] failed to load the PDF engine: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  const { getDocumentProxy } = await loadPdfReader<{ getDocumentProxy: GetDocumentProxy }>();
 
   try {
     const pdf = await getDocumentProxy(new Uint8Array(buffer));

@@ -82,6 +82,7 @@ import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft"
 import { importBriefingFile } from "@/lib/briefing/import"
 import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
 import { groupNotams, notamCounts } from "@/lib/briefing/notams"
+import { warmPdfReader } from "@/lib/utils/pdf-reader"
 import { showToast } from "@/lib/utils/undo-toast"
 import { appAlert } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
@@ -230,6 +231,9 @@ function BriefingPage() {
     return { ...startingPoint, data: prepBriefing(startingPoint.data, f) }
   }, [flight, startingPoint, id])
   const fromLabel = startingPoint ? briefName(startingPoint) : ""
+
+  // Its PDF may be read where there is no signal.
+  useEffect(warmPdfReader, [])
 
   const onFile = async (file: File | undefined, asStart = false) => {
     if (!file) return
@@ -576,6 +580,8 @@ function BriefingSectionLists({
   selected: string | null
   onSelect: (key: BriefingSectionKey) => void
 }) {
+  // "TR438", of "TR438 · 22 Nov 26".
+  const fromFlight = prepFrom?.split(" · ")[0]
   const answers = useFlightAnswers(b, flightId)
   const plane = useAircraftLine(aircraft)
   const concerns = useAlternateConcerns(b, answers.wx)
@@ -586,10 +592,10 @@ function BriefingSectionLists({
   const altTone = concernTone(concerns)
   const end = (e: "dep" | "arr") => {
     const planned = prepFrom ? null : (e === "dep" ? b.route.depRunway : b.route.arrRunway) || null
-    return endAnswerLine(answers, b, e, { runway: (e === "dep" ? depPick : arrPick) ?? planned, planned, procedures: note?.procedures ?? null })
+    return endAnswerLine(answers, b, e, { runway: (e === "dep" ? depPick : arrPick) ?? planned, planned, procedures: note?.procedures ?? null, from: fromFlight })
   }
   const answer = (key: BriefingSectionKey): Answer =>
-    key === "aircraft" ? plane : key === "weather" ? weatherAnswerLine(answers) : key === "notams" ? notamAnswerLine(answers, counts) : key === "fuel" ? fuelAnswerLine(answers) : end(key === "departure" ? "dep" : "arr")
+    key === "aircraft" ? plane : key === "weather" ? weatherAnswerLine(answers) : key === "notams" ? notamAnswerLine(answers, counts, fromFlight) : key === "fuel" ? fuelAnswerLine(answers) : end(key === "departure" ? "dep" : "arr")
   const line = (key: BriefingSectionKey) => sectionSummary(key, b, ctx)
   const tone = (key: BriefingSectionKey) => (key === "sec" && altTone ? toneClass(altTone === "unsuitable" ? "stop" : "caution") : undefined)
   return (
@@ -762,7 +768,7 @@ function StartFrom({
           r.id,
           !none && chosen?.id === r.id,
           briefName(r),
-          [r.id === latestId ? "Latest on this route" : "", `${r.dep}–${r.arr}`, [r.registration, r.aircraftType].filter(Boolean).join(" ")].filter(Boolean).join(" • "),
+          [r.id === latestId ? "Latest on this route" : `${r.dep}–${r.arr}`, r.registration].filter(Boolean).join(" • "),
           () => onChoose(r),
         ),
       )}

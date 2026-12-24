@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react"
-import { canRecoverFromChunkError, isChunkLoadError, recoverFromChunkError } from "@/lib/utils/chunk-recovery"
+import { NEEDS_CONNECTION, canRecoverFromChunkError, isChunkLoadError, recoverFromChunkError } from "@/lib/utils/chunk-recovery"
 
 export default function GlobalError({
   error,
@@ -18,9 +18,16 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
-  const [updating] = useState(() => isChunkLoadError(error) && canRecoverFromChunkError())
+  const [updating, setUpdating] = useState(() => isChunkLoadError(error) && canRecoverFromChunkError())
+  const [offline, setOffline] = useState(false)
   useEffect(() => {
-    if (updating) void recoverFromChunkError()
+    if (updating) {
+      void recoverFromChunkError().then((ok) => {
+        if (ok) return
+        setOffline(true)
+        setUpdating(false)
+      })
+    }
     else console.error("[App] The app's root failed:", error)
   }, [updating, error])
 
@@ -41,7 +48,7 @@ export default function GlobalError({
       >
         <div style={{ textAlign: "center", padding: "2rem", maxWidth: "28rem" }}>
           <h2 style={{ fontSize: "1.25rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-            {updating ? "Loading the latest version…" : "Something went wrong"}
+            {updating ? "Loading the latest version…" : offline ? NEEDS_CONNECTION.title : "Something went wrong"}
           </h2>
           {!updating && (
             <>
@@ -52,7 +59,7 @@ export default function GlobalError({
                   marginBottom: "1.5rem",
                 }}
               >
-                The app couldn’t start. Your data is safe.
+                {offline ? NEEDS_CONNECTION.message : "The app couldn’t start. Your data is safe."}
               </p>
               <button
                 onClick={() => (isChunkLoadError(error) ? window.location.reload() : reset())}
