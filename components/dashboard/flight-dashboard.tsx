@@ -460,7 +460,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // among them; where the pipeline names it otherwise, it is put in where it
   // falls.
   const selectable = React.useMemo(
-    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby" || dp.dutyKind === "training").map((dp) => dp.id)),
+    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby" || dp.dutyKind === "training" || dp.dutyKind === "ground").map((dp) => dp.id)),
     [allDutyPeriods],
   )
   const choices: DutyChoice[] = React.useMemo(() => {
@@ -490,9 +490,13 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // tile, an "FDP" it has none of, and "Off Duty" while in it.
   const standby = React.useMemo(() => {
     const dp = choice?.period
-    if (!dp || (dp.dutyKind !== "standby" && dp.dutyKind !== "training")) return null
+    if (!dp || (dp.dutyKind !== "standby" && dp.dutyKind !== "training" && dp.dutyKind !== "ground")) return null
     const w = dutyWindow(dp)
     if (!w) return null
+    // A ground duty is read as a simulator day is: a window, and what it was.
+    if (dp.dutyKind === "ground") {
+      return { startMs: w.startMs, endMs: w.endMs, current: index === 0 && onDuty, code: "Ground Duty", sessions: [], about: dp.groundLabel || dp.groundCode }
+    }
     if (dp.dutyKind === "training") {
       return {
         startMs: w.startMs,

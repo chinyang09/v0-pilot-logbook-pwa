@@ -297,7 +297,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   )
 }
 
-function DutyRow({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "fail" | "caution" }) {
+export function DutyRow({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "fail" | "caution" }) {
   const ink = tone === "fail" ? "text-destructive" : tone === "caution" ? "text-status-warning" : "text-foreground"
   return (
     <div className="row-divider flex items-center justify-between gap-3 px-4 py-3">

@@ -230,15 +230,15 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
     const short = before && r ? !r.compliant : false
     if (sb.sessions) {
       return {
-        state: inside ? "On Duty" : before ? "Off Duty" : "Duty Complete",
+        state: inside ? (sb.about ? sb.code : "On Duty") : before ? "Off Duty" : "Duty Complete",
         stateTone: short ? "action_required" : "current",
         headline: short
           ? `Rest short by ${formatDutyClock(r!.requiredRestMinutes - r!.restMinutes)}`
           : before
             ? `${sb.code} in ${spanText((sb.startMs - t) / MIN)}`
             : inside
-              ? `${formatDutyClock(Math.round((sb.endMs - t) / MIN))} left in sim`
-              : `${formatDutyClock(len)} in sim`,
+              ? `${formatDutyClock(Math.round((sb.endMs - t) / MIN))} left${sb.sessions.length ? " in sim" : ""}`
+              : `${formatDutyClock(len)} ${sb.sessions.length ? "in sim" : "on duty"}`,
         when: whenOf(sb.startMs),
         figures: [
           { key: "begin", label: "Start", value: clock(sb.startMs), morph: "duty-from" },

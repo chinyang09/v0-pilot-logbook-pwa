@@ -302,9 +302,14 @@ export interface DutyPeriod {
    * tables do not apply to it, so it carries no FDP maximum and must never
    * reach an FDP gauge. Neither is `training` — a duty of simulator sessions
    * only — or `positioning` — a duty of positioning only: neither includes a
-   * flight on which the pilot is crew, and both count in full.
+   * flight on which the pilot is crew, and both count in full. Nor is
+   * `ground` — a course, office duty, a duty whose flight was cancelled after
+   * the report (`ground-duty.ts`) — which counts in full as well.
    */
-  dutyKind?: "flight" | "standby" | "training" | "positioning"
+  dutyKind?: "flight" | "standby" | "training" | "positioning" | "ground"
+  /** A ground duty's roster code ("LET3") and what it was ("SEP LET for A320 Tech Crew"). */
+  groundCode?: string
+  groundLabel?: string
   /** How a standby is served — see para 6(3) and 6(7). */
   standbyKind?: "home" | "airport"
   /**

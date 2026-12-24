@@ -352,7 +352,7 @@ function toActive(
     id: dp.id,
     date: dp.date,
     route: dp.route || "",
-    notFdp: dp.dutyKind === "training" ? "Simulator" : dp.dutyKind === "positioning" ? "Positioning" : undefined,
+    notFdp: dp.dutyKind === "training" ? "Simulator" : dp.dutyKind === "positioning" ? "Positioning" : dp.dutyKind === "ground" ? "Ground Duty" : undefined,
     sectorCount: dp.sectorCount || 0,
     elapsedMinutes: elapsed,
     fdpElapsedMinutes: fdpElapsed,

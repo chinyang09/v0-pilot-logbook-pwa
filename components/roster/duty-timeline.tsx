@@ -1622,7 +1622,7 @@ function DutyDetail({
   const aircraft = [b.types.join(", "), regs.join(", ")].filter(Boolean).join(" · ")
   const rest = b.restBefore
   const notFdp = b.kind === "flight" ? NOT_FDP[b.code] : undefined
-  const title = notFdp ?? (b.kind === "flight" ? routeText(b.route) || "Duty" : b.kind === "standby" ? "Standby" : b.code)
+  const title = notFdp ?? (b.kind === "flight" ? routeText(b.route) || "Duty" : b.kind === "standby" ? "Standby" : b.about || b.code)
   // An IN is missing (`unlogged`): the FDP ran to an instant nobody recorded.
   const fdp =
     b.maxFdpMinutes > 0 && b.unlogged
@@ -1663,7 +1663,8 @@ function DutyDetail({
         <ReadOnlyRow label="Duty" value={duration(b.dutyMinutes)} />
         {fdp && <VerdictRow label="FDP" value={fdp} tone={b.unlogged ? "near" : b.limit} />}
         {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
-        {notFdp && <ReadOnlyRow label="FDP" value="Not a flight duty period" />}
+        {(notFdp || b.kind === "ground") && <ReadOnlyRow label="FDP" value="Not a flight duty period" />}
+        {b.kind === "flight" && b.about && <ReadOnlyRow label="Includes" value={b.about} />}
         {b.kind === "flight" && b.maxFdpMinutes > 0 && !b.unlogged && <ReadOnlyRow label="FDP End" value={`${clock(b.fdpEndMs)} · last on-blocks`} />}
         {b.showMax && b.fdpLimitMs != null && <ReadOnlyRow label="Latest On-Blocks" value={clock(b.fdpLimitMs)} />}
         {b.kind === "standby" && b.limit === "over" && <VerdictRow label="Limit" value="Over the 18:00 standby cap" tone="over" />}

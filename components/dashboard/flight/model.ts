@@ -71,10 +71,11 @@ export interface FlightBrief {
     /**
      * The chosen duty has NO FLYING in it — a STANDBY (the owner, Nov 2026: on
      * standby the flight tiles are not applicable), or a SIMULATOR day, with
-     * its logged sessions — its window, and whether it is the one in progress.
+     * its logged sessions — or a GROUND duty, with none and what it is
+     * `about` — its window, and whether it is the one in progress.
      * The tiles about a flight step aside while it is set.
      */
-    standby: { startMs: number; endMs: number; current: boolean; code: string; sessions: FlightLog[] | null } | null
+    standby: { startMs: number; endMs: number; current: boolean; code: string; sessions: FlightLog[] | null; about?: string } | null
   }
   /** The four rolling limits in detail: headroom, what fills them, roll-off, the next duty's share (`limitDetails`). */
   limits: LimitDetail[]

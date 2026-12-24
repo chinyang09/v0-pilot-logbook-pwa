@@ -18,7 +18,7 @@
  * duty, and a pilot reading the week needs to see them.
  */
 
-import { DEFAULT_FTL_LIMITS, type DutyPeriod, type RestPeriodInfo, type ScheduleEntry } from "@/types/entities/roster.types"
+import { DEFAULT_FTL_LIMITS, type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
@@ -77,15 +77,17 @@ export interface DutyBlock {
    */
   planned: Span | null
   dutyMinutes: number
-  /** What reaches the rolling duty limits — 20% of a home standby (para 6(7)), none of a ground duty. */
+  /** What reaches the rolling duty limits — 20% of a home standby (para 6(7)). */
   countedDutyMinutes: number
   /** Block time of the sectors operated — positioning carries none. */
   flightMinutes: number
   sectors: TimelineSector[]
   /** WSSS-VTBS-WSSS: the stops in order, each said once. */
   route: string
-  /** The roster's code for a standby or ground duty ("SBY1", "EBT1"). */
+  /** The roster's code for a standby or ground duty ("SBY1", "LET3"). */
   code: string
+  /** What a ground duty was — alone, or inside the flight duty it ran into ("Cancelled TR438 WSSS–WADD"). */
+  about?: string
   /** Each distinct ICAO type flown, in order. */
   types: string[]
   isFuture: boolean
@@ -146,7 +148,7 @@ export interface DutyBlock {
    * The rest before this duty — the regulation's figure where the pipeline
    * computed one (it commences an hour after free of all duties), else the
    * plain gap since the last duty ended. Null for the first duty, and for a
-   * standby or ground duty (rest runs through an un-called standby).
+   * standby (rest runs through one).
    */
   restBefore: RestBefore | null
   /**
@@ -293,47 +295,6 @@ function plannedDuty(sectors: TimelineSector[], preMin: number, postMin: number)
 }
 
 /**
- * A ground duty or training session off the roster, in UTC. Entries in a
- * local frame are left out rather than drawn a timezone wrong — the import
- * writes ground duties in UTC.
- */
-function groundBlock(e: ScheduleEntry, today: string): DutyBlock | null {
-  if (e.dutyType !== "ground" && e.dutyType !== "training") return null
-  if (e.timeReference !== "UTC" || !e.reportTime || !e.debriefTime) return null
-  const startMs = instant(e.date, e.reportTime)
-  let endMs = after(startMs, e.date, e.debriefTime)
-  if (endMs === startMs) return null
-  if (endMs - startMs > DAY) endMs -= DAY
-  return {
-    id: e.id,
-    kind: "ground",
-    date: e.date,
-    startMs,
-    endMs,
-    planned: null,
-    dutyMinutes: Math.round((endMs - startMs) / MIN),
-    countedDutyMinutes: 0,
-    flightMinutes: 0,
-    sectors: [],
-    route: "",
-    code: e.dutyCode || (e.dutyType === "training" ? "Training" : "Ground"),
-    types: [],
-    isFuture: e.date > today,
-    isStandby: false,
-    maxFdpMinutes: 0,
-    fdpMinutes: 0,
-    fdpAtReportMinutes: 0,
-    fdpEndMs: endMs,
-    limit: null,
-    fdpLimitMs: null,
-    showMax: false,
-    scenario: false,
-    restBefore: null,
-    restAfter: null,
-  }
-}
-
-/**
  * A what-if duty carries its flight time but no rows: drawn as one span from
  * the end of the pre-flight checks, so the bar still shows flying inside duty.
  */
@@ -365,7 +326,6 @@ function syntheticSector(dp: DutyPeriod, startMs: number): TimelineSector[] {
 export function buildDutyTimeline(
   dutyPeriods: readonly DutyPeriod[],
   flightsById: ReadonlyMap<string, FlightLog>,
-  scheduleEntries: readonly ScheduleEntry[] = [],
 ): DutyBlock[] {
   const blocks: DutyBlock[] = []
   for (const dp of dutyPeriods) {
@@ -383,12 +343,13 @@ export function buildDutyTimeline(
     const types: string[] = []
     for (const s of sectors) if (s.type && !s.positioning && !s.simulator && !types.includes(s.type)) types.push(s.type)
     const standby = dp.dutyKind === "standby"
+    const ground = dp.dutyKind === "ground"
     const max = standby ? 0 : dp.maxFdpMinutes || 0
     const fdp = standby ? 0 : fdpMinutesOf(dp)
     const atReport = standby ? 0 : (dp.fdpElapsedAtReport ?? 0)
     blocks.push({
       id: dp.id,
-      kind: standby ? "standby" : "flight",
+      kind: standby ? "standby" : ground ? "ground" : "flight",
       date: dp.date,
       startMs,
       endMs,
@@ -401,7 +362,8 @@ export function buildDutyTimeline(
       route: routeOf(sectors, dp.route),
       // Not a flight duty period either (no flight on which the pilot is
       // crew): drawn as a duty, named, and given no maximum.
-      code: standby ? "SBY" : dp.dutyKind === "training" ? "SIM" : dp.dutyKind === "positioning" ? "POS" : "",
+      code: standby ? "SBY" : dp.dutyKind === "training" ? "SIM" : dp.dutyKind === "positioning" ? "POS" : ground ? dp.groundCode || "Ground" : "",
+      about: dp.groundLabel,
       types,
       isFuture: dp.isFuture,
       isStandby: standby,
@@ -418,23 +380,16 @@ export function buildDutyTimeline(
     })
   }
 
-  const today = new Date().toISOString().slice(0, 10)
-  const taken = new Set(blocks.map((b) => b.id))
-  for (const e of scheduleEntries) {
-    if (taken.has(e.id) || e.deletedAt != null) continue
-    const g = groundBlock(e, today)
-    if (g) blocks.push(g)
-  }
   blocks.sort((a, b) => a.startMs - b.startMs)
 
-  // The rest between FLIGHT duties: the pipeline's own figure where it has
-  // one, so the timeline and the limits can never disagree about it. It runs
-  // straight through an un-called standby and ignores a ground duty, as the
-  // pipeline's does, so it is measured from the last flight duty.
+  // The rest between duties: the pipeline's own figure where it has one, so
+  // the timeline and the limits can never disagree about it. It runs straight
+  // through a standby, as the pipeline's does, and is measured from any other
+  // duty, one on the ground included.
   const restOf = new Map(dutyPeriods.map((dp) => [dp.id, dp.restBefore]))
   let previous: DutyBlock | null = null
   for (const b of blocks) {
-    if (b.kind !== "flight") continue
+    if (b.kind === "standby") continue
     if (previous) {
       const rp = restOf.get(b.id)
       const gap = Math.max(0, Math.round((b.startMs - previous.endMs) / MIN) - REST_STARTS_AFTER_DUTY_MIN)
@@ -478,7 +433,7 @@ export function buildDutyTimeline(
     }
     previous = b
   }
-  // After the last flight duty, the rest it starts — para 3's minimum after
+  // After the last duty, the rest it starts — para 3's minimum after
   // that duty. Para 4 asks for more only before a disruptive duty AHEAD, and
   // there is none.
   if (previous) {
@@ -611,10 +566,10 @@ export function withRunningDuties(
       sectors,
       restAfter: b.restAfter ? shift(b.restAfter) : null,
     }
-    // The rest before the next flight duty starts after this one now ends.
+    // The rest before the next duty starts after this one now ends.
     for (let j = i + 1; j < blocks.length; j++) {
       const n = out[j]
-      if (n.kind !== "flight") continue
+      if (n.kind === "standby") continue
       if (n.restBefore && n.restBefore.previousId === b.id) {
         const r = shift(n.restBefore)
         out[j] = r === n.restBefore ? n : { ...n, restBefore: { ...r, minutes: Math.max(0, Math.round((n.startMs - r.startMs) / MIN)) } }

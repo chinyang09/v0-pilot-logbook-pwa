@@ -2,13 +2,15 @@
 
 /**
  * What a flight's selection opens in the detail panel: its form, or — for
- * `divert:<id>` — where it diverted to (`divert-key.ts`). One component, so
- * every page a flight opens on takes a diversion the same way.
+ * `divert:<id>` — where it diverted to, or — for `cancel:<id>` — the duty it
+ * leaves when it did not go (`divert-key.ts`). One component, so every page a
+ * flight opens on takes them the same way.
  */
 
+import { CancelledPanel } from "@/components/cancelled-panel"
 import { DivertPanel } from "@/components/divert-panel"
 import { FlightForm } from "@/components/flight-form"
-import { divertKey, parseDivertKey } from "@/lib/utils/divert-key"
+import { cancelKey, divertKey, parseCancelKey, parseDivertKey } from "@/lib/utils/divert-key"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 export function FlightDetail({
@@ -36,6 +38,17 @@ export function FlightDetail({
       />
     )
   }
+  const cancelled = parseCancelKey(selection)
+  if (cancelled) {
+    return (
+      <CancelledPanel
+        key={selection}
+        flightId={cancelled.flightId}
+        onSaved={onClose}
+        onCancel={() => (cancelled.fromForm ? onSelect(cancelled.flightId) : onClose())}
+      />
+    )
+  }
   return (
     <FlightForm
       flightId={selection}
@@ -43,6 +56,7 @@ export function FlightDetail({
       onFlightAdded={onFlightAdded}
       onClose={onClose}
       onDivert={(id) => onSelect(divertKey(id, true))}
+      onCancelled={(id) => onSelect(cancelKey(id, true))}
     />
   )
 }

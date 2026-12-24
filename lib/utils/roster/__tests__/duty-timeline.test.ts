@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import { buildDutyTimeline, pointerState, withRunningDuties } from "../duty-timeline"
 import { RUNNING_BACKSTOP_MIN } from "../running-duty"
 import { SCENARIO_DUTY_PREFIX } from "../fdp-calculator"
-import type { DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
+import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const H = 3_600_000
@@ -237,34 +237,14 @@ describe("the maximum and the minimum", () => {
 })
 
 describe("ground duties", () => {
-  const entry = (over: Partial<ScheduleEntry>): ScheduleEntry =>
-    ({
-      id: "g",
-      date: "2026-11-04",
-      timeReference: "UTC",
-      reportTime: "01:00",
-      debriefTime: "05:00",
-      dutyType: "training",
-      dutyCode: "EBT1",
-      sectors: [],
-      crew: [],
-      importedAt: 0,
-      ...over,
-    }) as ScheduleEntry
-
-  it("draws a UTC training or ground duty in the duty lane, and no rest is measured from it", () => {
-    const blocks = buildDutyTimeline(
-      [duty({ id: "d1" }), duty({ id: "d2", date: "2026-11-05" })],
-      new Map(),
-      [entry({}), entry({ id: "o", dutyType: "off" }), entry({ id: "lb", timeReference: "LOCAL_BASE" })],
-    )
+  it("are drawn in the duty lane under their code, counted whole, with a rest either side", () => {
+    const course = duty({ id: "g", date: "2026-11-05", reportTime: "00:00", debriefTime: "05:45", dutyMinutes: 345, dutyKind: "ground", groundCode: "LET3", groundLabel: "SEP LET", maxFdpMinutes: 0, flightMinutes: 0 })
+    const blocks = buildDutyTimeline([duty({ id: "d1" }), course, duty({ id: "d2", date: "2026-11-06" })], new Map())
     expect(blocks.map((b) => b.id)).toEqual(["d1", "g", "d2"])
     const g = blocks[1]
-    expect(g.kind).toBe("ground")
-    expect(g.code).toBe("EBT1")
-    expect(g.dutyMinutes).toBe(240)
-    expect(g.restBefore).toBeNull()
-    expect(blocks[2].restBefore?.previousId).toBe("d1")
+    expect([g.kind, g.code, g.about, g.countedDutyMinutes, g.maxFdpMinutes, g.limit]).toEqual(["ground", "LET3", "SEP LET", 345, 0, null])
+    expect(g.restBefore?.previousId).toBe("d1")
+    expect(blocks[2].restBefore?.previousId).toBe("g")
   })
 })
 

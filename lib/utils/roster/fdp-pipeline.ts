@@ -14,6 +14,7 @@ import { DEFAULT_FTL_LIMITS, type DutyPeriod, type ScheduleEntry } from "@/types
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
 import {
   buildPlannedDuties,
   completePartFlownDuties,
@@ -87,10 +88,14 @@ export function runFDPPipeline(
   )
   const ahead = upcomingPlannedDuties(flights, nowMs, plannedDPs).filter((dp) => !rosteredFlightDates.has(dp.date))
 
+  // A course, office duty, a duty whose flight was cancelled after the report:
+  // duty in full, no FDP — and one duty with a flight it runs into.
+  const ground = groundDutyPeriods(scheduleEntries, [...logbookDPs, ...ahead])
+
   // Para 6(6): a standby ends the moment the crew member is activated, so a
   // standby that was called out is cut back to the following duty's report.
   const merged = truncateActivatedStandby(
-    [...mergeDutyPeriods(logbookDPs, scheduleDPs), ...ahead].sort(
+    joinGroundDuties([...mergeDutyPeriods(logbookDPs, scheduleDPs), ...ahead, ...ground]).sort(
       (a, b) => a.date.localeCompare(b.date) || hhmmToMinutes(a.reportTime) - hhmmToMinutes(b.reportTime),
     ),
   )

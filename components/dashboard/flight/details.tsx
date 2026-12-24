@@ -111,7 +111,13 @@ export function widgetContent(
       if (brief.duty.atMs === null || brief.duty.standby)
         return {
           header: "label",
-          body: <p className="text-[15px] font-semibold text-muted-foreground">{brief.duty.standby ? brief.duty.standby.code : "Nothing rostered"}</p>,
+          // Open while the duty lost its flying (a flight recorded as cancelled): the duty that is left, not an empty card.
+          body: (
+            <>
+              <p className="text-[15px] font-semibold text-muted-foreground">{brief.duty.standby ? brief.duty.standby.code : "Nothing rostered"}</p>
+              {brief.duty.standby && <DutyBody brief={brief} />}
+            </>
+          ),
           actions: [],
         }
       const legs = brief.duty.legs
@@ -369,6 +375,8 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         { label: "Length", value: span(len) },
         { label: "End", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
         ...sessions,
+        // A ground duty: what it was, and that it counts whole — the figures above say only when.
+        ...(sb.about ? [{ label: "Duty", value: sb.about }, { label: "Counts Toward Limits", value: span(len), sub: "In full · not an FDP" }] : []),
       ]
     }
     const counted = dp?.countedDutyMinutes ?? (dp?.standbyKind === "airport" ? 0 : Math.round(len * 0.2))

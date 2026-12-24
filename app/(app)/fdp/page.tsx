@@ -18,7 +18,6 @@ import { buildDutyTimeline, withRunningDuties, type DutyBlock } from "@/lib/util
 import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { useDeckFlights } from "@/hooks/data/use-flights"
-import { useScheduleEntries } from "@/hooks/data/use-schedule"
 import { useCurrencies } from "@/hooks/data/use-currencies"
 import { QuickCheckPanel } from "@/components/roster/quick-check-panel"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
@@ -77,15 +76,13 @@ export default function FDPPage() {
     forecast,
     isLoading,
   } = useFDPData()
-  // The duty timeline draws each duty's sectors, so it needs the rows they
-  // name, and the roster for the ground duties the pipeline does not count.
+  // The duty timeline draws each duty's sectors, so it needs the rows they name.
   const { flights } = useDeckFlights()
-  const { scheduleEntries } = useScheduleEntries()
   const { currencies } = useCurrencies()
   const flightsById = useMemo(() => new Map(flights.map((f) => [f.id, f])), [flights])
   const baseBlocks = useMemo(
-    () => buildDutyTimeline(allDutyPeriods, flightsById, scheduleEntries),
-    [allDutyPeriods, flightsById, scheduleEntries],
+    () => buildDutyTimeline(allDutyPeriods, flightsById),
+    [allDutyPeriods, flightsById],
   )
   // A duty still being flown past its planned end runs on to now, as on the
   // Flight Deck (`withRunningDuties`) — re-read by the minute.
@@ -102,11 +99,11 @@ export default function FDPPage() {
   const timelineScenario = useMemo<TimelineScenario | null>(() => {
     if (!scenarioResult) return null
     return {
-      blocks: buildDutyTimeline(scenarioResult.dutyPeriods, flightsById, scheduleEntries),
+      blocks: buildDutyTimeline(scenarioResult.dutyPeriods, flightsById),
       removed: dutyBlocks.filter((b) => scenarioResult.removedIds.has(b.id)),
       problems: scenarioResult.violations.length,
     }
-  }, [scenarioResult, flightsById, scheduleEntries, dutyBlocks])
+  }, [scenarioResult, flightsById, dutyBlocks])
 
   // Stable refs for detail panel setters — these change identity on every URL
   // update (setSelectedId is a useCallback with searchParams in deps, so

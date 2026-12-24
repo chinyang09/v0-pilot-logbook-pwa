@@ -122,6 +122,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { CancelledNote } from "@/components/cancelled-note";
 import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
@@ -994,6 +995,8 @@ interface FlightFormProps {
   isDesktop?: boolean;
   /** Open this flight's Divert form in the same panel; absent where the panel has no such selection. */
   onDivert?: (flightId: string) => void;
+  /** It never went: record the duty it leaves (`CancelledPanel`). */
+  onCancelled?: (flightId: string) => void;
 }
 
 /**
@@ -1012,6 +1015,7 @@ function FlightFormImpl({
   flightId: flightIdProp,
   isDesktop = false,
   onDivert,
+  onCancelled,
 }: FlightFormProps) {
   const router = useRouter();
   const { personnel } = usePersonnel();
@@ -3071,6 +3075,9 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          {/* Under the four times, not over them: it goes once an Out is in,
+              and a row leaving above them would move Out under the thumb. */}
+          {entryKind !== "simulator" && formData.id && onCancelled && <CancelledNote flight={formData as FlightLog} onCancelled={onCancelled} />}
         </div>
 
         {/* Everything under the FLIGHT section is under the first screen

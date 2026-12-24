@@ -40,9 +40,8 @@ export interface RollingIndex {
   maxLen: number
 }
 
-/** Ground duties reach no limit (the pipeline counts them zero), so they are left out. */
 export function createRollingIndex(blocks: readonly DutyBlock[]): RollingIndex {
-  const sorted = blocks.filter((b) => b.kind !== "ground" && b.endMs > b.startMs).sort((a, b) => a.endMs - b.endMs)
+  const sorted = blocks.filter((b) => b.endMs > b.startMs).sort((a, b) => a.endMs - b.endMs)
   const dutyPrefix = [0]
   const flightPrefix = [0]
   let maxLen = 0

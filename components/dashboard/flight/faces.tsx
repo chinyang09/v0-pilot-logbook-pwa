@@ -15,7 +15,8 @@ import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChang
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
 import { canDivert, isAirborneLeg } from "@/lib/utils/diversion"
-import { divertKey } from "@/lib/utils/divert-key"
+import { cancelKey, divertKey } from "@/lib/utils/divert-key"
+import { canCancel } from "@/lib/utils/cancelled-duty"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
@@ -1499,6 +1500,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       {/* On the duty in progress, the leg being flown takes its times here. */}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
       {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <CancelledLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1577,15 +1579,45 @@ function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
 function DivertLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
   if (!isAirborneLeg(f) || !canDivert(f) || f.diversion) return null
   return (
+    <LegQuestion
+      ask={`Not landing at ${brief.code(f.arrivalIcao, f.arrivalIata)}?`}
+      action="Divert"
+      label={`Record a diversion of ${f.flightNumber || "this flight"}`}
+      onClick={() => openFlight(divertKey(f.id))}
+    />
+  )
+}
+
+/**
+ * A leg past its STD and still on blocks may not be going at all: the crew have
+ * reported, so it is recorded as cancelled and the duty kept
+ * (`lib/utils/cancelled-duty.ts`). Before the STD the flight itself offers it.
+ */
+function CancelledLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
+  const out = scheduledOutMs(f)
+  if (out === null || brief.now < out || !canCancel(f)) return null
+  return (
+    <LegQuestion
+      ask={`${f.flightNumber || "Flight"} not going?`}
+      action="Cancelled"
+      label={`Record ${f.flightNumber || "this flight"} as cancelled`}
+      onClick={() => openFlight(cancelKey(f.id))}
+    />
+  )
+}
+
+/** What may have happened to a leg, and the capsule that records it. */
+function LegQuestion({ ask, action, label, onClick }: { ask: string; action: string; label: string; onClick: () => void }) {
+  return (
     <div className="mt-2 flex items-center justify-between gap-4">
-      <span className="min-w-0 truncate text-[13px] text-muted-foreground">Not landing at {brief.code(f.arrivalIcao, f.arrivalIata)}?</span>
+      <span className="min-w-0 truncate text-[13px] text-muted-foreground">{ask}</span>
       <button
         type="button"
-        onClick={() => openFlight(divertKey(f.id))}
-        aria-label={`Record a diversion of ${f.flightNumber || "this flight"}`}
+        onClick={onClick}
+        aria-label={label}
         className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
       >
-        Divert
+        {action}
         <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
       </button>
     </div>

@@ -890,11 +890,11 @@ interface RawGroundDuty {
 /**
  * What kind of duty a non-flight, non-simulator schedule row is.
  *
- * Only STANDBY carries duty time that matters to the regulation — para 6
- * gives it its own rules and para 12 counts it toward the cumulative limits.
+ * STANDBY has rules of its own (para 6), and a GROUND duty with a window is
+ * duty in full (`ground-duty.ts`): both reach para 12's cumulative limits.
  * Leave and days off are recorded because para 5 is written in terms of days
  * free of all duties, so the day a rest calculation needs to know about is
- * exactly the day this row describes; nothing computes against them yet.
+ * exactly the day this row describes.
  *
  * Returns null for a row that names no recognisable duty, which is left alone
  * rather than filed as "ground" on a guess.

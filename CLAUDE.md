@@ -73,6 +73,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
+| `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
 | `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
 | `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
@@ -1593,8 +1594,24 @@ before the duty, the FDP and the rest counted it.
 | offered | on the Flight Deck's leg itself, under Out / Off / On / In, only while a leg of the duty in progress is in the air ("Not landing at WSSS? **Divert ›**" — `DivertLeg`; in the card's title bar it cut the title to "F…" at 360px); in the flight form, once a begun flight's arrival has been changed ("Was WSSS. Did it divert?" — `DivertNote`, off `replaced-arrival.ts`) |
 | the panel | `DivertPanel` in the detail panel, `divert:<flight>` (`divert-key.ts`, `FlightDetail`): Landed At (the OFP's alternates, aerodromes near, on the way, back to the departure, or any airport), then Fly On to the planned airport — number, expected OUT / IN in UTC, a first guess of an hour on the ground and the distance —, then the DUTY WITH IT: sectors, FDP against its maximum, latest IN (`diversionDuty`, the real pipeline). Undo in the toast; Not Diverted in the panel |
 | the leg on | an ordinary flight with SCHEDULED times, so the timeline, FDP, lookups and Next Leg know it. A diverted leg hands no delay on (its schedule was to somewhere else — `estimateDutyIn`); a leg never leaves before the one ahead of it has landed and turned round |
-| FDP | every sector counts, the one flown on included. The Fifth Schedule's own wording on a diversion could NOT be read (the authority's PDFs and site refused), so this is the stricter reading, not a verified one |
+| FDP | every sector counts, the one flown on included, against the ordinary maximum — the owner's reading (24 Dec 2026: "if FDP allows it will still fall under the same. It has to abide by fifth schedule"). Nothing special is allowed for a diversion; the schedule's own wording on one was never found |
 | imports | a report still carrying the planned destination changes nothing, one naming a third airport is still heard; the leg flown on is never offered for deletion by a report that lacks it |
+
+### Ground duties, and a flight cancelled after the report (24 Dec 2026)
+
+The owner's rulings: "if I have reported then it counts as duty"; a ground
+course "counts as duty but not flight duty. You can do a check with my schedule
+report". The October report agrees: its 64:48 duty hours are 52:48 of flight
+duties and the 12:00 of its two training days, in full. They were drawn on the
+timeline and counted ZERO, and no rest was measured from them.
+
+| | Rule |
+|---|---|
+| a ground duty | `lib/utils/roster/ground-duty.ts`: a roster entry of type ground, training or positioning WITH a window is a `DutyPeriod` of kind `ground` — whole toward the 14 and 28 days, rest checked before and after it (para 3), no FDP maximum. No times (an "Available Day") = no hours. A training or positioning entry the logbook already has (a simulator, a positioning sector over the same time) is left out |
+| run into another duty | less than ten hours apart they are ONE duty period (`joinGroundDuties`, in the pipeline after the merge): before a flight, the FDP opens at the ground duty's report and the table is entered there (the stricter reading, as paras 2(1)(b) and 9(2) have it for positioning and a simulator); after one, the duty runs on and the FDP still ends at the last on-blocks. The joined duty keeps the FLIGHT duty's id. Never past a day in all — that is a rest too short, and is said so |
+| cancelled after the report | `cancelled-duty.ts` (pure), `cancel-flight.ts` (writes): the sector(s) go to the Bin and a ground duty `CNX`, "Cancelled TR438 WSSS–WADD, TR439", keeps the hours from the report to the release. With a sector already flown it runs from that sector's IN, and joins it. The later sectors of the duty go with it unless switched off |
+| offered | in the flight form under In, once the report has passed and no time is on it (`CancelledNote` — under the four times, never above: it goes when an Out is stamped); on the Flight Deck's leg from its STD while still on blocks (`CancelledLeg`, the Divert line's place). `cancel:<flight>` opens `CancelledPanel`: Reported, Released (now, while it is fresh), and what counts — duty, no FDP, legal from — before it is saved. Undo in the toast |
+| the Flight Deck | a ground duty is chosen and read as a simulator day is (`brief.duty.standby` with `sessions: []` and `about`) |
 
 ### Experience — the career's total (`/experience`, `lib/utils/experience.ts`, Dec 2026)
 
@@ -6372,10 +6389,12 @@ crew logbook and `DEFAULT_FTL_LIMITS` carries the flight-crew figures — do not
   period with adequate facilities and part of the following FDP without — is
   implemented as far as "counts zero separately"; the FDP-absorption half needs
   a real case to model against.
-- **Training and ground duties still contribute nothing to the cumulative
-  limits.** Only standby is discounted by rule; a ground duty is written to the
-  roster and counted at zero, where para 12 would count it in full. It needs
-  the owner's read on which of their ground codes are genuinely duty.
+- **What the October report could NOT show** (checked for the ground-duty
+  ruling): it carries two training days and no classroom course, so whether
+  the company's Duty Hours count a course like LET3 is inferred from the
+  training days. A re-import of a month with one (Feb 2026) says so by itself
+  (`checkReportTotals`); whether it is one of their "Training Days" is unknown
+  and is not counted as one.
 - **Para 5(6)** (a disrupted flight may cut the ensuing day off by 4 hours if
   made up) is not modelled — whether a disruption was unforeseen is not in
   the record. Para 5(1)(b)'s "time taken to reach the accommodation" likewise.
@@ -6490,7 +6509,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   forecast use (`calculateRollingStats`, unchanged). Linear between
   breakpoints (a mark, and the same mark `days` later), so `rollingSeries`
   draws it exactly; `rolling-at.test.ts` pins it to the overlap definition.
-  Ground duties count zero, standby its `countedDutyMinutes`.
+  Ground duties count whole, standby its `countedDutyMinutes`.
 - **Zoom is continuous** — a pinch follows the fingers' spread and holds the
   time under them (so it pans too), ctrl-wheel on a trackpad, − / + for a
   keyboard; 3 hours out to the WHOLE logbook to now (at least 180 days, at
@@ -6566,8 +6585,8 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   the what-if until it is cleared — on a phone the check covers the chart.
 - **The blocks come from the same duty periods the limits were computed from**
   (`allDutyPeriods`, flown + `upcomingPlannedDuties`), and a rest is the
-  pipeline's own `restBefore` where it has one. Training and ground duties come
-  from the roster (`scheduleEntries`, UTC only), hatched like a standby.
+  pipeline's own `restBefore` where it has one. Ground duties are among them
+  (`ground-duty.ts`), hatched like a standby.
 - **Para 5 findings and the commander's discretion are read here too.** In
   the findings list, the days-off findings (`analyseDaysOff`, four weeks back
   on); in a duty's detail, whether an FDP over its maximum lies within the
@@ -6733,9 +6752,6 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 - **The FCOM's idle minutes for the engine warm-up** (the owner, 24 Dec 2026:
   "can wait. Put it as Todo"). `duty_warmUpLongMin` / `duty_warmUpShortMin`
   stay unset, and the brief says to cater time (`lib/briefing/warm-up.ts`).
-- How the operations manual counts a diversion's extra sector for FDP; whether
-  a flight cancelled after reporting is duty; whether ground courses count
-  toward the 14 and 28 days.
 
 ### Lower-priority items (not yet actioned)
 
@@ -8148,7 +8164,7 @@ When making changes, be aware of these high-impact files:
 - Do not act on "whatever is open" after an action on one row — compare the ids first
 - Do not say a search found nothing while the table it searches is still loading
 - Do not record a diversion by overwriting the arrival alone, or give a diverted leg's delay to the leg after it — `diversion` keeps where it was going, and its schedule was to somewhere else
-- Do not say how the Fifth Schedule treats a diversion's extra sector as if it had been read — it has not; every sector is counted, the stricter reading
+- Do not give a diversion's extra sector an allowance of its own — it counts like any other against the ordinary maximum (the owner's ruling), and the schedule's wording on a diversion has not been read, so do not quote it
 - Do not put a flight card action that belongs to ONE leg in the card's title bar — on the leg (`DivertLeg`, `OooiNow`, Open); the title gives way to it on a 360px phone
 - Do not put hours from before this logbook in a recent window, the 90-day recency or a duty limit — they are totals only; and do not count PIC U/S as certified on the co-pilot's own signature
 - Do not add a second way to name an aircraft's type for a breakdown — `aircraftTypeResolver`
@@ -8161,3 +8177,5 @@ When making changes, be aware of these high-impact files:
 - Do not read "recent" off the logbook without leaving the roster out (`recentlyFlownKeys`), or export a flight nobody flew (`isLogged`)
 - Do not put a captain's signature on a sector they were not shown, one already signed, or a locked one (`signFlights`)
 - Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
+- Do not count a ground duty with times as zero, or give it an FDP — it is duty in full (`groundDutyPeriods`); and do not leave one beside a flight it runs into as a duty of its own, or the gap reads as a rest too short (`joinGroundDuties`)
+- Do not delete a flight that was cancelled after the report to record it — the duty goes with it; `cancelFlights` keeps the hours as a `CNX` ground duty
