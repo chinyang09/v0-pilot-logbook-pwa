@@ -29,7 +29,8 @@ import {
 import { cn } from "@/lib/utils";
 import { formatDayAt, formatDayRange } from "@/lib/utils/date";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
-import { RosterChangesList } from "./roster-changes";
+import type { DocumentChange } from "@/lib/utils/roster/currency-import";
+import { DocumentChangesList, RosterChangesList } from "./roster-changes";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 
 export interface ImportStage {
@@ -56,6 +57,7 @@ export function ImportStatusDialog({
   summary,
   totals,
   changes,
+  documents,
   question,
   context,
   onDone,
@@ -69,6 +71,8 @@ export function ImportStatusDialog({
   totals?: ReportTotalsCheck | null;
   /** The days whose roster the report changed. */
   changes?: RosterChange[];
+  /** What it did about the pilot's documents. */
+  documents?: DocumentChange[];
   question?: ImportQuestion | null;
   context?: string;
   onDone: () => void;
@@ -193,6 +197,15 @@ export function ImportStatusDialog({
             </h3>
             <div className="mt-1 max-h-[38dvh] overflow-y-auto overflow-x-hidden overscroll-contain">
               <RosterChangesList changes={changes} />
+            </div>
+          </section>
+        )}
+
+        {documents && documents.length > 0 && summary && !errorMsg && !progress && !asking && (
+          <section className="mt-4" aria-label="Documents">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Documents</h3>
+            <div className="mt-1 max-h-[24dvh] overflow-y-auto overflow-x-hidden overscroll-contain">
+              <DocumentChangesList documents={documents} />
             </div>
           </section>
         )}

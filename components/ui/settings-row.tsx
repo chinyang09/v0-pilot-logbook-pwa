@@ -234,11 +234,11 @@ export function SelectRow<T extends string>({
 /**
  * A read-only row for display-only fields. Alias for SettingsRow with readOnly=true.
  */
-export function ReadOnlyRow({ label, value }: { label: string; value: string }) {
+export function ReadOnlyRow({ label, value, over = false }: { label: string; value: string; /** Past its limit. */ over?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
       <span className="shrink-0 text-foreground">{label}</span>
-      <span className="min-w-0 text-right text-muted-foreground">{value || "-"}</span>
+      <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
     </div>
   )
 }

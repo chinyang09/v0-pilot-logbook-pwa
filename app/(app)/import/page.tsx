@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils"
 import { useFlights } from "@/hooks/data/use-flights"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
-import { RosterChangesList } from "@/components/import/roster-changes"
+import { DocumentChangesList, RosterChangesList } from "@/components/import/roster-changes"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
@@ -115,6 +115,7 @@ export default function ImportPage() {
             ) : (
               <ReadOnlyRow label="Changes" value="None" />
             )}
+            {roster.documents && roster.documents.length > 0 && <DocumentChangesList documents={roster.documents} rowClassName="row-divider px-4 py-3" />}
           </FormSection>
         )}
 

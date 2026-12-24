@@ -17,6 +17,7 @@
 
 import { getMetaValue, setMetaValue } from "@/lib/db/stores/user/sync-queue.store";
 import type { FlightLog } from "@/types/entities/flight.types";
+import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 
 export type ReportSource = "schedule" | "logbook" | "cross_hydrated";
@@ -72,6 +73,7 @@ export interface RosterRead {
   importedAt: number;
   range: { start: string; end: string };
   changes: RosterChange[];
+  documents?: DocumentChange[];
 }
 
 export async function getLastRosterRead(): Promise<RosterRead | null> {
@@ -86,7 +88,9 @@ export async function getLastRosterRead(): Promise<RosterRead | null> {
 export async function recordRosterRead(read: RosterRead): Promise<void> {
   const held = await getLastRosterRead();
   const newer = (read.generatedAt ?? 0) - (held?.generatedAt ?? 0);
-  if (held && (newer < 0 || (newer === 0 && read.changes.length === 0))) return;
+  // A renewal held against the report is said every time it is read: no change of its own.
+  const changed = read.changes.length > 0 || (read.documents ?? []).some((d) => !d.kept);
+  if (held && (newer < 0 || (newer === 0 && !changed))) return;
   await setMetaValue(ROSTER_READ_KEY, read);
 }
 

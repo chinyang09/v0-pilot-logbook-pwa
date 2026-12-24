@@ -1,6 +1,6 @@
 "use client"
 
-import { Component, useMemo, useState, useEffect, useRef, type ReactNode, type ErrorInfo } from "react"
+import { Component, useCallback, useMemo, useState, useEffect, useRef, type ReactNode, type ErrorInfo } from "react"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { HeaderIconButton } from "@/components/ui/header-controls"
@@ -19,10 +19,11 @@ import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useCurrencies } from "@/hooks/data/use-currencies"
-import { QuickCheckPanel } from "@/components/roster/quick-check-panel"
+import { LegalityCheckPanel, type LegalityDraft } from "@/components/roster/legality-check-panel"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
-import type { ScenarioResult } from "@/lib/utils/roster/fdp-calculator"
+import { forecastExceedances } from "@/lib/utils/roster/fdp-calculator"
+import type { LegalityResult } from "@/lib/utils/roster/legality-check"
 import { cn } from "@/lib/utils"
 
 /** Error boundary around the chart — prevents Recharts crashes from taking down the page */
@@ -92,18 +93,25 @@ export default function FDPPage() {
 
 
   const { selectedId, setDetailContent, setSelectedId } = useDetailPanel()
-  const [scenarioResult, setScenarioResult] = useState<ScenarioResult | null>(null)
+  const [scenarioResult, setScenarioResult] = useState<LegalityResult | null>(null)
   const [quickCheckOpen, setQuickCheckOpen] = useState(false)
-  // The Quick Check's what-if on the duty timeline: the roster as the
+  // The Legality Check's what-if on the duty timeline: the roster as the
   // scenario leaves it, rest recomputed, and the duties it took out.
   const timelineScenario = useMemo<TimelineScenario | null>(() => {
     if (!scenarioResult) return null
     return {
-      blocks: buildDutyTimeline(scenarioResult.dutyPeriods, flightsById),
-      removed: dutyBlocks.filter((b) => scenarioResult.removedIds.has(b.id)),
-      problems: scenarioResult.violations.length,
+      blocks: scenarioResult.blocks,
+      removed: scenarioResult.removed,
+      problems: scenarioResult.problems.filter((p) => p.severity === "violation").length,
     }
-  }, [scenarioResult, flightsById, dutyBlocks])
+  }, [scenarioResult])
+  // The findings under the chart are the what-if's while it is on it.
+  const shownForecast = useMemo(() => (scenarioResult ? forecastExceedances(scenarioResult.roster, DEFAULT_FTL_LIMITS) : forecast), [scenarioResult, forecast])
+  /** What the check held, for coming back to it from the chart (on a phone it covers the chart). */
+  const draftRef = useRef<LegalityDraft | null>(null)
+  const keepDraft = useCallback((draft: LegalityDraft) => {
+    draftRef.current = draft
+  }, [])
 
   // Stable refs for detail panel setters — these change identity on every URL
   // update (setSelectedId is a useCallback with searchParams in deps, so
@@ -138,9 +146,13 @@ export default function FDPPage() {
     if (quickCheckOpen) {
       // Refresh panel content whenever relevant props change (the duty periods)
       setDetailContentRef.current(
-        <QuickCheckPanel
+        <LegalityCheckPanel
           dutyPeriods={allDutyPeriods}
-          onScenarioResult={setScenarioResult}
+          flightsById={flightsById}
+          currencies={currencies}
+          initial={draftRef.current}
+          onDraft={keepDraft}
+          onResult={setScenarioResult}
         />
       )
       // Only claim the detail-panel selection slot on the open transition.
@@ -155,7 +167,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, allDutyPeriods])
+  }, [quickCheckOpen, allDutyPeriods, flightsById, currencies, keepDraft])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open
@@ -174,19 +186,19 @@ export default function FDPPage() {
   // panels' width — there is nothing behind it to open beside it. A tapped
   // day used to open in the detail panel, which on a phone covered the chart
   // on every tap of a gesture meant to scrub it, to say what the tooltip and
-  // the chart's own series already say. The Quick Check is the one thing
+  // the chart's own series already say. The Legality Check is the one thing
   // that needs the panel, and opening it gives the panel back.
   useMainPanelFullWidth(!quickCheckOpen)
-  // The Quick Check's own Close in the detail header, beside the chart.
+  // The Legality Check's own Close in the detail header, beside the chart.
   useDesktopDetailClose(quickCheckOpen ? () => setQuickCheckOpen(false) : null)
 
-  // Header actions: the Quick Check, a TOOL — one capsule (see the header
+  // Header actions: the Legality Check, a TOOL — one capsule (see the header
   // rule in header-controls.tsx). There is no Refresh: it re-read the
   // schedule table, which every write and every sync already does.
   const fdpActions = useMemo(
     () => (
       <HeaderIconButton
-        ariaLabel="Legality quick check"
+        ariaLabel="Legality Check"
         onClick={() => setQuickCheckOpen((prev) => !prev)}
       >
         <Calculator className={cn("h-5 w-5", quickCheckOpen && "text-primary")} />
@@ -206,8 +218,8 @@ export default function FDPPage() {
           <ChartErrorBoundary>
             <DutyTimeline
               limits={DEFAULT_FTL_LIMITS}
-            blocks={dutyBlocks}
-                  forecast={forecast}
+              blocks={dutyBlocks}
+              forecast={shownForecast}
               scenario={timelineScenario}
               onClearScenario={() => setScenarioResult(null)}
               currencies={currencies}

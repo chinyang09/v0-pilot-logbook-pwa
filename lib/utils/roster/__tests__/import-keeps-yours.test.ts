@@ -77,6 +77,24 @@ describe("currencies in a report", () => {
     expect((await userDb.currencies.get("c1"))?.expiryDate).toBe("2029-01-31");
   });
 
+  it("keeps a renewal typed by hand while the company's record is behind, and says so", async () => {
+    await userDb.currencies.put(currency({ expiryDate: "2029-01-31", lastUpdatedFrom: "manual" }));
+    const r = await executeRosterImport(plan({ currencies: [reported] }));
+    expect((await userDb.currencies.get("c1"))?.expiryDate).toBe("2029-01-31");
+    expect(r.documentChanges).toEqual([{ name: "Class 1 Medical", from: "2028-01-31", to: "2029-01-31", kept: true }]);
+    // The report catches up past it: the company's date again.
+    const later = await executeRosterImport(plan({ currencies: [{ ...(reported as object), expiryDate: "2029-02-28" } as never] }));
+    expect(await userDb.currencies.get("c1")).toMatchObject({ expiryDate: "2029-02-28", lastUpdatedFrom: "schedule_csv" });
+    expect(later.documentChanges).toEqual([{ name: "Class 1 Medical", from: "2029-01-31", to: "2029-02-28" }]);
+  });
+
+  it("says a document it added, but not a whole first list", async () => {
+    const first = await executeRosterImport(plan({ currencies: [reported] }));
+    expect(first.documentChanges).toEqual([]);
+    const second = await executeRosterImport(plan({ currencies: [reported, { ...(reported as object), code: "LVO", description: "Low Visibility" } as never] }));
+    expect(second.documentChanges).toEqual([{ name: "Low Visibility", from: null, to: "2028-01-31" }]);
+  });
+
   it("updates the live one where a binned copy of the code is kept, and leaves the bin alone", async () => {
     await userDb.currencies.bulkPut([currency({ id: "c0", deletedAt: 5 }), currency()]);
     await executeRosterImport(plan({ currencies: [reported] }));

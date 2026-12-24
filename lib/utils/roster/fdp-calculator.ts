@@ -1098,6 +1098,29 @@ export function mergeAdjacentDutyPeriods(dutyPeriods: DutyPeriod[]): DutyPeriod[
 
     const gap = currReportAbs - prevDebriefAbs
 
+    // Two standbys are one only where they overlap or meet (a roster day the
+    // company changed, held twice): the hours between two of them are not
+    // standby, and neither has an FDP. Merged like flight duties, 08:00–18:00
+    // and one from midnight that night read as a 28-hour standby with a
+    // 14-hour maximum, and counted only the first one's 20% (Dec 2026).
+    if (prevKind === "standby" && currKind === "standby") {
+      if (gap > 0) {
+        result.push(curr)
+        continue
+      }
+      const start = prevDayMinutes + hhmmToMinutes(prev.reportTime)
+      const end = Math.max(start + prev.dutyMinutes, currReportAbs + curr.dutyMinutes)
+      const dutyMinutes = end - start
+      result[result.length - 1] = {
+        ...prev,
+        debriefTime: minutesToHHMM(((end % 1440) + 1440) % 1440),
+        dutyMinutes,
+        countedDutyMinutes: prev.standbyKind === "home" ? Math.round(dutyMinutes * HOME_STANDBY_DUTY_FRACTION) : 0,
+        scheduleEntryIds: [...prev.scheduleEntryIds, ...curr.scheduleEntryIds],
+      }
+      continue
+    }
+
     if (gap < MIN_REST_MINUTES) {
       // Merge: combine into a single duty period
       let currDebriefAbs = currDayMinutes + hhmmToMinutes(curr.debriefTime)
@@ -1865,19 +1888,20 @@ export function fdpMinutesOf(dp: DutyPeriod): number {
  */
 export function isDutyExceedingLimits(
   dutyPeriod: DutyPeriod,
-  limits: FTLLimits
 ): {
   exceedsFDP: boolean
+  /** A standby past its 18 hours. No other duty has a length of its own to
+   *  exceed: a "13-hour single duty" limit used to be read here, which is in
+   *  no paragraph of the schedule — Table A allows a 14-hour FDP — and drew a
+   *  legal long duty red on the timeline (Dec 2026). */
   exceedsDuty: boolean
   exceeds: boolean
 } {
-  const dutyHours = dutyPeriod.dutyMinutes / 60
-
   // A standby is a duty period but not a FLIGHT duty period, so paragraph 14's
   // tables never applied to it and there is no FDP to exceed. Its own cap is
   // para 6(2)(a): 18 hours for a flight crew member.
   if (dutyPeriod.dutyKind === "standby") {
-    const exceedsStandby = dutyHours > MAX_STANDBY_HOURS_FLIGHT_CREW
+    const exceedsStandby = dutyPeriod.dutyMinutes / 60 > MAX_STANDBY_HOURS_FLIGHT_CREW
     return {
       exceedsFDP: false,
       exceedsDuty: exceedsStandby,
@@ -1889,195 +1913,8 @@ export function isDutyExceedingLimits(
   // reading 0 as a limit would make every such duty an exceedance.
   const exceedsFDP =
     dutyPeriod.maxFdpMinutes > 0 && fdpMinutesOf(dutyPeriod) > dutyPeriod.maxFdpMinutes
-  const exceedsDuty = dutyHours > limits.maxSingleDutyHours
 
-  return {
-    exceedsFDP,
-    exceedsDuty,
-    exceeds: exceedsFDP || exceedsDuty,
-  }
-}
-
-// ============================================
-// Timeline chart data generation
-// ============================================
-
-export interface TimelineDataPoint {
-  date: string                      // YYYY-MM-DD
-  dateLabel: string                 // "Apr 4" display label
-  dutyHours: number                 // Daily duty hours
-  flightHours: number               // Daily flight hours
-  maxFdpHours: number | null        // Max FDP for this duty (null if no duty)
-  /** The duty's FLIGHT duty period is over its maximum (`isDutyExceedingLimits`).
-   *  Not `dutyHours > maxFdpHours`: the duty runs on past the FDP by the
-   *  post-flight checks, and a standby has no FDP at all. */
-  fdpExceeded: boolean
-  /** That flight duty period's length (`fdpMinutesOf`), null where there is
-   *  no FDP (a standby, a gap day). */
-  fdpHours: number | null
-  rolling14DayDuty: number          // Rolling 14-day cumulative duty
-  rolling28DayDuty: number          // Rolling 28-day cumulative duty
-  rolling28DayFlight: number        // Rolling 28-day cumulative flight
-  rolling365DayFlight: number       // Rolling 365-day cumulative flight
-  restHours: number | null          // Rest before this duty (null if no prior duty)
-  restRequired: number | null       // Required rest hours
-  restCompliant: boolean | null     // Rest compliance
-  restRule: string | null           // Which Reg 3 sub-rule
-  isFuture: boolean
-  source: "logbook" | "schedule" | "merged"
-  route?: string                    // e.g. "WSSS-VVNB/VVNB-WSSS"
-}
-
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-/**
- * Format a UTC date as "d Mmm" (e.g. "4 Apr" — the app's day, `formatDay`, less weekday and year). Read straight off the string:
- * this runs once per DAY of the timeline, and `toLocaleDateString` there was a
- * quarter of the dashboard's first render on a long logbook.
- */
-function formatDateLabel(dateStr: string): string {
-  return `${Number(dateStr.slice(8, 10))} ${MONTH_SHORT[Number(dateStr.slice(5, 7)) - 1]}`
-}
-
-/**
- * Generate timeline data points for charting.
- * Creates a continuous timeline from earliest to latest duty date,
- * filling gap days (no flights) with zero-duty data points so rolling
- * period lines show accurate decay during rest days.
- */
-export function generateTimelineData(
-  dutyPeriods: DutyPeriod[],
-  limits: FTLLimits
-): TimelineDataPoint[] {
-  if (dutyPeriods.length === 0) return []
-
-  const sorted = [...dutyPeriods].sort((a, b) => a.date.localeCompare(b.date))
-  const today = new Date().toISOString().split("T")[0]
-
-  // Index duty periods by date (supports multiple DPs per date)
-  const dpsByDate = new Map<string, DutyPeriod[]>()
-  for (const dp of sorted) {
-    const existing = dpsByDate.get(dp.date) || []
-    existing.push(dp)
-    dpsByDate.set(dp.date, existing)
-  }
-
-  // Determine date range: earliest DP to max(latest DP, today)
-  const startDate = sorted[0].date
-  const lastDpDate = sorted[sorted.length - 1].date
-  const endDate = lastDpDate > today ? lastDpDate : today
-
-  // The rolling sums below are `calculateRollingStats` over `sorted`, with the
-  // same bounds, read off a sorted index instead of filtering every duty
-  // period three times for every day. That was O(days × duties) Date parses —
-  // ~40s at a 4× CPU throttle on a long logbook, in the dashboard's first
-  // render. `dayNums` is the same UTC day number the filter uses, and it
-  // rises with `date`, so each window is a contiguous run of `indexed`.
-  // A date that does not parse never matched the filter's comparisons, so it
-  // is left out of the index rather than breaking its ordering.
-  const indexed = sorted.filter((dp) => !Number.isNaN(dateToDays(dp.date)))
-  const dayNums = indexed.map((dp) => dateToDays(dp.date))
-  // First index whose value is > bound (both arrays are non-decreasing).
-  const upperBound = (bound: number) => {
-    let lo = 0
-    let hi = dayNums.length
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      if (dayNums[mid] <= bound) lo = mid + 1
-      else hi = mid
-    }
-    return lo
-  }
-  // Summed in array order, exactly as the filter + reduce did.
-  const windowHours = (end: number, asOfDay: number, days: number) => {
-    let duty = 0
-    let flight = 0
-    for (let i = upperBound(asOfDay - days); i < end; i++) {
-      duty += indexed[i].countedDutyMinutes ?? indexed[i].dutyMinutes
-      flight += indexed[i].flightMinutes
-    }
-    return { dutyHours: duty / 60, flightHours: flight / 60 }
-  }
-
-  const result: TimelineDataPoint[] = []
-  let currentDate = startDate
-  let upToDate = 0
-  // The day walked as a UTC-midnight instant: one point per DAY of a career,
-  // so a Date parse and an ISO string per step (`nextDate`) were most of this
-  // loop's own time. `isoDay` of it is exactly what `nextDate` returned.
-  let dayStartMs = Date.parse(startDate + "T00:00:00Z")
-
-  while (currentDate <= endDate) {
-    const asOfDay = utcDayOf(dayStartMs)
-    const dpsOnDate = dpsByDate.get(currentDate)
-
-    // Rolling stats for this date, over the DPs up to and including it
-    while (upToDate < indexed.length && indexed[upToDate].date <= currentDate) upToDate++
-    const end = Math.min(upToDate, upperBound(asOfDay))
-    const stats14 = windowHours(end, asOfDay, 14)
-    const stats28 = windowHours(end, asOfDay, 28)
-    const stats365 = windowHours(end, asOfDay, 365)
-
-    if (dpsOnDate) {
-      // Duty day(s) — create a point per DP on this date
-      for (const dp of dpsOnDate) {
-        result.push({
-          date: dp.date,
-          dateLabel: formatDateLabel(dp.date),
-          dutyHours: dp.dutyMinutes / 60,
-          flightHours: dp.flightMinutes / 60,
-          maxFdpHours: dp.maxFdpMinutes / 60,
-          fdpExceeded: isDutyExceedingLimits(dp, limits).exceedsFDP,
-          fdpHours: dp.dutyKind === "standby" || !(dp.maxFdpMinutes > 0) ? null : fdpMinutesOf(dp) / 60,
-          rolling14DayDuty: stats14.dutyHours,
-          rolling28DayDuty: stats28.dutyHours,
-          rolling28DayFlight: stats28.flightHours,
-          rolling365DayFlight: stats365.flightHours,
-          restHours: dp.restBefore ? dp.restBefore.restMinutes / 60 : null,
-          restRequired: dp.restBefore ? dp.restBefore.requiredRestMinutes / 60 : null,
-          restCompliant: dp.restBefore ? dp.restBefore.compliant : null,
-          restRule: dp.restBefore ? dp.restBefore.rule : null,
-          isFuture: dp.isFuture,
-          source: dp.source,
-          route: dp.route,
-        })
-      }
-    } else {
-      // Gap day — zero duty/flight, but rolling stats still calculated
-      result.push({
-        date: currentDate,
-        dateLabel: formatDateLabel(currentDate),
-        dutyHours: 0,
-        flightHours: 0,
-        maxFdpHours: null,
-        fdpExceeded: false,
-        fdpHours: null,
-        rolling14DayDuty: stats14.dutyHours,
-        rolling28DayDuty: stats28.dutyHours,
-        rolling28DayFlight: stats28.flightHours,
-        rolling365DayFlight: stats365.flightHours,
-        restHours: null,
-        restRequired: null,
-        restCompliant: null,
-        restRule: null,
-        isFuture: currentDate > today,
-        source: "logbook",
-      })
-    }
-
-    dayStartMs += 86_400_000
-    currentDate = isoDay(dayStartMs)
-  }
-
-  return result
-}
-
-const pad2 = (n: number) => (n < 10 ? "0" : "") + n
-
-/** `YYYY-MM-DD` of a UTC instant — `toISOString().split("T")[0]` without the string work. */
-function isoDay(ms: number): string {
-  const d = new Date(ms)
-  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
+  return { exceedsFDP, exceedsDuty: false, exceeds: exceedsFDP }
 }
 
 // ============================================
@@ -2324,215 +2161,8 @@ export function calculateRestUntilLegal(
   }
 }
 
-// ============================================
-// Scenario Simulation — multi-change what-if analysis
-// ============================================
-
-export interface ScenarioChange {
-  id: string
-  type: "add" | "remove"
-  /** For "add": the duty to inject. For "remove": identifies the DP to exclude. */
-  date: string           // YYYY-MM-DD
-  reportTime?: string    // HH:MM (required for "add")
-  debriefTime?: string   // HH:MM (required for "add")
-  flightMinutes?: number // required for "add"
-  sectorCount?: number   // required for "add"
-  /** For "remove": the original DP id to exclude */
-  targetDutyId?: string
-}
-
-export interface ScenarioViolation {
-  date: string
-  type: "rest" | "duty14" | "duty28" | "flight28" | "flight365" | "fdp"
-  label: string
-  projected: number
-  limit: number
-}
-
-/** The id prefix of a duty the Quick Check ADDED — what the duty timeline marks. */
+/** The id prefix of a duty the Legality Check ADDED (`legality-check.ts`) — what the duty timeline marks. */
 export const SCENARIO_DUTY_PREFIX = "__scenario_"
-
-export interface ScenarioResult {
-  timelineData: TimelineDataPoint[]
-  /** Every duty as the scenario leaves it, rest recomputed — the duty timeline draws these. */
-  dutyPeriods: DutyPeriod[]
-  /** The ids of the duties the scenario took out. */
-  removedIds: Set<string>
-  violations: ScenarioViolation[]
-  overallLegal: boolean
-  /** Set of dates that were modified (added/affected by removal) */
-  modifiedDates: Set<string>
-  /** Set of dates that were removed */
-  removedDates: Set<string>
-}
-
-/**
- * Apply scenario changes to existing duty periods and regenerate
- * timeline data with full compliance checking.
- * Changes are non-destructive — returns new data without modifying originals.
- */
-export function simulateScenario(
-  existingDPs: DutyPeriod[],
-  changes: ScenarioChange[],
-  limits: FTLLimits,
-  timesOn: CheckTimesOn = regulationCheckTimes,
-): ScenarioResult {
-  const removedIds = new Set<string>()
-  const removedDates = new Set<string>()
-  const modifiedDates = new Set<string>()
-
-  // Collect removals
-  for (const change of changes) {
-    if (change.type === "remove" && change.targetDutyId) {
-      removedIds.add(change.targetDutyId)
-      removedDates.add(change.date)
-    }
-  }
-
-  // Start with existing DPs minus removals
-  const baseDPs = existingDPs.filter((dp) => !removedIds.has(dp.id))
-
-  // Build added DPs
-  const addedDPs: DutyPeriod[] = []
-  for (const change of changes) {
-    if (change.type === "add" && change.reportTime && change.debriefTime) {
-      const reportMin = hhmmToMinutes(change.reportTime)
-      let debriefMin = hhmmToMinutes(change.debriefTime)
-      if (debriefMin <= reportMin) debriefMin += 1440
-
-      const dutyMinutes = debriefMin - reportMin
-      const times = timesOn(change.date)
-      const sectorCount = change.sectorCount ?? 1
-
-      // Report time is in UTC — convert to local for FDP table lookup (default
-      // SGT). A hypothetical duty has no delay, so the stated report IS the
-      // basis.
-      const depTzOffset = 8
-      const localRepTime = toLocalClock(reportMin, depTzOffset)
-
-      const fdpRes = deriveMaxFDP({
-        reportTime: change.reportTime,
-        fdpStartLocal: localRepTime,
-        sectorCount,
-        departureTimezoneOffset: depTzOffset,
-      })
-      const maxFdpMinutes = fdpRes.maxFdpMinutes
-
-      addedDPs.push({
-        id: `${SCENARIO_DUTY_PREFIX}${change.id}__`,
-        date: change.date,
-        reportTime: change.reportTime,
-        debriefTime: change.debriefTime,
-        dutyMinutes,
-        preFlightMin: times.report,
-        postFlightMin: times.debrief,
-        flightMinutes: change.flightMinutes ?? 0,
-        sectorCount,
-        maxFdpMinutes,
-        fdpExtensionUsed: false,
-        fdpTableUsed: fdpRes.tableUsed,
-        fdpStartLocal: localRepTime,
-        // The pilot states the DEBRIEF; the FDP ended para 7(2)'s post-flight
-        // checks before it, at the last on-blocks.
-        fdpEndTime: minutesToHHMM((((debriefMin - times.debrief) % 1440) + 1440) % 1440),
-        departureTimezoneOffset: depTzOffset,
-        source: "schedule",
-        isFuture: true,
-        scheduleEntryIds: [],
-        flightIds: [],
-      })
-      modifiedDates.add(change.date)
-    }
-  }
-
-  // Merge and sort
-  const allDPs = [...baseDPs, ...addedDPs].sort((a, b) => a.date.localeCompare(b.date))
-
-  // Recalculate rest periods
-  const withRest = calculateAllRestPeriods(allDPs)
-
-  // Generate timeline
-  const timelineData = generateTimelineData(withRest, limits)
-
-  // Check for violations — only on scenario-affected dates
-  // A date is "affected" if it was added, removed, or is directly adjacent to a change
-  const violations: ScenarioViolation[] = []
-  const affectedDates = new Set([...modifiedDates, ...removedDates])
-
-  // Also mark the duty immediately after a modified/removed date as affected
-  // (its rest is measured from the changed one). Only the CHANGED dates seed
-  // it: marking as it walked let each newly marked duty mark the next, so
-  // every duty after the first change was "affected" and any problem it
-  // already had was reported as the scenario's.
-  const changedDates = new Set(affectedDates)
-  for (let i = 1; i < withRest.length; i++) {
-    if (changedDates.has(withRest[i - 1].date)) affectedDates.add(withRest[i].date)
-  }
-
-  for (const dp of withRest) {
-    if (!affectedDates.has(dp.date)) continue
-
-    // Rest check — only flag if rest is genuinely insufficient
-    if (dp.restBefore && !dp.restBefore.compliant) {
-      violations.push({
-        date: dp.date,
-        type: "rest",
-        label: `Insufficient rest`,
-        projected: dp.restBefore.restMinutes / 60,
-        limit: dp.restBefore.requiredRestMinutes / 60,
-      })
-    }
-
-    // FDP check — the one rule (`isDutyExceedingLimits`): a standby has no
-    // FDP (its maximum is 0, which read as a limit flagged every standby), and
-    // the FDP ends at the last on-blocks, not the debrief.
-    if (isDutyExceedingLimits(dp, limits).exceedsFDP) {
-      violations.push({
-        date: dp.date,
-        type: "fdp",
-        label: "FDP exceeded",
-        projected: fdpMinutesOf(dp) / 60,
-        limit: dp.maxFdpMinutes / 60,
-      })
-    }
-  }
-
-  // Check rolling limits on all affected dates
-  for (const date of affectedDates) {
-    const asOfDate = new Date(date + "T23:59:59Z")
-    const dpsUpToDate = withRest.filter((d) => d.date <= date)
-    if (dpsUpToDate.length === 0) continue
-
-    const stats14 = calculateRollingStats(dpsUpToDate, asOfDate, 14, limits)
-    const stats28 = calculateRollingStats(dpsUpToDate, asOfDate, 28, limits)
-    const stats365 = calculateRollingStats(dpsUpToDate, asOfDate, 365, limits)
-
-    if (stats14.dutyHours > limits.maxDuty14Days) {
-      violations.push({ date, type: "duty14", label: "14-day duty", projected: stats14.dutyHours, limit: limits.maxDuty14Days })
-    }
-    if (stats28.dutyHours > limits.maxDuty28Days) {
-      violations.push({ date, type: "duty28", label: "28-day duty", projected: stats28.dutyHours, limit: limits.maxDuty28Days })
-    }
-    if (stats28.flightHours > limits.maxFlight28Days) {
-      violations.push({ date, type: "flight28", label: "28-day flight", projected: stats28.flightHours, limit: limits.maxFlight28Days })
-    }
-    if (stats365.flightHours > limits.maxFlight365Days) {
-      violations.push({ date, type: "flight365", label: "12-mo flight", projected: stats365.flightHours, limit: limits.maxFlight365Days })
-    }
-  }
-
-  return {
-    timelineData,
-    dutyPeriods: withRest,
-    removedIds,
-    violations,
-    overallLegal: violations.length === 0,
-    modifiedDates,
-    removedDates,
-  }
-}
-
-
 
 // ============================================
 // Acclimatisation (First Schedule)

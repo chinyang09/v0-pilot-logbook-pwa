@@ -140,7 +140,7 @@ const ON_SECTOR = { flown: { color: "var(--background)" }, planned: { color: "va
  */
 const ON_BAR = { color: "var(--foreground)", background: "color-mix(in oklch, var(--card) 86%, transparent)", borderRadius: 4, paddingInline: 3 }
 
-/** The Quick Check's what-if, as the timeline draws it. */
+/** The Legality Check's what-if, as the timeline draws it. */
 export interface TimelineScenario {
   /** Every duty as the scenario leaves it. */
   blocks: DutyBlock[]
@@ -1059,7 +1059,7 @@ function PointerClock({
   return (
     // Two lines, inside the controls' height: beside them a phone had no room.
     <p className="flex min-w-0 flex-col px-1 tabular-nums">
-      <span className="truncate text-lg font-semibold leading-tight">
+      <span className="truncate text-base min-[400px]:text-lg font-semibold leading-tight">
         {dayMonth(t)} {clock(t)}
       </span>
       <span className="truncate text-xs font-medium leading-tight text-muted-foreground">{otherClock(t)}</span>

@@ -18,7 +18,7 @@
  * duty, and a pilot reading the week needs to see them.
  */
 
-import { DEFAULT_FTL_LIMITS, type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
+import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
@@ -113,12 +113,12 @@ export interface DutyBlock {
    */
   fdpLimitMs: number | null
   /**
-   * Draw the maximum: a duty still to come (rostered, or a Quick Check
+   * Draw the maximum: a duty still to come (rostered, or a Legality Check
    * what-if). Once a duty has been flown its record is the fact, and the
    * maximum is only said when it was broken.
    */
   showMax: boolean
-  /** A duty the Quick Check's scenario added. */
+  /** A duty the Legality Check's scenario added. */
   scenario: boolean
   /** The duty's own post-flight minutes (`DutyPeriod.postFlightMin`). */
   postFlightMin?: number
@@ -220,7 +220,7 @@ function restStatus(minutes: number, required: number | null, compliant: boolean
 }
 
 function limitOf(dp: DutyPeriod): DutyBlock["limit"] {
-  if (isDutyExceedingLimits(dp, DEFAULT_FTL_LIMITS).exceeds) return "over"
+  if (isDutyExceedingLimits(dp).exceeds) return "over"
   if (dp.dutyKind !== "standby" && dp.maxFdpMinutes > 0 && fdpMinutesOf(dp) >= dp.maxFdpMinutes * NEAR_FDP_SHARE) return "near"
   return null
 }

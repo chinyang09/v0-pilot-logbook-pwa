@@ -60,7 +60,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 
 | Area | What it pins down |
 |---|---|
-| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass timeline sums and acclimatisation equal their per-item definitions, the rolling windows in six time zones, the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Quick Check's violations, what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
+| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
@@ -973,7 +973,14 @@ whose proposed changes were all turned down is not recalculated either, and
 what is recalculated follows the pilot's Auto-fill switches. A CURRENCY takes a
 report's expiry only (`currency-import.ts`): never its name, warning days or
 switch, nothing with "Update From Schedule" off, nothing from an older report,
-and never a binned one.
+never a binned one, and never over a LATER date the pilot typed
+(`lastUpdatedFrom: "manual"`): they have renewed it and the company's record
+is behind — the next report used to put a renewed medical back to its old
+date, unsaid (Dec 2026). What it did about each document is SAID
+(`documentChange`): the old expiry struck through beside the new, "Added", or
+"Yours kept · report has 31 Jan 27", in the finished import's dialog and under
+Last Roster (`RosterRead.documents`); a first import, which adds them all,
+lists none.
 
 `detectEditReasons` runs **before** classification, so anything the user
 authored (signature, remarks, manual overrides, edited-after-sync) routes to
@@ -2644,7 +2651,7 @@ one.
 
 **A PART-flown duty takes its plan in the pipeline itself**
 (`completePartFlownDuties`). It was left to the dashboard's own plan — so on
-the FDP page, the Quick Check and para 5, the duty ended at the first arrival:
+the FDP page, the Legality Check and para 5, the duty ended at the first arrival:
 the owner's WSSS–WBKK–WSSS on 7 Nov 26, between the sectors, drew one leg,
 started a rest at BKI with a one-sector FDP maximum (13:00 for 12:15), and with
 the next duty a week away read "18h at base after 9 days away" — a para 5(5)
@@ -3042,8 +3049,7 @@ What it took, in order of size:
   every `.GlassContainer` restyled each glass surface's whole subtree every
   frame, forever — and it never moved the glint (`--glass-rim` resolves its
   `var()` on `:root`). The rim is now static at the angle it always showed.
-- **Whole-timeline calculations are single passes**: the FDP timeline's
-  rolling windows (`generateTimelineData`), the dashboard's plan/record overlap
+- **Whole-timeline calculations are single passes**: the dashboard's plan/record overlap
   (`indexWindows`), acclimatisation (`acclimatisedOffsetsAtEachDuty`). Each is
   pinned to the old per-item definition by a randomized equivalence test.
 - **No day-by-day FDP timeline is built at all** — the FDP page's timeline reads the rolling limits at an instant over what it draws (`rolling-at.ts`).
@@ -4988,7 +4994,7 @@ requirement to have glass buttons and surface anymore."
   period, the bell). The leading button (drawer, Back, ←) stands alone, a
   circle. There are no groups any more (`GlassButtonGroup` is gone).
 - **Order** is still the header rule: SEARCH first, then VIEW (calendar,
-  period), TOOLS (import, Quick Check, alerts, read-from-photo), CREATE (+)
+  period), TOOLS (import, Legality Check, alerts, read-from-photo), CREATE (+)
   last. There is no Refresh on any page (see Things to Avoid).
 - **A menu grows out of the SURFACE** (`controlBox`: the `[data-hc]`, its four
   corners and its fill), so a joined button's menu starts with its one round
@@ -5242,9 +5248,9 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   wherever a pilot reads it — the resolve sheet, the comparison cards, the
   import card (hour categories ask `TIME_CATEGORIES` first). Each surface kept
   its own short list, so anything off it reached the screen as "outTime".
-  The FDP Quick Check is `FormSection` rows (`DateRow`, `TimeRow`, Dec 2026 — it was
+  The FDP page's Legality Check is `FormSection` rows (`DateRow`, `TimeRow`, Dec 2026 — it was
   the last form drawing boxed fields of its own) on the same pickers; its
-  times are UTC and the field says so.
+  clock is the form's own, SGT or UTC.
 - **Every input has a label bound to it** (`htmlFor`/`id`, `useId` where a
   component can appear twice), and the login callsign carries
   `autoComplete="username"` with auto-capitalise and autocorrect off (the
@@ -5643,7 +5649,7 @@ page, the dashboard and the Bin each built their own `Intl.DateTimeFormat`, in
 
 - Where a context makes a part redundant or there is no room, a part is
   DROPPED, never reordered: `27 Nov` on a chart axis or a caption, `Fri, 27 Nov`
-  in the Quick Check (it looks days ahead), `16 Oct – 6 Nov 26` never — a range
+  in the Legality Check (it looks days ahead), `16 Oct – 6 Nov 26` never — a range
   inside one year carries no year, across two each end carries its own
   (`formatDayRange`: `1 Nov – 30 Nov 26`, `28 Dec 26 – 3 Jan 27`).
 - The parts are put together by hand, not by a locale: `en-GB` and `en-US`
@@ -6461,20 +6467,21 @@ lists findings from four weeks back in the same list as the forecast breaches
 `days` UTC dates ending on the as-of instant's UTC date — the clock a duty's
 `date` is keyed on. They compared each duty's LOCAL midnight against UTC-built
 as-of instants, so in Singapore every 14/28/365-day window on the FDP chart
-and in the Quick Check lost its oldest day (a duty 13 days back fell out of
+and in the Legality Check lost its oldest day (a duty 13 days back fell out of
 the 14-day total), and west of UTC the forecast's local as-of gained one.
-`timeline-data.test.ts` runs the windows under six zones (`process.env.TZ`).
+`rolling-windows.test.ts` runs them under six zones (`process.env.TZ`).
 
-**The Quick Check reads FDP violations through `isDutyExceedingLimits`**, and
+**An exceeded FDP is read through `isDutyExceedingLimits`** everywhere, and the
 FDP through `fdpMinutesOf` (report → last on-blocks, plus para 10(b)'s spent
-part). `simulateScenario` had its own `dutyMinutes > maxFdpMinutes`, which
-flagged every standby after the hypothetical duty (its maximum is 0) and any
-duty ending inside its post-flight half hour, and its "affected" set grew as it
-was walked, so every later duty's existing problem was reported as the
-scenario's (`scenario.test.ts`). The FDP chart's tooltip reads the same rule
-(`TimelineDataPoint.fdpExceeded`) and prints the FDP against its maximum
-(`fdpHours`) on its own row — "Duty 12:40/12:15" in red, for an FDP of 12:10,
-was the duty compared with a limit it is not measured against.
+part). Its only other limit is a standby's 18 hours: it also read a "13-hour
+single duty" (`maxSingleDutyHours`), which no paragraph contains — Table A
+allows a 14-hour FDP —, so a legal long duty was drawn red on the timeline and
+"over by" a negative figure (removed Dec 2026).
+
+**Two standbys are one duty only where they overlap or meet**
+(`mergeAdjacentDutyPeriods`): merged like flight duties under ten hours apart,
+17 Jun 26's two read as one of 28 hours, with a 14-hour FDP maximum and only the
+first one's 20% counted.
 
 ### The FDP page — ONE timeline, read at ONE pointer (Nov 2026)
 
@@ -6487,7 +6494,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
 |---|---|
 | the header | the POINTER's instant ("Nov 4 03:11Z", the other clock under it: "11:11 SGT") beside − / + / Now — no "Timeline" title, and no Next Duty card above it (the row below says the same) |
 | the state row | THREE fixed cells, never prose (`PointerStateRow`, `stateCells`): on duty, the leg (WSSS-RPLL) under its state / FDP x/max / Flight (a duty that is not an FDP — standby, simulator, positioning, ground — its code / Elapsed / Flight —); at rest, Next Duty / Next FDP x/max, both DIMMED / Rest x/minimum (from 100 hours, "19d 21h" (`formatRestSpan`, which the dashboard's rest figure uses too) under "Rest · Min 12:00" — "477:23/11…" did not fit a phone's third). A line of prose wrapped as it changed and moved the card's height |
-| the tabs | Duty 14d, Duty 28d, Flight 28d, Flight 12m AS AT THE POINTER (`rollingAt`) — the same names the dashboard's limits band and the Quick Check use; the chosen one is drawn |
+| the tabs | Duty 14d, Duty 28d, Flight 28d, Flight 12m AS AT THE POINTER (`rollingAt`) — the same names the dashboard's limits band and the Legality Check use; the chosen one is drawn |
 | the rolling chart | that limit's running total — flown solid, scheduled dashed yellow from now, what-if orange — against the limit line and its 90% |
 | the deck | each duty bar (sign-on → sign-off) the full row height with its sectors' block time INSIDE it, full height too; the rest directly under it with no gap |
 
@@ -6575,14 +6582,15 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   repeated day after day — and the para 5 findings, each "date · what" with
   its rule ("Reg 12a", "Para 5(4)(a)") on the right. A breach row switches to
   its limit's tab and brings the date to the pointer.
-- **The Quick Check draws on it.** `simulateScenario` returns the duties as the
-  what-if leaves them (`dutyPeriods`, rest recomputed) and the ids it took out;
-  the page builds blocks from them (`TimelineScenario`). An added duty
-  (`SCENARIO_DUTY_PREFIX`) is in `FDP_COLORS.scenario` (`--chart-3`) with its flying as
-  one span from the end of the pre-flight checks; a removed one is a dashed
-  outline; the rolling line ahead takes the what-if's colour over the original's dashed
-  accent; a strip names the result with a Clear. Closing the Quick Check KEEPS
-  the what-if until it is cleared — on a phone the check covers the chart.
+- **The Legality Check draws on it** (below): the page takes its `blocks` and
+  `removed` as the `TimelineScenario`, and its `roster` for the forecast rows
+  under the chart. An added duty (`SCENARIO_DUTY_PREFIX`) is in
+  `FDP_COLORS.scenario` (`--chart-3`) with its flying as one span from the end
+  of the pre-flight checks; a removed one is a dashed outline; the rolling line
+  ahead takes the what-if's colour over the original's dashed accent; a strip
+  names the result with a Clear. Closing the check KEEPS the what-if until it is
+  cleared, and the form as it was (`LegalityDraft`) — on a phone the check
+  covers the chart.
 - **The blocks come from the same duty periods the limits were computed from**
   (`allDutyPeriods`, flown + `upcomingPlannedDuties`), and a rest is the
   pipeline's own `restBefore` where it has one. Ground duties are among them
@@ -7022,7 +7030,7 @@ off" beside the Pixel. What changed, and the rules it leaves:
   `useDesktopDetailClose` (`lib/layout/panel-mode.ts`), and the shell draws
   an × at the start of the detail's header (`.header-bar-grid-detail`'s
   first cell). The Flight Deck's flight (Close is `backFromDetail`, so the
-  entry the open pushed goes too) and the FDP page's Quick Check use it. A
+  entry the open pushed goes too) and the FDP page's Legality Check use it. A
   flight opened from a deck card on a desktop had no way out.
 - **A deck card is set aside under a flight on a PHONE only** (`cardAside`
   needs `!isDesktop`). Beside a detail panel the flight is next to the deck,
@@ -7084,7 +7092,7 @@ refined"). What it settled:
 
 - **A total is written as the rows it adds up** — `formatMinutesDisplay`
   (`lib/utils/time.ts`), the pilot's Durations format. The Summary read
-  "71.6 h block" over a list of 8:00s, and the Quick Check "96.5h / 90h" beside
+  "71.6 h block" over a list of 8:00s, and the Legality Check "96.5h / 90h" beside
   a page saying 96:30/90:00. `formatDecimalHours` is gone.
 - **The Summary's blocks are the app's cards** (`rounded-xl`, `FormSection`'s
   caption), and its flight rows start on the caption's own line.
@@ -7129,6 +7137,26 @@ the room of a date with an AM / PM; the wide duty tile keeps its FDP bar
 (`WideDuty`: the rows under it take no more height than they need); a free-text
 `SettingsRow` takes the row left of its label and ends in an ellipsis.
 
+### The Legality Check (`lib/utils/roster/legality-check.ts`, Dec 2026)
+
+Crewing is on the phone: "can you report at five on Saturday?" The calculator on
+the FDP page (it was the Quick Check, `simulateScenario`).
+
+| | Rule |
+|---|---|
+| read | the WHOLE roster the change leaves, through the pipeline's own steps (`joinGroundDuties`, `truncateActivatedStandby`, `applyAcclimatisation`, `calculateAllRestPeriods`) and `analyseDaysOff` on the timeline's blocks. It read the added day and the one after it, para 3 and the hours alone: nine days on in a row, and 110 hours of duty in 14 days that went over four days later, both came back "All Changes Legal" |
+| reported | FDP (para 14), a standby over 18 hours, overlaps by the other duty's name, rest before it / before the next / wherever para 4 now asks more (with "Enough from 06:30" on its own), each hour limit on the FIRST day it goes over, days off (para 5), a document expired by then. Only what the change makes WORSE (`before`, `alreadyThere`); a stretch already over seven days it falls inside is a caution, "already so without it" — never a bare Legal |
+| answered | per duty: FDP/max, Latest In, Rest Before, Rest to <the next duty>, Days On in a Row; then the closest hour limit with its day |
+| asked | Type (Flight / Standby / Ground), Date, Report, Last In (never a debrief: the company's minutes are added), Sectors, Flight Time (estimated until typed), In Place Of (a duty ahead, whose day it takes unless a day was chosen) |
+| clock | ONE for the form, SGT or UTC, kept on the device (`ooo:legality-clock`; first the display's); entries hold INSTANTS, and each time says what it is in the other clock, with its day where that differs |
+| start | where the duty before it ended, in that clock (a layover), else SGT |
+| after the first check | it answers every change at once ("and if I report at seven?") |
+
+`analyseDaysOff` gives the length of the whole stretch ("9 days on in a row" —
+it said 8 of any), its `runs`, each finding's `excess`, and a second finding
+where a 28-day caution (6–7 days off) becomes a violation, which the caution
+used to hide.
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -7137,7 +7165,7 @@ anytime or between companies" (`components/settings/company-rules-section.tsx`).
 | | Rule |
 |---|---|
 | Report / Debrief | `lib/utils/roster/duty-times.ts`: minutes before the scheduled OUT and after the last IN, `duty_minutesBeforeOut` / `duty_minutesAfterIn`, then DATED changes (`duty_changes`: `{from, report, debrief}`, one field). `checkTimesOf(settings)` → `(date) => {report, debrief}`, by the flights' date: a new company's times never work last month's duties out again. "Add a Change" starts from today with the times in force |
-| read by | `runFDPPipeline(…, timesOn)` → `createDutyPeriodsFromFlights` / `buildPlannedDuties`: report, debrief, FDP start, Table A entry, rest. Each `DutyPeriod` carries what it was built with (`preFlightMin` / `postFlightMin`) and every later reader takes it from there (the timeline, a duty running late, the FDP bar, a live landing's debrief). Also the standby activation, the Quick Check, the report-totals check and the flight form's muted Report. Components use `useCheckTimes()` — ONE function per settings object, which the FDP cache is keyed on |
+| read by | `runFDPPipeline(…, timesOn)` → `createDutyPeriodsFromFlights` / `buildPlannedDuties`: report, debrief, FDP start, Table A entry, rest. Each `DutyPeriod` carries what it was built with (`preFlightMin` / `postFlightMin`) and every later reader takes it from there (the timeline, a duty running late, the FDP bar, a live landing's debrief). Also the standby activation, the Legality Check, the report-totals check and the flight form's muted Report. Components use `useCheckTimes()` — ONE function per settings object, which the FDP cache is keyed on |
 | the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
 | Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
 
@@ -7608,7 +7636,7 @@ When making changes, be aware of these high-impact files:
 - Do not let a standby into the dashboard's active-duty search — it would become the ACTIVE duty carrying `maxFdpMinutes: 0`, so the panel reads as a flight duty whose limit failed to compute. `DutyStatus.standby` is its own band
 - Do not hard-delete a roster duty, and do not let a binned one be matched by `bulkUpsertScheduleEntries` — updating a deleted row silently resurrects a duty the user deleted, the same rule the flight reconciler follows. Every read filters `isLiveEntity`
 - Do not open what is behind a row in a sheet, a dialog or an in-list expansion on a page with a detail panel — it opens IN the detail panel (see "Main / Detail on every page"). The discrepancy resolution was a sheet over the list it was chosen from; account was one long scroll with accordions
-- Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Quick Check
+- Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Legality Check
 - Do not start a `PageContainer` page's content closer than `pt-4` under its title — every page is `px-panel pt-4 space-y-4`; the FDP page's `pt-2 space-y-2` put its card hard under the header once its title had gone up into the bar (the owner, Dec 2026: "card is too close to button. Not like the other pages"). Every sheet: the Summary's content sat on the sheet's top edge with no gap, the briefing's 4px under it, New Airport's 20px (the owner, Dec 2026: "ensure uniformity for all sheet") — all `pt-4` now, the Flight Deck's too
 - Do not let an app scroller scroll SIDEWAYS — `PageContainer`, `DetailFormPanel` and the dialog scrollers carry `overflow-x-hidden`. Glass inside one reaches past its own box by its edge-blur margin (`.GlassEdgeReflection`'s negative margin), so a segmented control on Discrepancies gave the page 14px of sideways play. Clip at the scroller, never on the glass, which would cut its shadow
 - Do not listen for `beforeinstallprompt` in a component — the install banner's module captures and spends it at page load, before any page mounts. Read the offer through `useInstallOffer()` (`pwa-install-prompt.tsx`); the account page's own listener never saw an offer, so its Install button only ever showed manual steps
@@ -7979,7 +8007,7 @@ When making changes, be aware of these high-impact files:
 - Do not take a dialog's button that OPENS another record as its `onClick` — wrap it in `DialogClose` and open once the dialog has closed (`afterRef`, `photo-review.tsx`); the dialog's history entry popped the selection back
 - Do not take the first result of an aircraft or airport search as THE answer — a partial registration ("9VB") is a question. Only a candidate marked `exact` fills a form, an import or a submission by itself; anything else is listed for the pilot to choose, or is no match
 - Do not hand the year wheel a new options array per render — `yearOptions` keeps the SAME array while the range holds, and the range is anchored on TODAY (widened only when the viewed year falls outside). Anchored on the viewed year, every year spun rebuilt ~75 rows
-- Do not put a segmented choice back as a pair of filled rectangles — it is `SegmentedTabs` (the action surface, a sliding indicator, `h-9` segments), as in the import dialogs, the Quick Check and the custom palette's vividness and depth (`components/ui/segmented-tabs.tsx`). And measure its segments from ONE ResizeObserver: reading `offsetLeft` in a ref callback that is rebuilt on every selection forced a layout per tap and attached a new observer to every segment each time, never disconnecting the old ones
+- Do not put a segmented choice back as a pair of filled rectangles — it is `SegmentedTabs` (the action surface, a sliding indicator, `h-9` segments), as in the import dialogs, the Legality Check and the custom palette's vividness and depth (`components/ui/segmented-tabs.tsx`). And measure its segments from ONE ResizeObserver: reading `offsetLeft` in a ref callback that is rebuilt on every selection forced a layout per tap and attached a new observer to every segment each time, never disconnecting the old ones
 - Do not animate a spacer's `height` to push content — it lays out and repaints everything after it every frame. Push with `useFlipPush` (one layout, a compositor transform)
 - Do not tell the layers apart with shadows and rims — ground, card and control are generated tones (`--background` / `--card` / `--control`), each a visible step from the one under it; a rim and a shadow belong only to a surface that floats. Do not put `bg-card/70` or a `shadow-sm` on a card
 - Do not let the page zoom again (the owner's call, Nov 2026: `userScalable: false` + `NativeFeel`'s `gesturestart`), and do not give a text field less than 16px on a phone (iOS zooms on focus regardless). Do not read `--destructive` as text — `text-destructive` is `--destructive-text`. Do not nest a focusable control inside a `role="button"` row; make the row a plain tap target and an inner element the keyboard target
@@ -7990,7 +8018,7 @@ When making changes, be aware of these high-impact files:
 - Do not leave the control visible under a morphing header menu — the control's surface is hidden while the menu is open (`from.hide`, from `controlBox`). Keep its `glyph`, start it from the SURFACE (`[data-hc]`) with its own four corners and fill, never the bare button
 - Do not match a logbook search term exactly — go through `lib/utils/logbook-search.ts` (squashed fields, the route and date forms, the word fallback); and do not split a bare day number off a date in the word fallback
 - Do not open a header menu by SCALING it from its button — a scaled radius is not the button's corner. It is a clip from the button's exact box and radius (`placeOver`'s `from.clip`), with the shadow on a sibling layer
-- Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
+- Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Legality Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
 - Do not bring glass back in any form — no `backdrop-filter` surface, no translucent face, no specular rim, no press bloom or spotlight (the owner, Dec 2026: "total removal of glass component"). A raised surface is `Surface` (`--on-surface`, `--surface-shadow`); what is painted on it is `--on-surface-*`, solid
 - Do not blur or veil the header — it is the solid `ChromeBand` (`--chrome`, a palette token) and the page a rounded sheet under it: `SheetCorners` in every panel at `--chrome-top`, and a large-title page's scroller `.chrome-ground` with its content in a `.page-sheet`. A new panel or overlay with the header over it gets its own `SheetCorners` (its box `relative`), and a new large-title container takes `.chrome-ground` and `.page-sheet` the same way. `--chrome` is the status bar's colour too (`groundHex`, the boot script's `theme-color`)
 - Do not animate the header search's WIDTH — it grows and shrinks by a CLIP (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), its contents carried by a transform with the travelling edge, idle measured as the search BUTTON's own box (`readBox`) so it opens out of its button on both sides and closes back into it, the other actions fading (`fadeBesideOut` from boxes read on the tap — the open hides them in the same commit — and `fadeBesideIn`), on `HEADER_MOTION_MS`, with no reflow per frame. Do not give the search a pressed state (`[data-search]`). Do not set `applied` false in `close()` (a page whose toggle lands a render later read applied → editing for a commit), and do not let `close` run twice for one opening (`closingRef`: its blur's `finishEditing` toggled the page again and re-opened the search). And do not hide the flying title while the search is open — the field covers it, and it must be there to rise under the field
@@ -8043,7 +8071,7 @@ When making changes, be aware of these high-impact files:
 - Do not send a photo to the server first when the device can read it — the server path (re-encode, upload, a function in `iad1` that may be cold, a session lookup) was ~10s on a phone in Singapore, where the device engine reads it in ~1.5–3.5s. The device goes first, the server is the backstop (`HEDGE_MS`, or a device failure); `ocr-routing.test.ts` pins it
 - Do not run the device OCR engine on the page's main thread — it runs in `engine/ocr.worker.ts`, so the UI is not one of its compute threads; and do not give it every core (`ocrThreadCount` leaves one for the UI)
 - Do not animate a CSS custom property on a container — not a registered `@property`, not a keyframed `--var`. An inherited custom property changing every frame restyles the container's WHOLE subtree every frame: the glass's specular drift did that on every glass surface, which in the nav and the header is most of the app — ~1.8s of every 2s idle at a 4× CPU throttle, 29 frames in 3s on an idle logbook. And it did not even move the glint: `--glass-rim` is declared on `:root`, where its `var()` resolves, so the animated value never reached the paint. If something must move, animate a transform or opacity on the element that draws it. A spinner left running behind the OCR processing dialog is the same mistake in miniature
-- Do not compute something per DAY by filtering every duty period — `generateTimelineData` called `calculateRollingStats` three times per day over all duties (O(days × duties), ~40s at a 4× throttle on a long logbook, in the dashboard's first render, during which the page did not paint). The windows are read off a sorted index now and `timeline-data.test.ts` pins them to the original definition. The same goes for `deriveDutyStatus` (`indexWindows`) and `applyAcclimatisation` (`acclimatisedOffsetsAtEachDuty`): a whole-timeline pass must be one pass, and each keeps the per-item definition as its test oracle
+- Do not compute something per DAY by filtering every duty period — the day-by-day timeline this was learnt on (removed with the old Quick Check) took ~40s at a 4× throttle on a long logbook. The same goes for `deriveDutyStatus` (`indexWindows`) and `applyAcclimatisation` (`acclimatisedOffsetsAtEachDuty`): a whole-timeline pass must be one pass, and each keeps the per-item definition as its test oracle
 - Do not compute the FDP timeline's rolling line per DAY, or for the whole career — `rollingSeries` evaluates `rollingAt` only at the breakpoints inside what is drawn (a view either side of the screen), off a prefix-summed index (`createRollingIndex`). And do not split it into a second chart with its own zoom again: the owner asked for the limits and the duties in sync, and one scroller is what guarantees it
 - Do not leave an unarmed `SwipeableCard` row without its keyboard stand-in. The action panel only mounts once the row is armed, and most rows' content is not focusable, so without the `sr-only` "Show actions" button Tab could never reach Delete or `…`. Focusing it arms the row and hands focus to the first real button a TASK later — the arming render commits inside Tab's own focus change, so a synchronous `focus()` there is overridden and focus lands on `<body>`. The flag is set in the ROOT's `onFocusCapture`, because the stand-in is removed before its own `onFocus` can run
 - Do not pass `dragControls` (or `drag`) to an unarmed `SwipeableCard` row — framer mounts its whole drag feature for EITHER prop, and fifty rows of it plus their action panels was ~800ms of the tap that opens a flight. The row arms on first pointerdown/focus and hands that pointerdown to the drag controls, so the first swipe still swipes
@@ -8179,3 +8207,7 @@ When making changes, be aware of these high-impact files:
 - Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
 - Do not count a ground duty with times as zero, or give it an FDP — it is duty in full (`groundDutyPeriods`); and do not leave one beside a flight it runs into as a duty of its own, or the gap reads as a rest too short (`joinGroundDuties`)
 - Do not delete a flight that was cancelled after the report to record it — the duty goes with it; `cancelFlights` keeps the hours as a `CNX` ground duty
+- Do not answer "legal" from the changed day alone — read the whole roster the change leaves (`checkLegality`), days off and para 4 included; and do not report a problem the roster already had as the change's
+- Do not ask a pilot for a debrief, or for a time in a clock the form does not name — Report and Last In, SGT or UTC for the whole form, the other clock under each
+- Do not add a limit no paragraph contains (a "13-hour single duty"), and do not merge two standbys across the hours between them
+- Do not write a report's document date over a later one the pilot typed, or move an expiry without saying so in the import (`documentChange`)

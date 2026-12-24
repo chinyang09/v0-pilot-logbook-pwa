@@ -126,7 +126,7 @@ describe("a standby as a duty period", () => {
   it("is never reported as exceeding an FDP it does not have", () => {
     // Read against a maximum of 0, a 12-hour standby is an exceedance of 12
     // hours — an alarm on the one duty paragraph 14 says nothing about.
-    const r = isDutyExceedingLimits(dp, DEFAULT_FTL_LIMITS)
+    const r = isDutyExceedingLimits(dp)
     expect(r.exceedsFDP).toBe(false)
     expect(r.exceeds).toBe(false)
   })
@@ -148,14 +148,14 @@ describe("para 6(2)(a) — 18 hours for a flight crew member", () => {
     const [dp] = getDutyPeriodsFromSchedule([
       entry({ reportTime: "00:00", debriefTime: "18:00" }),
     ])
-    expect(isDutyExceedingLimits(dp, DEFAULT_FTL_LIMITS).exceeds).toBe(false)
+    expect(isDutyExceedingLimits(dp).exceeds).toBe(false)
   })
 
   it("flags one beyond it", () => {
     const [dp] = getDutyPeriodsFromSchedule([
       entry({ reportTime: "00:00", debriefTime: "18:30" }),
     ])
-    expect(isDutyExceedingLimits(dp, DEFAULT_FTL_LIMITS).exceeds).toBe(true)
+    expect(isDutyExceedingLimits(dp).exceeds).toBe(true)
   })
 })
 
@@ -436,6 +436,29 @@ describe("a standby stays out of the flight duty pipeline", () => {
     }
     const merged = mergeAdjacentDutyPeriods([sb, flight])
     expect(merged).toHaveLength(2)
+  })
+
+  it("two on one day are two, the hours between them not standby", () => {
+    const merged = mergeAdjacentDutyPeriods(
+      getDutyPeriodsFromSchedule([
+        entry({ id: "a", reportTime: "00:00", debriefTime: "10:00" }),
+        entry({ id: "b", reportTime: "16:01", debriefTime: "04:01" }),
+      ]),
+    )
+    expect(merged.map((d) => [d.dutyMinutes, d.countedDutyMinutes, d.maxFdpMinutes])).toEqual([[600, 120, 0], [720, 144, 0]])
+  })
+
+  it("overlapping ones are one, from the first start to the last end, with no FDP", () => {
+    const join = (a: [string, string], b: [string, string]) =>
+      mergeAdjacentDutyPeriods(
+        getDutyPeriodsFromSchedule([
+          entry({ id: "a", reportTime: a[0], debriefTime: a[1] }),
+          entry({ id: "b", reportTime: b[0], debriefTime: b[1] }),
+        ]),
+      ).map((d) => [d.reportTime, d.debriefTime, d.dutyMinutes, d.countedDutyMinutes, d.maxFdpMinutes])
+    expect(join(["04:00", "16:00"], ["10:00", "22:00"])).toEqual([["04:00", "22:00", 1080, 216, 0]])
+    // One inside the other changes nothing.
+    expect(join(["04:00", "16:00"], ["06:00", "10:00"])).toEqual([["04:00", "16:00", 720, 144, 0]])
   })
 
   it("is not given an FDP maximum by the acclimatisation pass", () => {

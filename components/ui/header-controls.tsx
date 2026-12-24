@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils"
  *
  * So a page puts its actions in in order and never says how they look.
  * Order is still the header rule: SEARCH first, then VIEW (calendar, period),
- * TOOLS (import, Quick Check, alerts, read-from-photo), CREATE (+) last. The
+ * TOOLS (import, Legality Check, alerts, read-from-photo), CREATE (+) last. The
  * leading button (drawer, Back, ←) stands alone on the left, a circle.
  *
  * There is no Refresh anywhere: every list follows every write and every sync

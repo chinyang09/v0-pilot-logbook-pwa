@@ -28,6 +28,12 @@ interface TimePickerProps {
    * each one is checked against the other while it is being set.
    */
   frame?: "utc" | "local"
+  /**
+   * The one clock being set, by name ("SGT") — for a form that chooses its
+   * clock itself. The value is taken and returned as it stands, and there is
+   * no Now: it asks about a duty to come.
+   */
+  zone?: string
   /** The pilot switched clocks inside the picker (the UTC | Local tabs). */
   onFrameChange?: (frame: "utc" | "local") => void
 }
@@ -65,6 +71,7 @@ export function TimePicker({
   duration = false,
   frame: initialFrame = "utc",
   onFrameChange,
+  zone,
 }: TimePickerProps) {
   // The clock the wheels show is switchable INSIDE the picker: on an empty
   // row NOW stands where the local column would be, so this is how an empty
@@ -144,12 +151,12 @@ export function TimePicker({
         <>
           {label && <span className="text-sm font-semibold text-foreground">{label}</span>}
           {!duration && !switchable && (
-            <span className="text-xs text-muted-foreground">UTC</span>
+            <span className="text-xs text-muted-foreground">{zone ?? "UTC"}</span>
           )}
         </>
       }
     >
-      {!duration && (
+      {!duration && !zone && (
         <div className={cn("flex items-center gap-3 px-4 pt-3", switchable ? "justify-between" : "justify-center")}>
           {switchable ? (
             <SegmentedTabs
@@ -187,7 +194,7 @@ export function TimePicker({
             the wheels turn. */}
         {!duration && (
           <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[11px] font-semibold uppercase tracking-wide text-primary">
-            {local ? "LT" : "UTC"}
+            {local ? "LT" : (zone ?? "UTC")}
           </span>
         )}
         <div className="relative mx-auto w-full max-w-[11rem]">

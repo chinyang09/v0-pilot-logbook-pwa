@@ -13,7 +13,7 @@ export const FDP_COLORS = {
   flight: "var(--foreground)",
   /** What is still SCHEDULED: the accent, as a leg still to fly is everywhere. */
   planned: "var(--primary)",
-  /** A Quick Check what-if — a duty added to the roster to test it. */
+  /** A Legality Check what-if — a duty added to the roster to test it. */
   scenario: "var(--chart-3)",
   /** A limit broken, a rest short. */
   violation: "var(--status-error)",

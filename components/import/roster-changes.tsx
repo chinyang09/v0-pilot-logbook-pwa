@@ -9,6 +9,7 @@
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { cn } from "@/lib/utils"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
+import type { DocumentChange } from "@/lib/utils/roster/currency-import"
 import type { RosterChange, RosterItem } from "@/lib/utils/roster/roster-diff"
 import { formatInstant } from "@/lib/utils/tz-format"
 
@@ -70,6 +71,39 @@ export function RosterChangesList({
     <ul className="text-sm">
       {changes.map((c) => (
         <ChangedDay key={c.day} change={c} className={rowClassName} />
+      ))}
+    </ul>
+  )
+}
+
+/** Each document the report spoke to: its old expiry struck through beside the new one, or the pilot's own date kept. */
+export function DocumentChangesList({
+  documents,
+  rowClassName = "border-t border-border/50 py-2 first:border-t-0",
+}: {
+  documents: DocumentChange[]
+  rowClassName?: string
+}) {
+  const day = (ymd: string) => formatDay(ymd, { weekday: false })
+  return (
+    <ul className="text-sm">
+      {documents.map((d) => (
+        <li key={d.name} className={cn("flex items-start justify-between gap-4", rowClassName)}>
+          <span className="min-w-0">{d.name}</span>
+          <div className="shrink-0 text-right tabular-nums">
+            <p>
+              {d.from !== null && !d.kept && (
+                <>
+                  <span className="sr-only">was </span>
+                  <span className="whitespace-nowrap text-muted-foreground line-through decoration-muted-foreground/60">{day(d.from)}</span>{" "}
+                </>
+              )}
+              <span className="whitespace-nowrap">{day(d.to)}</span>
+            </p>
+            {d.kept && d.from !== null && <p className="text-xs text-muted-foreground">Yours kept · report has {day(d.from)}</p>}
+            {d.from === null && <p className="text-xs text-muted-foreground">Added</p>}
+          </div>
+        </li>
       ))}
     </ul>
   )

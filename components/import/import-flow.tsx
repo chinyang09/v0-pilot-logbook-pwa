@@ -83,6 +83,7 @@ import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
+import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 
@@ -128,6 +129,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
   // The report's own totals against the logbook's, once the import is written.
   const [totals, setTotals] = useState<ReportTotalsCheck | null>(null);
   const [changes, setChanges] = useState<RosterChange[]>([]);
+  const [documents, setDocuments] = useState<DocumentChange[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An account with no "This is me" card, importing a report that names its
@@ -287,6 +289,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             .catch(() => setTotals(null));
         }
         setChanges(result.rosterChanges);
+        setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
         setErrorMsg(null);
         onComplete?.();
@@ -311,6 +314,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
       setSummary(null);
       setTotals(null);
       setChanges([]);
+      setDocuments([]);
       setErrorMsg(null);
       setBusy(true);
 
@@ -761,6 +765,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         summary={summary}
         totals={totals}
         changes={changes}
+        documents={documents}
         question={
           subject
             ? {

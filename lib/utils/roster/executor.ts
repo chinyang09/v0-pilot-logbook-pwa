@@ -67,7 +67,7 @@ import {
   type RosterChange,
 } from "@/lib/utils/roster/roster-diff";
 import type { AutoFillPreferences, ImportDefaults } from "@/types/db/stores.types";
-import { currencyFromReport, currencyOfCode } from "@/lib/utils/roster/currency-import";
+import { currencyFromReport, currencyOfCode, documentChange, type DocumentChange } from "@/lib/utils/roster/currency-import";
 import { isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations";
 import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map";
 import { hhmmToMinutes } from "@/lib/utils/time";
@@ -130,6 +130,8 @@ export interface ExecutionResult {
   aircraftCreated: number;
   aircraftUpdated: number;
   currenciesSaved: number;
+  /** Each document whose expiry the report moved, added, or was held back from. */
+  documentChanges: DocumentChange[];
   discrepancies: Discrepancy[];
   errors: Array<{ operation: string; message: string }>;
   /** Every flight the import created or changed — for checks run after it. */
@@ -776,6 +778,7 @@ export async function executeRosterImport(
     aircraftCreated: 0,
     aircraftUpdated: 0,
     currenciesSaved: 0,
+    documentChanges: [],
     discrepancies: [],
     errors: [],
     touchedFlightIds: [],
@@ -1142,6 +1145,9 @@ export async function executeRosterImport(
     const held = plan.currencies.length ? await userDb.currencies.toArray() : [];
     for (const currency of plan.currencies) {
       const existing = currencyOfCode(held, currency.code);
+      const said = documentChange(existing, currency, older);
+      // A first import adds them all: that is the list itself, not a change to it.
+      if (said && held.length > 0) result.documentChanges.push(said);
       if (existing) {
         const next = currencyFromReport(existing, currency, older);
         if (next) toWrite.push(next);
@@ -1262,6 +1268,7 @@ export async function executeRosterImport(
       importedAt: Date.now(),
       range: plan.rosterDays!.range,
       changes: result.rosterChanges,
+      documents: result.documentChanges,
     }).catch(() => {});
   }
   result.touchedFlightIds = touchedFlightIds;

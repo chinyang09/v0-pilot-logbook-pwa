@@ -575,10 +575,6 @@ export interface FTLLimits {
   // Flight time limits (hours) — CAAS Reg 107
   maxFlight28Days: number           // 100h in 28-day period
   maxFlight365Days: number          // 1000h in 12-month period
-
-  // Single duty limits
-  maxSingleDutyHours: number
-  maxExtendedDutyHours: number
 }
 
 export const DEFAULT_FTL_LIMITS: FTLLimits = {
@@ -587,8 +583,6 @@ export const DEFAULT_FTL_LIMITS: FTLLimits = {
   maxDuty28Days: 180,               // Reg 12(1)(b)
   maxFlight28Days: 100,             // Reg 107(2)(a)
   maxFlight365Days: 1000,           // Reg 107(2)(b)
-  maxSingleDutyHours: 13,
-  maxExtendedDutyHours: 15,
 }
 
 // ============================================

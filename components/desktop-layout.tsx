@@ -63,7 +63,7 @@ const DETAIL_PLACEHOLDER: Record<string, string> = {
   "/crew": "Select a crew member",
   "/currencies": "Select a currency",
   "/discrepancies": "Select a comparison or a note",
-  "/fdp": "Open the Quick Check",
+  "/fdp": "Open the Legality Check",
   "/recently-deleted": "Select a deleted item",
   "/settings": "Select a section",
   "/account": "Select a section",
