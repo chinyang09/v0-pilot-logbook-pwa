@@ -31,17 +31,17 @@ import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { NoteText } from "./note-text"
-import { AirportNotes, ShareIconButton } from "./own-notes"
+import { AirportNotes, EditedLine, ShareIconButton } from "./own-notes"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
-import { isRunway, noteFromAnotherRoute, noteParts, noteRunways, saysRunway, staleProcedure } from "@/lib/briefing/runway-notes"
+import { againstPlan, differsElsewhere, isRunway, noteFromAnotherRoute, noteParts, noteRunways, saysRunway } from "@/lib/briefing/runway-notes"
 import { routeNotesText } from "@/lib/briefing/share-notes"
 import { shareText } from "@/lib/utils/share-flight"
-import { showToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { NotamRow } from "./notam-row"
 import { AircraftSection, FuelSection, IntamRows, SignificantSection, useFlightAnswers, useFuelChoice, WeatherSection, type AircraftQuestion } from "./answers"
 import { Fig, Fold, FoldButton, kg, Line, Marked, useBriefingWeather } from "./parts"
-import { frequencyPlan } from "@/lib/briefing/frequencies"
+import { frequencyElsewhere, frequencyPlan } from "@/lib/briefing/frequencies"
 import { flightWeather } from "@/lib/briefing/flight-wx"
 import type { FuelPlan } from "@/lib/briefing/fuel"
 import type { SignificantNotam } from "@/lib/briefing/significant"
@@ -53,6 +53,8 @@ import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
 import { saveBriefingNote, saveFrequencyNote, saveProcedureNote } from "@/lib/db"
 import { refreshBriefingCaches, useBriefingNote, useNotamRegister, useRouteNotes } from "@/hooks/data/use-briefings"
+import { useRunways } from "@/hooks/use-runways"
+import { runwayEnds } from "@/lib/runways/ends"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
 import { metarReadings } from "@/lib/weather/brief"
@@ -262,15 +264,14 @@ const PROC_ENDS: { end: RunwayEndOf; title: string; rows: { row: ProcedureRow; l
 ]
 
 /**
- * The route's procedures: what the OFP plans beside what the pilot keeps from
- * colleagues. The notes are written by runway, so each end names the runway it
+ * The route's procedures: what the pilot keeps from colleagues, under the SID
+ * and STAR the OFP plans. The OFP had a column of its own to type in, which in
+ * 25 notes was never once used and left the notes half a phone's width (24 Dec
+ * 2026); what an older note has there is still shown. The notes are written by runway, so each end names the runway it
  * is read for — the OFP's, or the one the pilot picks when the ATIS says
  * otherwise — and that runway's lines are lit (`RunwayLit`).
  */
 function Procedures({ b, note, route, flightId, prepared = false }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string; flightId: string | null; prepared?: boolean }) {
-  // With no brief at all (`RouteNotesPanel`) the rows are the pilot's alone, prompted by nothing.
-  // The runway is on the row over them: beside the name it was cut off at 360px.
-  const prompt: Record<ProcedureRow, string> = { taxiOut: "", sid: b?.sid?.name ?? "", star: b?.star?.name ?? "", app: "", taxiIn: "" }
   const [dep, arr] = route.split("-")
   const share = async () => {
     const done = await shareText(routeNotesText(route, note))
@@ -282,11 +283,6 @@ function Procedures({ b, note, route, flightId, prepared = false }: { b: Briefin
       title={`Procedures · ${route.replace("-", "–")}`}
       action={routeNotesText(route, note) ? <ShareIconButton label="Share these route notes as text" onClick={() => void share()} /> : undefined}
     >
-      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-        <span className="px-3 py-1.5" />
-        <span className="border-l border-border/70 px-3 py-1.5">OFP</span>
-        <span className="border-l border-border/70 px-3 py-1.5">Sector Info</span>
-      </div>
       {PROC_ENDS.map((e) => (
         <ProcedureEnd
           key={e.end}
@@ -295,12 +291,12 @@ function Procedures({ b, note, route, flightId, prepared = false }: { b: Briefin
           // Another flight's brief says nothing of the runway this one will use.
           planned={b && !prepared ? (e.end === "dep" ? b.route.depRunway : b.route.arrRunway) || null : null}
           procedures={b ? { sid: b.sid?.name, star: b.star?.name } : null}
-          prompt={prompt}
           note={note}
           route={route}
           flightId={flightId}
         />
       ))}
+      <EditedLine note={note} texts={Object.values(note?.procedures ?? {}).flatMap((p) => [p?.sector ?? "", p?.plan ?? ""])} className="border-t border-border/70 px-4 py-2.5" />
     </FormSection>
   )
 }
@@ -312,7 +308,6 @@ function ProcedureEnd({
   airport,
   planned,
   procedures,
-  prompt,
   note,
   route,
   flightId,
@@ -320,7 +315,6 @@ function ProcedureEnd({
   airport: string
   planned: string | null
   procedures: { sid?: string; star?: string } | null
-  prompt: Record<ProcedureRow, string>
   note: BriefingNoteRecord | null | undefined
   route: string
   flightId: string | null
@@ -332,8 +326,9 @@ function ProcedureEnd({
     void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   }
   // The SID out of (or STAR into) this airport, blank here and noted for another route.
-  const blank = end === "dep" ? "sid" : "star"
-  const elsewhere = useRouteNotes(!!procedures?.[blank] && note !== undefined && !note?.procedures?.[blank]?.sector)
+  const named = end === "dep" ? "sid" : "star"
+  const elsewhere = useRouteNotes(note !== undefined)
+  const ends = runwayEnds(useRunways([airport], true)[airport])
   // The runways to choose from: those the notes are written for, and the OFP's.
   const options: MenuOption<string>[] = [
     ...(planned ? [{ value: planned, label: planned, hint: "The OFP's" }] : [{ value: "", label: "Not known yet" }]),
@@ -364,26 +359,38 @@ function ProcedureEnd({
       </div>
       {rows.map(({ row, label }) => {
         const text = note?.procedures?.[row]?.sector ?? ""
+        const typedPlan = note?.procedures?.[row]?.plan ?? ""
         const name = row === "sid" ? procedures?.sid : row === "star" ? procedures?.star : undefined
-        const stale = planned && runway === planned ? staleProcedure(text, planned, name) : null
+        const plan = planned && runway === planned ? againstPlan(text, planned, name) : null
+        // Another of the pilot's notes has this procedure differently: said until the OFP has settled which is right.
+        const differs = row === named && !plan ? differsElsewhere(elsewhere, route, named, text) : null
         return (
-          <div key={row} className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 last:border-b-0">
+          <div key={row} className="grid grid-cols-[3.25rem_minmax(0,1fr)] border-b border-border/70 last:border-b-0">
             <span className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</span>
-            <div className="min-h-11 border-l border-border/70 px-3 py-2">
-              <NoteText label={`${label} — OFP`} value={note?.procedures?.[row]?.plan ?? ""} placeholder={prompt[row]} onCommit={(t) => save(row, "plan", t)} />
-            </div>
-            <div className="min-h-11 border-l border-border/70 px-3 py-2">
+            <div className="min-h-11 min-w-0 py-2 pr-4">
+              {name && (
+                <p className={cn("mb-0.5 text-[12px]", plan === "differs" ? "font-medium text-status-warning" : "text-muted-foreground")}>
+                  OFP {plan === "differs" ? "has " : ""}
+                  {name}
+                </p>
+              )}
               <NoteText
-                label={`${label} — sector info`}
+                label={`${label} note`}
                 value={text}
                 placeholder="From colleagues"
                 onCommit={(t) => save(row, "sector", t)}
                 paint={runway ? (t) => <RunwayLit note={t} runway={runway} /> : undefined}
+                runways={{ ends, others: rows.map((r) => note?.procedures?.[r.row]?.sector) }}
               />
-              {row === blank && !text && (
-                <FromAnotherRoute found={noteFromAnotherRoute(elsewhere, route, blank, name)} onUse={(t) => save(row, "sector", t)} />
+              {typedPlan && <NoteText label={`${label} OFP note`} value={typedPlan} onCommit={(t) => save(row, "plan", t)} className="mt-1 text-muted-foreground" />}
+              {row === named && !text && (
+                <FromAnotherRoute found={noteFromAnotherRoute(elsewhere, route, named, name)} onUse={(t) => save(row, "sector", t)} />
               )}
-              {stale && <p className="mt-1 text-[12px] font-medium text-status-warning">OFP has {stale}</p>}
+              {differs && (
+                <p className="mt-1 text-[12px] font-medium text-status-warning">
+                  {differs.route.replace("-", "–")} has {differs.runways.map((r) => `${r.runway}: ${r.designator}`).join(", ")}
+                </p>
+              )}
             </div>
           </div>
         )
@@ -472,6 +479,12 @@ function Frequencies({ note, route }: { note: BriefingNoteRecord | null | undefi
   }
   const edit = (k: number, field: keyof FrequencyNote, text: string) =>
     save(itemsRef.current.map((x) => (x.k === k ? { k, r: { ...x.r, [field]: text.trim().toUpperCase() } } : x)))
+  const remove = (k: number) => {
+    const was = itemsRef.current
+    const gone = was.find((x) => x.k === k)?.r
+    save(was.filter((x) => x.k !== k))
+    if (gone && (gone.freq || gone.wp || gone.fir)) showUndoToast(`${gone.freq || gone.wp || gone.fir} removed`, () => save(was))
+  }
   const move = (k: number, by: -1 | 1) => {
     const list = [...itemsRef.current]
     const i = list.findIndex((x) => x.k === k)
@@ -491,7 +504,7 @@ function Frequencies({ note, route }: { note: BriefingNoteRecord | null | undefi
             last={i === items.length - 1}
             onEdit={edit}
             onMove={move}
-            onRemove={(k) => save(itemsRef.current.filter((y) => y.k !== k))}
+            onRemove={remove}
             onDragStart={() => setDragging(true)}
             onDragEnd={() => {
               setDragging(false)
@@ -593,22 +606,27 @@ function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRe
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])
   const order = React.useMemo(() => points.map((p) => p.wp), [points])
   const save = (point: { wp: string; fir: string }, freq: string) => void saveFrequencyNote(route, point, freq, order).then(refreshBriefingCaches)
+  const elsewhere = useRouteNotes(note !== undefined)
   const shown = all ? points : points.filter((p) => p.boundary || p.freq)
   const hidden = points.length - points.filter((p) => p.boundary || p.freq).length
   return (
     <FormSection title={`Frequencies · ${route.replace("-", "–")}`}>
-      {shown.map((p, i) => (
+      {shown.map((p, i) => {
+        const found = p.freq ? null : frequencyElsewhere(elsewhere, route, p)
+        return (
         <React.Fragment key={p.wp}>
           {p.fir && p.fir !== shown[i - 1]?.fir && (
             <p className="border-b border-border/70 bg-secondary/40 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{p.fir}</p>
           )}
-          <label className="grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1.1fr)] items-center gap-x-3 border-b border-border/70 px-4 last:border-b-0">
+          <label className={cn("grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1.1fr)] items-center gap-x-3 px-4", !found && "border-b border-border/70 last:border-b-0")}>
             <span className="truncate text-[14px] font-semibold text-foreground">{p.wp}</span>
             <span className="text-right text-[12px] tabular-nums text-muted-foreground">{elapsed(p.elapsedMin)}</span>
-            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder={p.boundary ? "Change expected" : "Freq"} onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
+            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder={p.boundary ? "Change here" : "Freq"} onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
           </label>
+          {found && <FrequencyFrom found={found} wp={p.wp} onUse={(f) => save(p, f)} />}
         </React.Fragment>
-      ))}
+        )
+      })}
       {hidden > 0 && (
         <FoldButton open={all} onClick={() => setAll((o) => !o)}>
           {all ? "Only the changes" : `All Waypoints · ${points.length}`}
@@ -624,7 +642,12 @@ function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRe
               <button
                 type="button"
                 aria-label={`Remove ${n.wp || n.fir || n.freq}`}
-                onClick={() => void saveBriefingNote("route", route, { frequencies: (note?.frequencies ?? []).filter((x) => x !== n) }).then(refreshBriefingCaches)}
+                onClick={() => {
+                  const was = note?.frequencies ?? []
+                  const put = (frequencies: FrequencyNote[]) => saveBriefingNote("route", route, { frequencies }).then(refreshBriefingCaches)
+                  void put(was.filter((x) => x !== n))
+                  showUndoToast(`${n.freq} removed`, () => put(was))
+                }}
                 className="-mr-3 flex h-11 w-11 items-center justify-center text-muted-foreground"
               >
                 <X className="h-4 w-4" />
@@ -635,6 +658,18 @@ function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRe
       )}
       <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">Kept for this route, so the next flight on it starts with them.</p>
     </FormSection>
+  )
+}
+
+/** The frequency the pilot has at this waypoint on another route, a tap away. */
+function FrequencyFrom({ found, wp, onUse }: { found: { route: string; freq: string }; wp: string; onUse: (freq: string) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 pb-2 last:border-b-0">
+      <span className="min-w-0 truncate text-[12px] text-muted-foreground">{found.route.replace("-", "–")}</span>
+      <button type="button" aria-label={`Use ${found.freq} at ${wp}, from ${found.route}`} onClick={() => onUse(found.freq)} className="control-surface h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium tabular-nums text-foreground">
+        Use {found.freq}
+      </button>
+    </div>
   )
 }
 

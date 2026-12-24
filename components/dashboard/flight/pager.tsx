@@ -259,6 +259,8 @@ export function Pager({
       style={{ touchAction: "pan-y" }}
       onPointerDown={(e) => {
         swiped.current = false
+        // A drag in the note being typed selects its words; it does not turn the page.
+        if (e.target instanceof HTMLTextAreaElement && e.target === document.activeElement) return
         drag.current = { x0: e.clientX, y0: e.clientY, dx: 0, w: e.currentTarget.getBoundingClientRect().width, active: false }
       }}
       onPointerMove={(e) => {

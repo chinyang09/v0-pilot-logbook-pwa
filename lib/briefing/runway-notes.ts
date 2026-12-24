@@ -140,12 +140,59 @@ export function noteFromAnotherRoute(
  * note is about another procedure altogether.
  */
 export function staleProcedure(note: string, runway: string, planned: string | undefined): string | null {
+  return againstPlan(note, runway, planned) === "differs" ? (planned ?? "").toUpperCase().replace(/\s+/g, "") : null
+}
+
+/** The note against the SID or STAR the OFP plans off that runway; null where it does not speak of it. */
+export function againstPlan(note: string, runway: string, planned: string | undefined): "agrees" | "differs" | null {
   const p = procedureName(planned)
   if (!p) return null
   const read = (saysRunway(note, runway) ? noteForRunway(note, runway) : noteRunways([note]).length ? null : tidy(note))?.toUpperCase()
   if (!read || !names(read, p.fix)) return null
-  const designators = [...read.matchAll(/(?<![\dA-Z.])\d[A-Z](?![A-Z\d])/g)].map((d) => d[0])
-  const together = [...read.matchAll(new RegExp(`(?<![A-Z])${p.fix}\\s?(\\d[A-Z])(?![A-Z\\d])`, "g"))].map((d) => d[1])
-  const named = together.length ? together : designators
-  return named.length > 0 && !named.includes(p.designator) ? p.fix + p.designator : null
+  const named = designatorsOf(read, p.fix)
+  return named.length === 0 ? null : named.includes(p.designator) ? "agrees" : "differs"
+}
+
+/** The designators a reading names: those against the fix itself ("VMR6A"), else any ("6A"). */
+function designatorsOf(read: string, fix: string): string[] {
+  const together = [...read.matchAll(new RegExp(`(?<![A-Z])${fix}\\s?(\\d[A-Z])(?![A-Z\\d])`, "g"))].map((d) => d[1])
+  return together.length ? together : [...read.matchAll(/(?<![\dA-Z.])\d[A-Z](?![A-Z\d])/g)].map((d) => d[0])
+}
+
+/** The fix a SID or STAR note opens with: "VMR", "GUPTA 1H". */
+const fixOf = (text: string) => /^\s*([A-Z]{2,5})(?![A-Z])/.exec(text.toUpperCase())?.[1] ?? null
+
+/**
+ * The pilot's own note for another route that says something ELSE of the same
+ * procedure: VMR kept as "02: 9B / 20: 6A" for Chiang Mai and the other way
+ * round for two other routes, and nothing in the app put them side by side
+ * (24 Dec 2026). The newest that differs, with what it has for the runways
+ * both name. Which of the two is right is the chart's to say.
+ */
+export function differsElsewhere(
+  notes: readonly Pick<BriefingNoteRecord, "ref" | "procedures" | "updatedAt" | "createdAt">[],
+  route: string,
+  row: "sid" | "star",
+  text: string,
+): { route: string; runways: { runway: string; designator: string }[] } | null {
+  const fix = fixOf(text)
+  if (!fix) return null
+  const airport = (ref: string) => ref.split("-")[row === "sid" ? 0 : 1]
+  const mine = noteRunways([text])
+  const found = notes
+    .filter((n) => n.ref !== route && airport(n.ref) === airport(route))
+    .map((n) => {
+      const other = n.procedures?.[row]?.sector ?? ""
+      if (fixOf(other) !== fix) return null
+      const runways = mine.flatMap((r) => {
+        if (!saysRunway(text, r) || !saysRunway(other, r)) return []
+        const here = designatorsOf((noteForRunway(text, r) ?? "").toUpperCase(), fix)
+        const there = designatorsOf((noteForRunway(other, r) ?? "").toUpperCase(), fix)
+        return here.length && there.length && !here.some((d) => there.includes(d)) ? [{ runway: r, designator: there.join("/") }] : []
+      })
+      return runways.length ? { route: n.ref, runways, at: n.updatedAt ?? n.createdAt ?? 0 } : null
+    })
+    .filter((n) => n !== null)
+    .sort((a, b) => b.at - a.at)[0]
+  return found ? { route: found.route, runways: found.runways } : null
 }
