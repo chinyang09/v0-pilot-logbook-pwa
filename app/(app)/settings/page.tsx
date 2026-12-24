@@ -11,14 +11,13 @@ import { useAirlineCode } from "@/hooks/use-airline-code"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { FormSection } from "@/components/ui/form-section"
-import { ReadOnlyRow, SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
+import { SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
 import { DateRow } from "@/components/ui/date-row"
 import { PageLoading } from "@/components/ui/page-loading"
 import { NavBarEditor } from "@/components/sortable-nav-list"
 import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 import { AppearanceSettings } from "@/components/appearance-settings"
-import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
-import { POST_FLIGHT_CHECK_MIN, PRE_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { CompanyRulesSection } from "@/components/settings/company-rules-section"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
@@ -62,7 +61,7 @@ const SECTIONS: SectionDef[] = [
   { key: "navigation", label: "Navigation", icon: Navigation, description: "Tab bar" },
   { key: "display", label: "Display Options", icon: Monitor, description: "Times, airports, coordinates" },
   { key: "autofill", label: "Auto-Fill Fields", icon: Clock, description: "Times filled in for you" },
-  { key: "duty", label: "Duty Rules", icon: Plane, description: "Regulation, report and debrief" },
+  { key: "duty", label: "Company Rules", icon: Plane, description: "Report, debrief, engine warm-up" },
   { key: "storage", label: "Storage & Offline", icon: HardDrive, description: "Storage, offline photo reading, last sync" },
 ]
 
@@ -318,33 +317,6 @@ function AutoFillSection({ preferences, updateAutoFill }: {
   )
 }
 
-/**
- * What duty periods are worked out BY — said, not chosen. It offered FAA and
- * EASA ("Rules for FDP limits and rest") and minutes for report and debrief:
- * the regulation moved only the FDP page's four hour limits while the FDP
- * maximum, the rest and the Flight Deck stayed CAAS, and nothing read the
- * minutes at all. A choice that changes nothing is worse than none here (the
- * audit, 24 Dec 2026); the figures are the calculator's own.
- */
-function DutyRulesSection() {
-  const l = DEFAULT_FTL_LIMITS
-  return (
-    <ReadingPanel title="Duty Rules" description="What FDP, rest and limits are worked out by.">
-      <FormSection>
-        <ReadOnlyRow label="Regulation" value="CAAS · ANR-121 Fifth Schedule" />
-        <ReadOnlyRow label="Report" value={`${PRE_FLIGHT_CHECK_MIN} min before Scheduled Out`} />
-        <ReadOnlyRow label="Debrief" value={`${POST_FLIGHT_CHECK_MIN} min after In`} />
-      </FormSection>
-      <FormSection title="Limits">
-        <ReadOnlyRow label="Duty 14d" value={`${l.maxDuty14Days} hours`} />
-        <ReadOnlyRow label="Duty 28d" value={`${l.maxDuty28Days} hours`} />
-        <ReadOnlyRow label="Flight 28d" value={`${l.maxFlight28Days} hours`} />
-        <ReadOnlyRow label="Flight 12m" value={`${l.maxFlight365Days} hours`} />
-      </FormSection>
-    </ReadingPanel>
-  )
-}
-
 // ─── Main page ──────────────────────────────────────────────
 
 export default function SettingsPage() {
@@ -373,7 +345,7 @@ export default function SettingsPage() {
       case "autofill":
         return <AutoFillSection preferences={preferences} updateAutoFill={prefs.updateAutoFill} />
       case "duty":
-        return <DutyRulesSection />
+        return <CompanyRulesSection />
       case "storage":
         return <StorageOfflineSection />
       default:

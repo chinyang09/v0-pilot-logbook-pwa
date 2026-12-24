@@ -16,6 +16,7 @@ import {
   AlertTriangle,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useCheckTimes } from "@/hooks/use-check-times"
 import { simulateScenario } from "@/lib/utils/roster/fdp-calculator"
 import type { ScenarioChange, ScenarioResult } from "@/lib/utils/roster/fdp-calculator"
 import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
@@ -155,6 +156,7 @@ export function QuickCheckPanel({
     setResult(null)
   }, [])
 
+  const timesOn = useCheckTimes()
   const handleCheck = useCallback(() => {
     const scenarioChanges: ScenarioChange[] = changes.map((c) => ({
       id: c.id,
@@ -167,10 +169,10 @@ export function QuickCheckPanel({
       targetDutyId: c.type === "remove" ? c.targetDutyId : undefined,
     }))
 
-    const res = simulateScenario(dutyPeriods, scenarioChanges, limits)
+    const res = simulateScenario(dutyPeriods, scenarioChanges, limits, timesOn)
     setResult(res)
     onScenarioResult?.(res)
-  }, [changes, dutyPeriods, limits, onScenarioResult])
+  }, [changes, dutyPeriods, limits, timesOn, onScenarioResult])
 
   const handleReset = useCallback(() => {
     setChanges([newAddEntry()])

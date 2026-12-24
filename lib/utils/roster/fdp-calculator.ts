@@ -26,6 +26,7 @@ import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
 import { scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
+import { regulationCheckTimes, type CheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import {
   acclimatisedOffsetsAtEachDuty,
   CIRCADIAN_REST_MIN,
@@ -36,8 +37,6 @@ import {
   classifyCircadian,
   earliestLocalNightCompletion,
   containsLocalNight,
-  POST_FLIGHT_CHECK_MIN,
-  PRE_FLIGHT_CHECK_MIN,
   REST_STARTS_AFTER_DUTY_MIN,
   type DutyInterval,
 } from "@/lib/utils/roster/regulation-definitions"
@@ -62,23 +61,6 @@ function chainRoute(codes: (string | undefined | null)[]): string {
 // ============================================
 // Constants
 // ============================================
-
-/**
- * Report time buffer before first OUT time — para 7(2)'s "minimum of one hour
- * to the completion of pre-flight checks".
- */
-const REPORT_BUFFER_MINUTES = PRE_FLIGHT_CHECK_MIN
-
-/**
- * Where a duty period ENDS relative to gate-in.
- *
- * A "duty period" ends when the crew member "is free from all duties" (First
- * Schedule), and para 7(2) requires 90 minutes for pre-flight and post-flight
- * checks together with at least 60 of those before the flight — so at least 30
- * minutes of post-flight checks are still DUTY. The code used to end the duty
- * at gate-in and treat the 30 minutes as part of the rest instead.
- */
-const DEBRIEF_BUFFER_MINUTES = POST_FLIGHT_CHECK_MIN
 
 /** Home base offset, in minutes from UTC — Singapore. */
 const HOME_BASE_OFFSET_MINUTES = 8 * 60
@@ -435,7 +417,10 @@ export function truncateActivatedStandby(dutyPeriods: DutyPeriod[]): DutyPeriod[
  * (10h), indicating the pilot went off duty between them.
  * Estimates report/debrief from earliest OUT and latest IN times.
  */
-export function createDutyPeriodsFromFlights(flights: FlightLog[]): DutyPeriod[] {
+export function createDutyPeriodsFromFlights(
+  flights: FlightLog[],
+  timesOn: CheckTimesOn = regulationCheckTimes,
+): DutyPeriod[] {
   // Group flights by date
   const byDate = new Map<string, FlightLog[]>()
   for (const flight of flights) {
@@ -488,7 +473,7 @@ export function createDutyPeriodsFromFlights(flights: FlightLog[]): DutyPeriod[]
     // Create a DutyPeriod for each sub-group
     for (let idx = 0; idx < subGroups.length; idx++) {
       const groupFlights = subGroups[idx]
-      const dp = createDutyPeriodFromFlightGroup(date, groupFlights, idx, subGroups.length)
+      const dp = createDutyPeriodFromFlightGroup(date, groupFlights, idx, subGroups.length, timesOn(date))
       if (dp) dutyPeriods.push(dp)
     }
   }
@@ -501,7 +486,8 @@ function createDutyPeriodFromFlightGroup(
   date: string,
   groupFlights: FlightLog[],
   groupIdx: number,
-  totalGroups: number
+  totalGroups: number,
+  times: CheckTimes,
 ): DutyPeriod | null {
   // Para 8: positioning is DUTY — its OUT/IN widen the duty window below —
   // but it is not an operating sector and not flight time, so it is left out
@@ -611,8 +597,8 @@ function createDutyPeriodFromFlightGroup(
 
   // ── When the duty period began ─────────────────────────────────────────
   //
-  // The ORIGINAL (rostered) report is the SCHEDULED gate-out less the hour
-  // para 7(2) allows for pre-flight checks — and it is also the default for
+  // The ORIGINAL (rostered) report is the SCHEDULED gate-out less the pilot's
+  // report time (para 7(2)'s hour unless their company's differs) — and it is also the default for
   // when the duty actually started. Deriving the report from the ACTUAL
   // gate-out instead, which is what this did, is right only when the company
   // moved the report by exactly the pushback delay; in the ordinary case of a
@@ -635,16 +621,17 @@ function createDutyPeriodFromFlightGroup(
   const simWindow = sessionWindow(sims)
   const originalReportMinutes = Math.min(
     (earliestScheduledOut !== Infinity ? earliestScheduledOut : earliestOut) -
-      REPORT_BUFFER_MINUTES,
+      times.report,
     simWindow ? simWindow.start : Infinity
   )
   const reportMinutes =
     earliestStatedReport !== Infinity ? earliestStatedReport : originalReportMinutes
 
   // A duty period "ends when that crew member is free from all duties", and
-  // para 7(2) puts at least 30 minutes of post-flight checks after gate-in.
+  // para 7(2) puts at least 30 minutes of post-flight checks after gate-in —
+  // the company's own figure where it is longer (`duty-times.ts`).
   const debriefMinutes = Math.max(
-    latestIn + DEBRIEF_BUFFER_MINUTES,
+    latestIn + times.debrief,
     simWindow ? simWindow.end : -Infinity
   )
 
@@ -730,6 +717,8 @@ function createDutyPeriodFromFlightGroup(
     reportTime,
     debriefTime,
     dutyMinutes,
+    preFlightMin: times.report,
+    postFlightMin: times.debrief,
     flightMinutes: totalFlightMinutes,
     sectorCount: operated.length,
     maxFdpMinutes: fdpResult.maxFdpMinutes,
@@ -1144,6 +1133,7 @@ export function mergeAdjacentDutyPeriods(dutyPeriods: DutyPeriod[]): DutyPeriod[
         ...prev,
         dutyKind: prevKind === currKind ? prev.dutyKind : "flight",
         debriefTime: curr.debriefTime,
+        postFlightMin: curr.postFlightMin ?? prev.postFlightMin,
         dutyMinutes: totalDutyMinutes,
         flightMinutes: prev.flightMinutes + curr.flightMinutes,
         sectorCount: totalSectors,
@@ -2384,7 +2374,8 @@ export interface ScenarioResult {
 export function simulateScenario(
   existingDPs: DutyPeriod[],
   changes: ScenarioChange[],
-  limits: FTLLimits
+  limits: FTLLimits,
+  timesOn: CheckTimesOn = regulationCheckTimes,
 ): ScenarioResult {
   const removedIds = new Set<string>()
   const removedDates = new Set<string>()
@@ -2410,6 +2401,7 @@ export function simulateScenario(
       if (debriefMin <= reportMin) debriefMin += 1440
 
       const dutyMinutes = debriefMin - reportMin
+      const times = timesOn(change.date)
       const sectorCount = change.sectorCount ?? 1
 
       // Report time is in UTC — convert to local for FDP table lookup (default
@@ -2432,6 +2424,8 @@ export function simulateScenario(
         reportTime: change.reportTime,
         debriefTime: change.debriefTime,
         dutyMinutes,
+        preFlightMin: times.report,
+        postFlightMin: times.debrief,
         flightMinutes: change.flightMinutes ?? 0,
         sectorCount,
         maxFdpMinutes,
@@ -2440,7 +2434,7 @@ export function simulateScenario(
         fdpStartLocal: localRepTime,
         // The pilot states the DEBRIEF; the FDP ended para 7(2)'s post-flight
         // checks before it, at the last on-blocks.
-        fdpEndTime: minutesToHHMM((((debriefMin - DEBRIEF_BUFFER_MINUTES) % 1440) + 1440) % 1440),
+        fdpEndTime: minutesToHHMM((((debriefMin - times.debrief) % 1440) + 1440) % 1440),
         departureTimezoneOffset: depTzOffset,
         source: "schedule",
         isFuture: true,

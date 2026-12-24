@@ -44,6 +44,7 @@ interface PreferencesContextType {
   updateNavigation: (nav: NavigationPreferences) => Promise<void>
   updateImportDefaults: (partial: Partial<ImportDefaults>) => Promise<void>
   updateLogging: (partial: Partial<LoggingPreferences>) => Promise<void>
+  updateDutyTimes: (partial: Partial<DutyTimeDefaults>) => Promise<void>
 }
 
 const defaultResolved: ResolvedPreferences = {
@@ -229,6 +230,17 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     })
   }, [persistPreferences])
 
+  const updateDutyTimes = useCallback(async (partial: Partial<DutyTimeDefaults>) => {
+    setPreferences((prev) => {
+      const updated = {
+        ...prev,
+        dutyTimeDefaults: { ...prev.dutyTimeDefaults, ...partial },
+      }
+      persistPreferences(updated)
+      return updated
+    })
+  }, [persistPreferences])
+
   const value = useMemo(
     () => ({
       preferences,
@@ -238,6 +250,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       updateNavigation,
       updateImportDefaults,
       updateLogging,
+      updateDutyTimes,
     }),
     [
       preferences,
@@ -247,6 +260,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       updateNavigation,
       updateImportDefaults,
       updateLogging,
+      updateDutyTimes,
     ]
   )
 

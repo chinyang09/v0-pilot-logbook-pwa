@@ -6,6 +6,8 @@ import { useScheduleEntries } from "./use-schedule"
 import { useDayKey } from "@/hooks/use-day-key"
 import { useDBReady } from "./use-db"
 import type { DutyPeriod } from "@/types/entities/roster.types"
+import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
+import { useCheckTimes } from "@/hooks/use-check-times"
 import { runFDPPipeline } from "@/lib/utils/roster/fdp-pipeline"
 import type { RestUntilLegalResult } from "@/lib/utils/roster/fdp-calculator"
 import { getAirportByIata } from "@/lib/db/stores/reference/airports.store"
@@ -84,6 +86,7 @@ let fdpCache: {
   flights: unknown
   scheduleEntries: unknown
   tzKey: string
+  timesOn: unknown
   bucket: number
   value: FDPResult
 } | null = null
@@ -92,6 +95,7 @@ function computeFDPResult(
   flights: Parameters<typeof runFDPPipeline>[0],
   scheduleEntries: Parameters<typeof runFDPPipeline>[1],
   airportTimezones: Map<string, number>,
+  timesOn: CheckTimesOn,
 ): FDPResult {
   const tzKey = [...airportTimezones.entries()].map(([k, v]) => `${k}:${v}`).sort().join(",")
   const bucket = Math.floor(Date.now() / 300_000)
@@ -100,14 +104,15 @@ function computeFDPResult(
     fdpCache.flights === flights &&
     fdpCache.scheduleEntries === scheduleEntries &&
     fdpCache.tzKey === tzKey &&
+    fdpCache.timesOn === timesOn &&
     fdpCache.bucket === bucket
   ) {
     return fdpCache.value
   }
 
   try {
-    const value: FDPResult = runFDPPipeline(flights, scheduleEntries, airportTimezones, Date.now())
-    fdpCache = { flights, scheduleEntries, tzKey, bucket, value }
+    const value: FDPResult = runFDPPipeline(flights, scheduleEntries, airportTimezones, Date.now(), timesOn)
+    fdpCache = { flights, scheduleEntries, tzKey, timesOn, bucket, value }
     return value
   } catch (err) {
     console.error("[FDP] Error computing duty data:", err)
@@ -203,11 +208,12 @@ export function useFDPData() {
   // so the pipeline re-runs when the date turns, not only when the data
   // changes: left open overnight, the limits kept yesterday's windows.
   const dayKey = useDayKey()
+  const timesOn = useCheckTimes()
   const result = useMemo(() => {
     if (!dbReady) return EMPTY_RESULT
-    return computeFDPResult(flights, scheduleEntries, airportTimezones)
+    return computeFDPResult(flights, scheduleEntries, airportTimezones, timesOn)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayKey is the clock, read inside via Date.now()
-  }, [dbReady, flights, scheduleEntries, airportTimezones, dayKey])
+  }, [dbReady, flights, scheduleEntries, airportTimezones, timesOn, dayKey])
 
   // NOTE: we deliberately do NOT keep a separate `liveRestUntilLegal` state
   // here anymore. The previous implementation stored `result.restUntilLegal`

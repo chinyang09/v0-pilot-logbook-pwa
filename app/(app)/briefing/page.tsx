@@ -71,6 +71,7 @@ import {
   weatherTone,
   type AircraftQuestion,
 } from "@/components/briefing/answers"
+import { warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { flightClock } from "@/lib/briefing/significant"
 import type { Briefing } from "@/lib/briefing/types"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
@@ -501,7 +502,7 @@ function useAircraftLine(aircraft: AircraftQuestion) {
   const answer = useAircraftAnswer(aircraft)
   const { preferences } = usePreferences()
   const note = useBriefingNote("aircraft", answer.registration || null)
-  return { line: aircraftSummary(answer, note?.notes?.trim() ?? "", (ms) => formatZulu(ms, preferences.display)), tone: toneClass(aircraftTone(answer)) }
+  return { line: aircraftSummary(answer, note?.notes?.trim() ?? "", (ms) => formatZulu(ms, preferences.display), warmUpRuleOf(preferences.dutyTimeDefaults)), tone: toneClass(aircraftTone(answer)) }
 }
 
 /** A flight with no brief at all still has an aeroplane to find. */

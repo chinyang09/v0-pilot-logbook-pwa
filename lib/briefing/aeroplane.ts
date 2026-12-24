@@ -6,9 +6,8 @@
  *
  * The engines-off time is measured from the aeroplane's arrival to our scheduled
  * off. A tracker's arrival is the LANDING, a taxi earlier than shutdown, so the
- * figure is "about"; off our own leg's IN it is exact. The app gives the time
- * and never the idle minutes: those are the FCOM's, by engine, which it does
- * not hold. Pure.
+ * figure is "about"; off our own leg's IN it is exact. What it means for the
+ * warm-up is the pilot's own rule (`warm-up.ts`). Pure.
  */
 
 import type { AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"

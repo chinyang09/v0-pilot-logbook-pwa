@@ -74,6 +74,7 @@ import {
   type BlockFollowingField,
 } from "@/lib/utils/flight-calculations";
 import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, soloConflict } from "@/lib/utils/flight-evidence";
+import { useCheckTimes } from "@/hooks/use-check-times";
 import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
 import { calculateNightTimeComplete } from "@/lib/utils/night-time";
 import {
@@ -2629,16 +2630,17 @@ function FlightFormImpl({
     return arrTimezone;
   }, [activeTimePicker, depTimezone, arrTimezone]);
 
-  // The ROSTERED report — scheduled gate-out less the hour para 7(2) allows
-  // for pre-flight checks. Shown muted when nothing has been entered, because
+  // The ROSTERED report — scheduled gate-out less the pilot's report time
+  // (Settings › Duty Rules). Shown muted when nothing has been entered, because
   // it is the time actually in force, not a blank waiting to be filled. An
   // entered value only ever means the company MOVED the report (para 10); a
   // late pushback does not.
+  const timesOn = useCheckTimes();
   const rosteredReport = useMemo(() => {
     const basis = formData.scheduledOut || formData.outTime;
     if (!isValidHHMM(basis || "")) return "";
-    return minutesToHHMM((hhmmToMinutes(basis!) - 60 + 1440) % 1440);
-  }, [formData.scheduledOut, formData.outTime]);
+    return minutesToHHMM((hhmmToMinutes(basis!) - timesOn(formData.date || "").report + 1440) % 1440);
+  }, [formData.scheduledOut, formData.outTime, formData.date, timesOn]);
 
   // Register detail panel actions for the header: a TOOL, a header control
   // like every other.

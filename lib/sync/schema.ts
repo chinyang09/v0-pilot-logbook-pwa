@@ -64,8 +64,10 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   wrote once the flight arrived; null when nothing was tracked).
  * 9 adds a briefing note's `blockKg` and `zfwKg` (a flight's own fuel and load
  *   decision; null = as the OFP plans).
+ * 10 adds the settings' `duty_changes` and `duty_warmUp*` (dated report and
+ *   debrief times, the engine warm-up rule; null until chosen).
  */
-export const SYNC_SCHEMA_VERSION = 9
+export const SYNC_SCHEMA_VERSION = 10
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never

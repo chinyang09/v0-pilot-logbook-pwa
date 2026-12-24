@@ -118,6 +118,8 @@ export interface DutyBlock {
   showMax: boolean
   /** A duty the Quick Check's scenario added. */
   scenario: boolean
+  /** The duty's own post-flight minutes (`DutyPeriod.postFlightMin`). */
+  postFlightMin?: number
   /**
    * Still being flown past its planned end — a sector not on blocks
    * (`withRunningDuties`): the FDP is drawn to now, or to the landing a live
@@ -273,12 +275,12 @@ function routeOf(sectors: TimelineSector[], fallback?: string): string {
 }
 
 /** The duty as rostered — only when every sector carries its schedule. */
-function plannedDuty(sectors: TimelineSector[]): Span | null {
+function plannedDuty(sectors: TimelineSector[], preMin: number, postMin: number): Span | null {
   if (sectors.length === 0 || sectors.some((s) => !s.scheduled)) return null
   // A simulator session's window is the detail itself — para 7's checks are a
   // flight's, as in the duty builder.
-  const first = Math.min(...sectors.map((s) => s.scheduled!.startMs - (s.simulator ? 0 : PRE_FLIGHT_CHECK_MIN * MIN)))
-  const last = Math.max(...sectors.map((s) => s.scheduled!.endMs + (s.simulator ? 0 : POST_FLIGHT_CHECK_MIN * MIN)))
+  const first = Math.min(...sectors.map((s) => s.scheduled!.startMs - (s.simulator ? 0 : preMin * MIN)))
+  const last = Math.max(...sectors.map((s) => s.scheduled!.endMs + (s.simulator ? 0 : postMin * MIN)))
   return { startMs: first, endMs: last }
 }
 
@@ -329,7 +331,7 @@ function groundBlock(e: ScheduleEntry, today: string): DutyBlock | null {
  */
 function syntheticSector(dp: DutyPeriod, startMs: number): TimelineSector[] {
   if (!(dp.flightMinutes > 0)) return []
-  const outMs = startMs + PRE_FLIGHT_CHECK_MIN * MIN
+  const outMs = startMs + (dp.preFlightMin ?? PRE_FLIGHT_CHECK_MIN) * MIN
   return [
     {
       id: `${dp.id}:flight`,
@@ -382,7 +384,8 @@ export function buildDutyTimeline(
       date: dp.date,
       startMs,
       endMs,
-      planned: standby ? null : plannedDuty(sectors),
+      planned: standby ? null : plannedDuty(sectors, dp.preFlightMin ?? PRE_FLIGHT_CHECK_MIN, dp.postFlightMin ?? POST_FLIGHT_CHECK_MIN),
+      postFlightMin: dp.postFlightMin,
       dutyMinutes: dp.dutyMinutes,
       countedDutyMinutes: dp.countedDutyMinutes ?? dp.dutyMinutes,
       flightMinutes: standby ? 0 : dp.flightMinutes,
@@ -578,7 +581,8 @@ export function withRunningDuties(
       }
       continue
     }
-    const endMs = lastLanding !== undefined ? fdpEndMs + POST_FLIGHT_CHECK_MIN * MIN : Math.max(b.endMs, fdpEndMs + POST_FLIGHT_CHECK_MIN * MIN)
+    const postMs = (b.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * MIN
+    const endMs = lastLanding !== undefined ? fdpEndMs + postMs : Math.max(b.endMs, fdpEndMs + postMs)
     const shift = <R extends { signOffMs: number; startMs: number }>(r: R): R =>
       r.signOffMs === endMs ? r : { ...r, signOffMs: endMs, startMs: endMs + REST_STARTS_AFTER_DUTY_MIN * MIN }
     out ??= blocks.slice()

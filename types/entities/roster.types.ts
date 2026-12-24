@@ -272,6 +272,13 @@ export interface DutyPeriod {
   // Calculated durations (in minutes)
   dutyMinutes: number
   /**
+   * The minutes of checks before the first OUT and after the last IN that
+   * this duty was built with — the company's on its date (`duty-times.ts`).
+   * Absent on a duty that has none of its own (a standby, a report's row).
+   */
+  preFlightMin?: number
+  postFlightMin?: number
+  /**
    * What this duty contributes to the CUMULATIVE limits of para 12, when that
    * differs from its real length. Absent means the whole of it.
    *

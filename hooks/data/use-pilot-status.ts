@@ -12,6 +12,7 @@ import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { buildLegalityModel } from "@/lib/utils/dashboard/legality"
 import { deriveDutyStatus } from "@/lib/utils/dashboard/duty-status"
 import { buildPilotStatus, type PilotStatus } from "@/lib/utils/dashboard/pilot-status"
+import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { calculateRestUntilLegal } from "@/lib/utils/roster/fdp-calculator"
 import { formatInstant } from "@/lib/utils/tz-format"
 import type { NinetyDayCurrency } from "@/lib/utils/dashboard-aggregate"
@@ -152,7 +153,7 @@ export function usePilotStatus(
   //
   // A duty still in the logbook as SCHEDULED whose every leg a live source
   // has down (`useLiveLandings`) is the one rested from: it ended at the last
-  // landing and its debrief half an hour later. Without it the deck read
+  // landing and its debrief its post-flight checks later. Without it the deck read
   // "Duty complete" over rest counted from the duty BEFORE (90 hours on a
   // turnaround just flown) until the pilot logged the IN.
   const restDuties = useMemo(() => {
@@ -168,7 +169,7 @@ export function usePilotStatus(
         last = Math.max(last, at)
       }
       changed = true
-      return { ...dp, isFuture: false, partFlown: false, fdpEndTime: hhmm(last), debriefTime: hhmm(last + 30 * 60_000) }
+      return { ...dp, isFuture: false, partFlown: false, fdpEndTime: hhmm(last), debriefTime: hhmm(last + (dp.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000) }
     })
     return changed ? out : allDutyPeriods
   }, [allDutyPeriods, liveLandings])

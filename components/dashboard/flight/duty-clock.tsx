@@ -480,7 +480,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // timeline draws a duty running late; the schedule stays the IN figure's.
   const est = brief.duty.current && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
   const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
-  const offDuty = fdpEnd + POST_FLIGHT_CHECK_MIN * 60_000
+  const offDuty = fdpEnd + (brief.duty.period?.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000
   const end = Math.max(max, offDuty)
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - from) / (end - from)) * 100))
   const box = (a: number, b: number): React.CSSProperties => ({ left: `${pct(a)}%`, width: `${Math.max(0, pct(b) - pct(a))}%` })

@@ -16,7 +16,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { findActivationMinute } from "@/lib/utils/roster/fdp-calculator"
-import { PRE_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 
 const DAY_MINUTES = 1440
 
@@ -28,21 +28,21 @@ function dayNumber(date: string): number {
  * When a flight's duty period reported, in absolute minutes.
  *
  * Same precedence the duty-period producer uses: a stated report wins, then
- * the ROSTERED one (scheduled gate-out less the pre-flight hour), then the
+ * the ROSTERED one (scheduled gate-out less the report time), then the
  * actual gate-out. Deriving it from the actual gate-out alone would move the
  * activation with a pushback delay.
  */
-function reportMinuteOf(flight: FlightLog): number | null {
+function reportMinuteOf(flight: FlightLog, timesOn: CheckTimesOn): number | null {
   const basis =
     flight.reportTime ||
     (flight.scheduledOut
       ? minutesToHHMM(
-          (hhmmToMinutes(flight.scheduledOut) - PRE_FLIGHT_CHECK_MIN + DAY_MINUTES) %
+          (hhmmToMinutes(flight.scheduledOut) - timesOn(flight.date).report + DAY_MINUTES) %
             DAY_MINUTES
         )
       : flight.outTime
         ? minutesToHHMM(
-            (hhmmToMinutes(flight.outTime) - PRE_FLIGHT_CHECK_MIN + DAY_MINUTES) %
+            (hhmmToMinutes(flight.outTime) - timesOn(flight.date).report + DAY_MINUTES) %
               DAY_MINUTES
           )
         : "")
@@ -67,7 +67,8 @@ export interface StandbyActivation {
  */
 export function standbyActivation(
   entry: ScheduleEntry,
-  flights: FlightLog[]
+  flights: FlightLog[],
+  timesOn: CheckTimesOn = regulationCheckTimes,
 ): StandbyActivation | null {
   if (entry.dutyType !== "standby" || !entry.reportTime || !entry.debriefTime) {
     return null
@@ -80,7 +81,7 @@ export function standbyActivation(
 
   const reports = new Map<number, string>()
   for (const flight of flights) {
-    const at = reportMinuteOf(flight)
+    const at = reportMinuteOf(flight, timesOn)
     // First flight to claim a minute wins; a duty's later sectors report at
     // the same instant and only the first is the activation.
     if (at !== null && !reports.has(at)) reports.set(at, flight.id)
