@@ -1791,6 +1791,9 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
    2 × 2 on a 360px phone; `DutyClockFace`). */
 .duty-face { container-type: size; }
 @container (max-height: 92px) { .duty-face > .duty-state { display: none; } }
+/* A phone's half row at 360px holds ~140px: "Next duty in 13:55" at 17px was
+   cut to "13:…" — the one figure the tile is read for. */
+@container (max-width: 150px) { .duty-face > .duty-headline { font-size: 15px; } }
 /* The FDP bar between the headline and the figures (`DutyClockFace`) only
    where the room left for it holds it whole — the bar and the pointer that
    reaches 6px past it, with a gap each side; otherwise it gives way and the

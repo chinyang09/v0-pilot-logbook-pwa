@@ -18,9 +18,13 @@ import { useMemo, useState } from "react"
 import { FormSection } from "@/components/ui/form-section"
 import { DateRow } from "@/components/ui/date-row"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
-import { SelectRow, SettingsRow, ToggleRow } from "@/components/ui/settings-row"
+import { ReadOnlyRow, SelectRow, SettingsRow, ToggleRow } from "@/components/ui/settings-row"
+import { useScheduleEntries } from "@/hooks/data"
+import { useDayKey } from "@/hooks/use-day-key"
 import { useDraft } from "@/hooks/use-draft"
 import { addCurrency, updateCurrency } from "@/lib/db"
+import { formatDay, utcDayOfKey } from "@/lib/utils/date"
+import { freeDaysBefore, type FreeRun } from "@/lib/utils/roster/free-days"
 import type { Currency, CurrencyWithStatus, CurrencyCode } from "@/types/entities/roster.types"
 
 const PREDEFINED_CURRENCIES: Array<{ code: CurrencyCode; description: string }> = [
@@ -70,6 +74,12 @@ function fieldsOf(currency: CurrencyWithStatus | null): CurrencyFields {
   }
 }
 
+/** How far ahead of an expiry the days off are listed: past it, the roster that matters is not out yet. */
+const RENEWAL_DAYS = 90
+const NO_DAYS: FreeRun[] = []
+const daysLeft = (today: string, until: string) => Math.round((Date.parse(`${until}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+const shortDay = (ymd: string) => formatDay(ymd, { year: false })
+
 /**
  * `currency` null is a NEW one. Key the panel on the record's id (or "new"),
  * so a different currency starts a fresh draft.
@@ -118,6 +128,14 @@ export function CurrencyDetailPanel({
   if (!values.expiryDate) missing.push("an expiry date")
   const blockedReason = missing.length ? `Needs ${missing.join(" and ")}` : null
 
+  // When it can be renewed: the days off the roster holds before it goes.
+  const { scheduleEntries: entries } = useScheduleEntries()
+  const today = utcDayOfKey(useDayKey())
+  const free = useMemo(
+    () => (!today || !values.expiryDate || daysLeft(today, values.expiryDate) > RENEWAL_DAYS ? NO_DAYS : freeDaysBefore(entries, today, values.expiryDate)),
+    [entries, today, values.expiryDate],
+  )
+
   const save = async () => {
     if (blockedReason || saving) return
     setSaving(true)
@@ -132,7 +150,9 @@ export function CurrencyDetailPanel({
         autoUpdate: values.autoUpdate,
         documentNumber: values.documentNumber.trim() || undefined,
         notes: values.notes.trim() || undefined,
-        lastUpdatedFrom: "manual" as const,
+        // "By hand" is about the DATE — it keeps a later one from the next
+        // report. A longer warning alone must not claim the date as typed.
+        ...(isNew || values.expiryDate !== currency.expiryDate ? { lastUpdatedFrom: "manual" as const } : {}),
       }
       const saved = currency ? await updateCurrency(currency.id, data) : await addCurrency(data)
       if (!saved) throw new Error("Currency not found")
@@ -180,6 +200,18 @@ export function CurrencyDetailPanel({
           futureYears={15}
         />
       </FormSection>
+
+      {free.length > 0 && (
+        <FormSection title="Days Off Before Then">
+          {free.map((r) => (
+            <ReadOnlyRow
+              key={r.from}
+              label={r.days === 1 ? shortDay(r.from) : `${shortDay(r.from)} – ${shortDay(r.to)}`}
+              value={r.days === 1 ? "1 day" : `${r.days} days`}
+            />
+          ))}
+        </FormSection>
+      )}
 
       <FormSection title="Alerts">
         <SettingsRow

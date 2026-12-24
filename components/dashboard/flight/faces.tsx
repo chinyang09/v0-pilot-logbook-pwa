@@ -29,6 +29,7 @@ import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
 import { metarConditions } from "@/lib/weather/brief"
 import { favouredRunway, runwayEndsFrom, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { FlightBrief } from "./model"
+import { reportLocal } from "./report-local"
 import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
@@ -1374,7 +1375,9 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     rows.push({
       label: "Report",
       value: brief.clock(report.ms),
-      sub: before !== null && before > 0 ? `${formatDutyClock(before)} before STD` : undefined,
+      // Where the pilot's clock is not the station's, its clock and day: the
+      // alarm is set by those, and the STD two lines up says how long before.
+      sub: reportLocal(brief, report.ms) ?? (before !== null && before > 0 ? `${formatDutyClock(before)} before STD` : undefined),
       morph: "fl-report",
       at: report.ms,
     })

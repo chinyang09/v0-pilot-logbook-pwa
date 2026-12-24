@@ -1140,10 +1140,10 @@ function stateCells(
     // The caption says what kind of duty it is; the value says WHERE in it the
     // pointer is — the leg being flown, or the next one to fly, or the duty's
     // own code — rather than restating "On Duty".
-    const state = b.scenario ? "What-If" : b.isFuture ? "Scheduled" : "On Duty"
+    const state = b.scenario ? "What-If" : b.isFuture && !b.open ? "Scheduled" : "On Duty"
     if (b.kind === "flight" && b.maxFdpMinutes > 0) {
       // An IN is missing: how long the FDP ran is not known, so it is not said.
-      if (b.unlogged && t >= b.startMs + b.maxFdpMinutes * MIN)
+      if (b.unlogged && t > (b.unloggedFromMs ?? b.startMs))
         return [{ caption: state, value: legAt(b, t) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
       return [
         { caption: state, value: legAt(b, t) },

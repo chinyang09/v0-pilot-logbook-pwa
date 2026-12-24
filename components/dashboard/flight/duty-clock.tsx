@@ -467,7 +467,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
       {/* The one thing to read, large, in its colour (dark cockpit: ink when all is well). */}
       <p
         className={cn(
-          "mt-0.5 shrink-0 truncate font-semibold leading-[1.15] tracking-tight",
+          "duty-headline mt-0.5 shrink-0 truncate font-semibold leading-[1.15] tracking-tight",
           cols < 1.25 ? "text-[14px]" : cols < 2.5 ? "text-[17px]" : "text-[20px]",
           lit,
         )}

@@ -16,6 +16,8 @@ import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import type { AircraftType } from "@/types/entities/aircraft-type.types"
 import { useAircraftTypeSearch } from "@/hooks/use-aircraft-type-search"
 import { CheckRow } from "@/components/check-row"
+import { AircraftHistory } from "@/components/flight-history-rows"
+import { AircraftDefects } from "@/components/briefing/own-notes"
 import { useAircraftWhereabouts, whereaboutsValue } from "@/hooks/use-aircraft-whereabouts"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatInstant } from "@/lib/utils/tz-format"
@@ -211,6 +213,9 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
 
       {/* Where it is now — checked on a tap, never stored. */}
       {aircraft.registration && <AircraftNowSection registration={aircraft.registration} />}
+      {/* The pilot's own: when they last flew it, and what they noted wrong with it. */}
+      {aircraft.registration && <AircraftHistory registration={aircraft.registration} />}
+      {aircraft.registration && <AircraftDefects registration={aircraft.registration} />}
 
       {displayType ? (
         <FormSection title="Type Information">

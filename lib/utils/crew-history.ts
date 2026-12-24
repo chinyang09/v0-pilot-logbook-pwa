@@ -58,7 +58,8 @@ type CrewFlight = Pick<
   | "isSimulator"
 >
 
-function together(f: CrewFlight): FlightTogether {
+/** One flight as a line: its number, date and route. */
+export function crewFlight(f: CrewFlight): FlightTogether {
   return {
     flightId: f.id,
     date: f.date,
@@ -145,11 +146,11 @@ export function crewFlyingHistory(
       if (flown) {
         h.count++
         if (!h.last || key > (lastKey.get(card) ?? "")) {
-          h.last = together(f)
+          h.last = crewFlight(f)
           lastKey.set(card, key)
         }
       } else if (!h.next || key < (nextKey.get(card) ?? "~")) {
-        h.next = together(f)
+        h.next = crewFlight(f)
         nextKey.set(card, key)
       }
     }

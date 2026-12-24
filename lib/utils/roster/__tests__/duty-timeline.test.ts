@@ -301,6 +301,8 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     // Off blocks 05:30, two and a half hours' block: due down 08:00.
     expect(withRunningDuties(blocks, at("2026-11-03T08:55:00Z"))[0].unlogged).toBeUndefined()
     expect(withRunningDuties(blocks, at("2026-11-03T09:01:00Z"))[0].unlogged).toBe(true)
+    // From when it was due: up to there the FDP is known, past it it is not.
+    expect(withRunningDuties(blocks, at("2026-11-03T09:01:00Z"))[0].unloggedFromMs).toBe(at("2026-11-03T08:00:00Z"))
     // A source has it down: nothing is missing.
     expect(withRunningDuties(blocks, at("2026-11-03T12:00:00Z"), new Map([["b", at("2026-11-03T08:05:00Z")]]))[0].unlogged).toBeUndefined()
   })

@@ -19,7 +19,7 @@
 
 import * as React from "react"
 import useSWR from "swr"
-import { ChevronDown, RefreshCw } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
 import { formatDayAt } from "@/lib/utils/date"
@@ -48,7 +48,8 @@ import { reflowLines } from "@/lib/briefing/notam-text"
 import type { NotamView } from "@/lib/briefing/notams"
 import type { Briefing, Intam } from "@/lib/briefing/types"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { NoteText } from "./note-text"
+import { AircraftDefects, OwnNote } from "./own-notes"
+import { RecheckButton } from "@/components/ui/recheck-button"
 import { NotamRow } from "./notam-row"
 import { Blocks, Fig, Fold, FoldButton, kg, Line, useBriefingWeather } from "./parts"
 
@@ -169,29 +170,10 @@ export function aircraftSummary(a: AircraftAnswer, defects: string, clock: (ms: 
 
 export const aircraftTone = (a: AircraftAnswer): "stop" | "caution" | null => (a.other || (a.status === "done" && a.answer.late) ? "caution" : null)
 
-function OwnNote({ label, value, placeholder, onCommit, foot }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void; foot?: string }) {
-  return (
-    <div className="row-divider px-4 py-2.5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-      <NoteText label={label} value={value} placeholder={placeholder} onCommit={onCommit} />
-      {foot ? <p className="mt-1 text-[12px] text-muted-foreground">{foot}</p> : null}
-    </div>
-  )
-}
-
-function RecheckButton({ onClick, spinning, label }: { onClick: () => void; spinning: boolean; label: string }) {
-  return (
-    <button type="button" onClick={onClick} className="control-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-full" aria-label={label}>
-      <RefreshCw className={cn("h-3.5 w-3.5", spinning && "animate-spin")} aria-hidden />
-    </button>
-  )
-}
-
 export function AircraftSection({ question, b }: { question: AircraftQuestion; b: Briefing | null }) {
   const a = useAircraftAnswer(question)
   const { preferences } = usePreferences()
   const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
-  const defects = useBriefingNote("aircraft", a.registration || null)
   // The rule is the pilot's (Settings › Company Rules); a note per TYPE says
   // what it cannot, since engines differ.
   const w = a.answer
@@ -253,20 +235,13 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
               />
             )}
           </FormSection>
-          <FormSection title="Defects">
-            <OwnNote
-              label={a.registration}
-              value={defects?.notes ?? ""}
-              placeholder="Deferred items, as you find them"
-              onCommit={(t) => save(a.registration, t)}
-              foot={defects?.notes?.trim() ? `Noted ${formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })}. Verify against the tech log.` : "Kept for this aeroplane's next flight. The package lists none: verify on board."}
-            />
+          <AircraftDefects registration={a.registration}>
             {mel && (
               <Line label="MEL Fuel">
                 {kg(mel.kg)}kg{mel.note ? <span className="text-muted-foreground"> {mel.note}</span> : null}
               </Line>
             )}
-          </FormSection>
+          </AircraftDefects>
         </>
       )}
     </div>

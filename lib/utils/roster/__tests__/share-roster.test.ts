@@ -50,6 +50,17 @@ describe("the roster for the people at home", () => {
       ].join("\n"),
     )
   })
+  it("a flight that lands away after midnight leaves that whole day away", () => {
+    // The owner's Xi'an: in at 00:45 on Tuesday, out at 01:55 on Wednesday.
+    const xian = [
+      f({ date: "2026-12-28", flightNumber: "TR134", departureIcao: "WSSS", arrivalIcao: "ZLXY", scheduledOut: "11:15", scheduledIn: "16:45" }),
+      f({ date: "2026-12-29", flightNumber: "TR135", departureIcao: "ZLXY", arrivalIcao: "WSSS", scheduledOut: "17:55", scheduledIn: "23:50" }),
+    ]
+    const text = share(xian, [], 4, "2026-12-27T17:00:00Z")
+    expect(text).toContain("Tue, 29 Dec · In ZLXY")
+    expect(text).toContain("Wed, 30 Dec · Home from ZLXY")
+    expect(text).toContain("Thu, 31 Dec · Nothing rostered")
+  })
   it("names nobody else, and makes one line of a run of days off", () => {
     const off = ["2026-12-25", "2026-12-26", "2026-12-27"].map((date) => e({ date, dutyType: "leave" }))
     const text = share(flights.slice(2), off, 3)

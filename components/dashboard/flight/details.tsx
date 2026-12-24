@@ -41,6 +41,7 @@ import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody, AirportCardDots, airportsOf } from "./airport-tile"
 import type { FlightBrief } from "./model"
+import { homeLocal, reportLocal } from "./report-local"
 import { pageOf } from "./pager"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { SheetClosingContext, type WidgetAction, type WidgetId } from "./widget"
@@ -321,7 +322,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const over = c.maxMin > 0 ? overTone(brief, c.fdpMin - c.maxMin) : undefined
     const est = c.inHelper === "Sch" && !brief.duty.unlogged ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
-      { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start", at: c.startMs },
+      { label: "Report", value: clock(c.startMs), sub: reportLocal(brief, c.startMs) ?? day(c.startMs), morph: "duty-start", at: c.startMs },
       {
         label: "FDP",
         value: `${formatDutyClock(c.fdpMin)}${c.maxMin > 0 ? ` / ${formatDutyClock(c.maxMin)}` : ""}`,
@@ -357,7 +358,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     }
   }
   const last: DutyRow[] = lastDuty
-    ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
+    ? [{ label: "Last Duty", value: lastDuty.route?.replaceAll("-", "–") || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
 
   /* A STANDBY: its window, what it counts toward the limits (para 6(7):
@@ -381,9 +382,9 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
       return [
         ...(sb.current ? [] : last),
         ...(!sb.current && r ? [restRow(r)] : []),
-        { label: "Start", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from", at: sb.startMs },
+        { label: "Start", value: clock(sb.startMs), sub: homeLocal(brief, sb.startMs) ?? day(sb.startMs), morph: "duty-from", at: sb.startMs },
         { label: "Length", value: span(len) },
-        { label: "End", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
+        { label: "End", value: clock(sb.endMs), sub: homeLocal(brief, sb.endMs) ?? day(sb.endMs), morph: "duty-until", at: sb.endMs },
         ...sessions,
         // A ground duty: what it was, and that it counts whole — the figures above say only when.
         ...(sb.about ? [{ label: "Duty", value: sb.about }, { label: "Counts Toward Limits", value: span(len), sub: "In full · not an FDP" }] : []),
@@ -393,11 +394,11 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     return [
       ...(sb.current ? [] : last),
       ...(!sb.current && r ? [restRow(r)] : []),
-      { label: "From", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from", at: sb.startMs },
+      { label: "From", value: clock(sb.startMs), sub: homeLocal(brief, sb.startMs) ?? day(sb.startMs), morph: "duty-from", at: sb.startMs },
       sb.current
         ? { label: "Left", value: span((sb.endMs - brief.now) / MIN_MS), sub: "Not called", morph: "duty-left" }
         : { label: "Length", value: span(len), morph: "duty-left" },
-      { label: "Until", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
+      { label: "Until", value: clock(sb.endMs), sub: homeLocal(brief, sb.endMs) ?? day(sb.endMs), morph: "duty-until", at: sb.endMs },
       { label: "Counts Toward Limits", value: span(counted), sub: dp?.standbyKind === "airport" ? "Airport standby · para 6(3)" : "20% of home standby · para 6(7)" },
       { label: "Standby Cap", value: "18:00", sub: "Para 6(2)(a)" },
     ]
