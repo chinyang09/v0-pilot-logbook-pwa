@@ -345,7 +345,7 @@ function BriefingPage() {
           ) : key === "aircraft" ? (
             <FlightAircraftPanel aircraft={aircraft} description={description} sectors={detailSwitch} />
           ) : (
-            <RouteNotesPanel dep={dep} arr={arr} description={description} sectors={detailSwitch} />
+            <RouteNotesPanel dep={dep} arr={arr} description={description} sectors={detailSwitch} flightId={id} />
           )
       }
     }
@@ -359,7 +359,7 @@ function BriefingPage() {
     // explicit:false — a programmatic default must not open the phone's overlay.
     else if (isDesktop && first) setSelectedId(first, { explicit: false })
     else setDetailContent(null)
-  }, [loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, setDetailContent, setSelectedId])
+  }, [id, loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, setDetailContent, setSelectedId])
 
   // With the sector tabs up, each tab names its flight, so the title only
   // repeated the chosen one ("TR308 WSSS–WIII" twice — the audit, 21 Dec 2026).

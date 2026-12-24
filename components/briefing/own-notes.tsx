@@ -10,11 +10,24 @@
  */
 
 import * as React from "react"
+import { Share } from "lucide-react"
 import { FormSection } from "@/components/ui/form-section"
 import { refreshBriefingCaches, useBriefingNote } from "@/hooks/data/use-briefings"
 import { saveBriefingNote } from "@/lib/db"
+import { airportNotesText } from "@/lib/briefing/share-notes"
+import { shareText } from "@/lib/utils/share-flight"
+import { showToast } from "@/lib/utils/undo-toast"
 import { formatDayAt } from "@/lib/utils/date"
 import { NoteText } from "./note-text"
+
+/** The header's share button for a set of notes. */
+export function ShareIconButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="relative -my-1 -mr-1.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors active:bg-secondary/50 after:absolute after:-inset-1.5 after:content-['']">
+      <Share className="h-4 w-4" aria-hidden />
+    </button>
+  )
+}
 
 export function OwnNote({ label, value, placeholder, onCommit, foot }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void; foot?: string }) {
   return (
@@ -35,6 +48,21 @@ export function AirportNotes({ icao }: { icao: string }) {
       <OwnNote label="Company" value={note?.company ?? ""} placeholder="The company's airport briefing, summarised" onCommit={(t) => save({ company: t })} />
       <OwnNote label="Community" value={note?.community ?? ""} placeholder="What other pilots say to look out for" onCommit={(t) => save({ community: t })} />
     </React.Fragment>
+  )
+}
+
+/** The same on the airport's own page, a card of its own that can be passed on. */
+export function AirportNotesSection({ icao }: { icao: string }) {
+  const text = airportNotesText(icao, useBriefingNote("airport", icao))
+  const share = async () => {
+    const done = await shareText(text)
+    if (done === "copied") showToast("Notes copied")
+    if (done === "failed") showToast("Couldn't share these notes")
+  }
+  return (
+    <FormSection title="Your Notes" action={text ? <ShareIconButton label={`Share your notes on ${icao} as text`} onClick={() => void share()} /> : undefined}>
+      <AirportNotes icao={icao} />
+    </FormSection>
   )
 }
 

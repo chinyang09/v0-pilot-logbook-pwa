@@ -18,6 +18,7 @@ export function NoteText({
   label,
   className,
   single = false,
+  paint,
 }: {
   value: string
   onCommit: (next: string) => void
@@ -26,6 +27,12 @@ export function NoteText({
   className?: string
   /** One line — Enter does not break the line. */
   single?: boolean
+  /**
+   * How the text is DRAWN while nobody is typing in it (a runway's lines lit):
+   * the mirror under the field shows it and the field's own text steps aside.
+   * It must keep every character and every width — colour and wash only.
+   */
+  paint?: (text: string) => React.ReactNode
 }) {
   const [draft, setDraft] = React.useState(value)
   const [focused, setFocused] = React.useState(false)
@@ -57,11 +64,13 @@ export function NoteText({
     timer.current = null
     commitRef.current(draftRef.current)
   }, [])
+  const painted = !!paint && !focused && draft !== ""
   const text = "block w-full leading-snug [grid-area:1/1] whitespace-pre-wrap break-words"
   return (
     <div className={cn("grid text-[14px]", className)}>
-      <div aria-hidden className={cn(text, "invisible")}>
-        {draft + " "}
+      <div aria-hidden className={cn(text, painted ? "text-foreground" : "invisible")}>
+        {painted ? paint(draft) : draft}
+        {" "}
       </div>
       <textarea
         aria-label={label}
@@ -85,7 +94,7 @@ export function NoteText({
           if (timer.current) clearTimeout(timer.current)
           timer.current = setTimeout(() => flush(next), 900)
         }}
-        className={cn(text, "h-full min-w-0 resize-none overflow-hidden bg-transparent text-foreground outline-none placeholder:text-muted-foreground")}
+        className={cn(text, "h-full min-w-0 resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground", painted ? "text-transparent" : "text-foreground")}
       />
     </div>
   )

@@ -31,7 +31,13 @@ import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { NoteText } from "./note-text"
-import { AirportNotes } from "./own-notes"
+import { AirportNotes, ShareIconButton } from "./own-notes"
+import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
+import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
+import { isRunway, noteFromAnotherRoute, noteParts, noteRunways, saysRunway, staleProcedure } from "@/lib/briefing/runway-notes"
+import { routeNotesText } from "@/lib/briefing/share-notes"
+import { shareText } from "@/lib/utils/share-flight"
+import { showToast } from "@/lib/utils/undo-toast"
 import { NotamRow } from "./notam-row"
 import { AircraftSection, FuelSection, IntamRows, SignificantSection, useFlightAnswers, useFuelChoice, WeatherSection, type AircraftQuestion } from "./answers"
 import { Fig, Fold, FoldButton, kg, Line, Marked, useBriefingWeather } from "./parts"
@@ -46,7 +52,7 @@ import { routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
 import { saveBriefingNote, saveFrequencyNote, saveProcedureNote } from "@/lib/db"
-import { refreshBriefingCaches, useBriefingNote, useNotamRegister } from "@/hooks/data/use-briefings"
+import { refreshBriefingCaches, useBriefingNote, useNotamRegister, useRouteNotes } from "@/hooks/data/use-briefings"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
 import { metarReadings } from "@/lib/weather/brief"
@@ -249,47 +255,177 @@ function InitBSection({ b, flightId }: { b: Briefing; flightId: string }) {
 
 /* ── F-PLN: route with its nav log, procedures, frequencies (per route) ──── */
 
-const PROC_ROWS: { row: ProcedureRow; label: string }[] = [
-  { row: "taxiOut", label: "Taxi" },
-  { row: "sid", label: "SID" },
-  { row: "star", label: "STAR" },
-  { row: "app", label: "APP" },
-  { row: "taxiIn", label: "Taxi" },
+/** The rows of each end, in the order they are flown. */
+const PROC_ENDS: { end: RunwayEndOf; title: string; rows: { row: ProcedureRow; label: string }[] }[] = [
+  { end: "dep", title: "Departure", rows: [{ row: "taxiOut", label: "Taxi" }, { row: "sid", label: "SID" }] },
+  { end: "arr", title: "Arrival", rows: [{ row: "star", label: "STAR" }, { row: "app", label: "APP" }, { row: "taxiIn", label: "Taxi" }] },
 ]
 
-function Procedures({ b, note, route }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string }) {
+/**
+ * The route's procedures: what the OFP plans beside what the pilot keeps from
+ * colleagues. The notes are written by runway, so each end names the runway it
+ * is read for — the OFP's, or the one the pilot picks when the ATIS says
+ * otherwise — and that runway's lines are lit (`RunwayLit`).
+ */
+function Procedures({ b, note, route, flightId, prepared = false }: { b: Briefing | null; note: BriefingNoteRecord | null | undefined; route: string; flightId: string | null; prepared?: boolean }) {
   // With no brief at all (`RouteNotesPanel`) the rows are the pilot's alone, prompted by nothing.
-  const prompt: Record<ProcedureRow, string> = !b
-    ? { taxiOut: "", sid: "", star: "", app: "", taxiIn: "" }
-    : {
-    taxiOut: b.route.depRunway ? `${b.flight.dep} RWY ${b.route.depRunway}` : "",
-    sid: b.sid ? `${b.sid.name} · RWY ${b.sid.runway}` : "",
-    star: b.star ? `${b.star.name} · RWY ${b.star.runway}` : "",
-    app: b.route.arrRunway ? `RWY ${b.route.arrRunway}` : "",
-    taxiIn: b.route.arrRunway ? `${b.flight.arr} RWY ${b.route.arrRunway}` : "",
-      }
-  const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => {
-    void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
+  // The runway is on the row over them: beside the name it was cut off at 360px.
+  const prompt: Record<ProcedureRow, string> = { taxiOut: "", sid: b?.sid?.name ?? "", star: b?.star?.name ?? "", app: "", taxiIn: "" }
+  const [dep, arr] = route.split("-")
+  const share = async () => {
+    const done = await shareText(routeNotesText(route, note))
+    if (done === "copied") showToast("Notes copied")
+    if (done === "failed") showToast("Couldn't share these notes")
   }
   return (
-    <FormSection title={`Procedures · ${route.replace("-", "–")}`}>
+    <FormSection
+      title={`Procedures · ${route.replace("-", "–")}`}
+      action={routeNotesText(route, note) ? <ShareIconButton label="Share these route notes as text" onClick={() => void share()} /> : undefined}
+    >
       <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         <span className="px-3 py-1.5" />
         <span className="border-l border-border/70 px-3 py-1.5">OFP</span>
         <span className="border-l border-border/70 px-3 py-1.5">Sector Info</span>
       </div>
-      {PROC_ROWS.map(({ row, label }) => (
-        <div key={row} className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 last:border-b-0">
-          <span className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</span>
-          <div className="min-h-11 border-l border-border/70 px-3 py-2">
-            <NoteText label={`${label} — OFP`} value={note?.procedures?.[row]?.plan ?? ""} placeholder={prompt[row]} onCommit={(t) => save(row, "plan", t)} />
-          </div>
-          <div className="min-h-11 border-l border-border/70 px-3 py-2">
-            <NoteText label={`${label} — sector info`} value={note?.procedures?.[row]?.sector ?? ""} placeholder="From colleagues" onCommit={(t) => save(row, "sector", t)} />
-          </div>
-        </div>
+      {PROC_ENDS.map((e) => (
+        <ProcedureEnd
+          key={e.end}
+          {...e}
+          airport={e.end === "dep" ? dep : arr}
+          // Another flight's brief says nothing of the runway this one will use.
+          planned={b && !prepared ? (e.end === "dep" ? b.route.depRunway : b.route.arrRunway) || null : null}
+          procedures={b ? { sid: b.sid?.name, star: b.star?.name } : null}
+          prompt={prompt}
+          note={note}
+          route={route}
+          flightId={flightId}
+        />
       ))}
     </FormSection>
+  )
+}
+
+function ProcedureEnd({
+  end,
+  title,
+  rows,
+  airport,
+  planned,
+  procedures,
+  prompt,
+  note,
+  route,
+  flightId,
+}: (typeof PROC_ENDS)[number] & {
+  airport: string
+  planned: string | null
+  procedures: { sid?: string; star?: string } | null
+  prompt: Record<ProcedureRow, string>
+  note: BriefingNoteRecord | null | undefined
+  route: string
+  flightId: string | null
+}) {
+  const [pick, setPick] = useRunwayPick(flightId, end)
+  const runway = pick ?? planned
+  const noted = noteRunways(rows.map(({ row }) => note?.procedures?.[row]?.sector))
+  const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => {
+    void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
+  }
+  // The SID out of (or STAR into) this airport, blank here and noted for another route.
+  const blank = end === "dep" ? "sid" : "star"
+  const elsewhere = useRouteNotes(!!procedures?.[blank] && note !== undefined && !note?.procedures?.[blank]?.sector)
+  // The runways to choose from: those the notes are written for, and the OFP's.
+  const options: MenuOption<string>[] = [
+    ...(planned ? [{ value: planned, label: planned, hint: "The OFP's" }] : [{ value: "", label: "Not known yet" }]),
+    // "02" in a note is the OFP's 02L already.
+    ...noted.filter((r) => !planned || !isRunway(r, planned)).map((r) => ({ value: r, label: r })),
+    ...(pick && pick !== planned && !noted.includes(pick) ? [{ value: pick, label: pick }] : []),
+  ]
+  return (
+    <div className="border-b border-border/70 last:border-b-0">
+      <div className="flex min-h-9 items-center justify-between gap-3 border-b border-border/70 pl-3 pr-1.5">
+        <span className="text-[12px] font-semibold text-foreground">
+          {title} <span className="font-normal text-muted-foreground">{airport}</span>
+        </span>
+        {options.length > 1 ? (
+          <ChoicePicker
+            label={`${title} runway`}
+            value={runway ?? ""}
+            options={options}
+            onValueChange={(v) => setPick(v === "" || v === planned ? null : v)}
+            className="relative flex h-7 items-center gap-1 rounded-full bg-[var(--control)] px-2.5 text-[12px] font-semibold tabular-nums text-foreground after:absolute after:-inset-y-1 after:inset-x-0 after:content-['']"
+          >
+            {runway ? `RWY ${runway}` : "Runway"}
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+          </ChoicePicker>
+        ) : runway ? (
+          <span className="pr-1.5 text-[12px] font-semibold tabular-nums text-foreground">RWY {runway}</span>
+        ) : null}
+      </div>
+      {rows.map(({ row, label }) => {
+        const text = note?.procedures?.[row]?.sector ?? ""
+        const name = row === "sid" ? procedures?.sid : row === "star" ? procedures?.star : undefined
+        const stale = planned && runway === planned ? staleProcedure(text, planned, name) : null
+        return (
+          <div key={row} className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] border-b border-border/70 last:border-b-0">
+            <span className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{label}</span>
+            <div className="min-h-11 border-l border-border/70 px-3 py-2">
+              <NoteText label={`${label} — OFP`} value={note?.procedures?.[row]?.plan ?? ""} placeholder={prompt[row]} onCommit={(t) => save(row, "plan", t)} />
+            </div>
+            <div className="min-h-11 border-l border-border/70 px-3 py-2">
+              <NoteText
+                label={`${label} — sector info`}
+                value={text}
+                placeholder="From colleagues"
+                onCommit={(t) => save(row, "sector", t)}
+                paint={runway ? (t) => <RunwayLit note={t} runway={runway} /> : undefined}
+              />
+              {row === blank && !text && (
+                <FromAnotherRoute found={noteFromAnotherRoute(elsewhere, route, blank, name)} onUse={(t) => save(row, "sector", t)} />
+              )}
+              {stale && <p className="mt-1 text-[12px] font-medium text-status-warning">OFP has {stale}</p>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** "Use WSSS–VVTS's" under a blank SID or STAR the pilot has noted for another route, with what it says. */
+function FromAnotherRoute({ found, onUse }: { found: { route: string; text: string } | null; onUse: (text: string) => void }) {
+  if (!found) return null
+  return (
+    <button type="button" onClick={() => onUse(found.text)} className="control-surface mt-1.5 flex min-h-9 max-w-full flex-col items-start rounded-[18px] px-3 py-1.5 text-left">
+      <span className="text-[12px] font-semibold text-foreground">Use {found.route.replace("-", "–")}&apos;s</span>
+      <span className="whitespace-pre-line text-[12px] leading-snug text-muted-foreground">{found.text}</span>
+    </button>
+  )
+}
+
+/** A note with one runway's lines lit and the other runways' quiet; what is every runway's as it is. */
+function RunwayLit({ note, runway }: { note: string; runway: string }) {
+  if (!saysRunway(note, runway)) return <>{note}</>
+  return (
+    <>
+      {noteParts(note).map((p, i) => {
+        if (!p.runways) return <React.Fragment key={i}>{p.text}</React.Fragment>
+        if (!p.runways.some((r) => isRunway(r, runway)))
+          return (
+            <span key={i} className="text-muted-foreground">
+              {p.text}
+            </span>
+          )
+        // The wash ends with the words, not with the spaces and the break after them.
+        const words = p.text.replace(/\s+$/, "")
+        return (
+          <React.Fragment key={i}>
+            <span className="rounded-[4px] bg-primary/15 [box-decoration-break:clone]">{words}</span>
+            {p.text.slice(words.length)}
+          </React.Fragment>
+        )
+      })}
+    </>
   )
 }
 
@@ -538,7 +674,7 @@ function NavLog({ b }: { b: Briefing }) {
   )
 }
 
-function FplnSection({ b }: { b: Briefing }) {
+function FplnSection({ b, flightId, prepared }: { b: Briefing; flightId: string; prepared: boolean }) {
   const separator = usePreferences().preferences.display.clockSeparator
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
@@ -562,7 +698,7 @@ function FplnSection({ b }: { b: Briefing }) {
         )}
         <NavLog b={b} />
       </FormSection>
-      <Procedures b={b} note={note} route={route} />
+      <Procedures b={b} note={note} route={route} flightId={flightId} prepared={prepared} />
       <PlanFrequencies b={b} note={note} route={route} />
     </div>
   )
@@ -1033,7 +1169,7 @@ export function BriefingSectionPanel({
     <ReadingPanel title={def.title} description={description}>
       {sectors}
       {section === "init-a" && <InitASection b={b} />}
-      {section === "fpln" && <FplnSection b={b} />}
+      {section === "fpln" && <FplnSection b={b} flightId={record.id} prepared={!!from} />}
       {section === "sec" && <SecSection b={b} />}
       {section === "init-b" && <InitBSection b={b} flightId={record.id} />}
       {section === "aircraft" && <AircraftSection question={aircraft} b={from ? null : b} />}
@@ -1088,7 +1224,7 @@ export function FlightAirportsPanel({ dep, arr, description, sectors }: { dep: s
  * colleagues report before any brief exists (the owner, Dec 2026: "currently
  * only after uploading will it allow community input").
  */
-export function RouteNotesPanel({ dep, arr, description, sectors }: { dep: string; arr: string; description: string; sectors?: React.ReactNode }) {
+export function RouteNotesPanel({ dep, arr, description, sectors, flightId }: { dep: string; arr: string; description: string; sectors?: React.ReactNode; flightId: string | null }) {
   const route = routeRef(dep, arr)
   const note = useBriefingNote("route", route)
   return (
@@ -1096,7 +1232,7 @@ export function RouteNotesPanel({ dep, arr, description, sectors }: { dep: strin
       {sectors}
       <div className="space-y-3">
         <p className="px-1 text-[12px] text-muted-foreground">The OFP&apos;s route and nav log come with the brief. These notes are the route&apos;s, kept for every flight on it.</p>
-        <Procedures b={null} note={note} route={route} />
+        <Procedures b={null} note={note} route={route} flightId={flightId} />
         <Frequencies note={note} route={route} />
       </div>
     </ReadingPanel>

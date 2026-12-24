@@ -17,7 +17,7 @@ import { briefStations } from "@/lib/weather/brief"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { AirportHistory } from "@/components/flight-history-rows"
-import { AirportNotes } from "@/components/briefing/own-notes"
+import { AirportNotesSection } from "@/components/briefing/own-notes"
 import { StationWeather, weatherStatus } from "@/components/dashboard/flight/weather"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { RecheckButton } from "@/components/ui/recheck-button"
@@ -161,9 +161,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
       {REPORTS.test(airport.icao) && <WeatherSection key={`wx-${airport.icao}`} icao={airport.icao} now={now} />}
       {REPORTS.test(airport.icao) && <RunwaySection icao={airport.icao} />}
       <AirportHistory icao={airport.icao} />
-      <FormSection title="Your Notes">
-        <AirportNotes icao={airport.icao} />
-      </FormSection>
+      <AirportNotesSection icao={airport.icao} />
       <FormSection title="Position">
         <ReadOnlyRow
           label="Coordinates"

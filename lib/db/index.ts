@@ -128,6 +128,8 @@ export {
   getNotamRegister,
   setNotamFlag,
   getBriefingNote,
+  getBriefingNotesByIds,
+  getRouteNotes,
   saveBriefingNote,
   saveProcedureNote,
   saveFrequencyNote,

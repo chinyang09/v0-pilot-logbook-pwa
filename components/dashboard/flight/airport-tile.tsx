@@ -48,6 +48,7 @@ import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { StationWeather, skyOf } from "./weather"
 import { RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
+import { AirportCardNotes } from "./airport-notes"
 import { EnRoute, useDutyAlternates, type AlternateBrief } from "./alternates"
 import { fallbackRunway, useAirportRunways, type AirportRunwayState } from "./runway-state"
 import { favouredAt, shortDay } from "./faces"
@@ -550,6 +551,7 @@ function CardPage({
             <StationWeather b={b} clock={brief.clock} now={brief.now} />
           </div>
         )}
+        <AirportCardNotes brief={brief} icao={icao} rwy={rwy} />
       </AirportPanel>
     </div>
   )

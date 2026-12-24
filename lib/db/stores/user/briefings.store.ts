@@ -157,6 +157,18 @@ export async function getBriefingNote(scope: BriefingNoteScope, ref: string): Pr
   return r && !r.deletedAt ? r : undefined
 }
 
+/** Several notes by record id (`noteId`); a missing or binned one is left out. */
+export async function getBriefingNotesByIds(ids: readonly string[]): Promise<BriefingNoteRecord[]> {
+  const rows = await userDb.briefingNotes.bulkGet([...ids])
+  return rows.filter((r): r is BriefingNoteRecord => !!r && !r.deletedAt)
+}
+
+/** Every route's notes — a few dozen small rows, for a procedure noted on another route. */
+export async function getRouteNotes(): Promise<BriefingNoteRecord[]> {
+  const rows = await userDb.briefingNotes.where("id").startsWith("note:route:").toArray()
+  return rows.filter((r) => !r.deletedAt)
+}
+
 export async function saveBriefingNote(
   scope: BriefingNoteScope,
   ref: string,
