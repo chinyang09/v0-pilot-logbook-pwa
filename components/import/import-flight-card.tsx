@@ -16,7 +16,7 @@
 
 "use client";
 
-import { Undo2 } from "lucide-react";
+import { Trash2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SunTimeline, DayNightChoice } from "./sun-timeline";
@@ -469,6 +469,19 @@ export function ImportFlightCard({
             {decidedAgo(op.reverts[0].decidedAt)}
           </span>
         </div>
+      )}
+
+      {/* Why this row is asked about rather than added. */}
+      {op.kind === "create" && op.binned && (
+        <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+          <Trash2 className="size-3" aria-hidden />
+          You deleted this {decidedAgo(op.binned.deletedAt)}
+        </p>
+      )}
+      {"sector" in op && op.sector?.timesUncertain && (
+        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+          Check the times · airport zone unknown
+        </p>
       )}
 
       <FlightCardBody

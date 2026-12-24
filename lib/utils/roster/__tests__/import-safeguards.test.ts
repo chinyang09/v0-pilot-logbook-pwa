@@ -8,8 +8,9 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { dedupeSectors, type ParsedSector } from "../reconciler";
-import { applyDefaultAcceptance } from "../plan-summary";
+import { dedupeSectors, reconcileRoster, type ParsedSector } from "../reconciler";
+import type { FlightLog } from "@/types/entities/flight.types";
+import { applyDefaultAcceptance, isAutoApplied, needsAnswer } from "../plan-summary";
 
 function sector(overrides: Partial<ParsedSector> = {}): ParsedSector {
   return {
@@ -107,5 +108,37 @@ describe("applyDefaultAcceptance — uncertain times are never auto-applied", ()
       { kind: "skip_non_airline", flight: {} as never },
     ]);
     expect(op.accepted).toBe(true);
+  });
+});
+
+describe("a flight the pilot deleted is asked about, never added back", () => {
+  const binned = (o: Partial<FlightLog> = {}) =>
+    ({ id: "b1", date: "2026-01-22", flightNumber: "TR474", departureIata: "SIN", arrivalIata: "SZB", deletedAt: 5, ...o }) as FlightLog;
+  const run = (gone: FlightLog[], live: FlightLog[] = []) =>
+    reconcileRoster({ sectors: [sector()], existingFlights: live, binnedFlights: gone, csvDateRange: { start: "2026-01-01", end: "2026-01-31" }, todayUtc: "2026-01-20" });
+
+  it("marks the create and withholds it", () => {
+    const [op] = applyDefaultAcceptance(run([binned()]));
+    expect(op).toMatchObject({ kind: "create", binned: { id: "b1", deletedAt: 5 }, accepted: false });
+    expect(needsAnswer(op)).toBe(true);
+  });
+
+  it("recognises it without a number on either side, and takes the last one deleted", () => {
+    const [op] = run([binned({ flightNumber: "" }), binned({ id: "b2", flightNumber: "", deletedAt: 9 })]);
+    expect(op).toMatchObject({ binned: { id: "b2" } });
+  });
+
+  it("asks nothing about another flight, date or route", () => {
+    for (const o of [{ flightNumber: "TR476" }, { date: "2026-01-23" }, { arrivalIata: "KUL" }, { deletedAt: null }]) {
+      const [op] = applyDefaultAcceptance(run([binned(o)]));
+      expect(op).toMatchObject({ kind: "create", accepted: true });
+      expect("binned" in op).toBe(false);
+    }
+  });
+
+  it("asks about a new flight whose times could not be read for certain", () => {
+    const op = { kind: "create" as const, sector: sector({ timesUncertain: true }) };
+    expect(needsAnswer(op)).toBe(true);
+    expect(isAutoApplied(op)).toBe(false);
   });
 });

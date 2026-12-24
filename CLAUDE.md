@@ -975,6 +975,17 @@ and never a binned one.
 authored (signature, remarks, manual overrides, edited-after-sync) routes to
 `edited_conflict` regardless of which bucket the field is in.
 
+**What a report asks before adding** (`needsAnswer`, `plan-summary.ts`, Dec
+2026, the pilot's-day audit). A flight the pilot DELETED (still in the Bin —
+`binnedCopyOf`: same date, number and route) came back with the next upload
+as an ordinary `create`, often with no review opened at all, so a cancelled
+sector returned unsaid. And an op carrying `timesUncertain` was withheld by
+the plan but applied by the review dialog, whose own copy of the rule left
+that out. Both are now the review's **Check** tab: unticked, saying why ("You
+deleted this 2 days ago"), and an import that has any always opens the review.
+`isAutoApplied` is the ONE rule for the plan and the dialog. Simulator
+sessions and roster days still come back: there the report is the authority.
+
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
 `replaced` (a user value an accepted change overwrote) — with a **90-day**
@@ -7658,6 +7669,7 @@ When making changes, be aware of these high-impact files:
 - Do not give a standby its own card shape. It is a duty and must never read as off duty, but the question it raises is the off-duty question — am I legal, and for what — so it takes the same rest gauge and lines with its window added
 - Do not format a clock on the legal page without `clockSeparator` — `formatClockDisplay` governs every point in time in the app and this page is not exempt. The view takes it as a prop so the presentational half stays free of the database
 - Do not take the FDP maximum, sector count or route from the logbook half of a part-flown duty — Reg 14 sets the maximum by the sectors PLANNED, so a one-sector logbook duty carries a one-sector limit that nobody should fly to. Plan supplies the shape and the limit; the record supplies what has been flown
+- Do not let the duty tile's state be cut for the words beside it ("DUTY CO") — `stateLine` (`lib/utils/dashboard/state-line.ts`): the state whole, in its short form where it must, then the load, then the day, each only where it fits
 - Do not put a number inside a meter's fill without checking it fits — below `LABEL_FITS_INSIDE` it goes outside the fill instead. A figure clipped by its own bar is worse than no figure
 - Do not print "12 / 12 currencies current" — a pilot does not need telling about the eleven that are fine. The panel names the TIGHTEST constraint, and falls back to the fullest rolling limit only when nothing is flagged
 - Do not state a problem without its remedy on the legal page. The next-action line is the imperative ("2 landings required"), phrased in `legality.ts` where the shortfall is in hand — not the reading ("landings 1 / 3"), which the requirement cell already shows
@@ -7727,6 +7739,7 @@ When making changes, be aware of these high-impact files:
 - Do not let `SettingsRow`'s placeholder take the field's `uppercase`, or size a short code field under its placeholder ("NON", "E.G. WSSL")
 
 **Report import:**
+- Do not add back a flight the pilot deleted, or take a sector with uncertain times, without asking — `needsAnswer` / `isAutoApplied` (`plan-summary.ts`) decide for the plan AND the review dialog; do not give the dialog a copy of the rule
 - Do not concatenate the two parsers' new crew cards in a cross-hydrated import — each invents a card for a captain it cannot find (the logbook from a truncated name, the schedule from the full one), so the same person got two. `mergeImportPersonnel` keeps the schedule's card, points the logbook's sectors at it, and drops a logbook card nothing uses
 - Do not create fleet records only for the flights an import TOUCHED — a sector the report repeated unchanged is never touched, so its aircraft never got one (9 registrations in production). The executor also covers the flights the report repeated unchanged (`skip_identical` / `skip_decided` / `skip_stale_report`)
 - Do not give a flight's `pilotFlying`/`pilotRole` or an aircraft's `engineType` a constant default — not in the schema, a normalizer or a form. A missing PF/PM or role is filled from the record's own figures (`lib/utils/flight-evidence.ts`: takeoffs/landings, role times, a simulator, the "Self" seat), the same rule on server and client; a NEW flight starts as Settings › Logging says (`newFlightPilotFlying`, the seat); an engine type the type data cannot classify stays UNKNOWN, because the dashboard then reads it off the DOC 8643 description, where a constant "SEP" would have counted an airliner as a piston single

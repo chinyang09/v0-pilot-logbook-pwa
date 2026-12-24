@@ -1344,6 +1344,7 @@ export async function parseScheduleCSV(
     const operations = reconcileRoster({
       sectors: parsedSectors,
       existingFlights: flightsInRange,
+      binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
       csvDateRange: { start: rangeStart, end: rangeEnd },
       reportGeneratedAt: plan.generatedAt,
       reportSource: "schedule",

@@ -56,6 +56,7 @@ import {
 import {
   applyDefaultAcceptance,
   summarizeOperations,
+  needsAnswer,
 } from "@/lib/utils/roster/plan-summary";
 import {
   userDb,
@@ -577,6 +578,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           const operations = reconcileRoster({
             sectors: merged.sectors,
             existingFlights: flightsInRange,
+            binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
             csvDateRange: dateRange,
             reportGeneratedAt,
             reportSource: "cross_hydrated",
@@ -623,6 +625,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           const operations = reconcileRoster({
             sectors,
             existingFlights: flightsInRange,
+            binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
             csvDateRange: logbookPlan.dateRange,
             reportGeneratedAt: logbookPlan.generatedAt,
             reportSource: "logbook",
@@ -678,7 +681,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           plan.summary.toDelete > 0 ||
           plan.operations.some(
             (op) =>
-              op.kind === "edited_conflict" || op.kind === "update_consult"
+              op.kind === "edited_conflict" || op.kind === "update_consult" || needsAnswer(op)
           );
 
         if (!needsReview) {

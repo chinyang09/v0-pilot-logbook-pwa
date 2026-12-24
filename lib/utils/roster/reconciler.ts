@@ -205,7 +205,12 @@ function hasToLdgDecisionMarker(flight: FlightLog): boolean {
 }
 
 export type ReconcilerOperation =
-  | { kind: "create"; sector: ParsedSector }
+  /**
+   * `binned`: the pilot deleted this very flight (it is still in the Bin), so
+   * adding it back is a question, never automatic — a sector binned because it
+   * was cancelled used to come back with the next upload, unsaid.
+   */
+  | { kind: "create"; sector: ParsedSector; binned?: { id: string; deletedAt: number } }
   | { kind: "skip_identical"; flight: FlightLog; sector: ParsedSector }
   | {
       kind: "skip_stale_report";
@@ -279,6 +284,8 @@ export interface ReconcileInput {
   airline?: string | null;
   sectors: ParsedSector[];
   existingFlights: FlightLog[];
+  /** Flights in the Bin over the same dates — never matched, only recognised (`binnedCopyOf`). */
+  binnedFlights?: readonly FlightLog[];
   csvDateRange: { start: string; end: string };
   /**
    * "Generated on..." footer of the report being imported (epoch ms).
@@ -600,6 +607,23 @@ function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
   }
 
   return null;
+}
+
+/**
+ * The binned flight this sector IS, for a sector no live flight matched: the
+ * same date, the same number where both carry one, and the same route. Strict,
+ * where pairing with a live flight is loose — it only decides whether to ask.
+ * Of two (one deleted twice), the one deleted last.
+ */
+export function binnedCopyOf(sector: ParsedSector, binned: readonly FlightLog[]): FlightLog | null {
+  let hit: FlightLog | null = null;
+  for (const f of binned) {
+    if (f.deletedAt == null || f.date !== sector.date) continue;
+    if (sector.flightNumber && f.flightNumber && !sameFlightNumber(sector.flightNumber, f.flightNumber)) continue;
+    if (f.departureIata !== sector.departureIata || f.arrivalIata !== sector.arrivalIata) continue;
+    if (!hit || f.deletedAt > (hit.deletedAt ?? 0)) hit = f;
+  }
+  return hit;
 }
 
 /**
@@ -1253,7 +1277,12 @@ export function reconcileRoster(
     const match = matches.get(index);
 
     if (!match) {
-      operations.push({ kind: "create", sector });
+      const gone = binnedCopyOf(sector, input.binnedFlights ?? []);
+      operations.push({
+        kind: "create",
+        sector,
+        ...(gone ? { binned: { id: gone.id, deletedAt: gone.deletedAt! } } : {}),
+      });
       continue;
     }
 

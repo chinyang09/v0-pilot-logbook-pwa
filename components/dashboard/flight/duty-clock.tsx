@@ -22,6 +22,7 @@
  */
 
 import { cn } from "@/lib/utils"
+import { stateLine } from "@/lib/utils/dashboard/state-line"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
@@ -401,8 +402,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
   const cols = inCard ? 3 : (size?.cols ?? 3)
   const rows = inCard ? 2 : (size?.rows ?? 1)
   const fatigue = cols >= 1.25 ? circadianWords(brief) : []
-  // The day and the load only where the state keeps its words beside them.
-  const aside = cols >= 1.25 ? [view.when, ...fatigue].filter(Boolean).join(" · ") : ""
+  const { state, aside } = cols >= 1.25 ? stateLine(view.state, view.when, fatigue, cols) : { state: view.state, aside: "" }
   return (
     <section aria-label="Duty and FDP" className={cn("flex min-h-0 flex-1 flex-col", !inCard && "duty-face")}>
       {/* The state's words give way first where a short tile cannot hold them
@@ -410,7 +410,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
           headline under them says it, in the state's colour. */}
       <div className="duty-state flex min-w-0 items-baseline gap-2">
         <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
-          {view.state}
+          {state}
         </p>
         {/* Its day where it is not today's, and what the duty asks of the
             body — an early start, a late finish, the WOCL: facts to plan by,
