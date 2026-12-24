@@ -2,6 +2,7 @@ import type React from "react"
 import {
   Gauge,
   ChartColumn,
+  Sigma,
   Book,
   Calendar,
   Plane,
@@ -39,13 +40,19 @@ export const TAB_CONFIG: Record<
     label: "Flight Deck",
     icon: Gauge,
     href: "/",
-    isActive: (p) => p === "/" || p === "/summary",
+    isActive: (p) => p === "/" || p === "/summary" || p === "/experience",
   },
   summary: {
     label: "Summary",
     icon: ChartColumn,
     href: "/summary",
     isActive: (p) => p === "/summary",
+  },
+  experience: {
+    label: "Experience",
+    icon: Sigma,
+    href: "/experience",
+    isActive: (p) => p === "/experience",
   },
   logbook: {
     label: "Logbook",
@@ -139,6 +146,7 @@ export const TAB_CONFIG: Record<
 export const NAV_TAB_CHOICES: readonly BottomNavTab[] = [
   "dashboard",
   "summary",
+  "experience",
   "logbook",
   "aircraft",
   "airports",

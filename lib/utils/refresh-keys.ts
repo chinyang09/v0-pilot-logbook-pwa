@@ -13,6 +13,7 @@ const KEY_COLLECTIONS: readonly (readonly [string, string])[] = [
   ["idb:discrepancies", "discrepancies"],
   ["idb:briefing", "briefings"],
   ["idb:notams", "notams"],
+  ["idb:experience-before", "settings"],
   ["idb:note", "briefingNotes"],
   ["idb:referenceAircraft", "aircraftReference"],
   ["idb:aircraft-reference", "aircraftReference"],

@@ -82,6 +82,10 @@ export function estimateDutyIn(
   // The delay the previous leg hands on: its IN past its schedule.
   let carried = 0
   let carriedKind: EstimateKind = "scheduled"
+  // When the leg before is on blocks: a leg SCHEDULED to leave before that
+  // (after a diversion the leg on to the destination lands past the next
+  // sector's STD) leaves a turnaround after it, not on its schedule.
+  let prevIn: number | null = null
   for (const f of legs) {
     const t = live[f.id] ?? null
     // The schedule against the OUT the flight is dated by: a red-eye off
@@ -109,6 +113,10 @@ export function estimateDutyIn(
       const turned = inbound?.legId === f.id ? inbound.arrivalMs + MIN_TURN_MIN * MIN : null
       if (turned !== null && turned > outMs) {
         outMs = turned
+        outKind = "estimated"
+      }
+      if (prevIn !== null && prevIn > outMs) {
+        outMs = prevIn + MIN_TURN_MIN * MIN
         outKind = "estimated"
       }
     }
@@ -140,12 +148,15 @@ export function estimateDutyIn(
       inKind = "estimated"
       overdue = true
     }
-    const delayMin = inMs !== null && schedIn !== null ? Math.round((inMs - schedIn) / MIN) : null
+    // A diverted leg's schedule was to somewhere else: it is neither late nor
+    // early there, and hands nothing on — the leg on was planned after it.
+    const delayMin = inMs !== null && schedIn !== null && !f.diversion ? Math.round((inMs - schedIn) / MIN) : null
     out.push(overdue ? { outMs, outKind, inMs, inKind, delayMin, overdue } : { outMs, outKind, inMs, inKind, delayMin })
+    prevIn = inMs
     if (delayMin !== null) {
       carried = delayMin * MIN
       carriedKind = inKind === "scheduled" ? "scheduled" : "estimated"
-    }
+    } else if (f.diversion) carried = 0
   }
   const last = out[out.length - 1]
   if (!last || last.inMs === null) return null

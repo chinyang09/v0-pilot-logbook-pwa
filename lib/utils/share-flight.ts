@@ -37,8 +37,11 @@ export function flightShareText(f: FlightLog): string {
 }
 
 /** The share sheet, else the clipboard. `null` — the pilot closed the sheet. */
-export async function shareFlight(f: FlightLog): Promise<"shared" | "copied" | "failed" | null> {
-  const text = flightShareText(f)
+export function shareFlight(f: FlightLog) {
+  return shareText(flightShareText(f))
+}
+
+export async function shareText(text: string): Promise<"shared" | "copied" | "failed" | null> {
   if (typeof navigator.share === "function") {
     try {
       await navigator.share({ text })

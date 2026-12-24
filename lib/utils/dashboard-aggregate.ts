@@ -308,6 +308,42 @@ export function ninetyDayRecency(
   return recency
 }
 
+/**
+ * A flight's aircraft TYPE, as one ICAO designator — the one answer for every
+ * breakdown by type (the Summary's, Experience's).
+ *
+ * ONE vocabulary for the type key. The candidate fields are not written by
+ * the same producer: `typeDesignator` and the reference `typecode` are ICAO
+ * DOC 8643 designators, but `type` and `flight.aircraftType` can still hold
+ * a carrier code from an eCrew export ("32N", "32Q", "320"). Unnormalized,
+ * one physical fleet showed up as several rows — "32N" (the carrier's
+ * A320neo code) sitting beside "A20N" (the same aeroplane's ICAO
+ * designator) with the hours split between them, so the type breakdown
+ * didn't reconcile against the total and named a type the pilot has never
+ * logged.
+ *
+ * Order is most-authoritative-first: an ICAO designator, then the reference
+ * database's answer for the tail, then the looser free-text fields.
+ * `normalizeAircraftType` passes anything it doesn't recognise through
+ * unchanged, so an unmapped type is still its own row.
+ */
+export function aircraftTypeResolver(
+  aircraft: readonly Aircraft[],
+  referenceTypes?: Map<string, ReferenceTypeInfo>,
+): (flight: Pick<FlightLog, "aircraftReg" | "aircraftType">) => string {
+  const byReg = new Map<string, Aircraft>()
+  for (const a of aircraft) {
+    const key = normalizeRegistration(a.registration || "")
+    if (key) byReg.set(key, a)
+  }
+  return (flight) => {
+    const reg = normalizeRegistration(flight.aircraftReg || "")
+    const ac = byReg.get(reg)
+    const raw = ac?.typeDesignator || referenceTypes?.get(reg)?.typecode || ac?.type || flight.aircraftType
+    return normalizeAircraftType(raw || "")
+  }
+}
+
 export function aggregateDashboard({
   flights,
   aircraft,
@@ -330,6 +366,8 @@ export function aggregateDashboard({
     const key = normalizeRegistration(a.registration || "")
     if (key) regToAircraft.set(key, a)
   }
+
+  const typeOf = aircraftTypeResolver(aircraft, referenceTypes)
 
   const result = emptyAggregates()
 
@@ -445,23 +483,7 @@ export function aggregateDashboard({
     const eng = classifyEngine(ac?.engineType) ?? engineFromDescription(ref?.shortDescription)
     if (eng) result.byEngine[eng] += attributedM
 
-    // ONE vocabulary for the type key. The candidate fields are not written by
-    // the same producer: `typeDesignator` and the reference `typecode` are ICAO
-    // DOC 8643 designators, but `type` and `flight.aircraftType` can still hold
-    // a carrier code from an eCrew export ("32N", "32Q", "320"). Unnormalized,
-    // one physical fleet showed up as several rows — "32N" (the carrier's
-    // A320neo code) sitting beside "A20N" (the same aeroplane's ICAO
-    // designator) with the hours split between them, so the type breakdown
-    // didn't reconcile against the total and named a type the pilot has never
-    // logged.
-    //
-    // Order is most-authoritative-first: an ICAO designator, then the reference
-    // database's answer for the tail, then the looser free-text fields.
-    // `normalizeAircraftType` passes anything it doesn't recognise through
-    // unchanged, so an unmapped type is still its own row.
-    const rawTypeKey =
-      ac?.typeDesignator || ref?.typecode || ac?.type || flight.aircraftType
-    const typeKey = normalizeAircraftType(rawTypeKey || "")
+    const typeKey = typeOf(flight)
     if (typeKey) {
       typeMinutes.set(typeKey, (typeMinutes.get(typeKey) ?? 0) + attributedM)
     }

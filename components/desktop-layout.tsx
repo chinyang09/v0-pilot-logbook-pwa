@@ -10,6 +10,7 @@ import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransit
 import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
+import { FlightDetail } from "@/components/flight-detail"
 import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
@@ -55,6 +56,7 @@ interface AppShellProps {
 const DETAIL_PLACEHOLDER: Record<string, string> = {
   "/": "Select a tile",
   "/summary": "Select a flight",
+  "/experience": "Select a type",
   "/logbook": "Select a flight or a duty",
   "/aircraft": "Select an aircraft",
   "/airports": "Select an airport",
@@ -81,6 +83,16 @@ const DETAIL_POP_MS = 210
 interface HeldRoute {
   pathname: string
   flightId: string | null
+}
+
+/**
+ * The logbook's selection is a flight or its Divert form (`FlightDetail`). A
+ * picker page shows the flight it was opened FROM, and its selection is the
+ * picker's own — so there the form opens nothing else.
+ */
+function FlightDetailOrForm({ own, ...props }: React.ComponentProps<typeof FlightDetail> & { own: boolean }) {
+  if (own) return <FlightDetail {...props} />
+  return <FlightForm flightId={props.selection} isDesktop={props.isDesktop} onFlightAdded={props.onFlightAdded} onClose={props.onClose} />
 }
 
 function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
@@ -112,9 +124,11 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
   if (flightId) {
     return (
       <div className="h-full overflow-hidden bg-background">
-        <FlightForm
-          flightId={flightId}
+        <FlightDetailOrForm
+          selection={flightId}
+          own={!!isLogbook}
           isDesktop={isDesktop}
+          onSelect={setSelectedId}
           onFlightAdded={() => {
             // Background revalidation — no await so the UI isn't blocked
             mutate(CACHE_KEYS.flights)

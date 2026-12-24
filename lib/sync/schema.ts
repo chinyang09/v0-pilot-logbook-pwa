@@ -66,8 +66,10 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   decision; null = as the OFP plans).
  * 10 adds the settings' `duty_changes` and `duty_warmUp*` (dated report and
  *   debrief times, the engine warm-up rule; null until chosen).
+ * 11 adds a flight's `diversion` (where a diverted flight was going) and the
+ *   settings' `experienceBefore` (hours flown before this logbook).
  */
-export const SYNC_SCHEMA_VERSION = 10
+export const SYNC_SCHEMA_VERSION = 11
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -261,6 +263,7 @@ const FLIGHT_FIELDS = {
   logbookReportAt: opt("number"),
   importSource: opt("string"),
   trackedTimes: opt("object"),
+  diversion: opt("object"),
   toLdgDecidedAt: opt("number"),
   importDecisions: opt("object"),
   entryType: opt("string"),

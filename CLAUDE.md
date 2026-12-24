@@ -74,6 +74,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
 | `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
+| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
@@ -119,6 +120,7 @@ app/                              # Next.js App Router
     ├── airports/                 #   Airport reference
     ├── crew/                     #   Personnel management
     ├── roster/                   #   Schedule management
+    ├── experience/               #   Career totals (lib/utils/experience.ts)
     ├── currencies/               #   Certificate tracking
     ├── discrepancies/            #   Pilot-vs-company comparisons + import notes
     ├── recently-deleted/         #   Deleted records, restorable for 30 days
@@ -1557,6 +1559,35 @@ A simulator carries its duration in `simulatedInstrumentTime`, NOT `blockTime`
 (which stays `00:00`), so it never reaches flight-hour totals;
 `entryDuration()` is what a card should display. The flight form's **Type** row
 sits above the date and moves the duration across when the type changes.
+
+### A Diversion (`lib/utils/diversion.ts`, Dec 2026)
+
+A flight that landed somewhere else had one way in: change its arrival. That
+lost where it had been going, and the leg flown on had to be made by hand
+before the duty, the FDP and the rest counted it.
+
+| | Rule |
+|---|---|
+| stored | `FlightLog.diversion` (schema 11): `{icao, iata, timezone, at, onwardId?}` — where it was GOING; `arrivalIcao` is where it LANDED, so every reader of an arrival is right as it stands. The FIRST plan is kept through a second choice, and choosing the planned airport again clears it |
+| offered | on the Flight Deck's leg itself, under Out / Off / On / In, only while a leg of the duty in progress is in the air ("Not landing at WSSS? **Divert ›**" — `DivertLeg`; in the card's title bar it cut the title to "F…" at 360px); in the flight form, once a begun flight's arrival has been changed ("Was WSSS. Did it divert?" — `DivertNote`, off `replaced-arrival.ts`) |
+| the panel | `DivertPanel` in the detail panel, `divert:<flight>` (`divert-key.ts`, `FlightDetail`): Landed At (the OFP's alternates, aerodromes near, on the way, back to the departure, or any airport), then Fly On to the planned airport — number, expected OUT / IN in UTC, a first guess of an hour on the ground and the distance —, then the DUTY WITH IT: sectors, FDP against its maximum, latest IN (`diversionDuty`, the real pipeline). Undo in the toast; Not Diverted in the panel |
+| the leg on | an ordinary flight with SCHEDULED times, so the timeline, FDP, lookups and Next Leg know it. A diverted leg hands no delay on (its schedule was to somewhere else — `estimateDutyIn`); a leg never leaves before the one ahead of it has landed and turned round |
+| FDP | every sector counts, the one flown on included. The Fifth Schedule's own wording on a diversion could NOT be read (the authority's PDFs and site refused), so this is the stricter reading, not a verified one |
+| imports | a report still carrying the planned destination changes nothing, one naming a third airport is still heard; the leg flown on is never offered for deletion by a report that lacks it |
+
+### Experience — the career's total (`/experience`, `lib/utils/experience.ts`, Dec 2026)
+
+The Summary answers "what did this period come to"; a licence form, an
+application or an insurer asks for the total carried forward. Sidebar › under
+Summary, a tab choice, and Career ↗ on the Summary's first block.
+
+| | |
+|---|---|
+| total | BLOCK, sectors, landings; the last 28 days, 90 days, 6 and 12 months. A positioning sector is nothing, a simulator session its own line |
+| Flown As / Conditions / Takeoffs & Landings / Types | two figures a row, 12 months and total (`FigureSection`), every category named by `TIME_CATEGORIES`, one holding nothing not shown; a type opens its own panel. Types resolve as the Summary's do (`aircraftTypeResolver`) |
+| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet opens the sectors by captain, with the next flight rostered together, each opening its flight to be signed. Under CAAS "P1 with Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
+| Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the totals and on their type, NEVER in a recent window. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
+| share | the figures as text (`experienceText`), off the header |
 
 ### The Dashboard — TWO pages, two routes
 
@@ -4650,7 +4681,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   accessible name carries the state ("Open sidebar · Offline"). The queue
   count is ONE module store for every reader (both bars are mounted).
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
-  structure, Nov 2026): Flight Deck, Summary and Logbook at the top as three
+  structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
   under DASHBOARD), then DATABASE (Aircraft, Airports, Crew), DUTY &
   COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Account,
@@ -8063,3 +8094,8 @@ When making changes, be aware of these high-impact files:
 - Do not place a flight with no OUT and no schedule in a duty — `flightInstantMs` answers noon for a missing time
 - Do not act on "whatever is open" after an action on one row — compare the ids first
 - Do not say a search found nothing while the table it searches is still loading
+- Do not record a diversion by overwriting the arrival alone, or give a diverted leg's delay to the leg after it — `diversion` keeps where it was going, and its schedule was to somewhere else
+- Do not say how the Fifth Schedule treats a diversion's extra sector as if it had been read — it has not; every sector is counted, the stricter reading
+- Do not put a flight card action that belongs to ONE leg in the card's title bar — on the leg (`DivertLeg`, `OooiNow`, Open); the title gives way to it on a 360px phone
+- Do not put hours from before this logbook in a recent window, the 90-day recency or a duty limit — they are totals only; and do not count PIC U/S as certified on the co-pilot's own signature
+- Do not add a second way to name an aircraft's type for a breakdown — `aircraftTypeResolver`

@@ -13,6 +13,7 @@ interface PeriodSummaryProps {
   blockMinutes: number
   simMinutes: number
   flightCount: number
+  landings: number
   dayMinutes: number
   nightMinutes: number
   className?: string
@@ -34,6 +35,7 @@ export function PeriodSummary({
   blockMinutes,
   simMinutes,
   flightCount,
+  landings,
   dayMinutes,
   nightMinutes,
   className,
@@ -56,13 +58,10 @@ export function PeriodSummary({
         <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {resolved.rangeLabel}
         </p>
-        <Link
-          href="/logbook"
-          className="relative inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
-        >
-          Logbook
-          <ArrowUpRight className="h-3 w-3" aria-hidden />
-        </Link>
+        <div className="flex shrink-0 items-center gap-4">
+          <PageLink href="/experience" label="Career" />
+          <PageLink href="/logbook" label="Logbook" />
+        </div>
       </div>
 
       <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
@@ -71,14 +70,15 @@ export function PeriodSummary({
             size. Tabular is for columns that must line up, and this is not in
             one. */}
         <div className="flex items-baseline gap-1.5">
-          <span className="text-[3.25rem] font-semibold leading-[0.9] tracking-tight text-foreground">
+          <span className="text-[2.75rem] font-semibold leading-[0.9] @[24rem]:text-[3.25rem] tracking-tight text-foreground">
             {formatMinutesDisplay(blockMinutes, timeFormat)}
           </span>
           <span className="text-sm font-medium text-muted-foreground">block</span>
         </div>
 
-        <div className="flex items-end gap-4">
+        <div className="ml-auto flex items-end gap-4">
           <Stat label="Sectors" value={String(flightCount)} />
+          {landings > 0 && <Stat label="Landings" value={String(landings)} />}
           {/* Only a period that HAD a session says so. "Sim 0:00" beside
               every month of line flying was a figure that told nothing. */}
           {simMinutes > 0 && <Stat label="Sim" value={formatMinutesDisplay(simMinutes, timeFormat)} />}
@@ -102,6 +102,19 @@ export function PeriodSummary({
         </div>
       )}
     </section>
+  )
+}
+
+/** To the page this block is a part of: the career it adds to, the flights it came from. */
+function PageLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="relative inline-flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+    >
+      {label}
+      <ArrowUpRight className="h-3 w-3" aria-hidden />
+    </Link>
   )
 }
 

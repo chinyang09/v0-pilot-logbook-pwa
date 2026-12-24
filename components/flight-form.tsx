@@ -122,6 +122,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
@@ -964,6 +965,8 @@ interface FlightFormProps {
   flightId?: string;
   /** If true, picker navigation uses main panel instead of full-page navigation */
   isDesktop?: boolean;
+  /** Open this flight's Divert form in the same panel; absent where the panel has no such selection. */
+  onDivert?: (flightId: string) => void;
 }
 
 /**
@@ -981,6 +984,7 @@ function FlightFormImpl({
   editingFlight,
   flightId: flightIdProp,
   isDesktop = false,
+  onDivert,
 }: FlightFormProps) {
   const router = useRouter();
   const { personnel } = usePersonnel();
@@ -2898,6 +2902,7 @@ function FlightFormImpl({
               icon={<PlaneLanding className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {entryKind !== "simulator" && formData.id && <DivertNote flight={formData as FlightLog} onDivert={onDivert} />}
 
           <SwipeableRow onClear={() => clearField("reportTime")}>
             <TimeRow

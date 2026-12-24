@@ -5,6 +5,7 @@
 import { DEFAULT_PALETTE_ID, type PaletteSeed } from "@/lib/theme/palette"
 import type { DraftGenerationConfig } from "@/types/entities/roster.types"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
+import type { BroughtForward } from "@/lib/utils/experience"
 
 export interface FieldOrder {
   flight: string[]
@@ -185,7 +186,7 @@ export const DEFAULT_IMPORT_DEFAULTS: ImportDefaults = {
 export type BottomNavTab =
   | "dashboard" | "logbook" | "roster" | "aircraft"
   | "crew" | "airports" | "currencies" | "settings" | "account"
-  | "fdp" | "discrepancies" | "bin" | "summary" | "import"
+  | "fdp" | "discrepancies" | "bin" | "summary" | "import" | "experience"
 
 export interface NavigationPreferences {
   /** Two to four tabs, in the bar's order (`normaliseNavTabs`). */
@@ -211,6 +212,8 @@ export interface UserPreferences {
   navigation?: NavigationPreferences
   importDefaults?: ImportDefaults
   logging?: LoggingPreferences
+  /** Hours flown before this logbook (`lib/utils/experience.ts`). */
+  experienceBefore?: BroughtForward[]
   createdAt: number
   updatedAt: number
 }

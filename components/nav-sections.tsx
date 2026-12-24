@@ -37,6 +37,7 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Flight Deck", href: "/", glyph: "dashboard", description: "This or the next duty, at a glance" },
       { label: "Summary", href: "/summary", glyph: "summary", description: "What you have flown, by period" },
+      { label: "Experience", href: "/experience", glyph: "experience", description: "Career hours, types and landings" },
       { label: "Logbook", href: "/logbook", glyph: "logbook", description: "Your primary flight records" },
     ],
   },

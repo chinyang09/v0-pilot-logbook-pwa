@@ -94,6 +94,11 @@ describe("logbookCsvRows", () => {
     expect(at("Role")).toBe("P2")
     expect(at("Out (UTC)")).toBe("02:05")
   })
+  it("says where a diverted flight was going, beside where it landed", () => {
+    const [header, row] = logbookCsvRows([flight({ arrivalIcao: "WMKK", diversion: { icao: "WSSS", iata: "SIN", timezone: 8, at: 1 } })], "CAAS")
+    expect([row[header.indexOf("To")], row[header.indexOf("Planned To")]]).toEqual(["WMKK", "WSSS"])
+  })
+
   it("a simulator carries no PF or role", () => {
     const [header, row] = logbookCsvRows([flight({ entryType: "simulator", isSimulator: true, blockTime: "00:00", simulatedInstrumentTime: "04:00" })], "CAAS")
     expect(row[header.indexOf("Entry")]).toBe("Simulator")

@@ -937,9 +937,18 @@ function diffSectorVsFlight(
     });
   }
 
+  // A flight the pilot recorded as DIVERTED: a report still carrying where it
+  // was GOING says nothing against where it landed. Without this the next
+  // roster upload put the planned destination back.
+  const reportsThePlan =
+    !!flight.diversion &&
+    (sector.arrivalIata === flight.diversion.iata ||
+      (!!sector.arrivalIcao && sector.arrivalIcao === flight.diversion.icao));
+
   if (
     sector.arrivalIata &&
-    sector.arrivalIata !== flight.arrivalIata
+    sector.arrivalIata !== flight.arrivalIata &&
+    !reportsThePlan
   ) {
     changes.push({
       field: "arrivalIata",
@@ -1379,8 +1388,13 @@ export function reconcileRoster(
     }
   }
 
+  // The leg flown on after a diversion is the pilot's own record of the day: a
+  // report made before it simply does not have it yet, and proposing to delete
+  // it there would end a duty still being flown.
+  const onwardIds = new Set(existingFlights.flatMap((f) => f.diversion?.onwardId ?? []));
+
   for (const flight of existingFlights) {
-    if (matchedFlightIds.has(flight.id)) continue;
+    if (matchedFlightIds.has(flight.id) || onwardIds.has(flight.id)) continue;
     if (!dateInRange(flight.date, csvDateRange)) continue;
 
     if (isAirlineFlight(flight.flightNumber, input.airline)) {

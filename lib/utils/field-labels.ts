@@ -38,6 +38,7 @@ const FIELD_LABELS: Record<string, string> = {
   sicName: "SIC",
   additionalCrew: "Other Crew",
   remarks: "Remarks",
+  diversion: "Diversion",
 }
 
 /** The pilot-facing name of a flight field; an unknown key is spelled out ("someField" → "Some Field"). */

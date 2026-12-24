@@ -66,6 +66,8 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     "Other Crew",
     "Remarks",
     "Signed",
+    // Where a diverted flight was going; "To" is where it landed.
+    "Planned To",
   ]
   const rows = ordered.map((f) => [
     f.date,
@@ -96,6 +98,7 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     (f.additionalCrew ?? []).map((c) => `${c.name} (${c.role})`).join("; "),
     f.remarks ?? "",
     f.signature ? "Yes" : "",
+    f.diversion?.icao || f.diversion?.iata || "",
   ])
   return [header, ...rows]
 }

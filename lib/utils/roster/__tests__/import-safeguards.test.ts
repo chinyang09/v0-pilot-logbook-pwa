@@ -142,3 +142,27 @@ describe("a flight the pilot deleted is asked about, never added back", () => {
     expect(isAutoApplied(op)).toBe(false);
   });
 });
+
+describe("a flight recorded as diverted", () => {
+  const base = {
+    id: "d1", date: "2026-01-22", flightNumber: "TR474", departureIata: "SIN", departureIcao: "WSSS", arrivalIata: "KUL", arrivalIcao: "WMKK",
+    scheduledOut: "03:50", scheduledIn: "05:10", outTime: "04:12", inTime: "05:22", aircraftReg: "", aircraftType: "A20N", pilotFlying: true, pilotRole: "SIC",
+    diversion: { icao: "WMSA", iata: "SZB", timezone: 8, at: 1, onwardId: "on" },
+  } as unknown as FlightLog;
+  const run = (o: Partial<ParsedSector>, flights: FlightLog[]) =>
+    reconcileRoster({ sectors: [sector(o)], existingFlights: flights, csvDateRange: { start: "2026-01-01", end: "2026-01-31" }, todayUtc: "2026-01-22", useLegacyUpdateConflict: false, airline: "TR" });
+  const fields = (ops: ReturnType<typeof run>) => ops.flatMap((op) => ("changes" in op ? op.changes.map((c) => c.field) : []));
+
+  it("is not sent back to where it was planned to go", () => {
+    expect(fields(run({}, [base]))).not.toContain("arrivalIata");
+    // Nor before its times are in, when a plan's changes apply unasked.
+    expect(fields(run({}, [{ ...base, outTime: "", inTime: "" }]))).not.toContain("arrivalIata");
+    // A report that says it landed somewhere else again is still heard.
+    expect(fields(run({ arrivalIata: "PEN" }, [base]))).toContain("arrivalIata");
+  });
+
+  it("keeps the leg flown on, which the report does not have yet", () => {
+    const on = { ...base, id: "on", flightNumber: "TR474", departureIata: "KUL", departureIcao: "WMKK", arrivalIata: "SZB", arrivalIcao: "WMSA", scheduledOut: "06:30", scheduledIn: "07:15", outTime: "", inTime: "", diversion: undefined } as FlightLog;
+    expect(run({}, [base, on]).filter((op) => op.kind === "delete_missing")).toEqual([]);
+  });
+});

@@ -14,6 +14,8 @@ import { formatDay, formatDayAt, parseYMDLocal } from "@/lib/utils/date"
 import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
+import { canDivert, isAirborneLeg } from "@/lib/utils/diversion"
+import { divertKey } from "@/lib/utils/divert-key"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
@@ -1402,6 +1404,8 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       morph: `fl-next-${i}`,
     })
   }
+  // Where it was going, on a leg that landed somewhere else.
+  if (f.diversion) rows.push({ label: "Diverted", value: `Was going to ${brief.code(f.diversion.icao, f.diversion.iata)}` })
   rows.push({
     label: "Aircraft",
     value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : ac.type || "TBA",
@@ -1476,7 +1480,8 @@ function unloggedLeg(brief: FlightBrief, i: number): boolean {
 /** Minutes leg `f`'s recorded OUT or IN is from its schedule (negative early); null without both. */
 export function offSchedule(f: FlightLog, end: "OUT" | "IN", actualMs: number | null): number | null {
   // The schedule against the OUT the flight is dated by (`lib/utils/flight-day`).
-  const s = end === "OUT" ? scheduledOutMs(f) : scheduledInMs(f)
+  // (A diverted leg's scheduled IN was at another airport.)
+  const s = end === "OUT" ? scheduledOutMs(f) : f.diversion ? null : scheduledInMs(f)
   return actualMs === null || s === null ? null : Math.round((actualMs - s) / 60_000)
 }
 
@@ -1496,6 +1501,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1565,6 +1571,28 @@ function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
 }
 
 /** An ACTION, not a row of the table: a small capsule on the control surface, on the leg's own line (it was a full-width button, a row of the card to itself). */
+/**
+ * A leg in the air on the duty in progress may be going somewhere else
+ * (`lib/utils/diversion.ts`): said on the leg itself, and only while it is.
+ */
+function DivertLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
+  if (!isAirborneLeg(f) || !canDivert(f) || f.diversion) return null
+  return (
+    <div className="mt-2 flex items-center justify-between gap-4">
+      <span className="min-w-0 truncate text-[13px] text-muted-foreground">Not landing at {brief.code(f.arrivalIcao, f.arrivalIata)}?</span>
+      <button
+        type="button"
+        onClick={() => openFlight(divertKey(f.id))}
+        aria-label={`Record a diversion of ${f.flightNumber || "this flight"}`}
+        className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
+      >
+        Divert
+        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+      </button>
+    </div>
+  )
+}
+
 function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
   const f = brief.duty.legs[i]
   if (!f) return null

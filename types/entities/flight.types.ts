@@ -277,6 +277,12 @@ export interface FlightLog {
     confirmedAt?: number
   }
   /**
+   * The flight DIVERTED: where it was going. `arrivalIcao` is where it landed.
+   * `onwardId` is the leg made to fly on to there (`lib/utils/diversion.ts`).
+   * Absent or null: it landed where it was planned to.
+   */
+  diversion?: { icao: string; iata: string; timezone: number; at: number; onwardId?: string } | null
+  /**
    * When the user last made a call on this flight's day/night takeoff+landing
    * split, so a re-import doesn't keep raising the same question. Previously
    * recorded as a marker appended to `remarks`, which polluted a user-owned

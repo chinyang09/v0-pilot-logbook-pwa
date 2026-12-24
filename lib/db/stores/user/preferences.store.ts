@@ -69,6 +69,7 @@ export async function getUserPreferences(): Promise<UserPreferences | null> {
     dutyTimeDefaults: synced.dutyTimeDefaults,
     navigation: synced.navigation,
     logging: synced.logging,
+    experienceBefore: synced.experienceBefore,
     // Retired: read only as the last fallback for the PF convention.
     ...(legacy?.importDefaults && { importDefaults: legacy.importDefaults }),
     createdAt: legacy?.createdAt ?? 0,
@@ -106,6 +107,7 @@ export async function saveUserPreferences(prefs: Partial<UserPreferences>): Prom
   if (prefs.favoriteAircraft) next.favoriteAircraft = prefs.favoriteAircraft
   if (prefs.recentlyUsedAirports) next.recentlyUsedAirports = prefs.recentlyUsedAirports
   if (prefs.recentlyUsedAircraft) next.recentlyUsedAircraft = prefs.recentlyUsedAircraft
+  if (prefs.experienceBefore) next.experienceBefore = prefs.experienceBefore
   if (prefs.draftGenerationConfig) next.draftGenerationConfig = prefs.draftGenerationConfig
 
   const patch = settingsPatch(await getSyncedPreferences(), next)

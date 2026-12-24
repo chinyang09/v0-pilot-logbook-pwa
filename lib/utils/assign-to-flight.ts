@@ -14,6 +14,7 @@ import { getAirportByIcao, getAirportTimeInfo, updateFlight, userDb } from "@/li
 import { assignCrewToFlight } from "@/lib/db/stores/user/flights.store"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import type { FlightLog } from "@/types/entities/flight.types"
+import { rememberReplacedArrival } from "./replaced-arrival"
 import { recalculateStoredFlight } from "./recalculate-stored-flight"
 import type { ApplicableField } from "./roster/note-choices"
 
@@ -37,6 +38,13 @@ export async function assignAirportToFlight(
     if (airport?.tz) patch.departureTimezone = getAirportTimeInfo(airport.tz, new Date(at ?? Date.now())).offset
   } else {
     const at = flightInstantMs(flight.date, flight.inTime || flight.scheduledIn || out, out)
+    // Another arrival on a flight under way is usually a diversion: the form
+    // asks (`DivertNote`), so where it was going is not lost with the pick.
+    if (flight.diversion) {
+      if (icao === flight.diversion.icao) patch.diversion = null
+    } else if (flight.arrivalIcao && flight.arrivalIcao !== icao) {
+      rememberReplacedArrival(flightId, { icao: flight.arrivalIcao, iata: flight.arrivalIata, timezone: flight.arrivalTimezone })
+    }
     patch.arrivalIcao = icao
     patch.arrivalIata = code
     if (airport?.tz) patch.arrivalTimezone = getAirportTimeInfo(airport.tz, new Date(at ?? Date.now())).offset

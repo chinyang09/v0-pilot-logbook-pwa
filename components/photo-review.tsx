@@ -130,7 +130,7 @@ function useOpenFlight() {
   const router = useRouter()
   const pathname = usePathname()
   return (id: string) => {
-    if (pathname === "/" || pathname === "/logbook" || pathname === "/summary") setSelectedId(id)
+    if (pathname === "/" || pathname === "/logbook" || pathname === "/summary" || pathname === "/experience") setSelectedId(id)
     else router.push(`/logbook?selected=${id}`)
   }
 }
