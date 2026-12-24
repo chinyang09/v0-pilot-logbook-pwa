@@ -67,6 +67,20 @@ export function withRunway(text: string, caret: number, runway: string): Typed {
 }
 
 /**
+ * A list begun, or gone on with, on the line the caret is in: "1. " (the
+ * number after the item above it) or "- ". A line that is an item already
+ * loses its marker.
+ */
+export function withListMark(text: string, caret: number, kind: "number" | "bullet"): Typed {
+  const start = text.lastIndexOf("\n", caret - 1) + 1
+  const has = ITEM.exec(text.slice(start))
+  if (has) return { text: text.slice(0, start) + text.slice(start + has[0].length), caret: Math.max(start, caret - has[0].length) }
+  const above = start > 0 ? ITEM.exec(text.slice(text.lastIndexOf("\n", start - 2) + 1, start - 1)) : null
+  const mark = kind === "bullet" ? "- " : above?.[2] ? `${Number(above[2]) + 1}${above[3]} ` : "1. "
+  return { text: text.slice(0, start) + mark + text.slice(start), caret: caret + mark.length }
+}
+
+/**
  * The runways to offer while a note is typed: the airport's ends by number
  * first ("02" is what a pilot writes for all of 02L / C / R), then each end —
  * less those the note already has. An airport whose runways are not known is

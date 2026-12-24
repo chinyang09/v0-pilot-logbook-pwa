@@ -9,7 +9,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefing, getBriefingNote, getBriefingNotesByIds, getNotamRegister, getRouteBriefings, getRouteNotes } from "@/lib/db"
+import { getBriefing, getBriefingNote, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
@@ -188,6 +188,13 @@ export function useRouteNotes(on: boolean): readonly BriefingNoteRecord[] {
   return data ?? NO_ROUTE_NOTES
 }
 const NO_ROUTE_NOTES: readonly BriefingNoteRecord[] = []
+
+/** Every route's and airport's notes; undefined until they are read. */
+export function usePlaceNotes(): readonly BriefingNoteRecord[] | undefined {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(isReady ? "idb:note:places" : null, async () => ((await checkDBReady()) ? await getPlaceNotes() : []), OPTS)
+  return data
+}
 
 /** Re-read every briefing cache after a write. */
 export function refreshBriefingCaches() {

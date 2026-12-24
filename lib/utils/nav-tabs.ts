@@ -13,6 +13,7 @@ const KNOWN: ReadonlySet<BottomNavTab> = new Set<BottomNavTab>([
   "aircraft",
   "crew",
   "airports",
+  "notes",
   "currencies",
   "settings",
   "account",

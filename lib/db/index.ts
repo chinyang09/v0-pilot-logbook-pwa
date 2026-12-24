@@ -130,6 +130,7 @@ export {
   getBriefingNote,
   getBriefingNotesByIds,
   getRouteNotes,
+  getPlaceNotes,
   saveBriefingNote,
   saveProcedureNote,
   saveFrequencyNote,

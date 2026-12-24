@@ -35,12 +35,19 @@ export function ShareIconButton({ label, onClick }: { label: string; onClick: ()
 
 export function OwnNote({ label, value, placeholder, onCommit, foot }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void; foot?: string }) {
   return (
-    <div className="row-divider px-4 py-2.5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
+    <div className="row-divider px-4 py-3">
+      <p className="mb-1 text-[12px] font-semibold text-muted-foreground">{label}</p>
       <NoteText label={`${label} notes`} value={value} placeholder={placeholder} onCommit={onCommit} />
       {foot ? <p className="mt-1 text-[12px] text-muted-foreground">{foot}</p> : null}
     </div>
   )
+}
+
+/** Hand a set of notes to the share sheet, else the clipboard. */
+export async function shareNotes(text: string) {
+  const done = await shareText(text)
+  if (done === "copied") showToast("Notes copied")
+  if (done === "failed") showToast("Couldn't share these notes")
 }
 
 /** When these notes were last edited, and what in them was only so for a while (works, a closure, equipment out). */
@@ -77,15 +84,10 @@ export function AirportNotes({ icao }: { icao: string }) {
 }
 
 /** The same on the airport's own page, a card of its own that can be passed on. */
-export function AirportNotesSection({ icao }: { icao: string }) {
+export function AirportNotesSection({ icao, title = "Your Notes" }: { icao: string; title?: string }) {
   const text = airportNotesText(icao, useBriefingNote("airport", icao))
-  const share = async () => {
-    const done = await shareText(text)
-    if (done === "copied") showToast("Notes copied")
-    if (done === "failed") showToast("Couldn't share these notes")
-  }
   return (
-    <FormSection title="Your Notes" action={text ? <ShareIconButton label={`Share your notes on ${icao} as text`} onClick={() => void share()} /> : undefined}>
+    <FormSection title={title} action={text ? <ShareIconButton label={`Share your notes on ${icao} as text`} onClick={() => void shareNotes(text)} /> : undefined}>
       <AirportNotes icao={icao} />
     </FormSection>
   )

@@ -108,6 +108,8 @@ export interface FuelReason {
   text: string
   /** Kilograms over the block as it stands that would answer it, where that is a sum and not a judgement. */
   moreKg?: number
+  /** What that sum reaches: the alternate that can be used. */
+  reach?: string
   severity: "stop" | "caution"
 }
 
@@ -154,6 +156,7 @@ export function fuelReasons(
         ? `${planned.unusable}. ${next.icao} takes ${needs! > 0 ? `${needs!.toLocaleString("en-GB")}kg more` : "no more"}${needs! > 0 && more === 0 ? ", inside the extra" : ""}.`
         : `${planned.unusable}, and no other alternate on the OFP is clear.`,
       moreKg: more || undefined,
+      reach: next?.icao,
       // Another alternate the block already reaches is a change of plan, not a shortfall.
       severity: next && more === 0 ? "caution" : "stop",
     })
@@ -182,8 +185,8 @@ export interface FuelVerdict {
  */
 export function fuelVerdict(b: Briefing, plan: FuelPlan, alternates: readonly AlternateState[], reasons: readonly FuelReason[]): FuelVerdict {
   if (plan.extraKg === null || plan.holdKgPerMin === null) return { text: "The OFP's fuel could not be read", covered: false }
-  const short = Math.max(0, ...reasons.map((r) => r.moreKg ?? 0))
-  if (short > 0) return { text: `${short.toLocaleString("en-GB")}kg short of what was found`, covered: false }
+  const short = reasons.filter((r) => r.moreKg).sort((x, y) => y.moreKg! - x.moreKg!)[0]
+  if (short) return { text: `${short.moreKg!.toLocaleString("en-GB")}kg short of ${short.reach ?? "the reserves"}`, covered: false }
   if (b.alternates.length === 0) return { text: `Covers the reserves with ${spanText(plan.extraMin ?? 0)} of holding`, covered: true }
   const usable = b.alternates.find((a) => !alternates.find((x) => x.icao === a.icao)?.unusable)
   if (!usable) return { text: "No alternate on the OFP is clear", covered: false }

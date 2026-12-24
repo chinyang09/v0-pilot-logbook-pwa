@@ -71,6 +71,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/parsers/logten/__tests__/` | the LogTen Pro migration, run against REAL exports in `fixtures/` — value coercion, the three parsers, UTC-vs-local detection + conversion, duplicate detection, and the cross-file pass |
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
+| `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
@@ -129,6 +130,7 @@ app/                              # Next.js App Router
     ├── aircraft/                 #   Aircraft management
     ├── airports/                 #   Airport reference
     ├── crew/                     #   Personnel management
+    ├── notes/                    #   The pilot's route and airport notes, by place
     ├── roster/                   #   Schedule management
     ├── experience/               #   Career totals (lib/utils/experience.ts)
     ├── currencies/               #   Certificate tracking
@@ -1268,6 +1270,20 @@ attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
 
+**An answer is a HEADLINE and its parts, each in its own tone** (`Answer`,
+`AnswerList`; the owner, 24 Dec 2026: "Make brief a 10/10"). The question is
+small, its answer 15px and semibold, what is under it muted with only the parts
+that matter coloured; the whole line used to take the worst part's red. Then
+**Departure and Arrival** (`end-section.tsx`, `END_KEYS`), each end of the
+flight on ONE page as it is briefed to the other seat: the time there, the OFP's
+runway with its SID or STAR, TOW or LW against its limit; the pilot's notes for
+that end, for the runway planned or picked (`RouteEnd`); the forecast over the
+flight's time; the NOTAMs that take something away there, and flagged ones; the
+airport's notes; and on arrival the alternates with their weather ("If Not
+ZGHA"). They were on four pages. A flight with no brief has both pages from its
+notes alone (`EndNotes`). F-PLN keeps the route, a row to each end, the levels,
+the nav log and the frequencies; Airports folds the en-route ones with no notes.
+
 **INIT B's EXTRA was always 0.0**: it read the OFP's "EXTRA FUEL" line, which is
 what the CAPTAIN adds (dots until then), so the dispatcher's additional fuel and
 the 60-minute top-up were shown as nothing.
@@ -1298,7 +1314,7 @@ NAV, INIT B, PERF — the OFP has nothing for DATA or RAD NAV), then the brief:
 | section | line on the page | holds |
 |---|---|---|
 | Init A | flight • FL290/-26° • TROPO • GND (live) | the MCDU's own page, slot for slot (`mcdu.ts`, `McduScreen`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"): six rows of label over value beside the line select keys, cyan what is keyed, green a reference (distance, GND TEMP from the live METAR), dashes what the OFP cannot give (the alternate's CO RTE). No time zone, no helper line under it (the owner). Always the dark screen — a picture of the instrument — capped at 26rem |
-| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; then Procedures (TAXI / SID / STAR / APP / TAXI, the pilot's notes under the OFP's names) and the frequencies at the plan's waypoints, both per ROUTE. With no brief, the free rows: one is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
+| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; a row to each of Departure and Arrival, and the frequencies at the plan's waypoints, both per ROUTE. With no brief, the free rows: one is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
 | Alternates (SEC F-PLN) | the alternates • | each: runway, approach, minima; distance • time • fuel; route; and what its TAF brings over the time the flight could need it (`alternateConcerns`, `lib/briefing/alternate-wx.ts`: the arrival plus the diversion ± 1h; TS, RA but not -RA, SN, FG, FZ, SQ, CB, visibility under 5km, a ceiling under 1,000ft as a CAUTION in amber; below the alternate's OWN minima — the OFP's "200FT/550M" — UNSUITABLE in red; the owner: "highlight inclement weather … that makes it unsuitable"). No winds or FL (the owner: part of the primary plan) |
 | Init B | Block • Trip • MDF | the INIT FUEL PREDICTION page: TRIP / TIME, TOW / LW and EXTRA / TIME in GREEN — the FMS computes them, they are not keyed (the owner's photo of the page) —; under it the fuel TABLE, FOLDED by default, kilograms in one column and time in the next, its adjustments under it |
 | Perf | the OptiClimb steps | Weights · kg — Max ZFW / Max TOW / Max LW with the plan under each — and OptiClimb. No RTOW card, no cruise table (the owner) |
@@ -4789,7 +4805,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
   structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
-  under DASHBOARD), then DATABASE (Aircraft, Airports, Crew), DUTY &
+  under DASHBOARD), then DATABASE (Aircraft, Airports, Crew, Notes), DUTY &
   COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Account,
   Settings, Import & Export, Bin, Feedback). A section whose one row
   carries its own name draws no heading (`heading: false`) — LOGBOOK over
@@ -7275,6 +7291,17 @@ The app knew the runway and never put the two together
 | on the airport card | under the reports (`airport-notes.tsx`): STAR / APP / Taxi for the next landing there, Taxi / SID for the next departure, each read for ONE runway (`noteForRunway`) and saying which: your pick, in use, OFP, by wind, in that order. A note that names runways but not this one is shown whole. The airport's Company / Community notes fold under them. A leg flown is not listed; nothing kept, nothing drawn |
 | passed on | Share on a route's Procedures and on an airport's Your Notes (`share-notes.ts`), as text |
 
+**Reading and editing them** (24 Dec 2026; the owner: "make notes pleasant to
+edit, easy to use, easy to read and use"): a note is READ until it is tapped
+(`NoteText`: `NoteRead`, laid out by `lib/briefing/note-layout.ts`).
+
+| | |
+|---|---|
+| read | a list hangs on its number, each runway stands in the margin with its words beside it (the flight's washed, the others muted), a line's subject and its frequencies are bold. The words are the text's own slices, each knowing its place in it (`data-at`); nothing stored changes |
+| tapped | the field opens with the caret at the word tapped (`caretAt`), at 16px, in a well of its own: the airport's runways as chips (a list's marks where there are none) and Done. Focus is taken INSIDE the tap (`flushSync`, then `focus()`): iOS raises its keyboard only then |
+| left | it closes 200ms after the blur (`CLOSE_AFTER_MS`) — closed on the press, everything under it moved up and the tap on the next note landed on nothing — and stays open while the app is in the background (`document.activeElement`), to copy something from another |
+| browsed | **Notes** (`/notes`, sidebar › Database, a tab choice; `note-places.ts`): by the place away from home, where the roster goes next first, noted or not; out, back and airport in the panel; the header's search over places, runways and frequencies, and an airport's four letters start new ones |
+
 **Typing them** (24 Dec 2026; the owner: "if you were to type notes in as a
 pilot, how would you rate the current setup"). Read off the 25 notes kept:
 
@@ -8131,6 +8158,10 @@ When making changes, be aware of these high-impact files:
 - Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
+- Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
+- Do not colour a whole answer by its worst part: the headline and each part have a tone of their own (`Answer`)
+- Do not show a note as a text box until it is tapped, focus it outside the tap, or close it on the press that leaves it; and do not draw a note's words from anything but slices of its text
+- Do not take an emptied note's Undo off the record alone — the field shows it again too
 - Do not empty a note (or take a frequency off) without an Undo, and do not fill a frequency or a designator from another route unasked — offer it, and name the route
 - Do not rewrite a stored note to tidy it; `cleanPaste` is for what is being pasted
 - Do not let a drag inside the note being typed turn the Flight Deck card's page (`pager.tsx`), or an Escape there close the card

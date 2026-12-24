@@ -1,0 +1,52 @@
+"use client"
+
+/**
+ * One place's notes (`/notes`): a tab for each route flown to and from it and
+ * one for the airport itself. The same fields a flight's briefing has, so
+ * what is written here is there on the day.
+ */
+
+import * as React from "react"
+import { ReadingPanel } from "@/components/ui/detail-form-panel"
+import { SegmentedTabs } from "@/components/ui/segmented-tabs"
+import { useAirportByIcao } from "@/hooks/data"
+import { useBriefingNote } from "@/hooks/data/use-briefings"
+import type { NotePlace } from "@/lib/briefing/note-places"
+import { formatDay } from "@/lib/utils/date"
+import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { Frequencies } from "./frequencies"
+import { AirportNotesSection } from "./own-notes"
+import { RouteEnd } from "./route-end"
+
+export function PlaceNotesPanel({ place }: { place: NotePlace }) {
+  const name = useAirportByIcao(place.icao)?.name ?? ""
+  // Home base is nobody's way out: its own notes alone.
+  const home = DEFAULT_HOME_BASE.includes(place.icao)
+  const base = DEFAULT_HOME_BASE[0]
+  // Both ways, whatever is written so far.
+  const routes = home ? place.routes : [...new Set([...place.routes, `${base}-${place.icao}`, `${place.icao}-${base}`])].slice(0, 4)
+  const [tab, setTab] = React.useState(place.kept.length === 1 && place.kept[0] === "Airport" ? place.icao : (routes[0] ?? place.icao))
+  return (
+    <ReadingPanel
+      title={place.icao}
+      description={[name, place.next ? `${place.next.flightNumber} on ${formatDay(place.next.date, { weekday: false })}` : ""].filter(Boolean).join(" · ")}
+    >
+      {routes.length > 0 && (
+        <SegmentedTabs tabs={[...routes.map((r) => ({ value: r, label: r.replace("-", "–") })), { value: place.icao, label: "Airport" }]} value={tab} onChange={setTab} dense={routes.length > 2} />
+      )}
+      {tab === place.icao ? <AirportNotesSection icao={place.icao} title="Airport" /> : <RouteNotes key={tab} route={tab} />}
+    </ReadingPanel>
+  )
+}
+
+function RouteNotes({ route }: { route: string }) {
+  const note = useBriefingNote("route", route)
+  const [dep, arr] = route.split("-")
+  return (
+    <div className="space-y-4">
+      <RouteEnd end="dep" route={route} title={`Departure · ${dep}`} />
+      <RouteEnd end="arr" route={route} title={`Arrival · ${arr}`} />
+      {note !== undefined && <Frequencies note={note} route={route} />}
+    </div>
+  )
+}

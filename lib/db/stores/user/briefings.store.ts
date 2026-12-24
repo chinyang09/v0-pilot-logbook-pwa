@@ -169,6 +169,12 @@ export async function getRouteNotes(): Promise<BriefingNoteRecord[]> {
   return rows.filter((r) => !r.deletedAt)
 }
 
+/** Every route's and airport's notes — the Notes page's list. */
+export async function getPlaceNotes(): Promise<BriefingNoteRecord[]> {
+  const rows = await userDb.briefingNotes.toArray()
+  return rows.filter((r) => !r.deletedAt && (r.scope === "route" || r.scope === "airport"))
+}
+
 export async function saveBriefingNote(
   scope: BriefingNoteScope,
   ref: string,

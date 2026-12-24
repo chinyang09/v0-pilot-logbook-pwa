@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanPaste, continueList, passingLines, runwayLabels, withRunway } from "@/lib/briefing/note-typing"
+import { cleanPaste, continueList, passingLines, runwayLabels, withListMark, withRunway } from "@/lib/briefing/note-typing"
 import { differsElsewhere } from "@/lib/briefing/runway-notes"
 import { frequencyElsewhere } from "@/lib/briefing/frequencies"
 
@@ -32,6 +32,23 @@ describe("a list goes on by itself", () => {
   it("only for a line break that was typed", () => {
     expect(continueList("1) A", "1) A\nB", 6)).toBeNull()
     expect(continueList("1) A", "1) Ab", 5)).toBeNull()
+  })
+})
+
+describe("a list begun by a tap", () => {
+  const tap = (marked: string, kind: "number" | "bullet") => {
+    const at = marked.indexOf("|")
+    const t = withListMark(marked.replace("|", ""), at, kind)
+    return `${t.text.slice(0, t.caret)}|${t.text.slice(t.caret)}`
+  }
+  it("marks the line the caret is in, counting on from the one above", () => {
+    expect(tap("|", "number")).toBe("1. |")
+    expect(tap("NADP 1|", "bullet")).toBe("- NADP 1|")
+    expect(tap("1) DCL\nNADP| 1", "number")).toBe("1) DCL\n2) NADP| 1")
+  })
+  it("takes the mark off a line that has one", () => {
+    expect(tap("- NADP 1|", "bullet")).toBe("NADP 1|")
+    expect(tap("1. A\n2. |B", "number")).toBe("1. A\n|B")
   })
 })
 
