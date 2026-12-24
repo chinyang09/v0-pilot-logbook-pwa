@@ -242,3 +242,26 @@ export function ReadOnlyRow({ label, value }: { label: string; value: string }) 
     </div>
   )
 }
+
+/** A row that says something, with what can be done about it at its end. */
+export function ValueRow({
+  label,
+  description,
+  value,
+  action,
+}: {
+  label: string
+  description?: string
+  value?: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
+      <span className="flex min-w-0 flex-col">
+        <span className="text-foreground">{label}</span>
+        {description && <span className="text-xs text-muted-foreground">{description}</span>}
+      </span>
+      {action ?? <span className="shrink-0 text-muted-foreground">{value}</span>}
+    </div>
+  )
+}

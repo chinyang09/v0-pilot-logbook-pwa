@@ -1,3 +1,6 @@
+import type { FlightLog } from "@/types/entities/flight.types"
+import { isFlownFlight } from "@/lib/utils/flight-calculations"
+
 /**
  * The first `limit` distinct keys met walking `items` in order — for the
  * "Recently Used" sections, which read the logbook (newest first) and keep the
@@ -25,4 +28,18 @@ export function recentlyUsedKeys<T>(
     }
   }
   return out
+}
+
+/**
+ * The same over the logbook, reading only what has been FLOWN. It is newest
+ * first, so a month of roster led every list: "Recent" was the captains of
+ * five weeks' time, the furthest first, and not one just flown with (24 Dec
+ * 2026).
+ */
+export function recentlyFlownKeys<T extends Pick<FlightLog, "outTime" | "inTime">>(
+  flights: readonly T[],
+  keysOf: (flight: T) => readonly (string | null | undefined)[],
+  limit?: number
+): string[] {
+  return recentlyUsedKeys(flights, (f) => (isFlownFlight(f) ? keysOf(f) : []), limit)
 }

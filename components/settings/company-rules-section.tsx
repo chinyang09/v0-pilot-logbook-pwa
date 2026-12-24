@@ -113,7 +113,7 @@ export function CompanyRulesSection() {
           shown={minutesToHHMM(warm.afterMin).replace(/^0/, "")}
           onChange={(v) => void updateDutyTimes({ warmUpAfterMin: hhmmToMinutes(v) || warm.afterMin })}
         />
-        <SelectRow<Idle> label="Longer Idle" value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
+        <SelectRow<Idle> label="Longer Idle" description={warm.longMin === null ? "Until set, the brief says to cater time" : undefined} value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
         <SelectRow<Idle> label="Shorter Idle" value={idleValue(warm.shortMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpShortMin: v === "none" ? null : Number(v) })} />
       </FormSection>
       <FormSection title="Regulation">

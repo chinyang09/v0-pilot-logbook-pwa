@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button"
 import { checkOCRModelsCached, ensureOCRModelsCached } from "@/lib/ocr"
 import { readStorage, requestPersistentStorage, type StorageReading } from "@/lib/storage/durability"
 import { useSyncState, describeSync } from "@/components/sync-status"
+import { ValueRow } from "@/components/ui/settings-row"
+import { formatDayAt } from "@/lib/utils/date"
 
 type OcrState = "checking" | "ready" | "missing" | "downloading" | "failed"
 
@@ -32,29 +34,7 @@ function since(ms: number, now = Date.now()): string {
   if (min < 60) return `${min} min ago`
   const h = Math.round(min / 60)
   if (h < 24) return `${h} h ago`
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" })
-}
-
-function Row({
-  label,
-  description,
-  value,
-  action,
-}: {
-  label: string
-  description?: string
-  value?: string
-  action?: React.ReactNode
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
-      <span className="flex min-w-0 flex-col">
-        <span className="text-foreground">{label}</span>
-        {description && <span className="text-xs text-muted-foreground">{description}</span>}
-      </span>
-      {action ?? <span className="shrink-0 text-muted-foreground">{value}</span>}
-    </div>
-  )
+  return formatDayAt(ms, undefined, { weekday: false })
 }
 
 export function StorageOfflineSection() {
@@ -94,12 +74,12 @@ export function StorageOfflineSection() {
   return (
     <ReadingPanel title="Storage & Offline" description="What this device keeps, and what works without a network.">
       <FormSection>
-        <Row
+        <ValueRow
           label="Storage"
           description={kept}
           value={storage?.usage != null ? megabytes(storage.usage) : "-"}
         />
-        <Row
+        <ValueRow
           label="Offline Photo Reading"
           description={
             ocr === "ready"
@@ -125,7 +105,7 @@ export function StorageOfflineSection() {
             )
           }
         />
-        <Row
+        <ValueRow
           label="Last Sync"
           description={describeSync(status, pending)}
           value={lastSync === undefined ? "-" : lastSync === null ? "Never" : since(lastSync)}

@@ -1,7 +1,7 @@
 "use client";
 
 import type React from "react";
-import { recentlyUsedKeys } from "@/lib/utils/recently-used";
+import { recentlyFlownKeys } from "@/lib/utils/recently-used";
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-calibrated-row";
@@ -233,7 +233,7 @@ export default function CrewPage() {
   // Derive recently used crew from flights (most recent first)
   const recentlyUsedCrew = useMemo(() => {
     if (flights.length === 0 || personnel.length === 0) return [];
-    const recentIds = recentlyUsedKeys(flights, (f) => [f.picId, f.sicId]);
+    const recentIds = recentlyFlownKeys(flights, (f) => [f.picId, f.sicId]);
     const recent: (typeof personnel)[0][] = [];
     for (const id of recentIds) {
       const found = personnel.find((p) => p.id === id);

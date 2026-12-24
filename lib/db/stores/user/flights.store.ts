@@ -16,7 +16,7 @@
 
 import { dateForOut } from "@/lib/utils/flight-day"
 import { userDb } from "../../user-db"
-import type { FlightLog, FlightLogCreate } from "@/types/entities/flight.types"
+import type { FlightLog, FlightLogCreate, FlightSignature } from "@/types/entities/flight.types"
 import { createEntity, updateEntity, purgeEntity, silentDeleteEntity } from "./crud-helpers"
 import { isUntouchedSince } from "@/lib/utils/untouched-record"
 import { DELETED_RETENTION_MS, isWithinRetention } from "@/lib/utils/retention"
@@ -330,6 +330,29 @@ export async function repairReassignedAirports(): Promise<{ corrected: number; f
     if (await updateFlight(flight.id, { ...patch, ...recalculated })) result.corrected++
   }
   return result
+}
+
+/**
+ * One signature on several sectors — a captain signing a set in one go, as on
+ * a page of a paper logbook. A sector signed or locked since the list was
+ * drawn is left as it is. Returns the ids it was put on.
+ */
+export async function signFlights(ids: readonly string[], signature: FlightSignature): Promise<string[]> {
+  const signed: string[] = []
+  for (const id of ids) {
+    const f = await userDb.flights.get(id)
+    if (!f || !isLiveFlight(f) || f.signature || f.isLocked) continue
+    if (await updateFlight(id, { signature })) signed.push(id)
+  }
+  return signed
+}
+
+/** Takes that signature off again: only where it is still the same one. */
+export async function unsignFlights(ids: readonly string[], signature: FlightSignature): Promise<void> {
+  for (const id of ids) {
+    const f = await userDb.flights.get(id)
+    if (f?.signature?.capturedAt === signature.capturedAt) await updateFlight(id, { signature: undefined })
+  }
 }
 
 /**

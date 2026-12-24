@@ -114,6 +114,9 @@ export const BLOCK_FOLLOWING_FIELDS = [
   "simulatedInstrumentTime",
 ] as const satisfies ReadonlyArray<keyof FlightLog & keyof ManualOverrides>
 
+/** The conditions a rule fills with the whole block, whoever flew: they move with it, switch on or off. */
+const WHOLE_FLIGHT_FIELDS: ReadonlySet<string> = new Set(["multiPilotTime", "crossCountryTime", "ifrTime"])
+
 export type BlockFollowingField = (typeof BLOCK_FOLLOWING_FIELDS)[number]
 
 export function isBlockFollowingField(field: string | null | undefined): field is BlockFollowingField {
@@ -391,7 +394,12 @@ export function blockFollowersPatch(existing: Partial<FlightLog>, updates: Parti
   const patch: Partial<FlightLog> = {}
   for (const field of BLOCK_FOLLOWING_FIELDS) {
     if (field in updates) continue
-    if (categoryState(existing, field, overrides) === "block") patch[field] = next
+    const state = categoryState(existing, field, overrides)
+    // One an Auto-fill rule wrote as the whole block, whose switch is off now:
+    // no recalculation reaches it, and it was left at the old block (01:16
+    // IFR on a 01:15 flight, in the owner's logbook).
+    const wasBlock = state === "auto" && WHOLE_FLIGHT_FIELDS.has(field) && hhmmToMinutes(existing[field] || "00:00") > 0 && hhmmToMinutes(existing[field] || "00:00") === hhmmToMinutes(existing.blockTime || "00:00")
+    if (state === "block" || wasBlock) patch[field] = next
   }
   return patch
 }
@@ -534,9 +542,10 @@ export function recalculateFlightFields(
     updates.soloTime = isSoloFlight(flight) ? blockTime : "00:00"
   }
 
-  // IFR time — auto-fill from flight time
+  // IFR time — the BLOCK, as every other category of the logbook's hours is
+  // (it was the airborne time, beside a column that already held the block)
   if (autoFill?.ifr === true && categoryState(flight, "ifrTime") === "auto") {
-    updates.ifrTime = flightTime
+    updates.ifrTime = blockTime
   }
 
   // Actual instrument time

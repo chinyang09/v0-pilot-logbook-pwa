@@ -96,9 +96,10 @@ export function widgetContent(
   foot?: React.ReactNode
 } {
   const fdp: WidgetAction = { id: "fdp", label: "FDP", run: () => ctx.go(WIDGET_HREF.duty!) }
-  // A simulator day has no flight card to open its entry from.
+  // A simulator day has no flight card to open its entry from; a leg with no IN is opened where that is said.
   const session = brief.duty.standby?.sessions?.[0]
-  const openSession: WidgetAction[] = session ? [{ id: "open", label: "Open", run: () => ctx.openFlight(session.id) }] : []
+  const toOpen = session ?? brief.duty.unlogged
+  const openSession: WidgetAction[] = toOpen ? [{ id: "open", label: "Open", run: () => ctx.openFlight(toOpen.id) }] : []
   switch (id) {
     case "duty":
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
@@ -307,7 +308,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
    */
   const coreRows = (c: DutyCore, extra: DutyRow[] = []): DutyRow[] => {
     const over = c.maxMin > 0 && c.fdpMin > c.maxMin
-    const est = c.inHelper === "Sch" ? estimateRow(brief, c.schedInMs, c.latestMs) : null
+    const est = c.inHelper === "Sch" && !brief.duty.unlogged ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
       { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start", at: c.startMs },
       {
@@ -402,7 +403,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     // an exceeded FDP keeps its row, in red.
     return coreRows(
       core,
-      active.exceeded ? [{ label: "FDP Over", value: span(Math.abs(left)), sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`, tone: "fail" }] : [],
+      active.exceeded && !brief.duty.unlogged ? [{ label: "FDP Over", value: span(Math.abs(left)), sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`, tone: "fail" }] : [],
     )
   }
 

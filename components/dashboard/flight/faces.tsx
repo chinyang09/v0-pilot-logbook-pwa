@@ -37,7 +37,7 @@ import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
-import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
+import { MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "./clock-text"
@@ -453,7 +453,7 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   if (at === null) return null
   const time = brief.clock(at)
   const label = end === "dep" ? "STD" : "STA"
-  if (end === "arr" && unloggedLeg(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
+  if (end === "arr" && unloggedAt(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
   const delay = end === "dep" ? legDelay(brief, i) : null
   return delay !== null ? { label, time, ms: at, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time, ms: at }
 }
@@ -1466,15 +1466,12 @@ export function turnBefore(brief: FlightBrief, i: number): number | null {
   return Math.round((outMs - inMs) / 60_000)
 }
 
-/** An hour after the leg should have landed (the live estimate, else the schedule) with no IN recorded: a gap in the logbook. */
-const UNLOGGED_AFTER_MS = 60 * 60_000
-function unloggedLeg(brief: FlightBrief, i: number): boolean {
+/** Leg `i` should have been down over an hour ago and has no IN (`unloggedLegIndex`): a gap in the logbook. */
+const unloggedAt = (brief: FlightBrief, i: number) => {
   const f = brief.duty.legs[i]
-  if (!f || isHHMM(f.inTime)) return false
-  const sched = scheduledInMs(f)
-  const est = brief.duty.estimate?.legs[i]?.inMs ?? null
-  const due = Math.max(sched ?? 0, est ?? 0)
-  return due > 0 && brief.now > due + UNLOGGED_AFTER_MS
+  const e = brief.duty.estimate
+  const leg = e?.legs[i]
+  return !!f && !!e && !!leg && unloggedLegIndex([f], { ...e, legs: [leg] }, brief.now) === 0
 }
 
 /** Minutes leg `f`'s recorded OUT or IN is from its schedule (negative early); null without both. */
@@ -1500,7 +1497,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
-      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
       {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
@@ -1518,7 +1515,9 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
  * full form). A time already in reads in the pilot's clock, as the leg over it
  * does ("0458Z" sat under "12:58 PM"), and is corrected in the form; the blank one a tap most likely means is lit. A
  * written time comes with an Undo (`useStampNow`). A signed or locked flight
- * or a simulator shows no strip; a positioning sector has OUT and IN only.
+ * or a simulator shows no strip, nor a leg an hour past its landing with no
+ * IN (`unloggedAt`): NOW is not when any of it happened, and the card led with
+ * "OUT Now" twelve hours after the aeroplane had left. A positioning sector has OUT and IN only.
  */
 function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
   const stamp = useStampNow()

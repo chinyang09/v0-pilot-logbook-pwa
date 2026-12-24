@@ -40,12 +40,15 @@ export function warmUpRuleOf(d: DutyTimeDefaults | null | undefined): WarmUpRule
 
 const idle = (m: number) => (m === 0 ? "No idle needed" : `Idle ${m} min`)
 
+/** With no minutes set (the owner, 24 Dec 2026: "for now just state cater time"). */
+const CATER = "Cater time for warm-up"
+
 /** The answer first, then why. */
 export function warmUpAnswer(offMin: number | null, rule: WarmUpRule): WarmUpAnswer | null {
   if (offMin === null) return null
   const line = spanText(rule.afterMin)
   const { longMin, shortMin } = rule
-  if (Math.abs(offMin - rule.afterMin) <= CLOSE_MIN) return { verdict: "close", text: `${longMin ? `Allow ${longMin} min idle` : "Plan the longer idle"} (close to ${line})` }
-  if (offMin > rule.afterMin) return { verdict: "long", text: `${longMin === null ? "Longer idle" : idle(longMin)} (off over ${line})` }
+  if (Math.abs(offMin - rule.afterMin) <= CLOSE_MIN) return { verdict: "close", text: `${longMin ? `Allow ${longMin} min idle` : CATER} (close to ${line})` }
+  if (offMin > rule.afterMin) return { verdict: "long", text: `${longMin === null ? CATER : idle(longMin)} (off over ${line})` }
   return { verdict: "short", text: `${shortMin === null ? "Shorter idle" : idle(shortMin)} (off under ${line})` }
 }

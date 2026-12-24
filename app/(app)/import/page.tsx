@@ -11,7 +11,7 @@
  * right swipe, the Flight Deck's flights card), not listed here.
  */
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { ChevronRight, Download, FileUp, Loader2 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { FormSection } from "@/components/ui/form-section"
@@ -21,7 +21,7 @@ import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
 import { useFlights } from "@/hooks/data/use-flights"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
+import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
 import { RosterChangesList } from "@/components/import/roster-changes"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useLastRoster } from "@/hooks/data/use-last-roster"
@@ -56,7 +56,8 @@ export default function ImportPage() {
   const [over, setOver] = useState(false)
   const { flights, isLoading: flightsLoading } = useFlights()
   const { preferences } = usePreferences()
-  const entries = flights.length
+  const entries = useMemo(() => flights.filter(isLogged).length, [flights])
+  const notFlown = flights.length - entries
   const exportLogbook = () => {
     if (entries === 0) return
     saveFile(logbookCsvName(Date.now()), logbookCsv(flights, preferences.logging.authority), "text/csv;charset=utf-8")
@@ -128,7 +129,7 @@ export default function ImportPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">Logbook as CSV</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} · times in UTC`}
+                {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} · times in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
               </span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -22,7 +22,7 @@ import { DEFAULT_FTL_LIMITS, type DutyPeriod, type RestPeriodInfo, type Schedule
 import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
-import { runningUntilMs } from "@/lib/utils/roster/running-duty"
+import { UNLOGGED_AFTER_MIN, runningUntilMs } from "@/lib/utils/roster/running-duty"
 import { earliestLegalRestEnd, fdpMinutesOf, isDutyExceedingLimits, SCENARIO_DUTY_PREFIX } from "@/lib/utils/roster/fdp-calculator"
 import {
   POST_FLIGHT_CHECK_MIN,
@@ -134,6 +134,14 @@ export interface DutyBlock {
    * with in time logged or … landed and gate in").
    */
   open?: boolean
+  /**
+   * Running because an IN is MISSING, not because anything says it is still
+   * flying: a sector should have been down over an hour ago (its OUT and the
+   * planned block, else its schedule) and no source has it either. The FDP
+   * then is not known, so it is never drawn or said as a breach
+   * (`unloggedLegIndex` is the Flight Deck's half).
+   */
+  unlogged?: boolean
   /**
    * The rest before this duty — the regulation's figure where the pipeline
    * computed one (it commences an hour after free of all duties), else the
@@ -574,10 +582,16 @@ export function withRunningDuties(
       fdpEndMs = nowMs
       if (last.planned) sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: Math.max(s.inMs, nowMs) } : s))
     }
+    const unlogged = flying.some((s) => {
+      if (!s.airborne && !s.planned) return false
+      if (landing(s.id) !== undefined) return false
+      const due = s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs)
+      return nowMs > due + UNLOGGED_AFTER_MIN * MIN
+    }) || undefined
     if (sectors === b.sectors && fdpEndMs === b.fdpEndMs) {
       if (lastLanding === undefined) {
         out ??= blocks.slice()
-        out[i] = { ...b, open: true }
+        out[i] = { ...b, open: true, unlogged }
       }
       continue
     }
@@ -590,6 +604,7 @@ export function withRunningDuties(
       ...b,
       running: (lastLanding === undefined && fdpEndMs > b.fdpEndMs) || undefined,
       open: lastLanding === undefined || undefined,
+      unlogged,
       endMs,
       fdpEndMs,
       fdpMinutes: b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN),

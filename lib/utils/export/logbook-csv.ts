@@ -33,9 +33,20 @@ export function csvCell(value: string | number | boolean | null | undefined): st
 
 const hhmm = (v: string | undefined): string => (v && v !== "00:00" ? v : "")
 
-/** The header row and a row per flight, oldest first; binned entries left out. */
+/**
+ * What is a LOGBOOK entry: a sector with its OUT and IN, one kept as a total
+ * alone (a migrated paper entry), or a simulator session. A flight still
+ * rostered, or never logged, is not — the month ahead went into the file as
+ * thirty blank flights (24 Dec 2026).
+ */
+export function isLogged(f: FlightLog): boolean {
+  if (f.deletedAt != null) return false
+  return getEntryType(f) === "simulator" || (!!f.outTime && !!f.inTime) || !!hhmm(f.blockTime)
+}
+
+/** The header row and a row per entry, oldest first; binned and unflown ones left out. */
 export function logbookCsvRows(flights: readonly FlightLog[], authority: LogbookAuthority): string[][] {
-  const live = flights.filter((f) => f.deletedAt == null)
+  const live = flights.filter(isLogged)
   const ordered = sortFlights([...live]).reverse()
   const header = [
     "Date",

@@ -11,6 +11,7 @@
  * | the pointer is | State | Line |
  * |---|---|---|
  * | before the duty (in the rest) | Off Duty | "Next duty in 5:20" — the rest short, or a live delay into the maximum, instead |
+ * | a leg due down over an hour ago, no IN | Not Logged | "Log TR134's IN" (`unloggedLegIndex`) — amber, whatever the FDP clock would say |
  * | inside its FDP | On Duty | "2:35 FDP left" at that instant; on duty now, a live delay or an exceeded FDP first |
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
@@ -278,6 +279,9 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
 
     /* On duty NOW, following the clock: the FDP left — a live delay into the
        maximum, or an FDP already past it, first. */
+    if (following && duty.unlogged) {
+      return { state: "Not Logged", stateTone: "warning", headline: `Log ${duty.unlogged.flightNumber || "the leg"}’s IN`, figures, tone: "caution" }
+    }
     if (following && duty.index === 0 && phase === "on_duty" && active) {
       const left = active.maxFdpMinutes - active.fdpElapsedMinutes
       return {

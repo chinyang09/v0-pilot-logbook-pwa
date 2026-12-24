@@ -46,7 +46,7 @@ import { dutyFlights } from "@/lib/utils/dashboard/duty-flights"
 import { describeDuty } from "@/lib/utils/dashboard/duty-line"
 import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
-import { estimateDutyIn } from "@/lib/utils/dashboard/estimated-in"
+import { estimateDutyIn, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import { limitDetails } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/utils/dashboard/flight-brief"
@@ -549,6 +549,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     // past: the estimate is held at now (re-read each minute, `estimateNow`).
     return estimateDutyIn(legs, live, inbound, estimateNow)
   }, [legs, lookupsClose, lookups.lookups, estimateNow])
+  // A leg that should be down with no IN: what is missing is the IN, so the
+  // duty says THAT, in amber, never an FDP exceeded that nothing shows.
+  const unlogged = React.useMemo(() => (estimateNow === null ? null : (legs[unloggedLegIndex(legs, estimate, estimateNow)] ?? null)), [legs, estimate, estimateNow])
   // A leg a live source has down — and the pilot has not logged yet — is
   // remembered by FLIGHT (`recordLiveLanding`), so it ends its duty on the
   // timeline and in the duty status whichever duty is chosen. Keyed on the
@@ -782,7 +785,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   }, [legs, airports])
   const brief: FlightBrief = React.useMemo(
     () => ({
-      status,
+      status: unlogged ? { ...status, dutyState: "warning" } : status,
       now,
       display,
       authority,
@@ -801,6 +804,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         lookupsLoading: lookups.loading,
         refreshLookups: lookups.refresh,
         estimate,
+        unlogged,
         standby,
       },
       limits: limitDetail,
@@ -828,7 +832,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

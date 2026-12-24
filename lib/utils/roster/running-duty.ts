@@ -17,6 +17,9 @@
  *   unlogged then is a logbook gap (`isUnloggedPast`), not a flight in the air.
  */
 
+/** How long past its landing, as last estimated, a sector with no IN is taken as NOT LOGGED rather than late. */
+export const UNLOGGED_AFTER_MIN = 60
+
 export const RUNNING_BACKSTOP_MIN = 24 * 60
 
 /** The instant a duty planned to end at `plannedEndMs` stops being taken as running. */

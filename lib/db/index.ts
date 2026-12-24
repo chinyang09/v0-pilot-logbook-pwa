@@ -67,6 +67,8 @@ export {
   repairFlightTimezones,
   repairReassignedAirports,
   repairMissingFlightTimes,
+  signFlights,
+  unsignFlights,
   getDeletedFlights,
   isLiveFlight,
   silentDeleteFlight,

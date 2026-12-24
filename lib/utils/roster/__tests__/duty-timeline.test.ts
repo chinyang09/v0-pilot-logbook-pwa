@@ -317,6 +317,14 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     expect(withRunningDuties(blocks, blocks[0].startMs - 60_000)).toBe(blocks)
   })
 
+  it("an hour past when it should be down, says the IN is missing — not that it is still flying", () => {
+    // Off blocks 05:30, two and a half hours' block: due down 08:00.
+    expect(withRunningDuties(blocks, at("2026-11-03T08:55:00Z"))[0].unlogged).toBeUndefined()
+    expect(withRunningDuties(blocks, at("2026-11-03T09:01:00Z"))[0].unlogged).toBe(true)
+    // A source has it down: nothing is missing.
+    expect(withRunningDuties(blocks, at("2026-11-03T12:00:00Z"), new Map([["b", at("2026-11-03T08:05:00Z")]]))[0].unlogged).toBeUndefined()
+  })
+
   it("runs the FDP, the airborne sector and the sign-off on to now", () => {
     const now = at("2026-11-03T09:40:00Z")
     const [d1, d2] = withRunningDuties(blocks, now)

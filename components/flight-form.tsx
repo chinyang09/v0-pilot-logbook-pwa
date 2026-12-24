@@ -11,6 +11,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { userDb } from "@/lib/db/user-db";
+import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights";
 import { formatDay, formatDayAt, isWithinADayOfToday } from "@/lib/utils/date";
 import { haptic } from "@/lib/utils/haptics";
 import { useDayKey } from "@/hooks/use-day-key";
@@ -110,8 +111,7 @@ import {
   gateSpan,
   getEntryType,
   positioningPatch,
-  withoutSimulatorPins,
-} from "@/lib/utils/entry-type";
+  withoutSimulatorPins, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { ADDITIONAL_CREW_ROLES, additionalCrewField, additionalCrewRoleLabel, requiresTwoPilots } from "@/lib/utils/crew-complement";
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu";
 import type { EntryType } from "@/types/entities/flight.types";
@@ -562,6 +562,33 @@ const TIME_ROW_LABEL: Record<string, string> = {
 // column (and the rest of the row) opens the picker in UTC, the local column
 // opens it in the airport's time — and the picker shows the other clock
 // live, so each checks the other.
+/**
+ * The duty's report, on the sector it was for. A later sector of the same duty
+ * has none of its own: an hour before its Scheduled Out read as a time in
+ * force ("1505" on a return leg whose crew had reported at 0915), so it says
+ * which sector the crew reported for. One entered there is still the duty's.
+ * Its own component, so the look-up redraws this row and not the form.
+ */
+function ReportRow({ flight, derivedValue, showNow, ...row }: Omit<React.ComponentProps<typeof TimeRow>, "label" | "note"> & { flight: Pick<FlightLog, "id" | "date" | "scheduledOut" | "outTime"> }) {
+  const first = useLiveQuery(
+    async () => {
+      if (!flight.id || !flight.date || !(flight.scheduledOut || flight.outTime)) return null;
+      const near = await userDb.flights.where("date").between(utcDay(flight.date, -1), utcDay(flight.date, 1), true, true).toArray();
+      const self = near.find((f) => f.id === flight.id);
+      if (!self || isSimulatorEntry(self)) return null;
+      const lead = dutySectorsOf(near, self)[0];
+      return lead.id === self.id ? null : lead.flightNumber || "the first sector";
+    },
+    [flight.id, flight.date, flight.scheduledOut, flight.outTime],
+    null,
+  );
+  const later = !row.utcValue && !!first;
+  return <TimeRow label="Report" {...row} derivedValue={later ? "" : derivedValue} showNow={showNow && !later} note={later ? { text: `Reported for ${first}`, quiet: true } : undefined} />;
+}
+
+/** The UTC date `n` days from `ymd`. */
+const utcDay = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 function TimeRow({
   label,
   utcValue,
@@ -588,9 +615,9 @@ function TimeRow({
   /**
    * A line under the label that asks for a look: a time out of order
    * ("Before Off · check", a warning) or one a photo read was unsure of
-   * ("From photo · check"). Takes the place of the tracked line.
+   * ("From photo · check"); `quiet` when it only tells. Takes the place of the tracked line.
    */
-  note?: { text: string; warning?: boolean };
+  note?: { text: string; warning?: boolean; quiet?: boolean };
   /**
    * Flight tracking's time for this row (`lib/utils/tracked-times.ts`), not
    * yet confirmed: `pending` — the row is blank and the tracked time is shown
@@ -662,7 +689,7 @@ function TimeRow({
         <span className="flex flex-col">
           <span className="text-foreground">{label}</span>
           <span
-            className={cn("text-xs", note.warning ? "text-destructive" : "text-status-warning")}
+            className={cn("text-xs", note.warning ? "text-destructive" : note.quiet ? "text-muted-foreground" : "text-status-warning")}
             role={note.warning ? "alert" : undefined}
           >
             {note.text}
@@ -2905,8 +2932,8 @@ function FlightFormImpl({
           {entryKind !== "simulator" && formData.id && <DivertNote flight={formData as FlightLog} onDivert={onDivert} />}
 
           <SwipeableRow onClear={() => clearField("reportTime")}>
-            <TimeRow
-              label="Report"
+            <ReportRow
+              flight={formData as FlightLog}
               utcValue={formData.reportTime || ""}
               derivedValue={rosteredReport}
               timezoneOffset={depTimezone}

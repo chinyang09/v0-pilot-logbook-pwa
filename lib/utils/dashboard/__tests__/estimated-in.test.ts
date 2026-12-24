@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { estimateDutyIn } from "../estimated-in"
+import { estimateDutyIn, unloggedLegIndex } from "../estimated-in"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 
@@ -106,5 +106,32 @@ describe("a leg off blocks past its estimate, on the duty in progress", () => {
     expect(estimateDutyIn(notLeft, {}, null, at("09:00"))).toMatchObject({ ms: at("07:45"), kind: "scheduled" })
     const down = [leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "06:10", inTime: "08:20" })]
     expect(estimateDutyIn(down, {}, null, at("09:00"))).toMatchObject({ ms: at("08:20"), kind: "actual" })
+  })
+})
+
+describe("unloggedLegIndex — an IN that is missing, not a crew still flying", () => {
+  const xiy = [leg("TR134", { date: "2026-12-28", scheduledOut: "11:15", scheduledIn: "16:45" })]
+  const on = (hhmm: string, day = "2026-12-28") => at(hhmm, day)
+  const ask = (legs: FlightLog[], now: number, l: Record<string, FlightTimesLive> = {}) => unloggedLegIndex(legs, estimateDutyIn(legs, l, null, now), now)
+
+  it("waits an hour past the schedule", () => {
+    expect(ask(xiy, on("17:40"))).toBe(-1)
+    expect(ask(xiy, on("17:46"))).toBe(0)
+    expect(ask(xiy, on("04:00", "2026-12-29"))).toBe(0)
+  })
+  it("goes by the OUT and the planned block once off blocks, though the IN is held at now", () => {
+    const late = [leg("TR134", { date: "2026-12-28", scheduledOut: "11:15", scheduledIn: "16:45", outTime: "13:15" })]
+    expect(ask(late, on("19:30"))).toBe(-1)
+    expect(ask(late, on("19:50"))).toBe(0)
+  })
+  it("believes a source that still has it flying, or has it down", () => {
+    expect(ask(xiy, on("18:30"), { TR134: live({ estimatedArrival: "2026-12-28T19:00:00Z" }) })).toBe(-1)
+    expect(ask(xiy, on("23:00"), { TR134: live({ actualArrival: "2026-12-28T16:50:00Z" }) })).toBe(-1)
+  })
+  it("names the first leg missing on a turnaround, and nothing once both are in", () => {
+    const back = { scheduledOut: "08:45", scheduledIn: "11:00" }
+    const one = [leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "05:35", inTime: "07:50" }), leg("TR553", back)]
+    expect(ask(one, at("12:30"))).toBe(1)
+    expect(ask([one[0], leg("TR553", { ...back, outTime: "08:50", inTime: "11:00" })], at("23:00"))).toBe(-1)
   })
 })

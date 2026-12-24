@@ -66,6 +66,8 @@ export interface FlightBrief {
      * logbook recorded and the sources say now (`estimateDutyIn`).
      */
     estimate: DutyInEstimate | null
+    /** The duty in progress has a leg that should be down with no IN (`unloggedLegIndex`): log it, or rest cannot start. */
+    unlogged: FlightLog | null
     /**
      * The chosen duty has NO FLYING in it — a STANDBY (the owner, Nov 2026: on
      * standby the flight tiles are not applicable), or a SIMULATOR day, with

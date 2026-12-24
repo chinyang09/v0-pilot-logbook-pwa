@@ -1071,6 +1071,8 @@ interface StateCell {
   caption: string
   value: string
   over?: boolean
+  /** Something the pilot has to put right: amber. */
+  caution?: boolean
   muted?: boolean
 }
 
@@ -1119,6 +1121,9 @@ function stateCells(
     // own code — rather than restating "On Duty".
     const state = b.scenario ? "What-If" : b.isFuture ? "Scheduled" : "On Duty"
     if (b.kind === "flight" && b.maxFdpMinutes > 0) {
+      // An IN is missing: how long the FDP ran is not known, so it is not said.
+      if (b.unlogged && t >= b.startMs + b.maxFdpMinutes * MIN)
+        return [{ caption: state, value: legAt(b, t) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
       return [
         { caption: state, value: legAt(b, t) },
         { caption: "FDP", value: `${duration(s.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, over: s.fdpMinutes > b.maxFdpMinutes },
@@ -1199,7 +1204,7 @@ function PointerStateRow({
           <span
             className={cn(
               "block truncate text-[13px] font-semibold leading-tight tabular-nums min-[400px]:text-sm",
-              c.over ? "text-status-error" : c.muted ? "text-muted-foreground" : "text-foreground",
+              c.over ? "text-status-error" : c.caution ? "text-status-warning" : c.muted ? "text-muted-foreground" : "text-foreground",
             )}
           >
             {c.value}
@@ -1336,7 +1341,7 @@ function DutyDeck({
   // The FDP is what is limited, so a breach runs from where it reached its
   // maximum to its own end — the last on-blocks — never into the post-flight
   // half hour after it, which is duty but not FDP.
-  const breachFrom = limitAt != null && b.fdpEndMs > limitAt ? Math.max(limitAt, b.startMs) : null
+  const breachFrom = limitAt != null && !b.unlogged && b.fdpEndMs > limitAt ? Math.max(limitAt, b.startMs) : null
   const isFdp = b.kind === "flight" && b.maxFdpMinutes > 0
   const fdpEnd = Math.max(b.startMs, Math.min(b.fdpEndMs, b.endMs))
 
@@ -1618,11 +1623,14 @@ function DutyDetail({
   const rest = b.restBefore
   const notFdp = b.kind === "flight" ? NOT_FDP[b.code] : undefined
   const title = notFdp ?? (b.kind === "flight" ? routeText(b.route) || "Duty" : b.kind === "standby" ? "Standby" : b.code)
+  // An IN is missing (`unlogged`): the FDP ran to an instant nobody recorded.
   const fdp =
-    b.maxFdpMinutes > 0
+    b.maxFdpMinutes > 0 && b.unlogged
+      ? "Not logged"
+      : b.maxFdpMinutes > 0
       ? `${duration(b.fdpMinutes)} of ${duration(b.maxFdpMinutes)} max${b.limit === "over" ? ` · over by ${duration(b.fdpMinutes - b.maxFdpMinutes)}` : ""}`
       : ""
-  const over = b.maxFdpMinutes > 0 ? b.fdpMinutes - b.maxFdpMinutes : 0
+  const over = b.maxFdpMinutes > 0 && !b.unlogged ? b.fdpMinutes - b.maxFdpMinutes : 0
   // Para 13: the commander may extend an FDP by up to 3 hours in UNFORESEEN
   // operational circumstances — never for a duty still to be flown, which is
   // a schedule over its maximum.
@@ -1653,10 +1661,10 @@ function DutyDetail({
         <ReadOnlyRow label="Sign-On" value={withScheduled(b.startMs, b.planned?.startMs, clock)} />
         <ReadOnlyRow label="Sign-Off" value={withScheduled(b.endMs, b.planned?.endMs, clock)} />
         <ReadOnlyRow label="Duty" value={duration(b.dutyMinutes)} />
-        {fdp && <VerdictRow label="FDP" value={fdp} tone={b.limit} />}
+        {fdp && <VerdictRow label="FDP" value={fdp} tone={b.unlogged ? "near" : b.limit} />}
         {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
         {notFdp && <ReadOnlyRow label="FDP" value="Not a flight duty period" />}
-        {b.kind === "flight" && b.maxFdpMinutes > 0 && <ReadOnlyRow label="FDP End" value={`${clock(b.fdpEndMs)} · last on-blocks`} />}
+        {b.kind === "flight" && b.maxFdpMinutes > 0 && !b.unlogged && <ReadOnlyRow label="FDP End" value={`${clock(b.fdpEndMs)} · last on-blocks`} />}
         {b.showMax && b.fdpLimitMs != null && <ReadOnlyRow label="Latest On-Blocks" value={clock(b.fdpLimitMs)} />}
         {b.kind === "standby" && b.limit === "over" && <VerdictRow label="Limit" value="Over the 18:00 standby cap" tone="over" />}
         {b.kind === "flight" && !notFdp && <ReadOnlyRow label="Flight Time" value={duration(b.flightMinutes)} />}

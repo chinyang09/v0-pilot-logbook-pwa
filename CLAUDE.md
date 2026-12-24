@@ -72,6 +72,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
 | `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
 | `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
@@ -6727,6 +6728,15 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
     then never finish — it reads as "two animations running forever" and is
     an artefact of measuring that way, not of the app.
 
+### TODO — the owner's to supply
+
+- **The FCOM's idle minutes for the engine warm-up** (the owner, 24 Dec 2026:
+  "can wait. Put it as Todo"). `duty_warmUpLongMin` / `duty_warmUpShortMin`
+  stay unset, and the brief says to cater time (`lib/briefing/warm-up.ts`).
+- How the operations manual counts a diversion's extra sector for FDP; whether
+  a flight cancelled after reporting is duty; whether ground courses count
+  toward the 14 and 28 days.
+
 ### Lower-priority items (not yet actioned)
 
 - **Multi-device gaps from the Oct 2026 audit.** Closed since: an IMPORTED
@@ -7113,7 +7123,22 @@ anytime or between companies" (`components/settings/company-rules-section.tsx`).
 | Report / Debrief | `lib/utils/roster/duty-times.ts`: minutes before the scheduled OUT and after the last IN, `duty_minutesBeforeOut` / `duty_minutesAfterIn`, then DATED changes (`duty_changes`: `{from, report, debrief}`, one field). `checkTimesOf(settings)` → `(date) => {report, debrief}`, by the flights' date: a new company's times never work last month's duties out again. "Add a Change" starts from today with the times in force |
 | read by | `runFDPPipeline(…, timesOn)` → `createDutyPeriodsFromFlights` / `buildPlannedDuties`: report, debrief, FDP start, Table A entry, rest. Each `DutyPeriod` carries what it was built with (`preFlightMin` / `postFlightMin`) and every later reader takes it from there (the timeline, a duty running late, the FDP bar, a live landing's debrief). Also the standby activation, the Quick Check, the report-totals check and the flight form's muted Report. Components use `useCheckTimes()` — ONE function per settings object, which the FDP cache is keyed on |
 | the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
-| Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. Within 15 minutes of the line it says "Plan the longer idle (close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
+| Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
+
+### The logbook run through the app (the audit of 24 Dec 2026, second round)
+
+The owner's own logbook and January's roster in the built app, at eleven
+moments of it: a duty in progress, a turnaround, a layover, New Year in the
+air, a four-sector day. What reads wrong only with real data:
+
+| Was | Is |
+|---|---|
+| a leg down and not logged: "FDP exceeded" in red, all night on a layover with no signal | what the app knows is that an IN is MISSING. An hour past the landing as last estimated (a source's, the OUT and the planned block, the schedule — `unloggedLegIndex`, `UNLOGGED_AFTER_MIN`) the duty tile says **Not Logged · Log TR134's IN** in amber, its card has Open and no FDP Over or Estimated IN; the FDP page says "Not logged" for the FDP and draws no breach (`DutyBlock.unlogged`). The duty still never ends by the clock. No NOW strip on such a leg: it led with "OUT Now" twelve hours late |
+| "Recent" crew, airports and aircraft led by the furthest rostered flight | what has been FLOWN (`recentlyFlownKeys`) |
+| IFR filled on 312 flights and blank on 51: the switch had fallen back to its default when settings moved to the account, and nothing said so | Settings › Auto-Fill leads with **Blank in the Logbook**: a category on, or kept on some flights and blank on others, counted, with Fill and an Undo (`auto-fill-gaps.ts`; never a signed, locked or pinned one; Fill turns the switch on). IFR is the BLOCK, as the column already held. A figure a rule wrote as the whole block follows the block with its switch off (`WHOLE_FLIGHT_FIELDS`) |
+| 137 PIC U/S sectors unsigned, each to be opened and signed alone | the captain signs their list in one go (Experience › Not Signed Yet › **Sign 9 Sectors**, `signFlights`): the signing screen says what it covers (`covers`), a sector already signed or locked is left, Undo takes the same signature off again |
+| the return leg's Report an hour before its own Scheduled Out ("1505" where the crew reported at 0915) | "Reported for TR124" (`ReportRow`, `dutySectorsOf`) |
+| the CSV export held the month's roster as blank entries | only what is logged (`isLogged`), and the row says how many unflown were left out |
 
 ### The design audit's rules (Android and iOS, Dec 2026)
 
@@ -8131,4 +8156,8 @@ When making changes, be aware of these high-impact files:
 - Do not match a report's simulator sessions one at a time, or by start time before every code is paired (`pairSimSessions`)
 - Do not finish an import that changed the roster with counts alone — the days are listed (`rosterChanges`)
 - Do not give a simulator day an FDP, a flight tile or "Off Duty" while it runs — it is chosen like a standby, with its sessions
+- Do not say or draw an FDP as exceeded when a leg's IN is missing — `duty.unlogged` / `DutyBlock.unlogged` first; and do not offer NOW on a leg an hour past its landing
+- Do not fill or change a logbook's past figures because a switch or a rule changed — count the gap and let the pilot fill it, with an Undo (`autoFillGaps`)
+- Do not read "recent" off the logbook without leaving the roster out (`recentlyFlownKeys`), or export a flight nobody flew (`isLogged`)
+- Do not put a captain's signature on a sector they were not shown, one already signed, or a locked one (`signFlights`)
 - Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
