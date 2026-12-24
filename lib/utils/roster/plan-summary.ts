@@ -5,6 +5,7 @@
  * branches of the unified import button (and drifted). One definition now.
  */
 
+import type { FlightLog } from "@/types/entities/flight.types";
 import type { ReconcilerOperation } from "./reconciler";
 
 /** Op kinds that are safe to apply without the user opting in per row. */
@@ -20,6 +21,22 @@ export type AcceptedOperation<T extends ReconcilerOperation = ReconcilerOperatio
   T & { accepted: boolean };
 
 /**
+ * An op that would apply by itself but must be ASKED about: its times could
+ * not be converted with confidence, or it is a flight the pilot deleted and
+ * the report still carries. The review lists these under "Check", unticked,
+ * and an import that has any always opens the review.
+ */
+export function needsAnswer(op: ReconcilerOperation): boolean {
+  if (op.kind === "create") return !!op.binned || !!op.sector.timesUncertain;
+  return op.kind === "update_safe" && !!op.sector.timesUncertain;
+}
+
+/** Applied without asking — the one rule for the plan and the review alike. */
+export function isAutoApplied(op: ReconcilerOperation): boolean {
+  return DEFAULT_ACCEPTED_KINDS.has(op.kind) && !needsAnswer(op);
+}
+
+/**
  * Attach the default acceptance flag to each operation.
  *
  * An op whose sector carries `timesUncertain` is NEVER auto-accepted, whatever
@@ -30,12 +47,13 @@ export type AcceptedOperation<T extends ReconcilerOperation = ReconcilerOperatio
  * class of change that never gets looked at.
  */
 export function applyDefaultAcceptance(
-  operations: ReconcilerOperation[]
+  operations: ReconcilerOperation[],
+  /** A flight ahead the company has dropped: its removal is offered ticked. */
+  withdrawn: (flight: FlightLog) => boolean = () => false
 ): AcceptedOperation[] {
   return operations.map((op) => ({
     ...op,
-    accepted:
-      DEFAULT_ACCEPTED_KINDS.has(op.kind) && !("sector" in op && op.sector?.timesUncertain),
+    accepted: isAutoApplied(op) || (op.kind === "delete_missing" && withdrawn(op.flight)),
   }));
 }
 

@@ -4,7 +4,8 @@
  * import produced, through the same FDP pipeline the app reads duty from.
  */
 
-import { getAllFlights, getAllScheduleEntries } from "@/lib/db"
+import { checkTimesOf } from "@/lib/utils/roster/duty-times"
+import { getAllFlights, getAllScheduleEntries, getUserPreferences } from "@/lib/db"
 import { runFDPPipeline } from "@/lib/utils/roster/fdp-pipeline"
 import {
   compareReportTotals,
@@ -24,9 +25,9 @@ export async function checkReportTotals(
   range: { start: string; end: string },
   generatedAt: number | null,
 ): Promise<ReportTotalsCheck> {
-  const [flights, scheduleEntries] = await Promise.all([getAllFlights(), getAllScheduleEntries()])
+  const [flights, scheduleEntries, preferences] = await Promise.all([getAllFlights(), getAllScheduleEntries(), getUserPreferences()])
   // The roster holds non-flight duties only, so no airport offsets are needed.
-  const fdp = runFDPPipeline(flights, scheduleEntries, new Map(), Date.now())
+  const fdp = runFDPPipeline(flights, scheduleEntries, new Map(), Date.now(), checkTimesOf(preferences?.dutyTimeDefaults))
   const ours = logbookTotals({ flights, scheduleEntries, dutyPeriods: fdp.allDutyPeriods, range })
   return { ...compareReportTotals(report, ours), generatedAt, range }
 }

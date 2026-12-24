@@ -64,6 +64,7 @@ import {
 import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import { codeConflictMessage, enrichAirportBatch } from "./shared/airport-enricher";
 import { icaoForIataAt, isReassignedIata } from "@/lib/airports/code-changes";
+import { isWithdrawnFlight, type ReportDays } from "@/lib/utils/roster/roster-diff";
 import { readReportTotals, type ReportTotals } from "@/lib/utils/roster/report-totals";
 import {
   flightMatchWindow,
@@ -135,6 +136,11 @@ export interface PlannedImport {
    * checked. Applied outside the flight review modal.
    */
   groundDuties: ParsedGroundDuty[];
+  /**
+   * The days the schedule report speaks for (`roster-diff.ts`): what it no
+   * longer carries on them is withdrawn. Null for a crew logbook report.
+   */
+  rosterDays: ReportDays | null;
   /** Currency updates — always executed, not user-reviewed. */
   currencies: Omit<Currency, "id" | "createdAt" | "syncStatus">[];
   /** New pilot crew discovered — always executed. */
@@ -163,6 +169,13 @@ export type AcceptableOperation = ReconcilerOperation & {
   accepted: boolean;
   declinedChanges?: FieldDiff[];
 };
+
+/** Which of a plan's missing flights the company has taken off the roster (`isWithdrawnFlight`). */
+export function withdrawnBy(plan: Pick<PlannedImport, "rosterDays" | "generatedAt" | "errors">) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (flight: FlightLog) =>
+    plan.errors.length === 0 && isWithdrawnFlight(flight, plan.rosterDays, plan.generatedAt, today);
+}
 
 export interface ParseOptions {
   onProgress?: (percent: number, stage: string, detail?: string) => void;
@@ -877,11 +890,11 @@ interface RawGroundDuty {
 /**
  * What kind of duty a non-flight, non-simulator schedule row is.
  *
- * Only STANDBY carries duty time that matters to the regulation — para 6
- * gives it its own rules and para 12 counts it toward the cumulative limits.
+ * STANDBY has rules of its own (para 6), and a GROUND duty with a window is
+ * duty in full (`ground-duty.ts`): both reach para 12's cumulative limits.
  * Leave and days off are recorded because para 5 is written in terms of days
  * free of all duties, so the day a rest calculation needs to know about is
- * exactly the day this row describes; nothing computes against them yet.
+ * exactly the day this row describes.
  *
  * Returns null for a row that names no recognisable duty, which is left alone
  * rather than filed as "ground" on a guess.
@@ -1018,6 +1031,7 @@ export async function parseScheduleCSV(
     operations: [],
     simSessions: [],
     groundDuties: [],
+    rosterDays: null,
     currencies: [],
     personnelToCreate: [],
     personnelToUpdate: [],
@@ -1154,6 +1168,11 @@ export async function parseScheduleCSV(
     const rawSectors: RawSector[] = [];
     const rawSimDuties: RawSimDuty[] = [];
     const rawGroundDuties: RawGroundDuty[] = [];
+    // The days this report has a row for: read, or not — a day it could not
+    // be read on is never taken to have lost its duty.
+    const readDays = new Set<string>();
+    const unreadDays = new Set<string>();
+    const flownDays = new Set<string>();
     const currencyStartMarker = "Code,,,Description";
     let currencyStartIdx = -1;
 
@@ -1175,10 +1194,17 @@ export async function parseScheduleCSV(
         const sim = tryExtractSimDuty(cols, header, i + 1);
         if (sim) {
           rawSimDuties.push(sim);
+          readDays.add(sim.date);
           continue;
         }
         const ground = tryExtractGroundDuty(cols, header, i + 1);
-        if (ground) rawGroundDuties.push(ground);
+        if (ground) {
+          rawGroundDuties.push(ground);
+          readDays.add(ground.date);
+        } else {
+          const day = parseDDMMYYYY(cols[header.columnIndices.date] || "");
+          if (day && duties.trim()) unreadDays.add(day);
+        }
         continue;
       }
 
@@ -1236,7 +1262,14 @@ export async function parseScheduleCSV(
           if (cabinCrew.length > 0) sector.cabinCrew = cabinCrew;
         }
         rawSectors.push(...sectors);
+        const day = parseDDMMYYYY(cols[header.columnIndices.date] || "");
+        if (day && sectors.length > 0) {
+          readDays.add(day);
+          flownDays.add(day);
+        } else if (day) unreadDays.add(day);
       } catch (error) {
+        const day = parseDDMMYYYY(cols[header.columnIndices.date] || "");
+        if (day) unreadDays.add(day);
         plan.errors.push({
           line: i + 1,
           message:
@@ -1314,7 +1347,16 @@ export async function parseScheduleCSV(
         plan.warnings
       );
       if (normalized) parsedSectors.push(normalized);
+      else unreadDays.add(raw.rowDate);
     }
+
+    plan.rosterDays = {
+      range: header.dateRange,
+      offsetMin: header.timeReference === "UTC" || !baseTz ? 0 : Math.round(getAirportTimeInfo(baseTz).offset * 60),
+      read: [...readDays],
+      unread: [...unreadDays],
+      flown: [...flownDays],
+    };
 
     onProgress?.(75, "Reconciling", "Comparing against existing flights…");
 
@@ -1344,6 +1386,7 @@ export async function parseScheduleCSV(
     const operations = reconcileRoster({
       sectors: parsedSectors,
       existingFlights: flightsInRange,
+      binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
       csvDateRange: { start: rangeStart, end: rangeEnd },
       reportGeneratedAt: plan.generatedAt,
       reportSource: "schedule",
@@ -1359,7 +1402,7 @@ export async function parseScheduleCSV(
     });
 
     // Apply default acceptance flags + summary counts (shared helpers).
-    plan.operations = applyDefaultAcceptance(operations);
+    plan.operations = applyDefaultAcceptance(operations, withdrawnBy(plan));
     plan.summary = summarizeOperations(plan.operations);
 
     // Simulator / training sessions — duty rows enriched from the report's
@@ -1403,8 +1446,13 @@ export async function parseScheduleCSV(
         const td = trainingByDate.get(sim.date);
         const startLocal = td?.startLocal ?? sim.startLocal;
         const endLocal = td?.endLocal ?? sim.endLocal;
+        // The report's day is the base's: an 06:15 start is the evening before in UTC.
+        const [startH, startM] = (startLocal ?? "").split(":").map(Number);
+        const dayShift = Number.isNaN(startH) || Number.isNaN(startM)
+          ? 0
+          : Math.floor((startH * 60 + startM - Math.round(baseOffset * 60)) / 1440);
         plan.simSessions.push({
-          date: sim.date,
+          date: shiftDate(sim.date, dayShift),
           duration: durationHHMM(startLocal, endLocal),
           deviceType:
             td?.deviceType ||

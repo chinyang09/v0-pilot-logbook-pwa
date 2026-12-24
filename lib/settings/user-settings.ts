@@ -36,6 +36,7 @@ import {
   DEFAULT_NAVIGATION_PREFERENCES,
 } from "@/types/db/stores.types"
 import type { DraftGenerationConfig } from "@/types/entities/roster.types"
+import type { BroughtForward } from "@/lib/utils/experience"
 
 /** The one settings record a user has. */
 export const SETTINGS_ID = "settings"
@@ -59,6 +60,8 @@ export interface SyncedPreferences {
   recentlyUsedAirports: string[]
   recentlyUsedAircraft: string[]
   draftGenerationConfig: DraftGenerationConfig | null
+  /** Hours flown before this logbook, per type (`lib/utils/experience.ts`). */
+  experienceBefore: BroughtForward[]
 }
 
 type GroupName = "display" | "autoFill" | "dutyTimeDefaults" | "navigation" | "logging"
@@ -88,6 +91,7 @@ const WHOLE: Record<WholeName, () => unknown> = {
   recentlyUsedAirports: () => [],
   recentlyUsedAircraft: () => [],
   draftGenerationConfig: () => null,
+  experienceBefore: () => [],
 }
 
 const flatKey = (group: GroupName, key: string) => `${GROUPS[group].prefix}_${key}`

@@ -352,12 +352,13 @@ function PhotoAction({ action: a, onPhoto }: { action: WidgetAction; onPhoto: (f
         onPointerDown={() => warmOCR()}
         onKeyDown={keyOpens(cameraId)}
         className={cn(
-          "control-surface -my-1 flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full pl-2.5 pr-3 text-[13px] font-medium",
+          "control-surface -my-1 flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[13px] font-medium min-[390px]:pr-3",
           a.primary ? "control-surface-primary" : "text-foreground",
         )}
       >
         {a.icon && <span className="flex">{a.icon}</span>}
-        {a.short ?? a.label}
+        {/* The camera says it alone where the card's own name needs the room. */}
+        <span className="hidden min-[390px]:inline">{a.short ?? a.label}</span>
       </label>
     </>
   )

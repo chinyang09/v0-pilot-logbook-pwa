@@ -54,7 +54,8 @@ describe("daysOffAt — the duty against para 5", () => {
   const off = (from: string, hours: number) => ({ startMs: at(from), endMs: at(from) + hours * H })
   const result = {
     daysOff: [off("2026-10-25T02:00:00Z", 34), off("2026-11-08T02:00:00Z", 34), off("2026-11-16T02:00:00Z", 34), off("2026-11-17T12:00:00Z", 24)],
-    findings: [{ rule: "5(4)(a)" as const, severity: "violation" as const, atMs: at("2026-11-15T00:00:00Z"), label: "8 dates without a day off" }],
+    findings: [{ rule: "5(4)(a)" as const, severity: "violation" as const, atMs: at("2026-11-15T00:00:00Z"), label: "8 dates without a day off", excess: 1 }],
+    runs: [],
   }
   const duties = [
     { startMs: at("2026-11-10T00:00:00Z"), endMs: at("2026-11-10T10:00:00Z") },

@@ -84,6 +84,18 @@ describe("logbookCsvRows", () => {
     )
     expect(rows.slice(1).map((r) => r[2])).toEqual(["TR602", "TR604"])
   })
+  it("is the logbook, not the roster: a flight never flown is not an entry", () => {
+    const rows = logbookCsvRows(
+      [
+        flight({ id: "ahead", flightNumber: "TR536", outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00" }),
+        flight({ id: "open", flightNumber: "TR537", inTime: "", blockTime: "00:00" }),
+        flight({ id: "paper", flightNumber: "TR1", outTime: "", offTime: "", onTime: "", inTime: "" }),
+        flight({ id: "sim", flightNumber: "", entryType: "simulator", isSimulator: true, outTime: "", inTime: "", blockTime: "00:00", simulatedInstrumentTime: "04:00" }),
+      ],
+      "CAAS",
+    )
+    expect(rows.slice(1).map((r) => r[1] + r[2]).sort()).toEqual(["FlightTR1", "Simulator"])
+  })
   it("writes the stored figures: a zero hour is blank, PF and the seat as named", () => {
     const [header, row] = logbookCsvRows([flight({})], "CAAS")
     const at = (name: string) => row[header.indexOf(name)]
@@ -94,6 +106,11 @@ describe("logbookCsvRows", () => {
     expect(at("Role")).toBe("P2")
     expect(at("Out (UTC)")).toBe("02:05")
   })
+  it("says where a diverted flight was going, beside where it landed", () => {
+    const [header, row] = logbookCsvRows([flight({ arrivalIcao: "WMKK", diversion: { icao: "WSSS", iata: "SIN", timezone: 8, at: 1 } })], "CAAS")
+    expect([row[header.indexOf("To")], row[header.indexOf("Planned To")]]).toEqual(["WMKK", "WSSS"])
+  })
+
   it("a simulator carries no PF or role", () => {
     const [header, row] = logbookCsvRows([flight({ entryType: "simulator", isSimulator: true, blockTime: "00:00", simulatedInstrumentTime: "04:00" })], "CAAS")
     expect(row[header.indexOf("Entry")]).toBe("Simulator")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { recentlyUsedKeys } from "@/lib/utils/recently-used"
+import { recentlyFlownKeys, recentlyUsedKeys } from "@/lib/utils/recently-used"
 
 describe("recentlyUsedKeys", () => {
   const flights = [
@@ -24,5 +24,14 @@ describe("recentlyUsedKeys", () => {
 
   it("skips empty keys", () => {
     expect(recentlyUsedKeys([{ a: null }, { a: undefined }, { a: "" }, { a: "X" }], (f) => [f.a])).toEqual(["X"])
+  })
+})
+
+describe("recentlyFlownKeys", () => {
+  it("passes over the roster to the flights that flew", () => {
+    const f = (picId: string, flown: boolean) => ({ picId, outTime: flown ? "01:00" : "", inTime: flown ? "03:00" : "" })
+    const list = [f("jan-31", false), f("jan-12", false), f("kao", true), f("kee", true), f("kao", true)]
+    expect(recentlyFlownKeys(list, (x) => [x.picId])).toEqual(["kao", "kee"])
+    expect(recentlyFlownKeys(list, (x) => [x.picId], 1)).toEqual(["kao"])
   })
 })

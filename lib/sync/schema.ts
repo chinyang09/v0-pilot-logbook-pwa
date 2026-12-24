@@ -64,8 +64,14 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   wrote once the flight arrived; null when nothing was tracked).
  * 9 adds a briefing note's `blockKg` and `zfwKg` (a flight's own fuel and load
  *   decision; null = as the OFP plans).
+ * 10 adds the settings' `duty_changes` and `duty_warmUp*` (dated report and
+ *   debrief times, the engine warm-up rule; null until chosen).
+ * 11 adds a flight's `diversion` (where a diverted flight was going) and the
+ *   settings' `experienceBefore` (hours flown before this logbook).
+ * 12 adds a roster day's `reportAt` (the report it was last read from).
+ * 13 adds a flight's `discretion` (the commander's, for its duty; null = none).
  */
-export const SYNC_SCHEMA_VERSION = 9
+export const SYNC_SCHEMA_VERSION = 13
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -259,6 +265,8 @@ const FLIGHT_FIELDS = {
   logbookReportAt: opt("number"),
   importSource: opt("string"),
   trackedTimes: opt("object"),
+  diversion: opt("object"),
+  discretion: opt("object"),
   toLdgDecidedAt: opt("number"),
   importDecisions: opt("object"),
   entryType: opt("string"),
@@ -318,6 +326,7 @@ const SCHEDULE_ENTRY_FIELDS = {
   linkedFlightIds: opt("array"),
   sourceFile: opt("string"),
   importedAt: (src) => toTimestamp(src.createdAt) ?? 0,
+  reportAt: opt("number"),
 } satisfies FieldTable<ScheduleEntry>
 
 const CURRENCY_FIELDS = {

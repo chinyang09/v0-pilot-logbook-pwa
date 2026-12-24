@@ -423,27 +423,6 @@ export async function toggleAirportFavorite(icao: string): Promise<boolean> {
 // ============================================
 
 /**
- * Get airport local time display string
- */
-export function getAirportLocalTime(tz: string): string {
-  try {
-    const now = new Date()
-    const offsetStr = tzOffsetName(tz, "shortOffset", now) || "UTC"
-    const timeStr = tzFormatter(
-      tz,
-      // 24-hour, like every other clock in the app: an en-US formatter's
-      // default cycle is 12-hour, so this read "05:36 PM".
-      { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
-      "hhmm23",
-    ).format(now)
-
-    return `${timeStr} (${offsetStr})`
-  } catch {
-    return "Time Unavailable"
-  }
-}
-
-/**
  * Get numeric timezone offset for an airport timezone
  * Returns offset in hours (e.g., +8 for Singapore, -5 for New York, +5.5 for
  * India), as at `at` (default now — pass the flight's instant where DST could

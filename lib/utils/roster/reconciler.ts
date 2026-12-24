@@ -205,7 +205,12 @@ function hasToLdgDecisionMarker(flight: FlightLog): boolean {
 }
 
 export type ReconcilerOperation =
-  | { kind: "create"; sector: ParsedSector }
+  /**
+   * `binned`: the pilot deleted this very flight (it is still in the Bin), so
+   * adding it back is a question, never automatic — a sector binned because it
+   * was cancelled used to come back with the next upload, unsaid.
+   */
+  | { kind: "create"; sector: ParsedSector; binned?: { id: string; deletedAt: number } }
   | { kind: "skip_identical"; flight: FlightLog; sector: ParsedSector }
   | {
       kind: "skip_stale_report";
@@ -279,6 +284,8 @@ export interface ReconcileInput {
   airline?: string | null;
   sectors: ParsedSector[];
   existingFlights: FlightLog[];
+  /** Flights in the Bin over the same dates — never matched, only recognised (`binnedCopyOf`). */
+  binnedFlights?: readonly FlightLog[];
   csvDateRange: { start: string; end: string };
   /**
    * "Generated on..." footer of the report being imported (epoch ms).
@@ -603,6 +610,23 @@ function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
 }
 
 /**
+ * The binned flight this sector IS, for a sector no live flight matched: the
+ * same date, the same number where both carry one, and the same route. Strict,
+ * where pairing with a live flight is loose — it only decides whether to ask.
+ * Of two (one deleted twice), the one deleted last.
+ */
+export function binnedCopyOf(sector: ParsedSector, binned: readonly FlightLog[]): FlightLog | null {
+  let hit: FlightLog | null = null;
+  for (const f of binned) {
+    if (f.deletedAt == null || f.date !== sector.date) continue;
+    if (sector.flightNumber && f.flightNumber && !sameFlightNumber(sector.flightNumber, f.flightNumber)) continue;
+    if (f.departureIata !== sector.departureIata || f.arrivalIata !== sector.arrivalIata) continue;
+    if (!hit || f.deletedAt > (hit.deletedAt ?? 0)) hit = f;
+  }
+  return hit;
+}
+
+/**
  * Collapse sectors that describe the same leg.
  *
  * The identity is the same one `matchTier` reasons about — date, flight
@@ -913,9 +937,18 @@ function diffSectorVsFlight(
     });
   }
 
+  // A flight the pilot recorded as DIVERTED: a report still carrying where it
+  // was GOING says nothing against where it landed. Without this the next
+  // roster upload put the planned destination back.
+  const reportsThePlan =
+    !!flight.diversion &&
+    (sector.arrivalIata === flight.diversion.iata ||
+      (!!sector.arrivalIcao && sector.arrivalIcao === flight.diversion.icao));
+
   if (
     sector.arrivalIata &&
-    sector.arrivalIata !== flight.arrivalIata
+    sector.arrivalIata !== flight.arrivalIata &&
+    !reportsThePlan
   ) {
     changes.push({
       field: "arrivalIata",
@@ -1253,7 +1286,12 @@ export function reconcileRoster(
     const match = matches.get(index);
 
     if (!match) {
-      operations.push({ kind: "create", sector });
+      const gone = binnedCopyOf(sector, input.binnedFlights ?? []);
+      operations.push({
+        kind: "create",
+        sector,
+        ...(gone ? { binned: { id: gone.id, deletedAt: gone.deletedAt! } } : {}),
+      });
       continue;
     }
 
@@ -1350,9 +1388,17 @@ export function reconcileRoster(
     }
   }
 
+  // The leg flown on after a diversion is the pilot's own record of the day: a
+  // report made before it simply does not have it yet, and proposing to delete
+  // it there would end a duty still being flown.
+  const onwardIds = new Set(existingFlights.flatMap((f) => f.diversion?.onwardId ?? []));
+
   for (const flight of existingFlights) {
-    if (matchedFlightIds.has(flight.id)) continue;
+    if (matchedFlightIds.has(flight.id) || onwardIds.has(flight.id)) continue;
     if (!dateInRange(flight.date, csvDateRange)) continue;
+    // Read from a NEWER report than this one: it was rostered after this one
+    // was printed, so its absence here says nothing.
+    if (staleAgainst(flight, input)) continue;
 
     if (isAirlineFlight(flight.flightNumber, input.airline)) {
       operations.push({

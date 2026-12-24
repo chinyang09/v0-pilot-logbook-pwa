@@ -20,7 +20,13 @@ import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow, SettingsRow } from "@/components/ui/settings-row"
+import { mutate } from "swr"
+import { CACHE_KEYS } from "@/hooks/data/use-db"
 import { resolveDiscrepancy, unresolveDiscrepancy } from "@/lib/db"
+import { applyNoteValue } from "@/lib/utils/assign-to-flight"
+import { noteChoices, type ApplicableField, type NoteChoice } from "@/lib/utils/roster/note-choices"
+import { showToast } from "@/lib/utils/undo-toast"
+import type { FlightLog } from "@/types/entities/flight.types"
 import { cn } from "@/lib/utils"
 import { flightFieldLabel } from "@/lib/utils/field-labels"
 import type { Discrepancy } from "@/types/entities/roster.types"
@@ -31,43 +37,27 @@ import {
   STAMP,
 } from "./discrepancy-card"
 
-const RESOLUTION_OPTIONS = [
-  {
-    value: "keep_logbook",
-    label: "Keep Logbook Entry",
-    description: "Use the values from your logbook, discard schedule data",
-  },
-  {
-    value: "keep_schedule",
-    label: "Keep Schedule Entry",
-    description: "Use the values from your schedule, update logbook if needed",
-  },
-  {
-    value: "merged",
-    label: "Merge Both",
-    description: "Combine information from both sources",
-  },
-  {
-    value: "ignored",
-    label: "Ignore",
-    description: "Mark as resolved without taking action",
-  },
-] as const
-
 /** Key the panel on the note's id, so a different note starts a fresh form. */
 export function DiscrepancyDetailPanel({
   discrepancy,
+  flight,
   onChanged,
   onClose,
 }: {
   discrepancy: Discrepancy
+  /** The flight the note is about, as it stands. */
+  flight: FlightLog | undefined
   /** After a resolve or reopen; resolves once the page has the row back. */
   onChanged: () => Promise<unknown> | void
   /** Deselect the note (Cancel). */
   onClose: () => void
 }) {
   const router = useRouter()
-  const [resolution, setResolution] = useState<NonNullable<Discrepancy["resolvedBy"]>>("keep_logbook")
+  const choices = noteChoices(discrepancy, flight)
+  // The first stands until another is chosen — and again if the one chosen
+  // stops being offered (the flight was signed or changed under the panel).
+  const [picked, setPicked] = useState<NoteChoice["value"] | null>(null)
+  const resolution = choices.find((c) => c.value === picked && !c.blocked)?.value ?? choices[0].value
   const [notes, setNotes] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -91,6 +81,17 @@ export function DiscrepancyDetailPanel({
     }
   }
 
+  const resolve = async () => {
+    // Taking the company's value CHANGES the flight; the note is handled only
+    // once it has.
+    if (resolution === "keep_schedule" && flight) {
+      const missing = await applyNoteValue(flight.id, discrepancy.field as ApplicableField, discrepancy.scheduleValue!)
+      await mutate(CACHE_KEYS.flights)
+      showToast(`${flight.flightNumber || "Flight"} changed to ${discrepancy.scheduleValue}${missing ? " · add its type" : ""}`)
+    }
+    await resolveDiscrepancy(discrepancy.id, resolution, notes.trim() || undefined)
+  }
+
   return (
     <DetailFormPanel
       title={type.label}
@@ -100,7 +101,7 @@ export function DiscrepancyDetailPanel({
       saveLabel="Resolve"
       error={error}
       onSave={() =>
-        run(() => resolveDiscrepancy(discrepancy.id, resolution, notes.trim() || undefined), "Couldn't resolve this. Try again.")
+        run(resolve, "Couldn't resolve this. Try again.")
       }
       onCancel={onClose}
     >
@@ -128,7 +129,7 @@ export function DiscrepancyDetailPanel({
         <>
           <FormSection title="Resolution">
             <div role="radiogroup" aria-label="Resolution">
-              {RESOLUTION_OPTIONS.map((option) => {
+              {choices.map((option) => {
                 const selected = option.value === resolution
                 return (
                   <button
@@ -136,11 +137,12 @@ export function DiscrepancyDetailPanel({
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setResolution(option.value)}
+                    disabled={option.blocked}
+                    onClick={() => setPicked(option.value)}
                     className="row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/50"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block text-foreground">{option.label}</span>
+                      <span className={cn("block", option.blocked ? "text-muted-foreground" : "text-foreground")}>{option.label}</span>
                       <span className="block text-xs text-muted-foreground">{option.description}</span>
                     </span>
                     <Check className={cn("h-5 w-5 shrink-0 text-primary", !selected && "invisible")} aria-hidden />

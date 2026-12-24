@@ -46,7 +46,7 @@ import { dutyFlights } from "@/lib/utils/dashboard/duty-flights"
 import { describeDuty } from "@/lib/utils/dashboard/duty-line"
 import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
-import { estimateDutyIn } from "@/lib/utils/dashboard/estimated-in"
+import { estimateDutyIn, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import { limitDetails } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/utils/dashboard/flight-brief"
@@ -55,7 +55,8 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatInstant, formatZulu } from "@/lib/utils/tz-format"
 import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
-import { getAirportsRevision, isAirportTableSeeded, onAirportSeedProgress, peekAirport, readAirportsByIcao } from "@/lib/db/stores/reference/airports.store"
+import { readAirportsByIcao } from "@/lib/db/stores/reference/airports.store"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
 import { usePageTick } from "./flight/instruments"
@@ -97,7 +98,7 @@ import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
 
-/** The tiles a standby has nothing for: no legs, no OFP, no sunrise to fly through. */
+/** The tiles a standby or a simulator day has nothing for: no legs, no OFP, no sunrise to fly through. */
 const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
 
 /** How far either side of now a duty's gates and aeroplane are worth asking about. */
@@ -139,7 +140,6 @@ function tileTones(brief: FlightBrief): Partial<Record<WidgetId, RequirementStat
   }
 }
 
-const NO_AIRPORTS = new Map<string, Airport>()
 
 /** The deck's box as last measured, per screen size and orientation (`screen.*` reads no layout). */
 const deckBoxKey = () => (typeof screen === "undefined" ? "" : `ooo:deck-box:${screen.width}x${screen.height}`)
@@ -165,52 +165,22 @@ function keepDeckBox(w: number, h: number) {
   }
 }
 
-/** The airports by ICAO, read from the reference table (and again after any write to it). */
-function remembered(key: string): Map<string, Airport> {
-  const map = new Map<string, Airport>()
-  for (const c of key.split(",")) {
-    const a = c ? peekAirport(c) : undefined
-    if (a) map.set(c.toUpperCase(), a)
-  }
-  return map
-}
+/** A stacked `TileRows` row, and the gap over the first, px. */
+const DUTY_ROW_PX = 43
+const DUTY_ROWS_GAP_PX = 9
 
-function sameAirports(a: Map<string, Airport>, b: Map<string, Airport>): boolean {
-  if (a.size !== b.size) return false
-  for (const [k, v] of a) if (b.get(k) !== v) return false
-  return true
-}
-
-function useAirportsByIcao(icaos: readonly string[]): Map<string, Airport> {
-  const key = icaos.join(",")
-  const revision = getAirportsRevision()
-  // What has been read before answers in the SAME render the duty changes
-  // (`peekAirport`) — a read only fills what was never read, and refreshes
-  // after a write. Waiting on the read blanked every city, name and local
-  // time on the cards for a frame or two per duty crossed (Dec 2026).
-  const [found, setFound] = React.useState<{ key: string; map: Map<string, Airport> } | null>(null)
-  const seen = React.useMemo(() => remembered(key), [key])
-  React.useEffect(() => {
-    if (!key) return
-    let alive = true
-    const read = () =>
-      void readAirportsByIcao(key.split(",")).catch(() => new Map<string, Airport>()).then((map) => {
-        if (!alive) return
-        setFound((prev) => (prev?.key === key && sameAirports(prev.map, map) ? prev : { key, map }))
-      })
-    read()
-    // A new install is still writing the airport table: read again when it
-    // has (the revision moves, but nothing re-renders this page for it).
-    const off = isAirportTableSeeded() ? () => {} : onAirportSeedProgress((done) => {
-      if (done >= 1) read()
-    })
-    return () => {
-      alive = false
-      off()
-    }
-  }, [key, revision])
-  if (!key) return NO_AIRPORTS
-  return found?.key === key ? found.map : seen
+/** The duty tile with height to spare: its face, then the rows its card adds. */
+function WideDuty({ brief, size }: { brief: FlightBrief; size: TileSize }) {
+  const rows = dutyRows(brief)
+    .filter((r) => !r.morph && !r.pairs && !r.cardOnly)
+    // Narrower than a phone's row, the value alone: its words would be cut.
+    .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))
+  return (
+    <>
+      <DutyFace brief={brief} size={size} />
+      <TileRows stacked rows={rows} maxPx={rows.length * DUTY_ROW_PX + DUTY_ROWS_GAP_PX} />
+    </>
+  )
 }
 
 /** A card's header: the face at the card's full width (in face units — thirds of the row). */
@@ -228,21 +198,11 @@ function faceOf(id: WidgetId, brief: FlightBrief, size: TileSize, inCard = false
   const wide = !inCard && fill
   switch (id) {
     case "duty":
-      // The duty clock's face; a tile with room says the rest of its card's table under it.
-      return (
-        <>
-          <DutyFace brief={brief} inCard={inCard} size={size} />
-          {/* Narrower than a phone's row, the value alone: its words would be cut. */}
-          {wide && (
-            <TileRows
-              stacked
-              rows={dutyRows(brief)
-                .filter((r) => !r.morph && !r.pairs && !r.cardOnly)
-                .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))}
-            />
-          )}
-        </>
-      )
+      // The duty clock's face; a tile with room says the rest of its card's
+      // table under it — in no more height than those rows need: sharing the
+      // tile evenly, one row left an empty half and squeezed out the FDP bar.
+      if (!wide) return <DutyFace brief={brief} inCard={inCard} size={size} />
+      return <WideDuty brief={brief} size={size} />
     case "flight":
       return <FlightFace brief={brief} size={size} inCard={inCard} fill={wide} />
     case "airport":
@@ -495,12 +455,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       ? sbyNow.startMs
       : (nextStandby?.atMs ?? status.duty.next?.reportMs ?? null)
   const defaultId = onDuty ? status.duty.active!.id : sbyNow ? sbyNow.id : (nextStandby?.id ?? status.duty.next?.id ?? null)
-  // Every duty the timeline can select — with flying in it, or a standby —
+  // Every duty the timeline can select — flying, a standby or a simulator —
   // past ones included, in time order. The default (in progress or next) is
   // among them; where the pipeline names it otherwise, it is put in where it
   // falls.
   const selectable = React.useMemo(
-    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby").map((dp) => dp.id)),
+    () => new Set(allDutyPeriods.filter((dp) => hasFlying(dp) || dp.dutyKind === "standby" || dp.dutyKind === "training" || dp.dutyKind === "ground").map((dp) => dp.id)),
     [allDutyPeriods],
   )
   const choices: DutyChoice[] = React.useMemo(() => {
@@ -525,28 +485,44 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const index = at - Math.max(0, defaultIndex)
   const current = onDuty && index === 0
   const dutyAtMs = choice?.atMs ?? null
-  // The chosen duty is a standby: no flights, no airports — its window only.
+  // The chosen duty is a standby or a simulator day: no flights, no airports —
+  // its window only. A simulator was taken for a flight duty: an empty "SIM"
+  // tile, an "FDP" it has none of, and "Off Duty" while in it.
   const standby = React.useMemo(() => {
     const dp = choice?.period
-    if (!dp || dp.dutyKind !== "standby") return null
+    if (!dp || (dp.dutyKind !== "standby" && dp.dutyKind !== "training" && dp.dutyKind !== "ground")) return null
     const w = dutyWindow(dp)
     if (!w) return null
+    // A ground duty is read as a simulator day is: a window, and what it was.
+    if (dp.dutyKind === "ground") {
+      return { startMs: w.startMs, endMs: w.endMs, current: index === 0 && onDuty, code: "Ground Duty", sessions: [], about: dp.groundLabel || dp.groundCode }
+    }
+    if (dp.dutyKind === "training") {
+      return {
+        startMs: w.startMs,
+        endMs: w.endMs,
+        current: index === 0 && onDuty,
+        code: "Simulator",
+        sessions: (dp.flightIds ?? []).flatMap((id) => flightsById.get(id) ?? []),
+      }
+    }
     return {
       startMs: w.startMs,
       endMs: w.endMs,
+      sessions: null,
       current: index === 0 && !!sbyNow && sbyNow.id === dp.id,
       code: dp.standbyKind === "airport" ? "Airport Standby" : "Standby",
     }
-  }, [choice, index, sbyNow])
+  }, [choice, index, sbyNow, onDuty, flightsById])
   const fdp = React.useMemo(() => {
-    if (current || !choice || choice.period?.dutyKind === "standby") return null
+    if (current || !choice || standby) return null
     if (index === 0 && status.duty.next) {
       const n = status.duty.next
       return n.plannedFdpMinutes > 0 ? { planned: n.plannedFdpMinutes, max: n.maxFdpMinutes } : null
     }
     const dp = choice.period
     return dp && dp.maxFdpMinutes > 0 ? { planned: fdpMinutesOf(dp), max: dp.maxFdpMinutes } : null
-  }, [current, choice, index, status.duty.next])
+  }, [current, choice, index, status.duty.next, standby])
   // The limits in detail, as of the minute: the chosen duty's share when it
   // is not counted yet.
   const nowMinute = Math.floor(now / 60_000)
@@ -577,6 +553,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     // past: the estimate is held at now (re-read each minute, `estimateNow`).
     return estimateDutyIn(legs, live, inbound, estimateNow)
   }, [legs, lookupsClose, lookups.lookups, estimateNow])
+  // A leg that should be down with no IN: what is missing is the IN, so the
+  // duty says THAT, in amber, never an FDP exceeded that nothing shows.
+  const unlogged = React.useMemo(() => (estimateNow === null ? null : (legs[unloggedLegIndex(legs, estimate, estimateNow)] ?? null)), [legs, estimate, estimateNow])
   // A leg a live source has down — and the pilot has not logged yet — is
   // remembered by FLIGHT (`recordLiveLanding`), so it ends its duty on the
   // timeline and in the duty status whichever duty is chosen. Keyed on the
@@ -686,7 +665,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // the standby, and an hour past its end.
   const windows = React.useMemo<StationWindow[]>(
     () =>
-      standby
+      standby?.sessions
+        ? []
+        : standby
         ? [{ station: stations[0], role: "dep", label: "SBY", atMs: standby.startMs, fromMs: standby.startMs, toMs: standby.endMs + WINDOW_MS }]
         : stationWindows(times),
     [standby, stations, times],
@@ -808,7 +789,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   }, [legs, airports])
   const brief: FlightBrief = React.useMemo(
     () => ({
-      status,
+      status: unlogged ? { ...status, dutyState: "warning" } : status,
       now,
       display,
       authority,
@@ -827,6 +808,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         lookupsLoading: lookups.loading,
         refreshLookups: lookups.refresh,
         estimate,
+        unlogged,
         standby,
       },
       limits: limitDetail,
@@ -854,7 +836,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

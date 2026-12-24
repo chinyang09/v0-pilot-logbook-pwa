@@ -15,6 +15,7 @@ import { describe, it, expect } from "vitest";
 import {
   isSameSimSession,
   looksLikeSimulator,
+  pairSimSessions,
 } from "../sim-sessions";
 import type { FlightLog } from "../../../../types/entities/flight.types";
 
@@ -151,5 +152,34 @@ describe("isSameSimSession", () => {
     expect(
       isSameSimSession(simFlight({ simSessionCode: "ebt1" }), INCOMING)
     ).toBe(true);
+  });
+});
+
+describe("pairSimSessions", () => {
+  const ebt1 = simFlight({ id: "a", createdAt: 1 });
+  const ebt2 = simFlight({ id: "b", date: "2025-11-11", simSessionCode: "EBT2", createdAt: 2 });
+  const report = [INCOMING, { date: "2025-11-11", code: "EBT2", outUtc: "02:30" }];
+
+  it("keeps two days' sessions at the same hour apart", () => {
+    // Paired one at a time, EBT1 took EBT2 for a copy of itself and binned it.
+    const pairs = pairSimSessions([ebt1, ebt2], report);
+    expect(pairs.map((p) => [p.keep?.id, p.extras.length])).toEqual([["a", 0], ["b", 0]]);
+  });
+
+  it("creates the second when only the first is logged", () => {
+    expect(pairSimSessions([ebt1], report).map((p) => p.keep?.id ?? null)).toEqual(["a", null]);
+  });
+
+  it("still collapses copies of one session, codeless ones included", () => {
+    const copy = simFlight({ id: "c", createdAt: 5 });
+    const legacy = simFlight({ id: "d", createdAt: 0, simSessionCode: undefined });
+    const [one] = pairSimSessions([ebt1, copy, legacy, ebt2], report);
+    expect(one.keep?.id).toBe("d");
+    expect(one.extras.map((f) => f.id).sort()).toEqual(["a", "c"]);
+  });
+
+  it("pairs a session logged under another code by its start time", () => {
+    const [one] = pairSimSessions([simFlight({ simSessionCode: "EBTO" })], [INCOMING]);
+    expect(one.keep?.simSessionCode).toBe("EBTO");
   });
 });

@@ -7,6 +7,8 @@
  * move as the answers land). The detail behind each is in `details.tsx`.
  */
 
+import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
+import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
@@ -14,6 +16,9 @@ import { formatDay, formatDayAt, parseYMDLocal } from "@/lib/utils/date"
 import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
+import { canDivert, isAirborneLeg } from "@/lib/utils/diversion"
+import { cancelKey, divertKey } from "@/lib/utils/divert-key"
+import { canCancel } from "@/lib/utils/cancelled-duty"
 import { HeadroomSpark } from "./headroom-spark"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { REQ_TONE, TONE } from "./instruments"
@@ -35,8 +40,9 @@ import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
-import { MIN_TURN_MIN } from "@/lib/utils/dashboard/estimated-in"
+import { MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
+import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "./clock-text"
 import { icaoTypeOfOfp, otherAircraft } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -141,10 +147,9 @@ export function legLine(
   const { duty } = brief
   const f = duty.legs[i]
   if (!f) return null
-  const sep = brief.display?.clockSeparator
   if (i === legNow(brief) && !f.inTime && !f.outTime) {
     const inbound = duty.lookups?.inbound
-    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, sep) : null
+    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
     // The flight number only — where it came from is the card's; the time it
     // landed is what decides the engines' idle and the APU on the turn. Its
     // arrival GATE is where our aeroplane is (the owner, Nov 2026: "one glance
@@ -165,7 +170,7 @@ export function legLine(
     // said first, it decides how the aeroplane is left.
     const stop = nightStopAfter(brief, i)
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, sep) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
     const g = duty.lookups?.gates[f.id]
     const viaAirport = g?.status === "done" ? g.gates.onwardFlight : ""
     const next = o ? [o.flight.split(" ")[0], o.crew].filter(Boolean).join(" · ") : viaAirport
@@ -451,7 +456,7 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   if (at === null) return null
   const time = brief.clock(at)
   const label = end === "dep" ? "STD" : "STA"
-  if (end === "arr" && unloggedLeg(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
+  if (end === "arr" && unloggedAt(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
   const delay = end === "dep" ? legDelay(brief, i) : null
   return delay !== null ? { label, time, ms: at, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time, ms: at }
 }
@@ -1354,7 +1359,6 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   const { duty } = brief
   const f = duty.legs[i]
   const t = duty.times[i]
-  const sep = brief.display?.clockSeparator
   const flown = !!f.inTime
   const g = duty.lookups?.gates[f.id]
   const gates = g?.status === "done" ? g.gates : null
@@ -1378,7 +1382,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const inbound = duty.lookups?.inbound
-  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, sep) : null
+  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
   if (line?.kind === "inbound") {
     rows.push({
       label: "Inbound",
@@ -1395,7 +1399,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // connecting flight").
   if (line?.kind === "onward") {
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, sep) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
     rows.push({
       label: "Next Flight",
       value: line.next || "Night stop",
@@ -1403,6 +1407,8 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
       morph: `fl-next-${i}`,
     })
   }
+  // Where it was going, on a leg that landed somewhere else.
+  if (f.diversion) rows.push({ label: "Diverted", value: `Was going to ${brief.code(f.diversion.icao, f.diversion.iata)}` })
   rows.push({
     label: "Aircraft",
     value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : ac.type || "TBA",
@@ -1463,21 +1469,19 @@ export function turnBefore(brief: FlightBrief, i: number): number | null {
   return Math.round((outMs - inMs) / 60_000)
 }
 
-/** An hour after the leg should have landed (the live estimate, else the schedule) with no IN recorded: a gap in the logbook. */
-const UNLOGGED_AFTER_MS = 60 * 60_000
-function unloggedLeg(brief: FlightBrief, i: number): boolean {
+/** Leg `i` should have been down over an hour ago and has no IN (`unloggedLegIndex`): a gap in the logbook. */
+const unloggedAt = (brief: FlightBrief, i: number) => {
   const f = brief.duty.legs[i]
-  if (!f || isHHMM(f.inTime)) return false
-  const sched = scheduledInMs(f)
-  const est = brief.duty.estimate?.legs[i]?.inMs ?? null
-  const due = Math.max(sched ?? 0, est ?? 0)
-  return due > 0 && brief.now > due + UNLOGGED_AFTER_MS
+  const e = brief.duty.estimate
+  const leg = e?.legs[i]
+  return !!f && !!e && !!leg && unloggedLegIndex([f], { ...e, legs: [leg] }, brief.now) === 0
 }
 
 /** Minutes leg `f`'s recorded OUT or IN is from its schedule (negative early); null without both. */
 export function offSchedule(f: FlightLog, end: "OUT" | "IN", actualMs: number | null): number | null {
   // The schedule against the OUT the flight is dated by (`lib/utils/flight-day`).
-  const s = end === "OUT" ? scheduledOutMs(f) : scheduledInMs(f)
+  // (A diverted leg's scheduled IN was at another airport.)
+  const s = end === "OUT" ? scheduledOutMs(f) : f.diversion ? null : scheduledInMs(f)
   return actualMs === null || s === null ? null : Math.round((actualMs - s) / 60_000)
 }
 
@@ -1496,7 +1500,10 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
-      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <OooiNow f={brief.duty.legs[i]} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      {brief.duty.legs[i] && <WhoFlies f={brief.duty.legs[i]} />}
+      {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <CancelledLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1510,12 +1517,14 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
  * OUT, OFF, ON and IN, each a NOW tap, on the current leg of the duty in
  * progress (the owner, Dec 2026, from the first-time-pilot audit: on the day
  * the deck is where the pilot is when the doors close, and a time meant the
- * full form). A time already in shows as the logbook keeps it, UTC, and is
- * corrected in the form; the blank one a tap most likely means is lit. A
+ * full form). A time already in reads in the pilot's clock, as the leg over it
+ * does ("0458Z" sat under "12:58 PM"), and is corrected in the form; the blank one a tap most likely means is lit. A
  * written time comes with an Undo (`useStampNow`). A signed or locked flight
- * or a simulator shows no strip; a positioning sector has OUT and IN only.
+ * or a simulator shows no strip, nor a leg an hour past its landing with no
+ * IN (`unloggedAt`): NOW is not when any of it happened, and the card led with
+ * "OUT Now" twelve hours after the aeroplane had left. A positioning sector has OUT and IN only.
  */
-function OooiNow({ f }: { f: FlightLog }) {
+function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
   const stamp = useStampNow()
   const [busy, setBusy] = React.useState<OooiField | null>(null)
   if (!canStampNow(f)) return null
@@ -1527,10 +1536,13 @@ function OooiNow({ f }: { f: FlightLog }) {
         const v = (f[k] || "").trim()
         const label = <span className="text-[11px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
         if (v) {
+          const at = flightInstantMs(f.date, v, f.outTime)
           return (
             <div key={k} className="flex h-11 flex-col items-center justify-center gap-1 rounded-xl bg-muted/50" aria-label={`${OOOI_LABEL[k]} ${v} UTC`}>
               {label}
-              <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">{v.replace(":", "")}Z</span>
+              <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">
+                <ClockText text={at !== null ? brief.clock(at) : v} />
+              </span>
             </div>
           )
         }
@@ -1562,7 +1574,91 @@ function OooiNow({ f }: { f: FlightLog }) {
   )
 }
 
+const PF_PM: SegmentedTab<"pf" | "pm">[] = [
+  { value: "pf", label: "PF" },
+  { value: "pm", label: "PM" },
+]
+
+/**
+ * This pilot flying or monitoring the leg, set where it is agreed
+ * (`useSetPilotFlying`). It answers the tap at once and follows the record.
+ */
+function WhoFlies({ f }: { f: FlightLog }) {
+  const set = useSetPilotFlying()
+  const [asked, setAsked] = React.useState<boolean | null>(null)
+  if (!canSetPilotFlying(f)) return null
+  const flying = asked ?? f.pilotFlying ?? false
+  return (
+    <div className="mt-2 flex items-center justify-between gap-4">
+      <span className="text-[13px] text-muted-foreground">Pilot flying</span>
+      <div className="w-28 shrink-0">
+        <SegmentedTabs
+          tabs={PF_PM}
+          value={flying ? "pf" : "pm"}
+          onChange={(v) => {
+            setAsked(v === "pf")
+            void set(f.id, v === "pf").finally(() => setAsked(null))
+          }}
+          dense
+        />
+      </div>
+    </div>
+  )
+}
+
 /** An ACTION, not a row of the table: a small capsule on the control surface, on the leg's own line (it was a full-width button, a row of the card to itself). */
+/**
+ * A leg in the air on the duty in progress may be going somewhere else
+ * (`lib/utils/diversion.ts`): said on the leg itself, and only while it is.
+ */
+function DivertLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
+  if (!isAirborneLeg(f) || !canDivert(f) || f.diversion) return null
+  return (
+    <LegQuestion
+      ask={`Not landing at ${brief.code(f.arrivalIcao, f.arrivalIata)}?`}
+      action="Divert"
+      label={`Record a diversion of ${f.flightNumber || "this flight"}`}
+      onClick={() => openFlight(divertKey(f.id))}
+    />
+  )
+}
+
+/**
+ * A leg past its STD and still on blocks may not be going at all: the crew have
+ * reported, so it is recorded as cancelled and the duty kept
+ * (`lib/utils/cancelled-duty.ts`). Before the STD the flight itself offers it.
+ */
+function CancelledLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
+  const out = scheduledOutMs(f)
+  if (out === null || brief.now < out || !canCancel(f)) return null
+  return (
+    <LegQuestion
+      ask={`${f.flightNumber || "Flight"} not going?`}
+      action="Cancelled"
+      label={`Record ${f.flightNumber || "this flight"} as cancelled`}
+      onClick={() => openFlight(cancelKey(f.id))}
+    />
+  )
+}
+
+/** What may have happened to a leg, and the capsule that records it. */
+export function LegQuestion({ ask, action, label, onClick }: { ask: string; action: string; label: string; onClick: () => void }) {
+  return (
+    <div className="mt-2 flex items-center justify-between gap-4">
+      <span className="min-w-0 truncate text-[13px] text-muted-foreground">{ask}</span>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
+      >
+        {action}
+        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+      </button>
+    </div>
+  )
+}
+
 function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
   const f = brief.duty.legs[i]
   if (!f) return null
@@ -1807,12 +1903,14 @@ export function currencyRows(brief: FlightBrief): CurrencyRow[] {
 }
 
 /**
- * The currencies in the order they run out: what has already gone (and what
- * is wrong now with no date — sectors not logged) first, then by expiry, the
- * more pressing first on a tie. The first is the CLOSEST, the dot ringed.
+ * The currencies in the order they run out: what has already GONE first, then
+ * what is wrong now with no date (sectors not logged), then by expiry, the
+ * more pressing first on a tie. The first is the CLOSEST, the dot ringed. A
+ * tile with room for one used to lead with "Not Logged" in amber under a red
+ * edge, the expired document that made it red behind the "+3" (Dec 2026).
  */
 export function currenciesBySoonest(rows: CurrencyRow[]): CurrencyRow[] {
-  const at = (r: CurrencyRow) => (r.ymd === null ? (r.state === "ok" ? "9999" : "0000") : r.ymd)
+  const at = (r: CurrencyRow) => (r.state === "fail" ? `0${r.ymd ?? ""}` : r.ymd === null ? (r.state === "ok" ? "9999" : "1") : r.ymd)
   return [...rows].sort((a, b) => at(a).localeCompare(at(b)) || SEVERITY[a.state] - SEVERITY[b.state])
 }
 
@@ -2037,9 +2135,9 @@ export function changeDay(c: LimitChange, nowMs: number): string {
 
 export function ChangeFigures({ change, className }: { change: LimitChange; className?: string }) {
   return (
-    <span className={cn("whitespace-nowrap tabular-nums", className)}>
-      {changeParts(change).map((p, i) => (
-        <span key={p.sign} className={cn(i > 0 && "ml-1.5", p.sign === "+" ? "text-foreground" : "text-muted-foreground")}>
+    <span className={cn("tabular-nums", className ?? "inline-flex gap-x-1.5")}>
+      {changeParts(change).map((p) => (
+        <span key={p.sign} className={cn("whitespace-nowrap", p.sign === "+" ? "text-foreground" : "text-muted-foreground")}>
           {p.sign}
           {limitSpan(p.minutes)}
         </span>
@@ -2087,13 +2185,9 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           {/* Narrow, what is LEFT takes the line under the name, in its
               colour — beside it, it cut the name to "Dut…" (Dec 2026 audit).
               The instant is the timeline's pointer, said over the tiles. */}
-          {narrow ? (
+          {narrow && (
             <span className={cn("block truncate text-[12px] font-semibold tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
               {leftText(r.remainingMinutes)}
-            </span>
-          ) : (
-            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
-              {when}
             </span>
           )}
         </span>
@@ -2103,22 +2197,30 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           </span>
         )}
       </div>
+      {/* The tile's own width: beside what is left, "27 Dec 06:00 AM" was cut. */}
+      {!narrow && (
+        <span className="block truncate text-[11px] leading-tight text-muted-foreground" suppressHydrationWarning>
+          {when}
+        </span>
+      )}
       <div className={cn("my-1 flex flex-col", fill ? "h-20" : "min-h-0 flex-1")}>
         <HeadroomSpark index={brief.rolling} atMs={readAt} nowMs={brief.now} morph="lim-headroom" band={!short} />
       </div>
       <div className="flex items-end justify-between gap-2">
         {change && !narrow ? (
           <span className="min-w-0 leading-tight" data-morph={`lim-change-${r.id}`}>
-            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+            <span className="block whitespace-nowrap text-[11px] text-muted-foreground" suppressHydrationWarning>
               {changeDay(change, brief.now)}
             </span>
-            <ChangeFigures change={change} className="block text-[11px] font-medium" />
+            {/* One under the other where they do not fit beside the hours used:
+                on a 360px phone "+10:25" ran under the "58:30" (Dec 2026). */}
+            <ChangeFigures change={change} className="flex flex-wrap gap-x-1.5 text-[11px] font-medium" />
           </span>
         ) : (
           <span />
         )}
         <p className="flex shrink-0 items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
-          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[26px]")}>{limitSpan(r.usedMinutes)}</span>
+          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)]")}>{limitSpan(r.usedMinutes)}</span>
           <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
         </p>
       </div>

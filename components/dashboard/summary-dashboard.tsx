@@ -54,6 +54,7 @@ export function SummaryDashboard({ className }: { className?: string }) {
         blockMinutes={aggregates.totals.blockMinutes}
         simMinutes={aggregates.totals.simMinutes}
         flightCount={aggregates.totals.flightCount}
+        landings={aggregates.landings}
         dayMinutes={aggregates.dayMinutes}
         nightMinutes={aggregates.nightMinutes}
       />

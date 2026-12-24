@@ -2,7 +2,7 @@
  * Roster/Schedule-related type definitions
  */
 
-import type { SyncStatus } from "./flight.types"
+import type { DutyDiscretion, SyncStatus } from "./flight.types"
 
 // ============================================
 // Enums & Constants
@@ -157,6 +157,12 @@ export interface ScheduleEntry {
   // Source tracking
   sourceFile?: string               // Original filename
   importedAt: number
+  /**
+   * "Generated on" of the newest schedule report this day was read from (epoch
+   * ms) — so an older report cannot put back what a newer one took off
+   * (`lib/utils/roster/roster-diff.ts`). Absent on a duty the pilot added.
+   */
+  reportAt?: number
 
   // Sync
   createdAt: number
@@ -272,6 +278,13 @@ export interface DutyPeriod {
   // Calculated durations (in minutes)
   dutyMinutes: number
   /**
+   * The minutes of checks before the first OUT and after the last IN that
+   * this duty was built with — the company's on its date (`duty-times.ts`).
+   * Absent on a duty that has none of its own (a standby, a report's row).
+   */
+  preFlightMin?: number
+  postFlightMin?: number
+  /**
    * What this duty contributes to the CUMULATIVE limits of para 12, when that
    * differs from its real length. Absent means the whole of it.
    *
@@ -289,9 +302,14 @@ export interface DutyPeriod {
    * tables do not apply to it, so it carries no FDP maximum and must never
    * reach an FDP gauge. Neither is `training` — a duty of simulator sessions
    * only — or `positioning` — a duty of positioning only: neither includes a
-   * flight on which the pilot is crew, and both count in full.
+   * flight on which the pilot is crew, and both count in full. Nor is
+   * `ground` — a course, office duty, a duty whose flight was cancelled after
+   * the report (`ground-duty.ts`) — which counts in full as well.
    */
-  dutyKind?: "flight" | "standby" | "training" | "positioning"
+  dutyKind?: "flight" | "standby" | "training" | "positioning" | "ground"
+  /** A ground duty's roster code ("LET3") and what it was ("SEP LET for A320 Tech Crew"). */
+  groundCode?: string
+  groundLabel?: string
   /** How a standby is served — see para 6(3) and 6(7). */
   standbyKind?: "home" | "airport"
   /**
@@ -299,6 +317,9 @@ export interface DutyPeriod {
    * following duty reported inside the standby's window.
    */
   activatedAt?: string
+
+  /** The commander's discretion recorded for this duty (`discretion.ts`). */
+  discretion?: DutyDiscretion
 
   // Rest period (CAAS Reg 3)
   restBefore?: RestPeriodInfo       // Rest since last duty
@@ -557,10 +578,6 @@ export interface FTLLimits {
   // Flight time limits (hours) — CAAS Reg 107
   maxFlight28Days: number           // 100h in 28-day period
   maxFlight365Days: number          // 1000h in 12-month period
-
-  // Single duty limits
-  maxSingleDutyHours: number
-  maxExtendedDutyHours: number
 }
 
 export const DEFAULT_FTL_LIMITS: FTLLimits = {
@@ -569,35 +586,6 @@ export const DEFAULT_FTL_LIMITS: FTLLimits = {
   maxDuty28Days: 180,               // Reg 12(1)(b)
   maxFlight28Days: 100,             // Reg 107(2)(a)
   maxFlight365Days: 1000,           // Reg 107(2)(b)
-  maxSingleDutyHours: 13,
-  maxExtendedDutyHours: 15,
-}
-
-export const FAA_FTL_LIMITS: FTLLimits = {
-  regulationType: "FAA",
-  maxDuty14Days: 100,               // 14 CFR 117.23 (cumulative)
-  maxDuty28Days: 190,               // FAA 28-day rolling
-  maxFlight28Days: 100,             // 14 CFR 117.11(b)
-  maxFlight365Days: 1000,           // 14 CFR 121.383(a)
-  maxSingleDutyHours: 14,
-  maxExtendedDutyHours: 16,
-}
-
-export const EASA_FTL_LIMITS: FTLLimits = {
-  regulationType: "EASA",
-  maxDuty14Days: 110,               // ORO.FTL.210(b)(1) 14-day
-  maxDuty28Days: 190,               // ORO.FTL.210(b)(2) 28-day
-  maxFlight28Days: 100,             // ORO.FTL.210(a)(1) 28-day
-  maxFlight365Days: 900,            // ORO.FTL.210(a)(2) 12-month
-  maxSingleDutyHours: 13,
-  maxExtendedDutyHours: 15,
-}
-
-export const FTL_PRESETS: Record<RegulationType, FTLLimits> = {
-  CAAS: DEFAULT_FTL_LIMITS,
-  FAA: FAA_FTL_LIMITS,
-  EASA: EASA_FTL_LIMITS,
-  CUSTOM: DEFAULT_FTL_LIMITS, // placeholder, user overrides
 }
 
 // ============================================

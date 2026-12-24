@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo } from "react";
-import { recentlyUsedKeys } from "@/lib/utils/recently-used";
+import { recentlyFlownKeys } from "@/lib/utils/recently-used";
 import type React from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-calibrated-row";
@@ -293,7 +293,7 @@ export default function AirportsPage() {
   // Derive recently used airports from flights (most recent first)
   const recentAirports = useMemo(() => {
     if (flights.length === 0 || airports.length === 0) return [];
-    const recentIcaoList = recentlyUsedKeys(flights, (f) => [f.departureIcao?.toUpperCase(), f.arrivalIcao?.toUpperCase()]);
+    const recentIcaoList = recentlyFlownKeys(flights, (f) => [f.departureIcao?.toUpperCase(), f.arrivalIcao?.toUpperCase()]);
     // ONE pass over the list for the handful of codes wanted. It was a
     // code → airport index (`getAirportByICAO`), a 29k-entry map kept for the
     // life of the list (~0.5MB) to answer about ten lookups; before that,

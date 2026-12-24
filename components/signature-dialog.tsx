@@ -62,6 +62,8 @@ export function SignatureDialog({
   onLicenseUpdate,
   initialSignature,
   flightCrew,
+  title = "Signature",
+  covers,
 }: {
   open: boolean;
   onClose: () => void;
@@ -70,6 +72,9 @@ export function SignatureDialog({
   onLicenseUpdate?: (crewId: string, licenseNumber: string) => void;
   initialSignature?: FlightSignature | null;
   flightCrew: SignatureCrewMember[];
+  title?: string;
+  /** What one signature is about to stand on, said to whoever signs: "9 sectors · 26:12 PIC U/S". */
+  covers?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const { style: region, isDesktop } = useContentRegionStyle(dialogRef);
@@ -120,7 +125,10 @@ export function SignatureDialog({
           !isDesktop && "pt-safe"
         )}
       >
-        <h2 id="signature-dialog-title" className="text-base font-semibold">Signature</h2>
+        <div className="min-w-0">
+          <h2 id="signature-dialog-title" className="truncate text-base font-semibold leading-tight">{title}</h2>
+          {covers && <p className="truncate text-xs tabular-nums text-muted-foreground">{covers}</p>}
+        </div>
         <button
           type="button"
           onClick={() => dismiss()}

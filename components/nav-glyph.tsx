@@ -52,6 +52,7 @@ const ln = (x1: string, y1: string, x2: string, y2: string, a?: string): El => [
 
 const GAUGE_ARC = "M3.34 19a10 10 0 1 1 17.32 0z"
 const BOOK = "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"
+const SIGMA = "M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
 const PLANE =
   "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"
 const PIN = "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
@@ -72,6 +73,12 @@ const GLYPHS: Record<GlyphKey, Glyph> = {
   },
   summary: {
     outline: [p("M3 3v16a2 2 0 0 0 2 2h16"), p("M18 17V9", "bar2"), p("M13 17V5", "bar1"), p("M8 17v-3", "bar0")],
+    body: [],
+    heavy: true,
+  },
+  // Sigma: the sum of it all, drawn on as it is chosen.
+  experience: {
+    outline: [p(SIGMA, "draw")],
     body: [],
     heavy: true,
   },
@@ -226,6 +233,8 @@ const ANIMS: Record<string, Motion> = {
   bar0: drawOn(0),
   bar1: drawOn(100),
   bar2: drawOn(200),
+  // sigma: written in one stroke.
+  draw: drawOn(0, 460),
   // `book-text`: the book lifts and rocks.
   book: {
     frames: [

@@ -101,7 +101,8 @@ export function SignatureCanvas({
   );
 
   const [selectedCrewId, setSelectedCrewId] = useState<string>(
-    initialSignature?.signerId || ""
+    // One person who can sign needs no choosing.
+    initialSignature?.signerId || (flightCrew.length === 1 ? flightCrew[0].id : "")
   );
   const [licenseInput, setLicenseInput] = useState<string>("");
   const fieldId = useId();
@@ -440,7 +441,7 @@ export function SignatureCanvas({
                 </p>
                 {initialSignature.signerLicenseNumber && (
                   <p className="text-xs text-muted-foreground">
-                    License: {initialSignature.signerLicenseNumber}
+                    Licence: {initialSignature.signerLicenseNumber}
                   </p>
                 )}
               </div>
@@ -550,13 +551,13 @@ export function SignatureCanvas({
               htmlFor={`${fieldId}-license`}
               className="text-xs font-medium text-muted-foreground uppercase tracking-wide"
             >
-              License Number
+              Licence Number
             </Label>
             {showLicenseInput ? (
               <Input
                 id={`${fieldId}-license`}
                 type="text"
-                placeholder="Enter license number"
+                placeholder="Enter licence number"
                 value={licenseInput}
                 onChange={(e) => setLicenseInput(e.target.value)}
                 disabled={disabled}

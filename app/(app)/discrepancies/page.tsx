@@ -290,6 +290,7 @@ export default function DiscrepanciesPage() {
         <DiscrepancyDetailPanel
           key={selectedNote.id}
           discrepancy={selectedNote}
+          flight={selectedNote.flightLogId ? flightsById.get(selectedNote.flightLogId) : undefined}
           onChanged={refresh}
           onClose={closeDetail}
         />
@@ -317,6 +318,7 @@ export default function DiscrepanciesPage() {
   }, [
     selectedNote,
     selectedFlightId,
+    flightsById,
     selectedId,
     isLoading,
     discrepancies.length,

@@ -80,3 +80,13 @@ describe("blockFollowersPatch — every writer, not only the form", () => {
     expect(blockFollowersPatch(used, { blockTime: "02:40", ifrTime: "00:30" })).toEqual({})
   })
 })
+
+describe("a figure an Auto-fill rule wrote, with its switch off since", () => {
+  const f = { blockTime: "01:16", ifrTime: "01:16", crossCountryTime: "01:16", sicTime: "01:16", manualOverrides: {} }
+  it("moves with the block it was", () => {
+    expect(blockFollowersPatch(f, { blockTime: "01:15" })).toEqual({ ifrTime: "01:15", crossCountryTime: "01:15" })
+  })
+  it("leaves a blank, and a figure that was never the block, alone", () => {
+    expect(blockFollowersPatch({ ...f, ifrTime: "00:00", crossCountryTime: "00:40" }, { blockTime: "01:15" })).toEqual({})
+  })
+})

@@ -13,6 +13,7 @@
 
 import type { LegalityModel, Requirement, RequirementState } from "./legality"
 import type { DutyStatus } from "./duty-status"
+import { PIC_FDP_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { tzFormatter } from "@/lib/utils/tz-format"
 
 /**
@@ -138,7 +139,7 @@ export function buildPilotStatus({
 }): PilotStatus {
   // An exceeded FDP outranks every standing requirement: it is the only thing
   // here that is happening RIGHT NOW rather than being true today.
-  const fdpExceeded = duty.phase === "on_duty" && duty.active?.exceeded === true
+  const fdpExceeded = duty.phase === "on_duty" && duty.active?.exceeded === true && !duty.active.extended
 
   const verdictState: AnnunciatorState = fdpExceeded
     ? "action_required"
@@ -156,7 +157,7 @@ export function buildPilotStatus({
   // catch — a roster can be wrong, and nothing else on the screen would say so
   // — and it is an ACTION because the fix is to tell the company, now, while
   // there is still time to move the duty.
-  const nextDutyIllegal = duty.next?.legalAtReport === false
+  const nextDutyIllegal = duty.next?.legalAtReport === false && !duty.next.restReduced
 
   const nextAction = deriveNextAction({
     legality,
@@ -204,6 +205,7 @@ export function buildPilotStatus({
  * | | Line | Tone |
  * |---|---|---|
  * | FDP over its maximum | FDP exceeded | action |
+ * | past it, on the commander's discretion | On discretion · 2:48 left | caution |
  * | next duty inside the rest owed | Rest short by 1:20 | action |
  * | rest still running | Rest until 22:00Z | caution |
  * | on duty | Sector 2 of 3 | current |
@@ -224,7 +226,11 @@ function deriveDutyAction({
   if (fdpExceeded && duty.active) {
     return { tone: "action_required", headline: "FDP exceeded", detail: "Notify company", href: "/fdp" }
   }
-  if (duty.next?.legalAtReport === false && duty.rest) {
+  if (duty.phase === "on_duty" && duty.active?.extended) {
+    const used = duty.active.fdpElapsedMinutes - duty.active.maxFdpMinutes
+    return { tone: "warning", headline: `On discretion · ${hoursMinutes(PIC_FDP_DISCRETION_MIN - used)} left`, href: "/fdp" }
+  }
+  if (duty.next?.legalAtReport === false && !duty.next.restReduced && duty.rest) {
     return {
       tone: "action_required",
       headline: `Rest short by ${hoursMinutes(duty.next.restShortfallMinutes)}`,
@@ -296,7 +302,7 @@ function deriveNextAction({
   // Ahead of rest itself, because it is the one thing here with an external
   // remedy and a deadline: the duty is rostered inside the rest period, and
   // the company is the only party who can move it.
-  if (duty.next?.legalAtReport === false && duty.rest) {
+  if (duty.next?.legalAtReport === false && !duty.next.restReduced && duty.rest) {
     return {
       tone: "action_required",
       headline: `Rest short by ${hoursMinutes(duty.next.restShortfallMinutes)}`,

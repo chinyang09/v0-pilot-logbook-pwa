@@ -9,6 +9,7 @@ import type {
 } from "@/types/entities/roster.types"
 import { addToSyncQueue, enqueueMany, getDeviceId } from "./sync-queue.store"
 import { diffFields } from "@/lib/sync/changes"
+import { isSameDutyByHand } from "@/lib/utils/roster/accepted-duty"
 import type { SyncChangeMeta } from "@/types/sync/sync.types"
 import {
   updateEntity,
@@ -151,11 +152,10 @@ export async function bulkUpsertScheduleEntries(
       // reconciler follows. A re-import re-creates it instead, which is right:
       // if the company report still carries the duty, the report is the
       // authority on whether it exists.
-      const existing = await userDb.scheduleEntries
-        .where("date")
-        .equals(entry.date)
-        .filter((e: ScheduleEntry) => e.dutyCode === entry.dutyCode && isLiveEntity(e))
-        .first()
+      const day = (await userDb.scheduleEntries.where("date").equals(entry.date).toArray()).filter(isLiveEntity)
+      // By its code — else the same duty put on by hand (`isSameDutyByHand`),
+      // which the report's copy takes the place of.
+      const existing = day.find((e) => e.dutyCode === entry.dutyCode) ?? day.find((e) => isSameDutyByHand(e, entry))
 
       if (existing) {
         const merged: ScheduleEntry = {
@@ -171,6 +171,9 @@ export async function bulkUpsertScheduleEntries(
         // re-upload of the same report — 22 sync rows for nothing, and an
         // import summary claiming "22 standby/ground duties" changed.
         if (changedFields.every((field) => field === "importedAt")) continue
+        // Nor is hearing the same from a newer report: written — it is what
+        // stops an older one undoing this day — but not counted as a change.
+        const restamped = changedFields.every((field) => field === "importedAt" || field === "reportAt")
         await userDb.scheduleEntries.put(merged)
         toEnqueue.push({
           type: "update",
@@ -179,7 +182,7 @@ export async function bulkUpsertScheduleEntries(
           changedFields,
           baseSeq: existing.serverSeq ?? 0,
         })
-        updated++
+        if (!restamped) updated++
       } else {
         const newEntry: ScheduleEntry = {
           ...entry,

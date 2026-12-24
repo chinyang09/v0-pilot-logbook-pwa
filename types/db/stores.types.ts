@@ -5,6 +5,7 @@
 import { DEFAULT_PALETTE_ID, type PaletteSeed } from "@/lib/theme/palette"
 import type { DraftGenerationConfig } from "@/types/entities/roster.types"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
+import type { BroughtForward } from "@/lib/utils/experience"
 
 export interface FieldOrder {
   flight: string[]
@@ -55,10 +56,26 @@ export interface AutoFillPreferences {
   solo: boolean
 }
 
+/** A report and debrief that took effect on a day — a change of company, or of its manual. */
+export interface DutyTimeChange {
+  /** YYYY-MM-DD: duties dated from here take it. */
+  from: string
+  report: number
+  debrief: number
+}
+
 export interface DutyTimeDefaults {
+  /** Report before the scheduled OUT and debrief after the last IN, before any dated change. */
   minutesBeforeOut: number
   minutesAfterIn: number
-  /** Regulatory authority used for FTL limits (CAAS, FAA, EASA). Defaults to CAAS. */
+  /** Dated changes to the two (`lib/utils/roster/duty-times.ts`). */
+  changes: DutyTimeChange[]
+  /** Engine warm-up (`lib/briefing/warm-up.ts`): off longer than this, minutes… */
+  warmUpAfterMin: number
+  /** …and the idle minutes past it and short of it; null until the pilot says. */
+  warmUpLongMin: number | null
+  warmUpShortMin: number | null
+  /** Not read: every duty is worked out by CAAS's Fifth Schedule. Kept because accounts store it. */
   regulationType?: "CAAS" | "FAA" | "EASA"
 }
 
@@ -155,6 +172,10 @@ export const DEFAULT_AUTO_FILL_PREFERENCES: AutoFillPreferences = {
 export const DEFAULT_DUTY_TIME_DEFAULTS: DutyTimeDefaults = {
   minutesBeforeOut: 60,
   minutesAfterIn: 30,
+  changes: [],
+  warmUpAfterMin: 120,
+  warmUpLongMin: null,
+  warmUpShortMin: null,
   regulationType: "CAAS",
 }
 
@@ -165,7 +186,7 @@ export const DEFAULT_IMPORT_DEFAULTS: ImportDefaults = {
 export type BottomNavTab =
   | "dashboard" | "logbook" | "roster" | "aircraft"
   | "crew" | "airports" | "currencies" | "settings" | "account"
-  | "fdp" | "discrepancies" | "bin" | "summary" | "import"
+  | "fdp" | "discrepancies" | "bin" | "summary" | "import" | "experience"
 
 export interface NavigationPreferences {
   /** Two to four tabs, in the bar's order (`normaliseNavTabs`). */
@@ -191,6 +212,8 @@ export interface UserPreferences {
   navigation?: NavigationPreferences
   importDefaults?: ImportDefaults
   logging?: LoggingPreferences
+  /** Hours flown before this logbook (`lib/utils/experience.ts`). */
+  experienceBefore?: BroughtForward[]
   createdAt: number
   updatedAt: number
 }

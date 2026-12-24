@@ -113,8 +113,11 @@ export function SettingsRow({
           className={cn(
             // Blend the input into the row: no box/shadow/border, and keep the
             // same font size as the read-only value (override the base md:text-sm).
-            "text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
+            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
             uppercase && "uppercase placeholder:normal-case",
+            // Free text takes the row left of its label: capped at 200px, a
+            // long name was cut with half the row empty.
+            !maxLength && !description && inputMode === undefined && "flex-1 max-w-none",
             // A count is a few digits; reserving a text field's width for it
             // is what broke its label over three lines.
             (inputMode === "numeric" || inputMode === "decimal") && "max-w-[6rem]"
@@ -231,11 +234,34 @@ export function SelectRow<T extends string>({
 /**
  * A read-only row for display-only fields. Alias for SettingsRow with readOnly=true.
  */
-export function ReadOnlyRow({ label, value }: { label: string; value: string }) {
+export function ReadOnlyRow({ label, value, over = false }: { label: string; value: string; /** Past its limit. */ over?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
       <span className="shrink-0 text-foreground">{label}</span>
-      <span className="min-w-0 text-right text-muted-foreground">{value || "-"}</span>
+      <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
+    </div>
+  )
+}
+
+/** A row that says something, with what can be done about it at its end. */
+export function ValueRow({
+  label,
+  description,
+  value,
+  action,
+}: {
+  label: string
+  description?: string
+  value?: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
+      <span className="flex min-w-0 flex-col">
+        <span className="text-foreground">{label}</span>
+        {description && <span className="text-xs text-muted-foreground">{description}</span>}
+      </span>
+      {action ?? <span className="shrink-0 text-muted-foreground">{value}</span>}
     </div>
   )
 }

@@ -265,7 +265,7 @@ export function FlightCardBody({
         planned && "text-primary dark:text-primary/85"
       )}
     >
-      <div className="flex flex-col items-center justify-start shrink-0 w-16">
+      <div className="flex flex-col items-center justify-start shrink-0 w-[4.25rem]">
         <div className={cn("text-6xl font-bold leading-none tracking-tight", unlogged && "text-status-warning")}>{day}</div>
         <div
           className={cn(

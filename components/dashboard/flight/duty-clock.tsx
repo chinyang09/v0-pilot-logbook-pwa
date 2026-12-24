@@ -11,9 +11,11 @@
  * | the pointer is | State | Line |
  * |---|---|---|
  * | before the duty (in the rest) | Off Duty | "Next duty in 5:20" — the rest short, or a live delay into the maximum, instead |
+ * | a leg due down over an hour ago, no IN | Not Logged | "Log TR134's IN" (`unloggedLegIndex`) — amber, whatever the FDP clock would say |
  * | inside its FDP | On Duty | "2:35 FDP left" at that instant; on duty now, a live delay or an exceeded FDP first |
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
+ * | a simulator day | Off / On Duty | "Simulator in 5:20", "2:10 left" — no FDP, it has none |
  * | nothing ahead | Off Duty | the rest to legal |
  *
  * A duty on another day than today names it, muted at the right. The card
@@ -22,8 +24,10 @@
  */
 
 import { cn } from "@/lib/utils"
+import { stateLine } from "@/lib/utils/dashboard/state-line"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
+import { discretionOf, isCovered } from "@/lib/utils/roster/discretion"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { scheduledInMs } from "@/lib/utils/flight-day"
 import * as React from "react"
@@ -135,7 +139,7 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
     return make(w.startMs, w.startMs, w.startMs + fdpMinutesOf(dp) * MIN, dp.maxFdpMinutes, duty.index < 0)
   }
   if (phase === "on_duty" && active) {
-    if (active.maxFdpMinutes <= 0) return null
+    if (active.maxFdpMinutes <= 0 && !active.notFdp) return null
     const fdpOpen = active.startMs - (active.fdpElapsedMinutes - active.elapsedMinutes) * MIN
     // "Sch" is the SCHEDULE — the last leg's scheduled IN, the STA the flight
     // tile prints. It read the OUT + the planned block once off blocks, which
@@ -149,17 +153,24 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
   return null
 }
 
+/** `min` past the maximum: covered by the commander's discretion recorded for the duty (amber), or a breach (red). */
+export function overTone(brief: FlightBrief, min: number): "fail" | "caution" | undefined {
+  if (min <= 0) return undefined
+  return isCovered(discretionOf(brief.duty.legs)?.fdp, min, "fdp") ? "caution" : "fail"
+}
+
 /** The three figures of a flight duty: its start, the FDP and the IN, each against its maximum. */
 function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
-  const over = c.maxMin > 0 && c.fdpMin > c.maxMin
+  const over = c.maxMin > 0 ? overTone(brief, c.fdpMin - c.maxMin) : undefined
   return [
     { key: "start", label: "Report", value: brief.clock(c.startMs), morph: "duty-start" },
     {
       key: "fdp",
-      label: "FDP",
+      // A duty of positioning alone is no flight duty period (para 8).
+      label: brief.duty.period?.dutyKind === "positioning" ? "Duty" : "FDP",
       value: formatDutyClock(c.fdpMin),
       max: c.maxMin > 0 ? formatDutyClock(c.maxMin) : undefined,
-      tone: over ? "fail" : undefined,
+      tone: over,
       morph: "duty-fdp",
       maxMorph: "duty-fdp-max",
     },
@@ -170,7 +181,7 @@ function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
       label: brief.duty.legs.length > 1 ? "Last IN" : "IN",
       value: brief.clock(c.inMs),
       max: c.latestMs !== null ? brief.clock(c.latestMs) : undefined,
-      tone: over ? "fail" : undefined,
+      tone: over,
       live: true,
       morph: "duty-in",
       maxMorph: "duty-in-max",
@@ -179,11 +190,16 @@ function coreFigures(brief: FlightBrief, c: DutyCore): DutyFigure[] {
 }
 
 /** How far the FDP sits inside (or past) its maximum, as a line: "2:35 under max FDP". */
-function marginHeadline(c: DutyCore): { headline: string; over: boolean } | null {
+function marginHeadline(brief: FlightBrief, c: DutyCore): { headline: string; over: "fail" | "caution" | undefined } | null {
   if (c.maxMin <= 0) return null
   const m = c.maxMin - c.fdpMin
-  return m < 0 ? { headline: `${formatDutyClock(-m)} over max FDP`, over: true } : { headline: `${formatDutyClock(m)} under max FDP`, over: false }
+  const over = overTone(brief, -m)
+  return { headline: over ? overLine(-m, over) : `${formatDutyClock(m)} under max FDP`, over }
 }
+
+/** "0:04 over max FDP", or — recorded — "0:04 on discretion". */
+const overLine = (min: number, tone: "fail" | "caution") => `${formatDutyClock(min)} ${tone === "caution" ? "on discretion" : "over max FDP"}`
+const stateOf = (tone: "fail" | "caution" | undefined) => (tone === "fail" ? "action_required" : tone === "caution" ? "warning" : "current")
 
 /**
  * A reported delay that eats into the FDP maximum, said as the tile's line
@@ -195,7 +211,10 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
   const e = brief.duty.estimate
   if (!e || e.kind === "scheduled") return null
   const room = Math.round((latestMs - e.ms) / MIN)
-  if (room < 0) return { headline: `Est. IN ${formatDutyClock(-room)} past max`, tone: "fail" }
+  if (room < 0) {
+    const tone = overTone(brief, -room) ?? "fail"
+    return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} on discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
+  }
   if (room < 60) return { headline: `Est. IN ${formatDutyClock(room)} to max`, tone: "caution" }
   return null
 }
@@ -224,6 +243,25 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
     const before = t < sb.startMs
     const inside = !before && t < sb.endMs
     const short = before && r ? !r.compliant : false
+    if (sb.sessions) {
+      return {
+        state: inside ? (sb.about ? sb.code : "On Duty") : before ? "Off Duty" : "Duty Complete",
+        stateTone: short ? "action_required" : "current",
+        headline: short
+          ? `Rest short by ${formatDutyClock(r!.requiredRestMinutes - r!.restMinutes)}`
+          : before
+            ? `${sb.code} in ${spanText((sb.startMs - t) / MIN)}`
+            : inside
+              ? `${formatDutyClock(Math.round((sb.endMs - t) / MIN))} left${sb.sessions.length ? " in sim" : ""}`
+              : `${formatDutyClock(len)} ${sb.sessions.length ? "in sim" : "on duty"}`,
+        when: whenOf(sb.startMs),
+        figures: [
+          { key: "begin", label: "Start", value: clock(sb.startMs), morph: "duty-from" },
+          { key: "until", label: "End", value: clock(sb.endMs), morph: "duty-until" },
+        ],
+        tone: short ? "fail" : null,
+      }
+    }
     return {
       state: inside ? `On ${sb.code}` : before ? "Off Duty" : `${sb.code} Done`,
       stateTone: short ? "action_required" : "current",
@@ -250,12 +288,15 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
 
   if (core) {
     const figures = coreFigures(brief, core)
-    const over = core.maxMin > 0 && core.fdpMin > core.maxMin
+    const over = core.maxMin > 0 ? overTone(brief, core.fdpMin - core.maxMin) : undefined
     const late = following && duty.index === 0 && core.latestMs !== null ? estimateConcern(brief, core.latestMs) : null
     const when = whenOf(core.startMs)
 
     /* On duty NOW, following the clock: the FDP left — a live delay into the
        maximum, or an FDP already past it, first. */
+    if (following && duty.unlogged) {
+      return { state: "Not Logged", stateTone: "warning", headline: `Log ${duty.unlogged.flightNumber || "the leg"}’s IN`, figures, tone: "caution" }
+    }
     if (following && duty.index === 0 && phase === "on_duty" && active) {
       const left = active.maxFdpMinutes - active.fdpElapsedMinutes
       return {
@@ -264,7 +305,7 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
         headline:
           late && stateTone === "current"
             ? late.headline
-            : active.exceeded
+            : active.exceeded || active.notFdp
               ? status.dutyAction.headline
               : `${formatDutyClock(Math.max(0, left))} FDP left`,
         figures,
@@ -275,40 +316,43 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
     /* Before it: in the rest — how long until it, unless the rest is short. */
     if (t < core.startMs) {
       const r = duty.index !== 0 ? duty.period?.restBefore : null
-      const short = r ? !r.compliant : duty.index === 0 && stateTone === "action_required"
-      const shortLine = r && !r.compliant ? `Rest short by ${formatDutyClock(r.requiredRestMinutes - r.restMinutes)}` : status.dutyAction.headline
+      const owed = r && !r.compliant ? r.requiredRestMinutes - r.restMinutes : 0
+      const reduced = owed > 0 && isCovered(discretionOf(duty.legs)?.rest, owed, "rest")
+      const short = r ? !r.compliant && !reduced : duty.index === 0 && stateTone === "action_required"
+      const shortLine = r && !r.compliant ? `Rest short by ${formatDutyClock(owed)}` : status.dutyAction.headline
       return {
         state: following && phase === "post_duty" ? "Duty Complete" : "Off Duty",
         stateTone: short ? "action_required" : late ? (late.tone === "fail" ? "action_required" : "warning") : "current",
         headline: short ? shortLine : late ? late.headline : `Next duty in ${spanText((core.startMs - t) / MIN)}`,
         when,
         figures,
-        tone: short || over ? "fail" : (late?.tone ?? (duty.index === 0 ? toneNow : null)),
+        tone: short ? "fail" : (over ?? late?.tone ?? (duty.index === 0 ? toneNow : null)),
       }
     }
 
     /* Inside its FDP, at the pointer: what is left of the maximum then. */
     if (t < core.inMs && core.maxMin > 0) {
       const left = core.maxMin - Math.round((t - core.fdpStartMs) / MIN)
+      const past = overTone(brief, -left)
       return {
         state: "On Duty",
-        stateTone: left < 0 ? "action_required" : "current",
-        headline: left < 0 ? `${formatDutyClock(-left)} over max FDP` : `${formatDutyClock(left)} FDP left`,
+        stateTone: stateOf(past),
+        headline: past ? overLine(-left, past) : `${formatDutyClock(left)} FDP left`,
         when,
         figures,
-        tone: over ? "fail" : null,
+        tone: over ?? null,
       }
     }
 
     /* Past its last on-blocks: how it ran against its maximum. */
-    const margin = marginHeadline(core)
+    const margin = marginHeadline(brief, core)
     return {
       state: "Duty Complete",
-      stateTone: margin?.over ? "action_required" : "current",
+      stateTone: stateOf(margin?.over),
       headline: margin?.headline ?? "No FDP limit",
       when,
       figures,
-      tone: margin?.over ? "fail" : null,
+      tone: margin?.over ?? null,
     }
   }
 
@@ -401,8 +445,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
   const cols = inCard ? 3 : (size?.cols ?? 3)
   const rows = inCard ? 2 : (size?.rows ?? 1)
   const fatigue = cols >= 1.25 ? circadianWords(brief) : []
-  // The day and the load only where the state keeps its words beside them.
-  const aside = cols >= 1.25 ? [view.when, ...fatigue].filter(Boolean).join(" · ") : ""
+  const { state, aside } = cols >= 1.25 ? stateLine(view.state, view.when, fatigue, cols) : { state: view.state, aside: "" }
   return (
     <section aria-label="Duty and FDP" className={cn("flex min-h-0 flex-1 flex-col", !inCard && "duty-face")}>
       {/* The state's words give way first where a short tile cannot hold them
@@ -410,7 +453,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
           headline under them says it, in the state's colour. */}
       <div className="duty-state flex min-w-0 items-baseline gap-2">
         <p className={cn("flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold uppercase tracking-[0.14em]", t.text)} data-morph="duty-state" suppressHydrationWarning>
-          {view.state}
+          {state}
         </p>
         {/* Its day where it is not today's, and what the duty asks of the
             body — an early start, a late finish, the WOCL: facts to plan by,
@@ -431,7 +474,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
         suppressHydrationWarning
         data-morph="duty-headline"
       >
-        {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : view.headline}
+        {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : cols < 2.5 ? view.headline.replace(ON_DISCRETION, "$1 disc. left") : view.headline}
       </p>
       {/* A tile with height to spare draws the FDP as a bar between the line
           and the figures, rather than leaving the middle empty (Dec 2026).
@@ -480,7 +523,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // timeline draws a duty running late; the schedule stays the IN figure's.
   const est = brief.duty.current && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
   const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
-  const offDuty = fdpEnd + POST_FLIGHT_CHECK_MIN * 60_000
+  const offDuty = fdpEnd + (brief.duty.period?.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000
   const end = Math.max(max, offDuty)
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - from) / (end - from)) * 100))
   const box = (a: number, b: number): React.CSSProperties => ({ left: `${pct(a)}%`, width: `${Math.max(0, pct(b) - pct(a))}%` })
@@ -509,7 +552,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
       {toFly && max > fdpEnd && <span className="absolute inset-y-0 rounded-[6px] border border-dashed border-foreground/30" style={box(c.fdpStartMs, max)} />}
       {/* The FDP, to the last on-blocks. */}
       <span className="absolute inset-y-0 rounded-[6px] border border-foreground/30" style={{ ...box(c.fdpStartMs, fdpEnd), background: FDP_FILL }} />
-      {fdpEnd > max && <span className="absolute inset-y-0 rounded-r-[6px] bg-destructive/85" style={box(max, fdpEnd)} />}
+      {fdpEnd > max && <span className={cn("absolute inset-y-0 rounded-r-[6px]", overTone(brief, Math.round((fdpEnd - max) / 60_000)) === "caution" ? "bg-status-warning" : "bg-destructive/85")} style={box(max, fdpEnd)} />}
       {/* The flying: flown in ink, still to fly in the accent. */}
       {brief.duty.times.map((t, i) => {
         const flown = !!brief.duty.legs[i]?.inTime
@@ -540,6 +583,9 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   )
 }
 
+/** The one headline too long for half a phone's row: "On discretion · 2:50 left". */
+const ON_DISCRETION = /^On discretion · (.+) left$/
+
 /** The duty's line in fewer words, for a narrow tile: "Legal from 22:00Z" → "Legal 22:00Z". */
 export function compactHeadline(text: string): string {
   return text
@@ -548,6 +594,8 @@ export function compactHeadline(text: string): string {
     .replace(/^Rest until /, "Rest ")
     .replace(/ max FDP$/, " max")
     .replace(/ FDP left$/, " left")
+    .replace(ON_DISCRETION, "$1 disc. left")
+    .replace(/ on discretion$/, " on disc.")
     .replace(/ before it$/, "")
 }
 

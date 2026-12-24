@@ -38,6 +38,7 @@ import { useAirportInfo } from "@/hooks/use-airport-info"
 import { refreshBriefingCaches, useBriefingNote } from "@/hooks/data/use-briefings"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
 import { saveBriefingNote } from "@/lib/db"
+import { warmUpAnswer, warmUpRuleOf, type WarmUpRule } from "@/lib/briefing/warm-up"
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
@@ -161,9 +162,9 @@ function whereLine(a: AircraftAnswer, clock: (ms: number) => string): string {
 /** "Engines off about 1:10 at STD" — off a landing it is about; off our own IN it is so. */
 const enginesLine = (w: AeroplaneAnswer): string => (w.offMin === null ? "" : `Engines off ${w.state === "ours" ? "" : "about "}${spanText(w.offMin)} at STD`)
 
-export function aircraftSummary(a: AircraftAnswer, defects: string, clock: (ms: number) => string): string {
+export function aircraftSummary(a: AircraftAnswer, defects: string, clock: (ms: number) => string, rule: WarmUpRule): string {
   const name = [a.registration, a.type].filter(Boolean).join(" ") || "Not assigned yet"
-  return [a.other ? `${name}, OFP has ${a.other}` : name, a.registration ? whereLine(a, clock) : "", a.status === "done" ? enginesLine(a.answer) : "", defects ? "Defects noted" : ""].filter(Boolean).join(" • ")
+  return [a.other ? `${name}, OFP has ${a.other}` : name, a.registration ? whereLine(a, clock) : "", a.status === "done" ? enginesLine(a.answer) : "", a.status === "done" ? (warmUpAnswer(a.answer.offMin, rule)?.text ?? "") : "", defects ? "Defects noted" : ""].filter(Boolean).join(" • ")
 }
 
 export const aircraftTone = (a: AircraftAnswer): "stop" | "caution" | null => (a.other || (a.status === "done" && a.answer.late) ? "caution" : null)
@@ -191,10 +192,13 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
   const { preferences } = usePreferences()
   const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
   const defects = useBriefingNote("aircraft", a.registration || null)
-  // The rule is the TYPE's: every aeroplane of it warms up alike.
+  // The rule is the pilot's (Settings › Company Rules); a note per TYPE says
+  // what it cannot, since engines differ.
+  const w = a.answer
+  const rule = warmUpRuleOf(preferences.dutyTimeDefaults)
+  const idle = a.status === "done" ? warmUpAnswer(w.offMin, rule) : null
   const warmUp = useBriefingNote("aircraft", a.type || null)
   const save = (ref: string, notes: string) => void saveBriefingNote("aircraft", ref, { notes }).then(refreshBriefingCaches)
-  const w = a.answer
   const mel = b?.fuel.additionalReasons.find((r) => r.reason.toUpperCase() === "MEL" && r.kg > 0)
   const asked = a.status === "done" || a.status === "failed" || (a.status === "none" && !!a.registration)
   return (
@@ -237,12 +241,14 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
                 {spanText(w.offMin)} <span className="text-muted-foreground">to {clock(question.offMs)}</span>
               </Line>
             )}
+            {idle && <Line label="Warm-Up">{idle.text}</Line>}
             {a.status === "done" && w.late && <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning">Under 30 minutes to turn it round by your STD.</p>}
             {a.type && (
               <OwnNote
-                label={`Warm-Up · ${a.type}`}
+                label={`Warm-Up Note · ${a.type}`}
                 value={warmUp?.notes ?? ""}
-                placeholder="Your FCOM's idle time after start"
+                placeholder="Anything this engine needs besides"
+                foot={rule.longMin === null ? "Set the idle minutes in Settings › Company Rules." : undefined}
                 onCommit={(t) => save(a.type, t)}
               />
             )}

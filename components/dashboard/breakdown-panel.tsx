@@ -103,7 +103,7 @@ export function BreakdownPanel({
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               Role &amp; Conditions
             </p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 @[22rem]:grid-cols-3 @[34rem]:grid-cols-2">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 @[26rem]:grid-cols-3 @[34rem]:grid-cols-2">
               {roles.map((r) => (
                 <MagnitudeRow
                   key={r.key}

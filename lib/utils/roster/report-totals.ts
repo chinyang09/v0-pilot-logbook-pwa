@@ -190,6 +190,9 @@ export function logbookTotals(input: LogbookTotalsInput): ReportTotals {
     } else if (dp.dutyKind === "training") {
       dutyMinutes += dp.dutyMinutes
       trainingDays.add(day)
+    } else if (dp.dutyKind === "ground") {
+      // Duty in full, as the two training days are in the October report.
+      dutyMinutes += dp.dutyMinutes
     }
   }
 

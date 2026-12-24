@@ -1,6 +1,6 @@
 /**
  * Segmented tabs — THE segmented choice: the import dialogs' bucket
- * switcher, the Quick Check's mode, the discrepancy tabs, the add-aircraft
+ * switcher, the Legality Check's clock, the discrepancy tabs, the add-aircraft
  * mode, and the custom palette's vividness and depth.
  *
  * On the ACTION SURFACE (`.control-surface`, the control layer),

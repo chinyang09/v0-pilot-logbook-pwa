@@ -60,7 +60,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 
 | Area | What it pins down |
 |---|---|
-| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass timeline sums and acclimatisation equal their per-item definitions, the rolling windows in six time zones, the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Quick Check's violations, what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
+| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
@@ -72,8 +72,17 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
+| `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
+| `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
+| `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
+| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
+| `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
+| `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
+| `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away, unknown days, no names |
+| `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
@@ -117,6 +126,7 @@ app/                              # Next.js App Router
     ├── airports/                 #   Airport reference
     ├── crew/                     #   Personnel management
     ├── roster/                   #   Schedule management
+    ├── experience/               #   Career totals (lib/utils/experience.ts)
     ├── currencies/               #   Certificate tracking
     ├── discrepancies/            #   Pilot-vs-company comparisons + import notes
     ├── recently-deleted/         #   Deleted records, restorable for 30 days
@@ -967,11 +977,49 @@ whose proposed changes were all turned down is not recalculated either, and
 what is recalculated follows the pilot's Auto-fill switches. A CURRENCY takes a
 report's expiry only (`currency-import.ts`): never its name, warning days or
 switch, nothing with "Update From Schedule" off, nothing from an older report,
-and never a binned one.
+never a binned one, and never over a LATER date the pilot typed
+(`lastUpdatedFrom: "manual"`): they have renewed it and the company's record
+is behind — the next report used to put a renewed medical back to its old
+date, unsaid (Dec 2026). What it did about each document is SAID
+(`documentChange`): the old expiry struck through beside the new, "Added", or
+"Yours kept · report has 31 Jan 27", in the finished import's dialog and under
+Last Roster (`RosterRead.documents`); a first import, which adds them all,
+lists none.
 
 `detectEditReasons` runs **before** classification, so anything the user
 authored (signature, remarks, manual overrides, edited-after-sync) routes to
 `edited_conflict` regardless of which bucket the field is in.
+
+**What a report asks before adding** (`needsAnswer`, `plan-summary.ts`, Dec
+2026, the pilot's-day audit). A flight the pilot DELETED (still in the Bin —
+`binnedCopyOf`: same date, number and route) came back with the next upload
+as an ordinary `create`, often with no review opened at all, so a cancelled
+sector returned unsaid. And an op carrying `timesUncertain` was withheld by
+the plan but applied by the review dialog, whose own copy of the rule left
+that out. Both are now the review's **Check** tab: unticked, saying why ("You
+deleted this 2 days ago"), and an import that has any always opens the review.
+`isAutoApplied` is the ONE rule for the plan and the dialog. Simulator
+sessions and roster days still come back: there the report is the authority.
+
+**A new roster is read for what it no longer SAYS** (`lib/utils/roster/roster-diff.ts`,
+Dec 2026, the pilot's audit). Roster duties were only ever ADDED: a standby
+the company turned into leave stayed beside it for good (production held four
+such days), counted toward the limits and could be the deck's next duty; and
+an OLDER report put back what a newer one had withdrawn.
+
+| | Rule |
+|---|---|
+| the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
+| a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`. Nor does it offer a flight a newer report brought for removal |
+| a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
+| a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
+| said | `rosterChanges`: each changed day, what stood there struck through beside what does now, in the finished import's dialog and kept on the Import page as **Last Roster** with when the report was generated (`recordRosterRead`). Only days inside what was held: a new month is a new roster, not a list of changes |
+
+Simulator sessions are paired with the logged ones ALL TOGETHER
+(`pairSimSessions`): codes first, start times for what is left. One at a time,
+EBT1 took EBT2 a day later at the same hour for a copy of itself and binned
+it. A session's date is shifted to UTC with its time, as a ground duty's is.
 
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
@@ -1211,7 +1259,7 @@ attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
 
 | | Answers | Rule |
 |---|---|---|
-| Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. The app gives the TIME and never the idle minutes: they are the FCOM's, by engine, which it does not hold — the pilot keeps the rule per TYPE (`note:aircraft:A21N`) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
+| Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. Whether that wants the longer idle after start is the pilot's own rule (`warm-up.ts`, Settings › Company Rules; the minutes unset until they say); a note per TYPE (`note:aircraft:A21N`) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
 | Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force over a FIR of the route — an area the nav log misses is left out | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
@@ -1544,6 +1592,83 @@ A simulator carries its duration in `simulatedInstrumentTime`, NOT `blockTime`
 (which stays `00:00`), so it never reaches flight-hour totals;
 `entryDuration()` is what a card should display. The flight form's **Type** row
 sits above the date and moves the duration across when the type changes.
+
+### A Diversion (`lib/utils/diversion.ts`, Dec 2026)
+
+A flight that landed somewhere else had one way in: change its arrival. That
+lost where it had been going, and the leg flown on had to be made by hand
+before the duty, the FDP and the rest counted it.
+
+| | Rule |
+|---|---|
+| stored | `FlightLog.diversion` (schema 11): `{icao, iata, timezone, at, onwardId?}` — where it was GOING; `arrivalIcao` is where it LANDED, so every reader of an arrival is right as it stands. The FIRST plan is kept through a second choice, and choosing the planned airport again clears it |
+| offered | on the Flight Deck's leg itself, under Out / Off / On / In, only while a leg of the duty in progress is in the air ("Not landing at WSSS? **Divert ›**" — `DivertLeg`; in the card's title bar it cut the title to "F…" at 360px); in the flight form, once a begun flight's arrival has been changed ("Was WSSS. Did it divert?" — `DivertNote`, off `replaced-arrival.ts`) |
+| the panel | `DivertPanel` in the detail panel, `divert:<flight>` (`divert-key.ts`, `FlightDetail`): Landed At (the OFP's alternates, aerodromes near, on the way, back to the departure, or any airport), then Fly On to the planned airport — number, expected OUT / IN in UTC, a first guess of an hour on the ground and the distance —, then the DUTY WITH IT: sectors, FDP against its maximum, latest IN (`diversionDuty`, the real pipeline). Undo in the toast; Not Diverted in the panel |
+| the leg on | an ordinary flight with SCHEDULED times, so the timeline, FDP, lookups and Next Leg know it. A diverted leg hands no delay on (its schedule was to somewhere else — `estimateDutyIn`); a leg never leaves before the one ahead of it has landed and turned round |
+| FDP | every sector counts, the one flown on included, against the ordinary maximum — the owner's reading (24 Dec 2026: "if FDP allows it will still fall under the same. It has to abide by fifth schedule"). Nothing special is allowed for a diversion; the schedule's own wording on one was never found |
+| imports | a report still carrying the planned destination changes nothing, one naming a third airport is still heard; the leg flown on is never offered for deletion by a report that lacks it |
+
+### The Commander's Discretion (`lib/utils/roster/discretion.ts`, 24 Dec 2026)
+
+The owner's TR124 / TR125 of 23 Dec ran 12:19 against 12:15 and read as a
+breach for ever ("Yes we need it").
+
+| | Rule |
+|---|---|
+| stored | `FlightLog.discretion` (schema 13): `{fdp?, rest?}`, each `{reason, note?, at}` — a fact about the DUTY, kept on one of its flights (the last operated for an FDP, the first for a rest, or wherever it already is: `discretionHolder`). `DutyPeriod.discretion` is read off its flights as it is built and carried through every merge |
+| covers | `isCovered`: recorded, and past the limit by no more than 3:00 (FDP) or 2:00 (rest). Then the duty is EXTENDED (`DutyBlock.extended`, `ActiveDuty.extended`), the rest REDUCED (`RestBefore.reduced`, `NextDuty.restReduced`): amber wherever it was red, the figures never changed. Past the cap it is still a breach; a schedule has none |
+| recorded | `DiscretionPanel` in the detail panel (`extend:<flight>` / `shorten:<flight>`, `divert-key.ts`): what it came to, how much of the allowance, on a duty still being flown the latest IN with it; the REASON is all that is asked. Undo in the toast; Share Report (`discretionReport`: text, no names); Remove |
+| offered | the Flight Deck's duty card, once the duty is past its maximum or a live estimate puts it there; the FDP page's duty and rest details. It may be recorded on a SIGNED flight — it is no figure the signature certifies — by the pilot, never by an import |
+| found | the FDP page lists an FDP past its maximum and a rest too short (four weeks back, and ahead) until it is recorded: a short rest was red on the chart and in no list. A tap opens that duty or rest |
+
+### The flight form is in the order a flight is FINISHED (24 Dec 2026)
+
+Off the owner's own edits (which fields each flight's `fieldVersions` say were
+changed alone): PF / PM on one leg of nearly every duty — a report brings every
+leg as PF —, an ILS with its runway typed on every leg flown, the captain's
+signature. They were three screens apart. So: FLIGHT, DUTY, APPROACHES,
+SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
+
+- **The runway is a tap** (`RunwayChoice`, `runwayEnds`): the arrival airport's
+  own ends, off the geometry the device keeps. On a leg this pilot flew with no
+  approach yet a tap writes the ILS and its runway; on one added with its
+  runway blank, the runway. An airport it does not know: typed, as before.
+- **The signature is a row**, not a section to open first.
+- **PF / PM is on the Flight Deck's leg** (`WhoFlies`, `useSetPilotFlying`),
+  where it is agreed; the role and the counts follow as in the form.
+- **The captain is asked while they are there** (`UnsignedAsk`): under the crew
+  on the flight card, within a day of the duty, "4 sectors not signed yet ·
+  Sign" — the Experience page's own `SignSet`, `unsignedWith` for that captain.
+
+### Ground duties, and a flight cancelled after the report (24 Dec 2026)
+
+The owner's rulings: "if I have reported then it counts as duty"; a ground
+course "counts as duty but not flight duty. You can do a check with my schedule
+report". The October report agrees: its 64:48 duty hours are 52:48 of flight
+duties and the 12:00 of its two training days, in full. They were drawn on the
+timeline and counted ZERO, and no rest was measured from them.
+
+| | Rule |
+|---|---|
+| a ground duty | `lib/utils/roster/ground-duty.ts`: a roster entry of type ground, training or positioning WITH a window is a `DutyPeriod` of kind `ground` — whole toward the 14 and 28 days, rest checked before and after it (para 3), no FDP maximum. No times (an "Available Day") = no hours. A training or positioning entry the logbook already has (a simulator, a positioning sector over the same time) is left out |
+| run into another duty | less than ten hours apart they are ONE duty period (`joinGroundDuties`, in the pipeline after the merge): before a flight, the FDP opens at the ground duty's report and the table is entered there (the stricter reading, as paras 2(1)(b) and 9(2) have it for positioning and a simulator); after one, the duty runs on and the FDP still ends at the last on-blocks. The joined duty keeps the FLIGHT duty's id. Never past a day in all — that is a rest too short, and is said so |
+| cancelled after the report | `cancelled-duty.ts` (pure), `cancel-flight.ts` (writes): the sector(s) go to the Bin and a ground duty `CNX`, "Cancelled TR438 WSSS–WADD, TR439", keeps the hours from the report to the release. With a sector already flown it runs from that sector's IN, and joins it. The later sectors of the duty go with it unless switched off |
+| offered | in the flight form under In, once the report has passed and no time is on it (`CancelledNote` — under the four times, never above: it goes when an Out is stamped); on the Flight Deck's leg from its STD while still on blocks (`CancelledLeg`, the Divert line's place). `cancel:<flight>` opens `CancelledPanel`: Reported, Released (now, while it is fresh), and what counts — duty, no FDP, legal from — before it is saved. Undo in the toast |
+| the Flight Deck | a ground duty is chosen and read as a simulator day is (`brief.duty.standby` with `sessions: []` and `about`) |
+
+### Experience — the career's total (`/experience`, `lib/utils/experience.ts`, Dec 2026)
+
+The Summary answers "what did this period come to"; a licence form, an
+application or an insurer asks for the total carried forward. Sidebar › under
+Summary, a tab choice, and Career ↗ on the Summary's first block.
+
+| | |
+|---|---|
+| total | BLOCK, sectors, landings; the last 28 days, 90 days, 6 and 12 months. A positioning sector is nothing, a simulator session its own line |
+| Flown As / Conditions / Takeoffs & Landings / Types | two figures a row, 12 months and total (`FigureSection`), every category named by `TIME_CATEGORIES`, one holding nothing not shown; a type opens its own panel. Types resolve as the Summary's do (`aircraftTypeResolver`) |
+| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet opens the sectors by captain, with the next flight rostered together, each opening its flight to be signed. Under CAAS "P1 with Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
+| Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the totals and on their type, NEVER in a recent window. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
+| share | the figures as text (`experienceText`), off the header |
 
 ### The Dashboard — TWO pages, two routes
 
@@ -1988,6 +2113,14 @@ pilot's OWN arrangement, never stored — the duty takes the flights' place
 GROWING into it, a whole row or column along an edge at a time; no tile moves
 away or shrinks. Arrange shows the stored arrangement as it is (the empty
 cells included) — it is the flight duty's home screen being arranged.
+
+**A SIMULATOR day is a duty with no flying in it** (Dec 2026, the pilot's
+audit), so it goes through the same field (`brief.duty.standby`, with its
+`sessions`): the duty tile takes the flights' place and says "Simulator in
+15:45", "2:57 left in sim", Start and End; the card adds the session, where
+and the instructor, and **Open ›** to its entry. It was taken for a flight
+duty: an empty "SIM" tile, an "FDP" of 4:00 it has none of, and "Off Duty"
+while in it. A positioning-only duty's figure is "Duty", not "FDP".
 
 **The Flight Deck is read along a TIMELINE** (the owner, Nov 2026: "instead
 of timeline being shown on a flight card, and selection of flights turning the
@@ -2554,7 +2687,7 @@ one.
 
 **A PART-flown duty takes its plan in the pipeline itself**
 (`completePartFlownDuties`). It was left to the dashboard's own plan — so on
-the FDP page, the Quick Check and para 5, the duty ended at the first arrival:
+the FDP page, the Legality Check and para 5, the duty ended at the first arrival:
 the owner's WSSS–WBKK–WSSS on 7 Nov 26, between the sectors, drew one leg,
 started a rest at BKI with a one-sector FDP maximum (13:00 for 12:15), and with
 the next duty a week away read "18h at base after 9 days away" — a para 5(5)
@@ -2952,8 +3085,7 @@ What it took, in order of size:
   every `.GlassContainer` restyled each glass surface's whole subtree every
   frame, forever — and it never moved the glint (`--glass-rim` resolves its
   `var()` on `:root`). The rim is now static at the angle it always showed.
-- **Whole-timeline calculations are single passes**: the FDP timeline's
-  rolling windows (`generateTimelineData`), the dashboard's plan/record overlap
+- **Whole-timeline calculations are single passes**: the dashboard's plan/record overlap
   (`indexWindows`), acclimatisation (`acclimatisedOffsetsAtEachDuty`). Each is
   pinned to the old per-item definition by a randomized equivalence test.
 - **No day-by-day FDP timeline is built at all** — the FDP page's timeline reads the rolling limits at an instant over what it draws (`rolling-at.ts`).
@@ -2991,7 +3123,7 @@ A second round measured the interactions the first one had not:
 - **`hhmmToMinutes` reads `H:MM` off the character codes** — it runs inside
   every flight sort and duty loop, and `split` allocated per call.
 - **No Radix Accordion/Collapsible for content that mounts OPEN** — it measures
-  with `getBoundingClientRect` in a layout effect. The signature section is a
+  with `getBoundingClientRect` in a layout effect. A section that folds is a
   `Disclosure` (`components/ui/disclosure.tsx`): its rows take their height at
   once (0fr → 1fr, no transition — nothing to measure, no layout per frame) and
   its content fades and rises in, only when it OPENS after mount.
@@ -3353,8 +3485,8 @@ harness (`openflight.cjs`, eight opens, two runs each):
 
 - **The sections under the first screen mount after it** (`lowerStage`,
   `flight-form.tsx`). On a phone everything under the FLIGHT section is below
-  the screen; it mounts in three commits a task apart (crew and time; duty
-  and landings; the rest), as transitions — one commit of all of them was a
+  the screen; it mounts in three commits a task apart (duty, approaches and
+  signature; crew and time; the rest), as transitions — one commit of all of them was a
   ~55ms task, and a commit cannot be sliced. The check runs after EVERY
   commit until they are in, not once on mount: a form opened on a flight its
   query had not answered renders nothing first, and a check made only then
@@ -4637,7 +4769,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   accessible name carries the state ("Open sidebar · Offline"). The queue
   count is ONE module store for every reader (both bars are mounted).
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
-  structure, Nov 2026): Flight Deck, Summary and Logbook at the top as three
+  structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
   under DASHBOARD), then DATABASE (Aircraft, Airports, Crew), DUTY &
   COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Account,
@@ -4898,7 +5030,7 @@ requirement to have glass buttons and surface anymore."
   period, the bell). The leading button (drawer, Back, ←) stands alone, a
   circle. There are no groups any more (`GlassButtonGroup` is gone).
 - **Order** is still the header rule: SEARCH first, then VIEW (calendar,
-  period), TOOLS (import, Quick Check, alerts, read-from-photo), CREATE (+)
+  period), TOOLS (import, Legality Check, alerts, read-from-photo), CREATE (+)
   last. There is no Refresh on any page (see Things to Avoid).
 - **A menu grows out of the SURFACE** (`controlBox`: the `[data-hc]`, its four
   corners and its fill), so a joined button's menu starts with its one round
@@ -5152,9 +5284,9 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   wherever a pilot reads it — the resolve sheet, the comparison cards, the
   import card (hour categories ask `TIME_CATEGORIES` first). Each surface kept
   its own short list, so anything off it reached the screen as "outTime".
-  The FDP Quick Check is `FormSection` rows (`DateRow`, `TimeRow`, Dec 2026 — it was
+  The FDP page's Legality Check is `FormSection` rows (`DateRow`, `TimeRow`, Dec 2026 — it was
   the last form drawing boxed fields of its own) on the same pickers; its
-  times are UTC and the field says so.
+  clock is the form's own, SGT or UTC.
 - **Every input has a label bound to it** (`htmlFor`/`id`, `useId` where a
   component can appear twice), and the login callsign carries
   `autoComplete="username"` with auto-capitalise and autocorrect off (the
@@ -5553,7 +5685,7 @@ page, the dashboard and the Bin each built their own `Intl.DateTimeFormat`, in
 
 - Where a context makes a part redundant or there is no room, a part is
   DROPPED, never reordered: `27 Nov` on a chart axis or a caption, `Fri, 27 Nov`
-  in the Quick Check (it looks days ahead), `16 Oct – 6 Nov 26` never — a range
+  in the Legality Check (it looks days ahead), `16 Oct – 6 Nov 26` never — a range
   inside one year carries no year, across two each end carries its own
   (`formatDayRange`: `1 Nov – 30 Nov 26`, `28 Dec 26 – 3 Jan 27`).
 - The parts are put together by hand, not by a locale: `en-GB` and `en-US`
@@ -6299,18 +6431,20 @@ crew logbook and `DEFAULT_FTL_LIMITS` carries the flight-crew figures — do not
   period with adequate facilities and part of the following FDP without — is
   implemented as far as "counts zero separately"; the FDP-absorption half needs
   a real case to model against.
-- **Training and ground duties still contribute nothing to the cumulative
-  limits.** Only standby is discounted by rule; a ground duty is written to the
-  roster and counted at zero, where para 12 would count it in full. It needs
-  the owner's read on which of their ground codes are genuinely duty.
+- **What the October report could NOT show** (checked for the ground-duty
+  ruling): it carries two training days and no classroom course, so whether
+  the company's Duty Hours count a course like LET3 is inferred from the
+  training days. A re-import of a month with one (Feb 2026) says so by itself
+  (`checkReportTotals`); whether it is one of their "Training Days" is unknown
+  and is not counted as one.
 - **Para 5(6)** (a disrupted flight may cut the ensuing day off by 4 hours if
   made up) is not modelled — whether a disruption was unforeseen is not in
   the record. Para 5(1)(b)'s "time taken to reach the accommodation" likewise.
 - **Imports cannot mark positioning** — neither report seen so far flags it.
-- **Para 13 / 3(2): commander's discretion** is not a field: a duty legitimately
-  extended still reads as an exceedance, and the timeline's detail SAYS whether
-  it lies within the PIC's 3:00 (FDP) or 2:00 (rest, local night satisfied) —
-  and that a schedule has no discretion at all.
+- **Para 13 / 3(2), the commander's discretion**, is recorded (see The
+  Commander's Discretion). Its 3:00 and 2:00 are off the schedule text the
+  owner supplied; the statute site refuses automated reads (24 Dec 2026), so
+  what the paragraph asks to be REPORTED, and by when, is not quoted anywhere.
 - **Para 4's "series" runs between days off** (owner's reading, Nov 2026,
   tested against 18 months of rosters — it replaced "one duty is a series"):
   see Paragraph 4 above. 4(1)(a) is then met by the day off that begins a
@@ -6369,20 +6503,21 @@ lists findings from four weeks back in the same list as the forecast breaches
 `days` UTC dates ending on the as-of instant's UTC date — the clock a duty's
 `date` is keyed on. They compared each duty's LOCAL midnight against UTC-built
 as-of instants, so in Singapore every 14/28/365-day window on the FDP chart
-and in the Quick Check lost its oldest day (a duty 13 days back fell out of
+and in the Legality Check lost its oldest day (a duty 13 days back fell out of
 the 14-day total), and west of UTC the forecast's local as-of gained one.
-`timeline-data.test.ts` runs the windows under six zones (`process.env.TZ`).
+`rolling-windows.test.ts` runs them under six zones (`process.env.TZ`).
 
-**The Quick Check reads FDP violations through `isDutyExceedingLimits`**, and
+**An exceeded FDP is read through `isDutyExceedingLimits`** everywhere, and the
 FDP through `fdpMinutesOf` (report → last on-blocks, plus para 10(b)'s spent
-part). `simulateScenario` had its own `dutyMinutes > maxFdpMinutes`, which
-flagged every standby after the hypothetical duty (its maximum is 0) and any
-duty ending inside its post-flight half hour, and its "affected" set grew as it
-was walked, so every later duty's existing problem was reported as the
-scenario's (`scenario.test.ts`). The FDP chart's tooltip reads the same rule
-(`TimelineDataPoint.fdpExceeded`) and prints the FDP against its maximum
-(`fdpHours`) on its own row — "Duty 12:40/12:15" in red, for an FDP of 12:10,
-was the duty compared with a limit it is not measured against.
+part). Its only other limit is a standby's 18 hours: it also read a "13-hour
+single duty" (`maxSingleDutyHours`), which no paragraph contains — Table A
+allows a 14-hour FDP —, so a legal long duty was drawn red on the timeline and
+"over by" a negative figure (removed Dec 2026).
+
+**Two standbys are one duty only where they overlap or meet**
+(`mergeAdjacentDutyPeriods`): merged like flight duties under ten hours apart,
+17 Jun 26's two read as one of 28 hours, with a 14-hour FDP maximum and only the
+first one's 20% counted.
 
 ### The FDP page — ONE timeline, read at ONE pointer (Nov 2026)
 
@@ -6395,7 +6530,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
 |---|---|
 | the header | the POINTER's instant ("Nov 4 03:11Z", the other clock under it: "11:11 SGT") beside − / + / Now — no "Timeline" title, and no Next Duty card above it (the row below says the same) |
 | the state row | THREE fixed cells, never prose (`PointerStateRow`, `stateCells`): on duty, the leg (WSSS-RPLL) under its state / FDP x/max / Flight (a duty that is not an FDP — standby, simulator, positioning, ground — its code / Elapsed / Flight —); at rest, Next Duty / Next FDP x/max, both DIMMED / Rest x/minimum (from 100 hours, "19d 21h" (`formatRestSpan`, which the dashboard's rest figure uses too) under "Rest · Min 12:00" — "477:23/11…" did not fit a phone's third). A line of prose wrapped as it changed and moved the card's height |
-| the tabs | Duty 14d, Duty 28d, Flight 28d, Flight 12m AS AT THE POINTER (`rollingAt`) — the same names the dashboard's limits band and the Quick Check use; the chosen one is drawn |
+| the tabs | Duty 14d, Duty 28d, Flight 28d, Flight 12m AS AT THE POINTER (`rollingAt`) — the same names the dashboard's limits band and the Legality Check use; the chosen one is drawn |
 | the rolling chart | that limit's running total — flown solid, scheduled dashed yellow from now, what-if orange — against the limit line and its 90% |
 | the deck | each duty bar (sign-on → sign-off) the full row height with its sectors' block time INSIDE it, full height too; the rest directly under it with no gap |
 
@@ -6417,7 +6552,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   forecast use (`calculateRollingStats`, unchanged). Linear between
   breakpoints (a mark, and the same mark `days` later), so `rollingSeries`
   draws it exactly; `rolling-at.test.ts` pins it to the overlap definition.
-  Ground duties count zero, standby its `countedDutyMinutes`.
+  Ground duties count whole, standby its `countedDutyMinutes`.
 - **Zoom is continuous** — a pinch follows the fingers' spread and holds the
   time under them (so it pans too), ctrl-wheel on a trackpad, − / + for a
   keyboard; 3 hours out to the WHOLE logbook to now (at least 180 days, at
@@ -6483,18 +6618,19 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   repeated day after day — and the para 5 findings, each "date · what" with
   its rule ("Reg 12a", "Para 5(4)(a)") on the right. A breach row switches to
   its limit's tab and brings the date to the pointer.
-- **The Quick Check draws on it.** `simulateScenario` returns the duties as the
-  what-if leaves them (`dutyPeriods`, rest recomputed) and the ids it took out;
-  the page builds blocks from them (`TimelineScenario`). An added duty
-  (`SCENARIO_DUTY_PREFIX`) is in `FDP_COLORS.scenario` (`--chart-3`) with its flying as
-  one span from the end of the pre-flight checks; a removed one is a dashed
-  outline; the rolling line ahead takes the what-if's colour over the original's dashed
-  accent; a strip names the result with a Clear. Closing the Quick Check KEEPS
-  the what-if until it is cleared — on a phone the check covers the chart.
+- **The Legality Check draws on it** (below): the page takes its `blocks` and
+  `removed` as the `TimelineScenario`, and its `roster` for the forecast rows
+  under the chart. An added duty (`SCENARIO_DUTY_PREFIX`) is in
+  `FDP_COLORS.scenario` (`--chart-3`) with its flying as one span from the end
+  of the pre-flight checks; a removed one is a dashed outline; the rolling line
+  ahead takes the what-if's colour over the original's dashed accent; a strip
+  names the result with a Clear. Closing the check KEEPS the what-if until it is
+  cleared, and the form as it was (`LegalityDraft`) — on a phone the check
+  covers the chart.
 - **The blocks come from the same duty periods the limits were computed from**
   (`allDutyPeriods`, flown + `upcomingPlannedDuties`), and a rest is the
-  pipeline's own `restBefore` where it has one. Training and ground duties come
-  from the roster (`scheduleEntries`, UTC only), hatched like a standby.
+  pipeline's own `restBefore` where it has one. Ground duties are among them
+  (`ground-duty.ts`), hatched like a standby.
 - **Para 5 findings and the commander's discretion are read here too.** In
   the findings list, the days-off findings (`analyseDaysOff`, four weeks back
   on); in a duty's detail, whether an FDP over its maximum lies within the
@@ -6654,6 +6790,12 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
     transitions inside the stowed sidebar (`content-visibility: hidden`) that
     then never finish — it reads as "two animations running forever" and is
     an artefact of measuring that way, not of the app.
+
+### TODO — the owner's to supply
+
+- **The FCOM's idle minutes for the engine warm-up** (the owner, 24 Dec 2026:
+  "can wait. Put it as Todo"). `duty_warmUpLongMin` / `duty_warmUpShortMin`
+  stay unset, and the brief says to cater time (`lib/briefing/warm-up.ts`).
 
 ### Lower-priority items (not yet actioned)
 
@@ -6924,7 +7066,7 @@ off" beside the Pixel. What changed, and the rules it leaves:
   `useDesktopDetailClose` (`lib/layout/panel-mode.ts`), and the shell draws
   an × at the start of the detail's header (`.header-bar-grid-detail`'s
   first cell). The Flight Deck's flight (Close is `backFromDetail`, so the
-  entry the open pushed goes too) and the FDP page's Quick Check use it. A
+  entry the open pushed goes too) and the FDP page's Legality Check use it. A
   flight opened from a deck card on a desktop had no way out.
 - **A deck card is set aside under a flight on a PHONE only** (`cardAside`
   needs `!isDesktop`). Beside a detail panel the flight is next to the deck,
@@ -6986,7 +7128,7 @@ refined"). What it settled:
 
 - **A total is written as the rows it adds up** — `formatMinutesDisplay`
   (`lib/utils/time.ts`), the pilot's Durations format. The Summary read
-  "71.6 h block" over a list of 8:00s, and the Quick Check "96.5h / 90h" beside
+  "71.6 h block" over a list of 8:00s, and the Legality Check "96.5h / 90h" beside
   a page saying 96:30/90:00. `formatDecimalHours` is gone.
 - **The Summary's blocks are the app's cards** (`rounded-xl`, `FormSection`'s
   caption), and its flight rows start on the caption's own line.
@@ -7007,6 +7149,112 @@ refined"). What it settled:
   timeline, `ON_SECTOR`); the halo is for a label over a tint.
 - **A leg's block comes back where the late figures have given way**
   (`LegCardBody`, under 17rem with no "Live"): it was hidden for room nothing used.
+
+### Controls that did nothing (the audit of 24 Dec 2026)
+
+After INIT B's EXTRA (a figure read off a line that is always blank), every
+setting, menu item and choice was asked one question: what READS it. Settled:
+
+| Was | Is |
+|---|---|
+| Settings › Duty Time Defaults: Report and Debrief minutes nothing read; a Regulation (FAA, EASA) that moved only the FDP page's four hour limits while the FDP maximum, the rest and the Flight Deck stayed CAAS | **Company Rules** (below): the minutes are real and dated; the regulation is said, not chosen |
+| Coordinate Format: read by nothing | `formatCoordinates` (`lib/utils/coordinates.ts`) on the airport page |
+| an import note's "Keep Schedule Entry — update logbook if needed", "Merge Both": only marked the note handled | `noteChoices`: "Keep 9V-NCA" / "Change to 9V-NCH", the second WRITES the flight (`applyNoteValue`, as a pick would), blocked while it is signed or locked; anything else is "Mark as Handled" |
+| Share, in the flight card's hold: a no-op | `shareFlight` (`lib/utils/share-flight.ts`): the share sheet, else the clipboard; no crew names, no remarks |
+| the positioning form's role, landings and approaches: shown, against the rule (the guard had wrapped nothing since the staged mount) | hidden; Off and On too, for positioning and simulators, unless they hold a time — NOW pointed at Off for a passenger |
+| Summary's Day hours: the stored `dayTime`, 0:00 on entries that never had it | the block less the night, worked out |
+| INIT B's RTE RSV %: always the OFP's 5.0 | the reserve against the trip, cut to a tenth as the FMS shows it (the owner's photo: 5.2 for 5.26); the OFP's own figure where its 5% is what applied |
+
+Same pass: the inbound / next-flight lines and the deck's OUT button read in
+the pilot's clock (`whereaboutsLines` / `onwardLines` take a `clock`), as does
+the airport page's Local Time; a duty's figure on the FDP timeline sits on a
+plate of the card's colour (`ON_BAR`); the FDP state row gives its first cell
+the room of a date with an AM / PM; the wide duty tile keeps its FDP bar
+(`WideDuty`: the rows under it take no more height than they need); a free-text
+`SettingsRow` takes the row left of its label and ends in an ellipsis.
+
+### The Legality Check (`lib/utils/roster/legality-check.ts`, Dec 2026)
+
+Crewing is on the phone: "can you report at five on Saturday?" The calculator on
+the FDP page (it was the Quick Check, `simulateScenario`).
+
+| | Rule |
+|---|---|
+| read | the WHOLE roster the change leaves, through the pipeline's own steps (`joinGroundDuties`, `truncateActivatedStandby`, `applyAcclimatisation`, `calculateAllRestPeriods`) and `analyseDaysOff` on the timeline's blocks. It read the added day and the one after it, para 3 and the hours alone: nine days on in a row, and 110 hours of duty in 14 days that went over four days later, both came back "All Changes Legal" |
+| reported | FDP (para 14), a standby over 18 hours, overlaps by the other duty's name, rest before it / before the next / wherever para 4 now asks more (with "Enough from 06:30" on its own), each hour limit on the FIRST day it goes over, days off (para 5), a document expired by then. Only what the change makes WORSE (`before`, `alreadyThere`); a stretch already over seven days it falls inside is a caution, "already so without it" — never a bare Legal |
+| answered | per duty: FDP/max, Latest In, Rest Before, Rest to <the next duty>, Days On in a Row; then the closest hour limit with its day |
+| asked | Type (Flight / Standby / Ground), Date, Report, Last In (never a debrief: the company's minutes are added), Sectors, Flight Time (estimated until typed), In Place Of (a duty ahead, whose day it takes unless a day was chosen) |
+| clock | ONE for the form, SGT or UTC, kept on the device (`ooo:legality-clock`; first the display's); entries hold INSTANTS, and each time says what it is in the other clock, with its day where that differs |
+| start | where the duty before it ended, in that clock (a layover), else SGT |
+| after the first check | it answers every change at once ("and if I report at seven?") |
+
+`analyseDaysOff` gives the length of the whole stretch ("9 days on in a row" —
+it said 8 of any), its `runs`, each finding's `excess`, and a second finding
+where a 28-day caution (6–7 days off) becomes a violation, which the caution
+used to hide.
+
+### Add to Roster (from the Legality Check, 25 Dec 2026)
+
+The owner: "which one would you like … do all three". A duty said yes to on the
+phone was typed again as a duty or two flights. **Add to Roster** under the
+answer (`AddToRosterPanel`; pure half `lib/utils/roster/accepted-duty.ts`, the
+writes and their undo `lib/utils/add-to-roster.ts`):
+
+| | Rule |
+|---|---|
+| standby, ground | one roster entry on its UTC date. The code is the company's own for those HOURS, off the roster held (`usualCode`: 06:00–18:00 is SBYC, 23:59 counts as midnight), else SBY / what the pilot types |
+| a flight duty | a scheduled flight per sector, as this pilot logs one (`newFlightOn`, `lib/utils/new-flight.ts` — the logbook's Add starts there too). It leaves from where the duty before ended; every sector from where the last arrives; the return is numbered off the outbound (`returnNumber`) until typed |
+| times | the first OUT and last IN are crewing's; what is between is spread evenly and SAID to be "A first guess". **Look Up Times** (on the tap only) writes the published ones, "Usual time" where that day is not out yet. A report the first OUT does not imply is kept as `reportTime` |
+| the check | read again on the times as they stand in the form, its answer under them and "Not Legal" at the top. It never refuses: the pilot decides |
+| in place of | the duty swapped out goes to the Bin in the same step, back on Undo; one flown, signed or locked meanwhile writes nothing |
+| the next roster | brings the same standby under its own code: the report's copy takes the place of the one put on by hand — same kind, same date, overlapping hours (`isSameDutyByHand`, in `bulkUpsertScheduleEntries`) — never beside it, counted twice |
+
+### Share Roster and the printed logbook (`/import`, 25 Dec 2026)
+
+- **Share Roster** (`lib/utils/roster/share-roster.ts`, `ShareRoster`): the
+  next 7 / 14 / 28 days as a message for home, shown before it is sent. ONE
+  clock, home's, whatever the app shows; "Penang and back", "report 05:00,
+  back 09:50", "In Jakarta" between two duties away, "On standby". No other
+  crew, no company codes; a day nothing is known about is "Nothing rostered",
+  never "Off". A standby called out is the flight it became.
+- **Logbook as PDF** (`logbook-pdf.ts` on `pdf.ts`, a PDF written by hand —
+  Helvetica, lines, fixed pages: no library, no font file, offline). First page
+  the totals (as Experience has them), then the entries oldest first in UTC,
+  only the hour columns the book has ever used, named by its rules; every
+  page's foot This Page / Brought Forward / Total to Date; the captain's
+  signature drawn from its strokes; a line for the pilot's own. Whole, This
+  Year or Last 12 Months — what came before the part printed is brought
+  forward, hours from before this logbook too. Figures are `entrySum`'s, the
+  Experience page's own. Positioning is not an entry. A name or remark too
+  long goes over two smaller lines, then is cut; a FIGURE is never cut.
+  A character Helvetica has not (陈) prints "?".
+
+### Company Rules (Settings, 24 Dec 2026)
+
+The owner, on report and debrief: "I'd prefer it not be fixed … it can change
+anytime or between companies" (`components/settings/company-rules-section.tsx`).
+
+| | Rule |
+|---|---|
+| Report / Debrief | `lib/utils/roster/duty-times.ts`: minutes before the scheduled OUT and after the last IN, `duty_minutesBeforeOut` / `duty_minutesAfterIn`, then DATED changes (`duty_changes`: `{from, report, debrief}`, one field). `checkTimesOf(settings)` → `(date) => {report, debrief}`, by the flights' date: a new company's times never work last month's duties out again. "Add a Change" starts from today with the times in force |
+| read by | `runFDPPipeline(…, timesOn)` → `createDutyPeriodsFromFlights` / `buildPlannedDuties`: report, debrief, FDP start, Table A entry, rest. Each `DutyPeriod` carries what it was built with (`preFlightMin` / `postFlightMin`) and every later reader takes it from there (the timeline, a duty running late, the FDP bar, a live landing's debrief). Also the standby activation, the Legality Check, the report-totals check and the flight form's muted Report. Components use `useCheckTimes()` — ONE function per settings object, which the FDP cache is keyed on |
+| the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
+| Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
+
+### The logbook run through the app (the audit of 24 Dec 2026, second round)
+
+The owner's own logbook and January's roster in the built app, at eleven
+moments of it: a duty in progress, a turnaround, a layover, New Year in the
+air, a four-sector day. What reads wrong only with real data:
+
+| Was | Is |
+|---|---|
+| a leg down and not logged: "FDP exceeded" in red, all night on a layover with no signal | what the app knows is that an IN is MISSING. An hour past the landing as last estimated (a source's, the OUT and the planned block, the schedule — `unloggedLegIndex`, `UNLOGGED_AFTER_MIN`) the duty tile says **Not Logged · Log TR134's IN** in amber, its card has Open and no FDP Over or Estimated IN; the FDP page says "Not logged" for the FDP and draws no breach (`DutyBlock.unlogged`). The duty still never ends by the clock. No NOW strip on such a leg: it led with "OUT Now" twelve hours late |
+| "Recent" crew, airports and aircraft led by the furthest rostered flight | what has been FLOWN (`recentlyFlownKeys`) |
+| IFR filled on 312 flights and blank on 51: the switch had fallen back to its default when settings moved to the account, and nothing said so | Settings › Auto-Fill leads with **Blank in the Logbook**: a category on, or kept on some flights and blank on others, counted, with Fill and an Undo (`auto-fill-gaps.ts`; never a signed, locked or pinned one; Fill turns the switch on). IFR is the BLOCK, as the column already held. A figure a rule wrote as the whole block follows the block with its switch off (`WHOLE_FLIGHT_FIELDS`) |
+| 137 PIC U/S sectors unsigned, each to be opened and signed alone | the captain signs their list in one go (Experience › Not Signed Yet › **Sign 9 Sectors**, `signFlights`): the signing screen says what it covers (`covers`), a sector already signed or locked is left, Undo takes the same signature off again |
+| the return leg's Report an hour before its own Scheduled Out ("1505" where the crew reported at 0915) | "Reported for TR124" (`ReportRow`, `dutySectorsOf`) |
+| the CSV export held the month's roster as blank entries | only what is logged (`isLogged`), and the row says how many unflown were left out |
 
 ### The design audit's rules (Android and iOS, Dec 2026)
 
@@ -7460,7 +7708,7 @@ When making changes, be aware of these high-impact files:
 - Do not let a standby into the dashboard's active-duty search — it would become the ACTIVE duty carrying `maxFdpMinutes: 0`, so the panel reads as a flight duty whose limit failed to compute. `DutyStatus.standby` is its own band
 - Do not hard-delete a roster duty, and do not let a binned one be matched by `bulkUpsertScheduleEntries` — updating a deleted row silently resurrects a duty the user deleted, the same rule the flight reconciler follows. Every read filters `isLiveEntity`
 - Do not open what is behind a row in a sheet, a dialog or an in-list expansion on a page with a detail panel — it opens IN the detail panel (see "Main / Detail on every page"). The discrepancy resolution was a sheet over the list it was chosen from; account was one long scroll with accordions
-- Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Quick Check
+- Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Legality Check
 - Do not start a `PageContainer` page's content closer than `pt-4` under its title — every page is `px-panel pt-4 space-y-4`; the FDP page's `pt-2 space-y-2` put its card hard under the header once its title had gone up into the bar (the owner, Dec 2026: "card is too close to button. Not like the other pages"). Every sheet: the Summary's content sat on the sheet's top edge with no gap, the briefing's 4px under it, New Airport's 20px (the owner, Dec 2026: "ensure uniformity for all sheet") — all `pt-4` now, the Flight Deck's too
 - Do not let an app scroller scroll SIDEWAYS — `PageContainer`, `DetailFormPanel` and the dialog scrollers carry `overflow-x-hidden`. Glass inside one reaches past its own box by its edge-blur margin (`.GlassEdgeReflection`'s negative margin), so a segmented control on Discrepancies gave the page 14px of sideways play. Clip at the scroller, never on the glass, which would cut its shadow
 - Do not listen for `beforeinstallprompt` in a component — the install banner's module captures and spends it at page load, before any page mounts. Read the offer through `useInstallOffer()` (`pwa-install-prompt.tsx`); the account page's own listener never saw an offer, so its Install button only ever showed manual steps
@@ -7621,6 +7869,7 @@ When making changes, be aware of these high-impact files:
 - Do not give a standby its own card shape. It is a duty and must never read as off duty, but the question it raises is the off-duty question — am I legal, and for what — so it takes the same rest gauge and lines with its window added
 - Do not format a clock on the legal page without `clockSeparator` — `formatClockDisplay` governs every point in time in the app and this page is not exempt. The view takes it as a prop so the presentational half stays free of the database
 - Do not take the FDP maximum, sector count or route from the logbook half of a part-flown duty — Reg 14 sets the maximum by the sectors PLANNED, so a one-sector logbook duty carries a one-sector limit that nobody should fly to. Plan supplies the shape and the limit; the record supplies what has been flown
+- Do not let the duty tile's state be cut for the words beside it ("DUTY CO") — `stateLine` (`lib/utils/dashboard/state-line.ts`): the state whole, in its short form where it must, then the load, then the day, each only where it fits
 - Do not put a number inside a meter's fill without checking it fits — below `LABEL_FITS_INSIDE` it goes outside the fill instead. A figure clipped by its own bar is worse than no figure
 - Do not print "12 / 12 currencies current" — a pilot does not need telling about the eleven that are fine. The panel names the TIGHTEST constraint, and falls back to the fullest rolling limit only when nothing is flagged
 - Do not state a problem without its remedy on the legal page. The next-action line is the imperative ("2 landings required"), phrased in `legality.ts` where the shortfall is in hand — not the reading ("landings 1 / 3"), which the requirement cell already shows
@@ -7690,6 +7939,7 @@ When making changes, be aware of these high-impact files:
 - Do not let `SettingsRow`'s placeholder take the field's `uppercase`, or size a short code field under its placeholder ("NON", "E.G. WSSL")
 
 **Report import:**
+- Do not add back a flight the pilot deleted, or take a sector with uncertain times, without asking — `needsAnswer` / `isAutoApplied` (`plan-summary.ts`) decide for the plan AND the review dialog; do not give the dialog a copy of the rule
 - Do not concatenate the two parsers' new crew cards in a cross-hydrated import — each invents a card for a captain it cannot find (the logbook from a truncated name, the schedule from the full one), so the same person got two. `mergeImportPersonnel` keeps the schedule's card, points the logbook's sectors at it, and drops a logbook card nothing uses
 - Do not create fleet records only for the flights an import TOUCHED — a sector the report repeated unchanged is never touched, so its aircraft never got one (9 registrations in production). The executor also covers the flights the report repeated unchanged (`skip_identical` / `skip_decided` / `skip_stale_report`)
 - Do not give a flight's `pilotFlying`/`pilotRole` or an aircraft's `engineType` a constant default — not in the schema, a normalizer or a form. A missing PF/PM or role is filled from the record's own figures (`lib/utils/flight-evidence.ts`: takeoffs/landings, role times, a simulator, the "Self" seat), the same rule on server and client; a NEW flight starts as Settings › Logging says (`newFlightPilotFlying`, the seat); an engine type the type data cannot classify stays UNKNOWN, because the dashboard then reads it off the DOC 8643 description, where a constant "SEP" would have counted an airliner as a piston single
@@ -7796,9 +8046,17 @@ When making changes, be aware of these high-impact files:
 - Do not import a briefing over one already held without saying what changed (`reviseBriefing`) and which OFP is now held, or let an older plan replace a newer one — silence reads as "nothing changed", an aircraft change included. 
 - Do not drop a NOTAM line for looking like a header anywhere but directly under its number line (`headerLength`), and do not cut its title at a printed line — `notam-text.test.ts` checks every word of four packages is shown
 - Do not strip "RWY04/22" out of a NOTAM's key as if it were a NOTAM number — two runways' closures became one
+- Do not ship a setting, a menu item or a choice nothing reads — grep for its reader before adding or keeping one; what the app does not let the pilot choose is SAID (Company Rules › Regulation), not offered
+- Do not write 60 or 30 minutes (or `PRE_FLIGHT_CHECK_MIN` / `POST_FLIGHT_CHECK_MIN`) into a duty calculation — `checkTimesOf` by the duty's date, or the `DutyPeriod`'s own `preFlightMin` / `postFlightMin`; the constants are the regulation's minimum and the default. And do not apply a company change to duties before its date
+- Do not fill in the engine warm-up minutes for the pilot, or quote a figure as Airbus's that was not read in an Airbus document
+- Do not offer a regulation the FDP calculator does not apply whole — its tables, rest and definitions are CAAS's; a set of hour limits is not a regulation
+- Do not resolve an import note as "schedule" without writing its value to the flight (`applyNoteValue`), and never onto a signed or locked one
+- Do not read a flight's stored `dayTime` for a total — it is the block less the night
+- Do not print INIT B's RTE RSV percentage off the OFP's "5% CONT" where the 200kg minimum applied (`reservePct`)
+- Do not write a clock on the Flight Deck with a `clockSeparator` and a "Z" — pass `brief.clock`; and do not print a raw `pilotRole`: `roleLabel`
 - Do not take INIT B's EXTRA from the OFP's "EXTRA FUEL" line (the captain's, blank until ordered) — `fuelPlan` works it out as the FMS does
 - Do not say an airport's weather is clear when its TAF does not cover the flight's time there, a NOTAM clear when its schedule was not read, or the fuel weighed against a forecast that is not in — each says which it is
-- Do not tell the pilot how many minutes to idle, or that the fuel is legal — the app gives how long the engines have been off and what the block reaches; the numbers that decide are the FCOM's and the company's
+- Do not tell the pilot how many minutes to idle beyond what they set themselves, or that the fuel is legal — the app gives how long the engines have been off, which side of the pilot's line that is, and what the block reaches; the numbers that decide are the FCOM's and the company's
 - Do not let the picked NOTAMs stand in for the bulletin — it is under them, whole; and do not add a kind to the pick without running it over the real packages (taxiways and cranes made it another bulletin)
 - Do not put the pilot's own block or ZFW on INIT B without saying so beside the OFP's
 - Do not key a NOTAM by its number or its dates, or let an import write its flag — the register is keyed on what it SAYS where (`notamKey`), so a re-issue keeps its flag, and `registerChanges` never touches `flagged`
@@ -7821,7 +8079,7 @@ When making changes, be aware of these high-impact files:
 - Do not take a dialog's button that OPENS another record as its `onClick` — wrap it in `DialogClose` and open once the dialog has closed (`afterRef`, `photo-review.tsx`); the dialog's history entry popped the selection back
 - Do not take the first result of an aircraft or airport search as THE answer — a partial registration ("9VB") is a question. Only a candidate marked `exact` fills a form, an import or a submission by itself; anything else is listed for the pilot to choose, or is no match
 - Do not hand the year wheel a new options array per render — `yearOptions` keeps the SAME array while the range holds, and the range is anchored on TODAY (widened only when the viewed year falls outside). Anchored on the viewed year, every year spun rebuilt ~75 rows
-- Do not put a segmented choice back as a pair of filled rectangles — it is `SegmentedTabs` (the action surface, a sliding indicator, `h-9` segments), as in the import dialogs, the Quick Check and the custom palette's vividness and depth (`components/ui/segmented-tabs.tsx`). And measure its segments from ONE ResizeObserver: reading `offsetLeft` in a ref callback that is rebuilt on every selection forced a layout per tap and attached a new observer to every segment each time, never disconnecting the old ones
+- Do not put a segmented choice back as a pair of filled rectangles — it is `SegmentedTabs` (the action surface, a sliding indicator, `h-9` segments), as in the import dialogs, the Legality Check and the custom palette's vividness and depth (`components/ui/segmented-tabs.tsx`). And measure its segments from ONE ResizeObserver: reading `offsetLeft` in a ref callback that is rebuilt on every selection forced a layout per tap and attached a new observer to every segment each time, never disconnecting the old ones
 - Do not animate a spacer's `height` to push content — it lays out and repaints everything after it every frame. Push with `useFlipPush` (one layout, a compositor transform)
 - Do not tell the layers apart with shadows and rims — ground, card and control are generated tones (`--background` / `--card` / `--control`), each a visible step from the one under it; a rim and a shadow belong only to a surface that floats. Do not put `bg-card/70` or a `shadow-sm` on a card
 - Do not let the page zoom again (the owner's call, Nov 2026: `userScalable: false` + `NativeFeel`'s `gesturestart`), and do not give a text field less than 16px on a phone (iOS zooms on focus regardless). Do not read `--destructive` as text — `text-destructive` is `--destructive-text`. Do not nest a focusable control inside a `role="button"` row; make the row a plain tap target and an inner element the keyboard target
@@ -7832,7 +8090,7 @@ When making changes, be aware of these high-impact files:
 - Do not leave the control visible under a morphing header menu — the control's surface is hidden while the menu is open (`from.hide`, from `controlBox`). Keep its `glyph`, start it from the SURFACE (`[data-hc]`) with its own four corners and fill, never the bare button
 - Do not match a logbook search term exactly — go through `lib/utils/logbook-search.ts` (squashed fields, the route and date forms, the word fallback); and do not split a bare day number off a date in the word fallback
 - Do not open a header menu by SCALING it from its button — a scaled radius is not the button's corner. It is a clip from the button's exact box and radius (`placeOver`'s `from.clip`), with the shadow on a sibling layer
-- Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Quick Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
+- Do not shape or group header controls page by page, or put glass behind one — every action is a flat `HeaderControl` and the ROW decides its shape (`[data-header-actions]`: alone a circle, two joined, more with squircles between); a page lists them in order, VIEW (search, calendar, period) → TOOLS (import, Legality Check, alerts, read-from-photo) → CREATE (+, last) (`header-controls.tsx`). And do not add a Refresh button: every list follows every write and every sync, so it re-reads the same rows, and it reads as "sync" — which is the sidebar strip's job
 - Do not bring glass back in any form — no `backdrop-filter` surface, no translucent face, no specular rim, no press bloom or spotlight (the owner, Dec 2026: "total removal of glass component"). A raised surface is `Surface` (`--on-surface`, `--surface-shadow`); what is painted on it is `--on-surface-*`, solid
 - Do not blur or veil the header — it is the solid `ChromeBand` (`--chrome`, a palette token) and the page a rounded sheet under it: `SheetCorners` in every panel at `--chrome-top`, and a large-title page's scroller `.chrome-ground` with its content in a `.page-sheet`. A new panel or overlay with the header over it gets its own `SheetCorners` (its box `relative`), and a new large-title container takes `.chrome-ground` and `.page-sheet` the same way. `--chrome` is the status bar's colour too (`groundHex`, the boot script's `theme-color`)
 - Do not animate the header search's WIDTH — it grows and shrinks by a CLIP (`header-search.tsx`: the real field clipped from the old box on a grow, a ghost of the old field clipped onto the new box on a shrink), its contents carried by a transform with the travelling edge, idle measured as the search BUTTON's own box (`readBox`) so it opens out of its button on both sides and closes back into it, the other actions fading (`fadeBesideOut` from boxes read on the tap — the open hides them in the same commit — and `fadeBesideIn`), on `HEADER_MOTION_MS`, with no reflow per frame. Do not give the search a pressed state (`[data-search]`). Do not set `applied` false in `close()` (a page whose toggle lands a render later read applied → editing for a commit), and do not let `close` run twice for one opening (`closingRef`: its blur's `finishEditing` toggled the page again and re-opened the search). And do not hide the flying title while the search is open — the field covers it, and it must be there to rise under the field
@@ -7885,7 +8143,7 @@ When making changes, be aware of these high-impact files:
 - Do not send a photo to the server first when the device can read it — the server path (re-encode, upload, a function in `iad1` that may be cold, a session lookup) was ~10s on a phone in Singapore, where the device engine reads it in ~1.5–3.5s. The device goes first, the server is the backstop (`HEDGE_MS`, or a device failure); `ocr-routing.test.ts` pins it
 - Do not run the device OCR engine on the page's main thread — it runs in `engine/ocr.worker.ts`, so the UI is not one of its compute threads; and do not give it every core (`ocrThreadCount` leaves one for the UI)
 - Do not animate a CSS custom property on a container — not a registered `@property`, not a keyframed `--var`. An inherited custom property changing every frame restyles the container's WHOLE subtree every frame: the glass's specular drift did that on every glass surface, which in the nav and the header is most of the app — ~1.8s of every 2s idle at a 4× CPU throttle, 29 frames in 3s on an idle logbook. And it did not even move the glint: `--glass-rim` is declared on `:root`, where its `var()` resolves, so the animated value never reached the paint. If something must move, animate a transform or opacity on the element that draws it. A spinner left running behind the OCR processing dialog is the same mistake in miniature
-- Do not compute something per DAY by filtering every duty period — `generateTimelineData` called `calculateRollingStats` three times per day over all duties (O(days × duties), ~40s at a 4× throttle on a long logbook, in the dashboard's first render, during which the page did not paint). The windows are read off a sorted index now and `timeline-data.test.ts` pins them to the original definition. The same goes for `deriveDutyStatus` (`indexWindows`) and `applyAcclimatisation` (`acclimatisedOffsetsAtEachDuty`): a whole-timeline pass must be one pass, and each keeps the per-item definition as its test oracle
+- Do not compute something per DAY by filtering every duty period — the day-by-day timeline this was learnt on (removed with the old Quick Check) took ~40s at a 4× throttle on a long logbook. The same goes for `deriveDutyStatus` (`indexWindows`) and `applyAcclimatisation` (`acclimatisedOffsetsAtEachDuty`): a whole-timeline pass must be one pass, and each keeps the per-item definition as its test oracle
 - Do not compute the FDP timeline's rolling line per DAY, or for the whole career — `rollingSeries` evaluates `rollingAt` only at the breakpoints inside what is drawn (a view either side of the screen), off a prefix-summed index (`createRollingIndex`). And do not split it into a second chart with its own zoom again: the owner asked for the limits and the duties in sync, and one scroller is what guarantees it
 - Do not leave an unarmed `SwipeableCard` row without its keyboard stand-in. The action panel only mounts once the row is armed, and most rows' content is not focusable, so without the `sr-only` "Show actions" button Tab could never reach Delete or `…`. Focusing it arms the row and hands focus to the first real button a TASK later — the arming render commits inside Tab's own focus change, so a synchronous `focus()` there is overridden and focus lands on `<body>`. The flag is set in the ROOT's `onFocusCapture`, because the stand-in is removed before its own `onFocus` can run
 - Do not pass `dragControls` (or `drag`) to an unarmed `SwipeableCard` row — framer mounts its whole drag feature for EITHER prop, and fifty rows of it plus their action panels was ~800ms of the tap that opens a flight. The row arms on first pointerdown/focus and hands that pointerdown to the drag controls, so the first swipe still swipes
@@ -8005,3 +8263,32 @@ When making changes, be aware of these high-impact files:
 - Do not place a flight with no OUT and no schedule in a duty — `flightInstantMs` answers noon for a missing time
 - Do not act on "whatever is open" after an action on one row — compare the ids first
 - Do not say a search found nothing while the table it searches is still loading
+- Do not record a diversion by overwriting the arrival alone, or give a diverted leg's delay to the leg after it — `diversion` keeps where it was going, and its schedule was to somewhere else
+- Do not give a diversion's extra sector an allowance of its own — it counts like any other against the ordinary maximum (the owner's ruling), and the schedule's wording on a diversion has not been read, so do not quote it
+- Do not put a flight card action that belongs to ONE leg in the card's title bar — on the leg (`DivertLeg`, `OooiNow`, Open); the title gives way to it on a 360px phone
+- Do not put hours from before this logbook in a recent window, the 90-day recency or a duty limit — they are totals only; and do not count PIC U/S as certified on the co-pilot's own signature
+- Do not add a second way to name an aircraft's type for a breakdown — `aircraftTypeResolver`
+- Do not only ADD what a schedule report holds — what it no longer carries is withdrawn (`planRosterDuties`), and never on a day it could not read, for a duty the pilot wrote or changed, or against a newer report
+- Do not match a report's simulator sessions one at a time, or by start time before every code is paired (`pairSimSessions`)
+- Do not finish an import that changed the roster with counts alone — the days are listed (`rosterChanges`)
+- Do not give a simulator day an FDP, a flight tile or "Off Duty" while it runs — it is chosen like a standby, with its sessions
+- Do not say or draw an FDP as exceeded when a leg's IN is missing — `duty.unlogged` / `DutyBlock.unlogged` first; and do not offer NOW on a leg an hour past its landing
+- Do not fill or change a logbook's past figures because a switch or a rule changed — count the gap and let the pilot fill it, with an Undo (`autoFillGaps`)
+- Do not read "recent" off the logbook without leaving the roster out (`recentlyFlownKeys`), or export a flight nobody flew (`isLogged`)
+- Do not put a captain's signature on a sector they were not shown, one already signed, or a locked one (`signFlights`)
+- Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
+- Do not write a guessed sector time without saying it is one, look a flight up unasked, or let Add to Roster refuse a duty that is not legal — it says so, the pilot decides
+- Do not add a report's duty beside the same one put on by hand (`isSameDutyByHand`)
+- Do not print a figure in the PDF logbook that the Experience page would not give (`entrySum`), cut one to fit, or leave a page without its brought forward
+- Do not put another crew member, a company code or a UTC time in the roster shared with home, or call a day "Off" because nothing is known about it
+- Do not let the Legality Check's panel, drawn once more as it leaves a phone's screen, put its what-if back on the chart (`takeResult`)
+- Do not take the commander's discretion off the FDP or the rest it covers, let it cover more than 3:00 / 2:00 or a duty still to be flown, or draw a covered duty red — amber, the figures as they are (`isCovered`)
+- Do not put the crew, the hours or the counters back between the times and what finishes a flight (PF, approach, signature), and do not make the pilot type a runway the app knows
+- Do not lead a one-line currency tile with an amber "Not Logged" while an expired document is what made its edge red (`currenciesBySoonest`: gone first)
+- Do not put two figures side by side at a tile's foot without checking 360px with a 12-hour clock and five-character figures ("+10:25" ran under "58:30")
+- Do not count a ground duty with times as zero, or give it an FDP — it is duty in full (`groundDutyPeriods`); and do not leave one beside a flight it runs into as a duty of its own, or the gap reads as a rest too short (`joinGroundDuties`)
+- Do not delete a flight that was cancelled after the report to record it — the duty goes with it; `cancelFlights` keeps the hours as a `CNX` ground duty
+- Do not answer "legal" from the changed day alone — read the whole roster the change leaves (`checkLegality`), days off and para 4 included; and do not report a problem the roster already had as the change's
+- Do not ask a pilot for a debrief, or for a time in a clock the form does not name — Report and Last In, SGT or UTC for the whole form, the other clock under each
+- Do not add a limit no paragraph contains (a "13-hour single duty"), and do not merge two standbys across the hours between them
+- Do not write a report's document date over a later one the pilot typed, or move an expiry without saying so in the import (`documentChange`)

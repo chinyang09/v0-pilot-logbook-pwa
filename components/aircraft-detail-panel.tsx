@@ -18,7 +18,7 @@ import { useAircraftTypeSearch } from "@/hooks/use-aircraft-type-search"
 import { CheckRow } from "@/components/check-row"
 import { useAircraftWhereabouts, whereaboutsValue } from "@/hooks/use-aircraft-whereabouts"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { formatClockDisplay } from "@/lib/utils/time"
+import { formatInstant } from "@/lib/utils/tz-format"
 
 interface AircraftDetailPanelProps {
   /** Aircraft data from the parent's SWR hook (reactive) */
@@ -245,7 +245,7 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
  */
 function AircraftNowSection({ registration }: { registration: string }) {
   const { preferences } = usePreferences()
-  const separator = preferences.display.clockSeparator
+  const clock = (ms: number) => formatInstant(ms, preferences.display)
   const { state, check } = useAircraftWhereabouts(registration)
   const next = state?.status === "done" ? state.whereabouts.next : null
   const nextAt = next?.scheduledDeparture
@@ -253,7 +253,7 @@ function AircraftNowSection({ registration }: { registration: string }) {
     <FormSection title="Now">
       <CheckRow
         label="Last Flight"
-        value={whereaboutsValue(state, separator)}
+        value={whereaboutsValue(state, clock)}
         loading={state?.status === "loading"}
         onCheck={() => void check()}
       />
@@ -263,7 +263,7 @@ function AircraftNowSection({ registration }: { registration: string }) {
           value={[
             next.flightNumber,
             next.destination && `to ${next.destination.iata || next.destination.icao}`,
-            nextAt && `${formatClockDisplay(nextAt.slice(11, 16), separator)}Z`,
+            nextAt && clock(Date.parse(nextAt)),
           ]
             .filter(Boolean)
             .join(" · ")}

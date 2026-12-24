@@ -12,7 +12,9 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import { DEFAULT_FTL_LIMITS, type DutyPeriod, type ScheduleEntry } from "@/types/entities/roster.types"
 import { hhmmToMinutes } from "@/lib/utils/time"
+import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
 import {
   buildPlannedDuties,
   completePartFlownDuties,
@@ -54,12 +56,14 @@ export function runFDPPipeline(
   scheduleEntries: ScheduleEntry[],
   airportTimezones: Map<string, number>,
   nowMs: number,
+  /** The pilot's report and debrief minutes on a date (Settings › Duty Rules). */
+  timesOn: CheckTimesOn = regulationCheckTimes,
 ): FDPPipelineResult {
   // Only flown logbook entries count toward duty periods. Placeholder /
   // scheduled flights without OOOI times would otherwise create spurious
   // duty periods and inflate cumulative limits.
   const flownFlights = flights.filter(isFlownFlight)
-  const plannedDPs = buildPlannedDuties(flights)
+  const plannedDPs = buildPlannedDuties(flights, timesOn)
 
   // …but a duty that is PART-flown is still one duty. With sector one on
   // blocks and sector two a scheduled row, the logbook duty "ended" at the
@@ -68,7 +72,7 @@ export function runFDPPipeline(
   // at the outstation and the next duty read as a violation. The duty takes
   // the plan's shape, with only what has been flown counted as flight time.
   const logbookDPs = completePartFlownDuties(
-    mergeAdjacentDutyPeriods(createDutyPeriodsFromFlights(flownFlights)),
+    mergeAdjacentDutyPeriods(createDutyPeriodsFromFlights(flownFlights, timesOn)),
     flights,
     plannedDPs,
   )
@@ -84,10 +88,14 @@ export function runFDPPipeline(
   )
   const ahead = upcomingPlannedDuties(flights, nowMs, plannedDPs).filter((dp) => !rosteredFlightDates.has(dp.date))
 
+  // A course, office duty, a duty whose flight was cancelled after the report:
+  // duty in full, no FDP — and one duty with a flight it runs into.
+  const ground = groundDutyPeriods(scheduleEntries, [...logbookDPs, ...ahead])
+
   // Para 6(6): a standby ends the moment the crew member is activated, so a
   // standby that was called out is cut back to the following duty's report.
   const merged = truncateActivatedStandby(
-    [...mergeDutyPeriods(logbookDPs, scheduleDPs), ...ahead].sort(
+    joinGroundDuties([...mergeDutyPeriods(logbookDPs, scheduleDPs), ...ahead, ...ground]).sort(
       (a, b) => a.date.localeCompare(b.date) || hhmmToMinutes(a.reportTime) - hhmmToMinutes(b.reportTime),
     ),
   )

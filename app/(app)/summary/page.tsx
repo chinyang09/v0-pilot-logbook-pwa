@@ -10,7 +10,7 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { FlightForm } from "@/components/flight-form"
+import { FlightDetail } from "@/components/flight-detail"
 import { syncService } from "@/lib/sync"
 import { SummaryActions } from "@/components/dashboard/dashboard-actions"
 import { DashboardCalendarPanel, DashboardCalendarSpacer } from "@/components/dashboard/dashboard-calendar-panel"
@@ -40,10 +40,11 @@ export default function SummaryPage() {
     setDetailContent(
       selectedId ? (
         <div className="h-full overflow-hidden bg-background">
-          <FlightForm
+          <FlightDetail
             key={selectedId}
-            flightId={selectedId}
+            selection={selectedId}
             isDesktop={isDesktop}
+            onSelect={setSelectedId}
             onFlightAdded={() => {
               mutate(CACHE_KEYS.flights)
               if (navigator.onLine) syncService.fullSync()

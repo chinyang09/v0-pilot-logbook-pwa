@@ -20,17 +20,23 @@ import { TimeTap } from "./time-tap"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
-import { circadianWords, dutyCore, FdpBar, type DutyCore } from "./duty-clock"
+import { circadianWords, dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
+import { DISCRETION_CAP, discretionHolder, discretionOf, isCovered } from "@/lib/utils/roster/discretion"
+import { extendKey } from "@/lib/utils/divert-key"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
+import { useFlights } from "@/hooks/data"
+import { unsignedWith, type UnsignedGroup } from "@/lib/utils/experience"
+import { categoryLabel, timeCategory } from "@/lib/utils/logbook-rules"
 import { cn } from "@/lib/utils"
-import { formatDay } from "@/lib/utils/date"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { utcInstant } from "@/lib/utils/roster/roster-days"
 import { REQ_TONE } from "./instruments"
 import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
 import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { HeadroomSpark } from "./headroom-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
-import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay } from "./faces"
+import { CardTable, FlightCardDots, FlightCardLegs, type CardRow, crewKey, crewRole, currenciesBySoonest, currencyRows, legNow, LegQuestion, limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay, shortDay } from "./faces"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody, AirportCardDots, airportsOf } from "./airport-tile"
@@ -95,10 +101,14 @@ export function widgetContent(
   foot?: React.ReactNode
 } {
   const fdp: WidgetAction = { id: "fdp", label: "FDP", run: () => ctx.go(WIDGET_HREF.duty!) }
+  // A simulator day has no flight card to open its entry from; a leg with no IN is opened where that is said.
+  const session = brief.duty.standby?.sessions?.[0]
+  const toOpen = session ?? brief.duty.unlogged
+  const openSession: WidgetAction[] = toOpen ? [{ id: "open", label: "Open", run: () => ctx.openFlight(toOpen.id) }] : []
   switch (id) {
     case "duty":
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
-      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} /> : null, actions: [fdp] }
+      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} openFlight={ctx.openFlight} /> : null, actions: [...openSession, fdp] }
     case "flight": {
       // The flight card is the legs and the crew; the FDP is the duty card's
       // (the owner, Dec 2026: "flight card no longer deals with FDP").
@@ -106,7 +116,13 @@ export function widgetContent(
       if (brief.duty.atMs === null || brief.duty.standby)
         return {
           header: "label",
-          body: <p className="text-[15px] font-semibold text-muted-foreground">{brief.duty.standby ? brief.duty.standby.code : "Nothing rostered"}</p>,
+          // Open while the duty lost its flying (a flight recorded as cancelled): the duty that is left, not an empty card.
+          body: (
+            <>
+              <p className="text-[15px] font-semibold text-muted-foreground">{brief.duty.standby ? brief.duty.standby.code : "Nothing rostered"}</p>
+              {brief.duty.standby && <DutyBody brief={brief} />}
+            </>
+          ),
           actions: [],
         }
       const legs = brief.duty.legs
@@ -302,14 +318,14 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
    * is the FDP page's (the owner: too much room and attention for every day).
    */
   const coreRows = (c: DutyCore, extra: DutyRow[] = []): DutyRow[] => {
-    const over = c.maxMin > 0 && c.fdpMin > c.maxMin
-    const est = c.inHelper === "Sch" ? estimateRow(brief, c.schedInMs, c.latestMs) : null
+    const over = c.maxMin > 0 ? overTone(brief, c.fdpMin - c.maxMin) : undefined
+    const est = c.inHelper === "Sch" && !brief.duty.unlogged ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
       { label: "Report", value: clock(c.startMs), sub: day(c.startMs), morph: "duty-start", at: c.startMs },
       {
         label: "FDP",
         value: `${formatDutyClock(c.fdpMin)}${c.maxMin > 0 ? ` / ${formatDutyClock(c.maxMin)}` : ""}`,
-        tone: over ? "fail" : undefined,
+        tone: over,
         // An FDP is taken to where it ENDS: the plan's last on-blocks, the maximum's latest.
         pairs: [
           { helper: c.fdpHelper, value: formatDutyClock(c.fdpMin), morph: "duty-fdp", at: c.inMs },
@@ -317,10 +333,11 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         ],
       },
       ...extra,
+      ...discretionRow(brief, c),
       {
         label: "IN",
         value: clock(c.inMs),
-        tone: over ? "fail" : undefined,
+        tone: over,
         pairs: [
           { helper: c.inHelper, value: clock(c.inMs), morph: "duty-in", at: c.inMs },
           ...(c.latestMs !== null ? [{ helper: "Max", value: clock(c.latestMs), morph: "duty-in-max", at: c.latestMs }] : []),
@@ -329,12 +346,16 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
       ...(est ? [est] : []),
     ]
   }
-  const restRow = (r: { restMinutes: number; requiredRestMinutes: number; compliant: boolean }): DutyRow => ({
-    label: "Rest",
-    value: formatRestSpan(r.restMinutes),
-    sub: `Min ${formatDutyClock(r.requiredRestMinutes)}`,
-    tone: r.compliant ? undefined : "fail",
-  })
+  const reduced = discretionOf(duty.legs)?.rest
+  const restRow = (r: { restMinutes: number; requiredRestMinutes: number; compliant: boolean }): DutyRow => {
+    const covered = isCovered(reduced, r.requiredRestMinutes - r.restMinutes, "rest")
+    return {
+      label: "Rest",
+      value: formatRestSpan(r.restMinutes),
+      sub: `Min ${formatDutyClock(r.requiredRestMinutes)}${covered ? " · on discretion" : ""}`,
+      tone: r.compliant ? undefined : covered ? "caution" : "fail",
+    }
+  }
   const last: DutyRow[] = lastDuty
     ? [{ label: "Last Duty", value: lastDuty.route || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
@@ -346,6 +367,28 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     const dp = duty.period
     const len = Math.round((sb.endMs - sb.startMs) / MIN_MS)
     const r = dp?.restBefore ?? null
+    if (sb.sessions) {
+      // What the training record says of each session, off its logbook entry.
+      const named = sb.sessions.length > 1
+      const sessions = sb.sessions.flatMap((s): DutyRow[] => {
+        const code = s.simSessionCode || s.aircraftType || "Simulator"
+        const at = /(?:^|— )@ ([^—]+)/.exec(s.remarks ?? "")?.[1]?.trim()
+        return [
+          { label: named ? code : "Session", value: named ? `${clock(utcInstant(s.date, s.outTime) ?? sb.startMs)}` : code, sub: at },
+          ...(s.picName && s.picName !== "Self" ? [{ label: "Instructor", value: s.picName }] : []),
+        ]
+      })
+      return [
+        ...(sb.current ? [] : last),
+        ...(!sb.current && r ? [restRow(r)] : []),
+        { label: "Start", value: clock(sb.startMs), sub: day(sb.startMs), morph: "duty-from", at: sb.startMs },
+        { label: "Length", value: span(len) },
+        { label: "End", value: clock(sb.endMs), sub: day(sb.endMs), morph: "duty-until", at: sb.endMs },
+        ...sessions,
+        // A ground duty: what it was, and that it counts whole — the figures above say only when.
+        ...(sb.about ? [{ label: "Duty", value: sb.about }, { label: "Counts Toward Limits", value: span(len), sub: "In full · not an FDP" }] : []),
+      ]
+    }
     const counted = dp?.countedDutyMinutes ?? (dp?.standbyKind === "airport" ? 0 : Math.round(len * 0.2))
     return [
       ...(sb.current ? [] : last),
@@ -378,13 +421,13 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     // an exceeded FDP keeps its row, in red.
     return coreRows(
       core,
-      active.exceeded ? [{ label: "FDP Over", value: span(Math.abs(left)), sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`, tone: "fail" }] : [],
+      active.exceeded && !active.extended && !brief.duty.unlogged ? [{ label: "FDP Over", value: span(Math.abs(left)), sub: `${formatDutyClock(active.fdpElapsedMinutes)} so far`, tone: "fail" }] : [],
     )
   }
 
   /* Off duty, the next duty ahead: its rest worked back from its report. */
   if (next && next.restRequiredMinutes > 0) {
-    const short = next.legalAtReport === false
+    const short = next.legalAtReport === false && !next.restReduced
     return [
       ...last,
       {
@@ -437,7 +480,7 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
     value: brief.clock(e.ms),
     at: e.ms,
     sub: [basis, margin].filter(Boolean).join(" · "),
-    tone: room === null ? undefined : room < 0 ? "fail" : room < 60 ? "caution" : undefined,
+    tone: room === null ? undefined : room < 0 ? overTone(brief, -room) : room < 60 ? "caution" : undefined,
   }
 }
 
@@ -445,7 +488,7 @@ export function estimateRow(brief: FlightBrief, schedInMs: number, latestMs: num
  * The duty card's body: `dutyRows` as a two-column table — what it is on the
  * left, its value on the right, read top to bottom as the day runs.
  */
-function DutyBody({ brief }: { brief: FlightBrief }) {
+function DutyBody({ brief, openFlight }: { brief: FlightBrief; openFlight?: (id: string) => void }) {
   const rows = dutyRows(brief)
   const at = useDeckPointerMinute()
   // The duty as a picture over its table: the allowance, the planned FDP,
@@ -477,7 +520,53 @@ function DutyBody({ brief }: { brief: FlightBrief }) {
           : { label: r.label, value: r.value, sub: r.sub, tone: r.tone, morph: r.morph, at: r.at },
       )}
     />
+    {openFlight && <DiscretionAsk brief={brief} openFlight={openFlight} />}
     </>
+  )
+}
+
+/** How far the chosen duty is, or is now expected to run, past its maximum: minutes, 0 inside it. */
+function minutesOver(brief: FlightBrief): number {
+  const c = dutyCore(brief)
+  if (!c || c.maxMin <= 0 || c.latestMs === null || brief.duty.index > 0) return 0
+  if (!brief.duty.current) return brief.duty.index < 0 ? Math.max(0, c.fdpMin - c.maxMin) : 0
+  if (brief.duty.unlogged) return 0
+  const active = brief.status.duty.active
+  const est = brief.duty.estimate
+  return Math.max(0, (active?.fdpElapsedMinutes ?? 0) - c.maxMin, est && est.kind !== "scheduled" ? Math.round((est.ms - c.latestMs) / MIN_MS) : 0)
+}
+
+/** The commander's discretion, once recorded: how much of the 3 hours this FDP takes, and why. */
+function discretionRow(brief: FlightBrief, c: DutyCore): DutyRow[] {
+  const note = discretionOf(brief.duty.legs)?.fdp
+  if (!note || c.maxMin <= 0) return []
+  const over = minutesOver(brief)
+  const cap = formatDutyClock(DISCRETION_CAP.fdp)
+  return [
+    {
+      label: "Discretion",
+      value: over > 0 ? `${formatDutyClock(over)} of ${cap}` : `Up to ${cap}`,
+      sub: note.reason,
+      tone: over > 0 && !isCovered(note, over, "fdp") ? "fail" : "caution",
+      cardOnly: true,
+    },
+  ]
+}
+
+/** Past the maximum, or about to be: the commander may have extended it — asked here, where it is seen. */
+function DiscretionAsk({ brief, openFlight }: { brief: FlightBrief; openFlight: (id: string) => void }) {
+  const over = minutesOver(brief)
+  const legs = brief.duty.legs
+  const recorded = !!discretionOf(legs)?.fdp
+  const holder = recorded || over > 0 ? discretionHolder(legs, "fdp") : null
+  if (!holder) return null
+  return (
+    <LegQuestion
+      ask={recorded ? "Commander’s discretion" : `${formatDutyClock(over)} past the maximum`}
+      action={recorded ? "Change" : "Discretion"}
+      label={recorded ? "Change the commander’s discretion recorded" : "Record the commander’s discretion"}
+      onClick={() => openFlight(extendKey(holder.id))}
+    />
   )
 }
 
@@ -493,6 +582,7 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
       {brief.crew.length > 0 && (
         <div className="mt-2 border-t border-border/70 pt-1">
           <CrewBody brief={brief} go={ctx.go} />
+          <UnsignedAsk brief={brief} />
         </div>
       )}
     </div>
@@ -540,6 +630,48 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
         )
       })}
     </div>
+  )
+}
+
+// The signing screen is fetched when it is first asked for.
+const SignSet = React.lazy(() => import("@/components/experience/sign-set").then((m) => ({ default: m.SignSet })))
+
+/** A duty this near is one where its captain is at hand. */
+const AT_HAND_MS = 24 * 3600_000
+
+/**
+ * The captain on this duty has not signed sectors flown under their
+ * supervision: asked for here, while they are in the next seat (24 Dec 2026:
+ * 137 of the owner's were unsigned, and the list was a page nobody opens on
+ * the day). Only around the duty itself, never on one days away.
+ */
+function UnsignedAsk({ brief }: { brief: FlightBrief }) {
+  const { flights } = useFlights()
+  const [signing, setSigning] = React.useState<UnsignedGroup | null>(null)
+  const captain = brief.crew.find((m) => !m.cabin && m.role === "PIC")
+  const near = brief.duty.current || (brief.duty.atMs !== null && Math.abs(brief.duty.atMs - brief.now) < AT_HAND_MS)
+  const group = React.useMemo(
+    () => (near && captain ? unsignedWith(flights, { personId: captain.personId, name: captain.name }) : null),
+    [near, captain, flights],
+  )
+  if (!group && !signing) return null
+  const n = group?.flights.length ?? 0
+  return (
+    <>
+      {group && (
+        <LegQuestion
+          ask={`${n === 1 ? (group.flights[0].flightNumber || "1 sector") : `${n} sectors`} not signed yet`}
+          action="Sign"
+          label={`${group.picName} to sign ${n === 1 ? "one sector" : `${n} sectors`}`}
+          onClick={() => setSigning(group)}
+        />
+      )}
+      {signing && (
+        <React.Suspense fallback={null}>
+          <SignSet key={signing.flights[0].id} group={signing} name={categoryLabel(timeCategory("picusTime"), brief.authority).label} onClose={() => setSigning(null)} />
+        </React.Suspense>
+      )}
+    </>
   )
 }
 
@@ -629,7 +761,8 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
             .map((d) =>
               r.id === "recency"
                 ? d.label === "Lapses"
-                  ? `to ${d.value}`
+                  ? // The day of the week cut the name to "Re…" on a 360px phone.
+                    d.value.replace(/^\w{3}, /, "")
                   : `${d.label === "Takeoffs" ? "T/O" : "LDG"} ${d.value.split(" / ")[0]}`
                 : oneSector
                   ? d.label
@@ -689,6 +822,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   const binding = tightestLimit(atPointer)
   const change = React.useMemo(() => (binding ? nextLimitChange(brief.rolling, binding.id, readAt) : null), [brief.rolling, binding, readAt])
   if (!binding) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
+  const startsMs = brief.rolling.blocks[0]?.startMs ?? null
   const toneClass = (state: LimitAt["state"]) => (state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground")
   const NONE = "—"
   const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
@@ -706,11 +840,15 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
   }
   const foot: CardRow[] = [
     change
-      ? { label: "Next Change", value: <ChangeFigures change={change} className="font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${binding.id}` }
+      ? { label: "Next Change", value: <ChangeFigures change={change} className="inline-flex gap-x-1.5 font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${binding.id}` }
       : { label: "Next Change", value: NONE },
     tight && ahead
       ? { label: "Tightest Ahead", value: leftText(tight.leftMinutes), sub: `${SHORT.get(ahead.x.id)} · ${shortDay(tight.date)}`, tone: tightTone }
       : { label: "Tightest Ahead", value: NONE },
+    // A logbook younger than the year: what was flown before it is not in the figures.
+    ...(startsMs !== null && startsMs > readAt - 365 * 86_400_000
+      ? [{ label: "Counted From", value: formatDayAt(startsMs, "UTC", { weekday: false }), sub: "Logbook starts" }]
+      : []),
   ]
   return (
     <div>

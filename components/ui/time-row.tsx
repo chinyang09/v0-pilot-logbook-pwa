@@ -22,6 +22,7 @@ export function TimeRow({
   placeholder = "Select",
   duration = false,
   shown = value,
+  zone,
 }: {
   label: string
   /** HH:MM in UTC, or "" when unset. */
@@ -34,6 +35,8 @@ export function TimeRow({
   duration?: boolean
   /** The value as the pilot writes it, where that is not how it is stored. */
   shown?: string
+  /** The clock the value is in, where the form has its own ("SGT") — else UTC. */
+  zone?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -56,7 +59,7 @@ export function TimeRow({
         </span>
       </button>
       {open && (
-        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} duration={duration} />
+        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} duration={duration} zone={zone} />
       )}
     </>
   )

@@ -7,10 +7,10 @@ import { ScrollIndicator } from "@/components/ui/scroll-indicator";
 
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useId, startTransition, memo, Fragment } from "react";
 import { flushSync } from "react-dom";
-import { Disclosure } from "@/components/ui/disclosure";
 import { useRouter } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
 import { userDb } from "@/lib/db/user-db";
+import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights";
 import { formatDay, formatDayAt, isWithinADayOfToday } from "@/lib/utils/date";
 import { haptic } from "@/lib/utils/haptics";
 import { useDayKey } from "@/hooks/use-day-key";
@@ -44,6 +44,7 @@ import { DatePicker } from "@/components/date-picker";
 import type { FlightLog, AdditionalCrew, Approach, FlightSignature } from "@/lib/db";
 import { type SignatureCrewMember } from "@/components/signature-canvas";
 import { SignatureDialog } from "@/components/signature-dialog";
+import { RunwayChoice } from "@/components/runway-choice";
 import {
   updateFlight,
   updatePersonnel,
@@ -74,6 +75,7 @@ import {
   type BlockFollowingField,
 } from "@/lib/utils/flight-calculations";
 import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, soloConflict } from "@/lib/utils/flight-evidence";
+import { useCheckTimes } from "@/hooks/use-check-times";
 import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
 import { calculateNightTimeComplete } from "@/lib/utils/night-time";
 import {
@@ -109,8 +111,7 @@ import {
   gateSpan,
   getEntryType,
   positioningPatch,
-  withoutSimulatorPins,
-} from "@/lib/utils/entry-type";
+  withoutSimulatorPins, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { ADDITIONAL_CREW_ROLES, additionalCrewField, additionalCrewRoleLabel, requiresTwoPilots } from "@/lib/utils/crew-complement";
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu";
 import type { EntryType } from "@/types/entities/flight.types";
@@ -121,6 +122,8 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { CancelledNote } from "@/components/cancelled-note";
+import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
@@ -225,16 +228,16 @@ function SettingsRow({
       }`}
       {...(onClick ? pressableRow(onClick, `${label}, ${value || placeholder || "not set"}`) : {})}
     >
-      <span className="text-foreground">{label}</span>
-      <div className="flex items-center gap-2">
+      <span className="mr-4 shrink-0 text-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-2">
         {children || (
-          <span className={value ? "text-foreground" : "text-muted-foreground"}>
+          <span className={cn("min-w-0 text-right", value ? "text-foreground" : "text-muted-foreground")}>
             {value || placeholder || "-"}
           </span>
         )}
-        {icon && <span className="text-muted-foreground">{icon}</span>}
+        {icon && <span className="shrink-0 text-muted-foreground">{icon}</span>}
         {showChevron && (
-          <ChevronRight className="h-5 w-5 text-muted-foreground/50" />
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/50" />
         )}
       </div>
     </div>
@@ -455,7 +458,7 @@ const SCROLL_STORAGE_KEY = "flight-form-scroll";
  * of room under it) can always be restored to without the sections below.
  */
 const LOWER_DEFER_MAX_DEPTH_PX = 400;
-/** The groups the sections under the first screen mount in: crew and time; duty and landings; the rest. */
+/** The groups the sections under the first screen mount in: duty, approaches and the signature; crew and time; the rest. */
 const LOWER_STAGES = 3;
 
 /**
@@ -560,6 +563,33 @@ const TIME_ROW_LABEL: Record<string, string> = {
 // column (and the rest of the row) opens the picker in UTC, the local column
 // opens it in the airport's time — and the picker shows the other clock
 // live, so each checks the other.
+/**
+ * The duty's report, on the sector it was for. A later sector of the same duty
+ * has none of its own: an hour before its Scheduled Out read as a time in
+ * force ("1505" on a return leg whose crew had reported at 0915), so it says
+ * which sector the crew reported for. One entered there is still the duty's.
+ * Its own component, so the look-up redraws this row and not the form.
+ */
+function ReportRow({ flight, derivedValue, showNow, ...row }: Omit<React.ComponentProps<typeof TimeRow>, "label" | "note"> & { flight: Pick<FlightLog, "id" | "date" | "scheduledOut" | "outTime"> }) {
+  const first = useLiveQuery(
+    async () => {
+      if (!flight.id || !flight.date || !(flight.scheduledOut || flight.outTime)) return null;
+      const near = await userDb.flights.where("date").between(utcDay(flight.date, -1), utcDay(flight.date, 1), true, true).toArray();
+      const self = near.find((f) => f.id === flight.id);
+      if (!self || isSimulatorEntry(self)) return null;
+      const lead = dutySectorsOf(near, self)[0];
+      return lead.id === self.id ? null : lead.flightNumber || "the first sector";
+    },
+    [flight.id, flight.date, flight.scheduledOut, flight.outTime],
+    null,
+  );
+  const later = !row.utcValue && !!first;
+  return <TimeRow label="Report" {...row} derivedValue={later ? "" : derivedValue} showNow={showNow && !later} note={later ? { text: `Reported for ${first}`, quiet: true } : undefined} />;
+}
+
+/** The UTC date `n` days from `ymd`. */
+const utcDay = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 function TimeRow({
   label,
   utcValue,
@@ -586,9 +616,9 @@ function TimeRow({
   /**
    * A line under the label that asks for a look: a time out of order
    * ("Before Off · check", a warning) or one a photo read was unsure of
-   * ("From photo · check"). Takes the place of the tracked line.
+   * ("From photo · check"); `quiet` when it only tells. Takes the place of the tracked line.
    */
-  note?: { text: string; warning?: boolean };
+  note?: { text: string; warning?: boolean; quiet?: boolean };
   /**
    * Flight tracking's time for this row (`lib/utils/tracked-times.ts`), not
    * yet confirmed: `pending` — the row is blank and the tracked time is shown
@@ -660,7 +690,7 @@ function TimeRow({
         <span className="flex flex-col">
           <span className="text-foreground">{label}</span>
           <span
-            className={cn("text-xs", note.warning ? "text-destructive" : "text-status-warning")}
+            className={cn("text-xs", note.warning ? "text-destructive" : note.quiet ? "text-muted-foreground" : "text-status-warning")}
             role={note.warning ? "alert" : undefined}
           >
             {note.text}
@@ -963,6 +993,10 @@ interface FlightFormProps {
   flightId?: string;
   /** If true, picker navigation uses main panel instead of full-page navigation */
   isDesktop?: boolean;
+  /** Open this flight's Divert form in the same panel; absent where the panel has no such selection. */
+  onDivert?: (flightId: string) => void;
+  /** It never went: record the duty it leaves (`CancelledPanel`). */
+  onCancelled?: (flightId: string) => void;
 }
 
 /**
@@ -980,6 +1014,8 @@ function FlightFormImpl({
   editingFlight,
   flightId: flightIdProp,
   isDesktop = false,
+  onDivert,
+  onCancelled,
 }: FlightFormProps) {
   const router = useRouter();
   const { personnel } = usePersonnel();
@@ -1097,9 +1133,6 @@ function FlightFormImpl({
   const crewSlotRole = crewSlot && crewSlot.count === crewCount ? crewSlot.role : null;
   const setCrewSlotRole = (role: AdditionalCrew["role"] | null) =>
     setCrewSlot(role ? { role, count: crewCount } : null);
-  // The signature section starts open on a signed flight, as the accordion did.
-  const [signatureSectionOpen, setSignatureSectionOpen] = useState(() => !!formData.signature);
-  const signatureSectionId = useId();
   // A closed entry (`SealBar`): locked, or signed — until the pilot opens this
   // one to edit. Signing it here leaves it open: they are still filling it in.
   const [openedSigned, setOpenedSigned] = useState<string | null>(null);
@@ -2408,8 +2441,11 @@ function FlightFormImpl({
   );
   // The form knows where the flight is in its own sequence: the first of
   // OUT / OFF / ON / IN still blank is the one that happens next.
+  // Only OUT and IN outside a flight flown: a passenger is not told when the
+  // wheels left, and a simulator has none — the form pointed at Off next.
+  const wheels = entryKind === "flight";
   const nextStamp = canStampNow
-    ? (["outTime", "offTime", "onTime", "inTime"] as const).find((k) => !formData[k]) ?? null
+    ? (wheels ? (["outTime", "offTime", "onTime", "inTime"] as const) : (["outTime", "inTime"] as const)).find((k) => !formData[k]) ?? null
     : null;
   // Flight tracking's times, as they stand against the form's: held back
   // (shown muted in a blank row) or as written and never confirmed.
@@ -2493,12 +2529,12 @@ function FlightFormImpl({
   }, []);
 
   // Approaches management
-  const addApproach = useCallback(() => {
+  const addApproach = useCallback((runway = "") => {
     const newApproach: Approach = {
       id: `approach-${Date.now()}`,
       type: "ILS",
       category: "precision",
-      runway: "",
+      runway,
       airport: formData.arrivalIcao || "",
     };
     setFormData((prev) => ({
@@ -2532,6 +2568,16 @@ function FlightFormImpl({
       approaches: (prev.approaches || []).filter((a) => a.id !== id),
     }));
   }, []);
+
+  // Where a tapped runway goes: a landing this pilot flew with no approach on
+  // it yet, or the last one added with its runway still blank.
+  const lastApproach = formData.approaches?.[formData.approaches.length - 1];
+  const runwayFor: "new" | string | null =
+    entryKind !== "flight" || !formData.arrivalIcao
+      ? null
+      : lastApproach
+        ? lastApproach.runway ? null : lastApproach.id
+        : formPilotFlying && formData.outTime ? "new" : null;
 
   // Build flight crew list for signature selection
   const flightCrew = useMemo((): SignatureCrewMember[] => {
@@ -2626,16 +2672,17 @@ function FlightFormImpl({
     return arrTimezone;
   }, [activeTimePicker, depTimezone, arrTimezone]);
 
-  // The ROSTERED report — scheduled gate-out less the hour para 7(2) allows
-  // for pre-flight checks. Shown muted when nothing has been entered, because
+  // The ROSTERED report — scheduled gate-out less the pilot's report time
+  // (Settings › Duty Rules). Shown muted when nothing has been entered, because
   // it is the time actually in force, not a blank waiting to be filled. An
   // entered value only ever means the company MOVED the report (para 10); a
   // late pushback does not.
+  const timesOn = useCheckTimes();
   const rosteredReport = useMemo(() => {
     const basis = formData.scheduledOut || formData.outTime;
     if (!isValidHHMM(basis || "")) return "";
-    return minutesToHHMM((hhmmToMinutes(basis!) - 60 + 1440) % 1440);
-  }, [formData.scheduledOut, formData.outTime]);
+    return minutesToHHMM((hhmmToMinutes(basis!) - timesOn(formData.date || "").report + 1440) % 1440);
+  }, [formData.scheduledOut, formData.outTime, formData.date, timesOn]);
 
   // Register detail panel actions for the header: a TOOL, a header control
   // like every other.
@@ -2893,10 +2940,11 @@ function FlightFormImpl({
               icon={<PlaneLanding className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {entryKind !== "simulator" && formData.id && <DivertNote flight={formData as FlightLog} onDivert={onDivert} />}
 
           <SwipeableRow onClear={() => clearField("reportTime")}>
-            <TimeRow
-              label="Report"
+            <ReportRow
+              flight={formData as FlightLog}
               utcValue={formData.reportTime || ""}
               derivedValue={rosteredReport}
               timezoneOffset={depTimezone}
@@ -2977,6 +3025,7 @@ function FlightFormImpl({
             />
           </SwipeableRow>
 
+          {(wheels || formData.offTime) && (
           <SwipeableRow onClear={() => clearField("offTime")}>
             <TimeRow
               label="Off"
@@ -2994,7 +3043,9 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
+          {(wheels || formData.onTime) && (
           <SwipeableRow onClear={() => clearField("onTime")}>
             <TimeRow
               label="On"
@@ -3012,6 +3063,7 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
           <SwipeableRow onClear={() => clearField("inTime")}>
             <TimeRow
@@ -3030,12 +3082,191 @@ function FlightFormImpl({
             clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          {/* Under the four times, not over them: it goes once an Out is in,
+              and a row leaving above them would move Out under the thumb. */}
+          {entryKind !== "simulator" && formData.id && onCancelled && <CancelledNote flight={formData as FlightLog} onCancelled={onCancelled} />}
         </div>
 
         {/* Everything under the FLIGHT section is under the first screen
             on a phone: it mounts a beat after it, in three commits
             (`lowerStage`). */}
+        {/* In the order a flight is FINISHED (24 Dec 2026, off the owner's own
+            edits): who flew it, the approach, the captain's signature — then
+            what is mostly read. Those three were a screen each apart, with
+            the crew, the hours and nine counters between them. */}
         {lowerStage >= 1 && (
+        <>
+        {/* A positioning sector was not flown by this pilot: no role, no
+            landings, no approaches to record. */}
+        {entryKind !== "positioning" && (
+        <>
+        {/* DUTY Section */}
+        <div className="rounded-xl bg-card border border-border overflow-hidden">
+          <div className="px-4 py-2 bg-muted/30">
+            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              DUTY
+            </h2>
+          </div>
+
+          <ToggleRow
+            label="Pilot Flying"
+            checked={formPilotFlying}
+            onCheckedChange={(checked) => {
+              updateField("pilotFlying", checked);
+              // The role follows who had the controls: a first officer's
+              // flown leg takes their card's convention (SIC or PICUS), and
+              // PICUS falls back to SIC when they were monitoring. A captain
+              // stays PIC either way — see `reconcilePilotRole`.
+              const nextRole = reconcilePilotRole({
+                currentRole: formPilotRole,
+                pilotFlying: checked,
+                nonPicPfRole: nonPicPfRoleOf(
+                  withLoggingPreferences(pickSelfCard(personnel), preferences.logging),
+                  preferences.importDefaults?.nonPicPfRole,
+                  formData.date
+                ),
+              });
+              if (nextRole !== formData.pilotRole) updateField("pilotRole", nextRole);
+            }}
+          />
+
+          {/* The whole row opens the app's own menu. Named by the logbook
+              rules. "Examiner" used to be offered too; it is not a role the
+              record can hold, so choosing it filed the hours under nothing. */}
+          <ChoicePicker
+            label="Pilot Role"
+            value={formPilotRole}
+            options={PILOT_ROLE_OPTIONS(authority)}
+            onValueChange={(role) => updateField("pilotRole", role)}
+            className="row-divider flex w-full items-center justify-between px-4 py-3.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+          >
+            <span className="text-foreground">Pilot Role</span>
+            <span className="flex items-center gap-1 text-foreground">
+              {roleLabel(formPilotRole, authority)}
+              <ChevronsUpDown className="h-4 w-4 text-muted-foreground" aria-hidden />
+            </span>
+          </ChoicePicker>
+        </div>
+
+        {/* APPROACHES Section */}
+        <div className="rounded-xl bg-card border border-border overflow-hidden">
+          <div className="px-4 py-2 bg-muted/30">
+            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              APPROACHES
+            </h2>
+          </div>
+
+          {(formData.approaches || []).map((approach, index) => (
+            <div
+              key={approach.id}
+              className="flex items-center justify-between py-3 px-4 row-divider"
+            >
+              <div className="flex items-center gap-2 flex-1">
+                <ChoicePicker
+                  label="Approach Type"
+                  value={approach.type}
+                  options={approachTypeOptions(approach.type)}
+                  onValueChange={(type) => updateApproach(approach.id, { type: type as Approach["type"] })}
+                  align="start"
+                  className="-my-1.5 flex h-9 items-center gap-1 rounded-md text-sm text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {approach.type}
+                  <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                </ChoicePicker>
+                <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-muted/50">
+                  {approach.category === "precision"
+                    ? "Precision"
+                    : "Non-Precision"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <DraftInput
+                  type="text"
+                  value={approach.runway || ""}
+                  transform={toUpper}
+                  onCommit={(runway) => updateApproach(approach.id, { runway })}
+                  placeholder="RWY"
+                  aria-label="Runway"
+                  {...CODE_INPUT_PROPS}
+                  className="bg-transparent text-foreground text-right outline-none w-16"
+                />
+                <button
+                  type="button"
+                  onClick={() => removeApproach(approach.id)}
+                  aria-label="Remove approach"
+                  className="-m-2 p-2 text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {/* One tap for the ordinary landing: an ILS on the runway pressed.
+              On an approach added below it, its runway. */}
+          {runwayFor && (
+            <RunwayChoice
+              icao={formData.arrivalIcao || ""}
+              label={runwayFor === "new" ? "ILS" : "Runway"}
+              onPick={(runway) => (runwayFor === "new" ? addApproach(runway) : updateApproach(runwayFor, { runway }))}
+            />
+          )}
+
+          <div className="flex items-center justify-center py-1.5 row-divider">
+            <Button variant="ghost" size="sm" className="h-9 px-3 text-xs text-primary" onClick={() => addApproach()}>
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              {runwayFor === "new" ? "Another Approach" : "Add Approach"}
+            </Button>
+          </div>
+        </div>
+
+        </>
+        )}
+
+        {/* SIGNATURE Section — the row that signs, not a section to open first.
+            Signing happens FULL SCREEN: a signature is a drawing, and it was
+            being collected in a 120px strip at the bottom of a long form; the
+            summary stays here, the act moves out. */}
+        <div className="rounded-xl bg-card border border-border overflow-hidden">
+          <div className="px-4 py-2 bg-muted/30">
+            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+              SIGNATURE
+            </h2>
+          </div>
+        <button
+          type="button"
+          onClick={() => setSignatureOpen(true)}
+          className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        >
+          {formData.signature ? (
+            <span className="min-w-0">
+              <span className="block truncate font-medium">
+                {formData.signature.signerName}
+                {formData.signature.signerRole && (
+                  <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                    ({formData.signature.signerRole.toUpperCase()})
+                  </span>
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Signed{" "}
+                {formatDayAt(formData.signature.capturedAt)}
+              </span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">
+              {flightCrew.length === 0
+                ? "Assign crew to enable signing"
+                : "Tap to sign"}
+            </span>
+          )}
+          <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+        </button>
+        </div>
+
+        </>
+        )}
+        {lowerStage >= 2 && (
         <>
         {/* CREW Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
@@ -3290,63 +3521,12 @@ function FlightFormImpl({
             </>
           )}
         </div>
-
-        {/* A positioning sector was not flown by this pilot: no role, no
-            landings, no approaches to record. */}
-        {entryKind !== "positioning" && (
-        <>
         </>
         )}
-        {lowerStage >= 2 && (
+        {lowerStage >= 3 && (
         <>
-        {/* DUTY Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              DUTY
-            </h2>
-          </div>
-
-          <ToggleRow
-            label="Pilot Flying"
-            checked={formPilotFlying}
-            onCheckedChange={(checked) => {
-              updateField("pilotFlying", checked);
-              // The role follows who had the controls: a first officer's
-              // flown leg takes their card's convention (SIC or PICUS), and
-              // PICUS falls back to SIC when they were monitoring. A captain
-              // stays PIC either way — see `reconcilePilotRole`.
-              const nextRole = reconcilePilotRole({
-                currentRole: formPilotRole,
-                pilotFlying: checked,
-                nonPicPfRole: nonPicPfRoleOf(
-                  withLoggingPreferences(pickSelfCard(personnel), preferences.logging),
-                  preferences.importDefaults?.nonPicPfRole,
-                  formData.date
-                ),
-              });
-              if (nextRole !== formData.pilotRole) updateField("pilotRole", nextRole);
-            }}
-          />
-
-          {/* The whole row opens the app's own menu. Named by the logbook
-              rules. "Examiner" used to be offered too; it is not a role the
-              record can hold, so choosing it filed the hours under nothing. */}
-          <ChoicePicker
-            label="Pilot Role"
-            value={formPilotRole}
-            options={PILOT_ROLE_OPTIONS(authority)}
-            onValueChange={(role) => updateField("pilotRole", role)}
-            className="row-divider flex w-full items-center justify-between px-4 py-3.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-          >
-            <span className="text-foreground">Pilot Role</span>
-            <span className="flex items-center gap-1 text-foreground">
-              {roleLabel(formPilotRole, authority)}
-              <ChevronsUpDown className="h-4 w-4 text-muted-foreground" aria-hidden />
-            </span>
-          </ChoicePicker>
-        </div>
-
+        {entryKind !== "positioning" && (
+        <>
         {/* LANDINGS Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
@@ -3396,73 +3576,6 @@ function FlightFormImpl({
             value={formData.autolands || 0}
             onChange={(val) => updateField("autolands", val)}
           />
-        </div>
-
-        </>
-        )}
-        {lowerStage >= 3 && (
-        <>
-        {/* APPROACHES Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              APPROACHES
-            </h2>
-          </div>
-
-          {(formData.approaches || []).map((approach, index) => (
-            <div
-              key={approach.id}
-              className="flex items-center justify-between py-3 px-4 row-divider"
-            >
-              <div className="flex items-center gap-2 flex-1">
-                <ChoicePicker
-                  label="Approach Type"
-                  value={approach.type}
-                  options={approachTypeOptions(approach.type)}
-                  onValueChange={(type) => updateApproach(approach.id, { type: type as Approach["type"] })}
-                  align="start"
-                  className="-my-1.5 flex h-9 items-center gap-1 rounded-md text-sm text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {approach.type}
-                  <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                </ChoicePicker>
-                <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-muted/50">
-                  {approach.category === "precision"
-                    ? "Precision"
-                    : "Non-Precision"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <DraftInput
-                  type="text"
-                  value={approach.runway || ""}
-                  transform={toUpper}
-                  onCommit={(runway) => updateApproach(approach.id, { runway })}
-                  placeholder="RWY"
-                  aria-label="Runway"
-                  {...CODE_INPUT_PROPS}
-                  className="bg-transparent text-foreground text-right outline-none w-16"
-                />
-                <button
-                  type="button"
-                  onClick={() => removeApproach(approach.id)}
-                  aria-label="Remove approach"
-                  className="-m-2 p-2 text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ))}
-
-          <button
-            onClick={addApproach}
-            className="w-full py-3 px-4 flex items-center justify-center gap-2 text-primary"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Add Approach</span>
-          </button>
 
           <NumberRow
             label="Holds"
@@ -3476,7 +3589,6 @@ function FlightFormImpl({
             onCheckedChange={(checked) => updateField("ipcIcc", checked)}
           />
         </div>
-
         </>
         )}
 
@@ -3498,89 +3610,6 @@ function FlightFormImpl({
               <RemarksField value={formData.remarks || ""} onCommit={commitRemarks} />
             </div>
           </SwipeableRow>
-        </div>
-
-        {/* SIGNATURE Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          {/* A plain disclosure, not Radix's Accordion: that one measures its
-              content with getBoundingClientRect in a layout effect whenever it
-              mounts OPEN — which it does for every signed flight — forcing a
-              layout of the whole app in the middle of the commit that opens
-              the form (~100ms at a 4× CPU throttle). A grid-rows transition
-              opens and closes it with nothing to measure. */}
-          <div>
-              <div className="px-4 py-2 bg-muted/30">
-                <button
-                  type="button"
-                  id={`${signatureSectionId}-trigger`}
-                  aria-expanded={signatureSectionOpen}
-                  aria-controls={signatureSectionId}
-                  onClick={() => setSignatureSectionOpen((open) => !open)}
-                  // The header band is the target, not the 16px line in it.
-                  className="relative flex w-full flex-1 items-center justify-between font-medium after:absolute after:-inset-x-4 after:-inset-y-2.5 after:content-['']"
-                >
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                      SIGNATURE
-                    </h2>
-                    {formData.signature && (
-                      <span className="text-xs text-primary font-normal normal-case">
-                        (Signed)
-                      </span>
-                    )}
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-transform duration-200",
-                      signatureSectionOpen && "rotate-180",
-                    )}
-                  />
-                </button>
-              </div>
-              <Disclosure
-                open={signatureSectionOpen}
-                id={signatureSectionId}
-                role="region"
-                aria-labelledby={`${signatureSectionId}-trigger`}
-                inert={!signatureSectionOpen}
-                className="text-sm"
-              >
-              <div className="px-4 pb-4 pt-0">
-                {/* Signing happens FULL SCREEN. A signature is a drawing, and
-                    it was being collected in a 120px strip at the bottom of a
-                    long form; the summary stays here, the act moves out. */}
-                <button
-                  type="button"
-                  onClick={() => setSignatureOpen(true)}
-                  className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3 text-left transition-colors hover:bg-secondary"
-                >
-                  {formData.signature ? (
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">
-                        {formData.signature.signerName}
-                        {formData.signature.signerRole && (
-                          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                            ({formData.signature.signerRole.toUpperCase()})
-                          </span>
-                        )}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        Signed{" "}
-                        {formatDayAt(formData.signature.capturedAt)}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="text-sm text-muted-foreground">
-                      {flightCrew.length === 0
-                        ? "Assign crew to enable signing"
-                        : "Tap to sign"}
-                    </span>
-                  )}
-                  <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-                </button>
-              </div>
-              </Disclosure>
-          </div>
         </div>
         </>
         )}

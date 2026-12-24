@@ -17,6 +17,8 @@ import { PageLoading } from "@/components/ui/page-loading"
 import { NavBarEditor } from "@/components/sortable-nav-list"
 import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 import { AppearanceSettings } from "@/components/appearance-settings"
+import { AutoFillSection } from "@/components/settings/auto-fill-section"
+import { CompanyRulesSection } from "@/components/settings/company-rules-section"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
@@ -28,22 +30,6 @@ import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabe
 import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.types"
 
 // ─── Data ────────────────────────────────────────────────────
-
-/** How each Auto-fill switch fills its category. The NAME is the logbook rules' (`logbook-rules.ts`). */
-const AUTO_FILL_HOW: Record<keyof AutoFillPreferences, string> = {
-  night: "From the sun at both airports.",
-  pic: "Block time, as PIC.",
-  sic: "Block time, as co-pilot.",
-  p1us: "Block time, as PIC under supervision.",
-  dualRcvd: "Block time, under instruction.",
-  dualGiven: "Block time, as instructor.",
-  multiPilot: "Block time, on a two-pilot type or crew.",
-  solo: "Block time, as PIC alone. Never on a two-pilot type.",
-  xc: "Block time, when the airports differ.",
-  ifr: "Flight time, every flight.",
-  actualInst: "Flight time, every flight.",
-  simInst: "Flight time, every flight.",
-}
 
 type SectionKey = "appearance" | "logging" | "navigation" | "display" | "autofill" | "duty" | "storage"
 
@@ -60,7 +46,7 @@ const SECTIONS: SectionDef[] = [
   { key: "navigation", label: "Navigation", icon: Navigation, description: "Tab bar" },
   { key: "display", label: "Display Options", icon: Monitor, description: "Times, airports, coordinates" },
   { key: "autofill", label: "Auto-Fill Fields", icon: Clock, description: "Times filled in for you" },
-  { key: "duty", label: "Duty Time Defaults", icon: Plane, description: "Report and debrief times" },
+  { key: "duty", label: "Company Rules", icon: Plane, description: "Report, debrief, engine warm-up" },
   { key: "storage", label: "Storage & Offline", icon: HardDrive, description: "Storage, offline photo reading, last sync" },
 ]
 
@@ -295,100 +281,6 @@ function DisplaySection({ preferences, updateDisplay }: {
   )
 }
 
-function AutoFillSection({ preferences, updateAutoFill }: {
-  preferences: ReturnType<typeof usePreferences>["preferences"]
-  updateAutoFill: ReturnType<typeof usePreferences>["updateAutoFill"]
-}) {
-  return (
-    <ReadingPanel title="Auto-Fill Fields" description="Times filled in for you. What you enter is never overwritten.">
-      <FormSection>
-        {TIME_CATEGORIES.map((category) => (
-          <ToggleRow
-            key={category.autoFill}
-            label={categoryLabel(category, preferences.logging.authority).label}
-            description={AUTO_FILL_HOW[category.autoFill]}
-            checked={preferences.autoFill[category.autoFill]}
-            onCheckedChange={(checked) => updateAutoFill({ [category.autoFill]: checked })}
-          />
-        ))}
-      </FormSection>
-    </ReadingPanel>
-  )
-}
-
-function DutyTimeSection({ preferences, updateDutyTimeDefaults }: {
-  preferences: ReturnType<typeof usePreferences>["preferences"]
-  updateDutyTimeDefaults: ReturnType<typeof usePreferences>["updateDutyTimeDefaults"]
-}) {
-  const regulation = preferences.dutyTimeDefaults.regulationType ?? "CAAS"
-  return (
-    <ReadingPanel title="Duty Time Defaults" description="Used to work out duty periods.">
-
-      <FormSection>
-        <SelectRow<"CAAS" | "FAA" | "EASA">
-          label="Regulation"
-          description="Rules for FDP limits and rest."
-          value={regulation}
-          onValueChange={(v) => updateDutyTimeDefaults({ regulationType: v })}
-          options={[
-            { value: "CAAS", label: "CAAS" },
-            { value: "FAA", label: "FAA" },
-            { value: "EASA", label: "EASA" },
-          ]}
-        />
-        <MinutesRow
-          label="Report"
-          description="Minutes before scheduled OUT."
-          minutes={preferences.dutyTimeDefaults.minutesBeforeOut}
-          onCommit={(minutesBeforeOut) => updateDutyTimeDefaults({ minutesBeforeOut })}
-        />
-        <MinutesRow
-          label="Debrief"
-          description="Minutes after IN."
-          minutes={preferences.dutyTimeDefaults.minutesAfterIn}
-          onCommit={(minutesAfterIn) => updateDutyTimeDefaults({ minutesAfterIn })}
-        />
-      </FormSection>
-    </ReadingPanel>
-  )
-}
-
-/**
- * A minutes field that can be EDITED. Bound straight to the stored value, it
- * refused the empty string a backspace produces, so "60" could not be cleared
- * to type "45" — and every keystroke on the way was a saved, synced figure
- * (deleting "30" stored 3). It edits a draft and commits once, when the field
- * is left; a blank or out-of-range draft puts the stored figure back.
- */
-function MinutesRow({
-  label,
-  description,
-  minutes,
-  onCommit,
-}: {
-  label: string
-  description: string
-  minutes: number
-  onCommit: (minutes: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <SettingsRow
-      label={label}
-      description={description}
-      inputMode="numeric"
-      swipeToClear={false}
-      value={draft ?? String(minutes)}
-      onChange={(v) => setDraft(v.replace(/\D/g, "").slice(0, 3))}
-      onBlur={() => {
-        const val = draft === null ? Number.NaN : Number.parseInt(draft, 10)
-        if (!Number.isNaN(val) && val <= 240 && val !== minutes) onCommit(val)
-        setDraft(null)
-      }}
-    />
-  )
-}
-
 // ─── Main page ──────────────────────────────────────────────
 
 export default function SettingsPage() {
@@ -415,9 +307,9 @@ export default function SettingsPage() {
       case "display":
         return <DisplaySection preferences={preferences} updateDisplay={prefs.updateDisplay} />
       case "autofill":
-        return <AutoFillSection preferences={preferences} updateAutoFill={prefs.updateAutoFill} />
+        return <AutoFillSection />
       case "duty":
-        return <DutyTimeSection preferences={preferences} updateDutyTimeDefaults={prefs.updateDutyTimeDefaults} />
+        return <CompanyRulesSection />
       case "storage":
         return <StorageOfflineSection />
       default:

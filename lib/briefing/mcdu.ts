@@ -87,6 +87,21 @@ export function initA(b: Briefing, groundTempC: number | null = null): McduPage 
 }
 
 /**
+ * RTE RSV's percentage as the FMS works it out from the fuel keyed: the
+ * reserve against the trip. The OFP's "5% CONT" is only the rule it starts
+ * from — on a short sector it carries a 200kg minimum, 7.7% of TR438's trip,
+ * and 5.0 keyed beside it would load 128. The owner's photo reads 5.2 for
+ * 5.26, so the figure is cut, not rounded; where the OFP's rule is what was
+ * used, it is the rule's own number (its kilograms are already rounded).
+ */
+function reservePct(f: Briefing["fuel"]): string {
+  if (f.contingency.kg === null || !f.trip.kg) return "-.-"
+  const pct = (f.contingency.kg / f.trip.kg) * 100
+  if (f.contingencyPct != null && Math.abs(pct - f.contingencyPct) < 0.05) return f.contingencyPct.toFixed(1)
+  return (Math.floor(pct * 10) / 10).toFixed(1)
+}
+
+/**
  * INIT FUEL PRED (B) — the OFP's figures, or the block and ZFW the pilot has
  * settled on (`choice`). TRIP, TOW / LW and EXTRA follow them, as they do on
  * the aeroplane (`fuelPlan`).
@@ -100,7 +115,7 @@ export function initB(b: Briefing, choice?: FuelChoice): McduPage {
       [{ label: "TAXI", value: tonnes(f.taxi.kg) }, { label: "ZFW/ZFWCG", value: tonnes(p.zfwKg), rest: "/--.-" }],
       // TRIP, TOW / LW and EXTRA are the FMS's own sums: green, to check against.
       [{ label: "TRIP/TIME", value: fuelTime({ ...f.trip, kg: p.tripKg }), ref: true }, { label: "BLOCK", value: tonnes(p.blockKg) }],
-      [{ label: "RTE RSV/%", value: `${tonnes(f.contingency.kg)}/${f.contingencyPct !== null && f.contingencyPct !== undefined ? f.contingencyPct.toFixed(1) : "-.-"}` }, null],
+      [{ label: "RTE RSV/%", value: `${tonnes(f.contingency.kg)}/${reservePct(f)}` }, null],
       [{ label: "ALTN/TIME", value: fuelTime(f.alternate) }, { label: "TOW/LW", value: `${tonnes(p.towKg)}/${tonnes(p.lwKg)}`, ref: true }],
       [{ label: "FINAL/TIME", value: fuelTime(f.finalReserve) }, { label: "TRIP WIND", value: tripWind(b.route.avgWindKt) }],
       [{ label: "MIN DEST FOB", value: tonnes(f.mdf) }, { label: "EXTRA/TIME", value: `${tonnes(p.extraKg)}/${p.extraMin === null || p.extraMin < 0 ? "----" : hhmm(spanText(p.extraMin))}`, ref: true }],

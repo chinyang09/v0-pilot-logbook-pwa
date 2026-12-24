@@ -30,6 +30,7 @@ import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-cal
 import { deleteScheduleEntry, discardUntouchedFlight, restoreScheduleEntry } from "@/lib/db"
 import { forgetBlankFlight, rememberBlankFlight } from "@/lib/utils/blank-flight"
 import { showUndoToast } from "@/lib/utils/undo-toast"
+import { useCheckTimes } from "@/hooks/use-check-times"
 import { standbyActivation } from "@/lib/utils/roster/standby-activation"
 import { buildLogbookRows, dutyDayKey, dutyRowKey, dutySearchFields, isRosterDuty, newDutyKey, rowCoversDate } from "@/lib/utils/logbook-rows"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -100,15 +101,16 @@ export default function LogbookPage() {
   }, [wantsDuties])
 
   /** When each called-out standby was called (para 6(6)) — one walk, not one per card. */
+  const timesOn = useCheckTimes()
   const calledOut = useMemo(() => {
     const map = new Map<string, string>()
     for (const entry of rosterDuties) {
       if (entry.dutyType !== "standby") continue
-      const activation = standbyActivation(entry, flights)
+      const activation = standbyActivation(entry, flights, timesOn)
       if (activation) map.set(entry.id, activation.at)
     }
     return map
-  }, [rosterDuties, flights])
+  }, [rosterDuties, flights, timesOn])
 
   // Initialize calendar state from URL (preserves state when switching layouts)
   const [showCalendar, setShowCalendar] = useState(() => {

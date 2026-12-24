@@ -35,6 +35,7 @@ import { LogtenReviewDialog } from "./logten-review-dialog";
 import {
   parseScheduleCSV,
   readReportSubject,
+  withdrawnBy,
   type PlannedImport,
 } from "@/lib/utils/parsers/schedule-parser";
 import { parseLogbookV2 } from "@/lib/utils/parsers/logbook-parser-v2";
@@ -56,6 +57,7 @@ import {
 import {
   applyDefaultAcceptance,
   summarizeOperations,
+  needsAnswer,
 } from "@/lib/utils/roster/plan-summary";
 import {
   userDb,
@@ -81,6 +83,8 @@ import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
+import type { DocumentChange } from "@/lib/utils/roster/currency-import";
+import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 
 interface Props {
@@ -124,6 +128,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
   const [summary, setSummary] = useState<string | null>(null);
   // The report's own totals against the logbook's, once the import is written.
   const [totals, setTotals] = useState<ReportTotalsCheck | null>(null);
+  const [changes, setChanges] = useState<RosterChange[]>([]);
+  const [documents, setDocuments] = useState<DocumentChange[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An account with no "This is me" card, importing a report that names its
@@ -263,6 +269,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             // roster holds. "standby/ground duties" named 17 days of leave.
             `${count(result.groundDutiesCreated + result.groundDutiesUpdated, "roster day")}`
           );
+        if (result.groundDutiesWithdrawn)
+          parts.push(`${count(result.groundDutiesWithdrawn, "roster day")} taken off`);
         if (result.aircraftCreated)
           parts.push(`${result.aircraftCreated} aircraft`);
         if (result.staleSkipped)
@@ -280,6 +288,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             .then(setTotals)
             .catch(() => setTotals(null));
         }
+        setChanges(result.rosterChanges);
+        setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
         setErrorMsg(null);
         onComplete?.();
@@ -303,6 +313,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
       let files = chosen;
       setSummary(null);
       setTotals(null);
+      setChanges([]);
+      setDocuments([]);
       setErrorMsg(null);
       setBusy(true);
 
@@ -577,6 +589,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           const operations = reconcileRoster({
             sectors: merged.sectors,
             existingFlights: flightsInRange,
+            binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
             csvDateRange: dateRange,
             reportGeneratedAt,
             reportSource: "cross_hydrated",
@@ -588,7 +601,10 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             pfRoleFrom: currentUserForRecon?.pfRoleFrom ?? null,
           });
 
-          const acceptedOps = applyDefaultAcceptance(operations);
+          const acceptedOps = applyDefaultAcceptance(
+            operations,
+            withdrawnBy({ ...schedulePlan, errors: [...schedulePlan.errors, ...logbookPlan.errors] })
+          );
           plan = {
             ...schedulePlan,
             generatedAt: reportGeneratedAt ?? null,
@@ -623,6 +639,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           const operations = reconcileRoster({
             sectors,
             existingFlights: flightsInRange,
+            binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
             csvDateRange: logbookPlan.dateRange,
             reportGeneratedAt: logbookPlan.generatedAt,
             reportSource: "logbook",
@@ -647,6 +664,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             // A crew logbook report is flights only — it carries no standby or
             // ground duties. Those come from the schedule report.
             groundDuties: [],
+            rosterDays: null,
             currencies: [],
             personnelToCreate: logbookPlan.personnelToCreate,
             personnelToUpdate: [],
@@ -678,7 +696,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           plan.summary.toDelete > 0 ||
           plan.operations.some(
             (op) =>
-              op.kind === "edited_conflict" || op.kind === "update_consult"
+              op.kind === "edited_conflict" || op.kind === "update_consult" || needsAnswer(op)
           );
 
         if (!needsReview) {
@@ -746,6 +764,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         errorMsg={errorMsg}
         summary={summary}
         totals={totals}
+        changes={changes}
+        documents={documents}
         question={
           subject
             ? {

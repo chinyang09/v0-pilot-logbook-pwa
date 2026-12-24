@@ -146,7 +146,7 @@ describe("Para 2(1)(b) and para 8 — positioning", () => {
     const [dp] = pipeline([leg({ id: "pos", date: "2026-08-10", out: "02:00", in: "05:00", entryType: "positioning" })])
     expect(dp.dutyKind).toBe("positioning")
     expect(dp.maxFdpMinutes).toBe(0)
-    expect(isDutyExceedingLimits(dp, DEFAULT_FTL_LIMITS).exceedsFDP).toBe(false)
+    expect(isDutyExceedingLimits(dp).exceedsFDP).toBe(false)
   })
 
   it("positioning the evening before, running into a flight after midnight UTC, is one duty", () => {
@@ -507,8 +507,8 @@ describe("Para 6 — standby", () => {
   it("(2)(a) no longer than 18 hours for a flight crew member", () => {
     const [ok] = getDutyPeriodsFromSchedule([entry({ debriefTime: "18:00" })])
     const [over] = getDutyPeriodsFromSchedule([entry({ debriefTime: "18:30" })])
-    expect(isDutyExceedingLimits(ok, DEFAULT_FTL_LIMITS).exceeds).toBe(false)
-    expect(isDutyExceedingLimits(over, DEFAULT_FTL_LIMITS).exceeds).toBe(true)
+    expect(isDutyExceedingLimits(ok).exceeds).toBe(false)
+    expect(isDutyExceedingLimits(over).exceeds).toBe(true)
   })
 
   it("(7) only 20% of home standby toward the cumulative duty limits", () => {

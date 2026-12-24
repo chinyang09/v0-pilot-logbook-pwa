@@ -35,6 +35,7 @@ import type {
 } from "@/lib/utils/parsers/schedule-parser";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { ImportFlightCard, type CardTone } from "./import-flight-card";
+import { isAutoApplied, needsAnswer } from "@/lib/utils/roster/plan-summary";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
 import type { PilotRole } from "@/types/entities/flight.types";
 
@@ -46,6 +47,7 @@ interface Props {
 }
 
 type Bucket =
+  | "check"
   | "creates"
   | "safe"
   | "consult"
@@ -55,21 +57,16 @@ type Bucket =
 
 type Entry = { op: AcceptableOperation; index: number };
 
-/** Op kinds applied without asking (mirrors the executor's default set). */
-function isAutoAccepted(kind: AcceptableOperation["kind"]): boolean {
-  return (
-    kind === "create" ||
-    kind === "skip_identical" ||
-    kind === "skip_non_airline" ||
-    kind === "skip_stale_report" ||
-    kind === "update_safe"
-  );
-}
-
 const BUCKET_META: Record<
   Bucket,
   { label: string; tone: CardTone; selectable: boolean; hint: string }
 > = {
+  check: {
+    label: "Check",
+    tone: "consult",
+    selectable: true,
+    hint: "You deleted these, or their times could not be read for certain. Tick to take them.",
+  },
   creates: {
     label: "New",
     tone: "create",
@@ -98,7 +95,7 @@ const BUCKET_META: Record<
     label: "Remove",
     tone: "delete",
     selectable: true,
-    hint: "In your logbook but missing from this report. Tick to delete.",
+    hint: "Not on this report. A flight ahead that the company took off is ticked; untick to keep it.",
   },
   protected: {
     label: "Protected",
@@ -119,6 +116,7 @@ function isUserAuthored(op: AcceptableOperation): boolean {
 }
 
 const BUCKET_ORDER: Bucket[] = [
+  "check",
   "consult",
   "deletions",
   "creates",
@@ -155,6 +153,7 @@ export function ImportReviewModalV2({
 
   const partitioned = useMemo(() => {
     const out: Record<Bucket, Entry[]> = {
+      check: [],
       creates: [],
       safe: [],
       consult: [],
@@ -166,6 +165,10 @@ export function ImportReviewModalV2({
 
     plan.operations.forEach((op, index) => {
       const entry: Entry = { op, index };
+      if (needsAnswer(op)) {
+        out.check.push(entry);
+        return;
+      }
       switch (op.kind) {
         case "create":
           out.creates.push(entry);
@@ -234,8 +237,8 @@ export function ImportReviewModalV2({
 
   if (!plan) return null;
 
-  const getAccept = (index: number, defaultValue: boolean) =>
-    acceptance.has(index) ? acceptance.get(index)! : defaultValue;
+  // As the plan has it (a flight the company dropped is already ticked) until the pilot says.
+  const getAccept = (index: number) => acceptance.get(index) ?? plan.operations[index].accepted;
 
   const setAccept = (index: number, value: boolean) => {
     setAcceptance((prev) => {
@@ -289,7 +292,7 @@ export function ImportReviewModalV2({
 
   const handleConfirm = () => {
     const updatedOperations = plan.operations.map((op, index) => {
-      const accepted = isAutoAccepted(op.kind) ? true : getAccept(index, false);
+      const accepted = isAutoApplied(op) ? true : getAccept(index);
 
       // Deliberate opt-out: swap our calculated day/night figures back to the
       // company's for this flight only. Untouched otherwise — our calculator
@@ -322,8 +325,9 @@ export function ImportReviewModalV2({
   };
 
   const countAccepted = (bucket: Bucket) =>
-    partitioned[bucket].filter((e) => getAccept(e.index, false)).length;
+    partitioned[bucket].filter((e) => getAccept(e.index)).length;
 
+  const checkAccepted = countAccepted("check");
   const consultAccepted = countAccepted("consult");
   const deleteAccepted = countAccepted("deletions");
   const revertAccepted = countAccepted("decided");
@@ -331,6 +335,7 @@ export function ImportReviewModalV2({
   const totalActions =
     partitioned.creates.length +
     partitioned.safe.length +
+    checkAccepted +
     consultAccepted +
     revertAccepted +
     deleteAccepted;
@@ -338,6 +343,7 @@ export function ImportReviewModalV2({
   const breakdown = [
     partitioned.creates.length && `${partitioned.creates.length} new`,
     partitioned.safe.length && `${partitioned.safe.length} updated`,
+    checkAccepted && `${checkAccepted} checked`,
     consultAccepted && `${consultAccepted} overwritten`,
     revertAccepted && `${revertAccepted} reversed`,
     deleteAccepted && `${deleteAccepted} deleted`,
@@ -432,7 +438,7 @@ export function ImportReviewModalV2({
                 tone={
                   isUserAuthored(op) ? "conflict" : meta?.tone ?? "safe"
                 }
-                checked={meta?.selectable ? getAccept(index, false) : undefined}
+                checked={meta?.selectable ? getAccept(index) : undefined}
                 onCheckedChange={
                   meta?.selectable ? (v) => setAccept(index, v) : undefined
                 }

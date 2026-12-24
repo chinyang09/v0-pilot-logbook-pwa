@@ -11,7 +11,7 @@ A professional pilot logbook that works offline and syncs between devices. It is
   - each airport's live weather and runways in use;
   - currencies;
   - the rolling duty and flight limits.
-- **Flight time limitations** — the Fifth Schedule (Air Navigation 121 Regulations) worked clause by clause: FDP maxima, rest, the window of circadian low, standby, days off. Each limit can be checked at any point in time, with a "what if" Quick Check.
+- **Flight time limitations** — the Fifth Schedule (Air Navigation 121 Regulations) worked clause by clause: FDP maxima, rest, the window of circadian low, standby, days off, and the commander's discretion recorded where it was used. A duty checked on the phone goes onto the roster from the same screen. Each limit can be checked at any point in time, and a duty crewing asks for can be tried on the roster before saying yes (Legality Check).
 - **Imports**:
   - the company's schedule and crew logbook reports (PDF/CSV), matched against what you already logged;
   - LogTen Pro exports;

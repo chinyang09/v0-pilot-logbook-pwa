@@ -71,7 +71,7 @@ export function usePanelSideCalendar(): boolean {
  * Whether the page on screen wants the MAIN panel to take the whole width —
  * the detail panel and the divider step aside. The FDP page asks for it: its
  * chart is the page, and there is nothing behind a row to open beside it
- * until the Quick Check is opened, which gives the detail panel back.
+ * until the Legality Check is opened, which gives the detail panel back.
  *
  * A COUNTED hold (`useMainPanelFullWidth` takes one while its argument is
  * true), so a page leaving as another arrives cannot release the newcomer's
@@ -174,7 +174,7 @@ export function useDetailOverlayCovers(): boolean {
 /**
  * How to CLOSE what the desktop detail panel shows, where the page has no
  * list beside it to choose something else from (the Flight Deck's flight,
- * the FDP page's Quick Check). The phone's overlay always has its Back; the
+ * the FDP page's Legality Check). The phone's overlay always has its Back; the
  * desktop panel had nothing, so a flight opened from a deck card stayed
  * open with no way out (the owner's iPad, Dec 2026). The page on screen
  * gives its close here while its detail is up, and the shell draws a Close

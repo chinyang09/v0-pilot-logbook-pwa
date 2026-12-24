@@ -19,6 +19,7 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { flightInstantMs } from "@/lib/airports/code-changes"
+import { UNLOGGED_AFTER_MIN } from "@/lib/utils/roster/running-duty"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 
 const isClock = (t?: string | null) => !!t && /^\d{1,2}:\d{2}$/.test(t)
@@ -46,6 +47,8 @@ export interface LegEstimate {
   delayMin: number | null
   /** Off blocks and not down yet, past every estimate: the IN is held at NOW (`nowMs`). */
   overdue?: boolean
+  /** When it should have been down, as last estimated — `inMs` before the hold. */
+  dueMs?: number | null
 }
 
 export interface DutyInEstimate {
@@ -82,6 +85,10 @@ export function estimateDutyIn(
   // The delay the previous leg hands on: its IN past its schedule.
   let carried = 0
   let carriedKind: EstimateKind = "scheduled"
+  // When the leg before is on blocks: a leg SCHEDULED to leave before that
+  // (after a diversion the leg on to the destination lands past the next
+  // sector's STD) leaves a turnaround after it, not on its schedule.
+  let prevIn: number | null = null
   for (const f of legs) {
     const t = live[f.id] ?? null
     // The schedule against the OUT the flight is dated by: a red-eye off
@@ -111,6 +118,10 @@ export function estimateDutyIn(
         outMs = turned
         outKind = "estimated"
       }
+      if (prevIn !== null && prevIn > outMs) {
+        outMs = prevIn + MIN_TURN_MIN * MIN
+        outKind = "estimated"
+      }
     }
 
     let inMs: number | null = null
@@ -135,20 +146,41 @@ export function estimateDutyIn(
     // Off blocks, nothing heard of a landing, and the estimate gone by: it is
     // still flying (or not logged yet), so it lands no earlier than now.
     let overdue = false
+    const dueMs = inMs
     if (nowMs !== null && outKind === "actual" && inKind !== "actual" && inMs !== null && inMs < nowMs) {
       inMs = nowMs
       inKind = "estimated"
       overdue = true
     }
-    const delayMin = inMs !== null && schedIn !== null ? Math.round((inMs - schedIn) / MIN) : null
-    out.push(overdue ? { outMs, outKind, inMs, inKind, delayMin, overdue } : { outMs, outKind, inMs, inKind, delayMin })
+    // A diverted leg's schedule was to somewhere else: it is neither late nor
+    // early there, and hands nothing on — the leg on was planned after it.
+    const delayMin = inMs !== null && schedIn !== null && !f.diversion ? Math.round((inMs - schedIn) / MIN) : null
+    out.push(overdue ? { outMs, outKind, inMs, inKind, delayMin, overdue, dueMs } : { outMs, outKind, inMs, inKind, delayMin })
+    prevIn = inMs
     if (delayMin !== null) {
       carried = delayMin * MIN
       carriedKind = inKind === "scheduled" ? "scheduled" : "estimated"
-    }
+    } else if (f.diversion) carried = 0
   }
   const last = out[out.length - 1]
   if (!last || last.inMs === null) return null
   const overdue = out.some((l) => l.overdue)
   return overdue ? { ms: last.inMs, kind: last.inKind, delayMin: last.delayMin, overdue, legs: out } : { ms: last.inMs, kind: last.inKind, delayMin: last.delayMin, legs: out }
+}
+
+/**
+ * The first leg that should have been on blocks over an hour ago — by a
+ * source's estimate, by its OUT and the planned block, else by its schedule —
+ * with no IN. The duty is still open then (the clock never ends one), but what
+ * the app knows is that the IN is missing, not that the crew is still flying:
+ * on a layover with no signal the deck read "FDP exceeded" all night, a
+ * breach nobody had committed (24 Dec 2026). -1 when there is none.
+ */
+export function unloggedLegIndex(legs: readonly Pick<FlightLog, "inTime">[], estimate: DutyInEstimate | null, nowMs: number): number {
+  return legs.findIndex((f, i) => {
+    const e = estimate?.legs[i]
+    if (isClock(f.inTime) || !e || e.inKind === "actual") return false
+    const due = e.dueMs ?? e.inMs
+    return due !== null && nowMs > due + UNLOGGED_AFTER_MIN * MIN
+  })
 }

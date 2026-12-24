@@ -8,6 +8,7 @@ export const MAX_NAV_TABS = 4
 const KNOWN: ReadonlySet<BottomNavTab> = new Set<BottomNavTab>([
   "dashboard",
   "summary",
+  "experience",
   "logbook",
   "aircraft",
   "crew",

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react"
-import { recentlyUsedKeys } from "@/lib/utils/recently-used"
+import { recentlyFlownKeys } from "@/lib/utils/recently-used"
 import type React from "react"
 import { useRouter } from "next/navigation"
 import { useVirtualizer } from "@tanstack/react-virtual"
@@ -216,7 +216,7 @@ export default function AircraftPage() {
   // Derive recently used from actual flights (most recent first) — stable, no jump on click
   const recentlyUsed = useMemo(() => {
     if (flights.length === 0 || allAircraft.length === 0) return []
-    const recentRegs = recentlyUsedKeys(flights, (f) => [f.aircraftReg?.toUpperCase()])
+    const recentRegs = recentlyFlownKeys(flights, (f) => [f.aircraftReg?.toUpperCase()])
     // ONE pass to index, then O(1) per lookup. This was a `find` per recent
     // registration — up to ten scans of the whole aircraft table, each
     // uppercasing every row, in a memo that re-runs whenever `flights` changes.

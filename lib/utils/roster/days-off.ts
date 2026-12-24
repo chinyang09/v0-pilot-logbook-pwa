@@ -74,11 +74,22 @@ export interface DaysOffFinding {
   atMs: number
   /** One line for the list. */
   label: string
+  /** How far past the rule, in its own unit (days, days off, hours): larger is worse. */
+  excess: number
+}
+
+/** A stretch of work between two days off. */
+export interface WorkRun {
+  startMs: number
+  endMs: number
+  /** SGT dates touched by duty in it. */
+  days: number
 }
 
 export interface DaysOffResult {
   daysOff: DayOff[]
   findings: DaysOffFinding[]
+  runs: WorkRun[]
 }
 
 /** The SGT calendar day an instant falls on, as a day number. */
@@ -130,7 +141,7 @@ export function analyseDaysOff(
     .slice()
     .sort((a, b) => a.startMs - b.startMs)
   const findings: DaysOffFinding[] = []
-  if (duties.length === 0) return { daysOff: [], findings }
+  if (duties.length === 0) return { daysOff: [], findings, runs: [] }
 
   // Duty time as merged intervals — two overlapping records are one stretch.
   const busy: { startMs: number; endMs: number; blocks: DutyBlock[] }[] = []
@@ -151,27 +162,32 @@ export function analyseDaysOff(
     gapDaysOff.push(found.length)
   }
 
-  // 5(4)(a): days worked — SGT dates touched by duty — between days off.
+  // 5(4)(a): days worked — SGT dates touched by duty — between days off. The
+  // finding stands where the eighth day begins and says how long the whole
+  // stretch is ("8 days on" was said of nine, and of twelve).
+  const runs: WorkRun[] = []
   let worked = new Set<number>()
-  let flagged = false
+  let runStart = 0
+  let overAt: number | null = null
   for (let i = 0; i < busy.length; i++) {
+    if (worked.size === 0) runStart = busy[i].startMs
     for (let d = sgtDay(busy[i].startMs); d <= sgtDay(busy[i].endMs - 1); d++) {
       worked.add(d)
-      if (!flagged && worked.size > MAX_CONSECUTIVE_WORK_DAYS) {
-        flagged = true
-        const at = Math.max(busy[i].startMs, sgtMidnight(d))
-        findings.push({
-          rule: "5(4)(a)",
-          severity: "violation",
-          atMs: at,
-          label: `${worked.size} days on in a row (max ${MAX_CONSECUTIVE_WORK_DAYS})`,
-        })
-      }
+      if (overAt === null && worked.size > MAX_CONSECUTIVE_WORK_DAYS) overAt = Math.max(busy[i].startMs, sgtMidnight(d))
     }
-    if (i < gapDaysOff.length && gapDaysOff[i] > 0) {
-      worked = new Set()
-      flagged = false
+    if (i < gapDaysOff.length && gapDaysOff[i] === 0) continue
+    runs.push({ startMs: runStart, endMs: busy[i].endMs, days: worked.size })
+    if (overAt !== null) {
+      findings.push({
+        rule: "5(4)(a)",
+        severity: "violation",
+        atMs: overAt,
+        label: `${worked.size} days on in a row (max ${MAX_CONSECUTIVE_WORK_DAYS})`,
+        excess: worked.size - MAX_CONSECUTIVE_WORK_DAYS,
+      })
     }
+    worked = new Set()
+    overAt = null
   }
 
   // 5(4)(b)/(c): rolling windows of SGT dates, only inside the covered span.
@@ -193,11 +209,14 @@ export function analyseDaysOff(
   const inCover = (from: number, len: number) => from >= firstDay && from + len - 1 <= lastDay
 
   const rolling = (len: number, judge: (count: number, from: number) => DaysOffFinding | null) => {
-    let open = false
+    // One finding per stretch of short windows, and a second where a caution
+    // becomes a violation: said once at the opening, 7 days off falling to 5
+    // read as the caution it began as.
+    let open: DaysOffFinding["severity"] | null = null
     for (let from = firstDay; from + len - 1 <= lastDay; from++) {
       const finding = judge(countIn(from, len), from)
-      if (finding && !open) findings.push(finding)
-      open = finding !== null
+      if (finding && (open === null || (open === "caution" && finding.severity === "violation"))) findings.push(finding)
+      open = finding ? (open === "violation" ? open : finding.severity) : null
     }
   }
 
@@ -209,6 +228,7 @@ export function analyseDaysOff(
           severity: "violation",
           atMs: sgtMidday(from),
           label: `${count} day${count === 1 ? "" : "s"} off in 14D (min 2)`,
+          excess: 2 - count,
         },
   )
   rolling(28, (count, from) => {
@@ -217,6 +237,7 @@ export function analyseDaysOff(
       rule: "5(4)(c)" as const,
       atMs: sgtMidday(from),
       label: `${count} day${count === 1 ? "" : "s"} off in 28D (min 8)`,
+      excess: 8 - count,
     }
     if (count < 6) return { ...base, severity: "violation" }
     // 6 or 7 is permissible where the shortfall is made good in the 4 weeks
@@ -253,6 +274,7 @@ export function analyseDaysOff(
             severity: "violation",
             atMs: freeUntil,
             label: `${Math.max(0, Math.floor(hours))}h at base after ${Math.floor((b.endMs - awaySince) / DAY)} days away (min ${RETURN_REST_HOURS}h)`,
+            excess: Math.max(0, RETURN_REST_HOURS - hours),
           })
         }
       }
@@ -261,5 +283,5 @@ export function analyseDaysOff(
   }
 
   findings.sort((a, b) => a.atMs - b.atMs)
-  return { daysOff, findings }
+  return { daysOff, findings, runs }
 }

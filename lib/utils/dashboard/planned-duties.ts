@@ -32,6 +32,7 @@ import {
 } from "@/lib/utils/roster/fdp-calculator"
 import { isLiveFlight } from "@/lib/db/stores/user/flights.store"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { runningUntilMs } from "@/lib/utils/roster/running-duty"
 
 /**
@@ -45,7 +46,7 @@ import { runningUntilMs } from "@/lib/utils/roster/running-duty"
  * FDP, or — ahead of flying in the same duty — the start of that FDP and not a
  * sector (para 9).
  */
-export function buildPlannedDuties(flights: FlightLog[]): DutyPeriod[] {
+export function buildPlannedDuties(flights: FlightLog[], timesOn: CheckTimesOn = regulationCheckTimes): DutyPeriod[] {
   const projected: FlightLog[] = []
 
   for (const flight of flights) {
@@ -62,7 +63,7 @@ export function buildPlannedDuties(flights: FlightLog[]): DutyPeriod[] {
 
   if (projected.length === 0) return []
 
-  return mergeAdjacentDutyPeriods(createDutyPeriodsFromFlights(projected)).map((dp) => ({
+  return mergeAdjacentDutyPeriods(createDutyPeriodsFromFlights(projected, timesOn)).map((dp) => ({
     ...dp,
     id: `planned-${dp.id}`,
     source: "schedule",

@@ -17,6 +17,8 @@
 
 import { getMetaValue, setMetaValue } from "@/lib/db/stores/user/sync-queue.store";
 import type { FlightLog } from "@/types/entities/flight.types";
+import type { DocumentChange } from "@/lib/utils/roster/currency-import";
+import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 
 export type ReportSource = "schedule" | "logbook" | "cross_hydrated";
 
@@ -61,6 +63,35 @@ export async function recordReportImport(
   if (source === "logbook" || source === "cross_hydrated") bump("logbook");
 
   await setMetaValue(WATERMARK_KEY, next);
+}
+
+const ROSTER_READ_KEY = "lastRosterRead";
+
+/** The newest schedule report this device read, and what it changed. */
+export interface RosterRead {
+  generatedAt: number | null;
+  importedAt: number;
+  range: { start: string; end: string };
+  changes: RosterChange[];
+  documents?: DocumentChange[];
+}
+
+export async function getLastRosterRead(): Promise<RosterRead | null> {
+  return (await getMetaValue<RosterRead>(ROSTER_READ_KEY)) ?? null;
+}
+
+/**
+ * Keep it for the Import page. An older report than the one kept leaves it
+ * alone, and so does the same one read again — which changes nothing, and
+ * would have emptied the list the pilot came back to look at.
+ */
+export async function recordRosterRead(read: RosterRead): Promise<void> {
+  const held = await getLastRosterRead();
+  const newer = (read.generatedAt ?? 0) - (held?.generatedAt ?? 0);
+  // A renewal held against the report is said every time it is read: no change of its own.
+  const changed = read.changes.length > 0 || (read.documents ?? []).some((d) => !d.kept);
+  if (held && (newer < 0 || (newer === 0 && !changed))) return;
+  await setMetaValue(ROSTER_READ_KEY, read);
 }
 
 /**

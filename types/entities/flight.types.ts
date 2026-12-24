@@ -105,6 +105,19 @@ export type PilotRole = "PIC" | "SIC" | "PICUS" | "Dual" | "Instructor"
  */
 export type EntryType = "flight" | "simulator" | "positioning"
 
+/** One use of the commander's discretion: why, and when it was recorded (epoch ms). */
+export interface DiscretionNote {
+  reason: string
+  note?: string
+  at: number
+}
+
+/** What the commander used for a duty: an FDP extended (para 13), the rest before it reduced (para 3(2)). */
+export interface DutyDiscretion {
+  fdp?: DiscretionNote
+  rest?: DiscretionNote
+}
+
 export type SyncStatus = "synced" | "pending" | "error"
 
 export interface ManualOverrides {
@@ -276,6 +289,18 @@ export interface FlightLog {
     /** When the pilot confirmed them — no more marks. */
     confirmedAt?: number
   }
+  /**
+   * The flight DIVERTED: where it was going. `arrivalIcao` is where it landed.
+   * `onwardId` is the leg made to fly on to there (`lib/utils/diversion.ts`).
+   * Absent or null: it landed where it was planned to.
+   */
+  diversion?: { icao: string; iata: string; timezone: number; at: number; onwardId?: string } | null
+  /**
+   * The commander's discretion used for the duty this flight belongs to
+   * (`lib/utils/roster/discretion.ts`) — on the last operated sector for an
+   * FDP, the first for a rest. Null or absent: none recorded.
+   */
+  discretion?: DutyDiscretion | null
   /**
    * When the user last made a call on this flight's day/night takeoff+landing
    * split, so a re-import doesn't keep raising the same question. Previously
