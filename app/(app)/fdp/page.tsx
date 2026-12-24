@@ -122,6 +122,23 @@ export default function FDPPage() {
     draftRef.current = draft
   }, [])
 
+  /** Added to the roster: the what-if is the roster now, so the check and its marks go. */
+  const checkOpenRef = useRef(false)
+  useEffect(() => {
+    checkOpenRef.current = quickCheckOpen
+  }, [quickCheckOpen])
+  // The panel leaving a phone's screen is drawn once more as it slides away,
+  // from the draft it held: its answer is no longer asked for.
+  const takeResult = useCallback((result: LegalityResult | null) => {
+    if (result === null || checkOpenRef.current) setScenarioResult(result)
+  }, [])
+  const closeCheck = useCallback(() => {
+    checkOpenRef.current = false
+    draftRef.current = null
+    setScenarioResult(null)
+    setQuickCheckOpen(false)
+  }, [])
+
   // Stable refs for detail panel setters — these change identity on every URL
   // update (setSelectedId is a useCallback with searchParams in deps, so
   // router.replace → searchParams → new setSelectedId ref). Including them
@@ -168,7 +185,8 @@ export default function FDPPage() {
           currencies={currencies}
           initial={draftRef.current}
           onDraft={keepDraft}
-          onResult={setScenarioResult}
+          onResult={takeResult}
+          onAdded={closeCheck}
         />
       )
       // Only claim the detail-panel selection slot on the open transition.
@@ -183,7 +201,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, recording, allDutyPeriods, flightsById, currencies, keepDraft])
+  }, [quickCheckOpen, recording, allDutyPeriods, flightsById, currencies, keepDraft, closeCheck, takeResult])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open

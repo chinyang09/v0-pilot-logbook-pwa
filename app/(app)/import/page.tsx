@@ -5,21 +5,27 @@
  * nav destination of its own (the owner, Nov 2026). ONE drop zone: drop files
  * on it or tap it to choose them; it says what it reads, and the kind is told
  * from the file (`import-flow.tsx`). Export is a card of its own under it:
- * the logbook as a CSV file (`logbook-csv.ts`), the hours named as the
- * pilot's logbook rules name them.
+ * the logbook as pages to print and sign (`logbook-pdf.ts`) or a CSV file
+ * (`logbook-csv.ts`), the hours named as the pilot's logbook rules name them.
+ * Between them, the next days of the roster as a message for home.
  * Briefings are reached from the flight they belong to (the logbook card's
  * right swipe, the Flight Deck's flights card), not listed here.
  */
 
 import { useMemo, useState } from "react"
-import { ChevronRight, Download, FileUp, Loader2 } from "lucide-react"
+import { ChevronRight, Download, FileText, FileUp, Loader2 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { FormSection } from "@/components/ui/form-section"
 import { useImportPicker } from "@/components/import/unified-import-button"
 import { refreshAllData } from "@/hooks/data/use-db"
 import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
-import { useFlights } from "@/hooks/data/use-flights"
+import { ShareRoster } from "@/components/import/share-roster"
+import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
+import { usePersonnel } from "@/hooks/data"
+import { useExperience } from "@/hooks/data/use-experience"
+import { monthsBefore } from "@/lib/utils/experience"
+import { pickSelfCard } from "@/lib/utils/self-card"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
 import { DocumentChangesList, RosterChangesList } from "@/components/import/roster-changes"
@@ -30,8 +36,8 @@ import { formatZulu } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
 
 /** Hand the browser a file to save. iOS's installed app offers it to the share sheet. */
-function saveFile(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }))
+function saveFile(name: string, data: string | Uint8Array, type: string): void {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }))
   const a = document.createElement("a")
   a.href = url
   a.download = name
@@ -49,12 +55,20 @@ const READS = [
   ["LogTen Pro Export", "TXT"],
 ] as const
 
+type Part = "all" | "year" | "months"
+const PARTS: MenuOption<Part>[] = [
+  { value: "all", label: "Whole Logbook" },
+  { value: "year", label: "This Year", hint: "Earlier hours brought forward" },
+  { value: "months", label: "Last 12 Months", hint: "Earlier hours brought forward" },
+]
+
 export default function ImportPage() {
   useMainPanelFullWidth(true)
   const { open, take, working, element } = useImportPicker({ onComplete: () => void refreshAllData() })
   const roster = useLastRoster()
   const [over, setOver] = useState(false)
-  const { flights, isLoading: flightsLoading } = useFlights()
+  const { flights, before, today, typeOf, isLoading: flightsLoading } = useExperience()
+  const { personnel } = usePersonnel()
   const { preferences } = usePreferences()
   const entries = useMemo(() => flights.filter(isLogged).length, [flights])
   const notFlown = flights.length - entries
@@ -62,6 +76,32 @@ export default function ImportPage() {
     if (entries === 0) return
     saveFile(logbookCsvName(Date.now()), logbookCsv(flights, preferences.logging.authority), "text/csv;charset=utf-8")
     showToast(`Logbook exported · ${entries} ${entries === 1 ? "entry" : "entries"}`)
+  }
+  const [printing, setPrinting] = useState(false)
+  const printLogbook = async (part: Part) => {
+    if (entries === 0 || printing) return
+    setPrinting(true)
+    try {
+      // Read only when it is asked for: most visits here are to import.
+      const { logbookPdf, logbookPdfName } = await import("@/lib/utils/export/logbook-pdf")
+      const self = pickSelfCard(personnel ?? [])
+      const made = await logbookPdf({
+        flights,
+        before,
+        authority: preferences.logging.authority,
+        pilot: { name: self?.name ?? "", licence: self?.licenceNumber || undefined },
+        typeOf,
+        today,
+        from: part === "year" ? `${today.slice(0, 4)}-01-01` : part === "months" ? monthsBefore(today, 12) : undefined,
+      })
+      saveFile(logbookPdfName(Date.now()), made.bytes, "application/pdf")
+      showToast(`Logbook made · ${made.entries} ${made.entries === 1 ? "entry" : "entries"} on ${made.pages} pages`)
+    } catch (err) {
+      console.error("[Export] PDF failed:", err)
+      showToast("Couldn't make the PDF")
+    } finally {
+      setPrinting(false)
+    }
   }
 
   return (
@@ -119,7 +159,24 @@ export default function ImportPage() {
           </FormSection>
         )}
 
+        <ShareRoster flights={flights} />
+
         <FormSection title="Export">
+          <ChoicePicker
+            label="Logbook as PDF"
+            value={"" as Part}
+            options={PARTS}
+            onValueChange={(part) => void printLogbook(part)}
+            disabled={entries === 0 || printing}
+            className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+          >
+            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Logbook as PDF</span>
+              <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign, totals on every page"}</span>
+            </span>
+            {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+          </ChoicePicker>
           <button
             type="button"
             onClick={exportLogbook}

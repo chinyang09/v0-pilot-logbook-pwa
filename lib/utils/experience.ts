@@ -87,7 +87,7 @@ export function emptySum(): Sum {
   }
 }
 
-function add(into: Sum, from: { hours: Partial<Hours>; counts: Partial<Counts> }): void {
+export function addSum(into: Sum, from: { hours: Partial<Hours>; counts: Partial<Counts> }): void {
   for (const f of HOUR_FIELDS) into.hours[f] += from.hours[f] ?? 0
   for (const f of COUNT_FIELDS) into.counts[f] += from.counts[f] ?? 0
 }
@@ -140,7 +140,7 @@ export function monthsBefore(day: string, months: number): string {
 }
 
 /** What one flown entry adds; null for an entry that adds nothing. */
-function entrySum(f: FlightLog): Sum | null {
+export function entrySum(f: FlightLog): Sum | null {
   const kind = getEntryType(f)
   const sum = emptySum()
   if (kind === "simulator") {
@@ -192,9 +192,9 @@ export function experienceOf(
     if (f.deletedAt != null || !f.date) continue
     const sum = entrySum(f)
     if (!sum) continue
-    add(logged, sum)
+    addSum(logged, sum)
     const inYear = f.date > yearFrom && f.date <= today
-    if (inYear) add(year, sum)
+    if (inYear) addSum(year, sum)
     if (sum.counts.sectors === 0) continue
     const landings = landingsOf(sum.counts)
     for (const w of windows) {
@@ -207,7 +207,7 @@ export function experienceOf(
     const type = typeOf(f)
     if (type) {
       const t = typeRow(type)
-      add(t, sum)
+      addSum(t, sum)
       if (inYear) t.recentBlock += sum.hours.block
       t.last = later(t.last, f.date)
     }
@@ -226,12 +226,12 @@ export function experienceOf(
     }
   }
   for (const b of before) {
-    add(brought, b)
-    if (b.type) add(typeRow(b.type), b)
+    addSum(brought, b)
+    if (b.type) addSum(typeRow(b.type), b)
   }
   const total = emptySum()
-  add(total, logged)
-  add(total, brought)
+  addSum(total, logged)
+  addSum(total, brought)
   for (const g of groups.values()) g.flights.sort((a, b) => b.date.localeCompare(a.date) || (b.outTime || "").localeCompare(a.outTime || ""))
   return {
     total,

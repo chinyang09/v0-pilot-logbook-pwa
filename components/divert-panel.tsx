@@ -15,21 +15,20 @@
 
 import { useCallback, useMemo, useState } from "react"
 import { ChevronRight, Undo2 } from "lucide-react"
+import { AirportMatches } from "@/components/airport-field"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
 import { SettingsRow, ToggleRow } from "@/components/ui/settings-row"
-import { SuggestionList } from "@/components/ui/suggestion-list"
 import { TimeRow } from "@/components/ui/time-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { useAirportDatabase, useAirportByIcao, useFlights, useScheduleEntries } from "@/hooks/data"
+import { useAirportByIcao, useFlights, useScheduleEntries } from "@/hooks/data"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useBriefing } from "@/hooks/data/use-briefings"
 import { useAlternates } from "@/hooks/use-alternates"
 import { useCheckTimes } from "@/hooks/use-check-times"
-import { searchAirports } from "@/lib/db"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { cn } from "@/lib/utils"
@@ -306,23 +305,6 @@ export function DutyRow({ label, value, sub, tone }: { label: string; value: str
         <span className={cn("block font-semibold tabular-nums", ink)}>{value}</span>
         {sub && <span className={cn("block text-xs tabular-nums", tone ? ink : "text-muted-foreground")}>{sub}</span>}
       </span>
-    </div>
-  )
-}
-
-/** The airports a code or a name could be, off the device's own list — read only once the pilot types. */
-function AirportMatches({ query, onPick }: { query: string; onPick: (icao: string) => void }) {
-  const { airports, isLoading } = useAirportDatabase()
-  const matches = useMemo(() => searchAirports(airports, query, 6), [airports, query])
-  if (isLoading && airports.length === 0) return <p className="px-4 pb-3 text-sm text-muted-foreground">Searching…</p>
-  if (matches.length === 0) return <p className="px-4 pb-3 text-sm text-muted-foreground">No airport matches</p>
-  return (
-    <div className="px-3 pb-3">
-      <SuggestionList
-        label="Matching airports"
-        items={matches.map((a) => ({ key: a.icao, title: a.icao, meta: a.iata ? [a.iata] : undefined, subtitle: [a.name, a.city].filter(Boolean).join(" · ") }))}
-        onSelect={onPick}
-      />
     </div>
   )
 }

@@ -80,6 +80,9 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
+| `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
+| `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away, unknown days, no names |
+| `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
@@ -7190,6 +7193,42 @@ it said 8 of any), its `runs`, each finding's `excess`, and a second finding
 where a 28-day caution (6–7 days off) becomes a violation, which the caution
 used to hide.
 
+### Add to Roster (from the Legality Check, 25 Dec 2026)
+
+The owner: "which one would you like … do all three". A duty said yes to on the
+phone was typed again as a duty or two flights. **Add to Roster** under the
+answer (`AddToRosterPanel`; pure half `lib/utils/roster/accepted-duty.ts`, the
+writes and their undo `lib/utils/add-to-roster.ts`):
+
+| | Rule |
+|---|---|
+| standby, ground | one roster entry on its UTC date. The code is the company's own for those HOURS, off the roster held (`usualCode`: 06:00–18:00 is SBYC, 23:59 counts as midnight), else SBY / what the pilot types |
+| a flight duty | a scheduled flight per sector, as this pilot logs one (`newFlightOn`, `lib/utils/new-flight.ts` — the logbook's Add starts there too). It leaves from where the duty before ended; every sector from where the last arrives; the return is numbered off the outbound (`returnNumber`) until typed |
+| times | the first OUT and last IN are crewing's; what is between is spread evenly and SAID to be "A first guess". **Look Up Times** (on the tap only) writes the published ones, "Usual time" where that day is not out yet. A report the first OUT does not imply is kept as `reportTime` |
+| the check | read again on the times as they stand in the form, its answer under them and "Not Legal" at the top. It never refuses: the pilot decides |
+| in place of | the duty swapped out goes to the Bin in the same step, back on Undo; one flown, signed or locked meanwhile writes nothing |
+| the next roster | brings the same standby under its own code: the report's copy takes the place of the one put on by hand — same kind, same date, overlapping hours (`isSameDutyByHand`, in `bulkUpsertScheduleEntries`) — never beside it, counted twice |
+
+### Share Roster and the printed logbook (`/import`, 25 Dec 2026)
+
+- **Share Roster** (`lib/utils/roster/share-roster.ts`, `ShareRoster`): the
+  next 7 / 14 / 28 days as a message for home, shown before it is sent. ONE
+  clock, home's, whatever the app shows; "Penang and back", "report 05:00,
+  back 09:50", "In Jakarta" between two duties away, "On standby". No other
+  crew, no company codes; a day nothing is known about is "Nothing rostered",
+  never "Off". A standby called out is the flight it became.
+- **Logbook as PDF** (`logbook-pdf.ts` on `pdf.ts`, a PDF written by hand —
+  Helvetica, lines, fixed pages: no library, no font file, offline). First page
+  the totals (as Experience has them), then the entries oldest first in UTC,
+  only the hour columns the book has ever used, named by its rules; every
+  page's foot This Page / Brought Forward / Total to Date; the captain's
+  signature drawn from its strokes; a line for the pilot's own. Whole, This
+  Year or Last 12 Months — what came before the part printed is brought
+  forward, hours from before this logbook too. Figures are `entrySum`'s, the
+  Experience page's own. Positioning is not an entry. A name or remark too
+  long goes over two smaller lines, then is cut; a FIGURE is never cut.
+  A character Helvetica has not (陈) prints "?".
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -8238,6 +8277,11 @@ When making changes, be aware of these high-impact files:
 - Do not read "recent" off the logbook without leaving the roster out (`recentlyFlownKeys`), or export a flight nobody flew (`isLogged`)
 - Do not put a captain's signature on a sector they were not shown, one already signed, or a locked one (`signFlights`)
 - Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
+- Do not write a guessed sector time without saying it is one, look a flight up unasked, or let Add to Roster refuse a duty that is not legal — it says so, the pilot decides
+- Do not add a report's duty beside the same one put on by hand (`isSameDutyByHand`)
+- Do not print a figure in the PDF logbook that the Experience page would not give (`entrySum`), cut one to fit, or leave a page without its brought forward
+- Do not put another crew member, a company code or a UTC time in the roster shared with home, or call a day "Off" because nothing is known about it
+- Do not let the Legality Check's panel, drawn once more as it leaves a phone's screen, put its what-if back on the chart (`takeResult`)
 - Do not take the commander's discretion off the FDP or the rest it covers, let it cover more than 3:00 / 2:00 or a duty still to be flown, or draw a covered duty red — amber, the figures as they are (`isCovered`)
 - Do not put the crew, the hours or the counters back between the times and what finishes a flight (PF, approach, signature), and do not make the pilot type a runway the app knows
 - Do not lead a one-line currency tile with an amber "Not Logged" while an expired document is what made its edge red (`currenciesBySoonest`: gone first)
