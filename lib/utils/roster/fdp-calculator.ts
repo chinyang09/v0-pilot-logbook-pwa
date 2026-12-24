@@ -26,6 +26,7 @@ import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
 import { scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
+import { discretionOf, mergeDiscretion } from "@/lib/utils/roster/discretion"
 import { regulationCheckTimes, type CheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import {
   acclimatisedOffsetsAtEachDuty,
@@ -739,6 +740,7 @@ function createDutyPeriodFromFlightGroup(
     isFuture: date > new Date().toISOString().split("T")[0],
     scheduleEntryIds: [],
     flightIds: groupFlights.map((f) => f.id),
+    discretion: discretionOf(groupFlights),
     route,
   }
 }
@@ -1177,6 +1179,7 @@ export function mergeAdjacentDutyPeriods(dutyPeriods: DutyPeriod[]): DutyPeriod[
             ? [...(prev.takeoffLandingMs ?? []), ...(curr.takeoffLandingMs ?? [])]
             : undefined,
         flightIds: [...prev.flightIds, ...curr.flightIds],
+        discretion: mergeDiscretion(prev.discretion, curr.discretion),
         scheduleEntryIds: [...prev.scheduleEntryIds, ...curr.scheduleEntryIds],
         source: prev.source !== curr.source ? "merged" : prev.source,
         route: (() => {

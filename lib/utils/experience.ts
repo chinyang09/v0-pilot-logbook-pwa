@@ -105,6 +105,30 @@ export function isCertified(f: Pick<FlightLog, "signature">): boolean {
   return role !== "sic" && role !== "student"
 }
 
+/**
+ * This captain's sectors still to sign: flown as PIC under supervision with
+ * them, no signature on it, not locked — newest first. By their crew card,
+ * else by name. One whose times are only tracked is not logged yet.
+ */
+export function unsignedWith(flights: readonly FlightLog[], captain: { personId: string | null; name: string }): UnsignedGroup | null {
+  const name = captain.name.trim().toUpperCase()
+  const mine = flights
+    .filter(
+      (f) =>
+        f.deletedAt == null &&
+        !f.signature &&
+        !f.isLocked &&
+        !(f as { provisional?: unknown }).provisional &&
+        getEntryType(f) === "flight" &&
+        isFlownFlight(f) &&
+        hhmmToMinutes(f.picusTime || "") > 0 &&
+        (captain.personId && f.picId ? f.picId === captain.personId : !!name && (f.picName || "").trim().toUpperCase() === name),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.outTime || "").localeCompare(a.outTime || ""))
+  if (mine.length === 0) return null
+  return { picName: captain.name, picId: captain.personId ?? "", minutes: mine.reduce((n, f) => n + hhmmToMinutes(f.picusTime), 0), flights: mine }
+}
+
 const shiftDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The day `months` before `day`, on the last of a shorter month: 31 Aug less 6 is 28 Feb. */

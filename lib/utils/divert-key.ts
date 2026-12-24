@@ -1,7 +1,8 @@
 /**
  * The detail panel's selection for what happened to a flight — `divert:<id>`
- * for its Divert form, `cancel:<id>` for one cancelled after the report —
- * beside a flight's own id, wherever a flight opens (`components/flight-detail.tsx`).
+ * for its Divert form, `cancel:<id>` for one cancelled after the report,
+ * `extend:<id>` / `shorten:<id>` for the commander's discretion over its
+ * duty's FDP or the rest before it — beside a flight's own id, wherever a flight opens (`components/flight-detail.tsx`).
  * `…:form:<id>` was opened from the flight itself and goes back to it.
  */
 const FROM_FORM = "form:"
@@ -20,3 +21,8 @@ export const divertKey = keyOf("divert:")
 export const parseDivertKey = parserOf("divert:")
 export const cancelKey = keyOf("cancel:")
 export const parseCancelKey = parserOf("cancel:")
+
+export const extendKey = keyOf("extend:")
+export const parseExtendKey = parserOf("extend:")
+export const shortenKey = keyOf("shorten:")
+export const parseShortenKey = parserOf("shorten:")

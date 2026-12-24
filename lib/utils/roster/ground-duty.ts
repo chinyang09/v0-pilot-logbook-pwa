@@ -21,6 +21,7 @@
  */
 
 import type { DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
+import { mergeDiscretion } from "@/lib/utils/roster/discretion"
 import { deriveMaxFDP, isFlightDutyPeriod } from "@/lib/utils/roster/fdp-calculator"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
@@ -117,6 +118,7 @@ function join(prev: DutyPeriod, curr: DutyPeriod, startMs: number, endMs: number
     scheduleEntryIds: [...prev.scheduleEntryIds, ...curr.scheduleEntryIds],
     flightIds: [...prev.flightIds, ...curr.flightIds],
     groundLabel: main.groundLabel ?? other.groundLabel,
+    discretion: mergeDiscretion(prev.discretion, curr.discretion),
   }
   if (!groundFirst || !isFlightDutyPeriod(main)) return joined
   // The FDP opens at the first report of the duty, so the table is entered there.

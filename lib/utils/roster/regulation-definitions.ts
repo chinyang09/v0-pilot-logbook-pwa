@@ -155,6 +155,12 @@ export const PRE_FLIGHT_CHECK_MIN = 60
  * hours. Never for a schedule: a duty rostered past its maximum is not legal.
  */
 export const PIC_FDP_DISCRETION_MIN = 3 * 60
+
+/**
+ * Para 3(2): how far the pilot-in-command may reduce a minimum rest, on the
+ * day — 2 hours, the local night satisfied where one is required.
+ */
+export const PIC_REST_DISCRETION_MIN = 2 * 60
 export const POST_FLIGHT_CHECK_MIN = 30
 
 /* ── Circadian definitions ──────────────────────────────────────────────── */

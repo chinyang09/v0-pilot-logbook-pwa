@@ -3,14 +3,16 @@
 /**
  * What a flight's selection opens in the detail panel: its form, or — for
  * `divert:<id>` — where it diverted to, or — for `cancel:<id>` — the duty it
- * leaves when it did not go (`divert-key.ts`). One component, so every page a
+ * leaves when it did not go, or the commander's discretion over its duty
+ * (`divert-key.ts`). One component, so every page a
  * flight opens on takes them the same way.
  */
 
 import { CancelledPanel } from "@/components/cancelled-panel"
 import { DivertPanel } from "@/components/divert-panel"
 import { FlightForm } from "@/components/flight-form"
-import { cancelKey, divertKey, parseCancelKey, parseDivertKey } from "@/lib/utils/divert-key"
+import { DiscretionPanel } from "@/components/discretion-panel"
+import { cancelKey, divertKey, parseCancelKey, parseDivertKey, parseExtendKey, parseShortenKey } from "@/lib/utils/divert-key"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 export function FlightDetail({
@@ -48,6 +50,11 @@ export function FlightDetail({
         onCancel={() => (cancelled.fromForm ? onSelect(cancelled.flightId) : onClose())}
       />
     )
+  }
+  const extend = parseExtendKey(selection)
+  const discretion = extend ?? parseShortenKey(selection)
+  if (discretion) {
+    return <DiscretionPanel key={selection} flightId={discretion.flightId} kind={extend ? "fdp" : "rest"} onDone={onClose} />
   }
   return (
     <FlightForm

@@ -7,6 +7,8 @@
  * move as the answers land). The detail behind each is in `details.tsx`.
  */
 
+import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
+import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
@@ -1499,6 +1501,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      {brief.duty.legs[i] && <WhoFlies f={brief.duty.legs[i]} />}
       {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <CancelledLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {rows.length > 0 && (
@@ -1571,6 +1574,38 @@ function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
   )
 }
 
+const PF_PM: SegmentedTab<"pf" | "pm">[] = [
+  { value: "pf", label: "PF" },
+  { value: "pm", label: "PM" },
+]
+
+/**
+ * This pilot flying or monitoring the leg, set where it is agreed
+ * (`useSetPilotFlying`). It answers the tap at once and follows the record.
+ */
+function WhoFlies({ f }: { f: FlightLog }) {
+  const set = useSetPilotFlying()
+  const [asked, setAsked] = React.useState<boolean | null>(null)
+  if (!canSetPilotFlying(f)) return null
+  const flying = asked ?? f.pilotFlying ?? false
+  return (
+    <div className="mt-2 flex items-center justify-between gap-4">
+      <span className="text-[13px] text-muted-foreground">Pilot flying</span>
+      <div className="w-28 shrink-0">
+        <SegmentedTabs
+          tabs={PF_PM}
+          value={flying ? "pf" : "pm"}
+          onChange={(v) => {
+            setAsked(v === "pf")
+            void set(f.id, v === "pf").finally(() => setAsked(null))
+          }}
+          dense
+        />
+      </div>
+    </div>
+  )
+}
+
 /** An ACTION, not a row of the table: a small capsule on the control surface, on the leg's own line (it was a full-width button, a row of the card to itself). */
 /**
  * A leg in the air on the duty in progress may be going somewhere else
@@ -1607,7 +1642,7 @@ function CancelledLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightL
 }
 
 /** What may have happened to a leg, and the capsule that records it. */
-function LegQuestion({ ask, action, label, onClick }: { ask: string; action: string; label: string; onClick: () => void }) {
+export function LegQuestion({ ask, action, label, onClick }: { ask: string; action: string; label: string; onClick: () => void }) {
   return (
     <div className="mt-2 flex items-center justify-between gap-4">
       <span className="min-w-0 truncate text-[13px] text-muted-foreground">{ask}</span>
@@ -1868,12 +1903,14 @@ export function currencyRows(brief: FlightBrief): CurrencyRow[] {
 }
 
 /**
- * The currencies in the order they run out: what has already gone (and what
- * is wrong now with no date — sectors not logged) first, then by expiry, the
- * more pressing first on a tie. The first is the CLOSEST, the dot ringed.
+ * The currencies in the order they run out: what has already GONE first, then
+ * what is wrong now with no date (sectors not logged), then by expiry, the
+ * more pressing first on a tie. The first is the CLOSEST, the dot ringed. A
+ * tile with room for one used to lead with "Not Logged" in amber under a red
+ * edge, the expired document that made it red behind the "+3" (Dec 2026).
  */
 export function currenciesBySoonest(rows: CurrencyRow[]): CurrencyRow[] {
-  const at = (r: CurrencyRow) => (r.ymd === null ? (r.state === "ok" ? "9999" : "0000") : r.ymd)
+  const at = (r: CurrencyRow) => (r.state === "fail" ? `0${r.ymd ?? ""}` : r.ymd === null ? (r.state === "ok" ? "9999" : "1") : r.ymd)
   return [...rows].sort((a, b) => at(a).localeCompare(at(b)) || SEVERITY[a.state] - SEVERITY[b.state])
 }
 
@@ -2098,9 +2135,9 @@ export function changeDay(c: LimitChange, nowMs: number): string {
 
 export function ChangeFigures({ change, className }: { change: LimitChange; className?: string }) {
   return (
-    <span className={cn("whitespace-nowrap tabular-nums", className)}>
-      {changeParts(change).map((p, i) => (
-        <span key={p.sign} className={cn(i > 0 && "ml-1.5", p.sign === "+" ? "text-foreground" : "text-muted-foreground")}>
+    <span className={cn("tabular-nums", className ?? "inline-flex gap-x-1.5")}>
+      {changeParts(change).map((p) => (
+        <span key={p.sign} className={cn("whitespace-nowrap", p.sign === "+" ? "text-foreground" : "text-muted-foreground")}>
           {p.sign}
           {limitSpan(p.minutes)}
         </span>
@@ -2148,13 +2185,9 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           {/* Narrow, what is LEFT takes the line under the name, in its
               colour — beside it, it cut the name to "Dut…" (Dec 2026 audit).
               The instant is the timeline's pointer, said over the tiles. */}
-          {narrow ? (
+          {narrow && (
             <span className={cn("block truncate text-[12px] font-semibold tabular-nums", tone)} data-morph={`lim-left-${r.id}`}>
               {leftText(r.remainingMinutes)}
-            </span>
-          ) : (
-            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
-              {when}
             </span>
           )}
         </span>
@@ -2164,22 +2197,30 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           </span>
         )}
       </div>
+      {/* The tile's own width: beside what is left, "27 Dec 06:00 AM" was cut. */}
+      {!narrow && (
+        <span className="block truncate text-[11px] leading-tight text-muted-foreground" suppressHydrationWarning>
+          {when}
+        </span>
+      )}
       <div className={cn("my-1 flex flex-col", fill ? "h-20" : "min-h-0 flex-1")}>
         <HeadroomSpark index={brief.rolling} atMs={readAt} nowMs={brief.now} morph="lim-headroom" band={!short} />
       </div>
       <div className="flex items-end justify-between gap-2">
         {change && !narrow ? (
           <span className="min-w-0 leading-tight" data-morph={`lim-change-${r.id}`}>
-            <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+            <span className="block whitespace-nowrap text-[11px] text-muted-foreground" suppressHydrationWarning>
               {changeDay(change, brief.now)}
             </span>
-            <ChangeFigures change={change} className="block text-[11px] font-medium" />
+            {/* One under the other where they do not fit beside the hours used:
+                on a 360px phone "+10:25" ran under the "58:30" (Dec 2026). */}
+            <ChangeFigures change={change} className="flex flex-wrap gap-x-1.5 text-[11px] font-medium" />
           </span>
         ) : (
           <span />
         )}
         <p className="flex shrink-0 items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
-          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[26px]")}>{limitSpan(r.usedMinutes)}</span>
+          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)]")}>{limitSpan(r.usedMinutes)}</span>
           <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
         </p>
       </div>

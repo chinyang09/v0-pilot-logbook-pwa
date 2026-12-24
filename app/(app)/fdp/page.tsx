@@ -19,6 +19,8 @@ import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useCurrencies } from "@/hooks/data/use-currencies"
+import { DiscretionPanel } from "@/components/discretion-panel"
+import { parseExtendKey, parseShortenKey } from "@/lib/utils/divert-key"
 import { LegalityCheckPanel, type LegalityDraft } from "@/components/roster/legality-check-panel"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
@@ -95,6 +97,13 @@ export default function FDPPage() {
   const { selectedId, setDetailContent, setSelectedId } = useDetailPanel()
   const [scenarioResult, setScenarioResult] = useState<LegalityResult | null>(null)
   const [quickCheckOpen, setQuickCheckOpen] = useState(false)
+  /** The commander's discretion being recorded: `extend:<flight>` / `shorten:<flight>` (`divert-key.ts`). */
+  const [recording, setRecording] = useState<string | null>(null)
+  const panelOpen = quickCheckOpen || recording !== null
+  const record = useCallback((selection: string) => {
+    setQuickCheckOpen(false)
+    setRecording(selection)
+  }, [])
   // The Legality Check's what-if on the duty timeline: the roster as the
   // scenario leaves it, rest recomputed, and the duties it took out.
   const timelineScenario = useMemo<TimelineScenario | null>(() => {
@@ -138,12 +147,19 @@ export default function FDPPage() {
   //
   // Fix: only run the open/close side effects when quickCheckOpen *transitions*,
   // and only refresh the panel content (when it is open) when its props change.
-  const prevQuickCheckOpenRef = useRef(false)
+  const prevOpenRef = useRef<string | null>(null)
   useEffect(() => {
-    const wasOpen = prevQuickCheckOpenRef.current
-    prevQuickCheckOpenRef.current = quickCheckOpen
+    const showing = recording ?? (quickCheckOpen ? "legal-check" : null)
+    const was = prevOpenRef.current
+    prevOpenRef.current = showing
 
-    if (quickCheckOpen) {
+    if (recording) {
+      if (was === showing) return
+      const extend = parseExtendKey(recording)
+      const target = extend ?? parseShortenKey(recording)
+      if (target) setDetailContentRef.current(<DiscretionPanel key={recording} flightId={target.flightId} kind={extend ? "fdp" : "rest"} onDone={() => setRecording(null)} />)
+      setSelectedIdRef.current(recording)
+    } else if (quickCheckOpen) {
       // Refresh panel content whenever relevant props change (the duty periods)
       setDetailContentRef.current(
         <LegalityCheckPanel
@@ -158,16 +174,16 @@ export default function FDPPage() {
       // Only claim the detail-panel selection slot on the open transition.
       // Calling setSelectedId("legal-check") on every dep change would keep
       // firing router.replace even when nothing actually changed.
-      if (!wasOpen) {
+      if (was !== showing) {
         setSelectedIdRef.current("legal-check")
       }
-    } else if (wasOpen) {
+    } else if (was) {
       // Only tear down on the close transition — not on every allDutyPeriods
       // re-reference (which would cause the setState storm described above).
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, allDutyPeriods, flightsById, currencies, keepDraft])
+  }, [quickCheckOpen, recording, allDutyPeriods, flightsById, currencies, keepDraft])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open
@@ -176,20 +192,23 @@ export default function FDPPage() {
   // phone the check covers the charts, so going back to them is how it is read.
   const prevSelectedIdRef = useRef(selectedId)
   useEffect(() => {
-    if (prevSelectedIdRef.current !== null && selectedId === null && quickCheckOpen) {
+    if (prevSelectedIdRef.current !== null && selectedId === null && panelOpen) {
       setQuickCheckOpen(false)
+      setRecording(null)
     }
     prevSelectedIdRef.current = selectedId
-  }, [selectedId, quickCheckOpen])
+  }, [selectedId, panelOpen])
 
   // The chart IS the page, so on a tablet it takes the main AND detail
   // panels' width — there is nothing behind it to open beside it. A tapped
   // day used to open in the detail panel, which on a phone covered the chart
   // on every tap of a gesture meant to scrub it, to say what the tooltip and
   // the chart's own series already say. The Legality Check is the one thing
-  // that needs the panel, and opening it gives the panel back.
-  useMainPanelFullWidth(!quickCheckOpen)
+  // that needs the panel — with the form a duty's discretion is recorded in —
+  // and opening either gives the panel back.
+  useMainPanelFullWidth(!panelOpen)
   // The Legality Check's own Close in the detail header, beside the chart.
+  // (The discretion form carries its own Cancel.)
   useDesktopDetailClose(quickCheckOpen ? () => setQuickCheckOpen(false) : null)
 
   // Header actions: the Legality Check, a TOOL — one capsule (see the header
@@ -199,7 +218,10 @@ export default function FDPPage() {
     () => (
       <HeaderIconButton
         ariaLabel="Legality Check"
-        onClick={() => setQuickCheckOpen((prev) => !prev)}
+        onClick={() => {
+          setRecording(null)
+          setQuickCheckOpen((prev) => !prev)
+        }}
       >
         <Calculator className={cn("h-5 w-5", quickCheckOpen && "text-primary")} />
       </HeaderIconButton>
@@ -223,6 +245,7 @@ export default function FDPPage() {
               scenario={timelineScenario}
               onClearScenario={() => setScenarioResult(null)}
               currencies={currencies}
+              onRecord={record}
             />
           </ChartErrorBoundary>
         ) : !isLoading ? (

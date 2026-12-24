@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { experienceOf, isCertified, monthsBefore, overlapOf, parseHours, readBroughtForward, type BroughtForward } from "../experience"
+import { experienceOf, isCertified, monthsBefore, overlapOf, parseHours, readBroughtForward, unsignedWith, type BroughtForward } from "../experience"
 import { experienceText } from "../share-experience"
 
 const flight = (o: Partial<FlightLog>): FlightLog =>
@@ -91,5 +91,34 @@ describe("hours typed off a paper logbook", () => {
     expect(text).toContain("P2 2:00")
     expect(text).toContain("Landings 1 (1 night)")
     expect(text).toContain("A20N 2:00")
+  })
+})
+
+describe("a captain's sectors still to sign", () => {
+  const picus = (o: Partial<FlightLog>) => flight({ picId: "k", picName: "Kao Wen Fei", sicTime: "00:00", picusTime: "02:00", ...o })
+  const captain = { personId: "k", name: "Kao Wen Fei" }
+
+  it("is what was flown under them and not signed, newest first", () => {
+    const g = unsignedWith(
+      [
+        picus({ id: "old", date: "2026-11-01" }),
+        picus({ id: "new", date: "2026-12-23" }),
+        picus({ id: "signed", signature: { signerRole: "pic" } as never }),
+        picus({ id: "locked", isLocked: true }),
+        picus({ id: "ahead", date: "2026-12-30", outTime: "", inTime: "" }),
+        picus({ id: "gone", deletedAt: 5 }),
+        picus({ id: "tracked", provisional: ["inTime"] } as never),
+        picus({ id: "other", picId: "x" }),
+        flight({ id: "pm", picId: "k", picName: "Kao Wen Fei" }),
+      ],
+      captain,
+    )
+    expect(g?.flights.map((f) => f.id)).toEqual(["new", "old"])
+    expect(g?.minutes).toBe(240)
+  })
+  it("goes by name where a flight has no crew card, and is nothing when all is signed", () => {
+    expect(unsignedWith([picus({ picId: "", picName: "KAO WEN FEI" })], captain)?.flights).toHaveLength(1)
+    expect(unsignedWith([picus({ picId: "", picName: "" })], { personId: null, name: "" })).toBeNull()
+    expect(unsignedWith([], captain)).toBeNull()
   })
 })

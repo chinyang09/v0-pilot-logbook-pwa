@@ -1069,7 +1069,7 @@ const Bars = React.memo(function Bars({
                   <span className="absolute inset-y-[45%] bg-foreground/[0.13]" style={span(rest.minimumEndMs, b.startMs)} />
                 )}
                 {rest.status === "short" && rest.minimumEndMs !== null && rest.minimumEndMs > b.startMs && (
-                  <span className="absolute inset-y-[40%] rounded-full bg-destructive" style={span(b.startMs, rest.minimumEndMs)} />
+                  <span className={cn("absolute inset-y-[40%] rounded-full", rest.reduced ? "bg-status-warning" : "bg-destructive")} style={span(b.startMs, rest.minimumEndMs)} />
                 )}
               </>
             )}
@@ -1110,7 +1110,7 @@ const Bars = React.memo(function Bars({
               />
             )}
             {/* An FDP past its maximum: the part past it red, to the FDP's own rounded end. */}
-            {over && <span className="absolute inset-y-0 rounded-r-[7px] bg-destructive/85" style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
+            {over && <span className={cn("absolute inset-y-0 rounded-r-[7px]", b.extended ? "bg-status-warning" : "bg-destructive/85")} style={span(b.fdpLimitMs!, b.fdpEndMs)} />}
             {/* The flying, inside the FDP: flown in ink, scheduled in the accent. */}
             {b.sectors.map((s) =>
               s.positioning || s.simulator ? null : (

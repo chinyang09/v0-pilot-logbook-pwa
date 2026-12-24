@@ -18,6 +18,7 @@
  * Pure: no React, no Dexie, no clock beyond the `now` handed in.
  */
 
+import { isCovered } from "@/lib/utils/roster/discretion"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { runningUntilMs } from "@/lib/utils/roster/running-duty"
@@ -205,6 +206,8 @@ export interface ActiveDuty {
    *  `exceeded` rather than as a negative remaining. */
   remainingMinutes: number
   exceeded: boolean
+  /** Exceeded inside the commander's discretion recorded for it (para 13): an extension, not a breach. */
+  extended?: boolean
   /** Which CAAS table produced the maximum ("A" acclimatised, "B" not, "C"
    *  single-pilot) — so the number can be checked, not just trusted. */
   fdpTable?: string
@@ -261,6 +264,8 @@ export interface NextDuty {
    * `null` when there is no rest requirement to check it against.
    */
   legalAtReport: boolean | null
+  /** Short, and inside the reduction the commander recorded for this duty (para 3(2)). */
+  restReduced?: boolean
   /** Minutes of rest still owed at that report time. 0 when legal. */
   restShortfallMinutes: number
   /**
@@ -359,6 +364,7 @@ function toActive(
     maxFdpMinutes: max,
     remainingMinutes: max > 0 ? Math.max(0, max - fdpElapsed) : 0,
     exceeded: max > 0 && fdpElapsed > max,
+    extended: (max > 0 && isCovered(dp.discretion?.fdp, fdpElapsed - max, "fdp")) || undefined,
     fdpTable: dp.fdpTableUsed,
     augmented: Boolean(dp.augmentedCrew && dp.augmentedCrew !== "none"),
     flightMinutes: dp.flightMinutes || 0,
@@ -537,6 +543,7 @@ export function deriveDutyStatus(
             ? plan.fdpElapsedAtReport
             : dp.fdpElapsedAtReport,
           route: plan.route || dp.route,
+          discretion: dp.discretion ?? plan.discretion,
           // From the record: what has actually been flown.
           flightMinutes: dp.flightMinutes,
           flightIds: dp.flightIds,
@@ -674,6 +681,7 @@ function toNextDuty(
     inMinutes: Math.round((reportMs - nowMs) / 60_000),
     legalAtReport: known ? shortfall === 0 : null,
     restShortfallMinutes: shortfall,
+    restReduced: isCovered(dp.discretion?.rest, shortfall, "rest") || undefined,
     plannedFdpMinutes:
       fdpEndMs !== undefined && w ? Math.max(0, Math.round((fdpEndMs - w.startMs) / 60_000)) : 0,
     maxFdpMinutes: dp.maxFdpMinutes || 0,

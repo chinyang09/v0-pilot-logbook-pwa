@@ -29,7 +29,9 @@ import { flushSync } from "react-dom"
  * duties on one axis.
  */
 
-import { PIC_FDP_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { PIC_FDP_DISCRETION_MIN, PIC_REST_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { extendKey, shortenKey } from "@/lib/utils/divert-key"
+import { ActionRow } from "@/components/ui/action-row"
 import { formatDayAt } from "@/lib/utils/date"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AlertTriangle, ChevronRight, Minus, Plus, X } from "lucide-react"
@@ -108,8 +110,6 @@ const MAX_INNER_PX = 12_000_000
 /** A trackpad pinch (ctrl + wheel): how strongly a unit of delta zooms. */
 const WHEEL_ZOOM = 0.004
 
-/** Para 13(1)(c) and para 3(2): what a pilot-in-command's discretion can cover. */
-const PIC_REST_DISCRETION_MIN = 2 * 60
 
 /** A duty that is not a flight duty period, by the code the timeline gives it. */
 const NOT_FDP: Record<string, string | undefined> = { SIM: "Simulator", POS: "Positioning" }
@@ -130,6 +130,8 @@ function hatch(color: string): string {
 
 /** What runs past a limit: red stripes over whatever is beneath. */
 const BREACH = `repeating-linear-gradient(135deg, ${OVER} 0 2px, transparent 2px 5px)`
+/** The same, extended (or reduced) on the commander's discretion: amber. */
+const EXTENDED = `repeating-linear-gradient(135deg, ${NEAR_LIMIT} 0 2px, transparent 2px 5px)`
 
 /** A sector's own length, inside its solid bar: the bar's contrast ink. In the foreground it was grey on white behind a halo. */
 const ON_SECTOR = { flown: { color: "var(--background)" }, planned: { color: "var(--primary-foreground)" } } as const
@@ -263,12 +265,15 @@ export function DutyTimeline({
   scenario = null,
   onClearScenario,
   currencies = NO_CURRENCIES,
+  onRecord,
 }: {
   blocks: DutyBlock[]
   limits: FTLLimits
   forecast?: ForecastResult
   scenario?: TimelineScenario | null
   onClearScenario?: () => void
+  /** Open the form that records the commander's discretion for a duty (`extendKey` / `shortenKey`). */
+  onRecord?: (selection: string) => void
   /** The pilot's documents: each lapse is a marker, and a duty flown on one is a finding. */
   currencies?: readonly Currency[]
 }) {
@@ -673,7 +678,7 @@ export function DutyTimeline({
       // Only where the label fits its own bar: zoomed out, a figure per duty
       // was a "x:xx/xx:xx" over every few pixels, and the pointer's row
       // already reads the duty it is on.
-      if (fits(w, text)) duty.push({ key: `d${b.id}`, y: DUTY_Y + 3, x: left + w / 2, text, tone: b.limit === "over" ? "over" : null, onBar: true })
+      if (fits(w, text)) duty.push({ key: `d${b.id}`, y: DUTY_Y + 3, x: left + w / 2, text, tone: b.limit === "over" ? (b.extended ? "near" : "over") : null, onBar: true })
       for (const s of b.sectors) {
         if (s.positioning || s.simulator) continue
         const sw = xOf(s.inMs) - xOf(s.outMs)
@@ -691,7 +696,7 @@ export function DutyTimeline({
             : r.requiredMinutes != null
               ? `${duration(r.minutes)}/${minimumOf(r, duration, true)}`
               : duration(r.minutes)
-        if (fits(xOf(b.startMs) - xOf(r.startMs), text)) rest.push({ key: `r${b.id}`, y: REST_LABEL_Y, x: (xOf(r.startMs) + xOf(b.startMs)) / 2, text, tone: r.status === "short" ? "over" : null, onBar: false })
+        if (fits(xOf(b.startMs) - xOf(r.startMs), text)) rest.push({ key: `r${b.id}`, y: REST_LABEL_Y, x: (xOf(r.startMs) + xOf(b.startMs)) / 2, text, tone: r.status === "short" ? (r.reduced ? "near" : "over") : null, onBar: false })
       }
     }
     place(duty)
@@ -720,7 +725,7 @@ export function DutyTimeline({
   // One list, in date order: what the schedule is heading for and what the
   // roster breaks are the same question — "what is wrong, and when".
   const findings = useMemo(() => {
-    const rows: { key: string; atMs: number; severity: "violation" | "caution"; text: string; source: string; series?: RollingKind }[] = []
+    const rows: { key: string; atMs: number; severity: "violation" | "caution"; text: string; source: string; series?: RollingKind; open?: Selection }[] = []
     for (const e of exceedances) {
       const at = Date.parse(`${e.date}T12:00:00Z`)
       rows.push({
@@ -736,14 +741,29 @@ export function DutyTimeline({
       if (f.atMs < nowMs - 28 * DAY) continue
       rows.push({ key: `${f.rule}${f.atMs}`, atMs: f.atMs, severity: f.severity, text: f.label, source: `Para ${f.rule}` })
     }
+    // An FDP that ran past its maximum and a rest that fell short, until the
+    // commander's discretion is recorded for them — or, ahead, a schedule
+    // that is not legal as it stands. A short rest was red on the chart and
+    // in no list (Dec 2026).
+    for (const b of scenario?.blocks ?? blocks) {
+      if (b.startMs < nowMs - 28 * DAY || b.kind !== "flight" || b.unlogged) continue
+      if (b.maxFdpMinutes > 0 && b.fdpMinutes > b.maxFdpMinutes && !b.extended) {
+        rows.push({ key: `fdp${b.id}`, atMs: b.startMs, severity: "violation", text: `FDP ${duration(b.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, source: "Para 14", open: { kind: "duty", id: b.id } })
+      }
+      const r = b.restBefore
+      if (r?.status === "short" && !r.reduced && r.requiredMinutes != null) {
+        rows.push({ key: `rest${b.id}`, atMs: b.startMs, severity: "violation", text: `Rest ${duration(r.minutes)}, minimum ${minimumOf(r, duration)}`, source: r.rule?.startsWith("4") ? "Para 4" : "Para 3", open: { kind: "rest", id: b.id } })
+      }
+    }
     // The documents: a duty that flies on an expired one, else one about to lapse.
     for (const f of currencyFindings(currencies, scenario?.blocks ?? blocks, nowMs)) rows.push(f)
-    return rows.sort((a, b) => a.atMs - b.atMs).slice(0, 6)
+    return rows.sort((a, b) => a.atMs - b.atMs).slice(0, 8)
   }, [exceedances, daysOffState, nowMs, duration, currencies, scenario, blocks])
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */
-  const openFinding = (f: { atMs: number; series?: RollingKind }) => {
+  const openFinding = (f: { atMs: number; series?: RollingKind; open?: Selection }) => {
     if (f.series) setSeries(f.series)
+    if (f.open) setSelection(f.open)
     scrollToTime(f.atMs)
   }
 
@@ -889,7 +909,7 @@ export function DutyTimeline({
                       left: l.x,
                       top: l.y,
                       ...(l.sector ? ON_SECTOR[l.sector] : l.onBar ? ON_BAR : { color: "var(--muted-foreground)" }),
-                      ...(l.tone === "over" ? { color: OVER } : null),
+                      ...(l.tone === "over" ? { color: OVER } : l.tone === "near" ? { color: "var(--status-warning)" } : null),
                     }}
                   >
                     {l.text}
@@ -973,7 +993,7 @@ export function DutyTimeline({
           </div>
         )}
 
-        {selectedDuty && <DutyDetail block={selectedDuty} clock={clock} duration={duration} onClose={() => setSelection(null)} />}
+        {selectedDuty && <DutyDetail block={selectedDuty} clock={clock} duration={duration} onRecord={onRecord} onClose={() => setSelection(null)} />}
         {openRestOf?.restAfter && (
           <OpenRestDetail
             block={openRestOf}
@@ -993,6 +1013,7 @@ export function DutyTimeline({
             clock={clock}
             duration={duration}
             onDuty={showDuty}
+            onRecord={onRecord}
             onClose={() => setSelection(null)}
           />
         )}
@@ -1036,7 +1057,7 @@ interface Label {
   y: number
   x: number
   text: string
-  tone: "over" | null
+  tone: "over" | "near" | null
   /** Drawn over a bar rather than on the chart's ground. */
   onBar: boolean
   /** On a sector's solid bar: which one. */
@@ -1126,7 +1147,7 @@ function stateCells(
         return [{ caption: state, value: legAt(b, t) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
       return [
         { caption: state, value: legAt(b, t) },
-        { caption: "FDP", value: `${duration(s.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, over: s.fdpMinutes > b.maxFdpMinutes },
+        { caption: "FDP", value: `${duration(s.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, over: s.fdpMinutes > b.maxFdpMinutes && !b.extended, caution: s.fdpMinutes > b.maxFdpMinutes },
         { caption: "Flight", value: duration(s.flightMinutes) },
       ]
     }
@@ -1156,7 +1177,7 @@ function stateCells(
     // for one rest, read against each other (design audit, Dec 2026).
     const caption = req != null ? `Rest So Far · Min ${min}` : "Rest So Far"
     const whole = "status" in s.rest ? s.rest.minutes : null
-    const over = "status" in s.rest && s.rest.status === "short"
+    const over = "status" in s.rest && s.rest.status === "short" && !s.rest.reduced
     const rest: StateCell =
       s.minutes < 0
         ? { caption: "Rest", value: `In ${duration(-s.minutes)}`, muted: true }
@@ -1351,7 +1372,7 @@ function DutyDeck({
         type="button"
         onClick={() => onSelect("duty", b.id)}
         aria-pressed={dutySelected}
-        aria-label={`${name}, ${clock(b.startMs)}–${clock(b.endMs)}, duty ${duration(b.dutyMinutes)}${b.maxFdpMinutes > 0 ? `, FDP ${duration(b.fdpMinutes)} of ${duration(b.maxFdpMinutes)}` : ""}${b.limit === "over" ? ", over the FDP limit" : ""}${b.scenario ? ", what-if" : future ? ", scheduled" : ""}`}
+        aria-label={`${name}, ${clock(b.startMs)}–${clock(b.endMs)}, duty ${duration(b.dutyMinutes)}${b.maxFdpMinutes > 0 ? `, FDP ${duration(b.fdpMinutes)} of ${duration(b.maxFdpMinutes)}` : ""}${b.limit === "over" ? (b.extended ? ", extended on the commander's discretion" : ", over the FDP limit") : ""}${b.scenario ? ", what-if" : future ? ", scheduled" : ""}`}
         className="absolute"
         style={{ left: h.left, width: h.width, top: DUTY_Y, height: DUTY_H }}
       >
@@ -1398,7 +1419,7 @@ function DutyDeck({
       )}
       {/* The FDP past its maximum, ending at the last on-blocks. */}
       {breachFrom != null && (
-        <span className="pointer-events-none absolute" style={{ left: xOf(breachFrom), width: wOf(breachFrom, b.fdpEndMs), top: DUTY_Y, height: DUTY_H, background: BREACH, borderRight: `2px solid ${OVER}` }} aria-hidden />
+        <span className="pointer-events-none absolute" style={{ left: xOf(breachFrom), width: wOf(breachFrom, b.fdpEndMs), top: DUTY_Y, height: DUTY_H, background: b.extended ? EXTENDED : BREACH, borderRight: `2px solid ${b.extended ? "var(--status-warning)" : OVER}` }} aria-hidden />
       )}
 
       {b.restBefore && (
@@ -1566,7 +1587,7 @@ function RestBar({
       )}
       {minEnd != null && minEnd > signOnMs && (
         // The rest still owed when the next duty signed on.
-        <span className="pointer-events-none absolute rounded-br-sm" style={{ left: xOf(signOnMs), width: wOf(signOnMs, minEnd), top: REST_Y, height: REST_H, background: BREACH }} aria-hidden />
+        <span className="pointer-events-none absolute rounded-br-sm" style={{ left: xOf(signOnMs), width: wOf(signOnMs, minEnd), top: REST_Y, height: REST_H, background: rest.reduced ? EXTENDED : BREACH }} aria-hidden />
       )}
     </>
   )
@@ -1600,19 +1621,25 @@ function VerdictRow({ label, value, tone }: { label: string; value: string; tone
   return (
     <div className="row-divider flex items-center justify-between gap-3 px-4 py-3.5">
       <span className="shrink-0 text-foreground">{label}</span>
-      <span className={cn("min-w-0 text-right", tone === "over" ? "font-semibold text-status-error" : tone === "near" ? "font-medium text-status-critical" : "text-muted-foreground")}>
+      <span className={cn("min-w-0 text-right", tone === "over" ? "font-semibold text-status-error" : tone === "near" ? "font-medium text-status-warning" : "text-muted-foreground")}>
         {value}
       </span>
     </div>
   )
 }
 
+/** A schedule: not begun, or a what-if. A duty under way with nothing logged yet is still marked `isFuture`. */
+const ahead = (b: DutyBlock) => b.scenario || (b.isFuture && !b.open && !b.running)
+
 function DutyDetail({
   block: b,
   clock,
   duration,
+  onRecord,
   onClose,
 }: {
+  /** Open the form that records the commander's discretion (`extendKey` / `shortenKey`). */
+  onRecord?: (selection: string) => void
   block: DutyBlock
   clock: (ms: number) => string
   duration: (min: number) => string
@@ -1634,14 +1661,20 @@ function DutyDetail({
   // Para 13: the commander may extend an FDP by up to 3 hours in UNFORESEEN
   // operational circumstances — never for a duty still to be flown, which is
   // a schedule over its maximum.
+  const note = b.discretion?.fdp
   const discretion =
     over <= 0
-      ? null
-      : b.isFuture || b.scenario
+      ? note
+        ? { value: note.reason, tone: null }
+        : null
+      : ahead(b)
         ? { value: "None for a schedule (para 13)", tone: "over" as const }
-        : over <= PIC_FDP_DISCRETION_MIN
-          ? { value: "Within the PIC's 3:00 (para 13)", tone: "near" as const }
-          : { value: "Beyond the PIC's 3:00 (para 13)", tone: "over" as const }
+        : over > PIC_FDP_DISCRETION_MIN
+          ? { value: "Beyond the PIC's 3:00 (para 13)", tone: "over" as const }
+          : note
+            ? { value: `${duration(over)} of 3:00 · ${note.reason}`, tone: "near" as const }
+            : { value: "Not recorded · within the PIC's 3:00", tone: "over" as const }
+  const recordOn = onRecord && !ahead(b) && (note || over > 0) ? b.sectors[b.sectors.length - 1]?.id : undefined
   return (
     <div className="space-y-2 pt-1">
       <DetailHeader
@@ -1661,7 +1694,7 @@ function DutyDetail({
         <ReadOnlyRow label="Sign-On" value={withScheduled(b.startMs, b.planned?.startMs, clock)} />
         <ReadOnlyRow label="Sign-Off" value={withScheduled(b.endMs, b.planned?.endMs, clock)} />
         <ReadOnlyRow label="Duty" value={duration(b.dutyMinutes)} />
-        {fdp && <VerdictRow label="FDP" value={fdp} tone={b.unlogged ? "near" : b.limit} />}
+        {fdp && <VerdictRow label="FDP" value={fdp} tone={b.unlogged || b.extended ? "near" : b.limit} />}
         {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
         {(notFdp || b.kind === "ground") && <ReadOnlyRow label="FDP" value="Not a flight duty period" />}
         {b.kind === "flight" && b.about && <ReadOnlyRow label="Includes" value={b.about} />}
@@ -1677,10 +1710,11 @@ function DutyDetail({
           <VerdictRow
             label="Rest Before"
             value={rest.requiredMinutes ? `${formatRestSpan(rest.minutes, duration)} · min ${minimumOf(rest, duration)}` : formatRestSpan(rest.minutes, duration)}
-            tone={rest.status === "short" ? "over" : rest.status === "tight" ? "near" : null}
+            tone={rest.status === "short" ? (rest.reduced ? "near" : "over") : rest.status === "tight" ? "near" : null}
           />
         )}
       </div>
+      {recordOn && <ActionRow label={note ? "Change Discretion" : "Record Discretion"} onClick={() => onRecord!(extendKey(recordOn))} />}
       {b.sectors.length > 0 && (
         <div className="overflow-hidden rounded-xl border bg-card">
           {b.sectors.map((s) => (
@@ -1717,8 +1751,10 @@ function RestDetail({
   clock,
   duration,
   onDuty,
+  onRecord,
   onClose,
 }: {
+  onRecord?: (selection: string) => void
   after: DutyBlock
   before: DutyBlock | null
   /** Days off (para 5) this rest holds. */
@@ -1735,14 +1771,20 @@ function RestDetail({
   // in unforeseen circumstances, "if the requirement for a local night, where
   // required, is satisfied" — and never on a schedule.
   const nightRequired = rest.rule === "3d" || rest.rule === "4a" || rest.rule === "4b"
+  const note = after.discretion?.rest
   const discretion =
     !short || owed == null || owed <= 0
-      ? null
-      : after.isFuture || after.scenario
+      ? note
+        ? { value: note.reason, tone: null }
+        : null
+      : ahead(after)
         ? { value: "None for a schedule (para 3(2))", tone: "over" as const }
         : owed <= PIC_REST_DISCRETION_MIN && (!nightRequired || rest.includesLocalNight)
-          ? { value: "Within the PIC's 2:00 (para 3(2))", tone: "near" as const }
+          ? note
+            ? { value: `${duration(owed)} of 2:00 · ${note.reason}`, tone: "near" as const }
+            : { value: "Not recorded · within the PIC's 2:00", tone: "over" as const }
           : { value: "Beyond the PIC's 2:00 (para 3(2))", tone: "over" as const }
+  const recordOn = onRecord && after.kind === "flight" && !ahead(after) && (note || (short && (owed ?? 0) > 0)) ? after.sectors[0]?.id : undefined
   return (
     <div className="space-y-2 pt-1">
       <DetailHeader
@@ -1750,7 +1792,7 @@ function RestDetail({
         subtitle={`${clock(rest.startMs)} – ${clock(after.startMs)}`}
         tag={
           short ? (
-            <span className="ml-1.5 text-xs font-semibold text-status-error">Short</span>
+            <span className={cn("ml-1.5 text-xs font-semibold", rest.reduced ? "text-status-warning" : "text-status-error")}>{rest.reduced ? "Reduced" : "Short"}</span>
           ) : rest.status === "tight" ? (
             <span className="ml-1.5 text-xs font-semibold text-status-critical">Close to Minimum</span>
           ) : undefined
@@ -1759,18 +1801,19 @@ function RestDetail({
         closeLabel="Close rest details"
       />
       <div className="overflow-hidden rounded-xl border bg-card">
-        <VerdictRow label="Rest" value={formatRestSpan(rest.minutes, duration)} tone={short ? "over" : rest.status === "tight" ? "near" : null} />
+        <VerdictRow label="Rest" value={formatRestSpan(rest.minutes, duration)} tone={short && !rest.reduced ? "over" : short || rest.status === "tight" ? "near" : null} />
         {rest.requiredMinutes != null && <ReadOnlyRow label="Minimum" value={minimumOf(rest, duration)} />}
         {rest.minimumEndMs != null && <ReadOnlyRow label="Legal From" value={clock(rest.minimumEndMs)} />}
         {rest.rule && <ReadOnlyRow label="Rule" value={REST_RULE_LABEL[rest.rule]} />}
         {rest.includesLocalNight != null && <ReadOnlyRow label="Local Night (SGT)" value={rest.includesLocalNight ? "Included" : "Not included"} />}
-        {short && owed != null && owed > 0 && <VerdictRow label="Short By" value={duration(owed)} tone="over" />}
+        {short && owed != null && owed > 0 && <VerdictRow label="Short By" value={duration(owed)} tone={rest.reduced ? "near" : "over"} />}
         {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
         {daysOff > 0 && <ReadOnlyRow label="Days Off (Para 5)" value={String(daysOff)} />}
         {!short && owed != null && <ReadOnlyRow label="Margin" value={duration(-owed)} />}
         <ReadOnlyRow label="Signed Off" value={clock(rest.signOffMs)} />
         <ReadOnlyRow label="Rest Commenced" value={clock(rest.startMs)} />
       </div>
+      {recordOn && <ActionRow label={note ? "Change Discretion" : "Record Discretion"} onClick={() => onRecord!(shortenKey(recordOn))} />}
       <div className="overflow-hidden rounded-xl border bg-card">
         {before && <NeighbourRow caption="Before" block={before} when={`Sign-off ${clock(before.endMs)}`} onSelect={() => onDuty(before)} />}
         <NeighbourRow caption="After" block={after} when={`Sign-on ${clock(after.startMs)}`} onSelect={() => onDuty(after)} />

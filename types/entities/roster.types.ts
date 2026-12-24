@@ -2,7 +2,7 @@
  * Roster/Schedule-related type definitions
  */
 
-import type { SyncStatus } from "./flight.types"
+import type { DutyDiscretion, SyncStatus } from "./flight.types"
 
 // ============================================
 // Enums & Constants
@@ -317,6 +317,9 @@ export interface DutyPeriod {
    * following duty reported inside the standby's window.
    */
   activatedAt?: string
+
+  /** The commander's discretion recorded for this duty (`discretion.ts`). */
+  discretion?: DutyDiscretion
 
   // Rest period (CAAS Reg 3)
   restBefore?: RestPeriodInfo       // Rest since last duty

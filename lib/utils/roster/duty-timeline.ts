@@ -19,7 +19,8 @@
  */
 
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
-import type { FlightLog } from "@/types/entities/flight.types"
+import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
+import { isCovered } from "@/lib/utils/roster/discretion"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { UNLOGGED_AFTER_MIN, runningUntilMs } from "@/lib/utils/roster/running-duty"
@@ -118,6 +119,9 @@ export interface DutyBlock {
    * maximum is only said when it was broken.
    */
   showMax: boolean
+  /** The commander's discretion recorded for the duty, and whether it covers what ran over: extended, not in breach. */
+  discretion?: DutyDiscretion
+  extended?: boolean
   /** A duty the Legality Check's scenario added. */
   scenario: boolean
   /** The duty's own post-flight minutes (`DutyPeriod.postFlightMin`). */
@@ -189,6 +193,8 @@ export interface RestBefore {
   compliant: boolean | null
   /** `short` below the requirement, `tight` within an hour of it. */
   status: "short" | "tight" | "ok" | null
+  /** Short, and covered by the commander's discretion recorded for the duty. */
+  reduced?: boolean
   /** The duty the rest follows. */
   previousId: string
   /** The sub-rule that set the minimum (para 3 or 4), null when unknown. */
@@ -374,6 +380,8 @@ export function buildDutyTimeline(
       limit: limitOf(dp),
       fdpLimitMs: max > 0 && !standby ? startMs + Math.max(0, fdp - atReport) * MIN + (max - fdp) * MIN : null,
       showMax: max > 0 && (dp.isFuture || scenario),
+      discretion: dp.discretion,
+      extended: (max > 0 && !scenario && isCovered(dp.discretion?.fdp, fdp - max, "fdp")) || undefined,
       scenario,
       restBefore: null,
     restAfter: null,
@@ -426,6 +434,7 @@ export function buildDutyTimeline(
         minimumEndMs: earliest ? earliest.legalAtMs : null,
         compliant,
         status: restStatus(minutes, requiredMinutes, compliant),
+        reduced: (!b.scenario && requiredMinutes !== null && isCovered(b.discretion?.rest, requiredMinutes - minutes, "rest")) || undefined,
         previousId: previous.id,
         rule: earliest ? earliest.rule : null,
         includesLocalNight: rp ? rp.includesLocalNight : null,
@@ -563,6 +572,7 @@ export function withRunningDuties(
       endMs,
       fdpEndMs,
       fdpMinutes: b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN),
+      extended: isCovered(b.discretion?.fdp, b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN) - b.maxFdpMinutes, "fdp") || undefined,
       sectors,
       restAfter: b.restAfter ? shift(b.restAfter) : null,
     }

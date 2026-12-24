@@ -69,8 +69,9 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  * 11 adds a flight's `diversion` (where a diverted flight was going) and the
  *   settings' `experienceBefore` (hours flown before this logbook).
  * 12 adds a roster day's `reportAt` (the report it was last read from).
+ * 13 adds a flight's `discretion` (the commander's, for its duty; null = none).
  */
-export const SYNC_SCHEMA_VERSION = 12
+export const SYNC_SCHEMA_VERSION = 13
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -265,6 +266,7 @@ const FLIGHT_FIELDS = {
   importSource: opt("string"),
   trackedTimes: opt("object"),
   diversion: opt("object"),
+  discretion: opt("object"),
   toLdgDecidedAt: opt("number"),
   importDecisions: opt("object"),
   entryType: opt("string"),
