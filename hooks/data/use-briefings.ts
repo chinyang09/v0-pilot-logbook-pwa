@@ -9,7 +9,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefing, getBriefingNote, getNotamRegister, getRouteBriefings } from "@/lib/db"
+import { getBriefing, getBriefingNote, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
@@ -154,6 +154,46 @@ export function useBriefingNote(scope: BriefingNoteScope, ref: string | null) {
     OPTS,
   )
   return data as BriefingNoteRecord | null | undefined
+}
+
+/** Each note as last read this session, for the render a duty is chosen in (as `briefingSeen`). */
+const noteSeen = new Map<string, BriefingNoteRecord | null>()
+const NO_NOTES: ReadonlyMap<string, BriefingNoteRecord> = new Map()
+
+/** Several route and airport notes by record id (`noteId`) — the Flight Deck's duty. */
+export function useBriefingNotesByIds(ids: readonly string[]): ReadonlyMap<string, BriefingNoteRecord> {
+  const { isReady } = useDBReady()
+  const idsKey = [...new Set(ids)].join("|")
+  const { data } = useSWR(
+    isReady && idsKey ? `idb:note:some:${idsKey}` : null,
+    async () => {
+      if (!(await checkDBReady())) return []
+      const wanted = idsKey.split("|")
+      const found = await getBriefingNotesByIds(wanted)
+      for (const id of wanted) noteSeen.set(id, found.find((n) => n.id === id) ?? null)
+      return found
+    },
+    OPTS,
+  )
+  return useMemo(() => {
+    const held = data ?? (idsKey ? idsKey.split("|").map((id) => noteSeen.get(id)).filter((n): n is BriefingNoteRecord => !!n) : [])
+    return held.length ? new Map(held.map((n) => [n.id, n])) : NO_NOTES
+  }, [data, idsKey])
+}
+
+/** Every route's notes, while `on` — what a new route's SID or STAR can start from. */
+export function useRouteNotes(on: boolean): readonly BriefingNoteRecord[] {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(isReady && on ? "idb:note:routes" : null, async () => ((await checkDBReady()) ? await getRouteNotes() : []), OPTS)
+  return data ?? NO_ROUTE_NOTES
+}
+const NO_ROUTE_NOTES: readonly BriefingNoteRecord[] = []
+
+/** Every route's and airport's notes; undefined until they are read. */
+export function usePlaceNotes(): readonly BriefingNoteRecord[] | undefined {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(isReady ? "idb:note:places" : null, async () => ((await checkDBReady()) ? await getPlaceNotes() : []), OPTS)
+  return data
 }
 
 /** Re-read every briefing cache after a write. */

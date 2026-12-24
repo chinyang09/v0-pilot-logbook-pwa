@@ -395,6 +395,10 @@ export function FlightCardBody({
               <Slot diff={flightNumberDiff} current={flight.flightNumber} />
             </span>
           )}
+          {/* A session's name where a flight's number is. */}
+          {isSim && !hasFlightNumber && flight.simSessionCode && flight.simSessionCode !== "SIM" && (
+            <span className="ml-auto shrink-0 pl-2">{flight.simSessionCode}</span>
+          )}
         </div>
 
         {/* Reserves its line for the same reason as the row above — a flight

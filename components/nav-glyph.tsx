@@ -65,6 +65,10 @@ const BUBBLE = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.
 const ACCOUNT_SHOULDERS = "M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"
 const USERS_BACK = ["M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"] as const
 
+const PAD = "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"
+const PEN = "M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"
+const PAD_RINGS = [p("M2 6h4"), p("M2 10h4"), p("M2 14h4"), p("M2 18h4")]
+
 const GLYPHS: Record<GlyphKey, Glyph> = {
   dashboard: {
     outline: [p("m12 14 4-4", "needle"), p("M3.34 19a10 10 0 1 1 17.32 0")],
@@ -106,6 +110,13 @@ const GLYPHS: Record<GlyphKey, Glyph> = {
     body: [p(PIN)],
     cut: [c("12", "10", "3", true, "dot")],
     root: "pin",
+  },
+  // The pen writes over the pad; filled, it is cut out of it.
+  notes: {
+    outline: [p(PAD), ...PAD_RINGS, p(PEN, "write")],
+    body: [p("M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z")],
+    line: PAD_RINGS,
+    cut: [p("M9 8h7"), p("M9 12h7"), p("M9 16h4", "write")],
   },
   currencies: { outline: [p(RIBBON), c("12", "8", "6")], body: [p(RIBBON), c("12", "8", "6")], root: "swing" },
   settings: { outline: [p(GEAR, "spin"), c("12", "12", "3")], body: [p(GEAR, "spin")], cut: [c("12", "12", "3", true)] },
@@ -272,6 +283,8 @@ const ANIMS: Record<string, Motion> = {
   // import & export: one arrow down, the other up.
   down: { frames: [t("translateY(0)"), t("translateY(3px)"), t("translateY(0)")], ms: 520, easing: IN_OUT },
   up: { frames: [t("translateY(0)"), t("translateY(-3px)"), t("translateY(0)")], ms: 520, delay: 60, easing: IN_OUT },
+  // notes: the pen writes a line.
+  write: { frames: [t("translate(0,0)"), t("translate(-2.5px,2px)"), t("translate(1px,2px)"), t("translate(0,0)")], ms: 600, easing: IN_OUT },
   // bin: the lid lifts.
   lid: { frames: [t("translateY(0) rotate(0deg)"), t("translateY(-1.5px) rotate(-12deg)"), t("translateY(0) rotate(0deg)")], ms: 520, origin: "4px 6px", easing: IN_OUT },
   // calendar: a hop.

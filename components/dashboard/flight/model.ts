@@ -4,6 +4,7 @@
  * answer and nothing queries twice.
  */
 
+import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 import type { LoggedType } from "@/lib/utils/dashboard/logged-type"
 import type { AircraftName } from "@/hooks/data/use-aircraft-records"
 import type { LimitDetail } from "@/lib/utils/dashboard/limit-detail"
@@ -124,6 +125,10 @@ export interface FlightBrief {
   loggedTypes?: (LoggedType | null)[]
   /** Each leg's imported briefing's aeroplane (the OFP's registration and type), by leg; null without one. */
   planned?: ({ registration: string; aircraftType: string; ofp: string } | null)[]
+  /** Each leg's imported briefing's runways, SID and STAR, by leg; null without one. */
+  plannedRoutes?: ({ depRunway: string; arrRunway: string; sid?: string; star?: string } | null)[]
+  /** The pilot's own route and airport notes for the duty, by record id (`noteId`). */
+  notes?: ReadonlyMap<string, BriefingNoteRecord>
   /** Runways and frequencies for the destinations, by ICAO (undefined while asked, null when the source has none). */
   airportInfo: Record<string, AirportInfo | null>
   /** Runway geometry (thresholds, true headings) by ICAO — OurAirports; undefined while asked, null when it has none. */

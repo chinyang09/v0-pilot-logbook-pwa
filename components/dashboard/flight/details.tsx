@@ -124,7 +124,8 @@ export function widgetContent(
               {brief.duty.standby && <DutyBody brief={brief} />}
             </>
           ),
-          actions: [],
+          // Nothing ahead is a roster not brought in yet: a new logbook's first day, or the month's end.
+          actions: brief.duty.standby ? [] : [{ id: "import", label: "Import Roster", run: () => ctx.go("/import") }],
         }
       const legs = brief.duty.legs
       // The leg just flown and not yet logged: its photo is the card's first

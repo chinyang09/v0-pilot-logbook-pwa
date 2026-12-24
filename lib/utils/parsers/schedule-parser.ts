@@ -65,6 +65,7 @@ import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import { codeConflictMessage, enrichAirportBatch } from "./shared/airport-enricher";
 import { icaoForIataAt, isReassignedIata } from "@/lib/airports/code-changes";
 import { isWithdrawnFlight, type ReportDays } from "@/lib/utils/roster/roster-diff";
+import { warningDaysFor } from "@/lib/utils/roster/currency-import";
 import { readReportTotals, type ReportTotals } from "@/lib/utils/roster/report-totals";
 import {
   flightMatchWindow,
@@ -1001,7 +1002,7 @@ function parseCurrencies(
       code,
       description: description || code,
       expiryDate: parseDDMMYYYY(dateCol),
-      warningDays: 30,
+      warningDays: warningDaysFor(code, description),
       criticalDays: 7,
       autoUpdate: true,
       lastUpdatedFrom: "schedule_csv",

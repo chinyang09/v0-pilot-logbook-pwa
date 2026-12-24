@@ -79,8 +79,8 @@ import { onPushShift } from "@/hooks/use-push-shift"
 import { useDetailOverlayCovers } from "@/lib/layout/panel-mode"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
-import { flightBriefingId } from "@/lib/briefing/ids"
-import { useBriefingsByIds } from "@/hooks/data/use-briefings"
+import { flightBriefingId, noteId, routeRef } from "@/lib/briefing/ids"
+import { useBriefingNotesByIds, useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { type WeatherState } from "./flight/weather"
 import { useDutyAlternates } from "./flight/alternates"
 import { AirportFace, airportsOf, stationPoor } from "./flight/airport-tile"
@@ -702,6 +702,24 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     })
   }, [legs, planRecords])
 
+  // The runways and procedures each OFP plans, and what the pilot has kept
+  // about the duty's routes and airports — for the airport card.
+  const plannedRoutes = React.useMemo(() => {
+    const byId = new Map(planRecords.map((r) => [r.id, r]))
+    return legs.map((l) => {
+      const d = l.flightNumber ? byId.get(flightBriefingId(l))?.data : undefined
+      return d ? { depRunway: d.route.depRunway, arrRunway: d.route.arrRunway, sid: d.sid?.name, star: d.star?.name } : null
+    })
+  }, [legs, planRecords])
+  const noteIds = React.useMemo(
+    () => [
+      ...legs.filter((l) => l.departureIcao && l.arrivalIcao).map((l) => noteId("route", routeRef(l.departureIcao, l.arrivalIcao))),
+      ...new Set(legs.flatMap((l) => [l.departureIcao, l.arrivalIcao]).filter(Boolean).map((icao) => noteId("airport", icao))),
+    ],
+    [legs],
+  )
+  const notes = useBriefingNotesByIds(noteIds)
+
   // Every aeroplane the duty names, as the aircraft database spells and types it.
   const fleetRegs = React.useMemo(() => {
     const out = legs.map((l) => l.aircraftReg || "")
@@ -827,6 +845,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       fleet,
       loggedTypes,
       planned,
+      plannedRoutes,
+      notes,
       airportInfo,
       runways,
       weather,
@@ -836,7 +856,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

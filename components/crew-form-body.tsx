@@ -138,12 +138,6 @@ export function CrewFormBody({
           placeholder="+1 234 567 8900"
           type="tel"
         />
-        <SettingsRow
-          label="Comment"
-          value={formData.comment}
-          onChange={(v) => updateField("comment", v)}
-          placeholder="Add comment"
-        />
       </FormSection>
 
       <FormSection title="Options">

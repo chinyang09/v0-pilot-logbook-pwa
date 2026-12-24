@@ -474,7 +474,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
         suppressHydrationWarning
         data-morph="duty-headline"
       >
-        {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : cols < 2.5 ? view.headline.replace(ON_DISCRETION, "$1 disc. left") : view.headline}
+        {cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : cols < 2.5 ? view.headline.replace(ON_DISCRETION, "$1 disc. left").replace(/^Est\. IN (.* past max)$/, "Est. $1") : view.headline}
       </p>
       {/* A tile with height to spare draws the FDP as a bar between the line
           and the figures, rather than leaving the middle empty (Dec 2026).
@@ -597,6 +597,7 @@ export function compactHeadline(text: string): string {
     .replace(ON_DISCRETION, "$1 disc. left")
     .replace(/ on discretion$/, " on disc.")
     .replace(/ before it$/, "")
+    .replace(/^Est\. IN (.* past max)$/, "Est. $1")
 }
 
 /** The tile's edge: what its figures flag. */

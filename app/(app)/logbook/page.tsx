@@ -1,6 +1,12 @@
 "use client"
 
-import { flightSearchFields, matchesTerms, prepareTerm, squashFields } from "@/lib/utils/logbook-search"
+import { findEntries, flightSearchFields, matchesTerms, prepareTerm, searchMinutes, squashFields, type SearchKnowledge } from "@/lib/utils/logbook-search"
+import { crewCardResolver } from "@/lib/utils/crew-history"
+import { countryName } from "@/lib/utils/country-name"
+import { formatMinutesDisplay } from "@/lib/utils/time"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { useRouter } from "next/navigation"
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react"
 import { FlightList, type FlightListRef, type TopRow } from "@/components/flight-list"
 import { useDebounce } from "@/hooks/use-debounce"
@@ -10,6 +16,7 @@ import { type FlightLog } from "@/lib/db"
 import { useCreateFlight } from "@/hooks/use-create-flight"
 import {
   useFlights,
+  usePersonnel,
   useScheduleEntries,
   refreshAllData,
   useDBReady,
@@ -67,7 +74,10 @@ function inSamePair(anchorMonth: number, anchorYear: number, month: number, year
  *  open panel — that panel's own edge is the separation there. */
 const LIST_TOP_GAP = 16
 
+const NO_CODES: string[] = []
+
 export default function LogbookPage() {
+  const router = useRouter()
   const searchParams = usePageSearchParams()
   const { isReady: dbReady, isLoading: dbLoading } = useDBReady()
 
@@ -140,6 +150,10 @@ export default function LogbookPage() {
   const debouncedSearchQuery = useDebounce(searchQuery, 150)
   /** The header search (`HeaderSearch`) is open — typing, or applied. */
   const [showSearch, setShowSearch] = useState(false)
+  const showSearchRef = useRef(showSearch)
+  useEffect(() => {
+    showSearchRef.current = showSearch
+  }, [showSearch])
   const [showMonthPicker, setShowMonthPicker] = useState(false)
 
   // Detail panel integration
@@ -509,7 +523,30 @@ export default function LogbookPage() {
    * a flight number's leading zeros do not, a route is one term, a date is
    * found in the forms a pilot writes one.
    */
-  const searchIndex = useMemo(() => flights.map(flightSearchFields), [flights])
+  // What the flights do not hold, read once the search is open: the names of
+  // the airports they touch ("Bali"), and each crew card as it is spelled.
+  const airportCodes = useMemo(
+    () => (showSearch ? [...new Set(flights.flatMap((f) => [f.departureIcao, f.arrivalIcao]))].filter(Boolean).sort() : NO_CODES),
+    [showSearch, flights]
+  )
+  const airports = useAirportsByIcao(airportCodes)
+  const { personnel } = usePersonnel()
+  const searchKnowledge = useMemo<SearchKnowledge>(() => {
+    if (!showSearch) return {}
+    const cardOf = crewCardResolver(personnel)
+    const nameOf = new Map(personnel.map((p) => [p.id, p.name]))
+    return {
+      placesOf: (icao) => {
+        const a = airports.get(icao.toUpperCase())
+        return a ? [a.name.replace(/\s+(International\s+)?Airport$/i, ""), a.city, a.state, countryName(a.country)] : []
+      },
+      cardNameOf: (id, name) => nameOf.get(cardOf(id, name) ?? "") ?? null,
+    }
+  }, [showSearch, personnel, airports])
+  const searchIndex = useMemo(
+    () => (showSearch ? flights.map((f) => flightSearchFields(f, searchKnowledge)) : null),
+    [showSearch, flights, searchKnowledge]
+  )
 
   // The text narrows the list as it is typed. One term of several words
   // matches when EVERY word is inside some field ("TR647 WSSS" — the old
@@ -520,14 +557,44 @@ export default function LogbookPage() {
   }, [debouncedSearchQuery])
 
   const filteredFlights = useMemo(() => {
-    if (preparedTerms.length === 0) return flights
-    return flights.filter((_, i) => matchesTerms(searchIndex[i], preparedTerms))
+    if (preparedTerms.length === 0 || !searchIndex) return flights
+    return findEntries(flights, searchIndex, preparedTerms)
   }, [flights, preparedTerms, searchIndex])
+
+  // What they come to: "how much have I flown to Bali, with this captain, on
+  // this aeroplane" is the question a search of a logbook is.
+  const { timeFormat } = usePreferences().preferences.display
+  const foundTime = useMemo(() => {
+    if (preparedTerms.length === 0) return undefined
+    const minutes = searchMinutes(filteredFlights)
+    return minutes > 0 ? formatMinutesDisplay(minutes, timeFormat) : undefined
+  }, [preparedTerms, filteredFlights, timeFormat])
+
+  // `?q=` — every flight with a crew member, at an airport, on an aeroplane,
+  // from their own pages (`AllFlightsLink`): the search, already answered.
+  // Dropped from the URL as it is taken, so a reload is the logbook again.
+  const askedFor = searchParams.get("q")
+  const [taken, setTaken] = useState<string | null>(null)
+  if (askedFor !== taken) {
+    setTaken(askedFor)
+    if (askedFor) {
+      setSearchQuery(askedFor)
+      setShowSearch(true)
+    }
+  }
+  useEffect(() => {
+    if (!askedFor) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete("q")
+    window.history.replaceState(window.history.state, "", url.toString())
+  }, [askedFor])
 
   /** Open or close the header search. Closing clears it, because a hidden
    *  filter silently narrowing the logbook is the kind of thing you spend ten
    *  minutes not noticing. */
+  const placeBeforeSearch = useRef<number | null>(null)
   const toggleSearch = useCallback(() => {
+    if (!showSearchRef.current) placeBeforeSearch.current = flightListRef.current?.getScroll() ?? null
     setShowSearch((open) => {
       if (open) setSearchQuery("")
       return !open
@@ -711,6 +778,21 @@ export default function LogbookPage() {
     [handleAddDuty, handleAddFlight]
   )
 
+  // What a search found starts at its top, whatever the list was scrolled to;
+  // cleared, the list goes back to where the pilot was reading — or to today,
+  // when the search was a link's and there was no place to go back to.
+  const searchedRef = useRef(false)
+  useLayoutEffect(() => {
+    const searching = preparedTerms.length > 0
+    if (searching) flightListRef.current?.setScroll(0)
+    else if (searchedRef.current) {
+      if (placeBeforeSearch.current !== null) flightListRef.current?.setScroll(placeBeforeSearch.current)
+      else handleToday()
+      placeBeforeSearch.current = null
+    }
+    searchedRef.current = searching
+  }, [preparedTerms, handleToday])
+
   // Why the list is empty decides what it should offer. A search that matched
   // nothing used to read "No flights logged — add your first flight" to a
   // pilot with a thousand of them.
@@ -720,7 +802,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={SearchX}
           title="No Matching Flights"
-          description="Every word must match."
+          description="Every word must match. Try a place, a name, a date, “ILS 20R” or “unsigned”."
           action={
             <Button variant="outline" size="sm" onClick={clearAllFilters}>
               Clear Search
@@ -731,15 +813,20 @@ export default function LogbookPage() {
         <EmptyState
           icon={Plane}
           title="No Flights Logged"
-          description="Add one, or import a report or LogTen export."
+          description="Import your roster and logbook reports, or a LogTen export. Or add one by hand."
           action={
-            <Button variant="outline" size="sm" onClick={handleAddFlight}>
-              <Plus className="mr-1 h-4 w-4" /> Add Flight
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => router.push("/import")}>
+                Import
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleAddFlight}>
+                <Plus className="mr-1 h-4 w-4" /> Add Flight
+              </Button>
+            </div>
           }
         />
       ),
-    [hasActiveFilters, flights.length, clearAllFilters, handleAddFlight]
+    [hasActiveFilters, flights.length, clearAllFilters, handleAddFlight, router]
   )
 
   // The logbook from a keyboard (`isShortcut` says when a key is one): `/`
@@ -783,7 +870,6 @@ export default function LogbookPage() {
         value={searchQuery}
         onChange={setSearchQuery}
         placeholder="Search flights…"
-        count={{ n: filteredFlights.length, one: "flight", many: "flights" }}
       />
 
       {/* Beside the list the calendar is always open: nothing to toggle. */}
@@ -830,7 +916,7 @@ export default function LogbookPage() {
         </HeaderIconButton>
       )}
     </>
-  ), [showCalendar, sideCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd, filteredFlights.length])
+  ), [showCalendar, sideCalendar, toggleCalendar, handleAddFlight, showSearch, toggleSearch, searchQuery, dutiesInView, handleAdd])
 
   // Register actions for the desktop floating bar
   useRegisterMainActionsWhileShown(logbookActions)
@@ -919,6 +1005,23 @@ export default function LogbookPage() {
           topSpacerHeight={`calc(var(--chrome-top) + ${(calendarOverList ? 0 : LIST_TOP_GAP) + (calendarOverList ? calendarNaturalHeight : 0)}px)`}
           topSpacerTransition={spacerAnimated ? PANEL_MOTION : "none"}
           selectedFlightId={selectedFlightId}
+          // What a search found, over the list and held under the header as it
+          // scrolls. It was the count inside the search field, which on a
+          // phone left no room for the text searched for.
+          headerContent={
+            preparedTerms.length > 0 && filteredFlights.length > 0 ? (
+              <p
+                role="status"
+                className="sticky z-10 bg-background px-panel pb-2 pt-1 text-xs tabular-nums text-muted-foreground"
+                style={{ top: `calc(var(--chrome-top) + ${calendarOverList ? calendarNaturalHeight : 0}px)` }}
+              >
+                <span className="px-1">
+                  {filteredFlights.length} {filteredFlights.length === 1 ? "flight" : "flights"}
+                  {foundTime && ` · ${foundTime}`}
+                </span>
+              </p>
+            ) : undefined
+          }
           emptyState={emptyState}
         />
       </main>

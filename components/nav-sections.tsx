@@ -48,6 +48,7 @@ export const navSections: NavSection[] = [
       { label: "Aircraft", href: "/aircraft", glyph: "aircraft", description: "Master fleet records" },
       { label: "Airports", href: "/airports", glyph: "airports", description: "Aerodrome database" },
       { label: "Crew", href: "/crew", glyph: "crew", description: "Colleague and pilot directory" },
+      { label: "Notes", href: "/notes", glyph: "notes", description: "What you keep on each route and airport" },
     ],
   },
   {

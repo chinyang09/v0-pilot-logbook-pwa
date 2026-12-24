@@ -1,0 +1,128 @@
+"use client"
+
+/**
+ * NOTES — everything the pilot keeps of the routes and airports they fly, in
+ * one place, by where it is (`note-places.ts`): where they go next first,
+ * then the rest. They were to be reached only through some flight's briefing.
+ * A place opens in the detail panel: the way out, the way back, the airport.
+ */
+
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { ChevronRight, NotebookPen } from "lucide-react"
+import { PageContainer } from "@/components/page-container"
+import { PlaceNotesPanel } from "@/components/briefing/place-notes"
+import { EmptyState } from "@/components/ui/empty-state"
+import { FormSection } from "@/components/ui/form-section"
+import { HeaderSearch } from "@/components/ui/header-search"
+import { PageLoading } from "@/components/ui/page-loading"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
+import { usePlaceNotes } from "@/hooks/data/use-briefings"
+import { useFlights } from "@/hooks/data/use-flights"
+import { useAirportByIcao } from "@/hooks/data"
+import { useDayKey } from "@/hooks/use-day-key"
+import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { notePlaces, searchPlaces, type NotePlace } from "@/lib/briefing/note-places"
+import { formatDay, utcDayOfKey } from "@/lib/utils/date"
+import { isOperatedFlight } from "@/lib/utils/entry-type"
+import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { cn } from "@/lib/utils"
+
+/** A place looked for by its code that nothing is written about yet. */
+const blank = (icao: string): NotePlace => ({ icao, routes: [`${DEFAULT_HOME_BASE[0]}-${icao}`, `${icao}-${DEFAULT_HOME_BASE[0]}`], kept: [], editedAt: 0, next: null, words: "" })
+
+function NotesPage() {
+  const notes = usePlaceNotes()
+  const { flights } = useFlights()
+  const today = utcDayOfKey(useDayKey())
+  const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
+  const isDesktop = useIsDesktop()
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState("")
+
+  const places = useMemo(() => {
+    const ahead = today ? flights.filter((f) => f.date >= today && !f.inTime && isOperatedFlight(f) && !!f.departureIcao && !!f.arrivalIcao) : []
+    return notePlaces(notes ?? [], ahead, DEFAULT_HOME_BASE)
+  }, [notes, flights, today])
+  const airports = useAirportsByIcao(useMemo(() => places.map((p) => p.icao), [places]))
+  const nameOf = useCallback((icao: string) => airports.get(icao)?.name ?? "", [airports])
+  const found = useMemo(() => searchPlaces(places, query, nameOf), [places, query, nameOf])
+  // A four-letter code nothing is written about: the place to start writing.
+  const typed = query.trim().toUpperCase()
+  const other = useAirportByIcao(/^[A-Z]{4}$/.test(typed) && !places.some((p) => p.icao === typed) ? typed : "")
+
+  const selected = useMemo(() => (selectedId ? (places.find((p) => p.icao === selectedId) ?? (/^[A-Z]{4}$/.test(selectedId) ? blank(selectedId) : null)) : null), [places, selectedId])
+  useEffect(() => {
+    if (!notes) return
+    if (selected) setDetailContent(<PlaceNotesPanel key={selected.icao} place={selected} />)
+    else if (isDesktop && places.length) setSelectedId(places[0].icao, { explicit: false })
+    else setDetailContent(null)
+  }, [notes, selected, isDesktop, places, setDetailContent, setSelectedId])
+
+  const actions = useMemo(
+    () => <HeaderSearch isOpen={searching} onToggle={() => setSearching((s) => !s)} value={query} onChange={setQuery} placeholder="Place, runway, frequency…" />,
+    [searching, query],
+  )
+  useRegisterMainActions(actions, true)
+
+  const row = (p: NotePlace, line = "") => (
+    <button
+      key={p.icao}
+      type="button"
+      onClick={() => setSelectedId(p.icao)}
+      className={cn("row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", isDesktop && selectedId === p.icao ? "bg-primary/10" : "hover:bg-secondary/50 active:bg-secondary/50")}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-semibold text-foreground">
+          {p.icao}
+          {nameOf(p.icao) ? <span className="font-normal text-muted-foreground"> · {nameOf(p.icao)}</span> : null}
+        </span>
+        <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ") || "Nothing written yet"}</span>
+      </span>
+      {p.next && (
+        <span className="shrink-0 text-right text-[12px] leading-snug tabular-nums text-muted-foreground">
+          <span className="block font-medium text-foreground">{p.next.flightNumber}</span>
+          {formatDay(p.next.date, { weekday: false, year: false })}
+        </span>
+      )}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
+  )
+  const next = found.filter((f) => f.place.next)
+  const rest = found.filter((f) => !f.place.next)
+  return (
+    <PageContainer title="Notes">
+      {notes === undefined ? (
+        <PageLoading />
+      ) : (
+        <div className="space-y-4 px-panel pt-4">
+          {next.length > 0 && <FormSection title="Coming Up">{next.map((f) => row(f.place, f.line))}</FormSection>}
+          {rest.length > 0 && <FormSection title={next.length || query ? "Kept" : undefined}>{rest.map((f) => row(f.place, f.line))}</FormSection>}
+          {other && (
+            <FormSection title="Start Notes">
+              <button type="button" onClick={() => setSelectedId(other.icao)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50 active:bg-secondary/50">
+                <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground">
+                  {other.icao} <span className="font-normal text-muted-foreground">· {other.name}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            </FormSection>
+          )}
+          {found.length === 0 && !other && (
+            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "Search a place, a runway or a frequency. An airport's four letters start new notes." : "Search an airport's four letters to write your first, or add them from a flight's briefing."} />
+          )}
+        </div>
+      )}
+    </PageContainer>
+  )
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <NotesPage />
+    </Suspense>
+  )
+}

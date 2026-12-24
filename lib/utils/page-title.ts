@@ -19,6 +19,7 @@ const EXACT: Record<string, string> = {
   "/airports": "Airports",
   "/airports/new": "New Airport",
   "/crew": "Crew",
+  "/notes": "Notes",
   "/currencies": "Currencies",
   "/fdp": "FDP",
   "/discrepancies": "Discrepancies",

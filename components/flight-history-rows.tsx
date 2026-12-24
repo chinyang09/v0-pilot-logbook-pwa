@@ -34,6 +34,19 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
   )
 }
 
+/** Every flight of a history, as the logbook's own search of it: its list, how many, and the hours they come to. */
+export function AllFlightsLink({ search }: { search: string }) {
+  return (
+    <Link
+      href={`/logbook?q=${encodeURIComponent(search)}`}
+      className="row-divider relative flex items-center justify-between gap-3 px-4 py-3.5 text-foreground hover:bg-secondary/50"
+    >
+      All Flights
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+    </Link>
+  )
+}
+
 const times = (n: number, year: number) => (n > year ? `${n} · ${year} in 12 months` : String(n))
 
 /** When the pilot last flew INTO an airport, how often, and when next (`airportHistory`). Nothing for one never flown to. */
@@ -48,6 +61,7 @@ export function AirportHistory({ icao }: { icao: string }) {
       {h.last && <ReadOnlyRow label="Arrivals" value={times(h.count, h.year)} />}
       {h.landings > 0 && <ReadOnlyRow label="Your Landings" value={String(h.landings)} />}
       {h.next && <FlightLink label="Next" flight={h.next} />}
+      {h.count > 1 && <AllFlightsLink search={icao} />}
     </FormSection>
   )
 }
@@ -65,6 +79,7 @@ export function AircraftHistory({ registration }: { registration: string }) {
       {h.last && <ReadOnlyRow label="Flights" value={times(h.count, h.year)} />}
       {h.blockMinutes > 0 && <ReadOnlyRow label="Block" value={formatMinutesDisplay(h.blockMinutes, display.timeFormat)} />}
       {h.next && <FlightLink label="Next" flight={h.next} />}
+      {h.count > 1 && <AllFlightsLink search={registration} />}
     </FormSection>
   )
 }

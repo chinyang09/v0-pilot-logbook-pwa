@@ -73,3 +73,14 @@ export function currencyFromReport(
   if (next.expiryDate === existing.expiryDate && next.description === existing.description) return null;
   return { ...next, lastUpdatedFrom: incoming.lastUpdatedFrom };
 }
+
+/**
+ * How long before it goes a document an import ADDS is warned about. Thirty
+ * days is right for a check the company books; a passport is short long
+ * before it expires — Singapore, and many places besides, ask for six months
+ * left on arrival — so it is said a month before that (the audit, 25 Dec
+ * 2026). Only for a new record: one the pilot already holds keeps its own.
+ */
+export function warningDaysFor(code: string, description: string): number {
+  return /passp/i.test(`${code} ${description}`) ? 210 : 30
+}

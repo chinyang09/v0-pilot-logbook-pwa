@@ -14,7 +14,7 @@
  */
 
 import type { Briefing } from "./types"
-import type { FrequencyNote } from "@/types/entities/briefing.types"
+import type { BriefingNoteRecord, FrequencyNote } from "@/types/entities/briefing.types"
 
 export interface FrequencyPoint {
   wp: string
@@ -76,4 +76,23 @@ export function withFrequency(notes: readonly FrequencyNote[], point: Pick<Frequ
     if (after >= 0) i = after
   }
   return [...rest.slice(0, i), { fir: point.fir, wp, freq: value }, ...rest.slice(i)]
+}
+
+/**
+ * A frequency kept at this waypoint for ANOTHER route that crosses it into the
+ * same FIR: HOSBA's 134.4 was on WSSS–WADD and blank on two other routes over
+ * it. The newest; offered, never filled in.
+ */
+export function frequencyElsewhere(
+  notes: readonly Pick<BriefingNoteRecord, "ref" | "frequencies" | "updatedAt" | "createdAt">[],
+  route: string,
+  point: Pick<FrequencyPoint, "wp" | "fir">,
+): { route: string; freq: string } | null {
+  if (!point.fir) return null
+  const found = notes
+    .filter((n) => n.ref !== route)
+    .map((n) => ({ route: n.ref, at: n.updatedAt ?? n.createdAt ?? 0, freq: n.frequencies.find((f) => key(f.wp) === key(point.wp) && key(f.fir) === key(point.fir) && f.freq.trim())?.freq.trim() }))
+    .filter((n): n is typeof n & { freq: string } => !!n.freq)
+    .sort((a, b) => b.at - a.at)[0]
+  return found ? { route: found.route, freq: found.freq } : null
 }

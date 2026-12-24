@@ -8,6 +8,7 @@ import {
   Plane,
   Users,
   MapPin,
+  NotebookPen,
   Award,
   Clock,
   AlertTriangle,
@@ -98,6 +99,12 @@ export const TAB_CONFIG: Record<
     href: "/airports",
     isActive: (p) => p === "/airports" || p?.startsWith("/airports/"),
   },
+  notes: {
+    label: "Notes",
+    icon: NotebookPen,
+    href: "/notes",
+    isActive: (p) => p === "/notes",
+  },
   currencies: {
     label: "Currencies",
     icon: Award,
@@ -151,6 +158,7 @@ export const NAV_TAB_CHOICES: readonly BottomNavTab[] = [
   "aircraft",
   "airports",
   "crew",
+  "notes",
   "currencies",
   "fdp",
   "discrepancies",

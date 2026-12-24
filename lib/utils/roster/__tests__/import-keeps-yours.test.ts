@@ -15,6 +15,7 @@ import type { PlannedImport } from "@/lib/utils/parsers/schedule-parser";
 import type { Currency } from "@/types/entities/roster.types";
 import type { FlightLog } from "@/types/entities/flight.types";
 import { executeRosterImport } from "../executor";
+import { warningDaysFor } from "../currency-import";
 import { reconcileRoster } from "../reconciler";
 import { recordReportImport } from "../report-tracking";
 
@@ -133,5 +134,10 @@ describe("flights in a report", () => {
       currentUser: { id: "me", name: "Me" },
     } as never);
     expect(first).toMatchObject({ kind: "edited_conflict", editReasons: ["is_locked"] });
+  });
+
+  it("a passport it adds is warned about with six months still on it, a check a month ahead", () => {
+    expect(warningDaysFor("PASSP", "Passport")).toBe(210);
+    expect(warningDaysFor("MEDIC", "MEDICAL")).toBe(30);
   });
 });

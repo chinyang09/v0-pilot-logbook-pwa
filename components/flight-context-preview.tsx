@@ -1,5 +1,6 @@
 "use client";
 
+import { pilotRemarks } from "@/lib/utils/remarks"
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { isPositioningEntry } from "@/lib/utils/entry-type";
 import { roleLabel } from "@/lib/utils/logbook-rules";
@@ -327,9 +328,9 @@ export function FlightContextPreview({
               </div>
 
               {/* No PIC/SIC rows — the card body above already names the crew. */}
-              {flight.remarks ? (
+              {pilotRemarks(flight.remarks) ? (
                 <p className="mt-2 border-t border-border/70 pt-2 text-[13px] leading-snug text-muted-foreground">
-                  {flight.remarks}
+                  {pilotRemarks(flight.remarks)}
                 </p>
               ) : null}
             </motion.div>

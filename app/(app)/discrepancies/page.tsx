@@ -190,6 +190,10 @@ export default function DiscrepanciesPage() {
         ? "notes"
         : "comparisons"
 
+  // A green tick over "Your entries match every imported report" is only true
+  // of a logbook a report has been read into.
+  const compared = useMemo(() => flights.some((f) => f.scheduleReportAt || f.logbookReportAt), [flights])
+
   const groups = useMemo(
     () => groupMismatches(mismatches, flightsById),
     [mismatches, flightsById]
@@ -441,12 +445,16 @@ export default function DiscrepanciesPage() {
 
         {showing === 0 && !isLoading && (
           <EmptyState
-            icon={filterType === "comparisons" ? CheckCircle2 : AlertCircle}
+            icon={filterType === "comparisons" && compared ? CheckCircle2 : AlertCircle}
             iconClassName={
-              filterType === "comparisons" ? "text-status-valid/60" : undefined
+              filterType === "comparisons" && compared ? "text-status-valid/60" : undefined
             }
             title={EMPTY_STATES[filterType].title}
-            description={EMPTY_STATES[filterType].description}
+            description={
+              filterType === "comparisons" && !compared
+                ? "Where a report you import differs from your logbook, both are kept here."
+                : EMPTY_STATES[filterType].description
+            }
           />
         )}
       </div>

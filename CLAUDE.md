@@ -71,17 +71,21 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/parsers/logten/__tests__/` | the LogTen Pro migration, run against REAL exports in `fixtures/` — value coercion, the three parsers, UTC-vs-local detection + conversion, duplicate detection, and the cross-file pass |
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
+| `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
+| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
+| `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
 | `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
-| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
+| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, approaches by type, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
+| `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
@@ -126,6 +130,7 @@ app/                              # Next.js App Router
     ├── aircraft/                 #   Aircraft management
     ├── airports/                 #   Airport reference
     ├── crew/                     #   Personnel management
+    ├── notes/                    #   The pilot's route and airport notes, by place
     ├── roster/                   #   Schedule management
     ├── experience/               #   Career totals (lib/utils/experience.ts)
     ├── currencies/               #   Certificate tracking
@@ -1265,6 +1270,20 @@ attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
 
+**An answer is a HEADLINE and its parts, each in its own tone** (`Answer`,
+`AnswerList`; the owner, 24 Dec 2026: "Make brief a 10/10"). The question is
+small, its answer 15px and semibold, what is under it muted with only the parts
+that matter coloured; the whole line used to take the worst part's red. Then
+**Departure and Arrival** (`end-section.tsx`, `END_KEYS`), each end of the
+flight on ONE page as it is briefed to the other seat: the time there, the OFP's
+runway with its SID or STAR, TOW or LW against its limit; the pilot's notes for
+that end, for the runway planned or picked (`RouteEnd`); the forecast over the
+flight's time; the NOTAMs that take something away there, and flagged ones; the
+airport's notes; and on arrival the alternates with their weather ("If Not
+ZGHA"). They were on four pages. A flight with no brief has both pages from its
+notes alone (`EndNotes`). F-PLN keeps the route, a row to each end, the levels,
+the nav log and the frequencies; Airports folds the en-route ones with no notes.
+
 **INIT B's EXTRA was always 0.0**: it read the OFP's "EXTRA FUEL" line, which is
 what the CAPTAIN adds (dots until then), so the dispatcher's additional fuel and
 the 60-minute top-up were shown as nothing.
@@ -1295,7 +1314,7 @@ NAV, INIT B, PERF — the OFP has nothing for DATA or RAD NAV), then the brief:
 | section | line on the page | holds |
 |---|---|---|
 | Init A | flight • FL290/-26° • TROPO • GND (live) | the MCDU's own page, slot for slot (`mcdu.ts`, `McduScreen`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"): six rows of label over value beside the line select keys, cyan what is keyed, green a reference (distance, GND TEMP from the live METAR), dashes what the OFP cannot give (the alternate's CO RTE). No time zone, no helper line under it (the owner). Always the dark screen — a picture of the instrument — capped at 26rem |
-| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; then Procedures (TAXI / SID / STAR / APP / TAXI × OFP · Sector Info) and the frequencies at the plan's waypoints, both per ROUTE. With no brief, the free rows: one is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
+| F-PLN | SID … STAR • distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; a row to each of Departure and Arrival, and the frequencies at the plan's waypoints, both per ROUTE. With no brief, the free rows: one is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
 | Alternates (SEC F-PLN) | the alternates • | each: runway, approach, minima; distance • time • fuel; route; and what its TAF brings over the time the flight could need it (`alternateConcerns`, `lib/briefing/alternate-wx.ts`: the arrival plus the diversion ± 1h; TS, RA but not -RA, SN, FG, FZ, SQ, CB, visibility under 5km, a ceiling under 1,000ft as a CAUTION in amber; below the alternate's OWN minima — the OFP's "200FT/550M" — UNSUITABLE in red; the owner: "highlight inclement weather … that makes it unsuitable"). No winds or FL (the owner: part of the primary plan) |
 | Init B | Block • Trip • MDF | the INIT FUEL PREDICTION page: TRIP / TIME, TOW / LW and EXTRA / TIME in GREEN — the FMS computes them, they are not keyed (the owner's photo of the page) —; under it the fuel TABLE, FOLDED by default, kilograms in one column and time in the next, its adjustments under it |
 | Perf | the OptiClimb steps | Weights · kg — Max ZFW / Max TOW / Max LW with the plan under each — and OptiClimb. No RTOW card, no cruise table (the owner) |
@@ -3956,6 +3975,20 @@ is a bare day number, or "8 Nov" found TR288 in November. The haystack is
 built once per flights array (`flightSearchFields`), so a key costs only the
 comparisons.
 
+**A search answers what a pilot asks** (25 Dec 2026; "Bali", "ILS 20R" and
+"unsigned" found nothing, and a count said nothing of the hours):
+
+| | Rule |
+|---|---|
+| places | an airport's name, city, state and country, handed in by the page (`SearchKnowledge.placesOf`, read only while the search is open). A word of FOUR letters or more, or every captain Tan is also Tan Son Nhat |
+| tags | matched WHOLE, never inside a word ("signed" is in "unsigned"): an approach's type, runway and both together, `signed` / `unsigned`, `pf` / `pm`, the role, `locked`, `autoland`, `nightlanding` — the flown ones only on a flight that was flown |
+| people | the crew card's own spelling too (`cardNameOf`): a report cuts a name at 20 letters. Cabin crew by name |
+| exact first | `findEntries`: where the text IS some entry's whole field (a captain called Ng, flight 288), those are the answer, not Teng and 2880 |
+| a date | "7 Nov" is that day: it matched 17 and 27 Nov (`DAY_FIRST`) |
+| what it came to | "6 flights · 11:32" (`searchMinutes`: block flown; for a search of simulators alone, theirs) over the list, STICKY under the header (`headerContent`). It was a count inside the field, which on a phone left no room for the text |
+| scroll | the results start at their top; cleared, the list goes back to where it was read |
+| `?q=` | the same search from elsewhere, applied with no keyboard: All Flights on a crew card, an airport and an aeroplane (`AllFlightsLink`), a type of approach on Experience |
+
 The category tabs (Flight / Aircraft / Airport / Crew) are **gone**. They were
 a precondition rather than a refinement — with none active `filteredFlights`
 ignored the query completely — and once a term matches any field, stacking
@@ -4772,7 +4805,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
   structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
-  under DASHBOARD), then DATABASE (Aircraft, Airports, Crew), DUTY &
+  under DASHBOARD), then DATABASE (Aircraft, Airports, Crew, Notes), DUTY &
   COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Account,
   Settings, Import & Export, Bin, Feedback). A section whose one row
   carries its own name draws no heading (`heading: false`) — LOGBOOK over
@@ -7242,6 +7275,51 @@ anytime or between companies" (`components/settings/company-rules-section.tsx`).
 | the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
 | Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
 
+### The pilot's notes, read by RUNWAY (25 Dec 2026)
+
+What the owner has put the most work into is the sector info: 25 route and
+airport notes, nearly all of them written per runway ("VMR / 02: 6A / 20: 9B").
+The app knew the runway and never put the two together
+(`lib/briefing/runway-notes.ts`, tested on those notes as written).
+
+| | Rule |
+|---|---|
+| read | `noteParts`: a runway's part starts at its label ("25R:", "07L: 2A / 25R: 2D" on one line, "02" for any of 02L / C / R) and holds the indented lines under it; every other line is every runway's. The parts joined ARE the note: nothing is rewritten, a frequency or a time is no label |
+| in the brief (F-PLN, `ProcedureEnd`) | Departure and Arrival each name their runway: the OFP's, or the one the pilot picks (ATIS changed, no brief yet; `useRunwayPick`, per flight, per device). That runway's lines are washed, the other runways' quiet (`NoteText`'s `paint`: the mirror under the field draws the text while nobody types in it — colour only, or the field's own words would no longer sit on it). A brief it was only PREPARED from says nothing of the runway |
+| against the OFP | "OFP has VMR6A" in amber where the note names the same fix with another designator for the planned runway (`staleProcedure`): designators move with each AIRAC cycle, notes do not. Silent where the note is about another fix or another runway |
+| from another route | a blank SID or STAR offers the note kept for the same fix on another route of that airport ("Use WSSS–VVTS's", `noteFromAnotherRoute`); one tap copies it, nothing is copied unasked |
+| on the airport card | under the reports (`airport-notes.tsx`): STAR / APP / Taxi for the next landing there, Taxi / SID for the next departure, each read for ONE runway (`noteForRunway`) and saying which: your pick, in use, OFP, by wind, in that order. A note that names runways but not this one is shown whole. The airport's Company / Community notes fold under them. A leg flown is not listed; nothing kept, nothing drawn |
+| passed on | Share on a route's Procedures and on an airport's Your Notes (`share-notes.ts`), as text |
+
+**Reading and editing them** (24 Dec 2026; the owner: "make notes pleasant to
+edit, easy to use, easy to read and use"): a note is READ until it is tapped
+(`NoteText`: `NoteRead`, laid out by `lib/briefing/note-layout.ts`).
+
+| | |
+|---|---|
+| read | a list hangs on its number, each runway stands in the margin with its words beside it (the flight's washed, the others muted), a line's subject and its frequencies are bold. The words are the text's own slices, each knowing its place in it (`data-at`); nothing stored changes |
+| tapped | the field opens with the caret at the word tapped (`caretAt`), at 16px, in a well of its own: the airport's runways as chips (a list's marks where there are none) and Done. Focus is taken INSIDE the tap (`flushSync`, then `focus()`): iOS raises its keyboard only then |
+| left | it closes 200ms after the blur (`CLOSE_AFTER_MS`) — closed on the press, everything under it moved up and the tap on the next note landed on nothing — and stays open while the app is in the background (`document.activeElement`), to copy something from another |
+| browsed | **Notes** (`/notes`, sidebar › Database, a tab choice; `note-places.ts`): by the place away from home, where the roster goes next first, noted or not; out, back and airport in the panel; the header's search over places, runways and frequencies, and an airport's four letters start new ones |
+
+**Typing them** (24 Dec 2026; the owner: "if you were to type notes in as a
+pilot, how would you rate the current setup"). Read off the 25 notes kept:
+
+| Was | Is |
+|---|---|
+| an OFP column to type in, used in none of them, and the notes in the other half of a phone's width | the note has the row; the OFP's SID or STAR is a line over it ("OFP VMR6A", amber "OFP has VMR6A" where the note differs). What an older note typed in that column still shows |
+| "07L: " typed by hand on every other line | the airport's runways as chips under the field while it is typed in (`runwayLabels`: "02" first, then each end, less those written); a tap starts that runway's line and keeps the keyboard (`onMouseDown` prevented) |
+| lists numbered by hand | a line break continues "1)", "1." or "-", moves the numbers after it up, and ends the list on an empty item (`continueList`, off the text change, never a key code: a phone's keyboard sends none) |
+| text pasted from a chat with zero-width characters and padded columns | taken off as it is pasted (`cleanPaste`); a stored note is never rewritten |
+| WSSS–VTCC's VMR kept the wrong way round, beside two routes that had it right | "WSSS–ZGHA has 02: 6A, 20: 9B" under it (`differsElsewhere`), until the OFP settles it (`againstPlan`) |
+| HOSBA's 134.4 on one route and blank on two others over it | "Use 134.4", the same waypoint into the same FIR (`frequencyElsewhere`) |
+| a note emptied by a slip was gone: it is in no Bin | "SID note cleared · Undo"; the same for a frequency row taken off |
+| "TWY C closed due WIP" reading as true for ever | "Edited 23 Nov 26. Still so? TWY C closed due WIP", once unedited for 28 days (`EditedLine`, `passingLines`) |
+| the airport's notes were read on the Flight Deck's card and written elsewhere | written there too: Your Notes is always on the card ("Add" when empty) |
+
+An import that ADDS a passport warns 210 days ahead (`warningDaysFor`), not 30:
+many places want six months left on it. One already held keeps the pilot's own.
+
 ### An airport and an aeroplane have pages of their own (25 Dec 2026)
 
 The Airports page opened a name, a zone and coordinates; the Aircraft page a
@@ -7265,6 +7343,17 @@ clock already reads it.
 **A document lists the days off before it goes** (`free-days.ts`, the currency
 panel, within 90 days of its expiry): runs of days off and leave the roster
 HOLDS — a month not out yet is unknown, not free.
+
+### A session, a person, a first day (25 Dec 2026)
+
+| Was | Is |
+|---|---|
+| a simulator session was a flight form with nothing taken away: From, To, Report, Scheduled Out / In, Pilot Flying and a role; its code nowhere, its type hidden behind "Aircraft · Select"; its local column a second copy of UTC, so a start set in local was stored as UTC | SESSION: Type, Date, Session (`simSessionCode`), Device (`aircraftType`), Start, End, on Singapore's clock (`HOME_ZONE`, its record names no place); any flight field it HOLDS still shows. Its name leads the header and stands on its card where a flight's number is. No camera on it or on a positioning sector |
+| sessions logged on an "A318" | the report's "318" is its code for the A320 device (`simulatorDeviceType`), for sessions imported from now; the owner's older ones are theirs to change in the form |
+| fifteen flights whose remarks held an early build's bookkeeping ("[TO/LDG decision recorded] 2026-06-16", "Draft from schedule: TR517"), on their way into the printed logbook, and read as the pilot's edit by every import | `pilotRemarks` (`lib/utils/remarks.ts`), wherever remarks are shown, printed, searched or judged. Nothing stored is changed: two are signed |
+| a crew card's one-line "Comment" under Phone; none of 105 cards had one | **Your Notes** under Flying Together, multi-line, kept as typed. NOT on the Flight Deck: its crew card is open beside the person it is about |
+| approaches logged on every flown leg and never seen again | Experience › **Approaches**: by type, 12 months and total, last flown, each opening its flights |
+| a first day with no way in: "import a report" with no button, a blank Flight tile, a green tick over "Your entries match every imported report" with none imported | the logbook's empty page leads with Import; Nothing Rostered says "Import your next roster" and its card opens the page (it is the month's end too); Discrepancies says what it is for until a report is in |
 
 ### The logbook run through the app (the audit of 24 Dec 2026, second round)
 
@@ -8066,6 +8155,17 @@ When making changes, be aware of these high-impact files:
 - Do not fix the tab bar at four tabs, or edit it as a list — it carries TWO to FOUR (`normaliseNavTabs`, `MIN_NAV_TABS`/`MAX_NAV_TABS`; a stored Roster tab still hands its slot on so an old bar keeps its size), chosen from the sidebar's destinations (`NAV_TAB_CHOICES` — FDP, Discrepancies and Bin included) in `components/nav-tab-config.ts`, the one table the nav and Settings both read. Settings › Navigation (`NavBarEditor`) is a COPY of the bar the device shows — the bottom bar on a phone, the top pill where the nav sits at the top (`useDesktopPill`) — whose tabs are dragged sideways to reorder, with a × each (down to two) and the rest as chips to add (up to four)
 - Do not size the phone's bottom bar to its tabs, or let it run the full width of a tablet — it is `MOBILE_PILL_WIDTH`, the screen less the panel gutter and 12px more each side (the same proportion of every phone), capped at 25rem so an iPad in portrait keeps a bar rather than a slab. The tabs are EQUAL columns (`grid-flow-col`: `minmax(0, 1fr)` in the fixed-width bar, `1fr` — the widest label — in the desktop pill, whose width is its content), so every tab and the highlight that slides between them is one width and the labels are evenly spaced; sized to their labels, "Dashboard" carried a wider highlight than "Crew". A label too long for its column truncates (an iPad Split View window of 320). The bar's HEIGHT is not scaled: an iPad window at "iPhone size" draws CSS px at ~132 px/inch against a phone's ~150–160, so everything there is physically ~20% larger — that is the device, and sizing per platform would break the one-look rule
 - Do not put per-row `measureElement` on ANY virtualised list of same-height rows (airports, aircraft, crew, logbook) — calibrate once with `useCalibratedRowHeight`, and keep the card one height by construction (truncate, reserve empty lines). And never pass `useVirtualizer` an inline `getItemKey`: its measurements are memoised on that function's identity, so a new arrow per render rebuilds every row's position on every scroll-driven render (29k rows on the airports list)
+- Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
+- Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
+- Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
+- Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
+- Do not colour a whole answer by its worst part: the headline and each part have a tone of their own (`Answer`)
+- Do not show a note as a text box until it is tapped, focus it outside the tap, or close it on the press that leaves it; and do not draw a note's words from anything but slices of its text
+- Do not take an emptied note's Undo off the record alone — the field shows it again too
+- Do not empty a note (or take a frequency off) without an Undo, and do not fill a frequency or a designator from another route unasked — offer it, and name the route
+- Do not rewrite a stored note to tidy it; `cleanPaste` is for what is being pasted
+- Do not let a drag inside the note being typed turn the Flight Deck card's page (`pager.tsx`), or an Escape there close the card
+- Do not style a `NoteText`'s `paint` with anything that changes a character's width (weight, size, padding) — it is drawn under the field it stands in for
 - Do not hand SWR a `Map` or a `Set` as a fetcher's answer — its default compare (`dequal/lite`) sees no keys on one and calls any two equal, so a re-read after a write is dropped as "unchanged" (a flagged NOTAM stayed unflagged until a reload). Fetch an array or a plain object and index it in a `useMemo` (`useNotamRegister`)
 - Do not take a briefing's section by the first title found — the PDF can hold two plans; `latestOf` (and never an older plan's OptiClimb)
 - Do not import a briefing over one already held without saying what changed (`reviseBriefing`) and which OFP is now held, or let an older plan replace a newer one — silence reads as "nothing changed", an aircraft change included. 
@@ -8076,6 +8176,11 @@ When making changes, be aware of these high-impact files:
 - Do not fill in the engine warm-up minutes for the pilot, or quote a figure as Airbus's that was not read in an Airbus document
 - Do not offer a regulation the FDP calculator does not apply whole — its tables, rest and definitions are CAAS's; a set of hour limits is not a regulation
 - Do not resolve an import note as "schedule" without writing its value to the flight (`applyNoteValue`), and never onto a signed or locked one
+- Do not show, print, search or judge a flight's `remarks` raw — `pilotRemarks`; and never strip the bookkeeping from the stored record (some of them are signed)
+- Do not put a flight's rows back on a simulator entry (route, report, schedule, PF, role) — only where it holds one; and do not read its stored offset of 0 as its local time
+- Do not look for a word under four letters inside a place's name, or match a search tag by `includes`; and do not put the count back inside the search field
+- Do not show what the pilot noted about a person on the Flight Deck — it is on their crew card
+- Do not say every entry matches a report before one has been read
 - Do not read a flight's stored `dayTime` for a total — it is the block less the night
 - Do not print INIT B's RTE RSV percentage off the OFP's "5% CONT" where the 200kg minimum applied (`reservePct`)
 - Do not write a clock on the Flight Deck with a `clockSeparator` and a "Z" — pass `brief.clock`; and do not print a raw `pilotRole`: `roleLabel`

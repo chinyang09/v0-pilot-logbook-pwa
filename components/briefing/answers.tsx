@@ -22,11 +22,10 @@ import useSWR from "swr"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
-import { formatDayAt } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { flightInstantMs } from "@/lib/airports/code-changes"
-import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { scheduledInMs } from "@/lib/utils/flight-day"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { lookup } from "@/lib/lookup/client"
 import { FormSection } from "@/components/ui/form-section"
@@ -48,6 +47,8 @@ import { reflowLines } from "@/lib/briefing/notam-text"
 import type { NotamView } from "@/lib/briefing/notams"
 import type { Briefing, Intam } from "@/lib/briefing/types"
 import type { FlightLog } from "@/types/entities/flight.types"
+import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
+import { againstPlan, noteForRunway } from "@/lib/briefing/runway-notes"
 import { AircraftDefects, OwnNote } from "./own-notes"
 import { RecheckButton } from "@/components/ui/recheck-button"
 import { NotamRow } from "./notam-row"
@@ -163,12 +164,33 @@ function whereLine(a: AircraftAnswer, clock: (ms: number) => string): string {
 /** "Engines off about 1:10 at STD" — off a landing it is about; off our own IN it is so. */
 const enginesLine = (w: AeroplaneAnswer): string => (w.offMin === null ? "" : `Engines off ${w.state === "ours" ? "" : "about "}${spanText(w.offMin)} at STD`)
 
-export function aircraftSummary(a: AircraftAnswer, defects: string, clock: (ms: number) => string, rule: WarmUpRule): string {
-  const name = [a.registration, a.type].filter(Boolean).join(" ") || "Not assigned yet"
-  return [a.other ? `${name}, OFP has ${a.other}` : name, a.registration ? whereLine(a, clock) : "", a.status === "done" ? enginesLine(a.answer) : "", a.status === "done" ? (warmUpAnswer(a.answer.offMin, rule)?.text ?? "") : "", defects ? "Defects noted" : ""].filter(Boolean).join(" • ")
+/**
+ * One question's ANSWER as the page prints it: the headline, then what is
+ * under it, each part in its own tone — a line all in red said that the
+ * weather at the departure was as bad as the fog at the alternate (the audit,
+ * 24 Dec 2026).
+ */
+export interface Answer {
+  headline: string
+  tone?: Tone
+  parts: { text: string; tone?: Tone }[]
 }
+export type Tone = "stop" | "caution" | "new" | null
+const parts = (...list: (Answer["parts"][number] | string | false | null | undefined)[]): Answer["parts"] => list.flatMap((x) => (!x ? [] : typeof x === "string" ? [{ text: x }] : x.text ? [x] : []))
 
-export const aircraftTone = (a: AircraftAnswer): "stop" | "caution" | null => (a.other || (a.status === "done" && a.answer.late) ? "caution" : null)
+export function aircraftAnswerLine(a: AircraftAnswer, defects: string, clock: (ms: number) => string, rule: WarmUpRule): Answer {
+  const done = a.status === "done"
+  return {
+    headline: [a.registration, a.type].filter(Boolean).join(" ") || "Not assigned yet",
+    parts: parts(
+      a.other && { text: `OFP has ${a.other}`, tone: "caution" },
+      a.registration && { text: whereLine(a, clock), tone: done && a.answer.late ? "caution" : null },
+      done && enginesLine(a.answer),
+      done && warmUpAnswer(a.answer.offMin, rule)?.text,
+      defects && "Defects noted",
+    ),
+  }
+}
 
 export function AircraftSection({ question, b }: { question: AircraftQuestion; b: Briefing | null }) {
   const a = useAircraftAnswer(question)
@@ -308,7 +330,7 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
   return React.useMemo(() => ({ wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict }), [wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
 }
 
-export const toneClass = (t: "stop" | "caution" | "note" | null | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : undefined)
+export const toneClass = (t: Tone | "note" | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : t === "new" ? "text-primary" : undefined)
 
 /** Whether the forecasts the fuel turns on — the destination and the planned alternate — reach the flight's times there. */
 const forecastIn = (a: FlightAnswers) => {
@@ -321,20 +343,33 @@ const forecastIn = (a: FlightAnswers) => {
 
 const wxHeld = (a: FlightAnswers) => a.verdicts.some((v) => v.taf !== "none")
 
-export function weatherSummary(a: FlightAnswers): string {
-  if (!wxHeld(a)) return a.wx.loading ? "Getting the weather…" : "No forecast to read"
+export function weatherAnswerLine(a: FlightAnswers): Answer {
+  if (!wxHeld(a)) return { headline: a.wx.loading ? "Getting the weather…" : "No forecast to read", parts: [] }
   const main = a.verdicts.filter((v) => v.role !== "enroute")
-  const bad = main.filter((v) => v.tone).map((v) => `${v.icao} ${concernText(worstConcern(v.concerns)!)}`)
-  const unread = main.filter((v) => !v.tone && v.taf !== "covers").map((v) => v.icao)
+  const rank = (v: StationVerdict) => (v.tone === "stop" ? 0 : 1)
+  const bad = main.filter((v) => v.tone).sort((x, y) => rank(x) - rank(y))
+  const words = (v: StationVerdict) => concernText(worstConcern(v.concerns)!)
+  // An alternate that will not do is a different day from a destination that will not.
+  const named = (v: StationVerdict) => (v.role === "alternate" ? `Alternate ${v.icao}` : v.icao)
+  const unread = [...new Set(main.filter((v) => !v.tone && v.taf !== "covers").map((v) => v.icao))]
   const enroute = a.verdicts.filter((v) => v.role === "enroute" && v.tone).length
-  const parts = [...bad.slice(0, 3), bad.length > 3 ? `${bad.length - 3} more` : "", a.sigmets.length ? `${a.sigmets.length} SIGMET${a.sigmets.length > 1 ? "s" : ""}` : "", enroute ? `${enroute} en route` : "", unread.length ? `No forecast for the time at ${[...new Set(unread)].join(", ")}` : ""]
-  return parts.filter(Boolean).join(" • ") || "Nothing significant at your times"
+  const lead = bad[0]
+  return {
+    headline: lead ? (lead.tone === "stop" ? `${named(lead)} below minima` : `${named(lead)} ${words(lead)}`) : unread.length === main.length ? "No forecast for your times yet" : "Nothing significant",
+    tone: lead?.tone,
+    parts: parts(
+      lead?.tone === "stop" && words(lead),
+      ...bad.slice(1, 4).map((v) => ({ text: `${v.icao} ${words(v)}`, tone: v.tone })),
+      bad.length > 4 && `${bad.length - 4} more`,
+      a.sigmets.length > 0 && { text: `${a.sigmets.length} SIGMET${a.sigmets.length > 1 ? "s" : ""}`, tone: a.sigmets.some((s) => s.onRoute) ? "caution" : null },
+      enroute > 0 && `${enroute} en route`,
+      unread.length > 0 && unread.length < main.length && `No forecast yet for ${unread.join(", ")}`,
+    ),
+  }
 }
 
-export const weatherTone = (a: FlightAnswers) => (a.verdicts.some((v) => v.role !== "enroute" && v.tone === "stop") ? "stop" : a.verdicts.some((v) => v.role !== "enroute" && v.tone) || a.sigmets.some((s) => s.onRoute) ? "caution" : null)
-
 /** One airport: what is forecast over the flight's time there, its reports a tap under it. */
-function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: FlightAnswers["wx"]; clock: (ms: number) => string; now: number; say?: string }) {
+export function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: FlightAnswers["wx"]; clock: (ms: number) => string; now: number; say?: string }) {
   const [open, setOpen] = React.useState(false)
   const name = useAirportByIcao(v.icao)?.name ?? ""
   const brief = wx.briefs.find((s) => s.station === v.icao)
@@ -445,21 +480,21 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
 
 /* ── NOTAMs ──────────────────────────────────────────────────────────────── */
 
-export function notamSummary(a: FlightAnswers, counts?: { flagged: number; new: number }): string {
+export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; new: number }): Answer {
   const lead = a.notams.find((n) => n.severity !== "note") ?? a.notams[0]
   const more = a.notams.length - 1
-  return [
-    lead ? `${lead.location} ${lead.headline}` : "Nothing found that affects this flight",
-    more > 0 ? `${more} more that matter` : "",
-    a.intams.length ? `${a.intams.length} INTAM${a.intams.length > 1 ? "s" : ""}` : "",
-    counts?.flagged ? `${counts.flagged} flagged` : "",
-    counts?.new ? `${counts.new} new` : "",
-  ]
-    .filter(Boolean)
-    .join(" • ")
+  const stops = a.notams.filter((n) => n !== lead && n.severity === "stop").length
+  return {
+    headline: lead ? `${lead.location} ${lead.headline}` : "Nothing that affects this flight",
+    tone: lead?.severity === "note" ? null : lead?.severity,
+    parts: parts(
+      more > 0 && { text: `${more} more that matter${more === 1 ? "s" : ""}`, tone: stops ? "stop" : null },
+      a.intams.length > 0 && `${a.intams.length} INTAM${a.intams.length > 1 ? "s" : ""}`,
+      !!counts?.flagged && { text: `${counts.flagged} flagged`, tone: "caution" },
+      !!counts?.new && { text: `${counts.new} new`, tone: "new" },
+    ),
+  }
 }
-
-export const notamTone = (a: FlightAnswers, counts?: { flagged: number }) => (a.notams.some((n) => n.severity === "stop") ? "stop" : a.notams.some((n) => n.severity === "caution") || counts?.flagged ? "caution" : null)
 
 const ROLE_ORDER = ["Departure", "Destination", "Alternate", "On route", "En route airport"]
 
@@ -516,20 +551,48 @@ export function IntamRows({ title, list }: { title?: string; list: readonly { in
 
 const extraText = (p: FuelPlan) => (p.extraKg === null ? "—" : `${kg(p.extraKg)}${p.extraMin !== null ? ` / ${spanText(p.extraMin)}` : ""}`)
 
-export function fuelSummary(a: FlightAnswers): string {
+export function fuelAnswerLine(a: FlightAnswers): Answer {
   const p = a.plan
-  return [
-    `Block ${kg(p.blockKg)}${p.chosen ? ", yours" : ""}`,
-    `Extra ${extraText(p)}`,
-    a.verdict.text,
-    a.reasons.length ? `${a.reasons.length} to weigh` : "",
-    forecastIn(a) ? "" : "Forecast not in for your times",
-  ]
-    .filter(Boolean)
-    .join(" • ")
+  const over = p.spareKg !== null && p.spareKg < 0
+  return {
+    headline: a.verdict.text,
+    tone: a.reasons.some((r) => r.severity === "stop") || !a.verdict.covered || over ? "stop" : a.reasons.length ? "caution" : null,
+    parts: parts(
+      `Block ${kg(p.blockKg)}${p.chosen ? ", yours" : ""}`,
+      over && { text: `${kg(-p.spareKg!)}kg over ${p.spareLimit}`, tone: "stop" },
+      `Extra ${extraText(p)}`,
+      // A shortfall is the headline already: what else there is.
+      a.reasons.length > (a.verdict.covered ? 0 : 1) && `${a.reasons.length} things to weigh`.replace(/^1 things/, "1 thing"),
+      !forecastIn(a) && "Weather not counted yet",
+    ),
+  }
 }
 
-export const fuelTone = (a: FlightAnswers) => (a.reasons.some((r) => r.severity === "stop") || !a.verdict.covered || (a.plan.spareKg !== null && a.plan.spareKg < 0) ? "stop" : a.reasons.length ? "caution" : null)
+/**
+ * An END of the flight in a line: the runway and what is flown off or onto it,
+ * then what stands in the way there, and the pilot's own taxi or approach for
+ * that runway.
+ */
+export function endAnswerLine(a: FlightAnswers, b: Briefing, end: "dep" | "arr", own: { runway: string | null; planned: string | null; procedures: BriefingNoteRecord["procedures"] }): Answer {
+  const { runway, planned, procedures } = own
+  const icao = end === "dep" ? b.flight.dep : b.flight.arr
+  const name = end === "dep" ? b.sid?.name : b.star?.name
+  const v = a.verdicts.find((x) => x.role === (end === "dep" ? "departure" : "destination"))
+  const shut = a.notams.filter((n) => n.location === icao && n.why === (end === "dep" ? "Departure" : "Destination") && n.severity !== "note")
+  const kept = procedures?.[end === "dep" ? "sid" : "star"]?.sector ?? ""
+  const flown = procedures?.[end === "dep" ? "taxiOut" : "app"]?.sector ?? ""
+  return {
+    headline: [runway ? `RWY ${runway}` : icao, runway === planned || !planned ? name : ""].filter(Boolean).join(" · "),
+    parts: parts(
+      runway && planned && runway !== planned && { text: `OFP has ${planned}`, tone: "caution" },
+      planned && runway === planned && againstPlan(kept, planned, name) === "differs" && { text: "Your note has another", tone: "caution" },
+      v?.tone && { text: concernText(worstConcern(v.concerns)!), tone: v.tone },
+      ...shut.slice(0, 2).map((n) => ({ text: n.headline, tone: n.severity as Tone })),
+      shut.length > 2 && `${shut.length - 2} more`,
+      runway && flown.trim() && noteForRunway(flown, runway),
+    ),
+  }
+}
 
 /** A figure typed in kilograms, or in tonnes as the MCDU takes it: "14500", "14.5". */
 export function readKg(text: string): number | null {

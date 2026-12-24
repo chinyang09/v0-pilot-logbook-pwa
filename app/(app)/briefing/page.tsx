@@ -31,7 +31,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Building2, Check, ChevronRight, CloudSun, FileDiff, FileText, FileUp, Fuel, History, MapPinned, Plane, ScrollText } from "lucide-react"
+import { Building2, Check, ChevronRight, CloudSun, FileDiff, FileText, FileUp, Fuel, History, MapPinned, Plane, PlaneLanding, PlaneTakeoff, ScrollText } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { useRegisterHeaderBack } from "@/lib/layout/header-chrome"
@@ -43,6 +43,7 @@ import { FormSection } from "@/components/ui/form-section"
 import {
   ANSWER_KEYS,
   BRIEFING_SECTIONS,
+  END_KEYS,
   BriefingSectionPanel,
   FlightAircraftPanel,
   FlightAirportsPanel,
@@ -58,19 +59,19 @@ import {
   type BriefingSectionKey,
 } from "@/components/briefing/briefing-view"
 import {
-  aircraftSummary,
-  aircraftTone,
-  fuelSummary,
-  fuelTone,
-  notamSummary,
-  notamTone,
+  aircraftAnswerLine,
+  endAnswerLine,
+  fuelAnswerLine,
+  notamAnswerLine,
   toneClass,
   useAircraftAnswer,
   useFlightAnswers,
-  weatherSummary,
-  weatherTone,
+  weatherAnswerLine,
   type AircraftQuestion,
+  type Answer,
 } from "@/components/briefing/answers"
+import { END_ROWS } from "@/components/briefing/route-end"
+import { useRunwayPick } from "@/hooks/use-runway-pick"
 import { warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { flightClock } from "@/lib/briefing/significant"
 import type { Briefing } from "@/lib/briefing/types"
@@ -88,7 +89,7 @@ import { formatZulu } from "@/lib/utils/tz-format"
 import { formatClockDisplay } from "@/lib/utils/time"
 import { scheduledOutMs } from "@/lib/utils/flight-day"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { flightBriefingId } from "@/lib/briefing/ids"
+import { flightBriefingId, routeRef } from "@/lib/briefing/ids"
 import { useFlights } from "@/hooks/data/use-flights"
 import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
@@ -105,6 +106,8 @@ const ICONS: Partial<Record<BriefingSectionKey, React.ComponentType<{ className?
   intams: FileText,
   airports: Building2,
   weather: CloudSun,
+  departure: PlaneTakeoff,
+  arrival: PlaneLanding,
   changes: History,
   revision: FileDiff,
 }
@@ -148,7 +151,7 @@ function sectorsOf(self: FlightLog | null, flights: readonly FlightLog[]): Brief
 /** What to show in place of a section this sector cannot: a page of the MCDU waits for the brief, so its route; an answer or a read one, its airports. */
 function nearestSection(want: BriefingSectionKey, available: readonly BriefingSectionKey[]): BriefingSectionKey | null {
   if (available.includes(want)) return want
-  const near: BriefingSectionKey = [...ANSWER_KEYS, ...READ_KEYS].includes(want) ? "airports" : "fpln"
+  const near: BriefingSectionKey = [...ANSWER_KEYS, ...READ_KEYS].includes(want) ? "arrival" : "fpln"
   return available.includes(near) ? near : (available[0] ?? null)
 }
 
@@ -329,15 +332,15 @@ function BriefingPage() {
     } else if (!briefing && flight && flight.departureIcao && flight.arrivalIcao) {
       if (prepRecord) {
         // Prepared from an earlier brief: what carries over, as this flight's.
-        available = [...PREP_ANSWERS, ...PREP_KEYS, ...READ_KEYS]
+        available = [...PREP_ANSWERS, ...END_KEYS, ...PREP_KEYS, ...READ_KEYS]
         first = "aircraft"
-        panel = (key) => <BriefingSectionPanel record={prepRecord} section={key} aircraft={aircraft} from={fromLabel} sectors={detailSwitch} />
+        panel = (key) => <BriefingSectionPanel record={prepRecord} section={key} aircraft={aircraft} from={fromLabel} flightId={id} sectors={detailSwitch} />
       } else {
         // Nothing to start from: the route's and the airports' own notes, the pilot's to write.
         const dep = flight.departureIcao
         const arr = flight.arrivalIcao
         const description = `${flight.flightNumber} ${dep}–${arr} · ${formatDay(flight.date, { weekday: false })}`
-        available = ["aircraft", "fpln", "airports"]
+        available = ["aircraft", ...END_KEYS, "fpln", "airports"]
         first = "aircraft"
         panel = (key) =>
           key === "airports" ? (
@@ -345,7 +348,7 @@ function BriefingPage() {
           ) : key === "aircraft" ? (
             <FlightAircraftPanel aircraft={aircraft} description={description} sectors={detailSwitch} />
           ) : (
-            <RouteNotesPanel dep={dep} arr={arr} description={description} sectors={detailSwitch} />
+            <RouteNotesPanel section={key as "fpln" | "departure" | "arrival"} dep={dep} arr={arr} description={description} sectors={detailSwitch} flightId={id} />
           )
       }
     }
@@ -359,7 +362,7 @@ function BriefingPage() {
     // explicit:false — a programmatic default must not open the phone's overlay.
     else if (isDesktop && first) setSelectedId(first, { explicit: false })
     else setDetailContent(null)
-  }, [loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, setDetailContent, setSelectedId])
+  }, [id, loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, setDetailContent, setSelectedId])
 
   // With the sector tabs up, each tab names its flight, so the title only
   // repeated the chosen one ("TR308 WSSS–WIII" twice — the audit, 21 Dec 2026).
@@ -391,10 +394,14 @@ function BriefingPage() {
       ) : briefing && b ? (
         <div className="space-y-4 px-panel pt-4">
           {sectorSwitch}
-          <p className="px-1 text-[13px] tabular-nums text-muted-foreground">
-            {formatDay(b.flight.date)} · {b.route.schedDep}–{b.route.schedArr}Z · {b.flight.registration} {b.flight.aircraftType} · OFP{" "}
-            {b.flight.ofpVersion}
-          </p>
+          <FlightLine
+            parts={[
+              formatDay(b.flight.date),
+              `${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`,
+              b.route.tripTime ? `Trip ${b.route.tripTime}` : "",
+              `OFP ${b.flight.ofpVersion}`,
+            ]}
+          />
           {b.revision && (
             <SectionList
               title={`Revised · OFP ${b.revision.ofpVersion} → OFP ${b.flight.ofpVersion}`}
@@ -416,20 +423,18 @@ function BriefingPage() {
               tone={() => (changes.length ? "text-primary" : undefined)}
             />
           )}
-          <BriefingSectionLists b={b} flightId={briefing.id} aircraft={aircraft} counts={counts} selected={isDesktop ? selectedId : null} onSelect={(k) => setSelectedId(k)} />
+          <BriefingSectionLists b={b} flightId={briefing.id} pageId={briefing.id} aircraft={aircraft} counts={counts} selected={isDesktop ? selectedId : null} onSelect={(k) => setSelectedId(k)} />
         </div>
       ) : flight && flight.departureIcao && flight.arrivalIcao ? (
         <div className="space-y-4 px-panel pt-4">
           {sectorSwitch}
-          <p className="px-1 text-[13px] tabular-nums text-muted-foreground">
-            {[
+          <FlightLine
+            parts={[
               formatDay(flight.date),
               flight.scheduledOut && flight.scheduledIn ? `${formatClockDisplay(flight.scheduledOut, separator)}–${formatClockDisplay(flight.scheduledIn, separator)}Z` : "",
               [flight.aircraftReg, flight.aircraftType].filter(Boolean).join(" "),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+            ]}
+          />
           <FormSection title="Company Briefing">
             <button
               type="button"
@@ -459,6 +464,7 @@ function BriefingPage() {
             <BriefingSectionLists
               b={prepRecord.data}
               flightId={null}
+              pageId={id}
               aircraft={aircraft}
               counts={prepCounts}
               prepFrom={fromLabel}
@@ -468,10 +474,11 @@ function BriefingPage() {
           ) : (
             <>
               <AircraftRow aircraft={aircraft} selected={isDesktop ? selectedId : null} onSelect={(k) => setSelectedId(k)} />
+              <NotesOnlyEnds dep={flight.departureIcao} arr={flight.arrivalIcao} pageId={id} selected={isDesktop ? selectedId : null} onSelect={(k) => setSelectedId(k)} />
               <SectionList
-                title="Route and Airports"
+                title="Look Up"
                 keys={["fpln", "airports"]}
-                render={(k) => (k === "fpln" ? "Procedures • Frequencies" : `${flight.departureIcao} • ${flight.arrivalIcao}`)}
+                render={(k) => (k === "fpln" ? "Frequencies" : `${flight.departureIcao} • ${flight.arrivalIcao}`)}
                 selected={isDesktop ? selectedId : null}
                 onSelect={(k) => setSelectedId(k)}
               />
@@ -500,28 +507,57 @@ function BriefingPage() {
 /** The answers a flight prepared from an earlier brief has: its fuel is its own, and waits for it. */
 const PREP_ANSWERS = ANSWER_KEYS.filter((k) => k !== "fuel")
 
-function useAircraftLine(aircraft: AircraftQuestion) {
+function useAircraftLine(aircraft: AircraftQuestion): Answer {
   const answer = useAircraftAnswer(aircraft)
   const { preferences } = usePreferences()
   const note = useBriefingNote("aircraft", answer.registration || null)
-  return { line: aircraftSummary(answer, note?.notes?.trim() ?? "", (ms) => formatZulu(ms, preferences.display), warmUpRuleOf(preferences.dutyTimeDefaults)), tone: toneClass(aircraftTone(answer)) }
+  return aircraftAnswerLine(answer, note?.notes?.trim() ?? "", (ms) => formatZulu(ms, preferences.display), warmUpRuleOf(preferences.dutyTimeDefaults))
 }
 
 /** A flight with no brief at all still has an aeroplane to find. */
 function AircraftRow({ aircraft, selected, onSelect }: { aircraft: AircraftQuestion; selected: string | null; onSelect: (key: BriefingSectionKey) => void }) {
-  const { line, tone } = useAircraftLine(aircraft)
-  return <SectionList title="The Brief" keys={["aircraft"]} render={() => line} selected={selected} onSelect={onSelect} tone={() => tone} answers />
+  const line = useAircraftLine(aircraft)
+  return <AnswerList title="The Brief" keys={["aircraft"]} answer={() => line} selected={selected} onSelect={onSelect} />
+}
+
+/** Each end of a flight with no brief: what the pilot keeps of it, there to read and add to. */
+function NotesOnlyEnds({ dep, arr, pageId, selected, onSelect }: { dep: string; arr: string; pageId: string | null; selected: string | null; onSelect: (key: BriefingSectionKey) => void }) {
+  const note = useBriefingNote("route", routeRef(dep, arr))
+  const [depPick] = useRunwayPick(pageId, "dep")
+  const [arrPick] = useRunwayPick(pageId, "arr")
+  const line = (key: BriefingSectionKey): Answer => {
+    const end = key === "departure" ? "dep" : "arr"
+    const pick = end === "dep" ? depPick : arrPick
+    const kept = END_ROWS[end].filter((r) => note?.procedures?.[r.row]?.sector?.trim()).map((r) => r.label)
+    return { headline: [end === "dep" ? dep : arr, pick ? `RWY ${pick}` : ""].filter(Boolean).join(" · "), parts: [{ text: kept.length ? `Your notes: ${kept.join(", ")}` : "No notes for this route yet" }] }
+  }
+  return <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={line} selected={selected} onSelect={onSelect} />
+}
+
+/** The flight in one line, broken only between its parts. */
+function FlightLine({ parts }: { parts: string[] }) {
+  return (
+    <p className="flex flex-wrap gap-x-1 px-1 text-[13px] tabular-nums text-muted-foreground">
+      {parts.filter(Boolean).map((t, i) => (
+        <span key={i} className="whitespace-nowrap">
+          {i > 0 ? "· " : ""}
+          {t}
+        </span>
+      ))}
+    </p>
+  )
 }
 
 /**
  * The page in the order it is used: THE BRIEF — four questions answered, each
- * row its answer (the owner, Dec 2026) —, what is keyed (DIFSRIP), and what is
- * there to look up. A row's line takes a tone only where something asks for
- * attention.
+ * row its answer (the owner, Dec 2026) —, each END of the flight as it is
+ * briefed to the other seat, what is keyed (DIFSRIP), and what is there to
+ * look up.
  */
 function BriefingSectionLists({
   b,
   flightId,
+  pageId,
   aircraft,
   counts,
   prepFrom,
@@ -531,6 +567,8 @@ function BriefingSectionLists({
   b: Briefing
   /** The briefing's id; null for one prepared from another flight's. */
   flightId: string | null
+  /** The flight the page is about — what its runway is kept under. */
+  pageId: string | null
   aircraft: AircraftQuestion
   counts: { flagged: number; new: number } | undefined
   /** Prepared from an earlier brief (named "TR438 · 22 Nov"): only what carries over is listed. */
@@ -541,33 +579,23 @@ function BriefingSectionLists({
   const answers = useFlightAnswers(b, flightId)
   const plane = useAircraftLine(aircraft)
   const concerns = useAlternateConcerns(b, answers.wx)
+  const note = useBriefingNote("route", routeRef(b.flight.dep, b.flight.arr))
+  const [depPick] = useRunwayPick(pageId, "dep")
+  const [arrPick] = useRunwayPick(pageId, "arr")
   const ctx = { groundTempC: groundTempOf(b, answers.wx.briefs), plan: answers.plan }
   const altTone = concernTone(concerns)
-  const line = (key: BriefingSectionKey) =>
-    key === "aircraft"
-      ? plane.line
-      : key === "weather"
-        ? weatherSummary(answers)
-        : key === "notams"
-          ? notamSummary(answers, counts)
-          : key === "fuel"
-            ? fuelSummary(answers)
-            : sectionSummary(key, b, ctx)
-  const tone = (key: BriefingSectionKey) =>
-    key === "aircraft"
-      ? plane.tone
-      : key === "weather"
-        ? toneClass(weatherTone(answers))
-        : key === "notams"
-          ? toneClass(notamTone(answers, counts))
-          : key === "fuel"
-            ? toneClass(fuelTone(answers))
-            : key === "sec" && altTone
-              ? toneClass(altTone === "unsuitable" ? "stop" : "caution")
-              : undefined
+  const end = (e: "dep" | "arr") => {
+    const planned = prepFrom ? null : (e === "dep" ? b.route.depRunway : b.route.arrRunway) || null
+    return endAnswerLine(answers, b, e, { runway: (e === "dep" ? depPick : arrPick) ?? planned, planned, procedures: note?.procedures ?? null })
+  }
+  const answer = (key: BriefingSectionKey): Answer =>
+    key === "aircraft" ? plane : key === "weather" ? weatherAnswerLine(answers) : key === "notams" ? notamAnswerLine(answers, counts) : key === "fuel" ? fuelAnswerLine(answers) : end(key === "departure" ? "dep" : "arr")
+  const line = (key: BriefingSectionKey) => sectionSummary(key, b, ctx)
+  const tone = (key: BriefingSectionKey) => (key === "sec" && altTone ? toneClass(altTone === "unsuitable" ? "stop" : "caution") : undefined)
   return (
     <>
-      <SectionList title="The Brief" keys={prepFrom ? PREP_ANSWERS : ANSWER_KEYS} render={line} selected={selected} onSelect={onSelect} tone={tone} answers />
+      <AnswerList title="The Brief" keys={prepFrom ? PREP_ANSWERS : ANSWER_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
+      <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
       <SectionList
         title={prepFrom ? `Prepare · from ${prepFrom}` : "Prepare · DIFSRIP"}
         keys={prepFrom ? PREP_KEYS : BRIEFING_SECTIONS.filter((s) => s.letter).map((s) => s.key)}
@@ -582,6 +610,48 @@ function BriefingSectionLists({
   )
 }
 
+/**
+ * Rows that are ANSWERS: the question small, its answer the thing read, and
+ * what is under it — each part in its own colour, so the one that matters is
+ * the one that stands out.
+ */
+function AnswerList({ title, keys, answer, selected, onSelect }: { title: string; keys: BriefingSectionKey[]; answer: (key: BriefingSectionKey) => Answer; selected: string | null; onSelect: (key: BriefingSectionKey) => void }) {
+  return (
+    <FormSection title={title}>
+      {keys.map((key) => {
+        const Icon = ICONS[key]!
+        const active = selected === key
+        const a = answer(key)
+        return (
+          <button
+            key={key}
+            type="button"
+            onClick={() => onSelect(key)}
+            className={cn("row-divider flex w-full items-start px-4 py-3 text-left transition-colors", active ? "bg-primary/10" : "hover:bg-secondary/50 active:bg-secondary/50")}
+          >
+            <Icon className={cn("mr-3 mt-0.5 h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+            <span className="min-w-0 flex-1" suppressHydrationWarning>
+              <span className={cn("block text-[12px] leading-tight", active ? "text-primary" : "text-muted-foreground")}>{BRIEFING_SECTIONS.find((s) => s.key === key)!.label}</span>
+              <span className={cn("mt-0.5 block text-[15px] font-semibold leading-snug tabular-nums text-foreground", toneClass(a.tone))}>{a.headline}</span>
+              {a.parts.length > 0 && (
+                <span className="mt-0.5 line-clamp-3 text-[13px] leading-snug tabular-nums text-muted-foreground">
+                  {a.parts.map((p, i) => (
+                    <span key={i}>
+                      {i > 0 ? " · " : ""}
+                      <span className={cn(toneClass(p.tone), p.tone && "font-medium")}>{p.text}</span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
+            <ChevronRight className="ml-2 mt-4 h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        )
+      })}
+    </FormSection>
+  )
+}
+
 function SectionList({
   title,
   keys,
@@ -590,7 +660,6 @@ function SectionList({
   onSelect,
   tone,
   footnote,
-  answers = false,
 }: {
   title: string
   keys: BriefingSectionKey[]
@@ -600,8 +669,6 @@ function SectionList({
   tone?: (key: BriefingSectionKey) => string | undefined
   /** A line under the rows. */
   footnote?: string
-  /** The rows are ANSWERS: the line is what is read, so it takes two lines rather than being cut at one. */
-  answers?: boolean
 }) {
   return (
     <FormSection title={title}>
@@ -615,7 +682,7 @@ function SectionList({
             type="button"
             onClick={() => onSelect(key)}
             className={cn(
-              "row-divider flex w-full items-center px-4 py-3.5 text-left transition-colors",
+              "row-divider flex w-full items-center px-4 py-3 text-left transition-colors",
               active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50",
             )}
           >
@@ -628,7 +695,7 @@ function SectionList({
             ) : null}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">{def.label}</span>
-              <span className={cn("block tabular-nums text-muted-foreground", answers ? "mt-0.5 line-clamp-3 text-[13px] leading-snug" : "truncate text-xs", tone?.(key))} suppressHydrationWarning>
+              <span className={cn("block truncate text-xs tabular-nums text-muted-foreground", tone?.(key))} suppressHydrationWarning>
                 {render(key)}
               </span>
             </span>

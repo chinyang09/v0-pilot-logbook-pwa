@@ -1,5 +1,6 @@
 "use client";
 
+import { pilotRemarks } from "@/lib/utils/remarks";
 import { CODE_INPUT_PROPS } from "@/lib/utils/input-props";
 import { PanelMessage } from "@/components/ui/page-loading";
 import type React from "react";
@@ -399,6 +400,9 @@ const toUpper = (raw: string) => raw.toUpperCase();
 const PILOT_ROLE_OPTIONS = (authority: Parameters<typeof roleLabel>[1]): Array<MenuOption<FlightLog["pilotRole"]>> =>
   PILOT_ROLES.map((role) => ({ value: role, label: roleLabel(role, authority) }));
 
+/** Where a simulator session is taken to be: its record names no place. */
+const HOME_ZONE = "Asia/Singapore";
+
 const APPROACH_TYPES = ["ILS", "LOC", "VOR", "NDB", "RNAV", "RNP", "GLS", "Visual", "Circling"];
 
 /**
@@ -547,6 +551,8 @@ function clockColumn(onActivate: () => void, name: string, open: boolean) {
  * column's place on an empty row) is exactly the size of what it replaces.
  */
 const CLOCK_COLUMN = "relative flex w-[4.25rem] flex-col items-center rounded-lg px-1 py-0.5";
+
+const SESSION_ROW_LABEL: Record<string, string> = { outTime: "Start", inTime: "End" };
 
 /** The picker names the row it was opened from ("Out"), as the row does. */
 const TIME_ROW_LABEL: Record<string, string> = {
@@ -1195,13 +1201,17 @@ function FlightFormImpl({
   // open on a new install, while the airport table seeds — showed the local
   // column as a second copy of UTC, and a local edit made then was stored as
   // if it were UTC.
+  // A simulator session names no airport, and its stored offset is the 0 that
+  // stands for none: its local column read 02:30 for a 10:30 start, and a time
+  // set in local was stored as if it were UTC (Dec 2026). It is at base.
+  const atBase = isSimulatorEntry(formData) && !formData.departureIcao && !formData.arrivalIcao;
   const depTimezone = useMemo(
-    () => (depAirport?.tz ? offsetOn(depAirport.tz, depInstant) : formData.departureTimezone ?? 0),
-    [depAirport, depInstant, formData.departureTimezone]
+    () => (depAirport?.tz ? offsetOn(depAirport.tz, depInstant) : atBase ? offsetOn(HOME_ZONE, depInstant) : formData.departureTimezone ?? 0),
+    [depAirport, depInstant, formData.departureTimezone, atBase]
   );
   const arrTimezone = useMemo(
-    () => (arrAirport?.tz ? offsetOn(arrAirport.tz, arrInstant) : formData.arrivalTimezone ?? 0),
-    [arrAirport, arrInstant, formData.arrivalTimezone]
+    () => (arrAirport?.tz ? offsetOn(arrAirport.tz, arrInstant) : atBase ? offsetOn(HOME_ZONE, arrInstant) : formData.arrivalTimezone ?? 0),
+    [arrAirport, arrInstant, formData.arrivalTimezone, atBase]
   );
   // For the effect that names a newly chosen airport: it runs on the airport, not on every time typed.
   const depInstantRef = useRef(depInstant);
@@ -2157,7 +2167,7 @@ function FlightFormImpl({
   // landings nothing on screen named the flight being edited.
   const headerTitle = useMemo(() => {
     if (getEntryType(formData) === "simulator") {
-      return ["Simulator", formData.date ? formatDay(formData.date, { weekday: false }) : ""].filter(Boolean).join(" · ");
+      return [formData.simSessionCode || "Simulator", formData.date ? formatDay(formData.date, { weekday: false }) : ""].filter(Boolean).join(" · ");
     }
     const route =
       formData.departureIcao && formData.arrivalIcao
@@ -2444,6 +2454,7 @@ function FlightFormImpl({
   // Only OUT and IN outside a flight flown: a passenger is not told when the
   // wheels left, and a simulator has none — the form pointed at Off next.
   const wheels = entryKind === "flight";
+  const sim = entryKind === "simulator";
   const nextStamp = canStampNow
     ? (wheels ? (["outTime", "offTime", "onTime", "inTime"] as const) : (["outTime", "inTime"] as const)).find((k) => !formData[k]) ?? null
     : null;
@@ -2700,8 +2711,9 @@ function FlightFormImpl({
     );
   }, [photo.read, photo.busy]);
 
-  // No camera over a closed entry: it takes no times.
-  useRegisterDetailActions(detailActions, !sealed);
+  // No camera over a closed entry: it takes no times. Nor on a simulator or a
+  // positioning sector: neither has a page of times to photograph.
+  useRegisterDetailActions(detailActions, !sealed && entryKind === "flight");
 
   // A flight that is not on this device, or is in Recently Deleted, says so.
   // Only once the query has ANSWERED (null), and never over a draft.
@@ -2761,7 +2773,7 @@ function FlightFormImpl({
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              FLIGHT
+              {sim ? "SESSION" : "FLIGHT"}
             </h2>
           </div>
 
@@ -2806,6 +2818,43 @@ function FlightFormImpl({
             />
           </SwipeableRow>
 
+          {/* A session is named by its CODE and its device, not by a flight
+              number and a tail: the code an import brought in was nowhere on
+              this form, and Aircraft read "Select" over a type it held. */}
+          {sim && (
+            <>
+              <SwipeableRow onClear={() => clearField("simSessionCode")}>
+                <SettingsRow label="Session">
+                  <DraftInput
+                    type="text"
+                    className="w-40 min-w-0 bg-transparent text-right text-foreground outline-none placeholder:text-muted-foreground"
+                    placeholder="EBT, OPC, LOFT…"
+                    aria-label="Session"
+                    {...CODE_INPUT_PROPS}
+                    value={formData.simSessionCode || ""}
+                    transform={toUpper}
+                    onCommit={(v) => updateField("simSessionCode", v)}
+                  />
+                </SettingsRow>
+              </SwipeableRow>
+              <SwipeableRow onClear={() => clearField("aircraftType")}>
+                <SettingsRow label="Device">
+                  <DraftInput
+                    type="text"
+                    className="w-28 min-w-0 bg-transparent text-right text-foreground outline-none placeholder:text-muted-foreground"
+                    placeholder="A320"
+                    aria-label="Device type"
+                    {...CODE_INPUT_PROPS}
+                    value={formData.aircraftType || ""}
+                    transform={toUpper}
+                    onCommit={(v) => updateField("aircraftType", v)}
+                  />
+                </SettingsRow>
+              </SwipeableRow>
+            </>
+          )}
+
+          {(!sim || formData.flightNumber) && (
           <SwipeableRow onClear={() => clearField("flightNumber")}>
             <SettingsRow label="Flight #">
               <DraftInput
@@ -2844,6 +2893,7 @@ function FlightFormImpl({
               )}
             </SettingsRow>
           </SwipeableRow>
+          )}
 
           {/* What the lookup found. It has already written the blanks (and
               what the last lookup wrote); a value the pilot entered is kept
@@ -2877,6 +2927,7 @@ function FlightFormImpl({
             </div>
           )}
 
+          {(!sim || formData.aircraftReg) && (
           <SwipeableRow
             onClear={() => {
               updateField("aircraftReg", "");
@@ -2898,6 +2949,7 @@ function FlightFormImpl({
               icon={<Plane className="h-4 w-4" />}
             />
           </SwipeableRow>
+          )}
           {entryKind === "flight" && (
             <OfpAircraftNote
               flight={formData as FlightLog}
@@ -2908,6 +2960,8 @@ function FlightFormImpl({
             />
           )}
 
+          {(!sim || formData.departureIcao || formData.arrivalIcao) && (
+          <>
           <SwipeableRow
             onClear={() => {
               updateField("departureIcao", "");
@@ -2940,8 +2994,11 @@ function FlightFormImpl({
               icon={<PlaneLanding className="h-4 w-4" />}
             />
           </SwipeableRow>
+          </>
+          )}
           {entryKind !== "simulator" && formData.id && <DivertNote flight={formData as FlightLog} onDivert={onDivert} />}
 
+          {(!sim || formData.reportTime) && (
           <SwipeableRow onClear={() => clearField("reportTime")}>
             <ReportRow
               flight={formData as FlightLog}
@@ -2956,7 +3013,9 @@ function FlightFormImpl({
               clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
+          {(!sim || formData.scheduledOut) && (
           <SwipeableRow onClear={() => clearField("scheduledOut")}>
             <TimeRow
               label="Scheduled Out"
@@ -2973,7 +3032,9 @@ function FlightFormImpl({
               clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
+          {(!sim || formData.scheduledIn) && (
           <SwipeableRow onClear={() => clearField("scheduledIn")}>
             <TimeRow
               label="Scheduled In"
@@ -2990,6 +3051,7 @@ function FlightFormImpl({
               clockSeparator={clockSeparator}
             />
           </SwipeableRow>
+          )}
 
           {/* The photo, right above the four times it fills — the form's
               first offer for them while any is missing (the re-audit, 22 Dec
@@ -3009,10 +3071,10 @@ function FlightFormImpl({
 
           <SwipeableRow onClear={() => clearField("outTime")}>
             <TimeRow
-              label="Out"
+              label={sim ? "Start" : "Out"}
               utcValue={formData.outTime || ""}
               timezoneOffset={depTimezone}
-              zoneKnown={!!formData.departureIcao}
+              zoneKnown={atBase || !!formData.departureIcao}
               onTap={(frame) => openTimePicker("outTime", frame)}
               openFrame={activeTimePicker === "outTime" ? timePickerFrame : null}
               onNow={() => setNowTime("outTime")}
@@ -3067,10 +3129,10 @@ function FlightFormImpl({
 
           <SwipeableRow onClear={() => clearField("inTime")}>
             <TimeRow
-              label="In"
+              label={sim ? "End" : "In"}
               utcValue={formData.inTime || ""}
               timezoneOffset={arrTimezone}
-              zoneKnown={!!formData.arrivalIcao}
+              zoneKnown={atBase || !!formData.arrivalIcao}
               onTap={(frame) => openTimePicker("inTime", frame)}
               openFrame={activeTimePicker === "inTime" ? timePickerFrame : null}
               onNow={() => setNowTime("inTime")}
@@ -3100,7 +3162,8 @@ function FlightFormImpl({
             landings, no approaches to record. */}
         {entryKind !== "positioning" && (
         <>
-        {/* DUTY Section */}
+        {/* A session is no sector: nobody flew it for the record, in no seat. */}
+        {!sim && (
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
@@ -3147,6 +3210,7 @@ function FlightFormImpl({
             </span>
           </ChoicePicker>
         </div>
+        )}
 
         {/* APPROACHES Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
@@ -3607,7 +3671,7 @@ function FlightFormImpl({
               what happened on the flight. */}
           <SwipeableRow onClear={() => clearField("remarks")}>
             <div className="px-4 py-3 row-divider">
-              <RemarksField value={formData.remarks || ""} onCommit={commitRemarks} />
+              <RemarksField value={pilotRemarks(formData.remarks)} onCommit={commitRemarks} />
             </div>
           </SwipeableRow>
         </div>
@@ -3661,7 +3725,7 @@ function FlightFormImpl({
           }
           onSelect={handleTimeSelect}
           onClose={() => setActiveTimePicker(null)}
-          label={TIME_ROW_LABEL[activeTimePicker] ?? flightFieldLabel(activeTimePicker)}
+          label={(sim ? SESSION_ROW_LABEL[activeTimePicker] : undefined) ?? TIME_ROW_LABEL[activeTimePicker] ?? flightFieldLabel(activeTimePicker)}
           timezoneOffset={getTimePickerTimezone()}
           duration={isBlockFollowingField(activeTimePicker)}
           frame={timePickerFrame}

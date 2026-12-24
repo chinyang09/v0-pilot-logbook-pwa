@@ -68,6 +68,9 @@ export interface FlightListRef {
   /** Bring a flight into view only if it is not already on screen. False when
    *  the list does not hold it (yet). */
   revealFlight: (flightId: string) => boolean;
+  /** How far the list is scrolled, and to put it there: a search starts at the top of what it found, and gives the place back. */
+  getScroll: () => number;
+  setScroll: (px: number) => void;
   /**
    * Absorb a change in the top spacer's height without the rows appearing to
    * move.
@@ -121,12 +124,13 @@ interface FlightListProps {
   /** CSS transition for the spacer, so it moves in lock-step with whatever is
    *  growing above it (the calendar) instead of on its own separate curve. */
   topSpacerTransition?: string;
-  headerContent?: React.ReactNode; // Height of the top bar (48px)
+  /** Over the rows, in the scroller (a search's count and hours). */
+  headerContent?: React.ReactNode;
   /** The open row — a flight's id, or a duty's row key (`duty:<id>`). */
   selectedFlightId?: string | null;
   /** What an empty list says. The page knows WHY it is empty (nothing logged
    *  yet, or a search that matched nothing) and the list does not. */
-  emptyState?: React.ReactNode;
+  emptyState: React.ReactNode;
   /** The header tap / a repeat tab tap: where "home" is for this list (today). */
   onScrollHome?: () => void;
 }
@@ -682,6 +686,10 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           rowVirtualizer.scrollToIndex(index, { align: "center", behavior: "auto" });
           return true;
         },
+        getScroll: () => scrollContainerRef.current?.scrollTop ?? 0,
+        setScroll: (px) => {
+          if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = px;
+        },
         scrollToFlight: (flightId: string, instant?: boolean) => {
           const index = rows.findIndex((r) => r.key === flightId);
           if (index !== -1) {
@@ -1013,19 +1021,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
             <div style={{ height: topSpacerHeight }} />
             {headerContent}
             <div className="px-panel">
-              {emptyState ?? (
-                <EmptyState
-                  icon={Plane}
-                  title="No Flights Logged"
-                  description="Add your first flight, or bring in the company's reports or a LogTen export."
-                  action={
-                    // Import is a page of its own (Import & Export), not a header button here.
-                    <Button variant="outline" onClick={() => router.push("/import")}>
-                      Import Reports
-                    </Button>
-                  }
-                />
-              )}
+              {emptyState}
             </div>
           </div>
         </>
@@ -1159,7 +1155,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
                 and moon counts and the pen were explained nowhere (the audit,
                 21 Dec 2026). */}
             {rows.length > 0 && (
-              <p className="px-panel pt-3 text-center text-[11px] leading-snug text-muted-foreground">
+              <p className="text-balance px-panel pt-3 text-center text-[11px] leading-snug text-muted-foreground">
                 Times in UTC · 1D, 1N day and night landings · pen signed · lock locked
               </p>
             )}
