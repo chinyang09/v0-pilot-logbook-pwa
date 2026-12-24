@@ -148,6 +148,8 @@ export interface DutyBlock {
    * (`unloggedLegIndex` is the Flight Deck's half).
    */
   unlogged?: boolean
+  /** When that leg was due on blocks: past it, nobody knows how long the FDP has run. */
+  unloggedFromMs?: number
   /**
    * The rest before this duty — the regulation's figure where the pipeline
    * computed one (it commences an hour after free of all duties), else the
@@ -546,16 +548,16 @@ export function withRunningDuties(
       fdpEndMs = nowMs
       if (last.planned) sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: Math.max(s.inMs, nowMs) } : s))
     }
-    const unlogged = flying.some((s) => {
-      if (!s.airborne && !s.planned) return false
-      if (landing(s.id) !== undefined) return false
-      const due = s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs)
-      return nowMs > due + UNLOGGED_AFTER_MIN * MIN
-    }) || undefined
+    // When the first leg that should be down by now was due to land.
+    const unloggedFromMs = flying
+      .filter((s) => (s.airborne || s.planned) && landing(s.id) === undefined)
+      .map((s) => (s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs)))
+      .find((due) => nowMs > due + UNLOGGED_AFTER_MIN * MIN)
+    const unlogged = unloggedFromMs !== undefined || undefined
     if (sectors === b.sectors && fdpEndMs === b.fdpEndMs) {
       if (lastLanding === undefined) {
         out ??= blocks.slice()
-        out[i] = { ...b, open: true, unlogged }
+        out[i] = { ...b, open: true, unlogged, unloggedFromMs }
       }
       continue
     }
@@ -569,6 +571,7 @@ export function withRunningDuties(
       running: (lastLanding === undefined && fdpEndMs > b.fdpEndMs) || undefined,
       open: lastLanding === undefined || undefined,
       unlogged,
+      unloggedFromMs,
       endMs,
       fdpEndMs,
       fdpMinutes: b.fdpMinutes + Math.round((fdpEndMs - b.fdpEndMs) / MIN),

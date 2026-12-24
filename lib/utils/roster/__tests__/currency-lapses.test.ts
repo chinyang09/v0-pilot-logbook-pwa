@@ -33,7 +33,7 @@ describe("currencies on the FDP page", () => {
   it("leaves a duty on the last valid day alone, and a simulator session — it may be the renewal", () => {
     const blocks = [block("274", "2026-11-21T15:00:00Z"), block("sim", "2026-11-23T00:00:00Z", { simulator: true })]
     expect(currencyFindings([cur({})], blocks, now)).toEqual([
-      { key: "cur-med", atMs: lapseOf("2026-11-21")!, severity: "caution", text: "Medical expires", source: "Valid to 21 Nov" },
+      { key: "cur-med", atMs: lapseOf("2026-11-21")! - 60_000, severity: "caution", text: "Medical expires", source: "Last valid day" },
     ])
   })
 

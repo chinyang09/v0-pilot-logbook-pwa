@@ -177,7 +177,9 @@ export function rosterShareText(input: RosterShareInput): string {
   for (let day = first; day <= last; day++) {
     const list = (items.get(day) ?? []).sort((a, b) => a.atMs - b.atMs).filter((x, i, all) => all.findIndex((y) => y.title === x.title && y.detail === x.detail) === i)
     if (list.length === 0) {
-      const stay = left.filter((l) => l.atMs < dayStart(day)).at(-1)
+      // Landed by the END of the day: a flight in at 00:45 leaves the whole of
+      // that day away (TR134 to Xi'an), and it read "Nothing rostered".
+      const stay = left.filter((l) => l.atMs < dayStart(day + 1)).at(-1)
       const title = stay?.at && !home.has(stay.at) && duties.some((d) => d[0].outMs >= dayStart(day)) ? `In ${placeOf(stay.at)}` : "Nothing rostered"
       list.push({ atMs: 0, title, detail: "" })
     }

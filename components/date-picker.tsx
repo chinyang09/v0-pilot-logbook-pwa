@@ -19,6 +19,8 @@ interface DatePickerProps {
   pastYears?: number
   /** Years offered after the current one — an expiry date needs more than a flight. */
   futureYears?: number
+  /** The date is kept in UTC (a flight's): Today is UTC's. At 6 in the morning in Singapore the two are a day apart. */
+  utc?: boolean
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -32,6 +34,12 @@ function getDaysInMonth(year: number, month: number): number {
 function toYMD(year: number, month: number, day: number): string {
   const d = Math.min(day, getDaysInMonth(year, month))
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+}
+
+/** Today, on the device's calendar — or in UTC, for a date that is kept in UTC (a flight's). */
+function todayParts(utc: boolean): [number, number, number] {
+  const now = new Date()
+  return utc ? [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()] : [now.getFullYear(), now.getMonth(), now.getDate()]
 }
 
 // Generate month options
@@ -53,6 +61,7 @@ export function DatePicker({
   label,
   pastYears = 70,
   futureYears = 4,
+  utc = false,
 }: DatePickerProps) {
   const [day, setDay] = useState(1)
   const [month, setMonth] = useState(0)
@@ -102,12 +111,12 @@ export function DatePicker({
       }
     } else {
       // Default to today
-      const today = new Date()
-      setYear(today.getFullYear())
-      setMonth(today.getMonth())
-      setDay(today.getDate())
+      const [y, m, d] = todayParts(utc)
+      setYear(y)
+      setMonth(m)
+      setDay(d)
     }
-  }, [initialDate])
+  }, [initialDate, utc])
 
   // Lock body scroll when open
   useEffect(() => {
@@ -139,11 +148,11 @@ export function DatePicker({
   }, [day, month, year, onSelect, dismiss])
 
   const handleSetToday = useCallback(() => {
-    const today = new Date()
-    setYear(today.getFullYear())
-    setMonth(today.getMonth())
-    setDay(today.getDate())
-  }, [])
+    const [y, m, d] = todayParts(utc)
+    setYear(y)
+    setMonth(m)
+    setDay(d)
+  }, [utc])
 
   return (
     <WheelSheet

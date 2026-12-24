@@ -98,7 +98,10 @@ export function currencyFindings(
       const what = hit.sectors.find((s) => !s.simulator)?.flightNumber || hit.route || "Duty"
       out.push({ key: `cur-${c.id}`, atMs: hit.startMs, severity: "violation", text: `${what} after ${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
     } else if (lapseMs >= nowMs && lapseMs - nowMs <= Math.max(1, c.warningDays || 30) * DAY) {
-      out.push({ key: `cur-${c.id}`, atMs: lapseMs, severity: "caution", text: `${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
+      // Dated by its last valid MINUTE: at the lapse itself, 00:00 the day
+      // after, a pilot on local time read "1 Feb · MEDICAL expires" over a
+      // Currencies page saying 31 Jan.
+      out.push({ key: `cur-${c.id}`, atMs: lapseMs - 60_000, severity: "caution", text: `${name} expires`, source: "Last valid day" })
     }
   }
   return out

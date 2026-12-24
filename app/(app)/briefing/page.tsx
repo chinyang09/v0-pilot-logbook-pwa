@@ -85,6 +85,7 @@ import { showToast } from "@/lib/utils/undo-toast"
 import { appAlert } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
+import { formatClockDisplay } from "@/lib/utils/time"
 import { scheduledOutMs } from "@/lib/utils/flight-day"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { flightBriefingId } from "@/lib/briefing/ids"
@@ -169,6 +170,7 @@ function BriefingPage() {
   const [busy, setBusy] = useState(false)
   const { selectedId, setSelectedId, setDetailContent, selectionExplicit } = useDetailPanel()
   const isDesktop = useIsDesktop()
+  const separator = usePreferences().preferences.display.clockSeparator
 
   // The duty's sectors. A switch rewrites `id` in place — the History API, as
   // the detail panel writes `?selected=`, so it needs no server round trip
@@ -389,7 +391,7 @@ function BriefingPage() {
       ) : briefing && b ? (
         <div className="space-y-4 px-panel pt-4">
           {sectorSwitch}
-          <p className="text-[13px] tabular-nums text-muted-foreground">
+          <p className="px-1 text-[13px] tabular-nums text-muted-foreground">
             {formatDay(b.flight.date)} · {b.route.schedDep}–{b.route.schedArr}Z · {b.flight.registration} {b.flight.aircraftType} · OFP{" "}
             {b.flight.ofpVersion}
           </p>
@@ -419,10 +421,10 @@ function BriefingPage() {
       ) : flight && flight.departureIcao && flight.arrivalIcao ? (
         <div className="space-y-4 px-panel pt-4">
           {sectorSwitch}
-          <p className="text-[13px] tabular-nums text-muted-foreground">
+          <p className="px-1 text-[13px] tabular-nums text-muted-foreground">
             {[
               formatDay(flight.date),
-              flight.scheduledOut && flight.scheduledIn ? `${flight.scheduledOut}–${flight.scheduledIn}Z` : "",
+              flight.scheduledOut && flight.scheduledIn ? `${formatClockDisplay(flight.scheduledOut, separator)}–${formatClockDisplay(flight.scheduledIn, separator)}Z` : "",
               [flight.aircraftReg, flight.aircraftType].filter(Boolean).join(" "),
             ]
               .filter(Boolean)

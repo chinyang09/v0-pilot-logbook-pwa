@@ -26,10 +26,12 @@ import { cn } from "@/lib/utils"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatDay } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
+import { formatClockDisplay } from "@/lib/utils/time"
 import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { NoteText } from "./note-text"
+import { AirportNotes } from "./own-notes"
 import { NotamRow } from "./notam-row"
 import { AircraftSection, FuelSection, IntamRows, SignificantSection, useFlightAnswers, useFuelChoice, WeatherSection, type AircraftQuestion } from "./answers"
 import { Fig, Fold, FoldButton, kg, Line, Marked, useBriefingWeather } from "./parts"
@@ -537,6 +539,7 @@ function NavLog({ b }: { b: Briefing }) {
 }
 
 function FplnSection({ b }: { b: Briefing }) {
+  const separator = usePreferences().preferences.display.clockSeparator
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
   return (
@@ -547,7 +550,7 @@ function FplnSection({ b }: { b: Briefing }) {
         </p>
         <div className="grid grid-cols-2 divide-x divide-border/70">
           <Fig label="Distance" value={b.route.groundNm !== null ? `${b.route.groundNm}nm` : "—"} sub={b.route.airNm !== null ? `${b.route.airNm}nm air` : undefined} />
-          <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${b.route.schedDep}–${b.route.schedArr}Z`} />
+          <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`} />
         </div>
         {(b.route.levels?.length ?? 0) > 1 && (
           <div className="border-t border-border/70 px-4 py-2.5">
@@ -857,15 +860,6 @@ export function briefingAirports(a: FlightAirports): { main: BriefingStation[]; 
   return { main, enroute: all.filter((s) => !main.some((m) => m.icao === s.icao)) }
 }
 
-function NoteRow({ label, value, placeholder, onCommit }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void }) {
-  return (
-    <div className="row-divider px-4 py-2.5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-      <NoteText label={label} value={value} placeholder={placeholder} onCommit={onCommit} />
-    </div>
-  )
-}
-
 /**
  * One airport as a ROW of its group (the owner, Nov 2026: "group alternates
  * together, group en route together"): its code and name, what it is to this
@@ -890,7 +884,6 @@ function AirportRow({
   role?: boolean
 }) {
   const note = useBriefingNote("airport", station.icao)
-  const save = (patch: Partial<Pick<BriefingNoteRecord, "company" | "community">>) => void saveBriefingNote("airport", station.icao, patch).then(refreshBriefingCaches)
   const unit = usePreferences().preferences?.display?.runwayLength
   const runways = (info?.runways ?? []).map((r) => [r.id, formatRunwayLength(r.lengthFt ?? 0, unit)].filter(Boolean).join(" ")).join(" • ")
   const [open, setOpen] = React.useState(defaultOpen)
@@ -924,8 +917,7 @@ function AirportRow({
       <Fold open={open}>
         {open && (
           <div className="border-t border-border/70">
-            <NoteRow label="Company" value={note?.company ?? ""} placeholder="The company's airport briefing, summarised" onCommit={(t) => save({ company: t })} />
-            <NoteRow label="Community" value={note?.community ?? ""} placeholder="What other pilots say to look out for" onCommit={(t) => save({ community: t })} />
+            <AirportNotes icao={station.icao} />
           </div>
         )}
       </Fold>

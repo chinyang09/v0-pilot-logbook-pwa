@@ -81,7 +81,8 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
-| `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away, unknown days, no names |
+| `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
+| `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
@@ -1666,7 +1667,7 @@ Summary, a tab choice, and Career ↗ on the Summary's first block.
 |---|---|
 | total | BLOCK, sectors, landings; the last 28 days, 90 days, 6 and 12 months. A positioning sector is nothing, a simulator session its own line |
 | Flown As / Conditions / Takeoffs & Landings / Types | two figures a row, 12 months and total (`FigureSection`), every category named by `TIME_CATEGORIES`, one holding nothing not shown; a type opens its own panel. Types resolve as the Summary's do (`aircraftTypeResolver`) |
-| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet opens the sectors by captain, with the next flight rostered together, each opening its flight to be signed. Under CAAS "P1 with Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
+| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet opens the sectors by captain, with the next flight rostered together, each opening its flight to be signed. Under CAAS "P1 + Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
 | Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the totals and on their type, NEVER in a recent window. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
 | share | the figures as text (`experienceText`), off the header |
 
@@ -7241,6 +7242,30 @@ anytime or between companies" (`components/settings/company-rules-section.tsx`).
 | the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
 | Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
 
+### An airport and an aeroplane have pages of their own (25 Dec 2026)
+
+The Airports page opened a name, a zone and coordinates; the Aircraft page a
+hex address. What a pilot asks of either was on the Flight Deck, and only while
+a duty went there, or in the briefing of some flight.
+
+| | Holds |
+|---|---|
+| Airport (`airport-detail-panel.tsx`) | name, place and local time (ticking); METAR and TAF now (`WeatherSection`: `useAirportWeather` + `StationWeather`, a re-check icon, nothing where the source has no report); runways with their lengths; **Flown Here**; **Your Notes** (company and community); position |
+| Aircraft | its details, Now, **Flown by You**, **Defects** |
+| history | `lib/utils/flight-history.ts` (pure): an airport's flights are the ones that ARRIVED there, an aeroplane's are matched by `normalizeRegistration`; count, the last 12 months, landings, block, the last and the next, each opening its flight (`flight-history-rows.tsx`, whose `FlightLink` the crew card uses too) |
+| notes | the briefing's own records (`note:airport:…`, `note:aircraft:…`) through ONE set of components, `components/briefing/own-notes.tsx` — keyed by the airport or aeroplane, so a draft lands on the one it was typed for |
+
+**A report says the LOCAL clock and day** (`stationLocal`, `reportLocal`): on
+Zulu, "2150Z" the day after a day off is 0550 the NEXT day at Changi, and on a
+layover neither clock on the deck was the hotel's. The Report row of the duty
+and flight cards, and a standby's or simulator's From / Until, carry "0550 SGT
+· Sun, 27 Dec" / "0815 at ROAH · Sun, 24 Jan" — nothing where the pilot's own
+clock already reads it.
+
+**A document lists the days off before it goes** (`free-days.ts`, the currency
+panel, within 90 days of its expiry): runs of days off and leave the roster
+HOLDS — a month not out yet is unknown, not free.
+
 ### The logbook run through the app (the audit of 24 Dec 2026, second round)
 
 The owner's own logbook and January's roster in the built app, at eleven
@@ -8292,3 +8317,9 @@ When making changes, be aware of these high-impact files:
 - Do not ask a pilot for a debrief, or for a time in a clock the form does not name — Report and Last In, SGT or UTC for the whole form, the other clock under each
 - Do not add a limit no paragraph contains (a "13-hour single duty"), and do not merge two standbys across the hours between them
 - Do not write a report's document date over a later one the pilot typed, or move an expiry without saying so in the import (`documentChange`)
+- Do not mark a document's date "typed by hand" (`lastUpdatedFrom: "manual"`) for an edit that did not change the DATE — a longer warning then kept the next report's date out
+- Do not give a report time on Zulu alone, or on a layover in Zulu and Singapore alone — `reportLocal` says where it is and which day
+- Do not take "Today" for a flight's date off the device's calendar — a flight is dated in UTC (`DatePicker`'s `utc`); at six in the morning in Singapore they are a day apart
+- Do not print an FDP past the moment a leg that was never logged was due (`unloggedFromMs`), or date a document's expiry by the day after its last valid one
+- Do not call a day "Nothing rostered" for home when the pilot landed away in its first hours — away by the END of the day is away
+- Do not write a second airport-notes or defects field — `own-notes.tsx` is the one the briefing and both pages use

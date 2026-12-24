@@ -102,7 +102,7 @@ export function ExperienceSummary({
           {functions.map((c) => (
             <FigureRow key={c.field} label={categoryLabel(c, authority).label} year={hours(year.hours[c.field])} total={hours(total.hours[c.field])} />
           ))}
-          {p1WithCertified > 0 && <FigureRow label="P1 with Signed PIC U/S" total={hours(p1WithCertified)} />}
+          {p1WithCertified > 0 && <FigureRow label="P1 + Signed PIC U/S" total={hours(p1WithCertified)} />}
         </FigureSection>
       )}
 
