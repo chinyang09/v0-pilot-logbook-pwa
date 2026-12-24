@@ -17,6 +17,7 @@
  * PURE, but for the compression.
  */
 
+import { pilotRemarks } from "@/lib/utils/remarks"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { formatDay } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
@@ -101,7 +102,7 @@ function columnsFor(all: Sum, authority: LogbookAuthority, typeOf: (f: FlightLog
     ...fixed,
     { head: "PIC", width: name, cell: (f) => f.picName ?? "" },
     { head: "Signed", width: signed, cell: () => "" },
-    { head: "Remarks", width: left - signed - name, cell: (f) => f.remarks ?? "" },
+    { head: "Remarks", width: left - signed - name, cell: (f) => pilotRemarks(f.remarks) },
   ]
 }
 

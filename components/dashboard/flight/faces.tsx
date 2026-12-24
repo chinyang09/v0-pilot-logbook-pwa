@@ -1094,6 +1094,7 @@ export function FlightFace({
       <div className="flex min-w-0 flex-1 flex-col">
         <WidgetLabel title>Flight</WidgetLabel>
         <p className="text-[15px] font-semibold text-muted-foreground">{duty.standby ? duty.standby.code : "Nothing rostered"}</p>
+        {!duty.standby && <p className="mt-0.5 truncate text-[12px] text-muted-foreground">Import your next roster</p>}
       </div>
     )
   const sized = flightFaceSize(size, inCard, fill)

@@ -26,6 +26,16 @@ export function normalizeAircraftType(rawType: string): string {
 }
 
 /**
+ * The type a SIMULATOR session is logged on. The report's "318" is its code
+ * for the A320 training device, not an A318: the session was filed under an
+ * aeroplane the pilot does not fly, in a logbook an authority reads.
+ */
+export function simulatorDeviceType(rawType: string | null | undefined): string {
+  const type = normalizeAircraftType(rawType || "SIM");
+  return type === "A318" ? "A320" : type;
+}
+
+/**
  * Build the same family signature the cross-hydrate matcher uses, but on
  * already-normalized ICAO designators.
  */

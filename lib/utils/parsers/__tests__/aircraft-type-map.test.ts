@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  normalizeAircraftType,
+  normalizeAircraftType, simulatorDeviceType,
   familyOfNormalizedType,
 } from "../shared/aircraft-type-map";
 
@@ -51,5 +51,14 @@ describe("familyOfNormalizedType", () => {
 
   it("is empty for empty input", () => {
     expect(familyOfNormalizedType("")).toBe("");
+  });
+});
+
+describe("simulatorDeviceType", () => {
+  it("reads the report's training-device code as the A320 it is", () => {
+    expect(simulatorDeviceType("318")).toBe("A320");
+    expect(simulatorDeviceType("A318")).toBe("A320");
+    expect(simulatorDeviceType("32N")).toBe("A20N");
+    expect(simulatorDeviceType("")).toBe("SIM");
   });
 });

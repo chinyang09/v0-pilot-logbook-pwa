@@ -13,6 +13,7 @@
  * not shown.
  */
 
+import { useRouter } from "next/navigation"
 import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
@@ -44,6 +45,7 @@ export function ExperienceSummary({
   onSelect: (key: string) => void
   onAddBefore: () => void
 }) {
+  const router = useRouter()
   const { preferences } = usePreferences()
   const { authority } = preferences.logging
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
@@ -119,6 +121,23 @@ export function ExperienceSummary({
         <FigureSection title="Takeoffs & Landings">
           {counts.map(([label, key, sub]) => (
             <FigureRow key={key} label={label} sub={sub || undefined} year={String(year.counts[key])} total={String(total.counts[key])} />
+          ))}
+        </FigureSection>
+      )}
+
+      {/* What the pilot has been logging leg by leg and never saw again: a
+          simulator check asks what was flown and when. Each opens its flights. */}
+      {experience.approaches.length > 0 && (
+        <FigureSection title="Approaches" opens>
+          {experience.approaches.map((a) => (
+            <FigureRow
+              key={a.type}
+              label={a.type}
+              sub={`Last ${formatDay(a.last, { weekday: false })}`}
+              year={String(a.year)}
+              total={String(a.total)}
+              onOpen={() => router.push(`/logbook?q=${encodeURIComponent(a.type)}`)}
+            />
           ))}
         </FigureSection>
       )}

@@ -69,7 +69,7 @@ import {
 import type { AutoFillPreferences, ImportDefaults } from "@/types/db/stores.types";
 import { currencyFromReport, currencyOfCode, documentChange, type DocumentChange } from "@/lib/utils/roster/currency-import";
 import { isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations";
-import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map";
+import { simulatorDeviceType } from "@/lib/utils/parsers/shared/aircraft-type-map";
 import { hhmmToMinutes } from "@/lib/utils/time";
 import { flightInstantMs } from "@/lib/airports/code-changes";
 import type { Airport } from "@/types/entities/airport.types";
@@ -677,7 +677,7 @@ function buildSimFlight(
           })()
         : "00:00";
 
-  const deviceType = normalizeAircraftType(sim.deviceType || "SIM");
+  const deviceType = simulatorDeviceType(sim.deviceType);
   const sessionCode = sim.sessionCode || sim.component || "SIM";
 
   const remarkParts: string[] = [];

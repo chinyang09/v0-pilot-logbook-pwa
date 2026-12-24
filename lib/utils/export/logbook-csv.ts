@@ -12,6 +12,7 @@
  * page's.
  */
 
+import { pilotRemarks } from "@/lib/utils/remarks"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { getEntryType } from "@/lib/utils/entry-type"
@@ -107,7 +108,7 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     f.picName ?? "",
     f.sicName ?? "",
     (f.additionalCrew ?? []).map((c) => `${c.name} (${c.role})`).join("; "),
-    f.remarks ?? "",
+    pilotRemarks(f.remarks),
     f.signature ? "Yes" : "",
     f.diversion?.icao || f.diversion?.iata || "",
   ])

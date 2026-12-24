@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from "react"
 import { PanelMessage } from "@/components/ui/page-loading"
 import { Star } from "lucide-react"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
+import { countryName } from "@/lib/utils/country-name"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
@@ -149,7 +150,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
 
   // The state only where it says something the city does not ("Ho Chi Minh City, Ho-Chi-Minh-City").
   const squash = (s?: string) => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
-  const location = [airport.city, squash(airport.state) !== squash(airport.city) && airport.state, airport.country].filter(Boolean).join(", ")
+  const location = [airport.city, squash(airport.state) !== squash(airport.city) && airport.state, countryName(airport.country) || airport.country].filter(Boolean).join(", ")
   return (
     <ReadingPanel title={airport.iata ? `${airport.icao} / ${airport.iata}` : airport.icao}>
       <FormSection>

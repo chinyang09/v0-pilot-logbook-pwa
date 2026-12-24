@@ -13,12 +13,6 @@ interface HeaderSearchProps {
   value: string
   onChange: (value: string) => void
   placeholder?: string
-  /**
-   * How many rows the text matched, shown beside it while there is text
-   * ("12 flights"), so a search says at once whether it found what was meant
-   * (the audit, 21 Dec 2026). Leave out where a page has no count to give.
-   */
-  count?: { n: number; one: string; many: string }
 }
 
 /**
@@ -212,16 +206,20 @@ export function HeaderSearch({
   value,
   onChange,
   placeholder = "Search…",
-  count,
 }: HeaderSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   // Open is the page's; applied (out of editing, text kept) is this
   // control's, and a search that closes forgets it.
-  const [applied, setApplied] = useState(false)
+  const [applied, setApplied] = useState(() => isOpen && value.trim() !== "")
   const [prevOpen, setPrevOpen] = useState(isOpen)
+  /** Opened with its text already in it: nothing to type, so no keyboard. */
+  const [quiet, setQuiet] = useState(() => isOpen && value.trim() !== "")
   if (prevOpen !== isOpen) {
     setPrevOpen(isOpen)
-    if (!isOpen) setApplied(false)
+    // Opened WITH text (a link: "every flight with this captain"), it is
+    // applied from the start: the answer is what was asked for, not a keyboard.
+    setApplied(isOpen && value.trim() !== "")
+    setQuiet(isOpen && value.trim() !== "")
   }
   const mode: "editing" | "applied" | null = !isOpen ? null : applied ? "applied" : "editing"
 
@@ -230,10 +228,10 @@ export function HeaderSearch({
   // keyboard for a box of no width.
   const opened = mode !== null
   useEffect(() => {
-    if (!opened) return
+    if (!opened || quiet) return
     const id = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }))
     return () => cancelAnimationFrame(id)
-  }, [opened])
+  }, [opened, quiet])
 
   // One close per opening: `close` blurs the field, and the blur's own
   // `finishEditing` closes too — with the same stale `isOpen`, so the page's
@@ -483,11 +481,6 @@ export function HeaderSearch({
               {...SEARCH_INPUT_PROPS}
               className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
-            {value.trim() && count && (
-              <span className="flex-shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                {count.n} {count.n === 1 ? count.one : count.many}
-              </span>
-            )}
             {value && (
               <button
                 type="button"

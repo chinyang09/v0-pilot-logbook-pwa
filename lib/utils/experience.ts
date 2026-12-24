@@ -76,6 +76,8 @@ export interface Experience {
   types: TypeExperience[]
   /** PIC under supervision in this logbook, by whether the captain has signed for it. */
   supervised: { certified: number; unsigned: number; groups: UnsignedGroup[] }
+  /** The approaches logged on flights of this logbook, by type, most flown first. */
+  approaches: { type: string; total: number; year: number; last: string }[]
   lastAutoland: string | null
   lastLanding: string | null
 }
@@ -181,6 +183,8 @@ export function experienceOf(
     if (!t) types.set(type, (t = { type, ...emptySum(), recentBlock: 0, last: null }))
     return t
   }
+  // By type however it is spelled ("Visual", LogTen's "VISUAL").
+  const approaches = new Map<string, Experience["approaches"][number]>()
   const groups = new Map<string, UnsignedGroup>()
   let certified = 0
   let unsigned = 0
@@ -201,6 +205,15 @@ export function experienceOf(
       if (f.date <= w.from || f.date > today) continue
       w.block += sum.hours.block
       w.landings += landings
+    }
+    for (const { type } of f.approaches ?? []) {
+      if (!type) continue
+      const key = type.toUpperCase()
+      let a = approaches.get(key)
+      if (!a) approaches.set(key, (a = { type, total: 0, year: 0, last: f.date }))
+      a.total++
+      if (inYear) a.year++
+      a.last = later(a.last, f.date)
     }
     if (landings > 0) lastLanding = later(lastLanding, f.date)
     if (sum.counts.autolands > 0) lastAutoland = later(lastAutoland, f.date)
@@ -241,6 +254,7 @@ export function experienceOf(
     recent: windows.map(({ label, block, landings }) => ({ label, block, landings })),
     types: [...types.values()].sort((a, b) => b.hours.block - a.hours.block || a.type.localeCompare(b.type)),
     supervised: { certified, unsigned, groups: [...groups.values()].sort((a, b) => b.minutes - a.minutes) },
+    approaches: [...approaches.values()].sort((a, b) => b.total - a.total || a.type.localeCompare(b.type)),
     lastAutoland,
     lastLanding,
   }

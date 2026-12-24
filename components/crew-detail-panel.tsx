@@ -5,6 +5,9 @@ import { PanelMessage } from "@/components/ui/page-loading"
 import { useCrewForm } from "@/hooks/use-crew-form"
 import { CrewFormBody } from "@/components/crew-form-body"
 import { CrewFlyingTogether } from "@/components/crew-flying-together"
+import { FormSection } from "@/components/ui/form-section"
+import { NoteText } from "@/components/briefing/note-text"
+import { updatePersonnel } from "@/lib/db"
 import type { Personnel } from "@/types/entities/crew.types"
 
 interface CrewDetailPanelProps {
@@ -59,7 +62,24 @@ export function CrewDetailPanel({ crewId, isNew = false, onUpdated, onCancelNew 
       onCancel={isNew ? (onCancelNew ?? (() => {})) : form.resetForm}
     >
       {/* What a pilot opens a crew card for, ahead of the fields to edit. */}
-      {!isNew && crew && !crew.isMe && <CrewFlyingTogether crewId={crew.id} />}
+      {!isNew && crew && !crew.isMe && <CrewFlyingTogether crewId={crew.id} name={crew.name} />}
+      {/* What to remember of them, beside when it was. It was a one-line
+          "Comment" under Phone, and of 105 cards not one had any. Kept as it
+          is typed, like an airport's notes: there is nothing to save. */}
+      {!isNew && crew && !crew.isMe && (
+        <FormSection title="Your Notes">
+          <div className="px-4 py-3">
+            <NoteText
+              key={crew.id}
+              label={`Notes on ${crew.name}`}
+              value={crew.comment ?? ""}
+              placeholder="How they like to work"
+              className="text-base"
+              onCommit={(t) => void updatePersonnel(crew.id, { comment: t.trim() }).then(() => onUpdated?.())}
+            />
+          </div>
+        </FormSection>
+      )}
       <CrewFormBody
         formData={formData}
         existingSelfId={form.existingSelfId}

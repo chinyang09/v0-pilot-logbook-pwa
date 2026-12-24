@@ -26,6 +26,21 @@ describe("experienceOf", () => {
     expect(e.total.counts).toMatchObject({ sectors: 1, dayTakeoffs: 1, nightLandings: 1 })
   })
 
+  it("counts the approaches flown, by type, and when each was last", () => {
+    const ap = (...types: string[]) => types.map((type, i) => ({ id: String(i), type, category: "precision", runway: "20R", airport: "WSSS" })) as FlightLog["approaches"]
+    const e = run([
+      flight({ approaches: ap("ILS") }),
+      flight({ id: "two", date: "2026-12-10", approaches: ap("ILS", "Visual") }),
+      flight({ id: "old", date: "2025-06-19", approaches: ap("RNP", "VISUAL") }),
+      flight({ id: "plan", date: "2026-12-30", outTime: "", inTime: "", approaches: ap("RNP") }),
+    ])
+    expect(e.approaches).toEqual([
+      { type: "ILS", total: 2, year: 2, last: "2026-12-10" },
+      { type: "Visual", total: 2, year: 1, last: "2026-12-10" },
+      { type: "RNP", total: 1, year: 0, last: "2025-06-19" },
+    ])
+  })
+
   it("puts the hours from before the logbook in the total and on their type, never in a recent window", () => {
     const e = run([flight({})], [
       { id: "a", type: "A20N", until: "2026-01-01", hours: { block: 60_000, picTime: 30_000 }, counts: { sectors: 300, dayLandings: 100 } },

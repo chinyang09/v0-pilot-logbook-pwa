@@ -26,6 +26,7 @@
  * applies the user-approved subset.
  */
 
+import { pilotRemarks } from "@/lib/utils/remarks";
 import type { AdditionalCrew, CabinCrewMember, FlightLog } from "../../../types/entities/flight.types";
 import type { ScheduledCrewMember } from "@/types/entities/roster.types";
 import { classifyChanges } from "./classification";
@@ -745,7 +746,9 @@ function detectEditReasons(flight: FlightLog): EditReason[] {
     reasons.push("user_modified_after_sync");
   }
 
-  if (flight.remarks && !flight.remarks.startsWith("Draft from schedule:")) {
+  // The pilot's own words: an early build's bookkeeping in the remarks read as
+  // an edit, and a flight nobody had touched was held back from its report.
+  if (pilotRemarks(flight.remarks)) {
     reasons.push("has_remarks");
   }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { FlightLink } from "@/components/flight-history-rows"
+import { AllFlightsLink, FlightLink } from "@/components/flight-history-rows"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useCrewHistory } from "@/hooks/data"
@@ -11,7 +11,7 @@ import { useCrewHistory } from "@/hooks/data"
  * logbook. Nothing shows for a card never flown with — an empty section is
  * one more thing to read.
  */
-export function CrewFlyingTogether({ crewId }: { crewId: string }) {
+export function CrewFlyingTogether({ crewId, name }: { crewId: string; name: string }) {
   const history = useCrewHistory().get(crewId)
   if (!history || (!history.last && !history.next)) return null
   return (
@@ -19,6 +19,7 @@ export function CrewFlyingTogether({ crewId }: { crewId: string }) {
       {history.last && <FlightLink label="Last Flown" flight={history.last} />}
       <ReadOnlyRow label="Flights Together" value={String(history.count)} />
       {history.next && <FlightLink label="Next" flight={history.next} />}
+      {history.count > 1 && <AllFlightsLink search={name} />}
     </FormSection>
   )
 }

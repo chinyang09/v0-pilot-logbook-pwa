@@ -76,12 +76,13 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
 | `lib/utils/roster/__tests__/note-choices.test.ts`, `lib/utils/__tests__/share-flight.test.ts` | what an import note offers (each choice by its values, a signed or locked flight never changed, nothing offered the app cannot do); a flight shared as text without other people's names; coordinates in both formats |
-| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
+| `lib/utils/__tests__/diversion.test.ts`, `lib/utils/__tests__/experience.test.ts` | a diversion — where a flight was going kept, the leg on made from it, the duty with one more sector through the real pipeline, put back; the career's totals — hours brought forward on their type and never in a recent window, each window to the day, approaches by type, PIC U/S by the captain's signature, hours typed off a paper logbook, what would count twice |
 | `lib/utils/export/__tests__/` | the logbook CSV — the hours named per the pilot's rules (P1 / P2 under CAAS, PIC / SIC under FAA), oldest first, binned entries out, a zero hour blank, a simulator with no PF or role, quoting, a formula kept as text, the BOM and CRLF |
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
+| `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window |
@@ -3956,6 +3957,20 @@ is a bare day number, or "8 Nov" found TR288 in November. The haystack is
 built once per flights array (`flightSearchFields`), so a key costs only the
 comparisons.
 
+**A search answers what a pilot asks** (25 Dec 2026; "Bali", "ILS 20R" and
+"unsigned" found nothing, and a count said nothing of the hours):
+
+| | Rule |
+|---|---|
+| places | an airport's name, city, state and country, handed in by the page (`SearchKnowledge.placesOf`, read only while the search is open). A word of FOUR letters or more, or every captain Tan is also Tan Son Nhat |
+| tags | matched WHOLE, never inside a word ("signed" is in "unsigned"): an approach's type, runway and both together, `signed` / `unsigned`, `pf` / `pm`, the role, `locked`, `autoland`, `nightlanding` — the flown ones only on a flight that was flown |
+| people | the crew card's own spelling too (`cardNameOf`): a report cuts a name at 20 letters. Cabin crew by name |
+| exact first | `findEntries`: where the text IS some entry's whole field (a captain called Ng, flight 288), those are the answer, not Teng and 2880 |
+| a date | "7 Nov" is that day: it matched 17 and 27 Nov (`DAY_FIRST`) |
+| what it came to | "6 flights · 11:32" (`searchMinutes`: block flown; for a search of simulators alone, theirs) over the list, STICKY under the header (`headerContent`). It was a count inside the field, which on a phone left no room for the text |
+| scroll | the results start at their top; cleared, the list goes back to where it was read |
+| `?q=` | the same search from elsewhere, applied with no keyboard: All Flights on a crew card, an airport and an aeroplane (`AllFlightsLink`), a type of approach on Experience |
+
 The category tabs (Flight / Aircraft / Airport / Crew) are **gone**. They were
 a precondition rather than a refinement — with none active `filteredFlights`
 ignored the query completely — and once a term matches any field, stacking
@@ -7266,6 +7281,17 @@ clock already reads it.
 panel, within 90 days of its expiry): runs of days off and leave the roster
 HOLDS — a month not out yet is unknown, not free.
 
+### A session, a person, a first day (25 Dec 2026)
+
+| Was | Is |
+|---|---|
+| a simulator session was a flight form with nothing taken away: From, To, Report, Scheduled Out / In, Pilot Flying and a role; its code nowhere, its type hidden behind "Aircraft · Select"; its local column a second copy of UTC, so a start set in local was stored as UTC | SESSION: Type, Date, Session (`simSessionCode`), Device (`aircraftType`), Start, End, on Singapore's clock (`HOME_ZONE`, its record names no place); any flight field it HOLDS still shows. Its name leads the header and stands on its card where a flight's number is. No camera on it or on a positioning sector |
+| sessions logged on an "A318" | the report's "318" is its code for the A320 device (`simulatorDeviceType`), for sessions imported from now; the owner's older ones are theirs to change in the form |
+| fifteen flights whose remarks held an early build's bookkeeping ("[TO/LDG decision recorded] 2026-06-16", "Draft from schedule: TR517"), on their way into the printed logbook, and read as the pilot's edit by every import | `pilotRemarks` (`lib/utils/remarks.ts`), wherever remarks are shown, printed, searched or judged. Nothing stored is changed: two are signed |
+| a crew card's one-line "Comment" under Phone; none of 105 cards had one | **Your Notes** under Flying Together, multi-line, kept as typed. NOT on the Flight Deck: its crew card is open beside the person it is about |
+| approaches logged on every flown leg and never seen again | Experience › **Approaches**: by type, 12 months and total, last flown, each opening its flights |
+| a first day with no way in: "import a report" with no button, a blank Flight tile, a green tick over "Your entries match every imported report" with none imported | the logbook's empty page leads with Import; Nothing Rostered says "Import your next roster" and its card opens the page (it is the month's end too); Discrepancies says what it is for until a report is in |
+
 ### The logbook run through the app (the audit of 24 Dec 2026, second round)
 
 The owner's own logbook and January's roster in the built app, at eleven
@@ -8076,6 +8102,11 @@ When making changes, be aware of these high-impact files:
 - Do not fill in the engine warm-up minutes for the pilot, or quote a figure as Airbus's that was not read in an Airbus document
 - Do not offer a regulation the FDP calculator does not apply whole — its tables, rest and definitions are CAAS's; a set of hour limits is not a regulation
 - Do not resolve an import note as "schedule" without writing its value to the flight (`applyNoteValue`), and never onto a signed or locked one
+- Do not show, print, search or judge a flight's `remarks` raw — `pilotRemarks`; and never strip the bookkeeping from the stored record (some of them are signed)
+- Do not put a flight's rows back on a simulator entry (route, report, schedule, PF, role) — only where it holds one; and do not read its stored offset of 0 as its local time
+- Do not look for a word under four letters inside a place's name, or match a search tag by `includes`; and do not put the count back inside the search field
+- Do not show what the pilot noted about a person on the Flight Deck — it is on their crew card
+- Do not say every entry matches a report before one has been read
 - Do not read a flight's stored `dayTime` for a total — it is the block less the night
 - Do not print INIT B's RTE RSV percentage off the OFP's "5% CONT" where the 200kg minimum applied (`reservePct`)
 - Do not write a clock on the Flight Deck with a `clockSeparator` and a "Z" — pass `brief.clock`; and do not print a raw `pilotRole`: `roleLabel`
