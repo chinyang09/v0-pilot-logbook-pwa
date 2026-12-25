@@ -215,8 +215,18 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
     const tone = overTone(brief, -room) ?? "fail"
     return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} on discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
   }
+  // Tonight's delay is tomorrow's rest: short is said before a maximum that still has room.
+  const short = restShortBy(brief)
+  if (short) return { headline: `Next rest ${formatDutyClock(short.min)} short`, tone: short.reduced ? "caution" : "fail" }
   if (room < 60) return { headline: `Est. IN ${formatDutyClock(room)} to max`, tone: "caution" }
   return null
+}
+
+/** How far the rest before the next duty falls short, as this one's last IN is now expected; null when it does not. */
+function restShortBy(brief: FlightBrief): { min: number; reduced: boolean } | null {
+  const r = brief.duty.restAfter
+  if (!r || r.rest.compliant !== false || r.rest.minimumEndMs === null) return null
+  return { min: Math.max(1, Math.round((r.rest.minimumEndMs - r.next.startMs) / MIN)), reduced: !!r.rest.reduced }
 }
 
 /** "5:20" under 100 hours, "4d 3h" from there — a countdown's length. */

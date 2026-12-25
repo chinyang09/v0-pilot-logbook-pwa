@@ -208,25 +208,6 @@ describe("a schedule entry's report time is moved into the DEPARTURE clock", () 
     const dp = calculateDutyPeriodFromSchedule(entry({ timeReference: "UTC" }), 8)
     expect(dp?.fdpStartLocal).toBe("21:50")
   })
-
-  it("shifts a LOCAL_BASE report from Singapore to the departure station", () => {
-    const dp = calculateDutyPeriodFromSchedule(
-      entry({ timeReference: "LOCAL_BASE", reportTime: "21:50" }),
-      0,
-    )
-    expect(dp?.fdpStartLocal).toBe("13:50")
-  })
-
-  it("leaves a LOCAL_STATION report alone", () => {
-    // It is ALREADY the local time where the crew member reports. Shifting it
-    // again by the departure offset double-counts — the old code did, and on a
-    // UTC+0 departure that is an eight-hour error, two bands of Table A.
-    const dp = calculateDutyPeriodFromSchedule(
-      entry({ timeReference: "LOCAL_STATION", reportTime: "21:50" }),
-      0,
-    )
-    expect(dp?.fdpStartLocal).toBe("21:50")
-  })
 })
 
 describe("a duty reporting inside a band keeps that band when it runs late", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseBriefing } from "../parse"
+import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
 import { applies, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
@@ -243,5 +244,31 @@ describe("the aeroplane", () => {
     expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
     expect(aeroplaneAnswer({ whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
     expect(aeroplaneAnswer({ whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })
+  })
+})
+
+describe("a plan with no STAR filed", () => {
+  // TR308 into Jakarta and TR699 into Changi, Nov and Dec 2026: the OFP prints "DCT" for its name.
+  const direct = { ...tr125, star: { ...tr125.star!, name: "DCT" } }
+  const nylon = {
+    ...tr125.notams.items.find((n) => n.location === "WSSS")!,
+    key: "wsss-dct",
+    category: "ROUTE",
+    fromMs: 0,
+    toMs: null,
+    schedule: "",
+    text: "ARR VIA NYLON EXPECT DCT POSUB. NYLON HOLDING NOT AVBL",
+  }
+  it("is no procedure a NOTAM can take away", () => {
+    const b = { ...direct, notams: { ...direct.notams, items: [nylon] } }
+    expect(significantNotams(b).map((n) => n.headline).join()).not.toMatch(/DCT not available/)
+    const real = { ...tr125, notams: { ...tr125.notams, items: [{ ...nylon, text: `STAR ${tr125.star!.name} NOT AVBL` }] } }
+    expect(significantNotams(real)[0]).toMatchObject({ headline: `${tr125.star!.name} not available · planned`, severity: "stop" })
+  })
+  it("is said as none", () => {
+    expect(procedureNamed(direct.star)).toBeUndefined()
+    expect(procedureText(direct.star, "STAR")).toBe("No STAR")
+    expect(procedureText(direct.star, "STAR", true)).toBe(`No STAR, from ${tr125.star!.waypoints[0].name}`)
+    expect(procedureText(tr125.sid, "SID")).toBe("UBM9X")
   })
 })

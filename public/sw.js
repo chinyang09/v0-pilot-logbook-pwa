@@ -135,12 +135,17 @@ async function trimAssetCache() {
 // script and stylesheet it names is cached too, and a new page is stored only
 // once its files are — a cached page and its files always belong together.
 // ---------------------------------------------------------------------------
-const ASSET_RE = /(?:\/_next\/)?static\/(?:chunks|css)\/[^"'\\\s)?#]+\.(?:js|css)/g
+// A ")" is part of a name: every signed-in page's own code is under "app/(app)/".
+// Stopped at one, this never saw a page's own file, so no page was ever checked
+// or stored with it: offline, a page not opened on this build died on its code
+// (the audit, 25 Dec 2026 — `sw-assets.test.ts`).
+const ASSET_RE = /(?:\/_next\/)?static\/(?:chunks|css)\/[^"'\\\s?#]+?\.(?:js|css)(?![\w.])/g
 
 /** Every script and stylesheet a page (or a page payload) names, as /_next/ paths. */
 function assetsOf(text) {
   const out = new Set()
-  for (const m of text.matchAll(ASSET_RE)) out.add("/_next/" + m[0].replace(/^\/_next\//, ""))
+  // As the page will ask for it: "[id]" is written both ways in one page, requested one.
+  for (const m of text.matchAll(ASSET_RE)) out.add("/_next/" + m[0].replace(/^\/_next\//, "").replaceAll("[", "%5B").replaceAll("]", "%5D"))
   return [...out]
 }
 
@@ -490,12 +495,10 @@ async function handleDynamicShellRequest(request, shellRoute) {
     if (netLooksDown()) throw new Error("network down")
     const networkResponse = await fetchWithin(request, 4000)
     if (networkResponse.ok) {
-      // Cache exact URL for future revisits
+      // Cached for THIS address only. It was stored as the generic shell too,
+      // and a page for flight A holds "A", not the placeholder the shell is
+      // rewritten by (the page takes its id off the address, or B had opened A).
       dynamicCache.put(request, networkResponse.clone()).then(() => trimDynamicCache())
-      // Also update the generic shell cache (strip Vary for universal matching)
-      cloneWithoutVary(networkResponse.clone()).then((clean) => {
-        staticCache.put(shellKey, clean)
-      })
     }
     return networkResponse
   } catch (e) {
@@ -1097,12 +1100,18 @@ async function healCaches({ pages, build, trim, models }) {
     } catch {}
   }
   const stale = []
+  const named = new Map()
   for (const page of Array.isArray(pages) ? pages : []) {
     if (typeof page !== "string" || !page.startsWith("/")) continue
     const cached = await staticCache.match(page)
-    if (!cached) stale.push(page)
-    else if (build && buildIdOf(await cached.text()) !== build) stale.push(page)
+    const html = cached ? await cached.text() : ""
+    if (!html || (build && buildIdOf(html) !== build)) stale.push(page)
+    else named.set(page, assetsOf(html))
   }
+  // A page of this build is only here if its files are: the browser may have
+  // dropped one, or an earlier worker stored the page without it.
+  const gone = new Set(await missingAssets([...new Set([...named.values()].flat())]))
+  if (gone.size) for (const [page, files] of named) if (files.some((f) => gone.has(f))) stale.push(page)
   for (const page of stale) {
     try {
       const response = await fetch(page, { credentials: "same-origin", headers: { Accept: "text/html" } })
@@ -1110,11 +1119,13 @@ async function healCaches({ pages, build, trim, models }) {
     } catch {}
   }
   for (const route of DYNAMIC_SHELL_ROUTES) {
-    const html = await staticCache.match(route.htmlCacheKey)
-    if (html && (!build || buildIdOf(await html.text()) === build) && (await staticCache.match(route.rscCacheKey))) continue
+    const held = await staticCache.match(route.htmlCacheKey)
+    const html = held ? await held.text() : ""
+    const ready = html && (!build || buildIdOf(html) === build) && (await missingAssets(assetsOf(html))).length === 0
+    if (ready && (await staticCache.match(route.rscCacheKey))) continue
     try {
       const htmlResp = await fetch(route.shellUrl, { credentials: "same-origin", headers: { Accept: "text/html" } })
-      if (htmlResp.ok && !htmlResp.redirected) await staticCache.put(route.htmlCacheKey, await cloneWithoutVary(htmlResp))
+      if (htmlResp.ok && !htmlResp.redirected) await storePage([route.htmlCacheKey], htmlResp)
       const rscResp = await fetch(route.shellUrl, { credentials: "same-origin", headers: { RSC: "1", "Next-Router-Prefetch": "1" } })
       if (rscResp.ok) await staticCache.put(route.rscCacheKey, await cloneWithoutVary(rscResp))
       report.shells++
@@ -1148,7 +1159,7 @@ async function cachePages(pages) {
         headers: { Accept: "text/html" },
       })
       if (htmlResp.ok && !htmlResp.redirected) {
-        await cache.put(route.htmlCacheKey, await cloneWithoutVary(htmlResp))
+        await storePage([route.htmlCacheKey], htmlResp)
         console.log("[SW] Cached dynamic HTML shell:", route.prefix)
       }
     } catch (e) {

@@ -19,7 +19,8 @@ import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
 import { useRunways } from "@/hooks/use-runways"
 import { refreshBriefingCaches, useBriefingNote, useRouteNotes } from "@/hooks/data/use-briefings"
-import { againstPlan, differsElsewhere, isRunway, noteFromAnotherRoute, noteRunways } from "@/lib/briefing/runway-notes"
+import { procedureNamed, procedureText } from "@/lib/briefing/procedure"
+import { addForRunway, againstPlan, differsElsewhere, isRunway, noteFromAnotherRoute, noteRunways } from "@/lib/briefing/runway-notes"
 import { routeNotesText } from "@/lib/briefing/share-notes"
 import type { Briefing } from "@/lib/briefing/types"
 import { saveProcedureNote } from "@/lib/db"
@@ -50,7 +51,7 @@ export function RouteEnd({
   route,
   b = null,
   flightId = null,
-  prepared = false,
+  from,
   title,
 }: {
   end: RunwayEndOf
@@ -59,8 +60,8 @@ export function RouteEnd({
   b?: Briefing | null
   /** The flight's briefing id, which keeps the runway picked; null — picked for as long as it is looked at. */
   flightId?: string | null
-  /** `b` is another flight's, dressed as this one's. */
-  prepared?: boolean
+  /** `b` is another flight's ("TR552"), dressed as this one's: its SID or STAR is said to be that flight's. */
+  from?: string
   title?: string
 }) {
   const note = useBriefingNote("route", route)
@@ -68,7 +69,7 @@ export function RouteEnd({
   const [looked, look] = React.useState<string | null>(null)
   const pick = flightId ? kept : looked
   const setPick = flightId ? keep : look
-  const planned = plannedRunway(b, end, prepared)
+  const planned = plannedRunway(b, end, !!from)
   const runway = pick ?? planned
   const rows = END_ROWS[end]
   const airport = route.split("-")[end === "dep" ? 0 : 1]
@@ -76,6 +77,8 @@ export function RouteEnd({
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   const named = end === "dep" ? "sid" : "star"
   const elsewhere = useRouteNotes(note !== undefined)
+  // How the pilot writes this airport's runways ("02", never "02L"), off the notes for its other routes.
+  const sameEnd = elsewhere.filter((n) => n.ref !== route && n.ref.split("-")[end === "dep" ? 0 : 1] === airport).map((n) => n.procedures?.[named]?.sector ?? "")
   const ends = runwayEnds(useRunways([airport], true)[airport])
   // The runways to choose from: those the notes are written for, and the OFP's.
   const options: MenuOption<string>[] = [
@@ -107,19 +110,22 @@ export function RouteEnd({
       {rows.map(({ row, label }) => {
         const text = note?.procedures?.[row]?.sector ?? ""
         const typedPlan = note?.procedures?.[row]?.plan ?? ""
-        const name = row === "sid" ? b?.sid?.name : row === "star" ? b?.star?.name : undefined
+        const name = row === "sid" ? procedureNamed(b?.sid) : row === "star" ? procedureNamed(b?.star) : undefined
+        const shown = row === "sid" ? procedureText(b?.sid, "SID") : row === "star" ? procedureText(b?.star, "STAR", true) : undefined
         const plan = planned && runway === planned ? againstPlan(text, planned, name) : null
         // Another of the pilot's notes has this procedure differently: said until the OFP has settled which is right.
         const differs = row === named && !plan ? differsElsewhere(elsewhere, route, named, text) : null
         const other = row === named && !text ? noteFromAnotherRoute(elsewhere, route, named, name) : null
+        // The runway the OFP plans, where the note has the others only: its own line, a tap away.
+        const add = row === named && planned && !other ? addForRunway(text, planned, name, sameEnd) : null
         return (
           <div key={row} className="row-divider px-4 py-3">
             <p className="mb-1 flex items-baseline justify-between gap-3">
               <span className="text-[12px] font-semibold text-muted-foreground">{label}</span>
-              {name && (
+              {shown && (
                 <span className={cn("text-[12px] tabular-nums", plan === "differs" ? "font-semibold text-status-warning" : "text-muted-foreground")}>
-                  OFP {plan === "differs" ? "has " : ""}
-                  <span className={cn(plan !== "differs" && "font-semibold text-foreground")}>{name}</span>
+                  {from ?? "OFP"} {plan === "differs" ? "has " : ""}
+                  <span className={cn(plan !== "differs" && "font-semibold text-foreground")}>{shown}</span>
                 </span>
               )}
             </p>
@@ -129,6 +135,11 @@ export function RouteEnd({
               <button type="button" onClick={() => save(row, "sector", other.text)} className="control-surface mt-1.5 flex min-h-9 max-w-full flex-col items-start rounded-[18px] px-3 py-1.5 text-left">
                 <span className="text-[12px] font-semibold text-foreground">Use {other.route.replace("-", "–")}&apos;s</span>
                 <span className="whitespace-pre-line text-[12px] leading-snug text-muted-foreground">{other.text}</span>
+              </button>
+            )}
+            {add && (
+              <button type="button" onClick={() => save(row, "sector", add.text)} className="control-surface mt-1.5 inline-flex min-h-9 items-center rounded-full px-3 text-[12px] font-semibold tabular-nums text-foreground">
+                Add {add.line}
               </button>
             )}
             {differs && (

@@ -62,6 +62,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 |---|---|
 | `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
+| `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
 | `lib/lookup/__tests__/flightview.test.ts` | a flight's own record read off REAL answers (`fixtures/flightview/`) — arrived (OFF, the belt, the inbound), in the air (its OUT, the arrival gate at SIN, the estimate), scheduled, a number flying two legs, no such flight, an answer that is not the record rejected; local times to UTC by each end's offset (the year across New Year); the onward check (number, origin and day); OFF recorded and OUT / IN only estimates. `composite.test.ts` runs `flight/gates` on them: the record over the boards at any airport, the gateway on a refusal, the onward by the paired return and by the board scan, the record alone when the trackers' list fails, and `flight/times` |
@@ -72,6 +73,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
+| `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
@@ -84,6 +86,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
+| `lib/utils/roster/__tests__/stand-down.test.ts`, `lib/utils/__tests__/sector-picks.test.ts`, `calendar-period.test.ts` | leave onto a rostered day, on the owner's own roster: the day at HOME, a trip taken whole, never a sector flown, signed or locked; the company's codes by use; a standby's UTC date; a captain or aeroplane picked for one sector and which others are offered it, through the real stores; a calendar month or year, running and over, across New Year |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
 | `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
@@ -1284,6 +1287,11 @@ ZGHA"). They were on four pages. A flight with no brief has both pages from its
 notes alone (`EndNotes`). F-PLN keeps the route, a row to each end, the levels,
 the nav log and the frequencies; Airports folds the en-route ones with no notes.
 
+**"DCT" is no procedure** (`lib/briefing/procedure.ts`): where no STAR is filed
+the OFP prints it for the name (TR308 into Jakarta, TR699 into Changi). Shown as
+"No STAR"; read as a name, any arrival NOTAM with "DCT" in it was "DCT not
+available · planned" in red.
+
 **INIT B's EXTRA was always 0.0**: it read the OFP's "EXTRA FUEL" line, which is
 what the CAPTAIN adds (dots until then), so the dispatcher's additional fuel and
 the 60-minute top-up were shown as nothing.
@@ -1337,6 +1345,7 @@ latest is uploaded"):
 |---|---|
 | starting point | a flight with no brief shows **Start From**: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
 | what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. Listed as "Prepare · from TR438 · 22 Nov" with F-PLN and Alternates only (`PREP_KEYS`), then the Brief list; Init A, Init B and Perf wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
+| said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `EndSection`, `RouteEnd`, `notamAnswerLine`, `endAnswerLine`) |
 | nothing to start from | the Brief list holds F-PLN as the route's own notes (`RouteNotesPanel`: Procedures with Sector Info, FIR · WP · Freq — no OFP prompts) and Airports, so the community input needs no PDF |
 | top up | once the flight's brief is in, a **Top Up** row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
@@ -6168,11 +6177,8 @@ complement — is read off the duty period. A duty carrying no `fdpStartLocal`
 falls back to `reportTime`, which is the old behaviour and is wrong only for a
 delayed report.
 
-The report time also has to be moved into the **departure station's** clock from
-whichever frame the source stated it in — UTC shifts by the departure offset,
-LOCAL_BASE shifts from SGT to it, and **LOCAL_STATION is already there** and must
-not be shifted at all (it was, which is an eight-hour error on a UTC+0
-departure).
+The report time also has to be moved into the **departure station's** clock: by the
+departure's offset, since everything stored is UTC.
 
 #### TWO report times, and paragraph 10
 
@@ -6385,10 +6391,6 @@ hours given past the ordinary duties. Both are pinned in
   BLANK one (`""`, the canonical default) counts as none (`||`, not `??`). Every
   planned sector and older logbook rows carry out/in only; treating those as "no
   take-off or landing" would classify all of them as never touching the window.
-- **A LOCAL_STATION schedule report supplies no instants at all.** Its
-  departure-side and arrival-side times are in different zones and the entry
-  does not carry the arrival's offset, so it is left unclassified rather than
-  read against a clock that could be a whole timezone out.
 
 #### Verified correct
 
@@ -6857,7 +6859,7 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   Scoot "Crew Logbook Report" export: that format has **18 columns and no
   remarks column** (col 16/17 are SYNTH. DEVICES Time/Type). So this is harmless
   redundancy, not data loss — left as-is.
-- **Crew logbook CSV times are UTC** (`logbook-parser-v2.ts` ~:62-63) — verified
+- **Crew logbook CSV times are UTC** (now checked, see "Everything stored is UTC") — verified
   by cross-referencing the crew logbook export against the three **labeled**
   schedule reports (UTC / Local Base / Local Station) for the same flights: the
   logbook's dep/arr times match the **UTC** report exactly (e.g. 02/04 SIN→BKK
@@ -6927,6 +6929,20 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   a page it cannot start. The page also hands the worker the files it started
   from (`CACHE_ASSETS`, at idle): on a first visit, before the worker
   controlled it, none of them passed through the worker.
+- **A page's own code counts among its files** (25 Dec 2026). `ASSET_RE` stopped
+  at a ")", and every signed-in page's code is under `app/(app)/`, so no page was
+  ever stored or checked with its own chunk: with no signal, a page not yet
+  opened on that build died, the recovery then dropped its cached copy, and the
+  Flight Deck opened at its address. `healCaches` now also fetches a page of this
+  build whose files are missing, the flight shell is stored with its own, and
+  `recoverFromChunkError` drops nothing when the server does not answer
+  (`NEEDS_CONNECTION`). Tested by a fresh profile that opened only the Flight
+  Deck, then cold-started every route offline
+  (`PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1`, so stubs reach the worker).
+- **The PDF reader is fetched ahead** (`lib/utils/pdf-reader.ts`): two chunks,
+  ~530KB gzipped, at idle on the Briefing and Import pages, once per build,
+  mobile data included, not with Data Saver. A PDF saved to the phone at the gate
+  is then read in the air.
 - **A launch that ran an older build moves to the new one before first use.**
   The router answers a page payload from another build with a full RELOAD, so
   after a deploy the first tab tap reloaded the app. When the background
@@ -7263,6 +7279,48 @@ writes and their undo `lib/utils/add-to-roster.ts`):
   long goes over two smaller lines, then is cut; a FIGURE is never cut.
   A character Helvetica has not (陈) prints "?".
 
+### Leave onto a rostered day, a change of captain, a calendar month (25 Dec 2026)
+
+Walked on the owner's roster to 1 Jan 27. Sick, childcare and urgent leave are
+over thirty days of it, and the leave went on BESIDE the duty: the Flight Deck
+went on counting down to it, its hours stayed in the limits, and each sector was
+binned by itself.
+
+| | Rule |
+|---|---|
+| New Duty | the company's codes for the type as capsules, most used first (`knownCodes`, off the roster held): nobody remembers whether sick is PSL or CSL. One tap writes code, description and, for a standby, its window. "0600L" is 22:00Z the day before: the day chosen stays the day AT HOME (`utcDateFor`), and Start / End say theirs under them ("0600 SGT · Tue, 29 Dec") |
+| Leave, Day Off | **Take Off the Roster** (`lib/utils/roster/stand-down.ts`): the duties that REPORT on those home days, each with its switch, on. A trip is one thing, out and back; one that only lands on the day is not its duty; never one begun, signed or locked. Binned as the leave is saved, back on Undo |
+| Aircraft, PIC, SIC picked for one sector | the duty's others still on what it replaced are offered under the row, "TR425, TR434 have Wong Seng Loong · **Change Too**" (`sector-picks.ts`, `AlsoSectorsNote`; Undo). Later ones, or earlier ones not flown; the memory of the pick is the session's, nothing stored |
+| Summary › period | this month and last, this year and last, by name ("Dec 26", "2026"), beside the rolling windows: a payslip and a form go by the calendar (`calendar-period.ts`, by UTC date). A month chosen stays that month once the next begins |
+| Experience › Years | each year's sectors and block; its months open under it, and a month opens the Summary on it. Not the hours from before this logbook: they have no dates. In the shared text too |
+| Logbook as PDF | a part by year, by name: "This Year" was an empty book on 1 January |
+
+### A late duty and the one after it, a call-out, an older report (25 Dec 2026)
+
+Walked on the owner's roster with TR520 (14 Jan 27) three hours late: legal on
+its FDP, and TR248 the next morning no longer was. Nothing said so.
+
+| | Rule |
+|---|---|
+| the rest after | `restToNext` (`duty-timeline.ts`): the duty's last IN, as now expected, against the NEXT report. A delay costs twice: the rest starts later, and past ten hours on duty its minimum grows (para 3(1)(c)). The Flight Deck's duty says "Next rest 1:25 short" (after an FDP past its maximum, before one that is only close); its card has **Rest After** (with when the next duty becomes legal) while on duty, and **IN for Legal Rest**, the latest, once it is short or within the hour. Not where the next duty is over 48 hours on, nor while an IN is missing |
+| read everywhere | a later duty chosen on the timeline shows its rest as the running duty leaves it (`period` in `flight-dashboard.tsx`); `withRunningDuties` judges the next rest AGAIN (`restWhenReleased`), where it only moved the bar |
+| when a leg lands | `expectedIn` (`flight-day.ts`): the IN, else the OUT and the PLANNED BLOCK, else the schedule. A leg gone later than its whole block (three hours late, SIN–CGK) was read against its scheduled IN, now before its OUT, so "arrived" the next day: a 23:55 flight on both timelines, and a rest of 24 hours asked for |
+| the legs after it | `withRunningDuties` moves them by what each leg hands on, and the end of the duty with them, as `estimateDutyIn` does; nothing off a diverted leg, nothing past a leg whose IN is only missing |
+| the phone rings on standby | **Called Out** on the standby's card opens the Legality Check (`/fdp?selected=legal-check`) on TODAY, a report two hours on; Back is the Flight Deck. The standby is not "In Place Of": it stays and is cut at the report (para 6(6)) |
+| an older report after a command | a sector that lists this pilot as the FO is not logged PIC because they are a captain now (`isSelfFO` in the executor) |
+
+### A retime, and midnight UTC at eight in the morning (25 Dec 2026)
+
+0000Z is 0800 in Singapore, so a morning departure moved by an hour changes its
+UTC date. Three places did not know:
+
+| | Rule |
+|---|---|
+| the form | a new Scheduled Out takes the date with it, the short way round the clock (`dateForRetime`; not off blocks, not a first schedule), and says so, as a typed OUT across midnight now does. It stood a day EARLIER, and the duty with it. The store does not: a lookup writes a schedule for the date it asked about |
+| what stayed behind | `RetimeNote` under Scheduled Out (`lib/utils/retime.ts`): "Report, Scheduled In and TR537 are on the old times · **Move +2:00**", Undo. Later sectors of the duty AS IT WAS, never one flown, signed, locked or moved since. The report had stood three hours before the departure, and the FDP ran from it |
+| an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
+| Date (UTC) | the day where it leaves, under it, where that is another ("Sun, 27 Dec at WSSS") |
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -7287,6 +7345,7 @@ The app knew the runway and never put the two together
 | read | `noteParts`: a runway's part starts at its label ("25R:", "07L: 2A / 25R: 2D" on one line, "02" for any of 02L / C / R) and holds the indented lines under it; every other line is every runway's. The parts joined ARE the note: nothing is rewritten, a frequency or a time is no label |
 | in the brief (F-PLN, `ProcedureEnd`) | Departure and Arrival each name their runway: the OFP's, or the one the pilot picks (ATIS changed, no brief yet; `useRunwayPick`, per flight, per device). That runway's lines are washed, the other runways' quiet (`NoteText`'s `paint`: the mirror under the field draws the text while nobody types in it — colour only, or the field's own words would no longer sit on it). A brief it was only PREPARED from says nothing of the runway |
 | against the OFP | "OFP has VMR6A" in amber where the note names the same fix with another designator for the planned runway (`staleProcedure`): designators move with each AIRAC cycle, notes do not. Silent where the note is about another fix or another runway |
+| a runway the note lacks | "Add 32L: 1E" (`addForRunway`): the OFP's own designator for the runway it plans, written as the pilot writes that airport's runways ("02", not "02C"); offered, one tap. Checked with the rest of these rules on the 17 routes of the owner's 21 packages: every note that covers the planned runway agrees |
 | from another route | a blank SID or STAR offers the note kept for the same fix on another route of that airport ("Use WSSS–VVTS's", `noteFromAnotherRoute`); one tap copies it, nothing is copied unasked |
 | on the airport card | under the reports (`airport-notes.tsx`): STAR / APP / Taxi for the next landing there, Taxi / SID for the next departure, each read for ONE runway (`noteForRunway`) and saying which: your pick, in use, OFP, by wind, in that order. A note that names runways but not this one is shown whole. The airport's Company / Community notes fold under them. A leg flown is not listed; nothing kept, nothing drawn |
 | passed on | Share on a route's Procedures and on an airport's Your Notes (`share-notes.ts`), as text |
@@ -7369,6 +7428,36 @@ air, a four-sector day. What reads wrong only with real data:
 | 137 PIC U/S sectors unsigned, each to be opened and signed alone | the captain signs their list in one go (Experience › Not Signed Yet › **Sign 9 Sectors**, `signFlights`): the signing screen says what it covers (`covers`), a sector already signed or locked is left, Undo takes the same signature off again |
 | the return leg's Report an hour before its own Scheduled Out ("1505" where the crew reported at 0915) | "Reported for TR124" (`ReportRow`, `dutySectorsOf`) |
 | the CSV export held the month's roster as blank entries | only what is logged (`isLogged`), and the row says how many unflown were left out |
+
+### Everything stored is UTC (the owner, 25 Dec 2026)
+
+"All date and time should uniformly be stored as UTC … report import and export
+we can pre/post process the time so it stays as UTC date and time for data
+integrity." Every record is; a report is converted as it is READ, a file or a
+message says which clock it is in.
+
+| | Rule |
+|---|---|
+| a roster duty | `ScheduleEntry.timeReference` is the type `"UTC"`: a duty in a local frame does not compile. The calculator's branches for one are gone |
+| "Generated on" | the company's own clock, SINGAPORE, whatever clock the flights are in (`report-clock.ts` `COMPANY_CLOCK_OFFSET_MIN`; the owner's report of 18 Nov 26 prints 22:19, its file was made at 22:19+08:00). Read as UTC it stamped every import eight hours into the future. Stamps kept from before are 8h late: they are only ever compared with a newer report's, so they were left |
+| the crew logbook report | never says which clock it is in. `logbookFrame`: what it states, else its own BLOCK times (between two zones only one reading adds up: station time), else the flights already logged (all exactly 8 hours away: the base's clock); three flights at least, else UTC. One in another clock is CONVERTED (`rowToUtc`, the date with the OUT) and the import says so |
+| flown or still ahead | `isPlannedRow`: on blocks after the report was generated, to the minute. By the date alone the evening flight on a morning's report was logged as FLOWN, on its schedule |
+| proof | `utc-storage.test.ts`: the same days printed in UTC, Local Base and Local Station, through both REAL parsers, store the same dates and times |
+| periods | the Summary's "28 days" and "this month" are counted from the UTC date, as flights are dated; from the phone's date they were a day short each morning until 0800 |
+| exports | the CSV's date column is "Date (UTC)"; the PDF says dates and times are UTC |
+| not a time | a day off, leave and a document's last valid day are calendar DAYS at home, with no time to convert. `getCurrencyStatus` counts them on Singapore's calendar wherever the phone is |
+
+### The month ahead (25 Dec 2026)
+
+A new roster is read for the month before any one duty, and the import said only
+what it had written. **Rest of December / January Roster** on Import & Export
+(`lib/utils/roster/month-ahead.ts`, pure; `components/import/month-ahead.tsx`):
+flying, days off with leave and standbys, layovers, early reports (0400–0659 at
+home), overnight duties (through 0200–0459), first time to a place and with a
+crew member, the closest limit and its day, a document's last valid day, and
+what is wrong with it. Months are HOME's, by the report. What is wrong is
+`rosterFindings` (`roster-findings.ts`), the ONE list the FDP page draws too;
+a row goes there.
 
 ### The design audit's rules (Android and iOS, Dec 2026)
 
@@ -7805,7 +7894,7 @@ When making changes, be aware of these high-impact files:
 - Do not read the window of circadian low against a duty period or a cruise — it is defined "in relation to a **take-off or landing**", 0200–0459. A sector airborne at 2310 and landing at 0650 is over the window for its whole middle and touches neither end of it
 - Do not track paragraph 4 inside `calculateRestPeriod` — 4(2) reacts to the two duties BEFORE the one whose rest is being measured, so neither duty in a pair can see it. `calculateAllRestPeriods` carries a `CircadianState` (`stepCircadian`): two consecutive disruptive FDPs make 24 hours OWED before every disruptive one until a DAY OFF (34h with a local night) ends the series; an ordinary FDP breaks the run but does NOT discharge it, and neither does a 24-hour rest. And do not ask 24 hours before a disruptive duty merely because the one before was ordinary — a series runs between days off (the owner's reading, tested against the owner's rosters), so that rest is paragraph 3's
 - Do not draw an FDP breach to the sign-off, or the FDP maximum round the whole duty — the FDP ends at the last on-blocks (`fdpEndMs`, `fdpLimitMs`), and the post-flight half hour after it is duty. And do not start the rest bar at the sign-off: rest commences an hour later (`RestBefore.startMs`)
-- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong. A LOCAL_STATION schedule report is the opposite case and is left unclassified on purpose: its departure-side and arrival-side times are in different zones the entry cannot resolve
+- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong.
 - Do not count only the LONGEST sector for the para 14(2) adjustment — the schedule says long sectorS. Two 8-hour sectors are 4 effective sectors under Table A, not 3, and under-counting raises the FDP maximum. Pass `sectorMinutes: number[]`, and carry `DutyPeriod.sectorMinutes` through `mergeAdjacentDutyPeriods` or a merged overnight silently loses the adjustment
 - Do not apply the para 14(2) long-sector adjustment to an augmented crew or to Table C — it applies where the crew "only consists of 2 pilots", and an augmented crew's ceiling comes from para 15 instead
 - Do not grant the augmented-crew extension without `inFlightRestFacilities === true` — para 15(3)(b) forbids any extension without rest facilities, and UNKNOWN must withhold it rather than assume in favour of a longer duty
@@ -7834,7 +7923,6 @@ When making changes, be aware of these high-impact files:
 - Do not clamp a duty's report to midnight of its flights' date — a 00:30Z departure reports at 23:30Z the DAY BEFORE. Put the duty on the date it was reported for (`dutyDate` in `createDutyPeriodFromFlightGroup`), so every reader building an instant from `date` + `reportTime` gets the right one; keep its id on the flights' date
 - Do not compute an FDP maximum anywhere but `deriveMaxFDP` — it is the ONE derivation, and every stage (both producers, the overnight merge, the acclimatisation pass, the hypothetical-duty builders) goes through it. Four sites recomputing it from whatever inputs each had is what put 10:15 on a duty the schedule allows 12:15 for
 - Do not enter Table A on `reportTime`. That is when the duty STARTED; the table is entered on `fdpStartLocal`, which is the **original** (scheduled) reporting time in the DEPARTURE station's clock. Para 10(a) is explicit — a delay under 4 hours keeps the maximum on the original report while the FDP starts at the actual one — and a 23-minute pushback on a 2150 report crosses into the 2200–0559 band and takes an hour and a half off the maximum, which then reads as an exceedance the pilot never committed
-- Do not shift a LOCAL_STATION report time by the departure offset — it is ALREADY the local time where the crew member reports, so shifting double-counts (eight hours, two bands of Table A, on a UTC+0 departure). UTC shifts by the departure offset; LOCAL_BASE shifts from SGT to it
 - Do not HARDCODE an FDP maximum, ever. Under CAAS Reg 14 it moves with report time, sectors, crew complement, acclimatisation and the long-sector adjustment; `DutyPeriod.maxFdpMinutes` already holds the figure `calculateMaxFDP` computed for THAT duty, and `fdpTableUsed` is printed beside it so it can be checked. A duty with no computed maximum shows a dash, not a default — a default is a number somebody might fly to
 - Do not add a 7-day duty figure to the dashboard. CAAS imposes 14-day and 28-day duty caps (Reg 12) and 28-day/12-month flight caps (Reg 107); a 7-day limit is not in the regulation and printing one is worse than printing none
 - Do not turn the legal page back into a stack of glass cards — six cards' borders, radii and margins cost ~120px of a phone's height, which is the difference between it fitting and not. One surface, hairline `divide-y` rules. And keep it `max-h-full`, not `h-full`: stretching makes the one `flex-1` section absorb every spare pixel and leaves a hole under the last requirement
@@ -8158,6 +8246,10 @@ When making changes, be aware of these high-impact files:
 - Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
+- Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
+- Do not read an OFP's SID or STAR name raw — `procedureNamed` to match by, `procedureText` to show ("DCT" is none filed)
+- Do not write a date beside times on another clock: the Flight Deck's leg takes its day from its OUT on the display clock (`displayDayKey`) — "26 DEC" over "06:50 AM" was the 27th at Changi
+- Do not narrow `ASSET_RE` in sw.js, or store a page or shell but through `storePage`; and do not call `import("unpdf")` anywhere but `loadPdfReader`
 - Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
 - Do not colour a whole answer by its worst part: the headline and each part have a tone of their own (`Answer`)
 - Do not show a note as a text box until it is tapped, focus it outside the tap, or close it on the press that leaves it; and do not draw a note's words from anything but slices of its text
@@ -8427,4 +8519,15 @@ When making changes, be aware of these high-impact files:
 - Do not take "Today" for a flight's date off the device's calendar — a flight is dated in UTC (`DatePicker`'s `utc`); at six in the morning in Singapore they are a day apart
 - Do not print an FDP past the moment a leg that was never logged was due (`unloggedFromMs`), or date a document's expiry by the day after its last valid one
 - Do not call a day "Nothing rostered" for home when the pilot landed away in its first hours — away by the END of the day is away
+- Do not put leave or a day off on the roster beside the duty it is instead of — say what is rostered then and take it off with it (`dutiesOnDays`), by the day at HOME, never silently
+- Do not offer a "This Year" or "This Month" by that name alone — name it, and offer the one just finished: on the 1st it is empty
+- Do not change another sector because one was changed — offer it (`AlsoSectorsNote`), and never one flown before the change
 - Do not write a second airport-notes or defects field — `own-notes.tsx` is the one the briefing and both pages use
+- Do not read a flight's IN as `inTime || scheduledIn` where it is off blocks — `expectedIn`: the scheduled IN can be before the OUT, and "the next day" then makes a 24-hour flight
+- Do not move a rest (a late duty, an estimate) without judging it again — `restWhenReleased`; its minimum depends on how long the duty before it ran
+- Do not match an imported sector to a flight by an equal UTC date alone — midnight UTC is 0800 in Singapore (`acrossMidnight`); and write the report's `date` with its times, never let the store work one out from them
+- Do not move the rest of a duty because one flight was retimed — offer it (`RetimeNote`)
+- Do not store a date or time in anything but UTC, or give `ScheduleEntry.timeReference` another value — convert where a report is read, and add its clock to `utc-storage.test.ts`
+- Do not read a report's "Generated on" as UTC (it is Singapore's clock), or call a sector flown because its DATE is not after the report's (`isPlannedRow`)
+- Do not count a period back from the phone's date — `todayIso` is UTC
+- Do not work out a roster's findings anywhere but `rosterFindings`

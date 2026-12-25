@@ -1191,3 +1191,63 @@ describe("reconcileRoster — relief pilots on an EXISTING flight", () => {
     expect(crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ id: "p-so", name: "Joe C.", role: "Relief Pilot" }] })))).toBeUndefined();
   });
 });
+
+// ============================================================
+// One leg either side of midnight UTC (0800 in Singapore)
+// ============================================================
+
+describe("reconcileRoster — a leg across midnight UTC (Dec 2026)", () => {
+  const RANGE = { start: "2026-04-01", end: "2026-04-30" };
+  const run = (sector: Partial<ParsedSector>, flight: Partial<FlightLog>, more: Partial<FlightLog>[] = []) =>
+    reconcileRoster({ sectors: [makeSector(sector)], existingFlights: [flight, ...more].map((f) => makeFlight(f)), csvDateRange: RANGE });
+  const dateChange = (op: ReturnType<typeof run>[number]) => ("changes" in op ? op.changes.find((c) => c.field === "date") : undefined);
+
+  it("a flight ahead retimed from 0650 to 0810 of one Singapore morning is the same flight, a UTC day on", () => {
+    const ops = run(
+      { date: "2026-04-27", scheduledOut: "00:10", scheduledIn: "02:25", actualOut: undefined, actualIn: undefined },
+      { id: "x", date: "2026-04-26", scheduledOut: "22:50", scheduledIn: "01:05", outTime: "", inTime: "", blockTime: "00:00", sicTime: "00:00" },
+    );
+    expect(ops).toHaveLength(1);
+    expect("flight" in ops[0] && ops[0].flight.id).toBe("x");
+    expect(dateChange(ops[0])).toEqual({ field: "date", from: "2026-04-26", to: "2026-04-27" });
+  });
+
+  it("a red-eye off blocks after midnight finds its row still dated by the schedule", () => {
+    const ops = run(
+      { date: "2026-04-15", scheduledOut: "23:55", scheduledIn: "02:10", actualOut: "00:28", actualIn: "02:40" },
+      { date: "2026-04-14", scheduledOut: "23:55", scheduledIn: "02:10", outTime: "", inTime: "" },
+    );
+    expect(ops).toHaveLength(1);
+    expect(dateChange(ops[0])?.to).toBe("2026-04-15");
+  });
+
+  it("one the pilot has logged keeps its day when the report has no times yet", () => {
+    const ops = run(
+      { date: "2026-04-14", scheduledOut: "23:55", scheduledIn: "02:10", actualOut: undefined, actualIn: undefined },
+      { date: "2026-04-15", scheduledOut: "23:55", scheduledIn: "02:10", outTime: "00:28", inTime: "02:40" },
+    );
+    expect(ops).toHaveLength(1);
+    expect(ops[0].kind).not.toBe("create");
+    expect(dateChange(ops[0])).toBeUndefined();
+  });
+
+  it("the same number the next day is another flight, and the same date is taken first", () => {
+    const at = { scheduledOut: "00:10", scheduledIn: "02:25", outTime: "", inTime: "" };
+    const next = run({ date: "2026-04-27", scheduledOut: "00:10", scheduledIn: "02:25", actualOut: undefined, actualIn: undefined }, { date: "2026-04-26", ...at });
+    expect(next.map((o) => o.kind).sort()).toEqual(["create", "delete_missing"]);
+    const both = run(
+      { date: "2026-04-27", scheduledOut: "00:10", scheduledIn: "02:25", actualOut: undefined, actualIn: undefined },
+      { id: "eve", date: "2026-04-26", ...at, scheduledOut: "22:50", scheduledIn: "01:05" },
+      [{ id: "same", date: "2026-04-27", ...at }],
+    );
+    expect(both.find((o) => o.kind !== "delete_missing" && "flight" in o && o.flight.id === "same")).toBeDefined();
+  });
+
+  it("another route under the number is not", () => {
+    const ops = run(
+      { date: "2026-04-27", scheduledOut: "00:10", scheduledIn: "02:25", actualOut: undefined, actualIn: undefined },
+      { date: "2026-04-26", scheduledOut: "22:50", scheduledIn: "01:05", outTime: "", inTime: "", arrivalIata: "SGN", arrivalIcao: "VVTS" },
+    );
+    expect(ops.some((o) => o.kind === "create")).toBe(true);
+  });
+});

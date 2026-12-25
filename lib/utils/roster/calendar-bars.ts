@@ -24,6 +24,7 @@
  * `dayKeyAt` in the display zone, the same rule the roster's agenda uses.
  */
 
+import { expectedIn } from "@/lib/utils/flight-day"
 import { groupDutyRuns, isWholeDayDuty } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
@@ -228,7 +229,7 @@ export function buildCalendarSpans(
   for (const flight of flights) {
     const simulator = isSimulatorEntry(flight)
     const startMs = utcInstant(flight.date, flight.outTime || flight.scheduledOut)
-    let endMs = utcInstant(flight.date, flight.inTime || flight.scheduledIn)
+    let endMs = utcInstant(flight.date, expectedIn(flight))
     if (startMs !== null && endMs !== null && endMs <= startMs) endMs += DAY_MS
     if (simulator) {
       // A simulator session is the logbook's own entry — shown whatever the

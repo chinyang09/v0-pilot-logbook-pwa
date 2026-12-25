@@ -20,6 +20,9 @@ import {
   sectorDates,
 } from "../flight-window";
 
+// The window is a day wider each side than what it covers: one leg can be dated
+// either side of midnight UTC (`matchTier`).
+
 /** The header line of the report that produced the duplicates. */
 const JANUARY = { start: "2026-01-01", end: "2026-01-31" };
 
@@ -30,7 +33,7 @@ describe("flightMatchWindow", () => {
       "2026-01-31",
       "2026-02-01",
     ]);
-    expect(window).toEqual({ start: "2026-01-01", end: "2026-02-01" });
+    expect(window).toEqual({ start: "2025-12-31", end: "2026-02-02" });
 
     // …which is what puts the existing 1 Feb flight back in the pool.
     expect(inWindow("2026-02-01", window)).toBe(true);
@@ -39,14 +42,14 @@ describe("flightMatchWindow", () => {
   it("covers a sector that starts before the stated range", () => {
     // The mirror case: a duty that began the evening before the range opens.
     const window = flightMatchWindow(JANUARY, ["2025-12-31", "2026-01-02"]);
-    expect(window.start).toBe("2025-12-31");
-    expect(window.end).toBe("2026-01-31");
+    expect(window.start).toBe("2025-12-30");
+    expect(window.end).toBe("2026-02-01");
   });
 
-  it("leaves the range alone when every sector falls inside it", () => {
+  it("stays at the range and its day either side when every sector falls inside it", () => {
     expect(
       flightMatchWindow(JANUARY, ["2026-01-05", "2026-01-20"])
-    ).toEqual(JANUARY);
+    ).toEqual({ start: "2025-12-31", end: "2026-02-01" });
   });
 
   it("falls back to the sectors when there is no header range", () => {
@@ -57,7 +60,7 @@ describe("flightMatchWindow", () => {
       { start: "", end: "" },
       ["2026-03-04", "2026-03-01", "2026-03-09"]
     );
-    expect(window).toEqual({ start: "2026-03-01", end: "2026-03-09" });
+    expect(window).toEqual({ start: "2026-02-28", end: "2026-03-10" });
   });
 
   it("matches everything when there is neither a range nor a sector", () => {
@@ -67,7 +70,7 @@ describe("flightMatchWindow", () => {
   });
 
   it("ignores a sector with no date", () => {
-    expect(flightMatchWindow(JANUARY, ["", "2026-01-10", ""])).toEqual(JANUARY);
+    expect(flightMatchWindow(JANUARY, ["", "2026-01-10", ""])).toEqual({ start: "2025-12-31", end: "2026-02-01" });
   });
 });
 

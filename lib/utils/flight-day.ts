@@ -76,6 +76,22 @@ export function scheduledInMs(f: Timed & { date: string }): number | null {
 }
 
 /**
+ * The clock time a flight is, or will be, on blocks: its IN; off blocks and
+ * not down yet, its OUT and the planned block; before that, the schedule.
+ * "" when nothing says. The scheduled IN alone was read against the actual
+ * OUT: a leg gone later than its whole block (three hours late, SIN–CGK) then
+ * "arrived" before it left, so the next day — a 23:55 flight on the timeline,
+ * a day's duty, and a rest too short (Dec 2026).
+ */
+export function expectedIn(f: Timed & { inTime?: string | null }): string {
+  if (f.inTime) return f.inTime
+  if (!isClock(f.outTime) || !isClock(f.scheduledOut) || !isClock(f.scheduledIn)) return f.scheduledIn || ""
+  const block = (minutesOf(f.scheduledIn) - minutesOf(f.scheduledOut) + DAY_MIN) % DAY_MIN
+  const m = (minutesOf(f.outTime) + block) % DAY_MIN
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
+}
+
+/**
  * The UTC date a flight ARRIVES on: its IN (after midnight when earlier in the
  * day than its OUT), else its scheduled IN, else the date it is keyed on.
  */
@@ -101,6 +117,21 @@ const retimed = (was?: string | null, now?: string | null) => {
   if (!isClock(was) || !isClock(now)) return 0
   const d = minutesOf(now) - minutesOf(was)
   return d > DAY_MIN / 2 ? d - DAY_MIN : d < -DAY_MIN / 2 ? d + DAY_MIN : d
+}
+
+/**
+ * The date of a flight not yet flown once its SCHEDULED OUT changes: a retime
+ * is the short way round the clock, so 22:50 to 00:10 is eighty minutes later
+ * and the next day — 0650 to 0810 of one morning in Singapore. Left on the old
+ * date it read as nearly a day EARLIER, and the duty with it. The date
+ * unchanged off blocks (it is the OUT's), and where no schedule was there.
+ */
+export function dateForRetime(
+  row: { date: string; outTime?: string | null; scheduledOut?: string | null },
+  scheduledOut: string | null | undefined,
+): string {
+  if (!row.date || isClock(row.outTime) || !isClock(row.scheduledOut) || !isClock(scheduledOut)) return row.date
+  return shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
 }
 
 /**

@@ -3,7 +3,7 @@
  * sectors inside — and the summary of whatever range is in view.
  */
 import { describe, expect, it } from "vitest"
-import { buildDutyTimeline, pointerState, withRunningDuties } from "../duty-timeline"
+import { buildDutyTimeline, pointerState, restToNext, withRunningDuties } from "../duty-timeline"
 import { RUNNING_BACKSTOP_MIN } from "../running-duty"
 import { SCENARIO_DUTY_PREFIX } from "../fdp-calculator"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -364,12 +364,96 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     const bs = buildDutyTimeline([duty({ id: "d1", flightIds: ["a", "b"] })], new Map([firstLate, backLater].map((f) => [f.id, f])))
     const [d1] = withRunningDuties(bs, now)
     expect(d1.sectors[0].inMs).toBe(now)
-    expect(d1.sectors[1].inMs).toBe(bs[0].sectors[1].inMs)
-    expect(d1.fdpEndMs).toBe(bs[0].fdpEndMs)
+    // The way back waits for it: forty minutes late in, forty late out — and in.
+    expect(d1.sectors[1].outMs).toBe(bs[0].sectors[1].outMs + 40 * 60_000)
+    expect(d1.sectors[1].inMs).toBe(bs[0].sectors[1].inMs + 40 * 60_000)
   })
 
   it("never runs a duty whose sectors are all on blocks", () => {
     const flown = buildDutyTimeline([duty({ id: "d1", flightIds: ["a"] })], byId)
     expect(withRunningDuties(flown, at("2026-11-03T12:00:00Z"))).toBe(flown)
+  })
+})
+
+describe("a leg gone later than its whole block (Dec 2026)", () => {
+  // Scheduled 01:15–04:05, off blocks 04:10: due in 07:00, not 04:05 tomorrow.
+  const late = flight({ id: "a", outTime: "04:10", inTime: "", scheduledOut: "01:15", scheduledIn: "04:05" })
+  const back = flight({ id: "b", flightNumber: "TR311", outTime: "", inTime: "", scheduledOut: "05:05", scheduledIn: "08:00" })
+  const period = duty({ id: "d1", flightIds: ["a", "b"], reportTime: "00:15", debriefTime: "08:30", fdpEndTime: "08:00", dutyMinutes: 495, isFuture: true })
+  const blocks = buildDutyTimeline([period], new Map([late, back].map((f) => [f.id, f])))
+
+  it("lands its planned block after it left", () => {
+    expect(blocks[0].sectors[0].inMs).toBe(at("2026-11-03T07:00:00Z"))
+  })
+
+  it("takes the way back, and the end of the duty, with it", () => {
+    const [d1] = withRunningDuties(blocks, at("2026-11-03T05:30:00Z"))
+    expect(d1.sectors[1].outMs).toBe(at("2026-11-03T08:00:00Z"))
+    expect(d1.fdpEndMs).toBe(at("2026-11-03T10:55:00Z"))
+    expect(d1.endMs).toBe(at("2026-11-03T11:25:00Z"))
+    // Not missing: it is not due until then.
+    expect(withRunningDuties(blocks, at("2026-11-03T09:30:00Z"), new Map([["a", at("2026-11-03T07:05:00Z")]]))[0].unlogged).toBeUndefined()
+  })
+
+  it("hands nothing on from a leg that landed somewhere else", () => {
+    const [d1] = withRunningDuties(
+      buildDutyTimeline([period], new Map([{ ...late, diversion: { icao: "VVDN", iata: "DAD", timezone: 7, at: 1 } } as typeof late, back].map((f) => [f.id, f]))),
+      at("2026-11-03T05:30:00Z"),
+    )
+    expect(d1.sectors[1].outMs).toBe(at("2026-11-03T05:05:00Z"))
+  })
+})
+
+describe("restToNext — tonight's delay is tomorrow's rest (Dec 2026)", () => {
+  // Report 04:00Z, last in 11:30Z; the next report is 01:30Z: 12:30 of rest as rostered.
+  const out = flight({ id: "a", outTime: "05:00", inTime: "", scheduledOut: "05:00", scheduledIn: "11:30" })
+  const next = flight({ id: "c", date: "2026-11-04", flightNumber: "TR312", outTime: "", inTime: "", scheduledOut: "02:30", scheduledIn: "05:00" })
+  const blocks = buildDutyTimeline(
+    [
+      duty({ id: "d1", flightIds: ["a"], isFuture: false, reportTime: "04:00", debriefTime: "12:00", fdpEndTime: "11:30", dutyMinutes: 480, sectorCount: 1 }),
+      duty({
+        id: "d2",
+        date: "2026-11-04",
+        flightIds: ["c"],
+        isFuture: true,
+        sectorCount: 1,
+        reportTime: "01:30",
+        dutyMinutes: 240,
+        debriefTime: "05:30",
+        restBefore: { restMinutes: 750, requiredRestMinutes: 600, compliant: true, rule: "3a", includesLocalNight: true, precedingDutyMinutes: 480 } as DutyPeriod["restBefore"],
+      }),
+    ],
+    new Map([out, next].map((f) => [f.id, f])),
+  )
+
+  it("on time: the rest the roster gives", () => {
+    const r = restToNext(blocks, "d1", at("2026-11-03T11:30:00Z"))!
+    expect(r.next.id).toBe("d2")
+    expect(r.rest.minutes).toBe(750)
+    expect(r.rest.compliant).toBe(true)
+  })
+
+  it("late: less rest AND more of it owed, once the duty passes ten hours", () => {
+    // In 13:40: 10:10 on duty, so 11 hours (para 3(1)(c)); 15:10 to 01:30 is 10:20.
+    const r = restToNext(blocks, "d1", at("2026-11-03T13:40:00Z"))!
+    expect(r.rest.minutes).toBe(620)
+    expect(r.rest.requiredMinutes).toBe(660)
+    expect(r.rest.compliant).toBe(false)
+    expect(r.rest.minimumEndMs).toBe(at("2026-11-04T02:10:00Z"))
+    // The last IN that keeps it: ten hours on duty is still ten hours' rest.
+    expect(r.latestInMs).toBe(at("2026-11-03T13:30:00Z"))
+    expect(restToNext(blocks, "d1", r.latestInMs!)!.rest.compliant).toBe(true)
+    expect(restToNext(blocks, "d1", r.latestInMs! + 60_000)!.rest.compliant).toBe(false)
+  })
+
+  it("says nothing with no duty after it", () => {
+    expect(restToNext(blocks, "d2", at("2026-11-04T05:00:00Z"))).toBeNull()
+  })
+
+  it("a duty running late has its next rest judged again, not only moved", () => {
+    const [, d2] = withRunningDuties(blocks, at("2026-11-03T14:00:00Z"), new Map([["a", at("2026-11-03T13:55:00Z")]]))
+    expect(d2.restBefore!.compliant).toBe(false)
+    expect(d2.restBefore!.status).toBe("short")
+    expect(d2.restBefore!.requiredMinutes).toBe(660)
   })
 })

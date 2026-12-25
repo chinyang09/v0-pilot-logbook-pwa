@@ -20,6 +20,7 @@
  * is said as "check times" — never as clear. Pure.
  */
 
+import { procedureNamed } from "./procedure"
 import type { Briefing, Intam, Notam } from "./types"
 import { notamTitle } from "./notam-text"
 
@@ -345,7 +346,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         }
         // A programme that closes nothing at this hour is no news for this flight.
         if (/CLOSURE|CLSD/.test(upperTitle) && /\bR(WY|UNWAY)\b/.test(upperTitle) && runwayClosures(n, p.fromMs, p.toMs).length) continue
-        const proc = p.role === "departure" ? b.sid?.name : p.role === "destination" ? b.star?.name : ""
+        const proc = p.role === "departure" ? procedureNamed(b.sid) : p.role === "destination" ? procedureNamed(b.star) : ""
         if (proc && OUT.test(text) && text.replace(/[\s-]/g, "").includes(proc.toUpperCase())) {
           add(n, p.why, `${proc} not available · planned`, "stop", check)
           continue

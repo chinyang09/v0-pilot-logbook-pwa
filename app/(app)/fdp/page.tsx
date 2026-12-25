@@ -1,6 +1,7 @@
 "use client"
 
 import { Component, useCallback, useMemo, useState, useEffect, useRef, type ReactNode, type ErrorInfo } from "react"
+import { useSearchParams } from "next/navigation"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { HeaderIconButton } from "@/components/ui/header-controls"
@@ -96,7 +97,9 @@ export default function FDPPage() {
 
   const { selectedId, setDetailContent, setSelectedId } = useDetailPanel()
   const [scenarioResult, setScenarioResult] = useState<LegalityResult | null>(null)
-  const [quickCheckOpen, setQuickCheckOpen] = useState(false)
+  // Opened on the check from the Flight Deck's standby card ("Called Out"): Back goes there.
+  const arrived = useSearchParams().get("selected")
+  const [quickCheckOpen, setQuickCheckOpen] = useState(arrived === "legal-check")
   /** The commander's discretion being recorded: `extend:<flight>` / `shorten:<flight>` (`divert-key.ts`). */
   const [recording, setRecording] = useState<string | null>(null)
   const panelOpen = quickCheckOpen || recording !== null
@@ -166,7 +169,7 @@ export default function FDPPage() {
   // and only refresh the panel content (when it is open) when its props change.
   const prevOpenRef = useRef<string | null>(null)
   useEffect(() => {
-    const showing = recording ?? (quickCheckOpen ? "legal-check" : null)
+    const showing = recording ?? (quickCheckOpen && !isLoading ? "legal-check" : null)
     const was = prevOpenRef.current
     prevOpenRef.current = showing
 
@@ -176,7 +179,7 @@ export default function FDPPage() {
       const target = extend ?? parseShortenKey(recording)
       if (target) setDetailContentRef.current(<DiscretionPanel key={recording} flightId={target.flightId} kind={extend ? "fdp" : "rest"} onDone={() => setRecording(null)} />)
       setSelectedIdRef.current(recording)
-    } else if (quickCheckOpen) {
+    } else if (showing) {
       // Refresh panel content whenever relevant props change (the duty periods)
       setDetailContentRef.current(
         <LegalityCheckPanel
@@ -201,7 +204,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, recording, allDutyPeriods, flightsById, currencies, keepDraft, closeCheck, takeResult])
+  }, [quickCheckOpen, isLoading, recording, allDutyPeriods, flightsById, currencies, keepDraft, closeCheck, takeResult])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open

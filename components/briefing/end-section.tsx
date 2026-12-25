@@ -20,6 +20,7 @@ import { useDetailPanel } from "@/hooks/use-detail-panel"
 import type { RunwayEndOf } from "@/hooks/use-runway-pick"
 import { concernText } from "@/lib/briefing/flight-wx"
 import { routeRef } from "@/lib/briefing/ids"
+import { procedureText } from "@/lib/briefing/procedure"
 import { flightClock } from "@/lib/briefing/significant"
 import { stationLocal } from "@/lib/utils/station-local"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
@@ -31,7 +32,7 @@ import { NotamRow } from "./notam-row"
 import { useNotamViews } from "./notam-views"
 import { AirportNotesSection } from "./own-notes"
 import { Fig, kg } from "./parts"
-import { plannedRunway, RouteEnd } from "./route-end"
+import { RouteEnd } from "./route-end"
 
 const nameOf = (end: RunwayEndOf) => (end === "dep" ? "Departure" : "Arrival")
 
@@ -45,8 +46,9 @@ export function EndNotes({ end, dep, arr, flightId }: { end: RunwayEndOf; dep: s
   )
 }
 
-export function EndSection({ end, record, prepared, flightId }: { end: RunwayEndOf; record: BriefingRecord; prepared: boolean; /** The flight this page is about — with a brief borrowed from another, not that one's. */ flightId: string | null }) {
+export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; record: BriefingRecord; /** The flight whose brief this one is only prepared from ("TR552"): its runway, SID, load and bulletin are named as that one's. */ from?: string; /** The flight this page is about — with a brief borrowed from another, not that one's. */ flightId: string | null }) {
   const b = record.data!
+  const prepared = !!from
   const a = useFlightAnswers(b, prepared ? null : record.id)
   const { setSelectedId } = useDetailPanel()
   const { preferences } = usePreferences()
@@ -63,23 +65,30 @@ export function EndSection({ end, record, prepared, flightId }: { end: RunwayEnd
   const flagged = views.all.filter((v) => v.status === "flagged" && v.notam.location === icao && !picked.some((n) => n.notam.key === v.key))
   const rest = views.all.filter((v) => v.notam.location === icao).length - picked.length - flagged.length
   const weight = end === "dep" ? { label: "TOW", kg: a.plan.towKg, max: Math.min(b.weights.tow.max ?? Infinity, b.rtow?.rtowKg ?? Infinity) } : { label: "LW", kg: a.plan.lwKg, max: b.weights.lw.max ?? Infinity }
+  const had = { runway: end === "dep" ? b.route.depRunway : b.route.arrRunway, name: end === "dep" ? procedureText(b.sid, "SID") : procedureText(b.star, "STAR") }
   return (
     <div className="space-y-4">
       <FormSection>
-        <div className="grid grid-cols-3 divide-x divide-border/70">
+        <div className={cn("grid", prepared ? "grid-cols-2" : "grid-cols-3", "divide-x divide-border/70")}>
           <Fig label={end === "dep" ? "STD" : "STA"} value={atMs !== null ? clock(atMs) : "—"} sub={local?.split(" · ")[0].replace(/ at .*$/, " local")} />
-          <Fig label="Runway" value={plannedRunway(b, end, prepared) ?? "—"} sub={end === "dep" ? b.sid?.name : b.star?.name} />
-          {/* Another flight's load says nothing of this one's. */}
-          <Fig label={weight.label} value={prepared ? "—" : kg(weight.kg)} sub={prepared || !Number.isFinite(weight.max) ? undefined : `max ${kg(weight.max)}`} />
+          {prepared ? (
+            // Another flight's load says nothing of this one's, and its runway was its own day's.
+            <Fig label={`${from} had`} value={had.runway || "—"} sub={had.name} />
+          ) : (
+            <>
+              <Fig label="Runway" value={had.runway || "—"} sub={had.name} />
+              <Fig label={weight.label} value={kg(weight.kg)} sub={Number.isFinite(weight.max) ? `max ${kg(weight.max)}` : undefined} />
+            </>
+          )}
         </div>
       </FormSection>
-      <RouteEnd end={end} route={routeRef(b.flight.dep, b.flight.arr)} b={b} flightId={flightId} prepared={prepared} title={end === "dep" ? "Taxi and SID" : "STAR, Approach and Taxi"} />
+      <RouteEnd end={end} route={routeRef(b.flight.dep, b.flight.arr)} b={b} flightId={flightId} from={from} title={end === "dep" ? "Taxi and SID" : "STAR, Approach and Taxi"} />
       {verdict && (
         <FormSection title="Weather">
           <VerdictRow v={verdict} wx={a.wx} clock={clock} now={now} />
         </FormSection>
       )}
-      <FormSection title="NOTAMs">
+      <FormSection title={prepared ? `NOTAMs · ${from}'s Bulletin` : "NOTAMs"}>
         {picked.map((n) => (
           <NotamRow key={n.key} v={views.of(n.notam)} briefingId={record.id} lead={{ headline: n.headline, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
         ))}
@@ -88,11 +97,13 @@ export function EndSection({ end, record, prepared, flightId }: { end: RunwayEnd
         ))}
         <button type="button" onClick={() => setSelectedId("notams")} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[13px] text-muted-foreground active:bg-secondary/50">
           {picked.length + flagged.length === 0
-            ? rest > 0
-              ? `Nothing that affects this flight · ${rest} in the bulletin`
-              : "None in the bulletin"
+            ? prepared
+              ? `Nothing found in ${from}'s bulletin. This flight's own is not in yet`
+              : rest > 0
+                ? `Nothing that affects this flight · ${rest} in the bulletin`
+                : "None in the bulletin"
             : rest > 0
-              ? `${rest} more in the bulletin`
+              ? `${rest} more in ${prepared ? `${from}'s` : "the"} bulletin`
               : "The whole bulletin"}
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>

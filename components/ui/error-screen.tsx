@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
-import { canRecoverFromChunkError, isChunkLoadError, recoverFromChunkError } from "@/lib/utils/chunk-recovery"
+import { NEEDS_CONNECTION, canRecoverFromChunkError, isChunkLoadError, recoverFromChunkError } from "@/lib/utils/chunk-recovery"
 import { cn } from "@/lib/utils"
 
 export function ErrorScreen({
@@ -24,10 +24,18 @@ export function ErrorScreen({
   fullScreen?: boolean
 }) {
   // Decided once, at mount: a chunk failure we have not just reloaded for.
-  const [updating] = useState(() => isChunkLoadError(error) && canRecoverFromChunkError())
+  const [updating, setUpdating] = useState(() => isChunkLoadError(error) && canRecoverFromChunkError())
+
+  const [offline, setOffline] = useState(false)
 
   useEffect(() => {
-    if (updating) void recoverFromChunkError()
+    if (updating) {
+      void recoverFromChunkError().then((ok) => {
+        if (ok) return
+        setOffline(true)
+        setUpdating(false)
+      })
+    }
     else console.error("[App] Error boundary caught:", error)
   }, [updating, error])
 
@@ -45,8 +53,8 @@ export function ErrorScreen({
         </div>
       ) : (
         <div className="max-w-sm text-center">
-          <h2 className="mb-1 text-lg font-semibold text-foreground">{title}</h2>
-          <p className="mb-6 text-sm text-muted-foreground">{message}</p>
+          <h2 className="mb-1 text-lg font-semibold text-foreground">{offline ? NEEDS_CONNECTION.title : title}</h2>
+          <p className="mb-6 text-sm text-muted-foreground">{offline ? NEEDS_CONNECTION.message : message}</p>
           <div className="flex justify-center gap-3">
             {onRetry && (
               <button

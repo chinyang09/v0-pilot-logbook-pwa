@@ -200,7 +200,7 @@ function summaryPage(input: LogbookPdfInput, sofar: readonly FlightLog[], range:
   if (types.length > 0) block(page, "By Type", mid, r, width, ["12 months", "Total", "Landings"], types)
 
   page.text(range, M, H - 40, { size: 8 })
-  page.text("Times are UTC. Every hour is block time, in hours and minutes.", M, H - 28, { size: 7.5, grey: 0.35 })
+  page.text("Dates and times are UTC. Every hour is block time, in hours and minutes.", M, H - 28, { size: 7.5, grey: 0.35 })
   signatureLine(page, H - 34)
   return page
 }

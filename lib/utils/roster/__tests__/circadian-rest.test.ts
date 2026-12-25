@@ -113,10 +113,7 @@ describe("classifyCircadian — read in ACCLIMATED time, not UTC", () => {
   })
 
   it("says nothing about a duty whose instants are unknown", () => {
-    // A LOCAL_STATION schedule report carries times in zones the entry cannot
-    // resolve, so it supplies no instants at all. Nothing is the honest answer;
-    // guessing would classify a duty against a clock that may be a whole
-    // timezone out.
+    // Nothing is the honest answer: no take-off, landing or schedule to read.
     const c = classifyCircadian({}, SGT)
     expect(c.disruptive).toBe(false)
   })

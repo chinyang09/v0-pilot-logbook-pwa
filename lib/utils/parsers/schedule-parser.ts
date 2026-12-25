@@ -24,7 +24,6 @@ import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type {
   ScheduledCrewMember,
   Currency,
-  TimeReference,
   CrewRole,
   DutyType,
 } from "@/types/entities/roster.types";
@@ -46,6 +45,7 @@ import { parseTrainingDetails } from "./shared/training-details";
 import {
   normalizeTimeToUTC,
   parseTimeToken,
+  type TimeReference,
 } from "./time-reference-normalizer";
 import {
   reconcileRoster,

@@ -97,7 +97,7 @@ import { PhotoTimesRow, usePhotoReader, type PhotoReadNotes } from "@/components
 import { askPhotoFor, onPhotoIntent, takePhotoIntent, type ReadPhoto } from "@/lib/ocr/photo-intent";
 import type { PhotoAbout } from "@/components/photo-review";
 import { photoFlight } from "@/lib/utils/photo-flight";
-import { dateForOut } from "@/lib/utils/flight-day";
+import { dateForOut, dateForRetime } from "@/lib/utils/flight-day";
 import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
 import { formatScheduledDuration } from "@/components/flight-card-body";
 import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
@@ -123,6 +123,9 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { AlsoSectorsNote } from "@/components/also-sectors-note";
+import { RetimeNote } from "@/components/retime-note";
+import { rememberTimes } from "@/lib/utils/retime";
 import { CancelledNote } from "@/components/cancelled-note";
 import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
@@ -203,6 +206,7 @@ function SwipeableRow({
 
 function SettingsRow({
   label,
+  description,
   value,
   placeholder,
   onClick,
@@ -212,6 +216,8 @@ function SettingsRow({
   rowRef,
 }: {
   label: string;
+  /** One short line under the label. */
+  description?: string;
   value?: string;
   placeholder?: string;
   onClick?: () => void;
@@ -229,7 +235,10 @@ function SettingsRow({
       }`}
       {...(onClick ? pressableRow(onClick, `${label}, ${value || placeholder || "not set"}`) : {})}
     >
-      <span className="mr-4 shrink-0 text-foreground">{label}</span>
+      <span className="mr-4 shrink-0 text-foreground">
+        {label}
+        {description && <span className="block text-xs text-muted-foreground">{description}</span>}
+      </span>
       <div className="flex min-w-0 items-center gap-2">
         {children || (
           <span className={cn("min-w-0 text-right", value ? "text-foreground" : "text-muted-foreground")}>
@@ -1209,6 +1218,16 @@ function FlightFormImpl({
     () => (depAirport?.tz ? offsetOn(depAirport.tz, depInstant) : atBase ? offsetOn(HOME_ZONE, depInstant) : formData.departureTimezone ?? 0),
     [depAirport, depInstant, formData.departureTimezone, atBase]
   );
+  // The day it leaves where it leaves from, when that is not the UTC one: a
+  // morning departure entered in local time on the local date is a day out, and
+  // nothing on the form said so.
+  const localDay = useMemo(() => {
+    const at = flightInstantMs(formData.date || "", formData.outTime || formData.scheduledOut);
+    if (at === null || !formData.departureIcao || !(formData.outTime || formData.scheduledOut)) return undefined;
+    const there = at + depTimezone * 3_600_000;
+    if (new Date(there).toISOString().slice(0, 10) === formData.date) return undefined;
+    return `${formatDayAt(there, "UTC", { year: false })} at ${getAirportDisplayCode(formData.departureIcao, formData.departureIata, preferences.display.airportIdentifier)}`;
+  }, [formData.date, formData.outTime, formData.scheduledOut, formData.departureIcao, formData.departureIata, depTimezone, preferences.display.airportIdentifier]);
   const arrTimezone = useMemo(
     () => (arrAirport?.tz ? offsetOn(arrAirport.tz, arrInstant) : atBase ? offsetOn(HOME_ZONE, arrInstant) : formData.arrivalTimezone ?? 0),
     [arrAirport, arrInstant, formData.arrivalTimezone, atBase]
@@ -2411,6 +2430,16 @@ function FlightFormImpl({
     (time: string) => {
       if (activeTimePicker) {
         updateField(activeTimePicker as keyof FlightLog, time);
+        // An OUT, or a new schedule, on the other side of midnight UTC takes
+        // the flight's date with it — said, as NOW says it.
+        const row = formDataRef.current as FlightLog;
+        if (activeTimePicker === "scheduledOut" && time !== row.scheduledOut) rememberTimes(row);
+        const day =
+          activeTimePicker === "outTime" ? dateForOut(row, time) : activeTimePicker === "scheduledOut" ? dateForRetime(row, time) : row.date;
+        if (day && day !== row.date) {
+          updateField("date", day);
+          showToast(`Flight date is now ${formatDay(day)}`);
+        }
         // An hour category entered by hand is the pilot's. Equal to the block
         // it simply follows the block (as USE does); any other figure is a
         // pin no recalculation touches (`categoryState`).
@@ -2811,6 +2840,7 @@ function FlightFormImpl({
                 (the audit, 21 Dec 2026). */}
             <SettingsRow
               label="Date (UTC)"
+              description={localDay}
               value={
                 formData.date ? formatDay(formData.date) : undefined
               }
@@ -2959,6 +2989,7 @@ function FlightFormImpl({
               }}
             />
           )}
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="aircraft" />}
 
           {(!sim || formData.departureIcao || formData.arrivalIcao) && (
           <>
@@ -3033,6 +3064,7 @@ function FlightFormImpl({
             />
           </SwipeableRow>
           )}
+          {!sim && <RetimeNote flightId={formData.id} />}
 
           {(!sim || formData.scheduledIn) && (
           <SwipeableRow onClear={() => clearField("scheduledIn")}>
@@ -3355,6 +3387,7 @@ function FlightFormImpl({
               icon={<User className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="pic" />}
 
           {/* Only when there is someone to swap: with both seats empty it was
               a button that did nothing, between two "Select" rows. */}
@@ -3387,6 +3420,7 @@ function FlightFormImpl({
               icon={<User className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="sic" />}
 
           {/* Crew beyond the two seats — a relief pilot on an augmented crew,
               a check pilot, an instructor. Each is a row in the PIC/SIC rows'

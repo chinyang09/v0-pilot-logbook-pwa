@@ -40,6 +40,10 @@ export function flightMatchWindow(
 ): DateWindow {
   let start = range.start || "";
   let end = range.end || "";
+  const nextTo = (date: string, days: number) => {
+    const ms = Date.parse(`${date}T00:00:00Z`);
+    return Number.isFinite(ms) ? new Date(ms + days * 86_400_000).toISOString().slice(0, 10) : date;
+  };
 
   for (const date of sectorDates) {
     if (!date) continue;
@@ -47,7 +51,9 @@ export function flightMatchWindow(
     if (!end || date > end) end = date;
   }
 
-  return { start, end };
+  // And a day either side: the same leg can be dated by its schedule here and
+  // by its OUT there, or have been retimed across midnight UTC (`matchTier`).
+  return { start: start && nextTo(start, -1), end: end && nextTo(end, 1) };
 }
 
 /** Every date a set of sectors touches, for `flightMatchWindow`. */

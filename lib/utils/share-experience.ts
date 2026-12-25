@@ -17,6 +17,7 @@ export function experienceText(e: Experience, today: string, authority: LogbookA
     "",
     ...e.recent.map((w) => `Last ${w.label.toLowerCase()} ${h(w.block)}`),
   ]
+  if (e.years.length) lines.push("", ...e.years.map((y) => `${y.span} ${h(y.block)}, ${y.sectors} sectors`))
   if (e.types.length) lines.push("", ...e.types.map((t) => `${t.type} ${h(t.hours.block)}`))
   return lines.join("\n")
 }

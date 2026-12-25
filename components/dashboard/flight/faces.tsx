@@ -35,7 +35,7 @@ import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
 import { PILOT_ROLES, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { FlightLog, PilotRole } from "@/types/entities/flight.types"
-import { addDays, currencyFacePlan, DOT_ROW_PX, lookAheadFor, weeksFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
+import { addDays, displayDayKey, currencyFacePlan, DOT_ROW_PX, lookAheadFor, weeksFor, type LookAhead } from "@/lib/utils/dashboard/currency-dots"
 import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
@@ -757,7 +757,10 @@ export function LegCardBody({
       : t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs
         ? `${formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000))}${blockUnit("sch")}`
         : ""
-  const date = parseYMDLocal(f.date)
+  // The day on the clock its times are written in: 2250Z on the 26th is 06:50
+  // on the 27th at Changi, and "26 DEC" over "06:50 AM" sent a pilot on local
+  // time to work a day early (the audit, 25 Dec 2026).
+  const date = parseYMDLocal(dep?.ms != null ? displayDayKey(dep.ms, !!display?.useZuluTime) : f.date)
   const day = String(date.getDate()).padStart(2, "0")
   const month = `${MONTHS[date.getMonth()]} ${String(date.getFullYear()).slice(2)}`
   const gates = duty.info?.legGates[i]

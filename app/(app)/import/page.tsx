@@ -7,7 +7,8 @@
  * from the file (`import-flow.tsx`). Export is a card of its own under it:
  * the logbook as pages to print and sign (`logbook-pdf.ts`) or a CSV file
  * (`logbook-csv.ts`), the hours named as the pilot's logbook rules name them.
- * Between them, the next days of the roster as a message for home.
+ * Between them, the months ahead as a pilot reads a new roster, what the last
+ * report changed, and the next days as a message for home.
  * Briefings are reached from the flight they belong to (the logbook card's
  * right swipe, the Flight Deck's flights card), not listed here.
  */
@@ -20,10 +21,12 @@ import { useImportPicker } from "@/components/import/unified-import-button"
 import { refreshAllData } from "@/hooks/data/use-db"
 import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
+import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { usePersonnel } from "@/hooks/data"
 import { useExperience } from "@/hooks/data/use-experience"
+import { resolveSpan } from "@/lib/utils/calendar-period"
 import { monthsBefore } from "@/lib/utils/experience"
 import { pickSelfCard } from "@/lib/utils/self-card"
 import { usePreferences } from "@/components/providers/preferences-provider"
@@ -55,12 +58,8 @@ const READS = [
   ["LogTen Pro Export", "TXT"],
 ] as const
 
-type Part = "all" | "year" | "months"
-const PARTS: MenuOption<Part>[] = [
-  { value: "all", label: "Whole Logbook" },
-  { value: "year", label: "This Year", hint: "Earlier hours brought forward" },
-  { value: "months", label: "Last 12 Months", hint: "Earlier hours brought forward" },
-]
+/** The whole of it, the last twelve months, or a calendar year ("2026"). */
+type Part = "all" | "months" | (string & {})
 
 export default function ImportPage() {
   useMainPanelFullWidth(true)
@@ -77,6 +76,13 @@ export default function ImportPage() {
     saveFile(logbookCsvName(Date.now()), logbookCsv(flights, preferences.logging.authority), "text/csv;charset=utf-8")
     showToast(`Logbook exported · ${entries} ${entries === 1 ? "entry" : "entries"}`)
   }
+  // Years by name, the newest first, and only ones flown in: on 1 January
+  // "This Year" was an empty book, and the year just finished was not offered.
+  const parts = useMemo<MenuOption<Part>[]>(() => {
+    const years = [...new Set(flights.filter(isLogged).map((f) => f.date.slice(0, 4)))].sort().reverse()
+    const hint = "Earlier hours brought forward"
+    return [{ value: "all", label: "Whole Logbook" }, { value: "months", label: "Last 12 Months", hint }, ...years.map((y) => ({ value: y, label: y, hint: y === years[years.length - 1] ? undefined : hint }))]
+  }, [flights])
   const [printing, setPrinting] = useState(false)
   const printLogbook = async (part: Part) => {
     if (entries === 0 || printing) return
@@ -85,14 +91,15 @@ export default function ImportPage() {
       // Read only when it is asked for: most visits here are to import.
       const { logbookPdf, logbookPdfName } = await import("@/lib/utils/export/logbook-pdf")
       const self = pickSelfCard(personnel ?? [])
+      const year = /^\d{4}$/.test(part) ? resolveSpan(part, today) : null
       const made = await logbookPdf({
         flights,
         before,
         authority: preferences.logging.authority,
         pilot: { name: self?.name ?? "", licence: self?.licenceNumber || undefined },
         typeOf,
-        today,
-        from: part === "year" ? `${today.slice(0, 4)}-01-01` : part === "months" ? monthsBefore(today, 12) : undefined,
+        today: year?.toIso ?? today,
+        from: year?.fromIso ?? (part === "months" ? monthsBefore(today, 12) : undefined),
       })
       saveFile(logbookPdfName(Date.now()), made.bytes, "application/pdf")
       showToast(`Logbook made · ${made.entries} ${made.entries === 1 ? "entry" : "entries"} on ${made.pages} pages`)
@@ -146,6 +153,8 @@ export default function ImportPage() {
           </button>
         </FormSection>
 
+        <MonthAhead />
+
         {roster && (
           <FormSection title="Last Roster">
             {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, "UTC")} ${formatZulu(roster.generatedAt, preferences.display)}`} />}
@@ -165,7 +174,7 @@ export default function ImportPage() {
           <ChoicePicker
             label="Logbook as PDF"
             value={"" as Part}
-            options={PARTS}
+            options={parts}
             onValueChange={(part) => void printLogbook(part)}
             disabled={entries === 0 || printing}
             className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
@@ -187,7 +196,7 @@ export default function ImportPage() {
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">Logbook as CSV</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} · times in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
+                {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
               </span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

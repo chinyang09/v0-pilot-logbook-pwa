@@ -122,7 +122,7 @@ describe("logbookCsvRows", () => {
 describe("logbookCsv", () => {
   it("starts with a BOM and ends each line in CRLF", () => {
     const csv = logbookCsv([flight({ remarks: "Wx, delayed" })], "CAAS")
-    expect(csv.startsWith("﻿Date,")).toBe(true)
+    expect(csv.startsWith("﻿Date (UTC),")).toBe(true)
     expect(csv.split("\r\n")).toHaveLength(3)
     expect(csv).toContain('"Wx, delayed"')
   })

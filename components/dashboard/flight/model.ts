@@ -9,7 +9,7 @@ import type { LoggedType } from "@/lib/utils/dashboard/logged-type"
 import type { AircraftName } from "@/hooks/data/use-aircraft-records"
 import type { LimitDetail } from "@/lib/utils/dashboard/limit-detail"
 import type { FlightLog } from "@/types/entities/flight.types"
-import type { CurrencyWithStatus, DutyPeriod, RestPeriodInfo } from "@/types/entities/roster.types"
+import type { CurrencyWithStatus, DutyPeriod } from "@/types/entities/roster.types"
 import type { Airport } from "@/types/entities/airport.types"
 import type { DisplayPreferences } from "@/types/db/stores.types"
 import type { PilotStatus } from "@/lib/utils/dashboard/pilot-status"
@@ -23,6 +23,7 @@ import type { RunwayGeo } from "@/lib/runways/parse"
 import type { AirportInfo } from "@/lib/weather/airport-info"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
+import type { RestToNext } from "@/lib/utils/roster/duty-timeline"
 import type { RollingIndex } from "@/lib/utils/roster/rolling-at"
 import type { DaysOffAt, LegSun, LogbookMonth, OfpBrief, SunEvent } from "@/lib/utils/dashboard/deck-widgets"
 
@@ -51,8 +52,8 @@ export interface FlightBrief {
     period: DutyPeriod | null
     /** Its FDP against its Reg 14 maximum — null on the duty in progress (the duty card has it). */
     fdp: { planned: number; max: number } | null
-    /** The rest before a LATER duty (the next one's is the duty card's). */
-    restBefore: RestPeriodInfo | null
+    /** What this duty's last IN, as now expected, leaves of the rest before the one after it (`restToNext`). */
+    restAfter: RestToNext | null
     /** Its logbook flights, in the order flown. */
     legs: FlightLog[]
     /** Each leg's times at each end. */

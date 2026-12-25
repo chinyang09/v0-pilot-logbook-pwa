@@ -50,7 +50,8 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
   const live = flights.filter(isLogged)
   const ordered = sortFlights([...live]).reverse()
   const header = [
-    "Date",
+    // The UTC date of Out, as every date and time in the file.
+    "Date (UTC)",
     "Entry",
     "Flight",
     "From",

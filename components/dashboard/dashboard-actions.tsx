@@ -10,9 +10,12 @@ import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { HEADER_BUTTON, HeaderControl, HeaderToggleButton } from "@/components/ui/header-controls"
 import {
   PERIOD_PRESETS,
+  todayIso,
   useDashboardPeriod,
   type DashboardPreset,
 } from "@/hooks/use-dashboard-period"
+import { useDayKey } from "@/hooks/use-day-key"
+import { spanChoices, spanShort } from "@/lib/utils/calendar-period"
 import { AlertsDropdown } from "./alerts-dropdown"
 import { setArranging } from "@/hooks/use-dashboard-layout"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
@@ -136,8 +139,16 @@ function AddWidget() {
  */
 export function SummaryActions() {
   const { period, resolved, setPeriod, showCalendar, setShowCalendar } = useDashboardPeriod()
-  const activePreset: DashboardPreset | null = period.kind === "preset" ? period.preset : null
-  const filterLabel = period.kind === "preset" ? resolved.shortLabel : "Custom"
+  const chosen = period.kind === "preset" ? period.preset : period.kind === "calendar" ? period.span : "custom"
+  // Months and years by name, off today: a new day may be a new month.
+  const dayKey = useDayKey()
+  const options = React.useMemo<Array<MenuOption<string>>>(() => {
+    void dayKey
+    const spans = spanChoices(todayIso())
+    // One opened from the Experience page may be none of the four.
+    if (period.kind === "calendar" && !spans.some((s) => s.span === period.span)) spans.push({ span: period.span, hint: "" })
+    return [...PERIOD_OPTIONS, ...spans.map((s) => ({ value: s.span, label: spanShort(s.span), hint: s.hint || undefined }))]
+  }, [dayKey, period])
   return (
     <>
       <HeaderToggleButton
@@ -150,14 +161,14 @@ export function SummaryActions() {
       <HeaderControl>
         <ChoicePicker
           label="Period"
-          value={activePreset ?? "custom"}
-          options={PERIOD_OPTIONS}
-          onValueChange={(v) => setPeriod({ kind: "preset", preset: v as DashboardPreset })}
+          value={chosen}
+          options={options}
+          onValueChange={(v) => setPeriod(/^\d{4}/.test(v) ? { kind: "calendar", span: v } : { kind: "preset", preset: v as DashboardPreset })}
           morph
           className={MENU_BUTTON}
         >
           <SlidersHorizontal className="h-[15px] w-[15px]" aria-hidden />
-          <span className="mt-0.5 text-[11px] font-semibold leading-none tabular-nums">{filterLabel}</span>
+          <span className="mt-0.5 text-[11px] font-semibold leading-none tabular-nums">{resolved.shortLabel}</span>
         </ChoicePicker>
       </HeaderControl>
       <HeaderControl>

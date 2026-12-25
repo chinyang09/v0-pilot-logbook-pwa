@@ -1,6 +1,7 @@
 "use client"
 
 import { formatDay } from "@/lib/utils/date"
+import { resolveSpan, spanShort, type CalendarSpan } from "@/lib/utils/calendar-period"
 import * as React from "react"
 import { useDayKey } from "@/hooks/use-day-key"
 
@@ -8,6 +9,8 @@ export type DashboardPreset = "7d" | "28d" | "1y" | "all"
 
 export type DashboardPeriod =
   | { kind: "preset"; preset: DashboardPreset }
+  /** A calendar month or year, by name: December stays December once January begins. */
+  | { kind: "calendar"; span: CalendarSpan }
   | { kind: "custom"; from: string; to: string }
 
 export interface ResolvedPeriod {
@@ -55,29 +58,15 @@ const PRESET_CONFIG: Record<DashboardPreset, { short: string; days: number | "al
 const ALL_TIME_FROM_ISO = "1970-01-01"
 
 /**
- * The end of a preset period: the LATER of today's local and UTC dates. A
- * flight is keyed on the UTC date of its OUT, so west of UTC an evening
- * departure is already "tomorrow" — ending the period on the local date left
- * it out of every period until local midnight.
+ * Today, in UTC: what a flight is dated in, and so what a period runs to and
+ * is counted back from. Counted from the phone's own date, "28 days" in
+ * Singapore was a day short of flying every morning until 0800.
  */
-function todayIso(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = (now.getMonth() + 1).toString().padStart(2, "0")
-  const d = now.getDate().toString().padStart(2, "0")
-  const local = `${y}-${m}-${d}`
-  const utc = now.toISOString().slice(0, 10)
-  return utc > local ? utc : local
+export function todayIso(): string {
+  return new Date().toISOString().slice(0, 10)
 }
 
-function isoDaysAgo(days: number): string {
-  const now = new Date()
-  now.setDate(now.getDate() - days)
-  const y = now.getFullYear()
-  const m = (now.getMonth() + 1).toString().padStart(2, "0")
-  const d = now.getDate().toString().padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
+const isoDaysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
 
 /** "16 Oct – 6 Nov", with the years once they differ. */
 function formatRangeLabel(fromIso: string, toIso: string): string {
@@ -106,6 +95,10 @@ export function resolvePeriod(period: DashboardPeriod): ResolvedPeriod {
       rangeLabel: formatRangeLabel(fromIso, toIso),
       shortLabel: cfg.short,
     }
+  }
+  if (period.kind === "calendar") {
+    const { fromIso, toIso, label } = resolveSpan(period.span, todayIso())
+    return { period, fromIso, toIso, rangeLabel: label, shortLabel: spanShort(period.span) }
   }
   return {
     period,

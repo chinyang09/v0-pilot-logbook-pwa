@@ -38,6 +38,7 @@ import { deleteScheduleEntry, discardUntouchedFlight, restoreScheduleEntry } fro
 import { forgetBlankFlight, rememberBlankFlight } from "@/lib/utils/blank-flight"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import { useCheckTimes } from "@/hooks/use-check-times"
+import { homeDayOf } from "@/lib/utils/roster/stand-down"
 import { standbyActivation } from "@/lib/utils/roster/standby-activation"
 import { buildLogbookRows, dutyDayKey, dutyRowKey, dutySearchFields, isRosterDuty, newDutyKey, rowCoversDate } from "@/lib/utils/logbook-rows"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -742,7 +743,7 @@ export default function LogbookPage() {
   // A new duty opens in the detail panel on the day in view (the calendar's
   // tapped day), else today; nothing is written until it is saved.
   const handleAddDuty = useCallback(() => {
-    setSelectedFlightId(newDutyKey(selectedDateRef.current || new Date().toISOString().slice(0, 10)))
+    setSelectedFlightId(newDutyKey(selectedDateRef.current || homeDayOf(Date.now())))
   }, [setSelectedFlightId])
 
   const handleEditDuty = useCallback(

@@ -38,6 +38,8 @@ function charWidth(items: TextItem[]): number {
 }
 
 /** One page's items as lines, top to bottom, the gaps as spaces. */
+import { loadPdfReader } from "@/lib/utils/pdf-reader"
+
 export function itemsToLines(raw: unknown[]): string[] {
   const items = raw.filter(
     (i): i is TextItem => !!i && typeof (i as TextItem).str === "string" && Array.isArray((i as TextItem).transform),
@@ -73,7 +75,7 @@ export function itemsToLines(raw: unknown[]): string[] {
 
 /** Every page of a PDF as lines — or only its first `maxPages`, to tell what it is. */
 export async function pdfToPages(data: Uint8Array, maxPages = Infinity): Promise<string[][]> {
-  const mod = (await import("unpdf")) as { getDocumentProxy: (d: Uint8Array) => Promise<PdfDocumentProxy> }
+  const mod = await loadPdfReader<{ getDocumentProxy: (d: Uint8Array) => Promise<PdfDocumentProxy> }>()
   // PDF.js takes the buffer over; a copy leaves the caller's intact for a second read.
   const pdf = await mod.getDocumentProxy(data.slice())
   const pages: string[][] = []

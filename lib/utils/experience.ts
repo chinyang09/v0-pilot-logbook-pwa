@@ -65,7 +65,17 @@ export interface UnsignedGroup {
   flights: FlightLog[]
 }
 
+export interface PeriodExperience {
+  /** "2026", or "2026-12". */
+  span: string
+  block: number
+  sectors: number
+  landings: number
+}
+
 export interface Experience {
+  /** This logbook by calendar year, the newest first, each with the months flown in it. */
+  years: (PeriodExperience & { months: PeriodExperience[] })[]
   total: Sum
   /** In this logbook alone; the rest was brought forward. */
   logged: Sum
@@ -186,6 +196,14 @@ export function experienceOf(
   // By type however it is spelled ("Visual", LogTen's "VISUAL").
   const approaches = new Map<string, Experience["approaches"][number]>()
   const groups = new Map<string, UnsignedGroup>()
+  const spans = new Map<string, PeriodExperience>()
+  const addTo = (span: string, block: number, landings: number) => {
+    let p = spans.get(span)
+    if (!p) spans.set(span, (p = { span, block: 0, sectors: 0, landings: 0 }))
+    p.block += block
+    p.sectors++
+    p.landings += landings
+  }
   let certified = 0
   let unsigned = 0
   let lastAutoland: string | null = null
@@ -201,6 +219,8 @@ export function experienceOf(
     if (inYear) addSum(year, sum)
     if (sum.counts.sectors === 0) continue
     const landings = landingsOf(sum.counts)
+    addTo(f.date.slice(0, 4), sum.hours.block, landings)
+    addTo(f.date.slice(0, 7), sum.hours.block, landings)
     for (const w of windows) {
       if (f.date <= w.from || f.date > today) continue
       w.block += sum.hours.block
@@ -246,7 +266,9 @@ export function experienceOf(
   addSum(total, logged)
   addSum(total, brought)
   for (const g of groups.values()) g.flights.sort((a, b) => b.date.localeCompare(a.date) || (b.outTime || "").localeCompare(a.outTime || ""))
+  const newest = [...spans.values()].sort((a, b) => b.span.localeCompare(a.span))
   return {
+    years: newest.filter((p) => p.span.length === 4).map((y) => ({ ...y, months: newest.filter((p) => p.span.length === 7 && p.span.startsWith(y.span)) })),
     total,
     logged,
     before: brought,

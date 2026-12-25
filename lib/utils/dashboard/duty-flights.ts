@@ -7,6 +7,7 @@
  * flights are not legs.
  */
 
+import { expectedIn } from "@/lib/utils/flight-day"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { getEntryType } from "@/lib/utils/entry-type"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -32,7 +33,7 @@ export function dutyFlights(flights: readonly FlightLog[], atMs: number): Flight
     // opened on it instead of the leg being flown.
     const departs = out ? flightInstantMs(f.date, out) : null
     if (departs === null || departs < atMs - BEFORE_MS || departs > atMs + DUTY_SPAN_MS) continue
-    const arrives = flightInstantMs(f.date, f.inTime || f.scheduledIn, out) ?? departs
+    const arrives = flightInstantMs(f.date, expectedIn(f), out) ?? departs
     legs.push({ f, departs, arrives: Math.max(arrives, departs) })
   }
   legs.sort((a, b) => a.departs - b.departs || a.f.id.localeCompare(b.f.id))
@@ -61,7 +62,7 @@ export function dutySectorsOf(flights: readonly FlightLog[], flight: FlightLog):
     // No time at all is not midnight: such a row cannot be placed in a duty.
     const departs = f.date && out ? flightInstantMs(f.date, out) : null
     if (departs === null) return null
-    const arrives = flightInstantMs(f.date, f.inTime || f.scheduledIn, out) ?? departs
+    const arrives = flightInstantMs(f.date, expectedIn(f), out) ?? departs
     return { f, departs, arrives: Math.max(arrives, departs) }
   }
   const self = timed(flight)

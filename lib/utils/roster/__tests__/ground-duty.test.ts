@@ -67,9 +67,9 @@ describe("a ground course", () => {
     const sim = flight("s", "2026-02-03", "", "", "01:00", "05:00", { entryType: "simulator", isSimulator: true, blockTime: "00:00" })
     const r = run([sim], [entry({ dutyType: "training", dutyCode: "EBT1" })])
     expect(r.allDutyPeriods.map((d) => [d.dutyKind, d.dutyMinutes])).toEqual([["training", 240]])
-    // A training day of its own counts; one with no times, or in a local frame, says no hours.
+    // A training day of its own counts; one with no times says no hours.
     expect(run([], [entry({ dutyType: "training", dutyCode: "CRM" })]).allDutyPeriods).toHaveLength(1)
-    expect(run([], [entry({ reportTime: undefined, debriefTime: undefined }), entry({ timeReference: "LOCAL_BASE" })]).allDutyPeriods).toHaveLength(0)
+    expect(run([], [entry({ reportTime: undefined, debriefTime: undefined })]).allDutyPeriods).toHaveLength(0)
   })
 })
 

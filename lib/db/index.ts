@@ -49,7 +49,6 @@ export type {
   DiscrepancyCreate,
   DiscrepancyType,
   DutyType,
-  TimeReference,
   ScheduledSector,
   ScheduledCrewMember,
 } from "@/types/entities/roster.types";

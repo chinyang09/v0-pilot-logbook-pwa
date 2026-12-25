@@ -74,7 +74,7 @@ const HOME_BASE_OFFSET_MINUTES = 8 * 60
  * "3 consecutive local nights in a time zone" is a different question and is
  * still read in that zone.
  */
-const LOCAL_NIGHT_ZONE_MINUTES = HOME_BASE_OFFSET_MINUTES
+export const LOCAL_NIGHT_ZONE_MINUTES = HOME_BASE_OFFSET_MINUTES
 
 /**
  * Para 10's threshold. A reporting delay below this keeps the FDP maximum on
@@ -130,22 +130,8 @@ export function calculateDutyPeriodFromSchedule(
 
   // Para 14 enters its tables on "the local time at the place of commencement
   // of the flight duty period", so the report time has to be moved into the
-  // DEPARTURE station's clock — from whichever frame the report stated it in.
-  let localReportMinutes: number
-  switch (entry.timeReference) {
-    case "UTC":
-      localReportMinutes = reportMinutes + departureTimezoneOffset * 60
-      break
-    case "LOCAL_STATION":
-      // Already the local time where the crew member reports. Shifting it
-      // again would double-count the offset — an eight-hour error on a
-      // long-haul departure.
-      localReportMinutes = reportMinutes
-      break
-    default:
-      // LOCAL_BASE = SGT (UTC+8), converted to departure local.
-      localReportMinutes = reportMinutes + (departureTimezoneOffset - 8) * 60
-  }
+  // DEPARTURE station's clock. An entry's times are UTC, always.
+  let localReportMinutes = reportMinutes + departureTimezoneOffset * 60
   if (localReportMinutes < 0) localReportMinutes += 1440
   const localReportTime = minutesToHHMM(localReportMinutes % 1440)
 
@@ -916,17 +902,9 @@ function collectCircadianInstants(
 /**
  * The same instants, from a schedule entry's sectors.
  *
- * A schedule entry's times are in whatever frame the report stated, so they are
- * shifted to UTC first. A LOCAL_STATION report cannot be: its departure-side and
- * arrival-side times are in DIFFERENT zones and the entry does not carry the
- * arrival's offset, so it returns nothing rather than a classification that
- * could be a whole timezone out.
+ * Its times are UTC, whatever clock the report was printed in.
  */
 function collectScheduleCircadianInstants(entry: ScheduleEntry): CircadianInstants {
-  if (entry.timeReference === "LOCAL_STATION") return {}
-  const toUtcShift =
-    entry.timeReference === "UTC" ? 0 : -HOME_BASE_OFFSET_MINUTES
-
   const dayStartMinutes = dateToDays(entry.date) * 1440
 
   let cursor = -1
@@ -935,7 +913,7 @@ function collectScheduleCircadianInstants(entry: ScheduleEntry): CircadianInstan
     let m = hhmmToMinutes(time)
     while (m < cursor) m += 1440
     cursor = m
-    return (dayStartMinutes + m + toUtcShift) * 60_000
+    return (dayStartMinutes + m) * 60_000
   }
 
   let departureMs: number | undefined

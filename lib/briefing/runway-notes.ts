@@ -153,6 +153,36 @@ export function againstPlan(note: string, runway: string, planned: string | unde
   return named.length === 0 ? null : named.includes(p.designator) ? "agrees" : "differs"
 }
 
+/**
+ * The line a note lacks for the runway the OFP plans: "32L: 1E" where RUSBU is
+ * kept for 14R, 15 and 33 only — or, with nothing kept, the note's first two.
+ * Offered, never written: null where the note speaks of that runway, of another
+ * procedure, or names one designator for every runway.
+ * `others`: the pilot's notes for the same end of the same airport. Where they
+ * all write Changi's runways "02", so does this.
+ */
+export function addForRunway(note: string, runway: string, planned: string | undefined, others: readonly string[] = []): { line: string; text: string } | null {
+  const p = procedureName(planned)
+  if (!p) return null
+  const kept = noteRunways([note])
+  if (tidy(note)) {
+    if (kept.length === 0 || saysRunway(note, runway)) return null
+    if (fixOf(note) !== p.fix) return null
+    // The designator is in the note already ("GUPTA 1G" over its runways): where it goes is the pilot's to say.
+    if (designatorsOf(tidy(note).toUpperCase(), p.fix).includes(p.designator)) return null
+  }
+  const written = tidy(note) ? kept : noteRunways(others)
+  const name = written.length > 0 && written.every((r) => r.length === 2) ? runway.slice(0, 2) : runway
+  const line = `${name}: ${p.designator}`
+  if (!tidy(note)) return { line: `${p.fix} ${line}`, text: `${p.fix}\n${line}` }
+  // Under the last runway's line, before what is everybody's.
+  const parts = noteParts(note)
+  const last = parts.map((x) => !!x.runways).lastIndexOf(true)
+  const head = parts.slice(0, last + 1).map((x) => x.text).join("").replace(/\s+$/, "")
+  const tail = parts.slice(last + 1).map((x) => x.text).join("")
+  return { line, text: `${head}\n${line}${tail ? `\n${tail}` : ""}` }
+}
+
 /** The designators a reading names: those against the fix itself ("VMR6A"), else any ("6A"). */
 function designatorsOf(read: string, fix: string): string[] {
   const together = [...read.matchAll(new RegExp(`(?<![A-Z])${fix}\\s?(\\d[A-Z])(?![A-Z\\d])`, "g"))].map((d) => d[1])

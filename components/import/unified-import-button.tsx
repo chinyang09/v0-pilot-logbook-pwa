@@ -17,6 +17,7 @@
 
 import * as React from "react";
 import { whenIdle } from "@/lib/utils/idle";
+import { warmPdfReader } from "@/lib/utils/pdf-reader";
 
 const loadFlow = () => import("./import-flow");
 const ImportFlow = React.lazy(() => loadFlow().then((m) => ({ default: m.ImportFlow })));
@@ -42,10 +43,15 @@ export function useImportPicker({ context = "shared", onComplete }: Options = {}
 
   React.useEffect(() => {
     let alive = true;
+    warmPdfReader();
     whenIdle(() => {
-      void loadFlow().then(() => {
-        if (alive) setReady(true);
-      });
+      // Not here and no signal: the page says so when a file is chosen.
+      void loadFlow().then(
+        () => {
+          if (alive) setReady(true);
+        },
+        () => {},
+      );
     }, 4000);
     return () => {
       alive = false;
@@ -56,7 +62,10 @@ export function useImportPicker({ context = "shared", onComplete }: Options = {}
   const take = React.useCallback((files: File[]) => {
     if (files.length === 0) return;
     setRequest((prev) => ({ key: (prev?.key ?? 0) + 1, files }));
-    void loadFlow().then(() => setReady(true));
+    void loadFlow().then(
+      () => setReady(true),
+      () => {},
+    );
   }, []);
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => take(Array.from(e.target.files ?? []));
   const resetPicker = React.useCallback(() => {

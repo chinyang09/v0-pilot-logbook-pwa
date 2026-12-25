@@ -18,14 +18,16 @@
  * duty, and a pilot reading the week needs to see them.
  */
 
+import { expectedIn } from "@/lib/utils/flight-day"
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
 import { isCovered } from "@/lib/utils/roster/discretion"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { UNLOGGED_AFTER_MIN, runningUntilMs } from "@/lib/utils/roster/running-duty"
-import { earliestLegalRestEnd, fdpMinutesOf, isDutyExceedingLimits, SCENARIO_DUTY_PREFIX } from "@/lib/utils/roster/fdp-calculator"
+import { earliestLegalRestEnd, fdpMinutesOf, isDutyExceedingLimits, LOCAL_NIGHT_ZONE_MINUTES, SCENARIO_DUTY_PREFIX } from "@/lib/utils/roster/fdp-calculator"
 import {
+  containsLocalNight,
   POST_FLIGHT_CHECK_MIN,
   PRE_FLIGHT_CHECK_MIN,
   REST_STARTS_AFTER_DUTY_MIN,
@@ -59,6 +61,8 @@ export interface TimelineSector {
   simulator?: boolean
   /** Off blocks with no IN yet: still being flown (`withRunningDuties`). */
   airborne?: boolean
+  /** Landed, or landing, somewhere other than its schedule was to: no delay is read off it. */
+  diverted?: boolean
 }
 
 export type DutyBlockKind = "flight" | "standby" | "ground"
@@ -247,7 +251,7 @@ function after(from: number, date: string, hhmm: string): number {
 /** A sector's times, actual where recorded, scheduled otherwise. */
 function sectorOf(f: FlightLog): TimelineSector | null {
   const out = f.outTime || f.scheduledOut || ""
-  const inn = f.inTime || f.scheduledIn || ""
+  const inn = expectedIn(f)
   if (!f.date || !out || !inn) return null
   // Keyed on OUT's UTC date: anything earlier in the day than OUT is the next day.
   const outMs = instant(f.date, out)
@@ -279,6 +283,7 @@ function sectorOf(f: FlightLog): TimelineSector | null {
     positioning: isPositioningEntry(f),
     simulator: isSimulatorEntry(f) || undefined,
     airborne: (!!f.outTime && !f.inTime) || undefined,
+    diverted: !!f.diversion || undefined,
   }
 }
 
@@ -463,6 +468,70 @@ export function buildDutyTimeline(
   return blocks
 }
 
+/**
+ * The rest before `next` when the duty ahead of it signs off at `endMs`, not
+ * where the roster has it. A late duty costs the rest twice: it starts later,
+ * and a duty past ten hours raises the minimum with it (para 3(1)(c)). Para
+ * 4's 24 hours stands where the roster already owed it.
+ */
+export function restWhenReleased(next: DutyBlock, previous: Pick<DutyBlock, "id" | "startMs">, endMs: number): RestBefore | null {
+  const was = next.restBefore
+  if (!was) return null
+  const startMs = endMs + REST_STARTS_AFTER_DUTY_MIN * MIN
+  const minutes = Math.round((next.startMs - startMs) / MIN)
+  const moved = { ...was, signOffMs: endMs, startMs, minutes: Math.max(0, minutes), previousId: previous.id }
+  if (was.requiredMinutes === null) return moved
+  const legal = earliestLegalRestEnd(startMs, Math.round((endMs - previous.startMs) / MIN), was.rule === "4a" || was.rule === "4b" ? was.rule : null)
+  const compliant = legal.legalAtMs <= next.startMs
+  return {
+    ...moved,
+    requiredMinutes: legal.requiredRestMinutes,
+    minimumMinutes: legal.minimumMinutes,
+    withNight: legal.withNight,
+    minimumEndMs: legal.legalAtMs,
+    compliant,
+    status: restStatus(minutes, legal.requiredRestMinutes, compliant),
+    reduced: (!next.scenario && isCovered(next.discretion?.rest, legal.requiredRestMinutes - minutes, "rest")) || undefined,
+    rule: legal.rule,
+    includesLocalNight: minutes > 0 && containsLocalNight(startMs, next.startMs, LOCAL_NIGHT_ZONE_MINUTES),
+  }
+}
+
+/** What a duty is called on the roster: its flights, else its code, else its route. */
+export function dutyName(b: DutyBlock): string {
+  if (b.scenario) return "This Duty"
+  const flights = b.sectors.map((s) => s.flightNumber).filter(Boolean)
+  if (flights.length > 1) return `${flights[0]}–${flights[flights.length - 1].replace(/^\D+/, "")}`
+  return flights[0] || b.code || b.route || "Duty"
+}
+
+/** What a duty's last IN leaves of the rest before the next one. */
+export interface RestToNext {
+  next: DutyBlock
+  rest: RestBefore
+  /** The latest last IN that keeps that rest legal; null when none does. */
+  latestInMs: number | null
+}
+
+/** Null where nothing is rostered after it, or the rest has no requirement to read. */
+export function restToNext(blocks: readonly DutyBlock[], id: string, lastInMs: number): RestToNext | null {
+  const b = blocks.find((x) => x.id === id)
+  const next = blocks.find((x) => x.kind !== "standby" && x.restBefore?.previousId === id)
+  if (!b || !next || next.restBefore?.requiredMinutes == null) return null
+  const postMs = (b.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * MIN
+  const at = (inMs: number) => restWhenReleased(next, b, inMs + postMs)!
+  // Later in is never more legal, so the last minute that is can be halved to.
+  let lo = Math.floor(b.startMs / MIN)
+  let hi = Math.ceil(next.startMs / MIN)
+  if (!at(lo * MIN).compliant) return { next, rest: at(lastInMs), latestInMs: null }
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (at(mid * MIN).compliant) lo = mid
+    else hi = mid
+  }
+  return { next, rest: at(lastInMs), latestInMs: lo * MIN }
+}
+
 /** What the timeline says about one instant — what the pointer reads. */
 export type PointerState =
   | {
@@ -538,22 +607,38 @@ export function withRunningDuties(
     const last = flying[flying.length - 1]
     const lastLanding = last.planned ? landing(last.id) : undefined
     let fdpEndMs = b.fdpEndMs
+    // When a leg off blocks was due down, once that is over an hour ago.
+    const overdue = (s: TimelineSector, dueMs: number) => (landing(s.id) === undefined && nowMs > dueMs + UNLOGGED_AFTER_MIN * MIN ? dueMs : undefined)
+    const dueOf = (s: TimelineSector) => (s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs))
+    let unloggedFromMs = flying.filter((s) => s.airborne).map((s) => overdue(s, dueOf(s))).find((d) => d !== undefined)
+    // A leg gone late lands late, and the ones after it leave late: each is
+    // moved by what the leg before hands on, as `estimateDutyIn` reads it. Not
+    // past a leg whose IN is only missing: that delay would be the clock's.
+    if (unloggedFromMs === undefined) {
+      let carried = 0
+      const moved = sectors.map((s) => {
+        if (s.simulator || !s.scheduled) return s
+        const held = s.planned && !s.airborne && carried > 0
+        const at = held ? { ...s, outMs: s.scheduled.startMs + carried, inMs: s.scheduled.endMs + carried } : s
+        carried = s.diverted ? 0 : Math.max(0, at.inMs - s.scheduled.endMs)
+        return at
+      })
+      if (moved.some((s, k) => s !== sectors[k])) sectors = moved
+      const lastNow = sectors.find((s) => s.id === last.id)
+      if (lastNow?.planned && lastNow.inMs > fdpEndMs) fdpEndMs = lastNow.inMs
+      unloggedFromMs = sectors.filter((s) => s.planned && !s.airborne && !s.positioning && !s.simulator).map((s) => overdue(s, s.inMs)).find((d) => d !== undefined)
+    }
+    const unlogged = unloggedFromMs !== undefined || undefined
     if (lastLanding !== undefined) {
       // The last leg is down: the FDP ends at its on-blocks, early or late.
       fdpEndMs = lastLanding
       sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: lastLanding } : s))
-    } else if (nowMs > b.fdpEndMs) {
+    } else if (nowMs > fdpEndMs) {
       // Past the FDP's planned end with a sector not on blocks, the FDP runs
       // on with it: the last leg still to fly runs to now.
       fdpEndMs = nowMs
       if (last.planned) sectors = sectors.map((s) => (s.id === last.id ? { ...s, inMs: Math.max(s.inMs, nowMs) } : s))
     }
-    // When the first leg that should be down by now was due to land.
-    const unloggedFromMs = flying
-      .filter((s) => (s.airborne || s.planned) && landing(s.id) === undefined)
-      .map((s) => (s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs)))
-      .find((due) => nowMs > due + UNLOGGED_AFTER_MIN * MIN)
-    const unlogged = unloggedFromMs !== undefined || undefined
     if (sectors === b.sectors && fdpEndMs === b.fdpEndMs) {
       if (lastLanding === undefined) {
         out ??= blocks.slice()
@@ -584,8 +669,14 @@ export function withRunningDuties(
       const n = out[j]
       if (n.kind === "standby") continue
       if (n.restBefore && n.restBefore.previousId === b.id) {
+        // Judged again from there: it was only moved, so a rest a delay had
+        // made too short was still drawn as enough. Not where an IN is merely
+        // missing — nobody knows when that duty ended.
         const r = shift(n.restBefore)
-        out[j] = r === n.restBefore ? n : { ...n, restBefore: { ...r, minutes: Math.max(0, Math.round((n.startMs - r.startMs) / MIN)) } }
+        out[j] =
+          r === n.restBefore
+            ? n
+            : { ...n, restBefore: unlogged ? { ...r, minutes: Math.max(0, Math.round((n.startMs - r.startMs) / MIN)) } : restWhenReleased(n, b, endMs) }
       }
       break
     }

@@ -14,7 +14,8 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { Currency, DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
 import { fdpMinutesOf, getDutyPeriodsFromSchedule, isDutyExceedingLimits } from "../fdp-calculator"
 import { runFDPPipeline } from "../fdp-pipeline"
-import { checkLegality, dutyName, estimatedFlightMinutes, type AskedDuty } from "../legality-check"
+import { dutyName } from "../duty-timeline"
+import { checkLegality, estimatedFlightMinutes, type AskedDuty } from "../legality-check"
 
 const NOW = Date.parse("2026-12-24T00:00:00Z")
 const at = (iso: string) => Date.parse(`${iso}:00Z`)
