@@ -6,8 +6,7 @@
  *
  * Every TAF period that touches the time the flight could arrive there (the
  * destination's arrival plus the diversion, ± an hour) is read for what IT
- * brings — a TEMPO or PROB group's own words, a base or FM group's whole
- * conditions — and named the way the TAF names it: thunderstorms, rain
+ * still brings then (`broughtBy`) and named the way the TAF names it: thunderstorms, rain
  * (light rain is not named), snow, fog, freezing precipitation, squalls,
  * CB; visibility under 5 km, a ceiling under 1,000 ft and wind or gusts of
  * 25 knots or more. A forecast below
@@ -15,10 +14,10 @@
  * else named is a CAUTION. Pure.
  */
 
-import { ceilingFt, type Conditions, type ParsedTaf } from "@/lib/weather/brief"
+import { broughtBy, ceilingFt, periodTag, type Conditions, type ParsedTaf } from "@/lib/weather/brief"
 
 export interface AlternateConcern {
-  /** "TEMPO", "PROB30", "BECMG", "FM" or "" for the base forecast. */
+  /** "TEMPO", "INTER", "PROB30", "BECMG", "FM" or "" for the base forecast. */
   tag: string
   /** What it brings, as the TAF writes it ("TSRA", "CB", "Vis 1500m", "Ceiling 600ft"). */
   words: string[]
@@ -48,10 +47,10 @@ function weatherWords(c: Conditions): string[] {
 export function alternateConcerns(taf: ParsedTaf, fromMs: number, toMs: number, minima: string): AlternateConcern[] {
   const min = parseMinima(minima)
   const out: AlternateConcern[] = []
-  for (const p of taf.periods) {
+  for (const [i, p] of taf.periods.entries()) {
     if (p.to <= fromMs || p.from >= toMs) continue
-    const change = p.kind === "TEMPO" || p.kind === "PROB" || p.kind === "BECMG"
-    const own = change ? p.stated : p.conditions
+    const own = broughtBy(taf, i, fromMs)
+    if (!own) continue
     const words = weatherWords(own)
     if ((own.clouds ?? []).some((l) => l.type === "CB") && !words.some((w) => /TS/.test(w))) words.push("CB")
     let unsuitable = false
@@ -68,8 +67,7 @@ export function alternateConcerns(taf: ParsedTaf, fromMs: number, toMs: number, 
     const kt = Math.max(own.gustKt ?? 0, own.windKt ?? 0)
     if (kt >= CAUTION_WIND_KT) words.push(own.gustKt && own.gustKt >= CAUTION_WIND_KT ? `G${own.gustKt}kt` : `${own.windKt}kt`)
     if (words.length === 0) continue
-    const tag = p.kind === "PROB" ? `PROB${p.prob ?? ""}${p.tempo ? " TEMPO" : ""}` : p.kind === "base" ? "" : p.kind
-    out.push({ tag, words, fromMs: Math.max(p.from, fromMs), toMs: Math.min(p.to, toMs), severity: unsuitable ? "unsuitable" : "caution" })
+    out.push({ tag: periodTag(p), words, fromMs: Math.max(p.from, fromMs), toMs: Math.min(p.to, toMs), severity: unsuitable ? "unsuitable" : "caution" })
   }
   return out
 }

@@ -9,7 +9,8 @@
  *
  * | | Read |
  * |---|---|
- * | periods | the base forecast, `FM`, `BECMG` (from its start on), `TEMPO`, `PROB30/40` (and `PROB TEMPO`) |
+ * | periods | the base forecast, `FM`, `BECMG` (from its start on), `TEMPO`, Australia's `INTER`, `PROB30/40` (and `PROB TEMPO`) |
+ * | what a line still brings | what it states, less what a `BECMG` completed by then has restated (`broughtBy`): fog a `BECMG 9999` has cleared is no hazard after it, and a storm stays one through a later change of wind |
  * | a change group | laid OVER what prevails when it starts — a `TEMPO 4000 TSRA` keeps the base's cloud |
  * | category | FAA's: LIFR ceiling < 500ft or vis < 1SM; IFR < 1000ft / 3SM; MVFR ≤ 3000ft / 5SM |
  * | hazards | thunderstorm, CB / TCU, freezing, fog, heavy or frozen precipitation, squall, funnel cloud, volcanic ash, dust / sand storm, gusts or wind ≥ 25kt, LIFR visibility or ceiling |
@@ -49,9 +50,13 @@ export interface TafPeriod {
   prob?: number
   /** A PROB TEMPO group. */
   tempo?: boolean
-  /** When it applies, ms. A BECMG runs from the start of its change to the next FM or the TAF's end. */
+  /** An INTER group (Australia: as TEMPO, under 30 minutes at a time) — its kind is TEMPO. */
+  inter?: boolean
+  /** When it applies, ms. A base, FM or BECMG runs to the next FM or the TAF's end. */
   from: number
   to: number
+  /** When a BECMG's change is complete, ms. */
+  doneAt?: number
   /** The group's own words — the line a briefing prints. */
   text: string
   /** What the group itself states. */
@@ -148,7 +153,7 @@ export function categoryOf(c: Conditions): FlightCategory | null {
   const vis = c.visM ?? 9999
   const ft = ceil ?? Infinity
   if (ft < 500 || vis < 1609) return "LIFR"
-  if (ft < 1000 || vis < 4828) return "IFR"
+  if (ft < 1000 || vis < 4827) return "IFR"
   if (ft <= 3000 || vis <= 8047) return "MVFR"
   return "VFR"
 }
@@ -172,17 +177,16 @@ export function hazardsOf(c: Conditions): string[] {
   const out: string[] = []
   const wx = c.weather ?? []
   const has = (re: RegExp) => wx.some((w) => re.test(w))
+  // Weather is written in pairs of letters: "TSSN" is a snowstorm with thunder,
+  // not the duststorm its middle letters spell.
+  const codes = new Set(wx.flatMap((w) => w.replace(/^(?:[-+]|VC)/, "").match(/../g) ?? []))
   if (has(/TS/)) out.push("TS")
   if ((c.clouds ?? []).some((l) => l.type === "CB")) out.push("CB")
-  if (has(/FC/)) out.push("FC")
-  if (has(/SQ/)) out.push("SQ")
-  if (has(/VA/)) out.push("VA")
-  if (has(/FZ/)) out.push("FZ")
-  if (has(/GR|GS|PL|IC/)) out.push("GR")
-  if (has(/SN|SG/)) out.push("SN")
+  for (const code of ["FC", "SQ", "VA", "FZ", "GR", "GS", "PL"]) if (codes.has(code)) out.push(code)
+  if (codes.has("SN") || codes.has("SG")) out.push("SN")
   if (has(/^\+/)) out.push(wx.find((w) => w.startsWith("+"))!)
   if (has(/FG/) && !has(/^(MI|BC|PR|VC)FG$/)) out.push("FG")
-  if (has(/DS|SS/)) out.push("DS")
+  if (codes.has("DS") || codes.has("SS")) out.push("DS")
   if ((c.clouds ?? []).some((l) => l.type === "TCU")) out.push("TCU")
   if ((c.gustKt ?? 0) >= WIND_HAZARD_KT) out.push(`G${c.gustKt}KT`)
   else if ((c.windKt ?? 0) >= WIND_HAZARD_KT) out.push(`${c.windKt}KT`)
@@ -278,14 +282,20 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
   // Split the rest into groups at each change indicator.
   type Raw = { head: string[]; body: string[] }
   const groups: Raw[] = [{ head: [], body: [] }]
+  let remarks: string[] = []
   for (; i < tokens.length; i++) {
     const t = tokens[i]
     // Temperature forecasts (TX22/1906Z) are not conditions.
     if (/^T[XN]M?\d{2}\/\d{4}Z$/.test(t)) continue
-    if (/^FM\d{6}$/.test(t) || t === "BECMG" || t === "TEMPO") {
+    // The remarks ("RMK NXT FCST BY …") are kept as text and read for nothing.
+    if (t === "RMK") {
+      remarks = tokens.slice(i)
+      break
+    }
+    if (/^FM\d{6}$/.test(t) || t === "BECMG" || t === "TEMPO" || t === "INTER") {
       // PROB30 TEMPO is one indicator.
       const prev = groups[groups.length - 1]
-      if (t === "TEMPO" && prev.head.length === 1 && /^PROB\d{2}$/.test(prev.head[0]) && prev.body.length === 0) {
+      if ((t === "TEMPO" || t === "INTER") && prev.head.length === 1 && /^PROB\d{2}$/.test(prev.head[0]) && prev.body.length === 0) {
         prev.head.push(t)
         continue
       }
@@ -313,15 +323,16 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
     let kind: PeriodKind = "base"
     let prob: number | undefined
     let tempo = false
+    const inter = g.head.includes("INTER")
     if (head?.startsWith("FM")) {
       kind = "FM"
       const m = head.match(/^FM(\d{2})(\d{2})(\d{2})$/)!
       start = dayTime(issued, +m[1], +m[2], +m[3])
     } else if (head) {
-      kind = head === "BECMG" ? "BECMG" : head === "TEMPO" ? "TEMPO" : "PROB"
+      kind = head === "BECMG" ? "BECMG" : head === "TEMPO" || head === "INTER" ? "TEMPO" : "PROB"
       if (kind === "PROB") {
         prob = Number(head.slice(4))
-        tempo = g.head[1] === "TEMPO"
+        tempo = g.head.length > 1
       }
       const m = (body[0] ?? "").match(PERIOD)
       if (m) {
@@ -342,27 +353,74 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
       // From the start of the change it is the forecast, until the next FM.
       const c = overlay(prevailingAt(start), stated)
       prevailing.push({ at: start, c })
-      periods.push({ kind, from: start, to: end, text, stated, conditions: c })
+      periods.push({ kind, from: start, to: end, doneAt: end, text, stated, conditions: c })
     } else {
-      periods.push({ kind, prob, tempo, from: start, to: end, text, stated, conditions: overlay(prevailingAt(start), stated) })
+      periods.push({ kind, prob, tempo, inter, from: start, to: end, text, stated, conditions: overlay(prevailingAt(start), stated) })
     }
   }
 
-  // A base or FM period runs to the next FM; a BECMG to the next FM or BECMG.
-  const firm = periods.filter((p) => p.kind === "base" || p.kind === "FM" || p.kind === "BECMG")
+  // Each of these runs to the next FM, which replaces everything; what a BECMG
+  // changes along the way is `broughtBy`'s to say.
   for (const p of periods) {
     if (p.kind === "TEMPO" || p.kind === "PROB") continue
-    const next = firm.find((q) => q !== p && q.from > p.from && (q.kind === "FM" || (p.kind !== "base" && q.kind === "BECMG")))
-    p.to = next ? next.from : to
+    p.to = periods.find((q) => q.kind === "FM" && q.from > p.from)?.from ?? to
   }
+  if (remarks.length && periods.length) periods[periods.length - 1].text += ` ${remarks.join(" ")}`
   return { station, from, to, periods }
+}
+
+/** Fog is under a kilometre by definition: a forecast that says further has none. */
+const FOG_MAX_M = 1000
+
+/**
+ * What the period at `index` still brings over a window that opens at `fromMs`:
+ * what it states, less whatever a later BECMG, complete by then, has restated.
+ * Null when nothing of it is left. A TEMPO, INTER or PROB group brings what it
+ * says for as long as it lasts.
+ */
+export function broughtBy(taf: ParsedTaf, index: number, fromMs: number): Conditions | null {
+  const p = taf.periods[index]
+  if (p.kind === "TEMPO" || p.kind === "PROB") return p.stated
+  const c: Conditions = { ...p.stated }
+  for (const q of taf.periods.slice(index + 1)) {
+    if (q.kind === "FM") break
+    // One dated before this period (a misprinted day) changes nothing in it.
+    if (q.kind !== "BECMG" || q.from < p.from || (q.doneAt ?? q.from) > fromMs) continue
+    const s = q.stated
+    if (s.windKt !== undefined) {
+      delete c.windKt
+      delete c.windDir
+      delete c.gustKt
+    }
+    if (s.visM !== undefined) {
+      delete c.visM
+      delete c.cavok
+      if (s.visM >= FOG_MAX_M && c.weather) c.weather = c.weather.filter((w) => !/FG/.test(w))
+    }
+    if (s.weather !== undefined) delete c.weather
+    if (s.clouds !== undefined) {
+      delete c.clouds
+      delete c.noCloud
+    }
+  }
+  const left = c.windKt !== undefined || c.visM !== undefined || c.clouds !== undefined || !!c.weather?.length
+  return left ? c : null
+}
+
+/** "TEMPO", "INTER", "PROB30 TEMPO", "BECMG", "FM", or "" for the base forecast. */
+export function periodTag(p: TafPeriod): string {
+  if (p.kind === "base") return ""
+  if (p.kind === "PROB") return `PROB${p.prob ?? ""}${p.tempo ? (p.inter ? " INTER" : " TEMPO") : ""}`
+  return p.inter ? "INTER" : p.kind
 }
 
 /* ── A flight's window ───────────────────────────────────────────────────── */
 
 export interface WindowBrief {
-  /** Indexes into `periods` that touch the window. */
+  /** Indexes into `periods` that touch the window and still bring something to it. */
   touching: number[]
+  /** Those of them that bring a hazard, or IFR. */
+  flagged: number[]
   /** The worst category those periods bring. */
   worst: FlightCategory | null
   /** Their hazards, each once, most serious first; a TEMPO / PROB one marked so ("TEMPO TS"). */
@@ -372,21 +430,25 @@ export interface WindowBrief {
 /** What the TAF's periods bring between `fromMs` and `toMs`. */
 export function briefWindow(taf: ParsedTaf, fromMs: number, toMs: number): WindowBrief {
   const touching: number[] = []
+  const flagged: number[] = []
   let worst: FlightCategory | null = null
   const hazards: string[] = []
   taf.periods.forEach((p, i) => {
     if (p.to <= fromMs || p.from >= toMs) return
+    const c = broughtBy(taf, i, fromMs)
+    if (!c) return
     touching.push(i)
-    worst = worseCategory(worst, categoryOf(p.conditions))
-    // A change group's hazards are the ones IT brings, not the base's again.
-    const own = p.kind === "base" || p.kind === "FM" ? hazardsOf(p.conditions) : hazardsOf(p.stated)
-    const tag = p.kind === "TEMPO" ? "TEMPO " : p.kind === "PROB" ? `PROB${p.prob} ` : ""
+    const category = categoryOf(c)
+    worst = worseCategory(worst, category)
+    const own = hazardsOf(c)
+    if (own.length || category === "IFR" || category === "LIFR") flagged.push(i)
+    const tag = p.kind === "TEMPO" ? (p.inter ? "INTER " : "TEMPO ") : p.kind === "PROB" ? `PROB${p.prob} ` : ""
     for (const h of own) {
       const word = tag + h
       if (!hazards.includes(word) && !hazards.includes(h)) hazards.push(word)
     }
   })
-  return { touching, worst, hazards }
+  return { touching, flagged, worst, hazards }
 }
 
 /* ── Where and when a duty is at each airport ────────────────────────────── */
@@ -437,6 +499,8 @@ export interface StationBrief {
   briefs: { window: StationWindow; brief: WindowBrief }[]
   /** Every TAF period that touches one of the windows, with the windows it touches. */
   touchedBy: Map<number, StationWindow[]>
+  /** The TAF periods that bring a hazard, or IFR, to one of them. */
+  flagged: Set<number>
   /** The worst the duty meets there: the TAF over its windows, else the METAR. */
   worst: FlightCategory | null
   /** The hazards it meets there, each once. */
@@ -470,6 +534,7 @@ export function briefStations(
     const briefs = taf ? mine.map((window) => ({ window, brief: briefWindow(taf, window.fromMs, window.toMs) })) : []
     const touchedBy = new Map<number, StationWindow[]>()
     for (const { window, brief } of briefs) for (const i of brief.touching) touchedBy.set(i, [...(touchedBy.get(i) ?? []), window])
+    const flagged = new Set(briefs.flatMap(({ brief }) => brief.flagged))
     let worst: FlightCategory | null = null
     const hazards: string[] = []
     for (const { brief } of briefs) {
@@ -480,7 +545,7 @@ export function briefStations(
       worst = metar.category
       hazards.push(...metar.hazards)
     }
-    return { station, windows: mine, metar, taf, briefs, touchedBy, worst, hazards }
+    return { station, windows: mine, metar, taf, briefs, touchedBy, flagged, worst, hazards }
   })
 }
 
@@ -491,7 +556,7 @@ export function briefStations(
 export function hazardLine(hazards: readonly string[]): string {
   const groups = new Map<string, string[]>()
   for (const h of hazards) {
-    const m = h.match(/^((?:TEMPO|PROB\d{2}) )?(.+)$/)!
+    const m = h.match(/^((?:TEMPO|INTER|PROB\d{2}) )?(.+)$/)!
     const tag = (m[1] ?? "").trim()
     groups.set(tag, [...(groups.get(tag) ?? []), m[2]])
   }

@@ -14,7 +14,7 @@
 import type * as React from "react"
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PlaneLanding, PlaneTakeoff, Sun } from "lucide-react"
 import { ageText, cloudLayer } from "@/lib/weather/format"
-import { categoryOf, hazardLine, hazardsOf, metarConditions, type StationBrief, type StationWindow } from "@/lib/weather/brief"
+import { hazardLine, metarConditions, type StationBrief, type StationWindow } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
 
 export interface WeatherState {
@@ -128,9 +128,7 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
       )}
       <div className="space-y-0.5">
         {periods.map(({ p, i, covers }) => {
-          const own = p.kind === "base" || p.kind === "FM" ? p.conditions : p.stated
-          const cat = categoryOf(p.conditions)
-          const flagged = !!covers && (hazardsOf(own).length > 0 || cat === "IFR" || cat === "LIFR")
+          const flagged = b.flagged.has(i)
           return (
             // No indent (the owner, Nov 2026): a lit period's wash reaches past
             // the text, the text stays in line with the METAR's.

@@ -68,6 +68,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
 | `lib/lookup/__tests__/flightview.test.ts` | a flight's own record read off REAL answers (`fixtures/flightview/`) — arrived (OFF, the belt, the inbound), in the air (its OUT, the arrival gate at SIN, the estimate), scheduled, a number flying two legs, no such flight, an answer that is not the record rejected; local times to UTC by each end's offset (the year across New Year); the onward check (number, origin and day); OFF recorded and OUT / IN only estimates. `composite.test.ts` runs `flight/gates` on them: the record over the boards at any airport, the gateway on a refusal, the onward by the paired return and by the board scan, the record alone when the trackers' list fails, and `flight/times` |
 | `lib/lookup/__tests__/search-candidates.test.ts`, `lib/lookup/__tests__/composite.test.ts`, `app/api/lookup/__tests__/` | search candidates — airframe and live-flight hits, exact / begins / inside ranking, one row per tail, airport codes off the label; the composed `aircraft/candidates` asking the flight history only for a whole registration search missed, and `exact=1` answering 404 only when every source answered; the door's sign-in rule over both kinds of route; enrichment never taking a near miss |
+| `lib/airports/__tests__/bundled-airports.test.ts`, `airport-search.test.ts` | the bundled airports where they are now, one IATA code one airport (VTZ apart), every zone known; an airport found by what a pilot calls it |
 | `lib/airports/__tests__/code-changes.test.ts`, `lib/utils/parsers/shared/__tests__/airport-enricher.test.ts` | codes that moved between airports (VTZ) — the date rule, each end at its own instant, which stored flights the repair corrects, both airports bundled in one zone; the chain resolving a moved code through its airports and flagging a pool that disagrees |
 | `lib/utils/__tests__/history-markers.test.ts` | overlay marker ordering — which dialog `history.back()` would actually take |
 | `lib/utils/parsers/logten/__tests__/` | the LogTen Pro migration, run against REAL exports in `fixtures/` — value coercion, the three parsers, UTC-vs-local detection + conversion, duplicate detection, and the cross-file pass |
@@ -614,7 +615,7 @@ Aircraft and airport reference data is managed through a multi-tier lookup and e
 
 **Data Sources:**
 - **Aircraft Database** (IndexedDB `referenceDb.aircraftDatabase`): there is **no** bulk CDN download. The table is populated on demand from FR24 search results, custom user entries, and the shared MongoDB enriched pool synced via `/api/sync/aircraft-reference` (per-user cursor)
-- **Airport Database**: Loaded from `public/airports.min.json` into IndexedDB
+- **Airport Database**: Loaded from `public/airports.min.json` into IndexedDB; brought up to date with OurAirports by `scripts/update-airports.mjs` (then bump `AIRPORT_DATA_VERSION`)
 - **ICAO DOC 8643 Aircraft Types**: Loaded from `public/aircraft-types.json` with memory + IndexedDB two-level caching
 - **FR24 APIs** (live), all through ONE Cloudflare Worker — the FR24 gateway
   (`cloudflare-worker/worker.js`, README there). Calling FR24 directly from Node or
@@ -832,7 +833,7 @@ minute and sends heavy users to those files:
 | read | only the asked stations, by PROJECTION (`stations.WSSS`) — a few hundred bytes, never the document |
 | route | `GET /api/lookup/weather?ids=WSSS,VTCC[&fresh=1]` — NODE (MongoDB, zlib), a static segment beside the pool, behind a sign-in; up to 24 ids; `no-store` (SWR dedupes). `fresh=1` is the pilot's Refresh: a snapshot over `FRESH_MS` (2 min) is pulled again — it used to revalidate into the browser's 2-minute cache, so Refresh did nothing and said nothing (the owner's report). Callers use `lookup.weather` |
 | shown | the Flight Deck's Airport tile and its card (`flight/airport-tile.tsx`, `flight/weather.tsx`): each airport the duty touches, asked while the page is up WHATEVER the duty's distance (the owner: real-time weather, not only near the duty — the periods are lit only where the TAF reaches), again every 10 minutes; the card's title bar carries a re-check ICON with the status beside it ("Updating…", then "Checked 16:52Z", or that it failed) — no "Refresh" button (the owner, Dec 2026: not apt) |
-| read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, PROB30/40, PROB TEMPO), each change group laid OVER what prevails; FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else the schedule; arrival the actual IN, else OUT + the PLANNED block once off blocks (the owner's rule), else the schedule (`legTimes`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
+| read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else the schedule; arrival the actual IN, else OUT + the PLANNED block once off blocks (the owner's rule), else the schedule (`legTimes`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
 
 **Airports and alternates from the same source** (Nov 2026 — the owner sent
 its OpenAPI file: "there is an airport one that we can use"):
@@ -1286,7 +1287,7 @@ attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
 | | Answers | Rule |
 |---|---|---|
 | Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. Whether that wants the longer idle after start is the pilot's own rule (`warm-up.ts`, Settings › Company Rules; the minutes unset until they say); a note per TYPE (`note:aircraft:A21N`) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
-| Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force over a FIR of the route — an area the nav log misses is left out | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
+| Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force that the TRACK meets (`routeSigmets`, below), or over a FIR of the route where it draws no area | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
 
@@ -2048,7 +2049,7 @@ timeline has chosen and worked out only while it is ON:
 
 | Tile | Face | Card |
 |---|---|---|
-| Sun & Night | each leg's take-off and landing by day or night, its night minutes; the next sunset / sunrise where it goes — "No airport positions yet" where no end of any leg is placed, not rows of dashes | per leg "Day ↑ · Night ↓", "0:40 of 1:55 at night" (civil twilight along the great circle, as the logbook counts night — `legSun`); the next two sun events at each airport (`sunEvents`) |
+| Sun & Night | each leg's take-off and landing by day or night, its night minutes; when night next begins or ends where it goes (civil twilight, never called sunset) — "No airport positions yet" where no end of any leg is placed, not rows of dashes | per leg "Day ↑ · Night ↓", "0:40 of 1:55 at night" (civil twilight along the great circle, as the logbook counts night — `legSun`); the next two sun events at each airport (`sunEvents`) |
 | Days Off | the run since the last day off (para 5(4)(a)'s seven dates), the next day off, days off in 14 / 28 | the same against para 5 and its findings within four weeks (`daysOffAt` over `analyseDaysOff`) — amber on a caution or the seventh date, RED on a violation or past the seventh |
 | Briefing | each leg's OFP: cruise, trip time, block fuel, the alternate, NOTAMs — "No OFP" where none is imported | the same per leg, TOW against its maximum (amber within 1% — `towTight` —, RED over it — `towOver`; warning amber, exceedance red, the owner, Dec 2026), Open the briefing (`ofpBrief` via `journalOf`) |
 | Logbook | the month AT THE TIMELINE'S POINTER, counted to its UTC day (`logbookMonth`'s `uptoDay`, live as it scrolls — the owner, Dec 2026 — read in the TILE, `briefAtDay`), else the duty's month: the block FLOWN large with the span it covers on a line of its own under it ("flown · 1–16 Dec", `logbookSpan` — to today in the current month; it sat in the label, "to 16 D…", and was cut at 2 × 2, the owner), then the month as a BAR — flown in ink against flown + what is still ROSTERED (`rosteredMinutes`, the rostered sectors' scheduled block) — with "+25:40 rostered" under it so the bar has words (the owner: the bar "doesn't tell user anything"); sectors · landings · night only from a tile three cells tall; "N not logged" in the label (amber; "N to log" narrow) | Block Flown (and its span), sectors, landings, night, Still Rostered "+7:00" with its sectors and what the month comes to, and every past sector not logged (amber) with Open |
@@ -2103,7 +2104,7 @@ tile alone at every size (no clipped text). What each drops:
 | Airport | narrow: the wind as "220/15G25" at the foot, no temperature, a hazard as an icon by the code |
 | Days Off | the run as seven pills (amber at the seventh day, red past it), "Off <day>", "12/14d · 17/28d" where not short — a count short of para 5(4)(b) / (c) in its colour (red under 2 / 6, amber under 8), the edge's reason; the para 5 FINDING under them wherever there is room — wide, or tall (two lines narrow). The card colours the counts as the tile does |
 | Logbook | the block flown and its span always; the flown / rostered bar with "+x rostered" where not short; the counts from three cells tall |
-| Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "sunrise 22:…" were cut), each take-off / landing its arrow alone (the ✈ wrapped over it); tall: up to six legs and the next sun event at each of the duty's last three airports |
+| Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "night from 22:…" were cut), each take-off / landing its arrow alone (the ✈ wrapped over it); tall: up to six legs and the next sun event at each of the duty's last three airports |
 
 **ONE CARD PER SECTION, no fact in two places** (the owner, Nov 2026). The
 Status tile is gone: its annunciator led with whatever was most pressing —
@@ -7507,6 +7508,30 @@ better idea how far back you need things".
 | Notes › Coming Up | a place with nothing written only where it is flown within 14 days (`listedPlaces`); the search finds the rest. Named by `placeName` |
 | a report's times on a flight with a remark | into BLANKS they are no conflict (`fillsBlank`): it waited unticked in the review and went unlogged. Over a figure that is there it is still asked, and a signed or locked flight always |
 
+### Checked against outside sources (25 Dec 2026)
+
+What the app says about the world, held up against somebody else's reading of
+it: every METAR and TAF in force that morning (4,968 and 2,754) against the
+source's own decoding, 144 SIGMETs, 500 random flights' night against an
+astronomical ephemeris, the airports against OurAirports. The METARs, the
+SIGMET areas and the night arithmetic were right. These were not:
+
+| Was | Is |
+|---|---|
+| a TAF line counted until the next FM, whatever a BECMG had changed since: fog cleared at 02Z was still flagged at 10Z (162 TAFs) | `broughtBy` (`lib/weather/brief.ts`): what a line states, less what a BECMG COMPLETE by the start of the window has restated. A line with nothing left is not lit |
+| a second BECMG ended the first, so storms it brought were dropped by a later change of wind alone: "nothing significant" (101 TAFs) | the same: a base, FM or BECMG runs to the next FM, element by element |
+| `INTER` (Sydney, Perth, Melbourne) was run into the line before it | a period of its own (`inter`, `periodTag`) |
+| "TSSN" was a duststorm, ice pellets "GR" | weather is read in pairs of letters |
+| a SIGMET's area counted only with a WAYPOINT inside it | measured against the track every 10 NM, where drawn and where it will have DRIFTED to when the flight is there; within 30 NM is said ("20 NM off DOLOX"), beyond left out |
+| the FIR a flight departs in is on no line of the nav log, so nothing of it counted (57 minutes of TR125) | `firsOf` (`lib/briefing/firs.ts`) |
+| Sun & Night and the import's sun line said "sunset" at the end of civil twilight, some 21 minutes after the AIP's | "Night From" / "Day From" |
+| the bundled airports were years old: Medan at Polonia, Kunming at Wujiaba, Shantou, Phu Quoc; no WAHS, WAHQ, YBSU, VANM, YSWS | `scripts/update-airports.mjs` (what it does and leaves alone is in its header). 136 added, 43 moved. An old ICAO code keeps its row for the flights logged on it, without the IATA code, named "(now WAHS)" |
+| "johor", "okinawa", "saigon" found no airport, "bali" one in Cameroon — the search a diversion is chosen with | `searchAirports`: the names pilots use (`otherNames`), apostrophes and hyphens aside, an airport with an IATA code first |
+| ", CH" under an airport with no city | `placeLine` |
+
+Night is civil twilight, geometric (6°). CAAS's own definition (SASP-D, or the
+First Schedule to ANR-91) could NOT be read: its site refuses automated reads.
+
 ### The design audit's rules (Android and iOS, Dec 2026)
 
 From the owner's "Fix the design audit" (the audit doc: 10 bugs, 16
@@ -8588,3 +8613,7 @@ When making changes, be aware of these high-impact files:
 - Do not keep a sync write from being a CREATION because it is typed "update" — a derived id is written from base 0
 - Do not leave an expiry to the page that shows it — add it to `letGoOfExpired`; and never purge a route's newest briefing
 - Do not give a page used once a month a sidebar row — a row on the page it belongs to, `PAGE_PARENT`, `useParentBack`
+- Do not read a TAF line's `conditions` or `stated` for a time later than its start without `broughtBy` — a BECMG since may have cleared it, or left it standing
+- Do not match a SIGMET's area against the plan's waypoints alone, or gate one that draws an area by its FIR; and take a flight's FIRs from `firsOf`, never the nav log's boundaries by themselves
+- Do not call the end of civil twilight "sunset" — "night from"
+- Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)

@@ -6,7 +6,9 @@ import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
 import { applies, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
-import { routeSigmets, sigmetArea } from "../sigmet"
+import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
+import { firsOf } from "../firs"
+import type { Briefing } from "../types"
 import { frequencyPlan, withFrequency } from "../frequencies"
 import { flightWeather } from "../flight-wx"
 import { aeroplaneAnswer } from "../aeroplane"
@@ -164,6 +166,45 @@ describe("SIGMETs of the package", () => {
     expect(mine.length).toBeGreaterThan(0)
     expect(mine[0]).toMatchObject({ phenomenon: "EMBD TS" })
     expect(routeSigmets(tr124, t.depMs, t.arrMs)).toEqual([])
+  })
+})
+
+describe("the FIRs a flight goes through", () => {
+  it("counts the one it departs in, which the plan never names", () => {
+    expect(tr125.navlog.some((p) => p.fir === "ZGZU")).toBe(false)
+    const sigmet = { fir: "ZGZU", text: "ZGZU GUANGZHOU FIR SEV TURB FCST N OF N23 FL260/380", fromMs: z("2026-12-23T00:00"), toMs: z("2026-12-24T23:00") }
+    const b = { ...tr125, sigmets: [sigmet] }
+    expect(firsOf(b).has("ZGZU")).toBe(true)
+    const t = flightClock(b)!
+    expect(routeSigmets(b, t.depMs, t.arrMs)).toEqual([expect.objectContaining({ phenomenon: "SEV TURB", where: "ZGZU FIR", onRoute: false })])
+    expect(firsOf(tr124).has("VTBB")).toBe(false)
+  })
+})
+
+describe("a SIGMET's area against the track", () => {
+  // Two points a hundred and twenty miles apart, due north; the flight takes twenty minutes between them.
+  const pt = (name: string, lat: number, elapsedMin: number) => ({ ...tr124.navlog[0], name, fir: name === "A" ? "WMFC" : null, lat, lon: 104, elapsedMin })
+  const flight = (text: string): Briefing => ({
+    ...tr124,
+    navlog: [pt("A", 2, 60), pt("B", 4, 80)],
+    sigmets: [{ fir: "WMFC", text, fromMs: z("2026-12-23T08:00"), toMs: z("2026-12-23T12:00") }],
+  })
+  const over = (text: string) => routeSigmets(flight(text), z("2026-12-23T09:00"), z("2026-12-23T11:00"))
+
+  it("counts between two points of the plan, where neither is inside it", () => {
+    const [s] = over("EMBD TS OBS WI N0240 E10330 - N0320 E10330 - N0320 E10430 - N0240 E10430 - N0240 E10330 TOP FL490 STNR")
+    expect(s).toMatchObject({ onRoute: true, phenomenon: "EMBD TS", top: "TOP FL490" })
+    expect(s.where).toMatch(/^near (?:B|the WMFC boundary)$/)
+  })
+  it("counts where it will have drifted to, and says how far off one beside the track is", () => {
+    const beside = (mov: string) => over(`EMBD TS OBS WI N0240 E10430 - N0320 E10430 - N0320 E10500 - N0240 E10500 - N0240 E10430 TOP FL490 ${mov}`)
+    expect(beside("STNR")[0]).toMatchObject({ onRoute: false, where: expect.stringMatching(/^30 NM off/) })
+    // Two hours at 15kt brings its edge over the track.
+    expect(beside("MOV W 15KT NC")[0].onRoute).toBe(true)
+    expect(sigmetDrift("MOV SW 20KMH NC").eastKt).toBeCloseTo(-7.6, 1)
+  })
+  it("leaves one well clear of the track out", () => {
+    expect(over("EMBD TS OBS WI N0240 E10530 - N0320 E10530 - N0320 E10600 - N0240 E10600 - N0240 E10530 TOP FL490 STNR")).toEqual([])
   })
 })
 

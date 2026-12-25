@@ -1,5 +1,6 @@
 "use client";
 
+import { placeLine } from "@/lib/airports/place-name";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo } from "react";
 import { recentlyFlownKeys } from "@/lib/utils/recently-used";
 import type React from "react";
@@ -102,7 +103,7 @@ const AirportCard = memo(function AirportCard({
           </div>
           <div className={cn("text-sm truncate mt-0.5", isSelected ? "text-foreground/80" : "text-muted-foreground")}>
             {otherEnd ? `${otherEnd} · ` : ""}
-            {airport.city}, {airport.country}
+            {placeLine(airport.icao, airport.city, airport.country)}
           </div>
         </div>
 
@@ -763,7 +764,7 @@ export default function AirportsPage() {
                       </div>
                       {fr24Result.city && (
                         <div className="text-sm text-muted-foreground truncate mt-0.5">
-                          {fr24Result.city}, {fr24Result.country}
+                          {placeLine(fr24Result.icao, fr24Result.city, fr24Result.country)}
                         </div>
                       )}
                     </div>

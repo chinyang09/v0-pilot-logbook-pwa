@@ -15,7 +15,7 @@ import type { AutoFillPreferences } from "@/types/db/stores.types"
 
 /** How each Auto-fill switch fills its category. The NAME is the logbook rules' (`logbook-rules.ts`). */
 const AUTO_FILL_HOW: Record<keyof AutoFillPreferences, string> = {
-  night: "From the sun at both airports.",
+  night: "Sun 6° below the horizon, along the route.",
   pic: "Block time, as PIC.",
   sic: "Block time, as co-pilot.",
   p1us: "Block time, as PIC under supervision.",

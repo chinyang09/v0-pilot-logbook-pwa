@@ -7,7 +7,7 @@
 import { referenceDb } from "../../reference-db"
 import type { Airport } from "@/types/entities/airport.types"
 
-export const AIRPORT_DATA_VERSION = "2026.10.29-min"
+export const AIRPORT_DATA_VERSION = "2026.12.25-min"
 /**
  * Versioned, because the service worker serves other same-origin files
  * stale-while-revalidate: a bare URL handed the first seed after a data change

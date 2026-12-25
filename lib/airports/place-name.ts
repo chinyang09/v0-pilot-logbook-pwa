@@ -1,3 +1,5 @@
+import { countryName } from "@/lib/utils/country-name"
+
 /**
  * What a pilot, and anyone at home, calls the place an airport serves.
  *
@@ -26,6 +28,23 @@ const KNOWN: Record<string, string> = {
   ZLXY: "Xi'an",
 }
 
+/** Other names a place is asked for by. */
+const ALSO: Record<string, string> = {
+  VABB: "Bombay",
+  VOMM: "Madras",
+  VOTR: "Trichy",
+  VVTS: "Saigon",
+  VYYY: "Rangoon",
+  WAHQ: "Solo",
+  WMKK: "KLIA",
+  WMKP: "Penang",
+}
+
+/** The names a pilot may type that the database does not carry for this airport ("Okinawa", "Trichy"). */
+export function otherNames(icao: string): string[] {
+  return [KNOWN[icao], ALSO[icao]].filter((n): n is string => !!n)
+}
+
 export function placeName(icao: string, city?: string | null, name?: string | null): string {
   const known = KNOWN[icao]
   if (known) return known
@@ -35,4 +54,11 @@ export function placeName(icao: string, city?: string | null, name?: string | nu
   if (/^R[CP]/.test(icao)) place = place.replace(/ City$/, "")
   if (/^(LG|WI)/.test(icao)) place = place.replace(/ Island$/, "")
   return place || name || icao
+}
+
+/** "Medan, Indonesia" — a list's second line: the place where one is known, and the country by its name, said once ("Singapore"). */
+export function placeLine(icao: string, city?: string | null, country?: string | null): string {
+  const place = city?.trim() ? placeName(icao, city) : ""
+  const land = countryName(country) || (country ?? "")
+  return [...new Set([place, land].filter(Boolean))].join(", ")
 }

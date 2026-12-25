@@ -18,6 +18,7 @@ import {
 import type { Airport } from "@/types/entities/airport.types"
 import { tzFormatter, tzOffsetName, offsetHoursFromName } from "@/lib/utils/tz-format"
 import { icaoForIataAt } from "@/lib/airports/code-changes"
+import { otherNames } from "@/lib/airports/place-name"
 
 // ============================================
 // Configuration
@@ -277,28 +278,34 @@ export async function getAirportList(): Promise<AirportListRow[]> {
 type Searchable = Pick<Airport, "icao" | "iata" | "name" | "city">
 
 export function searchAirports<T extends Searchable>(airports: T[], query: string, limit = 10): T[] {
-  if (!query) return []
-
-  const q = query.toLowerCase().trim()
+  const q = foldName(query.trim())
+  if (!q) return []
   const matches: Array<{ airport: T; score: number }> = []
 
   for (const airport of airports) {
     let score = 0
     const icao = airport.icao.toLowerCase()
     const iata = airport.iata ? airport.iata.toLowerCase() : ""
-    const name = airport.name.toLowerCase()
-    const city = airport.city.toLowerCase()
 
     // Code matches (ICAO/IATA) — highest priority
     if (icao === q) score = 1000
     else if (iata === q) score = 950
     else if (icao.startsWith(q)) score = 900
     else if (iata.startsWith(q)) score = 800
-    // Name/city matches — lower priority
-    else if (name.startsWith(q)) score = 300
-    else if (city.startsWith(q)) score = 250
-    else if (q.length >= 3 && name.includes(q)) score = 100
-    else if (q.length >= 3 && city.includes(q)) score = 50
+    else {
+      // Name/city matches — lower priority. What a pilot calls the place
+      // ("Bali", "Okinawa") leads what the register does.
+      const name = foldName(airport.name)
+      const city = foldName(airport.city)
+      if (otherNames(airport.icao).some((n) => foldName(n).startsWith(q))) score = 350
+      else if (name.startsWith(q)) score = 300
+      else if (city.startsWith(q)) score = 250
+      else if (q.length >= 3 && name.includes(q)) score = 100
+      else if (q.length >= 3 && city.includes(q)) score = 50
+      // An airport with an IATA code is one an airline goes to: before every
+      // farm strip that shares the word — the international one first.
+      if (score > 0 && iata) score += name.includes("international") ? 420 : 400
+    }
 
     if (score > 0) matches.push({ airport, score })
   }
@@ -308,6 +315,12 @@ export function searchAirports<T extends Searchable>(airports: T[], query: strin
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((m) => m.airport)
+}
+
+/** Lower case, "Xi'an" as "xian", hyphens as spaces — run over ~29k rows a keystroke, so a plain name costs one test. */
+function foldName(text: string): string {
+  const s = text.toLowerCase()
+  return /['’-]/.test(s) ? s.replace(/['’]/g, "").replace(/-/g, " ") : s
 }
 
 /**
