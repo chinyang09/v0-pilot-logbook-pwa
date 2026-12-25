@@ -24,7 +24,7 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { effectiveOutTime } from "@/lib/utils/flight-sort"
-import { groupDutyRuns, isWholeDayDuty } from "@/lib/utils/roster/duty-runs"
+import { groupDutyRuns, isWholeDayDuty, withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 
 export { isWholeDayDuty }
 
@@ -107,7 +107,7 @@ function dutyFirst(row: DutyRow, flight: FlightLog): boolean {
 }
 
 export function buildLogbookRows(flights: readonly FlightLog[], duties: readonly ScheduleEntry[]): LogbookRow[] {
-  const sorted = dutyRows(duties)
+  const sorted = dutyRows(withoutLoggedSims(duties, flights))
   const rows: LogbookRow[] = []
   let d = 0
   for (const flight of flights) {

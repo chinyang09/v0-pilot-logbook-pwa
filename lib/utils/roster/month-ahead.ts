@@ -12,7 +12,7 @@
 import { crewOnDuty } from "@/lib/utils/dashboard/flight-brief"
 import { limitsAt, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { DEFAULT_HOME_BASE, isAvailableDay, isBackupDay } from "@/lib/utils/roster/days-off"
 import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
 import type { Personnel } from "@/types/entities/crew.types"
@@ -49,6 +49,9 @@ export interface MonthAhead {
   /** Duties that report in it, a simulator's and a ground course's too; standbys apart. */
   duties: number
   standbys: number
+  /** Backup days, no hours on them, and Available Days: working days with nothing planned. */
+  backups: number
+  available: number
   daysOff: number
   leave: number
   /** Rests taken away from home: where, and the home day it lands there. */
@@ -81,7 +84,7 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     const month = day.slice(0, 7)
     let m = months.get(month)
     if (!m) {
-      m = { month, rest: month === today.slice(0, 7), sectors: 0, blockMinutes: 0, duties: 0, standbys: 0, daysOff: 0, leave: 0, layovers: [], early: null, overnight: [], newPlaces: [], newCrew: [], tightest: null }
+      m = { month, rest: month === today.slice(0, 7), sectors: 0, blockMinutes: 0, duties: 0, standbys: 0, backups: 0, available: 0, daysOff: 0, leave: 0, layovers: [], early: null, overnight: [], newPlaces: [], newCrew: [], tightest: null }
       months.set(month, m)
     }
     return m
@@ -138,6 +141,11 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     if (e.dutyType === "leave" || (e.dutyType === "off" && rest.get(e.date) !== "leave")) rest.set(e.date, e.dutyType)
   }
   for (const [day, kind] of rest) of(day)[kind === "leave" ? "leave" : "daysOff"]++
+  for (const e of entries) {
+    if (e.date <= today || rest.has(e.date)) continue
+    if (isBackupDay(e)) of(e.date).backups++
+    else if (isAvailableDay(e)) of(e.date).available++
+  }
 
   const met = new Set<string>()
   for (const [month, m] of [...months].sort(([a], [b]) => a.localeCompare(b))) {
@@ -152,5 +160,5 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     }
   }
   // A month of days off alone is not a roster that has come out.
-  return [...months.values()].filter((m) => m.duties + m.standbys > 0).sort((a, b) => a.month.localeCompare(b.month))
+  return [...months.values()].filter((m) => m.duties + m.standbys + m.backups > 0).sort((a, b) => a.month.localeCompare(b.month))
 }

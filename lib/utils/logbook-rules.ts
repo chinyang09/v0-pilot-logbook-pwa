@@ -25,6 +25,7 @@
 
 import type { FlightLog, PilotRole } from "@/types/entities/flight.types"
 import type { AutoFillPreferences } from "@/types/db/stores.types"
+import { hhmmToMinutes } from "@/lib/utils/time"
 
 export type LogbookAuthority = "CAAS" | "EASA" | "FAA"
 
@@ -284,8 +285,21 @@ export function showsCategory(category: TimeCategory, authority: LogbookAuthorit
  * own "USE 1:51", so the two or three figures the flight actually holds sat in
  * a column of seven identical offers. Nothing is hidden that holds a figure,
  * and nothing is removed: the rest are one tap away, in the same place.
+ *
+ * A condition that is simply the whole flight waits too (`isWholeFlight`), and
+ * the fold names it with its figure: Multi-Crew and Cross-Country were the
+ * block on every one of 333 flights, the same number down four rows.
  */
-export function leadsTimeSection(category: TimeCategory, value: string | undefined, role: PilotRole | undefined): boolean {
-  if (!!value && value !== "00:00" && value !== "0:00") return true
+export function leadsTimeSection(category: TimeCategory, value: string | undefined, role: PilotRole | undefined, block?: string): boolean {
+  if (holdsTime(value)) return !isWholeFlight(category, value, block)
   return !!role && category.role === role
+}
+
+const holdsTime = (value: string | undefined): value is string => hhmmToMinutes(value ?? "") > 0
+/** The conditions a flight is flown in from end to end, or not at all: a rule fills them with the block, and they move with it. */
+export const WHOLE_FLIGHT_FIELDS: ReadonlySet<string> = new Set(["multiPilotTime", "ifrTime", "crossCountryTime"])
+
+/** Whether a category says no more than that it was the whole flight. */
+export function isWholeFlight(category: TimeCategory, value: string | undefined, block: string | undefined): boolean {
+  return WHOLE_FLIGHT_FIELDS.has(category.field) && holdsTime(value) && hhmmToMinutes(value) === hhmmToMinutes(block ?? "")
 }

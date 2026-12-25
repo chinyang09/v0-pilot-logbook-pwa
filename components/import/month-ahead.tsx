@@ -78,6 +78,9 @@ export function MonthAhead() {
   ))
 }
 
+/** The first few names; a first month at a company was fourteen lines of them. */
+const someOf = (names: string[]) => (names.length > 5 ? `${names.slice(0, 4).join(", ")} and ${names.length - 4} more` : names.join(", "))
+
 function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: Month; findings: RosterFinding[]; lapses: CurrencyLapse[]; failed: boolean; placeOf: (code: string) => string }) {
   const { display } = usePreferences().preferences
   const duration = (min: number) => formatMinutesDisplay(Math.round(min), display?.timeFormat)
@@ -87,7 +90,7 @@ function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: 
   return (
     <FormSection title={m.rest ? `Rest of ${name}` : `${name} Roster`}>
       <ReadOnlyRow label="Flying" value={m.sectors > 0 ? `${plural(m.sectors, "sector")} · ${duration(m.blockMinutes)} block` : "None"} />
-      <ReadOnlyRow label="Days Off" value={[String(m.daysOff), m.leave > 0 && `${m.leave} leave`, m.standbys > 0 && plural(m.standbys, "standby", "standbys")].filter(Boolean).join(" · ")} />
+      <ReadOnlyRow label="Days Off" value={[String(m.daysOff), m.leave > 0 && `${m.leave} leave`, m.standbys > 0 && plural(m.standbys, "standby", "standbys"), m.backups > 0 && `${m.backups} backup`, m.available > 0 && `${m.available} available`].filter(Boolean).join(" · ")} />
       {m.layovers.length > 0 && <ReadOnlyRow label={m.layovers.length === 1 ? "Layover" : "Layovers"} value={m.layovers.map((l) => whole(`${placeOf(l.at)} ${formatDay(l.day, short)}`)).join(", ")} />}
       {m.early && (
         <ReadOnlyRow
@@ -97,7 +100,7 @@ function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: 
       )}
       {m.overnight.length > 0 && <ReadOnlyRow label="Overnight" value={m.overnight.map(day).join(", ")} />}
       {m.newPlaces.length > 0 && <ReadOnlyRow label="First Time To" value={m.newPlaces.map((c) => whole(placeOf(c))).join(", ")} />}
-      {m.newCrew.length > 0 && <ReadOnlyRow label="First Time With" value={m.newCrew.map(whole).join(", ")} />}
+      {m.newCrew.length > 0 && <ReadOnlyRow label="First Time With" value={someOf(m.newCrew.map(whole))} />}
       {t && <ReadOnlyRow label="Closest Limit" value={`${t.limit.label} ${duration(t.limit.usedMinutes)}/${duration(t.limit.limitMinutes)} · ${whole(formatDayAt(t.atMs, HOME_ZONE, short))}`} over={t.limit.state === "fail"} />}
       {lapses.map((l) => (
         <ReadOnlyRow key={l.id} label="Last Valid Day" value={`${l.name} · ${day(l.expiryDate)}`} />

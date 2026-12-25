@@ -26,7 +26,9 @@ import { cn } from "@/lib/utils";
 import type { ScheduleEntry, DutyType } from "@/types/entities/roster.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
-import { parseYMDLocal } from "@/lib/utils/date";
+import { localDayOfKey, parseYMDLocal } from "@/lib/utils/date";
+import { useDayKey } from "@/hooks/use-day-key";
+import { isBackupDay } from "@/lib/utils/roster/days-off";
 import { Calendar, Clock, Coffee, FileText, GraduationCap, Plane } from "lucide-react";
 import { isWholeDayDuty } from "@/lib/utils/logbook-rows";
 
@@ -92,7 +94,9 @@ export interface DutyCardBodyProps {
 }
 
 export function DutyCardBody({ entry, displayPrefs, calledOutAt, through, days = 1 }: DutyCardBodyProps) {
-  const tone = DUTY_CARD_TONE[entry.dutyType] ?? DUTY_CARD_TONE.other;
+  // A Backup day nobody called by midnight is no standby any more.
+  const today = localDayOfKey(useDayKey());
+  const tone = (isBackupDay(entry) && (through ?? entry.date) <= today ? undefined : DUTY_CARD_TONE[entry.dutyType]) ?? DUTY_CARD_TONE.other;
   const Icon = DUTY_TYPE_ICONS[entry.dutyType] ?? DUTY_TYPE_ICONS.other;
   const clock = (v: string) => formatClockDisplay(v.slice(0, 5), displayPrefs?.clockSeparator);
 

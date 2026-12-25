@@ -34,7 +34,7 @@ import { extendKey, shortenKey } from "@/lib/utils/divert-key"
 import { ActionRow } from "@/components/ui/action-row"
 import { formatDayAt } from "@/lib/utils/date"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { AlertTriangle, ChevronRight, Minus, Plus, X } from "lucide-react"
+import { AlertTriangle, ChevronDown, ChevronRight, Minus, Plus, X } from "lucide-react"
 import { currencyLapses } from "@/lib/utils/roster/currency-lapses"
 import { minimumOf, rosterFindings } from "@/lib/utils/roster/roster-findings"
 import type { Currency } from "@/types/entities/roster.types"
@@ -912,8 +912,9 @@ export function DutyTimeline({
         </div>
 
         {/* The key — a limit is drawn, not coloured: the maximum dotted, the
-            minimum rest solid, what runs past either struck red. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-muted-foreground" aria-hidden>
+            minimum rest solid, what runs past either struck red. Learnt
+            once, so it is folded: it stood under the chart at every visit. */}
+        <ChartKey>
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 13) }} />} label="Duty" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 24) }} />} label="FDP" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.flight, 90) }} />} label="Flight" />
@@ -923,7 +924,7 @@ export function DutyTimeline({
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.planned, 75) }} />} label="Scheduled" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: hatch(FDP_COLORS.duty) }} />} label="Standby / Ground" />
           {scenario && <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.scenario, 45) }} />} label="What-If" />}
-        </div>
+        </ChartKey>
 
         {/* What the schedule is heading for — a rolling breach, a pattern of
             days off it breaks (para 5). One row shape for both; a tap brings
@@ -1243,6 +1244,19 @@ function RollingTabs({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+function ChartKey({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="px-1 text-[11px] text-muted-foreground">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="relative flex h-6 items-center gap-1 font-medium after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-['']">
+        Key
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">{children}</div>}
     </div>
   )
 }

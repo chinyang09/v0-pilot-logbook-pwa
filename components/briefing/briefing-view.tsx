@@ -20,7 +20,7 @@
  */
 
 import * as React from "react"
-import { ChevronDown, ChevronRight } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatDay } from "@/lib/utils/date"
@@ -46,11 +46,9 @@ import { noteId, routeRef } from "@/lib/briefing/ids"
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
 import { useBriefingNote, useBriefingNotesByIds } from "@/hooks/data/use-briefings"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportByIcao } from "@/hooks/data"
 import { metarReadings } from "@/lib/weather/brief"
-import { procedureNamed, procedureText } from "@/lib/briefing/procedure"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
@@ -295,16 +293,6 @@ function FplnSection({ b, from }: { b: Briefing; /** Another flight's plan, to p
   const separator = usePreferences().preferences.display.clockSeparator
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
-  const { setSelectedId } = useDetailPanel()
-  // What is keyed either side of the route; what is known about flying it is on its own page.
-  const end = (key: "departure" | "arrival", runway: string | null | undefined, name: string | undefined) => (
-    <button type="button" onClick={() => setSelectedId(key)} className="row-divider flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left active:bg-secondary/50">
-      <span className="flex-1 text-[14px] text-muted-foreground">{key === "departure" ? "Departure" : "Arrival"}</span>
-      <span className={cn("text-[14px] tabular-nums", from ? "text-muted-foreground" : "font-semibold text-foreground")}>
-        {from ? `${from} had ` : ""}{[runway && `RWY ${runway}`, name].filter(Boolean).join(" · ") || "—"}</span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-    </button>
-  )
   return (
     <div className="space-y-4">
       <FormSection title={from ? `Route · as ${from}` : "Route"}>
@@ -314,10 +302,6 @@ function FplnSection({ b, from }: { b: Briefing; /** Another flight's plan, to p
         <div className="grid grid-cols-2 divide-x divide-border/70 border-t border-border/70">
           <Fig label="Distance" value={b.route.groundNm !== null ? `${b.route.groundNm}nm` : "—"} sub={b.route.airNm !== null ? `${b.route.airNm}nm air` : undefined} />
           <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`} />
-        </div>
-        <div className="border-t border-border/70">
-          {end("departure", b.route.depRunway, procedureText(b.sid, "SID"))}
-          {end("arrival", b.route.arrRunway, procedureText(b.star, "STAR"))}
         </div>
         {(b.route.levels?.length ?? 0) > 1 && (
           <div className="border-t border-border/70 px-4 py-2.5">
@@ -817,7 +801,8 @@ export function BriefingSectionPanel({
   const def = BRIEFING_SECTIONS.find((s) => s.key === section)!
   // "TR552", of "TR552 · 25 Nov 26".
   const fromFlight = from?.split(" · ")[0]
-  const description = `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · ${formatDay(b.flight.date, { weekday: false })} · ${from ? `from ${fromFlight}` : `OFP ${b.flight.ofpVersion}`}`
+  // With the switch under it, the flight is named there.
+  const description = `${sectors ? "" : `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · `}${formatDay(b.flight.date, { weekday: false })} · ${from ? `from ${fromFlight}` : `OFP ${b.flight.ofpVersion}`}`
   return (
     <ReadingPanel title={def.title} description={description}>
       {sectors}
@@ -1004,7 +989,7 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
         ctx.groundTempC !== null && ctx.groundTempC !== undefined ? `GND ${ctx.groundTempC}°` : "",
       ])
     case "fpln":
-      return join([`${procedureNamed(b.sid) ?? b.flight.dep} … ${procedureNamed(b.star) ?? b.flight.arr}`, b.route.groundNm !== null ? `${b.route.groundNm}nm` : "", b.route.tripTime])
+      return join([b.route.groundNm !== null ? `${b.route.groundNm}nm` : "", b.route.tripTime])
     case "sec":
       return join(b.alternates.map((a) => a.icao)) || "None"
     case "init-b":

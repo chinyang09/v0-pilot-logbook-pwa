@@ -25,9 +25,10 @@
  */
 
 import { expectedIn } from "@/lib/utils/flight-day"
-import { groupDutyRuns, isWholeDayDuty } from "@/lib/utils/roster/duty-runs"
+import { groupDutyRuns, isWholeDayDuty, withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
+import { isBackupDay } from "@/lib/utils/roster/days-off"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
@@ -209,6 +210,8 @@ export interface CalendarSpanOptions {
   duties: boolean
   /** YYYY-MM-DD (UTC) — a past sector with no times is drawn as NOT LOGGED. */
   todayUtc: string
+  /** YYYY-MM-DD at home — a Backup day begun uncalled is no standby any more. Defaults to `todayUtc`. */
+  todayHome?: string
 }
 
 /**
@@ -236,7 +239,7 @@ export function buildCalendarSpans(
       // Duties toggle says, as the logbook list shows it.
       spans.push({
         id: flight.id,
-        label: `SIM${flight.simSessionCode ? ` ${flight.simSessionCode}` : ""}`,
+        label: flight.simSessionCode && flight.simSessionCode !== "SIM" ? `SIM ${flight.simSessionCode}` : "SIM",
         tone: { kind: "flight", state: "sim" },
         ...(startMs === null
           ? { startDay: flight.date, endDay: flight.date, startHalf: 0 as const, endHalf: 2 as const }
@@ -289,7 +292,7 @@ export function buildCalendarSpans(
   // into runs by the rule the logbook's cards use (`groupDutyRuns`), so a
   // run is one bar here exactly when it is one card there.
   const wholeDay: ScheduleEntry[] = []
-  for (const entry of entries) {
+  for (const entry of withoutLoggedSims(entries, flights)) {
     if (entry.dutyType === "flight" || entry.deletedAt != null) continue
     const startMs = isWholeDayDuty(entry) ? null : utcInstant(entry.date, entry.reportTime)
     if (startMs === null) {
@@ -309,10 +312,11 @@ export function buildCalendarSpans(
 
   for (const run of groupDutyRuns(wholeDay)) {
     const entry = run.entries[0]
+    const passed = isBackupDay(entry) && run.endDate <= (options.todayHome ?? options.todayUtc)
     spans.push({
       id: entry.id,
       label: dutyBarLabel(entry),
-      tone: { kind: "duty", dutyType: entry.dutyType },
+      tone: { kind: "duty", dutyType: passed ? "other" : entry.dutyType },
       startDay: run.startDate,
       endDay: run.endDate,
       startHalf: 0,

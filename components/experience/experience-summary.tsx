@@ -103,10 +103,28 @@ export function ExperienceSummary({
       {functions.length > 0 && (
         <FigureSection title="Flown As">
           {functions.map((c) => (
-            <FigureRow key={c.field} label={categoryLabel(c, authority).label} year={hours(year.hours[c.field])} total={hours(total.hours[c.field])} />
+            <FigureRow
+              key={c.field}
+              label={categoryLabel(c, authority).label}
+              sub={c === picus && supervised.certified > 0 ? `${hours(supervised.certified)} signed` : undefined}
+              year={hours(year.hours[c.field])}
+              total={hours(total.hours[c.field])}
+            />
           ))}
           {p1WithCertified > 0 && <FigureRow label="P1 + Signed PIC U/S" total={hours(p1WithCertified)} />}
         </FigureSection>
+      )}
+
+      {supervised.unsigned > 0 && (
+        <FormSection>
+          <PlainRow
+            label={`${picusName} Not Signed Yet`}
+            sub={`${supervised.groups.reduce((n, g) => n + g.flights.length, 0)} sectors`}
+            value={hours(supervised.unsigned)}
+            onOpen={() => onSelect(UNSIGNED_KEY)}
+            selected={selectedId === UNSIGNED_KEY}
+          />
+        </FormSection>
       )}
 
       {(conditions.length > 0 || total.hours.sim > 0) && (
@@ -174,21 +192,6 @@ export function ExperienceSummary({
             />
           ))}
         </FigureSection>
-      )}
-
-      {supervised.certified + supervised.unsigned > 0 && (
-        <FormSection title={picusName}>
-          <PlainRow label="Signed by the Captain" value={hours(supervised.certified)} />
-          {supervised.unsigned > 0 && (
-            <PlainRow
-              label="Not Signed Yet"
-              sub={`${supervised.groups.reduce((n, g) => n + g.flights.length, 0)} sectors`}
-              value={hours(supervised.unsigned)}
-              onOpen={() => onSelect(UNSIGNED_KEY)}
-              selected={selectedId === UNSIGNED_KEY}
-            />
-          )}
-        </FormSection>
       )}
 
       <FormSection title="Before This Logbook">

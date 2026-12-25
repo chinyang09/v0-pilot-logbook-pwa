@@ -65,6 +65,11 @@ describe("the months ahead", () => {
     ])
   })
 
+  it("a Backup day and an Available Day are neither off nor a standby with hours", () => {
+    const [m] = monthsAhead({ flights: [], entries: [day("2026-12-28", "standby"), day("2026-12-29", "ground", { dutyDescription: "Available Day" })], blocks: [], personnel: [], nowMs: Date.parse("2026-12-26T00:00:00Z") })
+    expect([m.daysOff, m.standbys, m.backups, m.available]).toEqual([0, 0, 1, 1])
+  })
+
   it("counts days off from today, a day with leave on it as leave, and standbys apart", () => {
     const { months } = read()
     expect(months.map((m) => [m.daysOff, m.leave, m.standbys])).toEqual([[1, 0, 0], [2, 1, 1]])

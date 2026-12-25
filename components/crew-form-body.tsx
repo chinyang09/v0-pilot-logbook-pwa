@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
-import { SettingsRow, ToggleRow } from "@/components/ui/settings-row"
+import { FoldRow, SettingsRow, ToggleRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import Link from "next/link"
 import { useMemo, useState } from "react"
@@ -25,18 +25,20 @@ import {
  */
 export function CrewFormBody({
   formData,
-  existingSelfId,
+  mayBeMe,
   updateField,
   handleIsMeChange,
   toggleRole,
 }: {
   formData: CrewFormData
-  existingSelfId: string | null
+  /** The pilot's own card, or none is yet: the one place "This Is Me" is offered. */
+  mayBeMe: boolean
   updateField: (field: keyof CrewFormData, value: string | boolean | string[] | null) => void
   handleIsMeChange: (checked: boolean) => void
   toggleRole: (role: CrewRole) => void
 }) {
   const { preferences } = usePreferences()
+  const [contactOpen, setContactOpen] = useState(false)
   const effective = withLoggingPreferences(formData, preferences.logging)
   const seat = seatOf(effective)
   const pfRole = effective?.pfRole ?? "SIC"
@@ -91,16 +93,26 @@ export function CrewFormBody({
         </div>
 
         <ToggleRow
-          label="This Is Me"
-          // Said under the switch rather than as a warning paragraph: with the
-          // card always editable, that paragraph sat on every other person's
-          // card permanently.
-          description={
-            !formData.isMe && existingSelfId ? "Moves your card here" : undefined
-          }
-          checked={formData.isMe}
-          onCheckedChange={handleIsMeChange}
+          label="Favorite"
+          checked={formData.favorite}
+          onCheckedChange={(checked) => updateField("favorite", checked)}
         />
+        {/* On the pilot's own card, or on any while no card is: it stood on
+            each of a hundred colleagues, a stray tap from being them. */}
+        {mayBeMe && <ToggleRow label="This Is Me" checked={formData.isMe} onCheckedChange={handleIsMeChange} />}
+        {/* Email and phone: kept for whoever writes them, folded for the rest. */}
+        <FoldRow
+          label="Contact"
+          held={[formData.email, formData.phone].filter(Boolean).join(" · ") || undefined}
+          open={contactOpen}
+          onToggle={() => setContactOpen((o) => !o)}
+        />
+        {contactOpen && (
+          <>
+            <SettingsRow label="Email" value={formData.email} onChange={(v) => updateField("email", v)} placeholder="Optional" type="email" />
+            <SettingsRow label="Phone" value={formData.phone} onChange={(v) => updateField("phone", v)} placeholder="Optional" type="tel" />
+          </>
+        )}
       </FormSection>
 
       {/* The seat and the PF convention are a USER setting now (Settings ›
@@ -122,31 +134,6 @@ export function CrewFormBody({
           </Link>
         </FormSection>
       )}
-
-      <FormSection title="Contact">
-        <SettingsRow
-          label="Email"
-          value={formData.email}
-          onChange={(v) => updateField("email", v)}
-          placeholder="Optional"
-          type="email"
-        />
-        <SettingsRow
-          label="Phone"
-          value={formData.phone}
-          onChange={(v) => updateField("phone", v)}
-          placeholder="Optional"
-          type="tel"
-        />
-      </FormSection>
-
-      <FormSection title="Options">
-        <ToggleRow
-          label="Favorite"
-          checked={formData.favorite}
-          onCheckedChange={(checked) => updateField("favorite", checked)}
-        />
-      </FormSection>
     </div>
   )
 }

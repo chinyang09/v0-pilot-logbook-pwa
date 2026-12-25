@@ -168,7 +168,6 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
           value={formatCoordinates(airport.latitude, airport.longitude, display.coordinateFormat)}
         />
         <ReadOnlyRow label="Elevation" value={`${airport.elevation} ft`} />
-        <ReadOnlyRow label="Timezone" value={airport.tz} />
       </FormSection>
       <ActionStack>
         <ActionRow

@@ -133,8 +133,8 @@ export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toM
 
 /** In force while the flight is there: yes, no, or its schedule could not be read. */
 export function applies(n: Notam, fromMs: number, toMs: number): "yes" | "no" | "check" {
-  if (n.fromMs !== null && n.fromMs >= toMs) return "no"
-  if (n.toMs !== null && n.toMs <= fromMs) return "no"
+  if (n.fromMs != null && n.fromMs >= toMs) return "no"
+  if (n.toMs != null && n.toMs <= fromMs) return "no"
   const s = scheduleTouches(n.schedule, n, fromMs, toMs)
   return s === null ? "check" : s ? "yes" : "no"
 }

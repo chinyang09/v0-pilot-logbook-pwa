@@ -635,10 +635,14 @@ describe("Para 5 — days off", () => {
     expect(daysOffIn(D("2026-12-22T22:00:00Z"), D("2026-12-24T09:00:00Z")).map((o) => o.date)).toEqual(["2026-12-23"])
   })
 
-  it("a Backup day, a standby with no hours printed, is worked and is no day off", () => {
+  it("a Backup day still to come is no day off; begun uncalled, it is a rest day", () => {
     const row = (date: string, dutyType: string, over = {}) => ({ date, dutyType, ...over }) as Parameters<typeof heldDatesOf>[0][number]
-    const held = heldDatesOf([row("2026-08-07", "standby"), row("2026-08-08", "off"), row("2026-08-20", "standby", { reportTime: "22:00", debriefTime: "10:00" }), row("2026-08-21", "standby"), row("2026-08-21", "leave")])
+    const held = heldDatesOf([row("2026-08-07", "standby"), row("2026-08-08", "off"), row("2026-08-20", "standby", { reportTime: "22:00", debriefTime: "10:00" }), row("2026-08-21", "standby"), row("2026-08-21", "leave")], D("2026-08-06T15:59:00Z"))
     expect([...held]).toEqual(["2026-08-07"])
+    // Midnight at home has passed into it.
+    expect(heldDatesOf([row("2026-08-07", "standby")], D("2026-08-06T16:00:00Z")).size).toBe(0)
+    // An Available Day is a working day with nothing planned: not duty.
+    expect(heldDatesOf([row("2026-08-07", "ground", { dutyCode: "ADAY", dutyDescription: "Available Day" })], 0).size).toBe(0)
     const blocks = [...daily("2026-08-01", 6), ...daily("2026-08-08", 6)]
     expect(analyseDaysOff(blocks).daysOff.map((o) => o.date)).toEqual(["2026-08-07"])
     const r = analyseDaysOff(blocks, { held })

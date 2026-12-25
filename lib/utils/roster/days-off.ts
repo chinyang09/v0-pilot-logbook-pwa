@@ -30,9 +30,10 @@
  * - **Local nights in Singapore time**, as for every rest period (the owner's
  *   ruling) — a day off is "an extended rest period".
  *
- * - **A day held by a duty with no hours on it is not a day off**
- *   (`heldDatesOf`): a Backup day prints no times, so there was nothing on the
- *   timeline and all seventeen of the owner's counted as days off.
+ * - **A Backup day still to come is not a day off** (`heldDatesOf`): it prints
+ *   no times, so nothing on the timeline says it may be called. Once midnight
+ *   has passed into it uncalled it is a rest day (the owner, Dec 2026), and an
+ *   Available Day, a working day with nothing planned, never was duty.
  *
  * 5(6) (a disrupted flight may cut the ensuing day off by 4 hours if made up)
  * is not modelled: whether a disruption was unforeseen is not in the record.
@@ -109,14 +110,24 @@ const sgtDay = (ms: number) => Math.floor((ms + SGT_MIN * MIN) / DAY)
 const sgtMidnight = (day: number) => day * DAY - SGT_MIN * MIN
 const isoOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10)
 
+type DayEntry = Pick<ScheduleEntry, "date" | "dutyType" | "deletedAt"> & Partial<Pick<ScheduleEntry, "reportTime" | "debriefTime" | "dutyCode" | "dutyDescription">>
+
+/** A Backup day: a standby with no hours. The pilot may be called until midnight passes into it. */
+export const isBackupDay = (e: DayEntry) => e.deletedAt == null && e.dutyType === "standby" && !(e.reportTime && e.debriefTime)
+
+/** An Available Day: a working day with nothing planned. Not duty. */
+export const isAvailableDay = (e: DayEntry) =>
+  e.deletedAt == null && e.dutyType === "ground" && !(e.reportTime && e.debriefTime) && (/^ADAY$/i.test(e.dutyCode ?? "") || /\bavailable\b/i.test(e.dutyDescription ?? ""))
+
 /**
- * The home dates a standby holds with no hours of its own (BKUP): duty as any
- * standby is here, but nothing the timeline can draw. A date with a day off or
+ * The home dates of Backup days not begun at `nowMs`: the pilot may still be
+ * called, so they are not counted on as days off. A date with a day off or
  * leave on it as well is that.
  */
-export function heldDatesOf(entries: readonly Pick<ScheduleEntry, "date" | "dutyType" | "reportTime" | "debriefTime" | "deletedAt">[]): ReadonlySet<string> {
+export function heldDatesOf(entries: readonly DayEntry[], nowMs: number): ReadonlySet<string> {
+  const today = isoOf(sgtDay(nowMs))
   const held = new Set<string>()
-  for (const e of entries) if (e.deletedAt == null && e.dutyType === "standby" && !(e.reportTime && e.debriefTime)) held.add(e.date)
+  for (const e of entries) if (isBackupDay(e) && e.date > today) held.add(e.date)
   for (const e of entries) if (e.deletedAt == null && (e.dutyType === "off" || e.dutyType === "leave")) held.delete(e.date)
   return held
 }

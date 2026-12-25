@@ -17,9 +17,8 @@ export function CrewFlyingTogether({ crewId, name }: { crewId: string; name: str
   return (
     <FormSection title="Flying Together">
       {history.last && <FlightLink label="Last Flown" flight={history.last} />}
-      <ReadOnlyRow label="Flights Together" value={String(history.count)} />
+      {history.count > 1 ? <AllFlightsLink search={name} label="Flights Together" value={String(history.count)} /> : <ReadOnlyRow label="Flights Together" value={String(history.count)} />}
       {history.next && <FlightLink label="Next" flight={history.next} />}
-      {history.count > 1 && <AllFlightsLink search={name} />}
     </FormSection>
   )
 }

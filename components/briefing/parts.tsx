@@ -69,8 +69,8 @@ const stamp = (ms: number) => {
  * across days, "20 Mar 25 0000 – UFN".
  */
 export function validity(n: Pick<Notam, "fromMs" | "toMs" | "toText">): string {
-  const from = n.fromMs === null ? null : stamp(n.fromMs)
-  const to = n.toMs === null ? null : stamp(n.toMs)
+  const from = n.fromMs == null ? null : stamp(n.fromMs)
+  const to = n.toMs == null ? null : stamp(n.toMs)
   if (!to) return [from ? `${from.day} ${from.time}Z` : "", n.toText === "UFN" ? "UFN" : "PERM"].filter(Boolean).join(" – ")
   if (!from) return `to ${to.day} ${to.time}Z`
   return from.day === to.day ? `${from.day} ${from.time}–${to.time}Z` : `${from.day} ${from.time} – ${to.day} ${to.time}Z`

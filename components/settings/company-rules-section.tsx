@@ -13,7 +13,6 @@ import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { changesOf, checkTimesOf, underRegulation, type CheckTimes } from "@/lib/utils/roster/duty-times"
 import { warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
-import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
 import type { DutyTimeChange } from "@/types/db/stores.types"
 
 const dayText = (ymd: string) => formatDay(ymd, { weekday: false })
@@ -57,7 +56,6 @@ export function CompanyRulesSection() {
   const changes = changesOf(d)
   const base = checkTimesOf({ ...d, changes: [] })("")
   const warm = warmUpRuleOf(d)
-  const l = DEFAULT_FTL_LIMITS
 
   const write = (next: DutyTimeChange[]) => void updateDutyTimes({ changes: [...next].sort((a, b) => a.from.localeCompare(b.from)) })
   const replace = (from: string, c: DutyTimeChange) => write(changes.map((x) => (x.from === from ? c : x)))
@@ -116,10 +114,6 @@ export function CompanyRulesSection() {
       </FormSection>
       <FormSection title="Regulation">
         <ReadOnlyRow label="FDP and Rest" value="CAAS · ANR-121" />
-        <ReadOnlyRow label="Duty 14d" value={`${l.maxDuty14Days} hours`} />
-        <ReadOnlyRow label="Duty 28d" value={`${l.maxDuty28Days} hours`} />
-        <ReadOnlyRow label="Flight 28d" value={`${l.maxFlight28Days} hours`} />
-        <ReadOnlyRow label="Flight 12m" value={`${l.maxFlight365Days} hours`} />
       </FormSection>
     </ReadingPanel>
   )

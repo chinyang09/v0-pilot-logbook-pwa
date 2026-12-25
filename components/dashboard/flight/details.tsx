@@ -21,7 +21,7 @@ import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyName } from "@/lib/utils/roster/duty-timeline"
 import { formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
-import { circadianWords, dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
+import { dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
 import { DISCRETION_CAP, discretionHolder, discretionOf, isCovered } from "@/lib/utils/roster/discretion"
 import { extendKey } from "@/lib/utils/divert-key"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
@@ -290,16 +290,6 @@ const MIN_MS = 60_000
  * three figures are rows here, and fly into them.
  */
 export function dutyRows(brief: FlightBrief): DutyRow[] {
-  const rows = dutyRowsOf(brief)
-  // What the duty asks of the body (para 4's early start, late finish and
-  // window of circadian low) — said on the face, so the card's alone.
-  const fatigue = circadianWords(brief, true)
-  return rows.length && fatigue.length
-    ? [...rows, { label: "Circadian", value: fatigue.join(" · "), cardOnly: true }]
-    : rows
-}
-
-function dutyRowsOf(brief: FlightBrief): DutyRow[] {
   const { status, duty, clock, day } = brief
   const { phase, active, next, lastDuty, rest } = status.duty
   const span = (min: number) => formatDutyClock(Math.max(0, Math.round(min)))

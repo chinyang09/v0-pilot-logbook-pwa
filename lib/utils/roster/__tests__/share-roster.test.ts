@@ -67,6 +67,30 @@ describe("the roster for the people at home", () => {
     expect(text).toContain("Fri, 25 Dec – Sun, 27 Dec · On leave")
     expect(share(flights, entries)).not.toContain("Kao")
   })
+  it("on leave from a standby is on leave", () => {
+    const text = share([], [
+      e({ date: "2026-12-26", dutyType: "standby", dutyCode: "SBYC", reportTime: "22:00", debriefTime: "10:00" }),
+      e({ date: "2026-12-27", dutyType: "leave", dutyCode: "PSL" }),
+    ], 4)
+    expect(text).toContain("Sun, 27 Dec · On leave")
+    expect(text).not.toContain("standby")
+  })
+
+  it("a working day with nothing planned: an Available Day, and a Backup begun uncalled", () => {
+    const text = share(
+      [f({ date: "2026-12-28", flightNumber: "TR274", departureIcao: "WSSS", arrivalIcao: "WIII", scheduledOut: "02:00", scheduledIn: "03:50" })],
+      [
+        e({ date: "2026-12-25", dutyType: "standby", dutyCode: "BKUP", dutyDescription: "Backup" }),
+        e({ date: "2026-12-26", dutyType: "standby", dutyCode: "BKUP", dutyDescription: "Backup" }),
+        e({ date: "2026-12-27", dutyType: "ground", dutyCode: "ADAY", dutyDescription: "Available Day" }),
+        e({ date: "2026-12-28", dutyType: "ground", dutyCode: "ADAY", dutyDescription: "Available Day" }),
+      ],
+      4,
+    )
+    expect(text).toContain("Fri, 25 Dec · Nothing planned\n\nSat, 26 Dec · On standby\n\nSun, 27 Dec · Nothing planned\n\nMon, 28 Dec · To Jakarta")
+    expect(text.split("28 Dec")).toHaveLength(3)
+  })
+
   it("a standby called out is the flight it became; a binned duty is not there", () => {
     const text = share(
       [f({ date: "2026-12-27", flightNumber: "TR1", departureIcao: "WSSS", arrivalIcao: "VVTS", scheduledOut: "03:00", scheduledIn: "05:00" })],

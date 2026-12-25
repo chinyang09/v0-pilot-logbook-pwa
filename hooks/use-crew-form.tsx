@@ -129,7 +129,8 @@ export function useCrewForm({
   const [crew, setCrew] = useState<Personnel | null>(null)
   const [isLoading, setIsLoading] = useState(!isNew)
   const [isSaving, setIsSaving] = useState(false)
-  const [existingSelfId, setExistingSelfId] = useState<string | null>(null)
+  /** Another card that is the pilot's own; undefined until read. */
+  const [existingSelfId, setExistingSelfId] = useState<string | null | undefined>(undefined)
   const [formData, setFormData] = useState<CrewFormData>(() => (isNew ? crewFormFromSearch(search) : EMPTY_FORM))
 
   const prevIdRef = useRef(id)
@@ -253,7 +254,8 @@ export function useCrewForm({
     isLoading,
     isSaving,
     isDirty,
-    existingSelfId,
+    // The pilot's own card (as stored, whatever the switch says now), or no card is.
+    mayBeMe: !!crew?.isMe || existingSelfId === null,
     formData,
     updateField,
     handleIsMeChange,

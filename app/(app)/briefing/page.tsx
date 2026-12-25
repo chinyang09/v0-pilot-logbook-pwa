@@ -407,7 +407,6 @@ function BriefingPage() {
             parts={[
               formatDay(b.flight.date),
               `${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`,
-              b.route.tripTime ? `Trip ${b.route.tripTime}` : "",
               `OFP ${b.flight.ofpVersion}`,
             ]}
           />

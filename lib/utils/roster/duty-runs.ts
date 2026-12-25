@@ -15,6 +15,8 @@
  * "Paternal Leave") were one bar but two cards. Pure.
  */
 
+import { isSimulatorEntry } from "@/lib/utils/entry-type"
+import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 
 /**
@@ -75,4 +77,14 @@ export function groupDutyRuns(entries: readonly ScheduleEntry[]): DutyRun[] {
     runs.push(fresh)
   }
   return runs
+}
+
+/**
+ * The duties without the training days the logbook already has as a simulator
+ * session: an older import wrote both, the roster's with no hours on it, so
+ * one session was two bars, two cards and two lines of the roster sent home.
+ */
+export function withoutLoggedSims<E extends Pick<ScheduleEntry, "date" | "dutyType" | "reportTime">>(entries: readonly E[], flights: readonly FlightLog[]): E[] {
+  const sims = new Set(flights.filter((f) => f.deletedAt == null && isSimulatorEntry(f)).map((f) => f.date))
+  return entries.filter((e) => !(e.dutyType === "training" && !e.reportTime && sims.has(e.date)))
 }

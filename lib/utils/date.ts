@@ -192,6 +192,11 @@ function daysInMonth(y: number, m: number): number {
   return m === 4 || m === 6 || m === 9 || m === 11 ? 30 : 31
 }
 
+/** The device's own "YYYY-MM-DD" half of a `useDayKey()` key. */
+export function localDayOfKey(dayKey: string): string {
+  return dayKey.split("|")[0]
+}
+
 /** The UTC "YYYY-MM-DD" half of a `useDayKey()` key ("" before it is known). */
 export function utcDayOfKey(dayKey: string): string {
   return dayKey.split("|")[1] ?? ""

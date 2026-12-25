@@ -4,7 +4,7 @@ import { CODE_INPUT_PROPS } from "@/lib/utils/input-props"
 import { useId, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronDown, ChevronsUpDown } from "lucide-react"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { SwipeableCard } from "@/components/swipeable-card"
 import { cn } from "@/lib/utils"
@@ -240,6 +240,24 @@ export function ReadOnlyRow({ label, value, over = false }: { label: string; val
       <span className="shrink-0 text-foreground">{label}</span>
       <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
     </div>
+  )
+}
+
+/** The rest of a section, behind one row: rows most entries have no use for. `held` names what is in there. */
+export function FoldRow({ label, held, open, onToggle }: { label: string; held?: string; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors active:bg-secondary/50"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="text-foreground">{label}</span>
+        {held && !open && <span className="truncate text-xs tabular-nums text-muted-foreground">{held}</span>}
+      </span>
+      <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+    </button>
   )
 }
 

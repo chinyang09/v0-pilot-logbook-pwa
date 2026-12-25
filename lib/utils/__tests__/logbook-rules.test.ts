@@ -94,6 +94,14 @@ describe("leadsTimeSection — what the form's TIME section shows before asking"
     expect(leadsTimeSection(cat("instructorTime"), "0:30", "SIC")).toBe(true)
   })
 
+  it("folds a condition that is only the whole flight, never one that is part of it", () => {
+    expect(leadsTimeSection(cat("multiPilotTime"), "4:50", "SIC", "04:50")).toBe(false)
+    expect(leadsTimeSection(cat("ifrTime"), "4:00", "SIC", "04:50")).toBe(true)
+    // Who flew, and hood or solo time, always lead.
+    expect(leadsTimeSection(cat("sicTime"), "4:50", "SIC", "04:50")).toBe(true)
+    expect(leadsTimeSection(cat("soloTime"), "4:50", "PIC", "04:50")).toBe(true)
+  })
+
   it("leads with the seat's own role time even at zero", () => {
     expect(leadsTimeSection(cat(roleTimeField("SIC")), "00:00", "SIC")).toBe(true)
     expect(leadsTimeSection(cat(roleTimeField("PICUS")), undefined, "PICUS")).toBe(true)

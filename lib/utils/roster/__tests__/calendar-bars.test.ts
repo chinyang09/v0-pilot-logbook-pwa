@@ -225,6 +225,25 @@ describe("week layout", () => {
   })
 })
 
+describe("days that say one thing", () => {
+  it("a training day the logbook has as a simulator session is that session, once", () => {
+    const spans = buildCalendarSpans(
+      [duty({ id: "t", date: "2026-11-16", dutyType: "training", dutyCode: "SIM" }), duty({ id: "u", date: "2026-11-18", dutyType: "training", dutyCode: "EBT1" })],
+      [flight({ id: "s", date: "2026-11-16", entryType: "simulator", isSimulator: true, simSessionCode: "SIM", outTime: "02:30", inTime: "06:30" })],
+      UTC,
+      opts
+    )
+    expect(spans.map((s) => [s.id, s.label])).toEqual([["s", "SIM"], ["u", "EBT1"]])
+  })
+
+  it("a Backup day is a standby until midnight at home has passed into it", () => {
+    const tone = (todayHome: string) =>
+      buildCalendarSpans([duty({ id: "b", date: "2026-11-20", dutyType: "standby", dutyCode: "BKUP" })], [], UTC, { ...opts, todayHome })[0].tone
+    expect(tone("2026-11-19")).toEqual({ kind: "duty", dutyType: "standby" })
+    expect(tone("2026-11-20")).toEqual({ kind: "duty", dutyType: "other" })
+  })
+})
+
 describe("duty labels", () => {
   it("names leave by its description and other duties by their code", async () => {
     const { dutyBarLabel } = await import("../calendar-bars")

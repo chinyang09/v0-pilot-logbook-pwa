@@ -67,7 +67,7 @@ export function departureMs(f: Pick<PrepFlight, "date" | "scheduledOut">): numbe
 }
 
 /** A NOTAM still in force at (or after) the instant — one that ended before it is no help to this flight. */
-export const validAt = (n: Pick<Notam, "toMs">, atMs: number | null) => atMs === null || n.toMs === null || n.toMs >= atMs
+export const validAt = (n: Pick<Notam, "toMs">, atMs: number | null) => atMs === null || n.toMs == null || n.toMs >= atMs
 
 const hhmm = (s: string) => {
   const m = s.match(/^(\d{1,2}):?(\d{2})$/)

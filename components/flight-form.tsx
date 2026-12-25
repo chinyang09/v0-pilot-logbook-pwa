@@ -19,7 +19,6 @@ import { useCollapsingTitle } from "@/hooks/use-collapsing-title";
 import { setNextPageTransition } from "@/lib/layout/page-transition";
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title";
 import {
-  ChevronDown,
   ChevronRight,
   ChevronsUpDown,
   Plane,
@@ -78,7 +77,8 @@ import {
 } from "@/lib/utils/flight-calculations";
 import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, soloConflict } from "@/lib/utils/flight-evidence";
 import { useCheckTimes } from "@/hooks/use-check-times";
-import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
+import { FoldRow } from "@/components/ui/settings-row";
+import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, isWholeFlight, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
 import { calculateNightTimeComplete } from "@/lib/utils/night-time";
 import {
   formatClockDisplay,
@@ -946,6 +946,16 @@ function NumberRow({
     </div>
   );
 }
+
+/** The counts of a flight, in the order they are read. `pins`: worked out by the app until set by hand. */
+const COUNT_ROWS = [
+  { field: "dayTakeoffs", label: "Day Takeoffs", pins: true },
+  { field: "dayLandings", label: "Day Landings", pins: true },
+  { field: "nightTakeoffs", label: "Night Takeoffs", pins: true },
+  { field: "nightLandings", label: "Night Landings", pins: true },
+  { field: "autolands", label: "Autolands", pins: false },
+  { field: "holds", label: "Holds", pins: false },
+] as const;
 
 // Toggle row
 function ToggleRow({
@@ -2535,6 +2545,11 @@ function FlightFormImpl({
   const timeDisclosureKey = flightIdProp ?? "new";
   const [moreTimeFor, setMoreTimeFor] = useState<string | null>(null);
   const moreTimeOpen = moreTimeFor === timeDisclosureKey;
+  const [moreCountsFor, setMoreCountsFor] = useState<string | null>(null);
+  const moreCountsOpen = moreCountsFor === timeDisclosureKey;
+  // A count taken down to 0 keeps its row: gone, the next tap landed on the one under it.
+  const [touchedCounts, setTouchedCounts] = useState<{ key: string; fields: readonly string[] }>({ key: "", fields: [] });
+  const countStays = (field: string) => touchedCounts.key === timeDisclosureKey && touchedCounts.fields.includes(field);
   const dayKey = useDayKey();
   const canStampNow = isWithinADayOfToday(formData.date, dayKey);
 
@@ -3446,10 +3461,22 @@ function FlightFormImpl({
         <>
         {/* CREW Section */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
+          <div className="flex items-center justify-between px-4 py-2 bg-muted/30">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
               CREW
             </h2>
+            {/* Only when there is someone to swap. */}
+            {(formData.picName || formData.sicName) && (
+              <button
+                type="button"
+                onClick={swapCrew}
+                aria-label="Swap PIC and SIC"
+                className="relative flex items-center gap-1 text-xs font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
+                Swap
+              </button>
+            )}
           </div>
 
           <SwipeableRow
@@ -3468,22 +3495,6 @@ function FlightFormImpl({
             />
           </SwipeableRow>
           {!sim && <AlsoSectorsNote flightId={formData.id} kind="pic" />}
-
-          {/* Only when there is someone to swap: with both seats empty it was
-              a button that did nothing, between two "Select" rows. */}
-          {(formData.picName || formData.sicName) && (
-            <div className="flex items-center justify-center py-2 row-divider">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={swapCrew}
-                className="text-xs"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 mr-1" />
-                Swap Crew
-              </Button>
-            </div>
-          )}
 
           <SwipeableRow
             onClear={() => withUndo("SIC", ["sicId", "sicName"], () => {
@@ -3643,7 +3654,8 @@ function FlightFormImpl({
                   >
                     <TimeDisplayRow
                       label={label}
-                      helper={warning ?? helper}
+                      // PIC U/S has its rule in Settings, beside the choice: not again on every leg.
+                      helper={warning ?? (field === "picusTime" ? undefined : helper)}
                       warning={!!warning}
                       value={value}
                       placeholder={plannedSpan && value === "00:00" ? "--:--" : undefined}
@@ -3669,26 +3681,19 @@ function FlightFormImpl({
                 // The figures this flight holds (and its seat's role time)
                 // lead; every other category waits behind ONE row instead of
                 // each standing at 0:00 with its own USE (`leadsTimeSection`).
-                const lead = offered.filter((c) => leadsTimeSection(c, formData[c.field], formPilotRole));
-                const more = offered.filter((c) => !leadsTimeSection(c, formData[c.field], formPilotRole));
+                const lead = offered.filter((c) => leadsTimeSection(c, formData[c.field], formPilotRole, formData.blockTime));
+                const more = offered.filter((c) => !leadsTimeSection(c, formData[c.field], formPilotRole, formData.blockTime));
+                const whole = more.filter((c) => isWholeFlight(c, formData[c.field], formData.blockTime));
                 return (
                   <>
                     {lead.map(renderCategory)}
                     {more.length > 0 && (
-                      <div
-                        {...pressableRow(() => setMoreTimeFor(moreTimeOpen ? null : timeDisclosureKey), "More Categories")}
-                        aria-expanded={moreTimeOpen}
-                        className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 row-divider"
-                      >
-                        <span className="text-foreground">More Categories</span>
-                        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                          {!moreTimeOpen && more.length}
-                          <ChevronDown
-                            className={cn("h-4 w-4 transition-transform", moreTimeOpen && "rotate-180")}
-                            aria-hidden
-                          />
-                        </span>
-                      </div>
+                      <FoldRow
+                        label="More Categories"
+                        held={whole.length > 0 ? `${whole.map((c) => categoryLabel(c, authority).label).join(", ")} ${formatTimeShort(formData.blockTime || "00:00")}` : undefined}
+                        open={moreTimeOpen}
+                        onToggle={() => setMoreTimeFor(moreTimeOpen ? null : timeDisclosureKey)}
+                      />
                     )}
                     {moreTimeOpen && more.map(renderCategory)}
                   </>
@@ -3703,66 +3708,39 @@ function FlightFormImpl({
         <>
         {entryKind !== "positioning" && (
         <>
-        {/* LANDINGS Section */}
+        {/* What the flight holds; the rest behind one row, as in TIME. Worked
+            out from PF and the sun, corrected by hand on five flights of 333;
+            holds and autolands on none. Open, every row in its own place, so
+            nothing moves under the thumb on a + . */}
         <div className="rounded-xl bg-card border border-border overflow-hidden">
           <div className="px-4 py-2 bg-muted/30">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              LANDINGS
+              TAKEOFFS &amp; LANDINGS
             </h2>
           </div>
-
-          <NumberRow
-            label="Day Takeoffs"
-            value={formData.dayTakeoffs || 0}
-            onChange={(val) => {
-              updateField("dayTakeoffs", val);
-              markManualOverride("dayTakeoffs", true);
-            }}
-          />
-
-          <NumberRow
-            label="Day Landings"
-            value={formData.dayLandings || 0}
-            onChange={(val) => {
-              updateField("dayLandings", val);
-              markManualOverride("dayLandings", true);
-            }}
-          />
-
-          <NumberRow
-            label="Night Takeoffs"
-            value={formData.nightTakeoffs || 0}
-            onChange={(val) => {
-              updateField("nightTakeoffs", val);
-              markManualOverride("nightTakeoffs", true);
-            }}
-          />
-
-          <NumberRow
-            label="Night Landings"
-            value={formData.nightLandings || 0}
-            onChange={(val) => {
-              updateField("nightLandings", val);
-              markManualOverride("nightLandings", true);
-            }}
-          />
-
-          <NumberRow
-            label="Autolands"
-            value={formData.autolands || 0}
-            onChange={(val) => updateField("autolands", val)}
-          />
-
-          <NumberRow
-            label="Holds"
-            value={formData.holds || 0}
-            onChange={(v) => updateField("holds", v)}
-          />
-
-          <ToggleRow
-            label="IPC / ICC"
-            checked={formData.ipcIcc || false}
-            onCheckedChange={(checked) => updateField("ipcIcc", checked)}
+          {COUNT_ROWS.filter(({ field }) => moreCountsOpen || !!formData[field] || countStays(field)).map(({ field, label, pins }) => (
+            <NumberRow
+              key={field}
+              label={label}
+              value={formData[field] || 0}
+              onChange={(val) => {
+                setTouchedCounts((t) => ({ key: timeDisclosureKey, fields: t.key === timeDisclosureKey ? [...t.fields, field] : [field] }));
+                updateField(field, val);
+                if (pins) markManualOverride(field, true);
+              }}
+            />
+          ))}
+          {(moreCountsOpen || formData.ipcIcc) && (
+            <ToggleRow
+              label="IPC / ICC"
+              checked={formData.ipcIcc || false}
+              onCheckedChange={(checked) => updateField("ipcIcc", checked)}
+            />
+          )}
+          <FoldRow
+            label={moreCountsOpen ? "Less" : "Add or Correct"}
+            open={moreCountsOpen}
+            onToggle={() => setMoreCountsFor(moreCountsOpen ? null : timeDisclosureKey)}
           />
         </div>
         </>

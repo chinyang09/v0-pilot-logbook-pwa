@@ -85,7 +85,7 @@ export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCa
       )}
       <CrewFormBody
         formData={formData}
-        existingSelfId={form.existingSelfId}
+        mayBeMe={form.mayBeMe}
         updateField={form.updateField}
         handleIsMeChange={form.handleIsMeChange}
         toggleRole={form.toggleRole}

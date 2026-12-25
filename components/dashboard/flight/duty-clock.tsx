@@ -16,7 +16,7 @@
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
  * | a simulator day | Off / On Duty | "Simulator in 5:20", "2:10 left" — no FDP, it has none |
- * | a Backup day, no hours printed | Standby Day | the line for what is ahead |
+ * | a Backup day still to come | Backup Day | the line for what is ahead |
  * | nothing ahead | Off Duty | the rest to legal |
  *
  * A duty on another day than today names it, muted at the right. The card
@@ -51,20 +51,20 @@ const HOME_MS = 8 * 60 * MIN
  * the strongest predictors of fatigue are the sleep before a duty and how far
  * it runs into the window of circadian low): para 4's three terms off the
  * duty period, in ACCLIMATED time — an early start, a late finish, a take-off
- * or landing in the WOCL. Words for a tile ("Early"), and for the card.
+ * or landing in the WOCL. Said beside the state, on the tile and the card.
  */
-export function circadianWords(brief: FlightBrief, long = false): string[] {
+function circadianWords(brief: FlightBrief): string[] {
   const c = brief.duty.standby ? undefined : brief.duty.period?.circadian
   if (!c?.disruptive) {
     // Para 4 asks where the take-offs and landings fall, so a duty worked right
     // through the small hours is none of its three: TR135, 0055 to 0820.
     const w = c && brief.duty.period ? dutyWindow(brief.duty.period) : null
-    return w && isOvernight(w.startMs, w.endMs) ? [long ? "Through the night" : "Night"] : []
+    return w && isOvernight(w.startMs, w.endMs) ? ["Night"] : []
   }
   const out: string[] = []
-  if (c.earlyStart) out.push(long ? "Early start" : "Early")
-  if (c.lateFinish) out.push(long ? "Late finish" : "Late")
-  if (c.woclOperation) out.push(long ? "Through the WOCL" : "WOCL")
+  if (c.earlyStart) out.push("Early")
+  if (c.lateFinish) out.push("Late")
+  if (c.woclOperation) out.push("WOCL")
   return out
 }
 
@@ -253,8 +253,8 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
   const t = at ?? now
   const following = at === null
   const dayOf = (ms: number) => shortDayOf(day(ms))
-  // A Backup day has no hours to be inside of, and it is not a day off either.
-  const offDuty = duty.heldDates?.has(new Date(t + HOME_MS).toISOString().slice(0, 10)) ? "Standby Day" : "Off Duty"
+  // A Backup day still to come: no hours to be inside of, and not off either.
+  const offDuty = duty.heldDates?.has(new Date(t + HOME_MS).toISOString().slice(0, 10)) ? "Backup Day" : "Off Duty"
   const whenOf = (ms: number) => (dayOf(ms) === dayOf(now) ? undefined : dayOf(ms))
 
   /* A STANDBY: its window — no FDP (para 14 never applied to it). */

@@ -33,7 +33,7 @@ import { StorageOfflineSection } from "@/components/settings/storage-offline-sec
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
-import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
+import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.types"
 
 // ─── Data ────────────────────────────────────────────────────
@@ -100,6 +100,7 @@ function LoggingSection({ preferences, updateLogging }: {
         {seat === "first_officer" && (
           <SelectRow<"SIC" | "PICUS">
             label="When Pilot Flying, Log As"
+            description={pfRole === "PICUS" ? categoryLabel(timeCategory("picusTime"), authority).helper || undefined : undefined}
             value={pfRole}
             onValueChange={(v) => updateLogging({ pfRole: v })}
             options={[

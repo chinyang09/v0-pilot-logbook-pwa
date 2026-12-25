@@ -114,7 +114,7 @@ export function runFDPPipeline(
 
   return {
     allDutyPeriods: withRest,
-    heldDates: heldDatesOf(scheduleEntries),
+    heldDates: heldDatesOf(scheduleEntries, nowMs),
     scheduleDutyPeriods: scheduleDPs,
     plannedDutyPeriods: plannedDPs,
     pastDuties,

@@ -12,7 +12,8 @@ import { flightInstantMs } from "@/lib/airports/code-changes"
 import { formatDayAt } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
-import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
+import { DEFAULT_HOME_BASE, isAvailableDay, isBackupDay } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -97,6 +98,8 @@ export function whereTo(legs: readonly Pick<Leg, "from" | "to">[], placeOf: (cod
 }
 
 const REST = { off: "Off", leave: "On leave" } as const
+const STANDBY = "On standby"
+const OPEN_DAY = "Nothing planned"
 
 function instant(date: string, time: string | undefined): number | null {
   if (!time) return null
@@ -151,7 +154,7 @@ export function rosterShareText(input: RosterShareInput): string {
     put(dayIndex(start), { atMs: start, title: "Simulator", detail: `${clock(start)}${end === null ? "" : `–${when(end, dayIndex(start))}`}` })
   }
 
-  for (const e of entries) {
+  for (const e of withoutLoggedSims(entries, flights)) {
     if (e.deletedAt != null || e.dutyType === "flight") continue
     if (e.dutyType === "off" || e.dutyType === "leave") {
       // A whole day is its own date, whatever the clock.
@@ -159,9 +162,15 @@ export function rosterShareText(input: RosterShareInput): string {
       continue
     }
     const start = instant(e.date, e.reportTime)
-    const title = e.dutyType === "standby" ? "On standby" : e.dutyType === "training" ? "Training" : (e.dutyDescription || "Ground duty").trim()
+    // A working day with nothing on it: an Available Day, or a Backup nobody called by midnight.
+    const day = Math.floor(Date.parse(`${e.date}T00:00:00Z`) / DAY)
+    if (isAvailableDay(e) || (isBackupDay(e) && day <= first)) {
+      put(day, { atMs: 0, title: OPEN_DAY, detail: "" })
+      continue
+    }
+    const title = e.dutyType === "standby" ? STANDBY : e.dutyType === "training" ? "Training" : (e.dutyDescription || "Ground duty").trim()
     if (start === null) {
-      put(Math.floor(Date.parse(`${e.date}T00:00:00Z`) / DAY), { atMs: 0, title, detail: "" })
+      put(day, { atMs: 0, title, detail: "" })
       continue
     }
     const on = dayIndex(start)
@@ -175,7 +184,13 @@ export function rosterShareText(input: RosterShareInput): string {
   /* A line a day; days that say the same thing are one line. */
   const rows: { from: number; to: number; title: string; detail: string; whole: boolean }[] = []
   for (let day = first; day <= last; day++) {
-    const list = (items.get(day) ?? []).sort((a, b) => a.atMs - b.atMs).filter((x, i, all) => all.findIndex((y) => y.title === x.title && y.detail === x.detail) === i)
+    const all = (items.get(day) ?? []).sort((a, b) => a.atMs - b.atMs).filter((x, i, same) => same.findIndex((y) => y.title === x.title && y.detail === x.detail) === i)
+    // On leave from a standby, or called for a flight after all: that says the day.
+    const list = all.some((x) => x.title === REST.leave)
+      ? all.filter((x) => x.title !== STANDBY && x.title !== OPEN_DAY)
+      : all.some((x) => x.detail)
+        ? all.filter((x) => x.detail || (x.title !== OPEN_DAY && x.title !== STANDBY))
+        : all
     if (list.length === 0) {
       // Landed by the END of the day: a flight in at 00:45 leaves the whole of
       // that day away (TR134 to Xi'an), and it read "Nothing rostered".
