@@ -77,7 +77,7 @@ export function CompanyRulesSection() {
   }
 
   return (
-    <ReadingPanel title="Company Rules" description="What duties, FDP, rest and the brief are worked out by.">
+    <ReadingPanel title="Company Rules">
       {[...changes].reverse().map((c) => (
         <FormSection
           key={c.from}
@@ -102,18 +102,16 @@ export function CompanyRulesSection() {
       </FormSection>
       <ActionStack>
         <ActionRow label="Add a Change" icon={<Plus />} onClick={add} />
-        <p className="px-1 text-[13px] text-muted-foreground">For a new company or manual: duties before its date keep the old times.</p>
       </ActionStack>
       <FormSection title="Engine Warm-Up">
         <TimeRow
           label="Engines Off Over"
-          description="Then the longer idle after start"
           duration
           value={minutesToHHMM(warm.afterMin)}
           shown={minutesToHHMM(warm.afterMin).replace(/^0/, "")}
           onChange={(v) => void updateDutyTimes({ warmUpAfterMin: hhmmToMinutes(v) || warm.afterMin })}
         />
-        <SelectRow<Idle> label="Longer Idle" description={warm.longMin === null ? "Until set, the brief says to cater time" : undefined} value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
+        <SelectRow<Idle> label="Longer Idle" value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
         <SelectRow<Idle> label="Shorter Idle" value={idleValue(warm.shortMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpShortMin: v === "none" ? null : Number(v) })} />
       </FormSection>
       <FormSection title="Regulation">

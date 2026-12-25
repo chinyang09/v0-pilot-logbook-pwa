@@ -148,7 +148,7 @@ export function AddToRosterPanel({
       missed.length > 0
         ? `${missed.join(", ")} ${failed ? "couldn't be looked up. Check the connection." : missed.length > 1 ? "aren't on the schedule." : "isn't on the schedule."}`
         : usual
-          ? "That day isn't published yet: these are the usual times."
+          ? "Not published yet · usual times"
           : null,
     )
   }

@@ -19,7 +19,7 @@ import { Moon, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
-import { tonnes, type LegSun } from "@/lib/utils/dashboard/deck-widgets"
+import { dayOffDate, tonnes, type LegSun } from "@/lib/utils/dashboard/deck-widgets"
 import { CardTable, type CardRow } from "./faces"
 import { WidgetLabel } from "./widget"
 import type { FlightBrief } from "./model"
@@ -122,7 +122,6 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
           />
         </div>
       ))}
-      <p className="text-[11px] text-muted-foreground">Night as the logbook counts it: the sun 6° below the horizon, a little after sunset and before sunrise.</p>
     </div>
   )
 }
@@ -172,7 +171,7 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
   const runLit = runTone === "fail" ? "text-destructive" : runTone === "caution" ? "text-status-warning" : "text-foreground"
   const short = size.rows < 0.75
   const roomy = size.cols >= 2.5
-  const next = d?.nextOff ? brief.day(d.nextOff.startMs).replace(/^\w+,?\s*/, "") : null
+  const next = d?.nextOff ? formatDay(dayOffDate(d.nextOff), { weekday: false, year: false }) : null
   return (
     <>
       <WidgetLabel title right={short && next && roomy ? <span className="text-[11px] font-semibold text-muted-foreground">Off {next}</span> : undefined}>
@@ -213,11 +212,10 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
 export function DaysOffBody({ brief }: { brief: FlightBrief }) {
   const d = brief.extras.daysOff
   if (!d) return <p className="py-1 text-[13px] text-muted-foreground">No duty chosen</p>
-  const span = (a: number, b: number) => `${brief.day(a)} – ${brief.day(b - 1)}`
   const rows: CardRow[] = [
-    { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "SGT dates since the last day off · para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
-    { label: "Last Day Off", value: d.lastOff ? brief.day(d.lastOff.startMs) : "—", sub: d.lastOff ? span(d.lastOff.startMs, d.lastOff.endMs) : undefined },
-    { label: "Next Day Off", value: d.nextOff ? brief.day(d.nextOff.startMs) : "None rostered", sub: d.nextOff ? span(d.nextOff.startMs, d.nextOff.endMs) : undefined },
+    { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "Para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
+    { label: "Last Day Off", value: d.lastOff ? formatDay(dayOffDate(d.lastOff), { year: false }) : "—" },
+    { label: "Next Day Off", value: d.nextOff ? formatDay(dayOffDate(d.nextOff), { year: false }) : "None rostered" },
     // As the tile colours them: short of 5(4)(b)'s two is a violation (red),
     // 5(4)(c) under six red and six or seven amber (it read amber where the tile read red).
     { label: "In 14 Days", value: `${d.in14}`, sub: "At least 2 · para 5(4)(b)", tone: d.in14 < 2 ? "fail" : undefined },
@@ -236,7 +234,6 @@ export function DaysOffBody({ brief }: { brief: FlightBrief }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-muted-foreground">A day off is 34 hours free of duty with a local night; each next one 24 hours. Counted only between rostered duties.</p>
     </div>
   )
 }
@@ -317,7 +314,7 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
                 ]}
               />
             ) : (
-              <p className="py-1 text-[13px] text-muted-foreground">No briefing imported for this leg</p>
+              <p className="py-1 text-[13px] text-muted-foreground">No OFP</p>
             )}
           </div>
         )

@@ -192,9 +192,6 @@ export function ExperienceSummary({
       )}
 
       <FormSection title="Before This Logbook">
-        {before.length === 0 && (
-          <p className="row-divider px-4 py-3 text-sm text-muted-foreground">Hours flown before your first entry here. Add them and the totals above are your career&apos;s.</p>
-        )}
         {before.map((b) => (
           <PlainRow
             key={b.id}

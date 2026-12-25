@@ -245,7 +245,7 @@ function InitBSection({ b, flightId }: { b: Briefing; flightId: string }) {
       {/* Never the pilot's figure passed off as the OFP's. */}
       {own && (
         <p className="px-1 text-[12px] tabular-nums text-muted-foreground">
-          Your {own}, set in Fuel. The OFP plans {tonnes(b.fuel.inTanks.kg)} and {tonnes(b.weights.zfw.planned)}.
+          Your {own} · OFP {tonnes(b.fuel.inTanks.kg)} / {tonnes(b.weights.zfw.planned)}
         </p>
       )}
       <FuelTable b={b} />
@@ -382,7 +382,7 @@ function SecSection({ b }: { b: Briefing }) {
   const reach = React.useMemo(() => new Map(flightWeather(b, wx.briefs).filter((v) => v.role === "alternate").map((v) => [v.icao, v.taf])), [b, wx.briefs])
   const { preferences } = usePreferences()
   const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
-  if (b.alternates.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">The OFP names no alternate.</p>
+  if (b.alternates.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">None on the OFP</p>
   return (
     <FormSection>
       {b.alternates.map((a) => {
@@ -416,9 +416,9 @@ function SecSection({ b }: { b: Briefing }) {
                   ))}
                   {/* A TAF that stops short of the time says nothing about it: never "nothing forecast". */}
                   {reach.get(a.icao) === "outside" ? (
-                    <p className="text-[12px] text-muted-foreground">The TAF does not cover this flight&apos;s time there</p>
+                    <p className="text-[12px] text-muted-foreground">TAF does not cover your time there</p>
                   ) : list.length === 0 ? (
-                    <p className="text-[12px] text-muted-foreground">Nothing in the TAF for this flight&apos;s times</p>
+                    <p className="text-[12px] text-muted-foreground">Nothing significant</p>
                   ) : null}
                 </>
               )}
@@ -563,8 +563,19 @@ function NotamsSection({ record, flightId, from }: { record: BriefingRecord; fli
       <SignificantSection a={answers} view={(n: SignificantNotam) => of(n.notam)} briefingId={record.id} from={from} />
       <div className="flex items-center justify-between gap-3 px-1 pt-1">
         <p className="text-[12px] tabular-nums text-muted-foreground">
-          <span className={cn(counts.flagged && "font-semibold text-status-warning")}>{counts.flagged} flagged</span> ·{" "}
-          <span className={cn(counts.new && "font-semibold text-primary")}>{counts.new} new</span> · {counts.known} seen
+          {/* Only what there is: "0 flagged · 13 new · 0 seen" was two noughts to read past. */}
+          {[
+            counts.flagged > 0 && <span key="f" className="font-semibold text-status-warning">{counts.flagged} flagged</span>,
+            counts.new > 0 && <span key="n" className="font-semibold text-primary">{counts.new} new</span>,
+            counts.known > 0 && <span key="s">{counts.known} seen</span>,
+          ]
+            .filter((x) => x !== false)
+            .map((x, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && " · "}
+                {x}
+              </React.Fragment>
+            ))}
         </p>
         <SegmentedTabs
           tabs={[
@@ -576,9 +587,7 @@ function NotamsSection({ record, flightId, from }: { record: BriefingRecord; fli
         />
       </div>
       {mode === "flagged" && counts.flagged === 0 ? (
-        <p className="px-1 text-[13px] text-muted-foreground">
-          Nothing flagged yet. A flagged NOTAM stays flagged on every briefing that carries it — through a re-issue — until it lapses.
-        </p>
+        <p className="px-1 text-[13px] text-muted-foreground">Nothing flagged</p>
       ) : (
         sections.map((s) => <NotamSectionBlock key={`${mode}:${s.section}`} section={s.section} groups={s.groups} mode={mode} briefingId={record.id} many={counts.new > NEW_TO_OPEN} />)
       )}
@@ -587,7 +596,7 @@ function NotamsSection({ record, flightId, from }: { record: BriefingRecord; fli
 }
 
 function IntamsSection({ b }: { b: Briefing }) {
-  if (b.intams.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">No INTAMs in this package.</p>
+  if (b.intams.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">None</p>
   return <IntamRows list={b.intams.map((intam) => ({ intam }))} />
 }
 
@@ -876,7 +885,6 @@ export function RouteNotesPanel({ dep, arr, description, sectors, flightId, sect
       {sectors}
       {section === "fpln" ? (
         <div className="space-y-4">
-          <p className="px-1 text-[13px] text-muted-foreground">The OFP&apos;s route and nav log come with the brief. These frequencies are the route&apos;s, kept for every flight on it.</p>
           <Frequencies key={route} note={note} route={route} />
         </div>
       ) : (
@@ -909,12 +917,10 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
   const changes = React.useMemo(() => briefingChanges(from.data!, latest), [from.data, latest])
   const since = `${from.flightNumber} · ${formatDay(from.date, { weekday: false })}`
   if (changes.length === 0)
-    return <p className="px-1 text-[14px] text-muted-foreground">Nothing in the route, alternates, NOTAMs or INTAMs changed since {since}.</p>
+    return <p className="px-1 text-[14px] text-muted-foreground">Nothing changed since {since}</p>
   return (
     <div className="space-y-3">
-      <p className="px-1 text-[12px] text-muted-foreground">
-        Since {since}. The aeroplane, fuel and weights are this flight&apos;s own, so they are not compared.
-      </p>
+      <p className="px-1 text-[12px] text-muted-foreground">Since {since} · fuel and weights not compared</p>
       <ChangeGroups changes={changes} />
     </div>
   )
@@ -926,12 +932,9 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
  */
 function RevisionSection({ b, revision }: { b: Briefing; revision: BriefingRevision }) {
   if (revision.changes.length === 0)
-    return <p className="px-1 text-[14px] text-muted-foreground">OFP {b.flight.ofpVersion} says the same as OFP {revision.ofpVersion}.</p>
+    return <p className="px-1 text-[14px] text-muted-foreground">Same as OFP {revision.ofpVersion}</p>
   return (
     <div className="space-y-3">
-      <p className="px-1 text-[12px] text-muted-foreground">
-        OFP {b.flight.ofpVersion} replaced OFP {revision.ofpVersion}.
-      </p>
       <ChangeGroups changes={revision.changes} />
     </div>
   )

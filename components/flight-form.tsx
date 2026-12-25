@@ -392,7 +392,7 @@ function RemarksField({ value, onCommit }: { value: string; onCommit: (next: str
       </div>
       <textarea
         aria-label="Remarks"
-        placeholder="Add a remark"
+        placeholder="Add"
         rows={2}
         value={draft.value}
         onFocus={draft.onFocus}
@@ -2830,8 +2830,8 @@ function FlightFormImpl({
         title={binned ? "This flight is in the Bin" : "Flight not found"}
         description={
           binned
-            ? "Restore it from the Bin to view or edit it again."
-            : "It may have been deleted on another device, or not synced to this one yet."
+            ? "Restore it from there."
+            : "Deleted, or not synced to this device yet."
         }
       >
         {binned && (
@@ -3561,7 +3561,6 @@ function FlightFormImpl({
             // reads its OUT/IN) and is held in no hour field.
             <TimeDisplayRow
               label="Positioning"
-              helper="Counts as duty, not as flight time"
               value={gateSpan(formData.outTime, formData.inTime) || "00:00"}
             />
           ) : entryKind === "simulator" ? (
@@ -3575,7 +3574,6 @@ function FlightFormImpl({
             >
               <TimeDisplayRow
                 label="Session"
-                helper="Training device — not flight time"
                 value={formData.simulatedInstrumentTime || "00:00"}
                 showUseButton={
                   (formData.simulatedInstrumentTime || "00:00") === "00:00" && !!sessionSpan
@@ -3597,7 +3595,7 @@ function FlightFormImpl({
                   oooi.longBlock
                     ? "Over 20 hours · check Out and In"
                     : plannedSpan
-                      ? `Scheduled ${plannedSpan} · counted once Out and In are in`
+                      ? `Scheduled ${plannedSpan}`
                       : undefined
                 }
                 warning={oooi.longBlock}

@@ -52,10 +52,10 @@ export const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = {
 
 /** What a status means, in one line under it. */
 export const FEEDBACK_STATUS_MEANING: Record<FeedbackStatus, string> = {
-  open: "Received, not worked on yet.",
+  open: "Received.",
   planned: "Being worked on.",
-  done: "Done. If it isn't, add a follow-up — that reopens it.",
-  wontfix: "Not going ahead. A follow-up reopens it.",
+  done: "A follow-up reopens it.",
+  wontfix: "A follow-up reopens it.",
 }
 
 export const isClosedStatus = (s: FeedbackStatus) => s === "done" || s === "wontfix"

@@ -357,7 +357,7 @@ export function DutyDetailPanel({
             label="End"
             value={end}
             onChange={(v) => set("end", v)}
-            description={atHome(end, isValidHHMM(start) && end <= start) ?? "Before the start means the next day."}
+            description={atHome(end, isValidHHMM(start) && end <= start)}
             required
           />
         </FormSection>

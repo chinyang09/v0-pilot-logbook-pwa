@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents, tonnes } from "../deck-widgets"
+import { dayOffDate, daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents, tonnes } from "../deck-widgets"
 import { parseBriefing } from "@/lib/briefing/parse"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -72,6 +72,14 @@ describe("daysOffAt — the duty against para 5", () => {
     expect(d.lastOff?.startMs).toBe(at("2026-11-08T02:00:00Z"))
     expect(d.nextOff?.startMs).toBe(at("2026-11-16T02:00:00Z"))
     expect(d.findings).toHaveLength(1)
+  })
+  it("a day off is dated at home, by the day it mostly is", () => {
+    // Released 06:04 SGT on the 24th, resting from 07:04 — 23 Dec 23:04Z.
+    expect(dayOffDate({ startMs: at("2026-12-23T23:04:00Z") })).toBe("2026-12-24")
+    // Released in the evening: the day off is the next one.
+    expect(dayOffDate({ startMs: at("2026-12-23T14:30:00Z") })).toBe("2026-12-24")
+    // Released mid-morning: still that day.
+    expect(dayOffDate({ startMs: at("2026-12-23T01:00:00Z") })).toBe("2026-12-23")
   })
   it("counts the days off in the 14 and 28 dates ending on the duty's", () => {
     const d = daysOffAt(result, duties, at("2026-11-19T00:00:00Z"), at("2026-11-19T08:00:00Z"))

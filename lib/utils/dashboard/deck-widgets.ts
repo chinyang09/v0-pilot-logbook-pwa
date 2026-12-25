@@ -121,6 +121,14 @@ export function sunEvents(p: GeoPoint, fromMs: number, count = 2): SunEvent[] {
 const SGT = 8 * H
 const sgtDay = (ms: number) => Math.floor((ms + SGT) / DAY)
 
+/**
+ * The DATE a day off is, "YYYY-MM-DD" at home: the one most of its first 24
+ * hours fall on. It starts an hour after a duty, so its first instant is often
+ * the evening or the night before, and in UTC the day before that again — on
+ * Zulu a duty of 23 Dec read "Off 23 Dec" (25 Dec 2026).
+ */
+export const dayOffDate = (off: Pick<DayOff, "startMs">): string => new Date(off.startMs + 12 * H + SGT).toISOString().slice(0, 10)
+
 export interface DaysOffAt {
   /** The day off last before the duty, and the next after it. */
   lastOff: DayOff | null

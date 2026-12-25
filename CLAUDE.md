@@ -4840,7 +4840,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   (`PAGE_PARENT`, 25 Dec 2026): a row in Settings and on Import & Export. A section whose one row
   carries its own name draws no heading (`heading: false`) — LOGBOOK over
   Logbook is one word twice, with a chevron hiding one row. A row's
-  `description` ("Master fleet records") is its tooltip. Headings are ONE
+  A row carries no description (25 Dec 2026). Headings are ONE
   line (11px caps, tight tracking): at 12px wide-tracked caps "Duty &
   Compliance" wrapped onto two centred lines in the 191px panel. Every nav
   destination is `navHrefs`, which the idle prefetch walks.
@@ -5178,9 +5178,8 @@ open flight, both themes (Nov 2026: zero violations). What it took:
 - **Labels are Title Case** — a row's label, an option, a section title, a
   tab, a button: "Pilot Flying", "New Flights Start As", "Add Duty", with
   short articles and prepositions lower inside ("Add a Duty", "Nothing to
-  Compare"). Helper text under a label and a question in a dialog are
-  sentences. Helper text is ONE short line where it can be ("Prefixes flight
-  numbers: 288 → TR288.") — the label already names the thing.
+  Compare"). A question in a dialog is a sentence. Helper text
+  is there only where it is NECESSARY (see "Helper words").
 - **A switch's ROW is the control** (`ToggleRow` is a `<label>` for its
   switch, in Settings and the flight form alike): only the 32×18 switch took a
   tap. The switch is 24×40 with a track you can see OFF (`foreground/15`, `/25`
@@ -7610,6 +7609,36 @@ edits: on about half the flights OUT, OFF, ON and IN went in one at a time.
 | a flight worked out again where an airport is not on the device yet (a new phone's first seconds) or has no position had its logged landing written to ZERO, by the Undo, a picker or NOW on the deck | what is logged at that end stands, and its night with it (`calculateTakeoffsLandings`'s `logged`) |
 | a reload with a new duty on screen opened the logbook at the far end of the roster | at now: only a selection the list HOLDS keeps it from there |
 
+### Helper words — only when necessary (the owner, 25 Dec 2026)
+
+"You don't like that much helper words, only when necessary." Every sentence the
+app can show was listed off its source and judged by one rule:
+
+| A line stays when it is | A line goes when it |
+|---|---|
+| a figure, a name or a state ("Blank on 9 flights · 3 more signed or locked") | says what the label already says ("Times filled in for you" under Auto-Fill) |
+| a warning, or what a tap cannot take back ("Yours can be put back for 90 days") | explains how the app works it out (the sun 6° below the horizon, 34 hours free of duty) |
+| why something is missing ("Weather not counted: no forecast for your times yet") | tells the pilot how to use a control in front of them ("Tick what to take", "Swipe a session to…") |
+| a format nobody could guess ("Two characters, e.g. TR, 3K") | repeats the figure beside it ("0:04 past the maximum" under "Est. IN 0:04 past max") |
+
+- **A row that opens a section shows what it is SET TO**, never what it is for:
+  Settings reads "Dark · Graphite", "CAAS · First Officer · TR", "8 of 12 on",
+  "Report 60 min · Debrief 30 min" (`summary` in `settings/page.tsx`).
+- A placeholder is "Add" for a note, "Optional" for a field that may stay blank,
+  an example only where the FORMAT is the question.
+- An empty state is its title and its button; one line under it only if it says
+  the way in ("Import your reports, or add one by hand.").
+- Nothing safety-related was cut to nothing: a TAF that does not cover the time,
+  a SIGMET list that is the package's ("None on your route when it was issued"),
+  defects "verify against the tech log", an old bulletin named as another flight's.
+- A form whose status line comes and goes keeps its room once shown
+  (`heldLine`, `DetailFormPanel`), now that no description stands there.
+
+Found on the same walk: a DAY OFF is dated at home by the day it mostly is
+(`dayOffDate`, `deck-widgets.ts`) — on Zulu the Flight Deck read "Off 23 Dec" during
+the duty of 23 Dec; and Import & Export counted comparisons whose flight is gone
+("2 flights differ" over a page with none).
+
 ### A phone turned sideways, and a stray tap (25 Dec 2026)
 
 The app under a random hand (taps, swipes, typing, Back, turning the phone) on
@@ -8661,3 +8690,5 @@ When making changes, be aware of these high-impact files:
 - Do not give a sheet or full-screen surface a height the phone has only upright — look at it at 844 × 390 too (`sideways:`)
 - Do not take a flight's figures off with a change of type and say nothing
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
+- Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
+- Do not date a day off by the instant it starts, or in UTC — `dayOffDate`

@@ -38,8 +38,8 @@ const ROWS: Record<RunwayEndOf, [ProcedureRow, string][]> = {
 }
 
 const NOTE_FIELDS = [
-  ["company", "Company", "The company's airport briefing, summarised"],
-  ["community", "Community", "What to look out for next time"],
+  ["company", "Company", "Add"],
+  ["community", "Community", "Add"],
 ] as const
 
 /** The next landing and the next departure here still to come, in the order they come. */

@@ -377,8 +377,7 @@ export function AircraftNewForm({
           {!existingAircraft && !isFr24Loading && !fr24Found && candidates.length > 0 && (
             <div className="px-4 py-2.5 row-divider">
               <div className="text-xs text-muted-foreground">
-                {candidates.length === 1 ? "1 aircraft matches" : `${candidates.length} aircraft match`} — choose one,
-                or keep typing.
+                {candidates.length === 1 ? "1 aircraft matches" : `${candidates.length} aircraft match`}
               </div>
               <SuggestionList
                 label="Matching Aircraft"
@@ -396,7 +395,7 @@ export function AircraftNewForm({
           {/* No results — editable type code field below */}
           {!existingAircraft && !isFr24Loading && !fr24Found && fr24Searched && candidates.length === 0 && registration.trim().length >= 3 && (
             <div className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-              Not found online — enter type code manually below.
+              Not found online
             </div>
           )}
 
@@ -475,13 +474,6 @@ export function AircraftNewForm({
           )}
       </FormSection>
 
-      {/* Said once there is something to say — before any lookup it read
-          "not found" over an empty field. */}
-      {(fr24Found || showManualTypeField) && (
-        <p className="text-xs text-muted-foreground px-4 mb-6">
-          {fr24Found ? "Found. Save adds it with these details." : "Not found online. Enter the type yourself."}
-        </p>
-      )}
 
       </>
       )}

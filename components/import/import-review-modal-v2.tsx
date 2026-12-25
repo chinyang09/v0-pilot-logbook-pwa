@@ -59,49 +59,46 @@ type Entry = { op: AcceptableOperation; index: number };
 
 const BUCKET_META: Record<
   Bucket,
-  { label: string; tone: CardTone; selectable: boolean; hint: string }
+  { label: string; tone: CardTone; selectable: boolean; hint?: string }
 > = {
   check: {
     label: "Check",
     tone: "consult",
     selectable: true,
-    hint: "You deleted these, or their times could not be read for certain. Tick to take them.",
+    hint: "You deleted these, or their times are uncertain.",
   },
   creates: {
     label: "New",
     tone: "create",
     selectable: false,
-    hint: "Added to your logbook automatically.",
   },
   safe: {
     label: "Updates",
     tone: "safe",
     selectable: false,
-    hint: "Crew, route and future-flight details applied automatically.",
   },
   consult: {
     label: "Changes",
     tone: "consult",
     selectable: true,
-    hint: "The report differs from what you have. Tick what to take.",
   },
   decided: {
     label: "Earlier Decisions",
     tone: "consult",
     selectable: true,
-    hint: "You already answered these, so they were left alone. Tick one only if you want to change your mind.",
+    hint: "Already answered. Tick to change your mind.",
   },
   deletions: {
     label: "Remove",
     tone: "delete",
     selectable: true,
-    hint: "Not on this report. A flight ahead that the company took off is ticked; untick to keep it.",
+    hint: "No longer on the report. Ticked ones go to the Bin.",
   },
   protected: {
     label: "Protected",
     tone: "safe",
     selectable: false,
-    hint: "Left alone — your data came from a newer report than this one.",
+    hint: "From an older report than yours, so left alone.",
   },
 };
 
@@ -413,7 +410,7 @@ export function ImportReviewModalV2({
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3 sm:px-6">
           {meta && (
             <div className="mb-3 flex items-start justify-between gap-3">
-              <p className="text-xs text-muted-foreground">{meta.hint}</p>
+              {meta.hint && <p className="text-xs text-muted-foreground">{meta.hint}</p>}
               {meta.selectable && entries.length > 1 && (
                 <button
                   type="button"

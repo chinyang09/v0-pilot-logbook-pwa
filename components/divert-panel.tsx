@@ -259,15 +259,14 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
         <FormSection title="Onward Leg (UTC)">
           <ToggleRow
             label={`Fly On to ${plannedIcao}`}
-            description={flyOn ? "Adds the leg, so the duty and FDP keep counting." : "The duty ends where it landed."}
             checked={flyOn}
             onCheckedChange={setFlyOn}
           />
           {flyOn && (
             <>
               <SettingsRow label="Flight #" value={number} onChange={setNumber} uppercase maxLength={8} placeholder="Optional" />
-              <TimeRow label="Expected Out" value={hhmm(outMs)} onChange={setOut} description={out ? undefined : "A first guess: an hour on the ground."} />
-              <TimeRow label="Expected In" value={hhmm(inMs)} onChange={setInn} description={inn ? undefined : "From the distance."} />
+              <TimeRow label="Expected Out" value={hhmm(outMs)} onChange={setOut} description={out ? undefined : "Estimated"} />
+              <TimeRow label="Expected In" value={hhmm(inMs)} onChange={setInn} description={inn ? undefined : "Estimated"} />
             </>
           )}
         </FormSection>

@@ -129,7 +129,7 @@ export function RouteEnd({
                 </span>
               )}
             </p>
-            <NoteText label={`${label} note`} value={text} placeholder="Add a note" onCommit={(t) => save(row, "sector", t)} runway={runway} runways={{ ends, others: rows.map((r) => note?.procedures?.[r.row]?.sector) }} />
+            <NoteText label={`${label} note`} value={text} placeholder="Add" onCommit={(t) => save(row, "sector", t)} runway={runway} runways={{ ends, others: rows.map((r) => note?.procedures?.[r.row]?.sector) }} />
             {typedPlan && <NoteText label={`${label} OFP note`} value={typedPlan} onCommit={(t) => save(row, "plan", t)} className="mt-1 text-muted-foreground" />}
             {other && (
               <button type="button" onClick={() => save(row, "sector", other.text)} className="control-surface mt-1.5 flex min-h-9 max-w-full flex-col items-start rounded-[18px] px-3 py-1.5 text-left">

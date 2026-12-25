@@ -39,7 +39,6 @@ export interface PaletteSeed {
 export interface PalettePreset {
   id: string
   name: string
-  description: string
   seed: PaletteSeed
 }
 
@@ -54,37 +53,31 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
   {
     id: "graphite",
     name: "Graphite",
-    description: "Neutral greys, a calm blue accent",
     seed: { accentHue: 258, accentChroma: 0.13, groundHue: 260, groundTint: 0.2, depth: "deep" },
   },
   {
     id: "horizon",
     name: "Horizon",
-    description: "Deep navy, glass-cockpit cyan",
     seed: { accentHue: 205, accentChroma: 0.12, groundHue: 245, groundTint: 0.9, depth: "deep" },
   },
   {
     id: "night-ops",
     name: "Night Ops",
-    description: "Black and red, kindest to night vision",
     seed: { accentHue: 25, accentChroma: 0.14, groundHue: 25, groundTint: 0.45, depth: "black" },
   },
   {
     id: "classic",
     name: "Classic",
-    description: "Warm sand and bronze",
     seed: { accentHue: 55, accentChroma: 0.11, groundHue: 65, groundTint: 0.4, depth: "deep" },
   },
   {
     id: "evergreen",
     name: "Evergreen",
-    description: "Forest dark, sea-glass teal",
     seed: { accentHue: 182, accentChroma: 0.1, groundHue: 170, groundTint: 0.55, depth: "deep" },
   },
   {
     id: "dusk",
     name: "Dusk",
-    description: "Twilight violet",
     seed: { accentHue: 292, accentChroma: 0.14, groundHue: 290, groundTint: 0.6, depth: "deep" },
   },
 ] as const

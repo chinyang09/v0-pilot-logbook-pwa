@@ -150,16 +150,11 @@ export function AirlineFleetSection({ onAdded }: { onAdded?: (count: number) => 
           </Button>
         </div>
       </div>
-      {!key && !loading && (
-        <p className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-          Enter an airline code, then Find.
-        </p>
-      )}
       {state?.status === "missing" && (
-        <p className="px-4 py-2.5 row-divider text-xs text-muted-foreground">No fleet found for {askedCode}.</p>
+        <p className="px-4 py-2.5 row-divider text-xs text-muted-foreground">No fleet found for {askedCode}</p>
       )}
       {state?.status === "failed" && (
-        <p className="px-4 py-2.5 row-divider text-xs text-muted-foreground">The fleet could not be loaded. Find to try again.</p>
+        <p className="px-4 py-2.5 row-divider text-xs text-muted-foreground">Couldn&apos;t load the fleet</p>
       )}
       {state?.status === "done" &&
         state.fleet.types.map((type) => {

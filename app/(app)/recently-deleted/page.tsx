@@ -386,7 +386,7 @@ export default function RecentlyDeletedPage() {
       <div className="px-panel pt-4 space-y-3">
         {!isLoading && !isEmpty && (
           <p className="px-1 text-xs text-muted-foreground">
-            Kept 30 days, counted nowhere. Swipe left to restore.
+            Kept 30 days
           </p>
         )}
 
@@ -506,7 +506,7 @@ export default function RecentlyDeletedPage() {
           <EmptyState
             icon={Trash2}
             title="Nothing Deleted"
-            description="Deleted items stay here for 30 days."
+            description="Kept 30 days."
           />
         )}
       </div>

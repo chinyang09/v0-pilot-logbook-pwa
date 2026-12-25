@@ -749,7 +749,7 @@ export default function AircraftPage() {
                     <EmptyState
                       icon={Plane}
                       title="No Aircraft Yet"
-                      description="Added as you log and import, or add one."
+                      description="Added as you log and import."
                       action={
                         <Button variant="outline" size="sm" onClick={handleAddClick}>
                           <Plus className="mr-1 h-4 w-4" /> Add Aircraft
@@ -802,7 +802,7 @@ export default function AircraftPage() {
                     <EmptyState
                       icon={Plane}
                       title="No Aircraft Match"
-                      description={`Nothing registered as “${debouncedSearchQuery.trim()}”. Add it as a new aircraft?`}
+                      description={`Nothing registered as “${debouncedSearchQuery.trim()}”`}
                       action={
                         <Button variant="outline" size="sm" onClick={handleAddClick}>
                           <Plus className="mr-1 h-4 w-4" /> Add Aircraft

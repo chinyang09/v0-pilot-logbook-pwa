@@ -206,7 +206,7 @@ export function PlanFrequencies({ b, note, route }: { b: Briefing; note: Briefin
           <label className={cn("grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1.1fr)] items-center gap-x-3 px-4", !found && "border-b border-border/70 last:border-b-0")}>
             <span className="truncate text-[14px] font-semibold text-foreground">{p.wp}</span>
             <span className="text-right text-[12px] tabular-nums text-muted-foreground">{elapsed(p.elapsedMin)}</span>
-            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder={p.boundary ? "Change here" : "Freq"} onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
+            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder="Freq" onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
           </label>
           {found && <FrequencyFrom found={found} wp={p.wp} onUse={(f) => save(p, f)} />}
         </React.Fragment>
@@ -241,7 +241,6 @@ export function PlanFrequencies({ b, note, route }: { b: Briefing; note: Briefin
           ))}
         </div>
       )}
-      <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">Kept for this route, so the next flight on it starts with them.</p>
     </FormSection>
   )
 }

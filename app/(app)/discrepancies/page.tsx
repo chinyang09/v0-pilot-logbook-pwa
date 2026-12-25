@@ -96,17 +96,17 @@ const EMPTY_STATES: Record<FilterType, { title: string; description: string }> =
   comparisons: {
     title: "Nothing to Compare",
     description:
-      "Your entries match every imported report.",
+      "Every report agrees.",
   },
   accepted: {
     title: "Nothing Accepted",
     description:
-      "Company figures you take stay here for 90 days.",
+      "",
   },
   notes: {
     title: "No Notes",
     description:
-      "Import duplicates and gaps show up here.",
+      "",
   },
 }
 
@@ -383,11 +383,8 @@ export default function DiscrepanciesPage() {
         {(filterType === "comparisons" || filterType === "accepted") &&
           cardGroups.length > 0 && (
           <>
-            <p className="px-1 text-xs text-muted-foreground">
-              {filterType === "comparisons"
-                ? "Where your entry and the company report differ. Tap a side to put it on record — you can switch back at any time."
-                : "Changes where you took the company's figure. Tap your value to put it back — after 90 days these are cleared and it can't be recovered."}
-            </p>
+            {/* The one thing a tap here cannot take back. */}
+            {filterType === "accepted" && <p className="px-1 text-xs text-muted-foreground">Yours can be put back for 90 days</p>}
             <div className="space-y-3">
               <AnimatePresence initial={false} mode="popLayout">
                 {cardGroups.map((group) => (
@@ -454,7 +451,7 @@ export default function DiscrepanciesPage() {
             title={EMPTY_STATES[filterType].title}
             description={
               filterType === "comparisons" && !compared
-                ? "Where a report you import differs from your logbook, both are kept here."
+                ? "Import a report first."
                 : EMPTY_STATES[filterType].description
             }
           />

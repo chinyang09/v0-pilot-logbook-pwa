@@ -273,7 +273,7 @@ export default function FDPPage() {
           <EmptyState
             icon={TrendingUp}
             title="No Duty Periods Yet"
-            description="Log or import flights to see FDP."
+            description="Import your roster, or log a flight."
           />
         ) : null}
       </div>

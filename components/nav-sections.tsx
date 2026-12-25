@@ -7,8 +7,6 @@ export interface NavItem {
   href: string
   /** Its icon (`NavGlyph`), which moves when the row is chosen. */
   glyph: GlyphKey
-  /** What the page holds, said once — the link's tooltip and accessible description. */
-  description?: string
 }
 
 export interface NavSection {
@@ -35,20 +33,20 @@ export const navSections: NavSection[] = [
     label: "Home",
     heading: false,
     items: [
-      { label: "Flight Deck", href: "/", glyph: "dashboard", description: "This or the next duty, at a glance" },
-      { label: "Summary", href: "/summary", glyph: "summary", description: "What you have flown, by period" },
-      { label: "Experience", href: "/experience", glyph: "experience", description: "Career hours, types and landings" },
-      { label: "Logbook", href: "/logbook", glyph: "logbook", description: "Your primary flight records" },
+      { label: "Flight Deck", href: "/", glyph: "dashboard" },
+      { label: "Summary", href: "/summary", glyph: "summary" },
+      { label: "Experience", href: "/experience", glyph: "experience" },
+      { label: "Logbook", href: "/logbook", glyph: "logbook" },
     ],
   },
   {
     label: "Database",
     heading: true,
     items: [
-      { label: "Aircraft", href: "/aircraft", glyph: "aircraft", description: "Master fleet records" },
-      { label: "Airports", href: "/airports", glyph: "airports", description: "Aerodrome database" },
-      { label: "Crew", href: "/crew", glyph: "crew", description: "Colleague and pilot directory" },
-      { label: "Notes", href: "/notes", glyph: "notes", description: "What you keep on each route and airport" },
+      { label: "Aircraft", href: "/aircraft", glyph: "aircraft" },
+      { label: "Airports", href: "/airports", glyph: "airports" },
+      { label: "Crew", href: "/crew", glyph: "crew" },
+      { label: "Notes", href: "/notes", glyph: "notes" },
     ],
   },
   {
@@ -68,14 +66,12 @@ export const navSections: NavSection[] = [
         label: "Import & Export",
         href: "/import",
         glyph: "import",
-        description: "Company reports, briefings, LogTen",
       },
       { label: "Bin", href: "/recently-deleted", glyph: "bin" },
       {
         label: "Feedback",
         href: "/feedback",
         glyph: "feedback",
-        description: "Report a bug or ask for a change",
       },
     ],
   },

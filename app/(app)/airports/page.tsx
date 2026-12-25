@@ -776,7 +776,7 @@ export default function AirportsPage() {
                   <EmptyState
                     icon={MapPin}
                     title="No Airport Match"
-                    description={`Nothing found for “${debouncedSearchQuery.trim()}”. Add it as a new airport?`}
+                    description={`Nothing found for “${debouncedSearchQuery.trim()}”`}
                     action={
                       <Button variant="outline" size="sm" onClick={handleAddClick}>
                         <Plus className="mr-1 h-4 w-4" /> Add Airport

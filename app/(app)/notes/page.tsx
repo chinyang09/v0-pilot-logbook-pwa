@@ -82,7 +82,7 @@ function NotesPage() {
           {p.icao}
           {cityOf(p.icao) ? <span className="font-normal text-muted-foreground"> · {cityOf(p.icao)}</span> : null}
         </span>
-        <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ") || "Nothing written yet"}</span>
+        {(line || p.kept.length > 0) && <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ")}</span>}
       </span>
       {p.next && (
         <span className="shrink-0 text-right text-[12px] leading-snug tabular-nums text-muted-foreground">
@@ -115,7 +115,7 @@ function NotesPage() {
             </FormSection>
           )}
           {found.length === 0 && !other && (
-            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "Search a place, a runway or a frequency. An airport's four letters start new notes." : "Search an airport's four letters to write your first, or add them from a flight's briefing."} />
+            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "An airport's four letters start new notes." : "Search an airport's four letters to start."} />
           )}
         </div>
       )}

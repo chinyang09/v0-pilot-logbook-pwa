@@ -804,7 +804,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={SearchX}
           title="No Matching Flights"
-          description="Every word must match. Try a place, a name, a date, “ILS 20R” or “unsigned”."
+          description="Try a place, a name, a date, “ILS 20R” or “unsigned”."
           action={
             <Button variant="outline" size="sm" onClick={clearAllFilters}>
               Clear Search
@@ -815,7 +815,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={Plane}
           title="No Flights Logged"
-          description="Import your roster and logbook reports, or a LogTen export. Or add one by hand."
+          description="Import your reports, or add one by hand."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm" onClick={() => router.push("/import")}>

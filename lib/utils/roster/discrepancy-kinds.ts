@@ -26,7 +26,7 @@ export function discrepancyLine(all: readonly Pick<Discrepancy, "type" | "resolv
     yours ? `${yours} ${yours === 1 ? "flight differs" : "flights differ"}` : "",
     theirs ? `${theirs} accepted` : "",
   ].filter(Boolean)
-  return { text: parts.length ? parts.join(" · ") : compared ? "Your entries match every report" : "Where a report differs from your logbook", asks: notes > 0 }
+  return { text: parts.length ? parts.join(" · ") : compared ? "None" : "", asks: notes > 0 }
 }
 
 /** The import notes that still want the pilot: open, and not a comparison. */

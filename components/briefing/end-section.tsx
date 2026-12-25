@@ -98,9 +98,9 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
         <button type="button" onClick={() => setSelectedId("notams")} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[13px] text-muted-foreground active:bg-secondary/50">
           {picked.length + flagged.length === 0
             ? prepared
-              ? `Nothing found in ${from}'s bulletin. This flight's own is not in yet`
+              ? `Nothing in ${from}'s bulletin · yours not in yet`
               : rest > 0
-                ? `Nothing that affects this flight · ${rest} in the bulletin`
+                ? `Nothing for this flight · ${rest} in the bulletin`
                 : "None in the bulletin"
             : rest > 0
               ? `${rest} more in ${prepared ? `${from}'s` : "the"} bulletin`

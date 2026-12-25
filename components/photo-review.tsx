@@ -115,7 +115,7 @@ export function PhotoReviewDialog({
         <DialogHeader className="space-y-0 px-5 pt-5 text-left sideways:gap-0 sideways:pt-3">
           <DialogTitle className="text-base">Check the times</DialogTitle>
           {review?.about && <p className="pt-1 text-sm font-medium tabular-nums">{review.about.title}</p>}
-          <DialogDescription className="pt-0.5 text-xs sideways:sr-only">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
+          <DialogDescription className="sr-only">The times read from the photo, to check before they are logged</DialogDescription>
         </DialogHeader>
         {/* Keyed on the photo: each read starts from what it read. */}
         {review && <ReviewBody key={review.url} review={review} onUse={onUse} onOther={onOther} onCancel={onCancel} afterRef={afterRef} />}

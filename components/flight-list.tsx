@@ -1153,14 +1153,6 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
               })()}
             </div>
 
-            {/* What the cards' marks mean, once, under the last card: the sun
-                and moon counts and the pen were explained nowhere (the audit,
-                21 Dec 2026). */}
-            {rows.length > 0 && (
-              <p className="text-balance px-panel pt-3 text-center text-[11px] leading-snug text-muted-foreground">
-                Times in UTC · 1D, 1N day and night landings · pen signed · lock locked
-              </p>
-            )}
             {/* Bottom padding — minus the trailing gap every row wrapper
                 already carries, so the LAST card's edge rests on the same
                 line as the sidebar's lower end and the other panels' last

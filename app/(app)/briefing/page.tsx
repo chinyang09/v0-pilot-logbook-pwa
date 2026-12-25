@@ -454,7 +454,7 @@ function BriefingPage() {
               <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{busy ? "Reading the PDF…" : "Import PDF"}</span>
-                <span className="block truncate text-xs text-muted-foreground">{flown ? "Not here. Briefings are kept 90 days" : "INIT A to PERF, NOTAMs, INTAMs"}</span>
+                <span className="block truncate text-xs text-muted-foreground">{flown ? "Kept 90 days" : "INIT A to PERF, NOTAMs, INTAMs"}</span>
               </span>
               <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
@@ -500,7 +500,7 @@ function BriefingPage() {
           <EmptyState
             icon={MapPinned}
             title="No Briefing Yet"
-            description={id ? "Import the company's briefing PDF for this flight." : "Import a company briefing PDF, or open one by swiping its flight right in the logbook."}
+            description={id ? undefined : "Or swipe a flight right in the logbook."}
             action={
               <Button onClick={pickFile} disabled={busy}>
                 <FileUp className="h-4 w-4" /> {busy ? "Reading the PDF…" : "Import PDF"}
@@ -538,7 +538,7 @@ function NotesOnlyEnds({ dep, arr, pageId, selected, onSelect }: { dep: string; 
     const end = key === "departure" ? "dep" : "arr"
     const pick = end === "dep" ? depPick : arrPick
     const kept = END_ROWS[end].filter((r) => note?.procedures?.[r.row]?.sector?.trim()).map((r) => r.label)
-    return { headline: [end === "dep" ? dep : arr, pick ? `RWY ${pick}` : ""].filter(Boolean).join(" · "), parts: [{ text: kept.length ? `Your notes: ${kept.join(", ")}` : "No notes for this route yet" }] }
+    return { headline: [end === "dep" ? dep : arr, pick ? `RWY ${pick}` : ""].filter(Boolean).join(" · "), parts: [{ text: kept.length ? `Your notes: ${kept.join(", ")}` : "No notes yet" }] }
   }
   return <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={line} selected={selected} onSelect={onSelect} />
 }
@@ -614,7 +614,6 @@ function BriefingSectionLists({
         selected={selected}
         onSelect={onSelect}
         tone={tone}
-        footnote={prepFrom ? "Fuel, Init A, Init B and Perf come with this flight's brief: its aeroplane and load are its own." : undefined}
       />
       <SectionList title="Look Up" keys={READ_KEYS} render={line} selected={selected} onSelect={onSelect} tone={tone} />
     </>
@@ -670,7 +669,6 @@ function SectionList({
   selected,
   onSelect,
   tone,
-  footnote,
 }: {
   title: string
   keys: BriefingSectionKey[]
@@ -679,7 +677,6 @@ function SectionList({
   onSelect: (key: BriefingSectionKey) => void
   tone?: (key: BriefingSectionKey) => string | undefined
   /** A line under the rows. */
-  footnote?: string
 }) {
   return (
     <FormSection title={title}>
@@ -714,7 +711,6 @@ function SectionList({
           </button>
         )
       })}
-      {footnote ? <p className="px-4 py-2.5 text-xs text-muted-foreground">{footnote}</p> : null}
     </FormSection>
   )
 }
@@ -781,7 +777,7 @@ function StartFrom({
         "import",
         false,
         busy ? "Reading the PDF…" : "Another Flight's Briefing",
-        "Import its PDF to prepare from",
+        "Import its PDF",
         onImport,
         <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />,
       )}
@@ -789,7 +785,7 @@ function StartFrom({
         "none",
         none || !chosen,
         "Nothing",
-        "The route's and airports' own notes only",
+        "Your notes only",
         () => onChoose("none"),
         <MapPinned className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />,
       )}

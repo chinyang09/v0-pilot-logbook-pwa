@@ -4,7 +4,7 @@ import * as React from "react"
 import { Calendar, Check, Plus, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { motion } from "framer-motion"
 import { DASHBOARD_TILES, addTile, resetDeck, useEnabledTiles, type DashboardTile } from "@/hooks/use-dashboard-layout"
-import { WIDGET_HINT, WIDGET_TITLE } from "./flight/details"
+import { WIDGET_TITLE } from "./flight/details"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 
 import { HEADER_BUTTON, HeaderControl, HeaderToggleButton } from "@/components/ui/header-controls"
@@ -21,16 +21,9 @@ import { setArranging } from "@/hooks/use-dashboard-layout"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { cn } from "@/lib/utils"
 
-const PERIOD_HINTS: Record<DashboardPreset, string> = {
-  "7d": "Last 7 days",
-  "28d": "Last 28 days",
-  "1y": "Last 12 months",
-  all: "Whole logbook",
-}
 const PERIOD_OPTIONS: Array<MenuOption<string>> = PERIOD_PRESETS.map((p) => ({
   value: p.value,
   label: p.label,
-  hint: PERIOD_HINTS[p.value],
 }))
 
 /** A header button that opens a menu: an icon over a small label, like the period's. */
@@ -81,7 +74,7 @@ export function ArrangeBar() {
           Done
         </button>
       </div>
-      <p className="text-[11px] leading-tight text-muted-foreground">Drag a tile to move it · pull an edge to resize</p>
+      <p className="text-[11px] leading-tight text-muted-foreground">Drag to move · pull an edge to resize</p>
     </motion.div>
   )
 }
@@ -94,7 +87,6 @@ function AddWidget() {
       DASHBOARD_TILES.filter((id) => !enabled.includes(id)).map((id) => ({
         value: id,
         label: WIDGET_TITLE[id],
-        hint: WIDGET_HINT[id],
       })),
     [enabled],
   )
@@ -147,7 +139,7 @@ export function SummaryActions() {
     const spans = spanChoices(todayIso())
     // One opened from the Experience page may be none of the four.
     if (period.kind === "calendar" && !spans.some((s) => s.span === period.span)) spans.push({ span: period.span, hint: "" })
-    return [...PERIOD_OPTIONS, ...spans.map((s) => ({ value: s.span, label: spanShort(s.span), hint: s.hint || undefined }))]
+    return [...PERIOD_OPTIONS, ...spans.map((s) => ({ value: s.span, label: spanShort(s.span) }))]
   }, [dayKey, period])
   return (
     <>

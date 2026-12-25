@@ -76,8 +76,8 @@ export function AirportNotes({ icao }: { icao: string }) {
   const save = (patch: { company?: string; community?: string }) => void saveBriefingNote("airport", icao, patch).then(refreshBriefingCaches)
   return (
     <React.Fragment key={icao}>
-      <OwnNote label="Company" value={note?.company ?? ""} placeholder="The company's airport briefing, summarised" onCommit={(t) => save({ company: t })} />
-      <OwnNote label="Community" value={note?.community ?? ""} placeholder="What other pilots say to look out for" onCommit={(t) => save({ community: t })} />
+      <OwnNote label="Company" value={note?.company ?? ""} placeholder="Add" onCommit={(t) => save({ company: t })} />
+      <OwnNote label="Community" value={note?.community ?? ""} placeholder="Add" onCommit={(t) => save({ community: t })} />
       <EditedLine note={note} texts={[note?.company ?? "", note?.community ?? ""]} className="px-4 py-2.5" />
     </React.Fragment>
   )
@@ -102,12 +102,12 @@ export function AircraftDefects({ registration, children }: { registration: stri
         key={registration}
         label={registration}
         value={defects?.notes ?? ""}
-        placeholder="Deferred items, as you find them"
+        placeholder="Add"
         onCommit={(t) => void saveBriefingNote("aircraft", registration, { notes: t }).then(refreshBriefingCaches)}
         foot={
           defects?.notes?.trim()
-            ? `Noted ${formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })}. Verify against the tech log.`
-            : "Kept for this aeroplane's next flight. Verify against the tech log."
+            ? `Noted ${formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })} · verify against the tech log`
+            : undefined
         }
       />
       {children}

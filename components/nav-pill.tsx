@@ -1380,7 +1380,6 @@ const SidebarNav = memo(function SidebarNav({
                   href={item.href}
                   glyph={item.glyph}
                   label={item.label}
-                  description={item.description}
                   isActive={isItemActive(item.href)}
                 />
               ))}
@@ -1397,19 +1396,16 @@ const SidebarNavItem = memo(function SidebarNavItem({
   href,
   glyph,
   label,
-  description,
   isActive,
 }: {
   href: string
   glyph: GlyphKey
   label: string
-  description?: string
   isActive: boolean
 }) {
   return (
     <Link
       href={href}
-      title={description}
       scroll={false}
       // Warmed at idle instead — see prefetchNavRoutesWhenIdle.
       prefetch={false}

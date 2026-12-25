@@ -28,7 +28,7 @@ import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { useDiscrepancies, usePersonnel } from "@/hooks/data"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
-import { discrepancyLine } from "@/lib/utils/roster/discrepancy-kinds"
+import { discrepancyLine, isComparison } from "@/lib/utils/roster/discrepancy-kinds"
 import { useExperience } from "@/hooks/data/use-experience"
 import { resolveSpan } from "@/lib/utils/calendar-period"
 import { monthsBefore } from "@/lib/utils/experience"
@@ -75,7 +75,11 @@ export default function ImportPage() {
   const { preferences } = usePreferences()
   const router = useRouter()
   const { discrepancies } = useDiscrepancies()
-  const differs = useMemo(() => discrepancyLine(discrepancies, flights.some((f) => f.scheduleReportAt || f.logbookReportAt)), [discrepancies, flights])
+  // A comparison whose flight is gone is not on the page this row opens, so it is not counted here.
+  const differs = useMemo(() => {
+    const held = new Set(flights.map((f) => f.id))
+    return discrepancyLine(discrepancies.filter((d) => !isComparison(d) || !d.flightLogId || held.has(d.flightLogId)), flights.some((f) => f.scheduleReportAt || f.logbookReportAt))
+  }, [discrepancies, flights])
   const entries = useMemo(() => flights.filter(isLogged).length, [flights])
   const notFlown = flights.length - entries
   const exportLogbook = () => {
@@ -161,7 +165,6 @@ export default function ImportPage() {
                       </span>
                     ))}
                   </span>
-                  <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
                 </button>
               </FormSection>
               {/* What an import leaves to weigh: it had a sidebar row of its own, and is read about once a month. */}
@@ -177,7 +180,7 @@ export default function ImportPage() {
                   <GitCompareArrows className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Discrepancies</span>
-                    <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>
+                    {differs.text && <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>}
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 </button>
@@ -199,7 +202,7 @@ export default function ImportPage() {
                   <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Logbook as PDF</span>
-                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign, totals on every page"}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign"}</span>
                   </span>
                   {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
                 </ChoicePicker>
@@ -213,7 +216,7 @@ export default function ImportPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Logbook as CSV</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
+                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown not included` : ""}`}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

@@ -153,7 +153,7 @@ function whereLine(a: AircraftAnswer, clock: (ms: number) => string): string {
   const { answer: w } = a
   if (a.status === "loading") return "Finding it…"
   if (a.status === "failed") return "Could not be checked"
-  if (a.status === "early") return "Its position shows from a day before"
+  if (a.status === "early") return "Shown from a day before"
   if (a.status === "gone") return a.flown ? "Flown" : "Off blocks"
   if (a.status === "none") return a.registration ? "Not tracked" : ""
   if (w.arrivalMs === null) return w.headline
@@ -215,7 +215,7 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
         {a.type && <Line label="Type">{a.type}</Line>}
         {a.other && (
           <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning" role="status">
-            OFP {b?.flight.ofpVersion} is planned on {a.other}. Its fuel and weights are that aeroplane&apos;s.
+            OFP {b?.flight.ofpVersion} is planned on {a.other}
           </p>
         )}
       </FormSection>
@@ -250,13 +250,12 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
               </Line>
             )}
             {idle && <Line label="Warm-Up">{idle.text}</Line>}
-            {a.status === "done" && w.late && <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning">Under 30 minutes to turn it round by your STD.</p>}
+            {a.status === "done" && w.late && <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning">Under 30 min to turn round</p>}
             {a.type && (
               <OwnNote
                 label={`Warm-Up Note · ${a.type}`}
                 value={warmUp?.notes ?? ""}
-                placeholder="Anything this engine needs besides"
-                foot={rule.longMin === null ? "Set the idle minutes in Settings › Company Rules." : undefined}
+                placeholder="Add"
                 onCommit={(t) => save(a.type, t)}
               />
             )}
@@ -325,8 +324,8 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
       destination: holds ? { text: concernText(holds), belowMinima: holds.severity === "unsuitable" } : null,
       alternates,
       others: [
-        ...notams.filter((n) => n.fuel && n.severity !== "note").map((n) => ({ about: n.location, text: /only .* open$/.test(n.headline) ? `${n.headline}: arrivals share one runway.` : /CTOT/.test(n.headline) ? `${n.headline}: a slot can hold you on the ground.` : `${n.headline}.`, severity: n.severity === "stop" ? ("stop" as const) : ("caution" as const) })),
-        ...sigmets.filter((s) => s.onRoute).map((s) => ({ about: "Route", text: `${s.phenomenon} ${s.where}: allow for going round it.`, severity: "caution" as const })),
+        ...notams.filter((n) => n.fuel && n.severity !== "note").map((n) => ({ about: n.location, text: /only .* open$/.test(n.headline) ? `${n.headline}: one runway to land on.` : /CTOT/.test(n.headline) ? `${n.headline}: slot.` : `${n.headline}.`, severity: n.severity === "stop" ? ("stop" as const) : ("caution" as const) })),
+        ...sigmets.filter((s) => s.onRoute).map((s) => ({ about: "Route", text: `${s.phenomenon} ${s.where}.`, severity: "caution" as const })),
       ],
     })
     return { reasons, verdict: fuelVerdict(b, plan, alternates, reasons) }
@@ -455,12 +454,12 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
         {sigmets.length === 0 && (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
             {prepared
-              ? "They come with this flight's own brief."
+              ? "Not in yet"
               : b.sigmets === undefined
-              ? "Import this package again to read its SIGMETs."
+              ? "Import this PDF again to read them"
               : b.sigmets.length
-                ? "None over your route at your times. They last a few hours, so check for newer ones."
-                : "The package carries none. They last a few hours, so check for newer ones."}
+                ? "None on your route when it was issued"
+                : "None when it was issued"}
           </p>
         )}
       </FormSection>
@@ -471,7 +470,7 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
             <>
               <FoldButton open={quiet} onClick={() => setQuiet((o) => !o)}>
                 {rest.length} {loud.length ? "more" : "airports"}
-                {unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
+                {unread === rest.length ? " · no forecast for your times" : unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
               </FoldButton>
               <Fold open={quiet}>{quiet && rest.map((v) => row(v))}</Fold>
             </>
@@ -511,7 +510,7 @@ export function SignificantSection({ a, view, briefingId, from }: { a: FlightAns
   return (
     <>
       <FormSection title={from ? `From ${from}'s Bulletin` : "For This Flight"}>
-        {groups.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nothing found that closes or takes away something this flight plans to use.</p>}
+        {groups.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nothing found against this plan</p>}
         {groups.map((g) => (
           <div key={g.why}>
             <p className="px-4 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{g.why}</p>
@@ -520,9 +519,6 @@ export function SignificantSection({ a, view, briefingId, from }: { a: FlightAns
             ))}
           </div>
         ))}
-        <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">
-          {from ? "Those still in force at your time. This flight's own bulletin comes with its brief." : "Picked by their words and times, as an aid. The whole bulletin is below."}
-        </p>
       </FormSection>
       {a.intams.length > 0 && <IntamRows title="INTAMs for This Flight" list={a.intams} />}
     </>
@@ -675,17 +671,17 @@ export function FuelSection({ b, a, flightId }: { b: Briefing; a: FlightAnswers;
             </p>
             {r.moreKg && planned !== null ? (
               <p className="mt-0.5 text-[13px] tabular-nums text-muted-foreground">
-                {kg(r.moreKg)}kg more would cover it: block {kg((plan.blockKg ?? planned) + r.moreKg)}.
+                {kg(r.moreKg)}kg more covers it: block {kg((plan.blockKg ?? planned) + r.moreKg)}.
               </p>
             ) : null}
           </div>
         ))}
         {!forecastIn(a) && (
-          <p className="row-divider px-4 py-2.5 text-[13px] text-muted-foreground">The forecast for {b.flight.arr} or its alternate does not cover your times yet, so weather is not counted here.</p>
+          <p className="row-divider px-4 py-2.5 text-[13px] text-muted-foreground">Weather not counted: no forecast for your times yet</p>
         )}
         {reasons.length === 0 && (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
-            {forecastIn(a) ? "Nothing found in the weather or NOTAMs asks for more than the OFP." : "Nothing in the NOTAMs asks for more than the OFP."}
+            {forecastIn(a) ? "Nothing in the weather or NOTAMs" : "Nothing in the NOTAMs"}
           </p>
         )}
       </FormSection>
@@ -713,7 +709,6 @@ export function FuelSection({ b, a, flightId }: { b: Briefing; a: FlightAnswers;
           {kg(plan.lwKg)} <span className="text-muted-foreground">max {kg(b.weights.lw.max)}</span>
         </Line>
         {b.fuel.burnPerTonneZfw !== null && <Line label="Burn to Carry 1,000">+{b.fuel.burnPerTonneZfw}</Line>}
-        <p className="px-4 pb-3 pt-2 text-[12px] text-muted-foreground">Init B follows these. Minutes are holding at the final reserve&apos;s rate.</p>
       </FormSection>
     </div>
   )

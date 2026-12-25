@@ -76,7 +76,7 @@ export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCa
               key={crew.id}
               label={`Notes on ${crew.name}`}
               value={crew.comment ?? ""}
-              placeholder="How they like to work"
+              placeholder="Add"
               className="text-base"
               onCommit={(t) => void updatePersonnel(crew.id, { comment: t.trim() }).then(() => onUpdated?.())}
             />

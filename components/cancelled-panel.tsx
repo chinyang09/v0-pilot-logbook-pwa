@@ -123,7 +123,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
         ) : (
           <TimeRow label="Reported" value={startMs === null ? "" : hhmm(startMs)} onChange={setReported} />
         )}
-        <TimeRow label="Released" value={endMs === null ? "" : hhmm(endMs)} onChange={setReleased} required description={released || endMs === null ? undefined : "Now. Change it if you were let go earlier."} />
+        <TimeRow label="Released" value={endMs === null ? "" : hhmm(endMs)} onChange={setReleased} required description={released || endMs === null ? undefined : "Now"} />
       </FormSection>
 
       {(duty?.legs.length ?? 0) > 1 && (
@@ -151,15 +151,14 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
 
       {result && (
         <FormSection title="What Counts">
-          <DutyRow label="Duty" value={formatDutyClock(result.minutes)} sub="In full toward 14 and 28 days" />
+          <DutyRow label="Duty" value={formatDutyClock(result.minutes)} />
           <DutyRow
             label="FDP"
             value={result.fdp ? `${formatDutyClock(result.fdp.min)} of ${formatDutyClock(result.fdp.max)}` : "None"}
-            sub={result.fdp ? undefined : "No flight was made"}
             tone={result.fdp && result.fdp.min > result.fdp.max ? "fail" : undefined}
           />
           {result.legalMs !== null && <DutyRow label="Legal From" value={formatZulu(result.legalMs, preferences.display)} />}
-          <DutyRow label="Logbook" value="No entry" sub={legs.length > 1 ? "The flights go to the Bin" : "The flight goes to the Bin"} />
+          <DutyRow label="Logbook" value={legs.length > 1 ? "Flights to the Bin" : "Flight to the Bin"} />
         </FormSection>
       )}
     </DetailFormPanel>

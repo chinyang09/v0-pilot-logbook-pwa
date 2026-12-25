@@ -165,7 +165,6 @@ export default function CurrenciesPage() {
           <EmptyState
             icon={Shield}
             title="No Currencies Yet"
-            description="Track medicals, licences and checks by expiry."
             action={
               // Outline, like every other empty state's add button.
               <Button variant="outline" size="sm" onClick={openNew}>

@@ -59,19 +59,6 @@ export const WIDGET_TITLE: Record<WidgetId, string> = {
   logbook: "Logbook",
 }
 
-/** What each tile answers — the Add Widget menu's line under its name. */
-export const WIDGET_HINT: Record<WidgetId, string> = {
-  flight: "The legs, gates, aeroplane and crew",
-  duty: "Rest, report and the FDP against its maximum",
-  airport: "Runways in use, weather and the TAF",
-  currency: "Documents and recency, for the duty",
-  limits: "The four rolling limits at the timeline",
-  sun: "Take-offs and landings by day or night",
-  daysOff: "The run since the last day off · para 5",
-  briefing: "Each leg's OFP: cruise, fuel, alternate",
-  logbook: "The month's block, sectors and gaps",
-}
-
 /* ── Building blocks ─────────────────────────────────────────────────────── */
 
 /* ── Bodies ──────────────────────────────────────────────────────────────── */
@@ -308,7 +295,7 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
   // window of circadian low) — said on the face, so the card's alone.
   const fatigue = circadianWords(brief, true)
   return rows.length && fatigue.length
-    ? [...rows, { label: "Circadian", value: fatigue.join(" · "), sub: "Plan the sleep before it", cardOnly: true }]
+    ? [...rows, { label: "Circadian", value: fatigue.join(" · "), cardOnly: true }]
     : rows
 }
 
@@ -598,8 +585,8 @@ function DiscretionAsk({ brief, openFlight }: { brief: FlightBrief; openFlight: 
   if (!holder) return null
   return (
     <LegQuestion
-      ask={recorded ? "Commander’s discretion" : `${formatDutyClock(over)} past the maximum`}
-      action={recorded ? "Change" : "Discretion"}
+      ask="Commander’s discretion"
+      action={recorded ? "Change" : "Record"}
       label={recorded ? "Change the commander’s discretion recorded" : "Record the commander’s discretion"}
       onClick={() => openFlight(extendKey(holder.id))}
     />

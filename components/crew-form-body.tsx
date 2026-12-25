@@ -61,14 +61,14 @@ export function CrewFormBody({
           label="ID"
           value={formData.crewId}
           onChange={(v) => updateField("crewId", v)}
-          placeholder="Crew ID"
+          placeholder="Optional"
         />
         <OrganizationField value={formData.organization} onChange={(v) => updateField("organization", v)} />
         <SettingsRow
           label="Licence Number"
           value={formData.licenceNumber}
           onChange={(v) => updateField("licenceNumber", v)}
-          placeholder="Licence #"
+          placeholder="Optional"
         />
 
         {/* Type / roles */}
@@ -96,7 +96,7 @@ export function CrewFormBody({
           // card always editable, that paragraph sat on every other person's
           // card permanently.
           description={
-            !formData.isMe && existingSelfId ? "Moves your own card here." : "Your own card"
+            !formData.isMe && existingSelfId ? "Moves your card here" : undefined
           }
           checked={formData.isMe}
           onCheckedChange={handleIsMeChange}
@@ -115,7 +115,7 @@ export function CrewFormBody({
             <span>
               <span className="block text-foreground">Seat and Logged Role</span>
               <span className="block text-xs text-muted-foreground">
-                {seatLabel}. Set in Settings › Logging.
+                {seatLabel}
               </span>
             </span>
             <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
@@ -128,14 +128,14 @@ export function CrewFormBody({
           label="Email"
           value={formData.email}
           onChange={(v) => updateField("email", v)}
-          placeholder="email@example.com"
+          placeholder="Optional"
           type="email"
         />
         <SettingsRow
           label="Phone"
           value={formData.phone}
           onChange={(v) => updateField("phone", v)}
-          placeholder="+1 234 567 8900"
+          placeholder="Optional"
           type="tel"
         />
       </FormSection>
