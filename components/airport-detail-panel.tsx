@@ -14,6 +14,8 @@ import { formatCoordinates } from "@/lib/utils/coordinates"
 import { formatInstant, tzOffsetName } from "@/lib/utils/tz-format"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { briefStations } from "@/lib/weather/brief"
+import { DelayFigures, hasDelays } from "@/components/airport-delays"
+import { useAirportDelays } from "@/hooks/use-airport-delays"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { AirportHistory } from "@/components/flight-history-rows"
@@ -22,6 +24,7 @@ import { StationWeather, weatherStatus } from "@/components/dashboard/flight/wea
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { RecheckButton } from "@/components/ui/recheck-button"
 import { getAirportByIcao, toggleAirportFavorite, type Airport } from "@/lib/db"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 interface AirportDetailPanelProps {
   icao: string
@@ -49,6 +52,7 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
   const clock = useCallback((ms: number) => formatInstant(ms, display), [display])
   const ids = useMemo(() => [icao], [icao])
   const wx = useAirportWeather(ids, true)
+  const delays = useAirportDelays(ids, true)[icao.toUpperCase()]
   const brief = useMemo(() => briefStations(ids, [], wx.weather)[0], [ids, wx.weather])
   const status = weatherStatus(
     { ...wx, briefs: [], asked: true, checkedAt: wx.weather?.checkedAt ?? null, sourceAt: null, stale: wx.weather?.stale ?? false },
@@ -56,9 +60,9 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
   )
   const has = !!(brief?.metar || brief?.taf)
   // Asked, answered, and the source has nothing: not every aerodrome reports.
-  if (wx.weather && !has) return null
+  if (wx.weather && !has && !hasDelays(delays)) return null
   return (
-    <FormSection title="Weather">
+    <FormSection title="Now">
       <div className="px-4 pb-3 pt-1.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[12px] text-muted-foreground" suppressHydrationWarning>
@@ -68,6 +72,14 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
         </div>
         {has && <StationWeather b={brief} clock={clock} now={now} />}
       </div>
+      {hasDelays(delays) && (
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 text-sm tabular-nums">
+          <span className="text-foreground">Running Late</span>
+          <span className="flex flex-wrap justify-end gap-x-3">
+            <DelayFigures delays={delays} />
+          </span>
+        </div>
+      )}
     </FormSection>
   )
 }
@@ -97,6 +109,7 @@ function RunwaySection({ icao }: { icao: string }) {
  */
 export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDetailPanelProps) {
   const [airport, setAirport] = useState<Airport | null>(null)
+  const { short } = useAirportCode()
   const [isLoading, setIsLoading] = useState(true)
 
   // Direct IndexedDB lookup by primary key (O(1), always fresh)
@@ -142,7 +155,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
   if (!airport) {
     return (
       <PanelMessage
-        title={`${icao.toUpperCase()} Not Found`}
+        title={`${short(icao.toUpperCase())} Not Found`}
         description="Not on this device. Add it with +."
       />
     )
@@ -152,7 +165,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
   const squash = (s?: string) => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
   const location = [airport.city, squash(airport.state) !== squash(airport.city) && airport.state, countryName(airport.country) || airport.country].filter(Boolean).join(", ")
   return (
-    <ReadingPanel title={airport.iata ? `${airport.icao} / ${airport.iata}` : airport.icao}>
+    <ReadingPanel title={[...new Set([short(airport.icao, airport.iata), airport.icao, airport.iata])].filter(Boolean).join(" / ")}>
       <FormSection>
         <ReadOnlyRow label="Name" value={airport.name} />
         <ReadOnlyRow label="Location" value={location} />
@@ -168,7 +181,6 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
           value={formatCoordinates(airport.latitude, airport.longitude, display.coordinateFormat)}
         />
         <ReadOnlyRow label="Elevation" value={`${airport.elevation} ft`} />
-        <ReadOnlyRow label="Timezone" value={airport.tz} />
       </FormSection>
       <ActionStack>
         <ActionRow

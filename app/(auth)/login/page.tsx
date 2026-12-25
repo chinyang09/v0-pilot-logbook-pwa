@@ -859,7 +859,7 @@ export default function LoginPage() {
                     {/* The one line that says how to get back in: 13px at 75% white (it
                         was 12px at 40%, design audit Dec 2026). No shadow: the
                         card under it is solid. */}
-                    <p className="text-[13px] leading-snug text-white/75 text-center">Your name in the app. Keep it: with your authenticator code, it is how you get back in</p>
+                    <p className="text-[13px] leading-snug text-white/75 text-center">Keep it: with your code, it is how you get back in</p>
                   </div>
 
                   <Button
@@ -905,7 +905,6 @@ export default function LoginPage() {
                     Back
                   </Button>
                   <h2 className="text-lg font-semibold text-white text-center">Setup Authentication</h2>
-                  <p className="text-sm text-white/60 mt-1 text-center">First, save your recovery code. Then create a passkey.</p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-6">
                   {error && (
@@ -919,7 +918,7 @@ export default function LoginPage() {
                   <div className="space-y-3">
                     <h3 className="font-medium text-sm text-white/90 text-center">1. Save Recovery Code</h3>
                     <p className="text-xs text-white/60 text-center">
-                      Scan this QR code with Google Authenticator, Authy, or similar app
+                      Scan with an authenticator app
                     </p>
                     <div className="flex justify-center p-4 bg-white rounded-lg">
                       <QRCodeSVG value={totpUri} size={180} />
@@ -945,9 +944,6 @@ export default function LoginPage() {
                   {/* Passkey Setup */}
                   <div className="space-y-3">
                     <h3 className="font-medium text-sm text-white/90 text-center">2. Create Passkey</h3>
-                    <p className="text-xs text-white/60 text-center">
-                      This enables fast login with Face ID, Touch ID, or device PIN
-                    </p>
                     <Button
                       variant="ghost"
                       className="w-full h-12 bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-sm transition-[background-color,color,scale] active:scale-[1.03]"
@@ -1017,8 +1013,8 @@ export default function LoginPage() {
                   <h2 className="text-lg font-semibold text-white">{totpOnly ? "Create with Code" : "Verify Setup"}</h2>
                   <p className="text-sm text-white/60 mt-1">
                     {totpOnly
-                      ? "Enter the code from the authenticator app you just set up. You can add a passkey later in Account."
-                      : "Enter the code from your authenticator app to confirm setup"}
+                      ? "Enter the code from your authenticator app"
+                      : "Enter the code from your authenticator app"}
                   </p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
@@ -1093,7 +1089,7 @@ export default function LoginPage() {
                   </div>
                   <h2 className="text-lg font-semibold text-white">Secure this device?</h2>
                   <p className="text-sm text-white/60 mt-1">
-                    Would you like to use FaceID or TouchID to log in faster next time on this device?
+                    Sign in with Face ID, Touch ID or your PIN next time
                   </p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-3">

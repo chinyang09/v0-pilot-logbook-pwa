@@ -124,6 +124,7 @@ function savedFrame(): Frame | null {
 
 export function LegalityCheckPanel({
   dutyPeriods,
+  held,
   flightsById,
   currencies,
   initial,
@@ -132,6 +133,8 @@ export function LegalityCheckPanel({
   onAdded,
 }: {
   dutyPeriods: DutyPeriod[]
+  /** Home dates held by a standby with no hours. */
+  held?: ReadonlySet<string>
   flightsById: ReadonlyMap<string, FlightLog>
   currencies: readonly Currency[]
   initial: LegalityDraft | null
@@ -192,8 +195,8 @@ export function LegalityCheckPanel({
     [dutyPeriods, flightsById, openedAt],
   )
   const result = useMemo(
-    () => (checked ? checkLegality({ duties: dutyPeriods, asked, flightsById, currencies, timesOn }) : null),
-    [checked, dutyPeriods, asked, flightsById, currencies, timesOn],
+    () => (checked ? checkLegality({ duties: dutyPeriods, asked, flightsById, currencies, timesOn, held }) : null),
+    [checked, dutyPeriods, asked, flightsById, currencies, timesOn, held],
   )
   useEffect(() => {
     if (result) onResult(result)
@@ -231,6 +234,7 @@ export function LegalityCheckPanel({
       <AddToRosterPanel
         asked={asked}
         dutyPeriods={dutyPeriods}
+        held={held}
         flightsById={flightsById}
         currencies={currencies}
         timesOn={timesOn}

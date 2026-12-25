@@ -122,8 +122,13 @@ const SGT = 8 * H
 const sgtDay = (ms: number) => Math.floor((ms + SGT) / DAY)
 
 export interface DaysOffAt {
-  /** The day off last before the duty, and the next after it. */
-  lastOff: DayOff | null
+  /**
+   * The next days off from the instant being read, today's included: the first
+   * date and the last with none between them worked. Before a duty it was the
+   * day off AFTER it that was said — "Off 29 Nov" on the 20th, over a weekend off.
+   */
+  coming: { from: string; to: string } | null
+  /** The next day off after the duty. */
   nextOff: DayOff | null
   /** Which SGT date of the run since the last day off the duty ends on — para 5(4)(a) allows seven. */
   runDay: number | null
@@ -143,6 +148,8 @@ export function daysOffAt(
   duties: ReadonlyArray<{ startMs: number; endMs: number }>,
   startMs: number,
   endMs: number,
+  /** The instant being read: now, or the timeline's pointer. */
+  atMs: number = startMs,
 ): DaysOffAt {
   const offs = [...result.daysOff].sort((a, b) => a.startMs - b.startMs)
   let lastOff: DayOff | null = null
@@ -155,10 +162,14 @@ export function daysOffAt(
   const since = lastOff?.endMs ?? -Infinity
   const first = duties.filter((d) => d.startMs >= since && d.startMs <= startMs).reduce<number | null>((m, d) => (m === null || d.startMs < m ? d.startMs : m), null)
   const runDay = first !== null && Number.isFinite(since) ? sgtDay(endMs) - sgtDay(first) + 1 : null
+  const dates = [...new Set(offs.map((d) => Date.parse(d.date) / DAY))].filter((d) => d >= sgtDay(atMs)).sort((a, b) => a - b)
+  const run = dates.findIndex((d, i) => dates[i + 1] !== d + 1)
+  const iso = (d: number) => new Date(d * DAY).toISOString().slice(0, 10)
+  const coming = dates.length > 0 ? { from: iso(dates[0]), to: iso(dates[run]) } : null
   const day = sgtDay(endMs)
-  const within = (n: number) => offs.filter((d) => sgtDay(d.endMs - 1) <= day && sgtDay(d.endMs - 1) > day - n).length
+  const within = (n: number) => offs.filter((d) => Date.parse(d.date) / DAY <= day && Date.parse(d.date) / DAY > day - n).length
   return {
-    lastOff,
+    coming,
     nextOff,
     runDay,
     in14: within(14),

@@ -17,6 +17,7 @@
  * import is written (`rosterChanges`). Pure.
  */
 
+import { isDateOnlyDuty } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
 import { getEntryType, isSimulatorEntry } from "@/lib/utils/entry-type"
@@ -60,7 +61,7 @@ type DutyLike = Pick<ScheduleEntry, "date" | "reportTime" | "dutyType">
 
 /** The report's day a duty is on: a day off is its date, a timed one the day it starts at base. */
 export function dutyDay(entry: DutyLike, offsetMin: number): string {
-  const at = entry.dutyType === "off" || entry.dutyType === "leave" ? null : instant(entry.date, entry.reportTime)
+  const at = isDateOnlyDuty(entry.dutyType) ? null : instant(entry.date, entry.reportTime)
   return at === null ? entry.date : dayAt(at, offsetMin)
 }
 
@@ -103,7 +104,11 @@ export function planRosterDuties<T extends { date: string; dutyCode: string; dut
   const hear = (day: string, at: number | undefined | null) => {
     if (at && at > (heard.get(day) ?? 0)) heard.set(day, at)
   }
-  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt)
+  // An entry from before the stamp was kept says only WHEN it was imported: the
+  // report that brought it is no newer than that, and one generated before it
+  // must not undo it (the sick leave of 24 Nov, taken off by November's report
+  // read again).
+  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt ?? (e.id.startsWith("duty:") ? e.importedAt : null))
   for (const f of flights) if (f.deletedAt == null) hear(flightDay(f, offsetMin), f.scheduleReportAt)
   const older = (day: string) => (heard.get(day) ?? 0) > generatedAt
 
@@ -198,7 +203,7 @@ export function rosterByDay(
   }
   for (const e of entries) {
     if (e.deletedAt != null) continue
-    const whole = e.dutyType === "off" || e.dutyType === "leave"
+    const whole = isDateOnlyDuty(e.dutyType)
     const start = whole ? null : instant(e.date, e.reportTime)
     put(dutyDay(e, offsetMin), {
       label: e.dutyCode || e.dutyDescription || "Duty",

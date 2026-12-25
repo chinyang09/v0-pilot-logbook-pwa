@@ -25,7 +25,7 @@
  */
 
 import { expectedIn } from "@/lib/utils/flight-day"
-import { groupDutyRuns, isWholeDayDuty } from "@/lib/utils/roster/duty-runs"
+import { groupDutyRuns, isWholeDayDuty, withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
@@ -209,6 +209,8 @@ export interface CalendarSpanOptions {
   duties: boolean
   /** YYYY-MM-DD (UTC) — a past sector with no times is drawn as NOT LOGGED. */
   todayUtc: string
+  /** The pilot reads airports by their IATA codes ("248 PEN"). */
+  iata?: boolean
 }
 
 /**
@@ -236,7 +238,7 @@ export function buildCalendarSpans(
       // Duties toggle says, as the logbook list shows it.
       spans.push({
         id: flight.id,
-        label: `SIM${flight.simSessionCode ? ` ${flight.simSessionCode}` : ""}`,
+        label: flight.simSessionCode && flight.simSessionCode !== "SIM" ? `SIM ${flight.simSessionCode}` : "SIM",
         tone: { kind: "flight", state: "sim" },
         ...(startMs === null
           ? { startDay: flight.date, endDay: flight.date, startHalf: 0 as const, endHalf: 2 as const }
@@ -271,7 +273,8 @@ export function buildCalendarSpans(
     const number = pair
       ? pairedFlightNumber(shortFlightNumber(a.flight.flightNumber), shortFlightNumber(pair.flight.flightNumber))
       : shortFlightNumber(a.flight.flightNumber)
-    const to = airportCode(a.flight.arrivalIcao, a.flight.arrivalIata)
+    const { arrivalIcao: icao, arrivalIata: iata } = a.flight
+    const to = options.iata ? airportCode(iata, icao) : airportCode(icao, iata)
     spans.push({
       id: a.flight.id,
       label: number || flightBarLabel(a.flight),
@@ -289,7 +292,7 @@ export function buildCalendarSpans(
   // into runs by the rule the logbook's cards use (`groupDutyRuns`), so a
   // run is one bar here exactly when it is one card there.
   const wholeDay: ScheduleEntry[] = []
-  for (const entry of entries) {
+  for (const entry of withoutLoggedSims(entries, flights)) {
     if (entry.dutyType === "flight" || entry.deletedAt != null) continue
     const startMs = isWholeDayDuty(entry) ? null : utcInstant(entry.date, entry.reportTime)
     if (startMs === null) {

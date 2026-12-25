@@ -23,6 +23,7 @@ import { useDayKey } from "@/hooks/use-day-key"
 import { cn } from "@/lib/utils"
 import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 import { NoteText } from "./note-text"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** The header's share button for a set of notes. */
 export function ShareIconButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -76,8 +77,8 @@ export function AirportNotes({ icao }: { icao: string }) {
   const save = (patch: { company?: string; community?: string }) => void saveBriefingNote("airport", icao, patch).then(refreshBriefingCaches)
   return (
     <React.Fragment key={icao}>
-      <OwnNote label="Company" value={note?.company ?? ""} placeholder="The company's airport briefing, summarised" onCommit={(t) => save({ company: t })} />
-      <OwnNote label="Community" value={note?.community ?? ""} placeholder="What other pilots say to look out for" onCommit={(t) => save({ community: t })} />
+      <OwnNote label="Company" value={note?.company ?? ""} placeholder="Add" onCommit={(t) => save({ company: t })} />
+      <OwnNote label="Community" value={note?.community ?? ""} placeholder="Add" onCommit={(t) => save({ community: t })} />
       <EditedLine note={note} texts={[note?.company ?? "", note?.community ?? ""]} className="px-4 py-2.5" />
     </React.Fragment>
   )
@@ -85,9 +86,10 @@ export function AirportNotes({ icao }: { icao: string }) {
 
 /** The same on the airport's own page, a card of its own that can be passed on. */
 export function AirportNotesSection({ icao, title = "Your Notes" }: { icao: string; title?: string }) {
-  const text = airportNotesText(icao, useBriefingNote("airport", icao))
+  const codes = useAirportCode()
+  const text = airportNotesText(icao, useBriefingNote("airport", icao), codes)
   return (
-    <FormSection title={title} action={text ? <ShareIconButton label={`Share your notes on ${icao} as text`} onClick={() => void shareNotes(text)} /> : undefined}>
+    <FormSection title={title} action={text ? <ShareIconButton label={`Share your notes on ${codes.short(icao)} as text`} onClick={() => void shareNotes(text)} /> : undefined}>
       <AirportNotes icao={icao} />
     </FormSection>
   )
@@ -102,12 +104,12 @@ export function AircraftDefects({ registration, children }: { registration: stri
         key={registration}
         label={registration}
         value={defects?.notes ?? ""}
-        placeholder="Deferred items, as you find them"
+        placeholder="Add"
         onCommit={(t) => void saveBriefingNote("aircraft", registration, { notes: t }).then(refreshBriefingCaches)}
         foot={
           defects?.notes?.trim()
-            ? `Noted ${formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })}. Verify against the tech log.`
-            : "Kept for this aeroplane's next flight. Verify against the tech log."
+            ? `Noted ${formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })} · verify against the tech log`
+            : undefined
         }
       />
       {children}

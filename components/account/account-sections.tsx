@@ -342,7 +342,7 @@ function ProfileSection() {
                 <div className="space-y-3 px-4 py-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
-                      Scan this with your authenticator app to re-add your account, or copy the key manually.
+                      Scan with your authenticator app, or copy the key.
                     </p>
                     <Button
                       variant="ghost"
@@ -570,7 +570,7 @@ function PasskeysSection() {
             {thisDeviceHasPasskey ? (
               <p className="text-sm text-muted-foreground flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-status-valid" />
-                This device already has a passkey.
+                This device has a passkey
               </p>
             ) : (
               <Button variant="outline" size="sm" onClick={handleAddPasskey} disabled={isAddingPasskey}>
@@ -585,7 +585,6 @@ function PasskeysSection() {
           </div>
         </div>
       </FormSection>
-      <p className="px-1 text-xs text-muted-foreground">Swipe a passkey to remove it. The last one cannot be removed.</p>
     </ReadingPanel>
   )
 }
@@ -682,12 +681,11 @@ function SessionsSection() {
           })}
           {!isLoading && sessions.length === 0 && (
             <p className="text-sm text-muted-foreground px-4 py-2">
-              {failed ? "Couldn't load your sessions. Check your connection." : "No active sessions found."}
+              {failed ? "Unavailable" : "None"}
             </p>
           )}
         </div>
       </FormSection>
-      <p className="px-1 text-xs text-muted-foreground">Swipe a session to sign that device out.</p>
     </ReadingPanel>
   )
 }
@@ -711,16 +709,13 @@ function InstallSection() {
   if (platform === "installed") {
     return (
       <ReadingPanel title="Install App">
-        <p className="px-1 text-sm text-muted-foreground">You are using the installed app.</p>
+        <p className="px-1 text-sm text-muted-foreground">Installed.</p>
       </ReadingPanel>
     )
   }
 
   return (
     <ReadingPanel title="Install App">
-      <p className="px-1 text-sm text-muted-foreground">
-        Installed, the logbook opens from your home screen like any other app and works offline.
-      </p>
       {/* Chromium holds a real install offer: one tap opens the browser's own
           install dialog. Everywhere else the page can only describe it. */}
       {platform === "prompt" && canPrompt ? (

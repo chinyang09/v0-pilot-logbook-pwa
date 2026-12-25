@@ -45,6 +45,7 @@ import { metarConditions, metarReadings, type StationBrief } from "@/lib/weather
 import { centredCircle, type Circle } from "@/lib/utils/dashboard/largest-circle"
 import { cn } from "@/lib/utils"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
+import { useCardWidth } from "./card-width"
 import { StationWeather, skyOf } from "./weather"
 import { RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
@@ -505,6 +506,13 @@ function RunwaysInUse({ rwy, morph, small = false }: { rwy: AirportRunwayState; 
 
 /* ── The card ────────────────────────────────────────────────────────────── */
 
+/** An airport takes this much of the card's width; those of the duty that fit stand side by side, as on a wide tile. */
+const STATION_MIN_PX = 340
+function useCardStations(count: number): number {
+  const width = useCardWidth()
+  return width === null ? 1 : Math.max(1, Math.min(count, Math.floor(width / STATION_MIN_PX)))
+}
+
 /** One airport's page in the card: the airport above, its reports below. */
 function CardPage({
   brief,
@@ -542,6 +550,7 @@ function CardPage({
         onLast={d?.last ? () => openFlight(d.last!.flightId) : undefined}
         rwy={rwy}
         now={brief.now}
+        delays={brief.delays[icao]}
         morph={lead}
         sticky
       >
@@ -567,6 +576,8 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
   const stations = airportsOf(brief)
   const [page, setPage] = useAirportPage(brief, stations)
   const alternates = useDutyAlternates(brief, true)
+  const per = useCardStations(stations.length)
+  const first = Math.floor(page / per) * per
   const ref = React.useRef<HTMLDivElement>(null)
   if (stations.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No duty ahead</p>
   // Another airport starts at its top, its info open (the owner, Dec 2026:
@@ -579,8 +590,8 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
   return (
     <div ref={ref}>
       {/* The dots are at the card's foot (`AirportCardDots`), as the flight card's are (Dec 2026 audit: they sat mid-card, between the TAF and En Route). */}
-      <Pager count={stations.length} page={page} onPage={onPage} morph="ap" dots={false}>
-        {(i) => <CardPage brief={brief} b={stations[i]} lead={i === page} near={alternates.near.get(stations[i].station) ?? []} nearPending={alternates.pending.has(stations[i].station)} openFlight={openFlight} />}
+      <Pager count={stations.length} page={page} onPage={onPage} morph="ap" dots={false} perPage={per}>
+        {(i) => <CardPage brief={brief} b={stations[i]} lead={i >= first && i < first + per} near={alternates.near.get(stations[i].station) ?? []} nearPending={alternates.pending.has(stations[i].station)} openFlight={openFlight} />}
       </Pager>
       <EnRoute brief={brief} />
     </div>
@@ -591,5 +602,6 @@ export function AirportBody({ brief, openFlight }: { brief: FlightBrief; openFli
 export function AirportCardDots({ brief }: { brief: FlightBrief }) {
   const stations = airportsOf(brief)
   const [page] = useAirportPage(brief, stations)
-  return <PagerDots count={stations.length} page={page} morph="ap" tone={(i) => stationConcern(brief, stations[i])} />
+  const per = useCardStations(stations.length)
+  return <PagerDots count={Math.ceil(stations.length / per)} page={Math.floor(page / per)} morph="ap" tone={(g) => stations.slice(g * per, (g + 1) * per).some((s) => stationConcern(brief, s))} />
 }

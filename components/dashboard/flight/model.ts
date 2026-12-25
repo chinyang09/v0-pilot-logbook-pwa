@@ -20,6 +20,7 @@ import type { LegTimes } from "@/lib/weather/brief"
 import type { CurrencySummary } from "@/lib/utils/dashboard/currency-summary"
 import type { WeatherState } from "./weather"
 import type { RunwayGeo } from "@/lib/runways/parse"
+import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { AirportInfo } from "@/lib/weather/airport-info"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
@@ -78,6 +79,8 @@ export interface FlightBrief {
      * The tiles about a flight step aside while it is set.
      */
     standby: { startMs: number; endMs: number; current: boolean; code: string; sessions: FlightLog[] | null; about?: string } | null
+    /** Home dates of Backup days ahead: free, but the company may still use them. */
+    heldDates?: ReadonlySet<string>
   }
   /** The four rolling limits in detail: headroom, what fills them, roll-off, the next duty's share (`limitDetails`). */
   limits: LimitDetail[]
@@ -132,6 +135,8 @@ export interface FlightBrief {
   notes?: ReadonlyMap<string, BriefingNoteRecord>
   /** Runways and frequencies for the destinations, by ICAO (undefined while asked, null when the source has none). */
   airportInfo: Record<string, AirportInfo | null>
+  /** How late each is running now, near the duty only; one not answered is left out. */
+  delays: Record<string, Fr24AirportDelays>
   /** Runway geometry (thresholds, true headings) by ICAO — OurAirports; undefined while asked, null when it has none. */
   runways: Record<string, RunwayGeo[] | null>
   weather: WeatherState
@@ -139,6 +144,8 @@ export interface FlightBrief {
   weatherStation: string | null
   /** An airport's code as the pilot reads them (Settings › Display). */
   code: (icao: string, iata?: string) => string
+  /** One code, where both would not fit. */
+  short: (icao?: string, iata?: string) => string
   /** A point in time as the app writes one. */
   clock: (ms: number) => string
   /** "Thu 19 Nov" — a day, short. */

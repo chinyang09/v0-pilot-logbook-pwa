@@ -40,6 +40,7 @@ import { warmOCR } from "@/lib/ocr/ocr-service"
 import { useSyncState } from "@/components/sync-status"
 import { onPushShift, PUSH_MS } from "@/hooks/use-push-shift"
 import { layoutRectOf } from "@/lib/utils/layout-rect"
+import { useMeasuredCard } from "./card-width"
 
 /** Every tile the deck can show (`DASHBOARD_TILES`). */
 export type WidgetId = DashboardTile
@@ -72,36 +73,15 @@ const MARGIN = 12
 const LONG_PRESS_MS = 450
 /** The widest a lifted card goes — a tablet in a phone-sized window stays a card. */
 const CARD_MAX_PX = 480
-/** A card in the grid's place on a wide grid keeps a readable width, over its tile. */
-const REGION_MAX_PX = 720
 /** How long the card rides its page as it comes or goes: the longest of the
  *  route's slides (globals.css `--nav-axis-ms`, 240ms) with a frame to spare. */
 const RIDE_MS = 280
 type RideMode = "in" | "out" | "move"
 
-/** The card in the grid's place: as tall as the grid's visible part, as wide up to `REGION_MAX_PX`, over its tile. */
-function regionRestOf(region: WidgetAnchor, anchor: WidgetAnchor): WidgetAnchor {
-  const width = Math.min(region.width, REGION_MAX_PX)
-  return {
-    left: Math.min(region.left + region.width - width, Math.max(region.left, anchor.left + anchor.width / 2 - width / 2)),
-    top: region.top,
-    width,
-    height: region.height,
-  }
-}
 /** The veil over the grid: its box a hair wider, on down to the screen's foot. */
 function veilOf(region: WidgetAnchor, vh: number): WidgetAnchor {
   return { left: region.left - 2, top: region.top, width: region.width + 4, height: Math.max(region.height, vh - region.top) }
 }
-/**
- * What of the grid the card COVERS: a card filling the grid (a phone) covers
- * it as its solid veil does, to the screen's foot; a capped one (a wide grid,
- * the tiles beside it veiled at 75%) only its own box.
- */
-function coverOf(region: WidgetAnchor, anchor: WidgetAnchor, vh: number): WidgetAnchor {
-  return region.width <= REGION_MAX_PX ? veilOf(region, vh) : regionRestOf(region, anchor)
-}
-
 /** A flagged card's edge: its section's worst state, so the card says it at a glance. */
 const TONE_BORDER = {
   fail: "border-destructive ring-1 ring-inset ring-destructive/35",
@@ -286,7 +266,7 @@ function CardTitle({
           <React.Fragment key={a.id}>
           {/* Where it stands ("Checked 06:02Z", "Updating…"), beside the re-check. */}
           {(a.note || (a.online && offline)) && (
-            <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground" role="status" aria-live="polite" suppressHydrationWarning>
+            <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground max-[350px]:sr-only" role="status" aria-live="polite" suppressHydrationWarning>
               {a.online && offline ? [a.note, "Offline"].filter(Boolean).join(" · ") : a.note}
             </span>
           )}
@@ -413,6 +393,7 @@ function CardShell({
   // The title bar and the dots STAY; only what is between them scrolls
   // (the owner, Nov 2026: "card header and footer should not scroll together
   // with content").
+  const scroller = useMeasuredCard()
   return (
     <CardShellContext.Provider value>
       {title && (
@@ -420,7 +401,7 @@ function CardShell({
           <CardTitle title={title} flush actions={actions} onCollapse={onCollapse} />
         </div>
       )}
-      <div data-card-scroll className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
+      <div ref={scroller} data-card-scroll className="@container/card relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide px-3 pb-3 pt-3">
         {header}
         {body && <div className={cn(header ? "mt-3" : undefined)}>{body}</div>}
       </div>
@@ -553,7 +534,7 @@ export function WidgetSheet({
   // full strength for a frame); `move`: the sidebar's push, position only.
   const rideRef = React.useRef<(ms: number, mode: RideMode) => void>(() => {})
   const releaseRef = React.useRef<() => void>(() => {})
-  // Where the card covers the grid, on the screen's layout (`coverOf`).
+  // Where the card covers the grid, on the screen's layout (`veilOf`).
   const anchorRef = React.useRef(anchor)
   React.useLayoutEffect(() => {
     anchorRef.current = anchor
@@ -607,16 +588,15 @@ export function WidgetSheet({
       el.style.translate = dx ? `${dx}px 0` : ""
       el.style.opacity = opacity === null || opacity >= 0.999 ? "" : String(opacity)
     }
-    // The part of the grid UNDER the card is clipped away for the ride: the
-    // card at the page's opacity over the page at its own let what it covers
-    // show through it (at most a quarter, mid-fade). Only that part — on a
-    // wide grid the tiles beside a capped card are meant to show, veiled.
+    // The grid UNDER the card is clipped away for the ride: the card at the
+    // page's opacity over the page at its own let what it covers show
+    // through it (at most a quarter, mid-fade).
     // In the grid's own coordinates, so the clip slides with it.
     const hideGrid = (hide: boolean) => {
       if (hide) {
         const g = gridEl()
         const r = regionRef.current
-        const hole = r ? coverOf(r, anchorRef.current, window.innerHeight) : null
+        const hole = r ? veilOf(r, window.innerHeight) : null
         if (!g || hiddenGrid || !hole) return
         const box = layoutRectOf(g)
         const x = hole.left - box.left
@@ -909,9 +889,10 @@ export function WidgetSheet({
   const open = measured && !closing
   const vw = window.innerWidth
   const vh = window.innerHeight
-  // In the grid's place: as tall as the grid, as wide (up to a readable
-  // width, over its tile, inside the grid).
-  const regionRest = region ? regionRestOf(region, anchor) : null
+  // In the grid's place: the whole of it, as wide as the timeline over it at
+  // every size (the owner, 26 Dec 2026: "it is not occupying full width of the
+  // grid"); the bodies lay out for the width they get (`card-width.ts`).
+  const regionRest = region
   // A full-width tile keeps its width; a narrow one opens to the width a
   // full-width tile has — and so does one WIDER than a card (a desktop's
   // full-width page), which narrows to it, centred.
@@ -945,7 +926,6 @@ export function WidgetSheet({
   // anti-aliased past it) and on down to the screen's foot, under the nav —
   // the tiles below the grid's visible part peeked out between the card and
   // the bar, and round the bar's corners.
-  const regionFills = region !== null && region.width <= REGION_MAX_PX
   const veil = region ? veilOf(region, vh) : undefined
   const fromRight = anchor.left - rest.left > rest.left + rest.width - (anchor.left + anchor.width) + 1
   const cardW = (regionRest ? regionRest.width : width) - 2
@@ -973,12 +953,10 @@ export function WidgetSheet({
       <motion.div
         className={cn(
           "absolute",
-          // In the grid's place: a veil over the GRID only — the tiles a
-          // capped card leaves beside it step back; the timeline stays lit.
-          // Where the card fills the grid's width (a phone) nothing beside it
-          // is meant to be read, so the veil is solid: at 75% the tiles'
-          // red and amber edges showed through along the card's side.
-          inRegion ? (regionFills ? "bg-background" : "bg-background/75") : cn("inset-0", SCRIM),
+          // In the grid's place: a solid veil over the GRID only — the
+          // timeline stays lit; at 75% the tiles' red and amber edges showed
+          // through along the card's side.
+          inRegion ? "bg-background" : cn("inset-0", SCRIM),
           inRegion && !leaving && "pointer-events-auto",
         )}
         style={veil}

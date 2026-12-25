@@ -27,6 +27,7 @@ import { useAirportByIcao, useFlights, useScheduleEntries } from "@/hooks/data"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useBriefing } from "@/hooks/data/use-briefings"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { useAlternates } from "@/hooks/use-alternates"
 import { useCheckTimes } from "@/hooks/use-check-times"
 import { flightInstantMs } from "@/lib/airports/code-changes"
@@ -84,6 +85,8 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   const { preferences } = usePreferences()
   const diverted = flight.diversion ?? null
   const plannedIcao = diverted?.icao || flight.arrivalIcao
+  const { code, short } = useAirportCode()
+  const plannedName = code(plannedIcao)
   const name = flight.flightNumber || "Flight"
 
   const [picked, setPicked] = useState<string | null>(null)
@@ -112,12 +115,12 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
     // One picked by name or already recorded leads, or it would not be on the list at all.
     const chosen = landing
     for (const a of briefing?.data?.alternates ?? []) add(a.icao, "OFP alternate")
-    for (const a of alternates) if (a.kind === "near") add(a.icao, `Near ${plannedIcao}`)
+    for (const a of alternates) if (a.kind === "near") add(a.icao, `Near ${plannedName}`)
     for (const a of alternates) if (a.kind !== "near") add(a.icao, "On the way")
     const list = out.slice(0, MAX_OFFERED - 1)
     if (flight.departureIcao && !list.some((o) => o.icao === flight.departureIcao)) list.push({ icao: flight.departureIcao, why: "Back to departure" })
     return chosen && !list.some((o) => o.icao === chosen) ? [{ icao: chosen, why: "" }, ...list] : list
-  }, [briefing, alternates, plannedIcao, flight.departureIcao, landing])
+  }, [briefing, alternates, plannedIcao, plannedName, flight.departureIcao, landing])
   const icaos = useMemo(() => (offers.length ? offers.map((o) => o.icao) : NO_ICAOS), [offers])
   const airports = useAirportsByIcao(icaos)
 
@@ -185,14 +188,14 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   const notDiverted = async () => {
     const done = await undoDiversion(flight.id)
     if (!done) return
-    showToast(done.onwardId ? `${name} to ${plannedIcao} again. The leg on is still in the logbook.` : `${name} to ${plannedIcao} again`)
+    showToast(done.onwardId ? `${name} to ${plannedName} again. The leg on is still in the logbook.` : `${name} to ${plannedName} again`)
     onDone()
   }
 
   return (
     <DetailFormPanel
       title={diverted ? `${name} Diverted` : `Divert ${name}`}
-      description={`${flight.departureIcao || "—"}–${plannedIcao} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${plannedName} · ${formatDay(flight.date)}`}
       dirty={!diverted || changed}
       canSave={!blocked}
       saving={saving}
@@ -222,7 +225,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
                   on && "bg-primary/10",
                 )}
               >
-                <span className={cn("w-14 shrink-0 text-[15px] font-semibold", on ? "text-primary" : "text-foreground")}>{o.icao}</span>
+                <span className={cn("w-14 shrink-0 text-[15px] font-semibold", on ? "text-primary" : "text-foreground")}>{short(o.icao, a?.iata)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">{a?.name || a?.city || ""}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{o.why}</span>
               </button>
@@ -250,7 +253,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
           >
             <span className="min-w-0 flex-1 truncate text-foreground">{onward.flightNumber || "Flight"}</span>
             <span className="text-muted-foreground">
-              {onward.departureIcao || "—"}–{onward.arrivalIcao || "—"}
+              {code(onward.departureIcao, onward.departureIata) || "—"}–{code(onward.arrivalIcao, onward.arrivalIata) || "—"}
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
@@ -258,16 +261,15 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
       ) : (
         <FormSection title="Onward Leg (UTC)">
           <ToggleRow
-            label={`Fly On to ${plannedIcao}`}
-            description={flyOn ? "Adds the leg, so the duty and FDP keep counting." : "The duty ends where it landed."}
+            label={`Fly On to ${plannedName}`}
             checked={flyOn}
             onCheckedChange={setFlyOn}
           />
           {flyOn && (
             <>
               <SettingsRow label="Flight #" value={number} onChange={setNumber} uppercase maxLength={8} placeholder="Optional" />
-              <TimeRow label="Expected Out" value={hhmm(outMs)} onChange={setOut} description={out ? undefined : "A first guess: an hour on the ground."} />
-              <TimeRow label="Expected In" value={hhmm(inMs)} onChange={setInn} description={inn ? undefined : "From the distance."} />
+              <TimeRow label="Expected Out" value={hhmm(outMs)} onChange={setOut} description={out ? undefined : "Estimated"} />
+              <TimeRow label="Expected In" value={hhmm(inMs)} onChange={setInn} description={inn ? undefined : "Estimated"} />
             </>
           )}
         </FormSection>

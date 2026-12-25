@@ -26,9 +26,9 @@ import { cn } from "@/lib/utils"
 import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
-import { useDiscrepancies, usePersonnel } from "@/hooks/data"
+import { useDiscrepancies, useFlightChecks, usePersonnel } from "@/hooks/data"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
-import { discrepancyLine } from "@/lib/utils/roster/discrepancy-kinds"
+import { discrepancyLine, isComparison } from "@/lib/utils/roster/discrepancy-kinds"
 import { useExperience } from "@/hooks/data/use-experience"
 import { resolveSpan } from "@/lib/utils/calendar-period"
 import { monthsBefore } from "@/lib/utils/experience"
@@ -41,6 +41,7 @@ import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** Hand the browser a file to save. iOS's installed app offers it to the share sheet. */
 function saveFile(name: string, data: string | Uint8Array, type: string): void {
@@ -75,12 +76,17 @@ export default function ImportPage() {
   const { preferences } = usePreferences()
   const router = useRouter()
   const { discrepancies } = useDiscrepancies()
-  const differs = useMemo(() => discrepancyLine(discrepancies, flights.some((f) => f.scheduleReportAt || f.logbookReportAt)), [discrepancies, flights])
+  const checks = useFlightChecks()
+  // A comparison whose flight is gone is not on the page this row opens, so it is not counted here.
+  const differs = useMemo(() => {
+    const held = new Set(flights.map((f) => f.id))
+    return discrepancyLine(discrepancies.filter((d) => !isComparison(d) || !d.flightLogId || held.has(d.flightLogId)), flights.some((f) => f.scheduleReportAt || f.logbookReportAt), new Set(checks.map((c) => c.flightId)).size)
+  }, [discrepancies, flights, checks])
   const entries = useMemo(() => flights.filter(isLogged).length, [flights])
   const notFlown = flights.length - entries
   const exportLogbook = () => {
     if (entries === 0) return
-    saveFile(logbookCsvName(Date.now()), logbookCsv(flights, preferences.logging.authority), "text/csv;charset=utf-8")
+    saveFile(logbookCsvName(), logbookCsv(flights, preferences.logging.authority, codes), "text/csv;charset=utf-8")
     showToast(`Logbook exported · ${entries} ${entries === 1 ? "entry" : "entries"}`)
   }
   // Years by name, the newest first, and only ones flown in: on 1 January
@@ -91,6 +97,7 @@ export default function ImportPage() {
     return [{ value: "all", label: "Whole Logbook" }, { value: "months", label: "Last 12 Months", hint }, ...years.map((y) => ({ value: y, label: y, hint: y === years[years.length - 1] ? undefined : hint }))]
   }, [flights])
   const [printing, setPrinting] = useState(false)
+  const codes = useAirportCode()
   const printLogbook = async (part: Part) => {
     if (entries === 0 || printing) return
     setPrinting(true)
@@ -105,6 +112,7 @@ export default function ImportPage() {
         authority: preferences.logging.authority,
         pilot: { name: self?.name ?? "", licence: self?.licenceNumber || undefined },
         typeOf,
+        codes,
         today: year?.toIso ?? today,
         from: year?.fromIso ?? (part === "months" ? monthsBefore(today, 12) : undefined),
       })
@@ -124,7 +132,7 @@ export default function ImportPage() {
       <div className="@container px-panel pt-4">
         {/* Wide enough, two columns — what is brought in and sent out, and what
            the roster holds; one otherwise, the roster straight after its import. */}
-        <div className="grid gap-4 @4xl:grid-cols-2 @4xl:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-2 @4xl:items-start">
           <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-4">
             <div className="order-1 space-y-4">
               <FormSection title="Import">
@@ -161,7 +169,6 @@ export default function ImportPage() {
                       </span>
                     ))}
                   </span>
-                  <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
                 </button>
               </FormSection>
               {/* What an import leaves to weigh: it had a sidebar row of its own, and is read about once a month. */}
@@ -177,7 +184,7 @@ export default function ImportPage() {
                   <GitCompareArrows className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Discrepancies</span>
-                    <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>
+                    {differs.text && <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>}
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 </button>
@@ -199,7 +206,7 @@ export default function ImportPage() {
                   <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Logbook as PDF</span>
-                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign, totals on every page"}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign"}</span>
                   </span>
                   {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
                 </ChoicePicker>
@@ -213,7 +220,7 @@ export default function ImportPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Logbook as CSV</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
+                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown not included` : ""}`}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

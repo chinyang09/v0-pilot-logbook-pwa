@@ -14,6 +14,11 @@ import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { useUnresolvedDiscrepancies } from "@/hooks/data/use-discrepancies"
 import { cn } from "@/lib/utils"
+import { useFlightChecks } from "@/hooks/data/use-flight-checks"
+import { useFlights } from "@/hooks/data/use-flights"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import { checkText } from "@/components/flight-checks"
+import type { Discrepancy } from "@/types/entities/roster.types"
 import { openImportNotes } from "@/lib/utils/roster/discrepancy-kinds"
 import { DISCREPANCY_TYPE_CONFIG } from "@/components/roster/discrepancy-card"
 
@@ -38,7 +43,14 @@ export function AlertsDropdown() {
   // kept whichever way the pilot decided, and never "resolved" — counted here
   // they made the bell read 18 over changes the pilot had already approved.
   // They live on the Discrepancies page's Comparisons tab.
-  const notes = React.useMemo(() => openImportNotes(unresolvedDiscrepancies), [unresolvedDiscrepancies])
+  const checks = useFlightChecks()
+  const { flights } = useFlights()
+  const codes = useAirportCode()
+  const notes = React.useMemo<Pick<Discrepancy, "id" | "type" | "severity" | "message">[]>(() => {
+    // What looks like a slip in the logbook itself leads (`flight-check.ts`).
+    const slips = checks.map((c) => ({ id: c.id, type: "detail_check" as const, severity: "warning" as const, message: `${flights.find((f) => f.id === c.flightId)?.flightNumber ?? ""} · ${checkText(c, codes)}` }))
+    return [...slips, ...openImportNotes(unresolvedDiscrepancies)]
+  }, [checks, flights, codes, unresolvedDiscrepancies])
   const items = notes.slice(0, 8)
   const count = notes.length
   const hasError = items.some((d) => d.severity === "error")

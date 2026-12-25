@@ -79,17 +79,18 @@ import type { Briefing } from "@/lib/briefing/types"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useBriefingNote, useNotamRegister, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
-import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft"
+import { briefingNumberChanges, confirmAircraftChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
+import { flightsOfBrief, otherNumber } from "@/lib/briefing/leg-brief"
+import { OfpNumberNote } from "@/components/ofp-number-note"
 import { importBriefingFile } from "@/lib/briefing/import"
 import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
-import { groupNotams, notamCounts } from "@/lib/briefing/notams"
+import { groupNotams, notamCounts, readByMs } from "@/lib/briefing/notams"
 import { warmPdfReader } from "@/lib/utils/pdf-reader"
 import { showToast } from "@/lib/utils/undo-toast"
 import { appAlert } from "@/lib/utils/app-alert"
-import { formatDay } from "@/lib/utils/date"
-import { formatZulu } from "@/lib/utils/tz-format"
-import { formatClockDisplay } from "@/lib/utils/time"
-import { scheduledOutMs } from "@/lib/utils/flight-day"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { formatInstant } from "@/lib/utils/tz-format"
+import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { flightBriefingId, routeRef } from "@/lib/briefing/ids"
 import { useFlights } from "@/hooks/data/use-flights"
@@ -100,6 +101,8 @@ import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
 import { cn } from "@/lib/utils"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 const ICONS: Partial<Record<BriefingSectionKey, React.ComponentType<{ className?: string }>>> = {
   aircraft: Plane,
@@ -135,7 +138,7 @@ const dateOfBriefingId = (id: string | null) => id?.split(":")[2] ?? ""
  * switch to. On a turnaround each segment names its route; a longer day
  * names only where each goes, so four still fit a phone.
  */
-function sectorsOf(self: FlightLog | null, flights: readonly FlightLog[]): BriefingSector[] {
+function sectorsOf(self: FlightLog | null, flights: readonly FlightLog[], short: AirportCodes["short"]): BriefingSector[] {
   if (!self) return []
   const legs = dutySectorsOf(flights, self)
   const seen = new Set<string>()
@@ -144,8 +147,8 @@ function sectorsOf(self: FlightLog | null, flights: readonly FlightLog[]): Brief
     const id = flightBriefingId(f)
     if (seen.has(id)) continue
     seen.add(id)
-    const to = f.arrivalIcao || "?"
-    out.push({ id, label: legs.length > 2 ? `${f.flightNumber} ${to}` : `${f.flightNumber} ${f.departureIcao}–${to}` })
+    const to = short(f.arrivalIcao, f.arrivalIata) || "?"
+    out.push({ id, label: legs.length > 2 ? `${f.flightNumber} ${to}` : `${f.flightNumber} ${short(f.departureIcao, f.departureIata)}–${to}` })
   }
   return out.length > 1 ? out : []
 }
@@ -168,19 +171,22 @@ function BriefingPage() {
   const { flights, isLoading: flightsLoading } = useFlights()
   // The logbook's flight this page is about — with no briefing, it is the
   // page: its airports' notes are the pilot's.
-  const self = useMemo(() => flightOfBriefingId(id, flights), [id, flights])
+  // A brief no flight answers to by number is its LEG's (TR553's, on the
+  // logbook's TR533), and the page is that flight's.
+  const self = useMemo(() => flightOfBriefingId(id, flights) ?? (briefing ? (flightsOfBrief(briefing, flights)[0] ?? null) : null), [id, flights, briefing])
   const flight = briefing === null ? self : null
   const register = useNotamRegister()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const { selectedId, setSelectedId, setDetailContent, selectionExplicit } = useDetailPanel()
   const isDesktop = useIsDesktop()
-  const separator = usePreferences().preferences.display.clockSeparator
+  const { display } = usePreferences().preferences
+  const codes = useAirportCode()
 
   // The duty's sectors. A switch rewrites `id` in place — the History API, as
   // the detail panel writes `?selected=`, so it needs no server round trip
   // and keeps the open section — and adds no entry.
-  const sectors = useMemo(() => sectorsOf(self, flights), [self, flights])
+  const sectors = useMemo(() => sectorsOf(self, flights, codes.short), [self, flights, codes])
   const switchSector = useCallback(
     (next: string) => {
       if (next === id) return
@@ -191,8 +197,8 @@ function BriefingPage() {
     [id],
   )
   const sectorSwitch = useMemo(
-    () => (id && sectors.length ? <SectorSwitch sectors={sectors} value={id} onChange={switchSector} /> : null),
-    [id, sectors, switchSector],
+    () => (id && sectors.length ? <SectorSwitch sectors={sectors} value={self ? flightBriefingId(self) : id} onChange={switchSector} /> : null),
+    [id, self, sectors, switchSector],
   )
   // Over the open section on a phone only: on a tablet the list beside it carries the switch.
   const detailSwitch = isDesktop ? null : sectorSwitch
@@ -249,18 +255,23 @@ function BriefingPage() {
       await refreshBriefingCaches()
       // A flight logged on another aeroplane than its OFP: asked, never written unasked.
       const changed = await confirmAircraftChanges(aircraftChanges)
-      if (changed || aircraft) void refreshAllData()
+      const numbers = asStart ? [] : await briefingNumberChanges(record)
+      const renumbered = await confirmNumberChanges(numbers)
+      if (changed || aircraft || renumbered) void refreshAllData()
+      await refreshBriefingCaches()
+      // The leg on this page, under another number: it is this flight's brief.
+      const here = record.id === id || (!!self && !renumbered && numbers.some((n) => n.flightId === self.id))
       // Another flight's brief, to prepare this one from: kept as that
       // flight's, and this page stays on this flight.
       if (asStart && record.id !== id) {
         setPick(record.id)
-        showToast(`${record.flightNumber} ${record.dep}–${record.arr} · ${formatDay(record.date, { weekday: false })} saved · preparing from it`)
+        showToast(`${record.flightNumber} ${codes.route(routeRef(record.dep, record.arr))} · ${formatDay(record.date, { weekday: false })} saved · preparing from it`)
         return
       }
-      showToast(importMessage(result))
+      showToast(codes.text(importMessage(result)))
       // A new plan over this one: beside the list, straight to what it changed.
-      if (result.kind === "revised" && isDesktop && record.id === id) setSelectedId("revision", { explicit: false })
-      if (record.id !== id) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
+      if (result.kind === "revised" && isDesktop && here) setSelectedId("revision", { explicit: false })
+      if (!here) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
     } catch (e) {
       void appAlert({ title: "Briefing Not Imported", message: e instanceof Error ? e.message : "This PDF could not be read as a briefing package." })
     } finally {
@@ -311,7 +322,7 @@ function BriefingPage() {
   }, [self, flights, b])
   const counts = useMemo(() => (b && briefing ? notamCounts(groupNotams(b.notams.items, register, briefing.id)) : undefined), [b, briefing, register])
   const prepCounts = useMemo(
-    () => (prepRecord?.data ? notamCounts(groupNotams(prepRecord.data.notams.items, register, prepRecord.id)) : undefined),
+    () => (prepRecord?.data ? notamCounts(groupNotams(prepRecord.data.notams.items, register, prepRecord.id, readByMs(prepRecord))) : undefined),
     [prepRecord, register],
   )
   // The top up: what this flight's brief says differently from the one before it.
@@ -348,7 +359,7 @@ function BriefingPage() {
         // Nothing to start from: the route's and the airports' own notes, the pilot's to write.
         const dep = flight.departureIcao
         const arr = flight.arrivalIcao
-        const description = `${flight.flightNumber} ${dep}–${arr} · ${formatDay(flight.date, { weekday: false })}`
+        const description = `${flight.flightNumber} ${codes.route(routeRef(dep, arr))} · ${formatDay(flight.date, { weekday: false })}`
         available = ["aircraft", ...END_KEYS, "fpln", "airports"]
         first = "aircraft"
         panel = (key) =>
@@ -371,17 +382,22 @@ function BriefingPage() {
     // explicit:false — a programmatic default must not open the phone's overlay.
     else if (isDesktop && first) setSelectedId(first, { explicit: false })
     else setDetailContent(null)
-  }, [id, loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, setDetailContent, setSelectedId])
+  }, [id, loading, briefing, b, flight, prepRecord, fromLabel, startingPoint, selectedId, selectionExplicit, isDesktop, detailSwitch, aircraft, codes, setDetailContent, setSelectedId])
 
   // With the sector tabs up, each tab names its flight, so the title only
   // repeated the chosen one ("TR308 WSSS–WIII" twice — the audit, 21 Dec 2026).
   const title = sectors.length > 1
     ? "Briefing"
     : b
-    ? `${b.flight.number} ${b.flight.dep}–${b.flight.arr}`
+    ? `${b.flight.number} ${codes.route(routeRef(b.flight.dep, b.flight.arr))}`
     : flight?.departureIcao && flight.arrivalIcao
-      ? `${flight.flightNumber} ${flight.departureIcao}–${flight.arrivalIcao}`
+      ? `${flight.flightNumber} ${codes.route(routeRef(flight.departureIcao, flight.arrivalIcao))}`
       : "Briefing"
+  // Its day and its times on the pilot's one clock: an evening off in UTC is the next morning's at Changi.
+  const when = (t: { depMs: number | null; arrMs: number | null } | null, date: string) =>
+    t?.depMs != null && t.arrMs != null
+      ? [formatDayAt(t.depMs, display.useZuluTime ? "UTC" : undefined), `${formatInstant(t.depMs, display)}–${formatInstant(t.arrMs, display)}`]
+      : [formatDay(date)]
   return (
     <PageContainer title={title}>
       <input
@@ -405,12 +421,24 @@ function BriefingPage() {
           {sectorSwitch}
           <FlightLine
             parts={[
-              formatDay(b.flight.date),
-              `${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`,
-              b.route.tripTime ? `Trip ${b.route.tripTime}` : "",
+              ...when(flightClock(b), b.flight.date),
               `OFP ${b.flight.ofpVersion}`,
             ]}
           />
+          {self && otherNumber(self, briefing) && (
+            <FormSection>
+              <OfpNumberNote
+                logged={self.flightNumber}
+                ofp={briefing.flightNumber}
+                locked={self.isLocked}
+                onUse={() => briefingNumberChanges(briefing).then(confirmNumberChanges).then((done) => {
+                  if (!done) return
+                  router.replace(`/briefing?id=${encodeURIComponent(briefing.id)}`, { scroll: false })
+                  return refreshAllData()
+                })}
+              />
+            </FormSection>
+          )}
           {b.revision && (
             <SectionList
               title={`Revised · OFP ${b.revision.ofpVersion} → OFP ${b.flight.ofpVersion}`}
@@ -426,7 +454,7 @@ function BriefingPage() {
             <SectionList
               title="Top Up"
               keys={["changes"]}
-              render={() => `Since ${briefName(startingPoint)} • ${changesSummary(changes)}`}
+              render={() => `Since ${briefName(startingPoint)} • ${codes.text(changesSummary(changes), changes.filter((c) => c.kind === "alternate").map((c) => c.label.split(" ")[1] ?? ""))}`}
               selected={isDesktop ? selectedId : null}
               onSelect={(k) => setSelectedId(k)}
               tone={() => (changes.length ? "text-primary" : undefined)}
@@ -439,8 +467,7 @@ function BriefingPage() {
           {sectorSwitch}
           <FlightLine
             parts={[
-              formatDay(flight.date),
-              flight.scheduledOut && flight.scheduledIn ? `${formatClockDisplay(flight.scheduledOut, separator)}–${formatClockDisplay(flight.scheduledIn, separator)}Z` : "",
+              ...when({ depMs: scheduledOutMs(flight), arrMs: scheduledInMs(flight) }, flight.date),
               [flight.aircraftReg, flight.aircraftType].filter(Boolean).join(" "),
             ]}
           />
@@ -454,7 +481,7 @@ function BriefingPage() {
               <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{busy ? "Reading the PDF…" : "Import PDF"}</span>
-                <span className="block truncate text-xs text-muted-foreground">{flown ? "Not here. Briefings are kept 90 days" : "INIT A to PERF, NOTAMs, INTAMs"}</span>
+                <span className="block truncate text-xs text-muted-foreground">{flown ? "Kept 90 days" : "INIT A to PERF, NOTAMs, INTAMs"}</span>
               </span>
               <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
@@ -487,7 +514,7 @@ function BriefingPage() {
               <SectionList
                 title="Look Up"
                 keys={["fpln", "airports"]}
-                render={(k) => (k === "fpln" ? "Frequencies" : `${flight.departureIcao} • ${flight.arrivalIcao}`)}
+                render={(k) => (k === "fpln" ? "Frequencies" : `${codes.short(flight.departureIcao, flight.departureIata)} • ${codes.short(flight.arrivalIcao, flight.arrivalIata)}`)}
                 selected={isDesktop ? selectedId : null}
                 onSelect={(k) => setSelectedId(k)}
               />
@@ -500,7 +527,7 @@ function BriefingPage() {
           <EmptyState
             icon={MapPinned}
             title="No Briefing Yet"
-            description={id ? "Import the company's briefing PDF for this flight." : "Import a company briefing PDF, or open one by swiping its flight right in the logbook."}
+            description={id ? undefined : "Or swipe a flight right in the logbook."}
             action={
               <Button onClick={pickFile} disabled={busy}>
                 <FileUp className="h-4 w-4" /> {busy ? "Reading the PDF…" : "Import PDF"}
@@ -520,7 +547,7 @@ function useAircraftLine(aircraft: AircraftQuestion): Answer {
   const answer = useAircraftAnswer(aircraft)
   const { preferences } = usePreferences()
   const note = useBriefingNote("aircraft", answer.registration || null)
-  return aircraftAnswerLine(answer, note?.notes?.trim() ?? "", (ms) => formatZulu(ms, preferences.display), warmUpRuleOf(preferences.dutyTimeDefaults))
+  return aircraftAnswerLine(answer, note?.notes?.trim() ?? "", (ms) => formatInstant(ms, preferences.display), warmUpRuleOf(preferences.dutyTimeDefaults))
 }
 
 /** A flight with no brief at all still has an aeroplane to find. */
@@ -532,13 +559,14 @@ function AircraftRow({ aircraft, selected, onSelect }: { aircraft: AircraftQuest
 /** Each end of a flight with no brief: what the pilot keeps of it, there to read and add to. */
 function NotesOnlyEnds({ dep, arr, pageId, selected, onSelect }: { dep: string; arr: string; pageId: string | null; selected: string | null; onSelect: (key: BriefingSectionKey) => void }) {
   const note = useBriefingNote("route", routeRef(dep, arr))
+  const { short } = useAirportCode()
   const [depPick] = useRunwayPick(pageId, "dep")
   const [arrPick] = useRunwayPick(pageId, "arr")
   const line = (key: BriefingSectionKey): Answer => {
     const end = key === "departure" ? "dep" : "arr"
     const pick = end === "dep" ? depPick : arrPick
     const kept = END_ROWS[end].filter((r) => note?.procedures?.[r.row]?.sector?.trim()).map((r) => r.label)
-    return { headline: [end === "dep" ? dep : arr, pick ? `RWY ${pick}` : ""].filter(Boolean).join(" · "), parts: [{ text: kept.length ? `Your notes: ${kept.join(", ")}` : "No notes for this route yet" }] }
+    return { headline: [short(end === "dep" ? dep : arr), pick ? `RWY ${pick}` : ""].filter(Boolean).join(" · "), parts: [{ text: kept.length ? `Your notes: ${kept.join(", ")}` : "No notes yet" }] }
   }
   return <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={line} selected={selected} onSelect={onSelect} />
 }
@@ -593,7 +621,7 @@ function BriefingSectionLists({
   const note = useBriefingNote("route", routeRef(b.flight.dep, b.flight.arr))
   const [depPick] = useRunwayPick(pageId, "dep")
   const [arrPick] = useRunwayPick(pageId, "arr")
-  const ctx = { groundTempC: groundTempOf(b, answers.wx.briefs), plan: answers.plan }
+  const ctx = { groundTempC: groundTempOf(b, answers.wx.briefs), plan: answers.plan, codes: answers.codes }
   const altTone = concernTone(concerns)
   const end = (e: "dep" | "arr") => {
     const planned = prepFrom ? null : (e === "dep" ? b.route.depRunway : b.route.arrRunway) || null
@@ -605,7 +633,7 @@ function BriefingSectionLists({
   const tone = (key: BriefingSectionKey) => (key === "sec" && altTone ? toneClass(altTone === "unsuitable" ? "stop" : "caution") : undefined)
   return (
     <>
-      <AnswerList title="The Brief" keys={prepFrom ? PREP_ANSWERS : ANSWER_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
+      <AnswerList title="The Brief" keys={prepFrom ? PREP_ANSWERS : answers.over ? ANSWER_KEYS.filter((k) => k !== "weather") : ANSWER_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
       <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
       <SectionList
         title={prepFrom ? `Prepare · from ${prepFrom}` : "Prepare · DIFSRIP"}
@@ -614,7 +642,6 @@ function BriefingSectionLists({
         selected={selected}
         onSelect={onSelect}
         tone={tone}
-        footnote={prepFrom ? "Fuel, Init A, Init B and Perf come with this flight's brief: its aeroplane and load are its own." : undefined}
       />
       <SectionList title="Look Up" keys={READ_KEYS} render={line} selected={selected} onSelect={onSelect} tone={tone} />
     </>
@@ -670,7 +697,6 @@ function SectionList({
   selected,
   onSelect,
   tone,
-  footnote,
 }: {
   title: string
   keys: BriefingSectionKey[]
@@ -679,7 +705,6 @@ function SectionList({
   onSelect: (key: BriefingSectionKey) => void
   tone?: (key: BriefingSectionKey) => string | undefined
   /** A line under the rows. */
-  footnote?: string
 }) {
   return (
     <FormSection title={title}>
@@ -714,7 +739,6 @@ function SectionList({
           </button>
         )
       })}
-      {footnote ? <p className="px-4 py-2.5 text-xs text-muted-foreground">{footnote}</p> : null}
     </FormSection>
   )
 }
@@ -747,6 +771,7 @@ function StartFrom({
 }) {
   // The last four on the route, and the chosen one wherever it is.
   const shown = options.slice(0, 4)
+  const { route } = useAirportCode()
   if (chosen && !shown.some((r) => r.id === chosen.id)) shown.push(chosen)
   if (offRoute && !shown.some((r) => r.id === offRoute.id)) shown.push(offRoute)
   const row = (key: string, active: boolean, label: string, sub: string, onClick: () => void, icon?: ReactNode) => (
@@ -773,7 +798,7 @@ function StartFrom({
           r.id,
           !none && chosen?.id === r.id,
           briefName(r),
-          [r.id === latestId ? "Latest on this route" : `${r.dep}–${r.arr}`, r.registration].filter(Boolean).join(" • "),
+          [r.id === latestId ? "Latest on this route" : route(routeRef(r.dep, r.arr)), r.registration].filter(Boolean).join(" • "),
           () => onChoose(r),
         ),
       )}
@@ -781,7 +806,7 @@ function StartFrom({
         "import",
         false,
         busy ? "Reading the PDF…" : "Another Flight's Briefing",
-        "Import its PDF to prepare from",
+        "Import its PDF",
         onImport,
         <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />,
       )}
@@ -789,7 +814,7 @@ function StartFrom({
         "none",
         none || !chosen,
         "Nothing",
-        "The route's and airports' own notes only",
+        "Your notes only",
         () => onChoose("none"),
         <MapPinned className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />,
       )}

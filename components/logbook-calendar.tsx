@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/utils/date";
 import { fitScale, labelWidth, onFontsReady } from "@/lib/utils/text-fit";
 import { layoutWeek, type BarTone, type WeekLayout } from "@/lib/utils/roster/calendar-bars";
-import { setDutiesView, useDutiesView, useCalendarSpans, type DutiesView } from "@/hooks/use-calendar-spans";
+import { setDutiesView, useCalendarToday, useDutiesView, useCalendarSpans, type DutiesView } from "@/hooks/use-calendar-spans";
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -196,6 +196,8 @@ const quietDuty = (hue: string): Tone => ({
 const DUTY_BAR: Record<string, Tone> = {
   // Standby is LOUD: it is a commitment that can turn into a flight.
   standby: { className: "text-amber-950", background: solid(HUE.standby, 88), loud: true },
+  // Free unless the company uses it: nothing to shout about.
+  backup: quietDuty(HUE.other),
   training: quietDuty(HUE.training),
   leave: quietDuty(HUE.rest),
   off: quietDuty(HUE.rest),
@@ -296,10 +298,6 @@ function formatDateLocal(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-}
-
-function getTodayLocal(): string {
-  return formatDateLocal(new Date());
 }
 
 function computeMonthDays(year: number, month: number) {
@@ -725,8 +723,9 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
 
     // Re-rendered at midnight (and on return to the foreground), so a
     // calendar left open overnight does not keep yesterday lit as today.
+    const calendarToday = useCalendarToday();
     useDayKey();
-    const today = getTodayLocal();
+    const today = calendarToday();
     const nowYear = new Date().getFullYear();
 
     // ─── Month/Year picker view ───────────────────────────────

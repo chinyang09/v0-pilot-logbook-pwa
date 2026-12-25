@@ -78,7 +78,7 @@ export function AppearanceSettings() {
   }
 
   return (
-    <ReadingPanel title="Appearance" description="Mode and colours, for this device.">
+    <ReadingPanel title="Appearance">
 
       <FormSection title="Mode">
         <div className="grid grid-cols-3 gap-2 p-3">
@@ -115,7 +115,6 @@ export function AppearanceSettings() {
               <PaletteCard
                 key={preset.id}
                 name={preset.name}
-                description={preset.description}
                 seed={preset.seed}
                 mode={previewMode}
                 selected={palette === preset.id}
@@ -124,7 +123,6 @@ export function AppearanceSettings() {
             ))}
             <PaletteCard
               name="Custom"
-              description="Your own accent and tint"
               seed={customPalette ?? currentSeed}
               mode={previewMode}
               selected={isCustom}
@@ -153,7 +151,6 @@ export function AppearanceSettings() {
 
 function PaletteCard({
   name,
-  description,
   seed,
   mode,
   selected,
@@ -162,7 +159,6 @@ function PaletteCard({
   className,
 }: {
   name: string
-  description: string
   seed: PaletteSeed
   mode: ThemeMode
   selected: boolean
@@ -195,7 +191,6 @@ function PaletteCard({
           {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
           <span className="truncate">{name}</span>
         </div>
-        <div className="text-xs text-muted-foreground leading-snug">{description}</div>
       </div>
     </button>
   )
@@ -314,9 +309,6 @@ function CustomPaletteEditor({ initial, onCommit }: { initial: PaletteSeed; onCo
 
         <EditorRow label="Dark Ground">
           <SegmentedTabs tabs={DEPTHS} value={draft.depth} onChange={(depth) => change({ depth })} />
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            Black is darkest — best at night.
-          </p>
         </EditorRow>
 
         <EditorRow label="Start From">
@@ -333,10 +325,6 @@ function CustomPaletteEditor({ initial, onCommit }: { initial: PaletteSeed; onCo
             ))}
           </div>
         </EditorRow>
-
-        <p className="px-4 py-3 text-xs text-muted-foreground">
-          Text and accent stay readable whatever you choose.
-        </p>
       </div>
     </FormSection>
   )

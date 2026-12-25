@@ -4,7 +4,7 @@ import { CODE_INPUT_PROPS } from "@/lib/utils/input-props"
 import { useId, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronDown, ChevronsUpDown } from "lucide-react"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { SwipeableCard } from "@/components/swipeable-card"
 import { cn } from "@/lib/utils"
@@ -15,9 +15,12 @@ function RowLabel({
   description,
   required,
   disabled,
+  wraps = false,
 }: {
   label: string
   description?: string
+  /** On a very narrow screen the LABEL gives way: its value is a word, not an input. */
+  wraps?: boolean
   required?: boolean
   disabled?: boolean
 }) {
@@ -27,7 +30,7 @@ function RowLabel({
   // claiming its full intrinsic width. A label with a description still
   // wraps — that sentence is what is meant to give.
   return (
-    <div className={cn("mr-4", description ? "min-w-0 flex-1" : "shrink-0 whitespace-nowrap")}>
+    <div className={cn("mr-4", description ? "min-w-0 flex-1" : cn("shrink-0 whitespace-nowrap", wraps && "max-[350px]:min-w-0 max-[350px]:shrink max-[350px]:whitespace-normal"))}>
       <span className={disabled ? "text-muted-foreground" : "text-foreground"}>
         {label}
         {required && <span className="text-destructive ml-0.5">*</span>}
@@ -222,8 +225,8 @@ export function SelectRow<T extends string>({
       disabled={disabled}
       className="row-divider relative flex w-full items-center justify-between px-4 py-3.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-default"
     >
-      <RowLabel label={label} description={description} disabled={disabled} />
-      <span className="flex min-w-0 max-w-[55%] shrink items-center gap-1 text-muted-foreground">
+      <RowLabel label={label} description={description} disabled={disabled} wraps />
+      <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
         <span className="truncate">{selected?.label ?? ""}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />
       </span>
@@ -240,6 +243,24 @@ export function ReadOnlyRow({ label, value, over = false }: { label: string; val
       <span className="shrink-0 text-foreground">{label}</span>
       <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
     </div>
+  )
+}
+
+/** The rest of a section, behind one row: rows most entries have no use for. `held` names what is in there. */
+export function FoldRow({ label, held, open, onToggle }: { label: string; held?: string; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors active:bg-secondary/50"
+    >
+      <span className="flex min-w-0 flex-col">
+        <span className="text-foreground">{label}</span>
+        {held && !open && <span className="truncate text-xs tabular-nums text-muted-foreground">{held}</span>}
+      </span>
+      <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+    </button>
   )
 }
 

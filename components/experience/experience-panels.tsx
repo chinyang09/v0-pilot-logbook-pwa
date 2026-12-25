@@ -63,7 +63,7 @@ export function YearPanel({ year, onOpen }: { year: Experience["years"][number];
   const { preferences } = usePreferences()
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
   return (
-    <ReadingPanel title={year.span} description="Months go by the UTC date of each flight.">
+    <ReadingPanel title={year.span}>
       <FigureSection title="Months" columns={["Sectors", "Block"]} opens>
         {year.months.map((m) => (
           <FigureRow key={m.span} label={monthName(m.span)} year={String(m.sectors)} total={hours(m.block)} onOpen={() => onOpen(m.span)} />
@@ -90,7 +90,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
   const code = (icao: string, iata: string) => getAirportDisplayCode(icao, iata, preferences.display.airportIdentifier) || "—"
   return (
-    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${hours(unsigned)} in all. A captain can sign their whole list at once.` : "Every sector is signed."}>
+    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${groups.reduce((n, g) => n + g.flights.length, 0)} sectors · ${hours(unsigned)}`.replace(/^1 sectors/, "1 sector") : "All signed"}>
       {groups.map((g) => {
         const next = g.picId ? history.get(g.picId)?.next : null
         const open = signable(g)
@@ -230,7 +230,6 @@ export function BeforePanel({
   return (
     <DetailFormPanel
       title={entry ? entry.type || "All Types" : "Hours Before"}
-      description="Flown before your first entry in this logbook."
       dirty={!entry || dirty}
       canSave={!blocked}
       saving={saving}
@@ -244,7 +243,7 @@ export function BeforePanel({
         <DateRow label="Up To" value={values.until} onChange={(v) => set("until", v)} placeholder="Not Set" clearable />
         {twice > 0 && (
           <p className="px-4 py-3 text-sm text-status-warning" role="status">
-            {twice} {twice === 1 ? "sector" : "sectors"} in this logbook {twice === 1 ? "is" : "are"} dated on or before then, and would count twice.
+            {twice} {twice === 1 ? "sector" : "sectors"} in this logbook {twice === 1 ? "is" : "are"} dated by then, and would count twice.
           </p>
         )}
       </FormSection>

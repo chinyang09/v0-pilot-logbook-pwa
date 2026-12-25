@@ -213,10 +213,9 @@ export function CurrencyDetailPanel({
         </FormSection>
       )}
 
-      <FormSection title="Alerts">
+      <FormSection title="Days Before Expiry">
         <SettingsRow
           label="Warning"
-          description="Days before expiry"
           value={values.warningDays}
           onChange={(v) => set("warningDays", v)}
           inputMode="numeric"
@@ -224,7 +223,6 @@ export function CurrencyDetailPanel({
         />
         <SettingsRow
           label="Critical"
-          description="Days before expiry"
           value={values.criticalDays}
           onChange={(v) => set("criticalDays", v)}
           inputMode="numeric"
@@ -242,7 +240,6 @@ export function CurrencyDetailPanel({
         <SettingsRow label="Notes" value={values.notes} onChange={(v) => set("notes", v)} placeholder="Optional" />
         <ToggleRow
           label="Update From Schedule"
-          description="From imported schedule reports."
           checked={values.autoUpdate}
           onCheckedChange={(v) => set("autoUpdate", v)}
         />

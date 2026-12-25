@@ -17,9 +17,11 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { Frequencies } from "./frequencies"
 import { AirportNotesSection } from "./own-notes"
 import { RouteEnd } from "./route-end"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 export function PlaceNotesPanel({ place }: { place: NotePlace }) {
   const name = useAirportByIcao(place.icao)?.name ?? ""
+  const codes = useAirportCode()
   // Home base is nobody's way out: its own notes alone.
   const home = DEFAULT_HOME_BASE.includes(place.icao)
   const base = DEFAULT_HOME_BASE[0]
@@ -28,11 +30,11 @@ export function PlaceNotesPanel({ place }: { place: NotePlace }) {
   const [tab, setTab] = React.useState(place.kept.length === 1 && place.kept[0] === "Airport" ? place.icao : (routes[0] ?? place.icao))
   return (
     <ReadingPanel
-      title={place.icao}
+      title={codes.code(place.icao)}
       description={[name, place.next ? `${place.next.flightNumber} on ${formatDay(place.next.date, { weekday: false })}` : ""].filter(Boolean).join(" · ")}
     >
       {routes.length > 0 && (
-        <SegmentedTabs tabs={[...routes.map((r) => ({ value: r, label: r.replace("-", "–") })), { value: place.icao, label: "Airport" }]} value={tab} onChange={setTab} dense={routes.length > 2} />
+        <SegmentedTabs tabs={[...routes.map((r) => ({ value: r, label: codes.route(r) })), { value: place.icao, label: "Airport" }]} value={tab} onChange={setTab} dense={routes.length > 2} />
       )}
       {tab === place.icao ? <AirportNotesSection icao={place.icao} title="Airport" /> : <RouteNotes key={tab} route={tab} />}
     </ReadingPanel>
@@ -42,10 +44,11 @@ export function PlaceNotesPanel({ place }: { place: NotePlace }) {
 function RouteNotes({ route }: { route: string }) {
   const note = useBriefingNote("route", route)
   const [dep, arr] = route.split("-")
+  const { short } = useAirportCode()
   return (
     <div className="space-y-4">
-      <RouteEnd end="dep" route={route} title={`Departure · ${dep}`} />
-      <RouteEnd end="arr" route={route} title={`Arrival · ${arr}`} />
+      <RouteEnd end="dep" route={route} title={`Departure · ${short(dep)}`} />
+      <RouteEnd end="arr" route={route} title={`Arrival · ${short(arr)}`} />
       {note !== undefined && <Frequencies note={note} route={route} />}
     </div>
   )

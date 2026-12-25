@@ -52,18 +52,20 @@ export function BreakdownPanel({
 
   // Every category that holds time, named the way the pilot's logbook rules
   // name it. Whether a switch in Auto-fill is on says how a figure got there,
-  // not whether it exists — a hand-logged IFR hour is still an hour.
+  // not whether it exists — a hand-logged IFR hour is still an hour. A
+  // condition that was all of it (Multi-Crew, every hour) is no split: its bar
+  // was full and its figure the one at the top of the page.
   const authority = preferences.logging.authority
   const roles = React.useMemo(
     () =>
       TIME_CATEGORIES.filter(
-        (c) => !SHOWN_ELSEWHERE.has(c.autoFill) && (byAutoFillField[c.autoFill] ?? 0) > 0,
+        (c) => !SHOWN_ELSEWHERE.has(c.autoFill) && (byAutoFillField[c.autoFill] ?? 0) > 0 && !(c.kind === "condition" && byAutoFillField[c.autoFill] === totalBlockMinutes),
       ).map((c) => ({
         key: c.autoFill,
         label: categoryLabel(c, authority).label,
         minutes: byAutoFillField[c.autoFill] ?? 0,
       })),
-    [authority, byAutoFillField],
+    [authority, byAutoFillField, totalBlockMinutes],
   )
 
   const engineTotal = byEngine.se + byEngine.me + byEngine.jet

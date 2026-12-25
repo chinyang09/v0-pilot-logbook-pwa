@@ -25,6 +25,7 @@ import { addSum, emptySum, entrySum, experienceOf, landingsOf, type BroughtForwa
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { TIME_CATEGORIES, categoryLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { PdfPage, clipText, textWidth, twoLines, writePdf } from "./pdf"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 const W = 842
 const H = 595
@@ -44,6 +45,8 @@ export interface LogbookPdfInput {
   /** The pilot, as their crew card has them. */
   pilot: { name: string; licence?: string }
   typeOf: (f: FlightLog) => string
+  /** Airports as the pilot reads them; ICAO unless told. */
+  codes?: AirportCodes
   /** The UTC day it is printed on; entries after it are not in the book yet. */
   today: string
   /** Print only from this day; what came before is brought forward. */
@@ -69,7 +72,7 @@ function usedCategories(all: Sum) {
   return TIME_CATEGORIES.filter((c) => all.hours[c.field as HourField] > 0)
 }
 
-function columnsFor(all: Sum, authority: LogbookAuthority, typeOf: (f: FlightLog) => string): Column[] {
+function columnsFor(all: Sum, authority: LogbookAuthority, typeOf: (f: FlightLog) => string, codes: AirportCodes): Column[] {
   const sim = (f: FlightLog) => getEntryType(f) === "simulator"
   const cats = usedCategories(all)
   const hour = (head: string, field: HourField, width: number, group?: string): Column => ({ head, group, width, align: "right", cell: (_, s) => hours(s.hours[field]), total: (s) => hours(s.hours[field]) })
@@ -77,9 +80,9 @@ function columnsFor(all: Sum, authority: LogbookAuthority, typeOf: (f: FlightLog
   const fixed: Column[] = [
     { head: "Date", width: 42, cell: (f) => shortDay(f.date) },
     { head: "Flight", width: 34, cell: (f) => (sim(f) ? f.simSessionCode || "Simulator" : (f.flightNumber ?? "")) },
-    { head: "Dep", group: "Departure", width: 26, cell: (f) => f.departureIcao || f.departureIata || "" },
+    { head: "Dep", group: "Departure", width: 26, cell: (f) => codes.short(f.departureIcao, f.departureIata) },
     { head: "Out", group: "", width: 24, cell: (f) => f.outTime ?? "" },
-    { head: "Arr", group: "Arrival", width: 26, cell: (f) => f.arrivalIcao || f.arrivalIata || "" },
+    { head: "Arr", group: "Arrival", width: 26, cell: (f) => codes.short(f.arrivalIcao, f.arrivalIata) },
     { head: "In", group: "", width: 24, cell: (f) => f.inTime ?? "" },
     { head: "Aircraft", width: 41, cell: (f) => f.aircraftReg ?? "" },
     { head: "Type", width: 26, cell: (f) => typeOf(f) || f.aircraftType || "" },
@@ -234,7 +237,7 @@ export function logbookPages(input: LogbookPdfInput): { pages: PdfPage[]; entrie
   const range = shown.length > 0 ? `${shown.length} ${shown.length === 1 ? "entry" : "entries"}, ${shortDay(shown[0].f.date)} to ${shortDay(shown[shown.length - 1].f.date)}` : "No entries"
   const pages = [summaryPage(input, book.map((b) => b.f), range)]
 
-  const columns = columnsFor(all, authority, typeOf)
+  const columns = columnsFor(all, authority, typeOf, input.codes ?? ICAO_CODES)
   const sheets = Math.ceil(shown.length / ROWS)
   for (let p = 0; p < sheets; p++) {
     const rows = shown.slice(p * ROWS, (p + 1) * ROWS)

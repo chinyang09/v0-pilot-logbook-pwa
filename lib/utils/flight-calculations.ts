@@ -9,6 +9,7 @@ import type { Airport } from "@/types/entities/airport.types"
 import type { FlightLog, Approach, PilotRole, ManualOverrides } from "@/types/entities/flight.types"
 import { DEFAULT_LOGGING_PREFERENCES, type AutoFillPreferences } from "@/types/db/stores.types"
 import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, UNSTATED_ROLE } from "./flight-evidence"
+import { WHOLE_FLIGHT_FIELDS } from "./logbook-rules"
 import { isOperatedFlight, isPositioningEntry, isSimulatorEntry, positioningPatch, simulatorRepairPatch } from "./entry-type"
 
 /**
@@ -113,9 +114,6 @@ export const BLOCK_FOLLOWING_FIELDS = [
   "actualInstrumentTime",
   "simulatedInstrumentTime",
 ] as const satisfies ReadonlyArray<keyof FlightLog & keyof ManualOverrides>
-
-/** The conditions a rule fills with the whole block, whoever flew: they move with it, switch on or off. */
-const WHOLE_FLIGHT_FIELDS: ReadonlySet<string> = new Set(["multiPilotTime", "crossCountryTime", "ifrTime"])
 
 export type BlockFollowingField = (typeof BLOCK_FOLLOWING_FIELDS)[number]
 

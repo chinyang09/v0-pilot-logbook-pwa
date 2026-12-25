@@ -29,10 +29,12 @@ import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
 import { parseYMDLocal } from "@/lib/utils/date";
 import { Calendar, Clock, Coffee, FileText, GraduationCap, Plane } from "lucide-react";
 import { isWholeDayDuty } from "@/lib/utils/logbook-rows";
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 const DUTY_TYPE_ICONS: Record<DutyType, typeof Plane> = {
   flight: Plane,
   standby: Clock,
+  backup: Calendar,
   training: GraduationCap,
   leave: Calendar,
   off: Coffee,
@@ -54,6 +56,7 @@ const quiet = (stripe: string) => ({ text: "text-muted-foreground", stripe });
 export const DUTY_CARD_TONE: Record<DutyType, { text: string; stripe: string }> = {
   flight: { text: "text-blue-700 dark:text-blue-300", stripe: "bg-blue-500" },
   standby: { text: "text-amber-700 dark:text-amber-300", stripe: "bg-amber-500" },
+  backup: quiet("bg-slate-400/45"),
   training: quiet("bg-purple-500/45"),
   leave: quiet("bg-green-500/45"),
   off: quiet("bg-green-500/45"),
@@ -62,9 +65,10 @@ export const DUTY_CARD_TONE: Record<DutyType, { text: string; stripe: string }> 
   other: quiet("bg-slate-400/45"),
 };
 
-const TYPE_LABEL: Record<DutyType, string> = {
+export const DUTY_TYPE_LABEL: Record<DutyType, string> = {
   flight: "Flight",
   standby: "Standby",
+  backup: "Backup",
   training: "Training",
   leave: "Leave",
   off: "Day Off",
@@ -92,6 +96,7 @@ export interface DutyCardBodyProps {
 }
 
 export function DutyCardBody({ entry, displayPrefs, calledOutAt, through, days = 1 }: DutyCardBodyProps) {
+  const { text } = useAirportCode();
   const tone = DUTY_CARD_TONE[entry.dutyType] ?? DUTY_CARD_TONE.other;
   const Icon = DUTY_TYPE_ICONS[entry.dutyType] ?? DUTY_TYPE_ICONS.other;
   const clock = (v: string) => formatClockDisplay(v.slice(0, 5), displayPrefs?.clockSeparator);
@@ -117,8 +122,8 @@ export function DutyCardBody({ entry, displayPrefs, calledOutAt, through, days =
   const day = String(date.getDate()).padStart(2, "0");
   const month = MONTHS[date.getMonth()];
   const year = String(date.getFullYear()).slice(2);
-  const code = (entry.dutyCode || TYPE_LABEL[entry.dutyType] || "Duty").toUpperCase();
-  const description = entry.dutyDescription?.trim() || TYPE_LABEL[entry.dutyType];
+  const code = (entry.dutyCode || DUTY_TYPE_LABEL[entry.dutyType] || "Duty").toUpperCase();
+  const description = text(entry.dutyDescription?.trim() ?? "") || DUTY_TYPE_LABEL[entry.dutyType];
 
   return (
     <div className="relative flex items-start gap-2">
@@ -159,7 +164,7 @@ export function DutyCardBody({ entry, displayPrefs, calledOutAt, through, days =
               <span className="truncate">{code}</span>
             </span>
             <span className={cn("ml-2 shrink-0 text-[13px] font-semibold uppercase tracking-wider", tone.text)}>
-              {TYPE_LABEL[entry.dutyType]}
+              {DUTY_TYPE_LABEL[entry.dutyType]}
             </span>
           </div>
         </div>

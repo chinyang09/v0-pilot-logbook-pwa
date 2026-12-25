@@ -43,7 +43,7 @@ export const DISCREPANCY_TYPE_CONFIG: Record<
   duplicate: {
     icon: Copy,
     label: "Duplicate",
-    description: "Same flight exists multiple times",
+    description: "Logged more than once",
   },
   time_mismatch: {
     icon: Clock,
@@ -73,12 +73,17 @@ export const DISCREPANCY_TYPE_CONFIG: Record<
   stale_report: {
     icon: XCircle,
     label: "Stale Report",
-    description: "Older report skipped to protect newer data",
+    description: "Older report skipped",
   },
   aircraft_mismatch: {
     icon: Plane,
     label: "Aircraft",
-    description: "Logged on a different aircraft from the day's published schedule",
+    description: "Aircraft differs from the day's schedule",
+  },
+  detail_check: {
+    icon: CheckCircle2,
+    label: "Flight Detail",
+    description: "Right as logged",
   },
   // These two normally render as a FlightMismatchCard on the discrepancies
   // page; the entries exist so a resolved one still has a label in the notes
@@ -86,12 +91,12 @@ export const DISCREPANCY_TYPE_CONFIG: Record<
   pilot_flying_mismatch: {
     icon: Users,
     label: "Pilot Flying",
-    description: "Your PF/PM entry differs from the company report",
+    description: "PF/PM differs from the report",
   },
   day_night_mismatch: {
     icon: Clock,
     label: "Day / Night",
-    description: "Your day/night takeoff or landing split differs from the company report",
+    description: "Day/night split differs from the report",
   },
 }
 

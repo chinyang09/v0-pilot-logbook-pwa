@@ -384,8 +384,7 @@ export function AirportNewForm({
           {!existingAirport && !isFr24Loading && !fr24Found && candidates.length > 0 && (
             <div className="px-4 py-2.5 row-divider">
               <div className="text-xs text-muted-foreground">
-                {candidates.length === 1 ? "1 airport matches" : `${candidates.length} airports match`} — choose one,
-                or keep typing.
+                {candidates.length === 1 ? "1 airport matches" : `${candidates.length} airports match`}
               </div>
               <SuggestionList
                 label="Matching Airports"
@@ -405,7 +404,7 @@ export function AirportNewForm({
           {/* No results — editable fields below */}
           {!existingAirport && !isFr24Loading && !fr24Found && fr24Searched && candidates.length === 0 && icao.trim().length >= 4 && (
             <div className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-              Not found online. Enter the details below.
+              Not found online
             </div>
           )}
 
@@ -511,10 +510,6 @@ export function AirportNewForm({
         </FormSection>
       )}
 
-      {/* A line only once there is something to say. */}
-      {fr24Found && (
-        <p className="px-4 text-xs text-muted-foreground">Details found. Save to add it.</p>
-      )}
     </div>
   )
 

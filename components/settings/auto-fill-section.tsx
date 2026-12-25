@@ -13,20 +13,12 @@ import { TIME_CATEGORIES, categoryLabel } from "@/lib/utils/logbook-rules"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import type { AutoFillPreferences } from "@/types/db/stores.types"
 
-/** How each Auto-fill switch fills its category. The NAME is the logbook rules' (`logbook-rules.ts`). */
-const AUTO_FILL_HOW: Record<keyof AutoFillPreferences, string> = {
-  night: "Sun 6° below the horizon, along the route.",
-  pic: "Block time, as PIC.",
-  sic: "Block time, as co-pilot.",
-  p1us: "Block time, as PIC under supervision.",
-  dualRcvd: "Block time, under instruction.",
-  dualGiven: "Block time, as instructor.",
-  multiPilot: "Block time, on a two-pilot type or crew.",
-  solo: "Block time, as PIC alone. Never on a two-pilot type.",
-  xc: "Block time, when the airports differ.",
-  ifr: "Block time, every flight.",
-  actualInst: "Flight time, every flight.",
-  simInst: "Flight time, every flight.",
+/** WHEN a switch fills its category, only where the category's name does not say. The NAME is the logbook rules' (`logbook-rules.ts`). */
+const AUTO_FILL_WHEN: Partial<Record<keyof AutoFillPreferences, string>> = {
+  xc: "When the airports differ",
+  ifr: "Every flight",
+  actualInst: "Every flight",
+  simInst: "Every flight",
 }
 
 const flightsText = (n: number) => `${n} flight${n === 1 ? "" : "s"}`
@@ -72,14 +64,14 @@ export function AutoFillSection() {
   }
 
   return (
-    <ReadingPanel title="Auto-Fill Fields" description="Times filled in for you. What you enter is never overwritten.">
+    <ReadingPanel title="Auto-Fill Fields">
       {gaps.length > 0 && (
         <FormSection title="Blank in the Logbook">
           {gaps.map((gap) => (
             <ValueRow
               key={gap.key}
               label={nameOf(gap)}
-              description={`Blank on ${flightsText(gap.fills.length)}, held on ${gap.filled}.${gap.sealed ? ` ${gap.sealed} signed or locked, left alone.` : ""}`}
+              description={[`Blank on ${flightsText(gap.fills.length)}`, gap.sealed ? `${gap.sealed} more signed or locked` : ""].filter(Boolean).join(" · ")}
               action={
                 <Button variant="outline" className="h-11 shrink-0 px-4" disabled={filling !== null} onClick={() => void fill(gap)}>
                   {filling === gap.key ? "Filling…" : "Fill"}
@@ -94,7 +86,7 @@ export function AutoFillSection() {
           <ToggleRow
             key={category.autoFill}
             label={categoryLabel(category, preferences.logging.authority).label}
-            description={AUTO_FILL_HOW[category.autoFill]}
+            description={AUTO_FILL_WHEN[category.autoFill]}
             checked={preferences.autoFill[category.autoFill]}
             onCheckedChange={(checked) => updateAutoFill({ [category.autoFill]: checked })}
           />

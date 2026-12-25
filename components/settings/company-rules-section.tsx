@@ -13,7 +13,6 @@ import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { changesOf, checkTimesOf, underRegulation, type CheckTimes } from "@/lib/utils/roster/duty-times"
 import { warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
-import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
 import type { DutyTimeChange } from "@/types/db/stores.types"
 
 const dayText = (ymd: string) => formatDay(ymd, { weekday: false })
@@ -57,7 +56,6 @@ export function CompanyRulesSection() {
   const changes = changesOf(d)
   const base = checkTimesOf({ ...d, changes: [] })("")
   const warm = warmUpRuleOf(d)
-  const l = DEFAULT_FTL_LIMITS
 
   const write = (next: DutyTimeChange[]) => void updateDutyTimes({ changes: [...next].sort((a, b) => a.from.localeCompare(b.from)) })
   const replace = (from: string, c: DutyTimeChange) => write(changes.map((x) => (x.from === from ? c : x)))
@@ -77,7 +75,7 @@ export function CompanyRulesSection() {
   }
 
   return (
-    <ReadingPanel title="Company Rules" description="What duties, FDP, rest and the brief are worked out by.">
+    <ReadingPanel title="Company Rules">
       {[...changes].reverse().map((c) => (
         <FormSection
           key={c.from}
@@ -102,26 +100,20 @@ export function CompanyRulesSection() {
       </FormSection>
       <ActionStack>
         <ActionRow label="Add a Change" icon={<Plus />} onClick={add} />
-        <p className="px-1 text-[13px] text-muted-foreground">For a new company or manual: duties before its date keep the old times.</p>
       </ActionStack>
       <FormSection title="Engine Warm-Up">
         <TimeRow
           label="Engines Off Over"
-          description="Then the longer idle after start"
           duration
           value={minutesToHHMM(warm.afterMin)}
           shown={minutesToHHMM(warm.afterMin).replace(/^0/, "")}
           onChange={(v) => void updateDutyTimes({ warmUpAfterMin: hhmmToMinutes(v) || warm.afterMin })}
         />
-        <SelectRow<Idle> label="Longer Idle" description={warm.longMin === null ? "Until set, the brief says to cater time" : undefined} value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
+        <SelectRow<Idle> label="Longer Idle" value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
         <SelectRow<Idle> label="Shorter Idle" value={idleValue(warm.shortMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpShortMin: v === "none" ? null : Number(v) })} />
       </FormSection>
       <FormSection title="Regulation">
         <ReadOnlyRow label="FDP and Rest" value="CAAS · ANR-121" />
-        <ReadOnlyRow label="Duty 14d" value={`${l.maxDuty14Days} hours`} />
-        <ReadOnlyRow label="Duty 28d" value={`${l.maxDuty28Days} hours`} />
-        <ReadOnlyRow label="Flight 28d" value={`${l.maxFlight28Days} hours`} />
-        <ReadOnlyRow label="Flight 12m" value={`${l.maxFlight365Days} hours`} />
       </FormSection>
     </ReadingPanel>
   )

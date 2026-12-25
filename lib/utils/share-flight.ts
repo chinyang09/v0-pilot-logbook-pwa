@@ -11,13 +11,14 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { formatDay } from "@/lib/utils/date"
 import { formatHHMMDisplay } from "@/lib/utils/time"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 /** The flight in a few lines. Times are UTC, as the logbook keeps them. */
-export function flightShareText(f: FlightLog): string {
+export function flightShareText(f: FlightLog, codes: AirportCodes = ICAO_CODES): string {
   const kind = getEntryType(f)
   const name = kind === "simulator" ? `Simulator${f.simSessionCode ? ` ${f.simSessionCode}` : ""}` : f.flightNumber || "Flight"
-  const from = f.departureIcao || f.departureIata
-  const to = f.arrivalIcao || f.arrivalIata
+  const from = codes.short(f.departureIcao, f.departureIata)
+  const to = codes.short(f.arrivalIcao, f.arrivalIata)
   const times = ([["Out", f.outTime], ["Off", f.offTime], ["On", f.onTime], ["In", f.inTime]] as const).filter(([, t]) => t)
   const scheduled = f.scheduledOut || f.scheduledIn
   const block = f.blockTime && f.blockTime !== "00:00" ? `Block ${formatHHMMDisplay(f.blockTime)}` : ""
@@ -37,8 +38,8 @@ export function flightShareText(f: FlightLog): string {
 }
 
 /** The share sheet, else the clipboard. `null` — the pilot closed the sheet. */
-export function shareFlight(f: FlightLog) {
-  return shareText(flightShareText(f))
+export function shareFlight(f: FlightLog, codes?: AirportCodes) {
+  return shareText(flightShareText(f, codes))
 }
 
 export async function shareText(text: string): Promise<"shared" | "copied" | "failed" | null> {

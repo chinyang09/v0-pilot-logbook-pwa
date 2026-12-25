@@ -38,6 +38,7 @@ import { formatMinutesDisplay } from "@/lib/utils/time"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import type { DiscretionNote } from "@/types/entities/flight.types"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 const MIN = 60_000
 
@@ -62,6 +63,7 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
   const recorded = duty?.holder.discretion?.[kind] ?? null
   const [draft, setDraft] = useState<{ reason?: string; note?: string }>({})
   const [saving, setSaving] = useState(false)
+  const codes = useAirportCode()
   const [error, setError] = useState<string | null>(null)
   if (!duty) return isLoading ? <PanelLoading /> : <PanelMessage title="Duty not found" description="It may have changed, or not synced to this device yet." />
 
@@ -106,6 +108,7 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
       legs,
       { actualMin, limitMin, startMs: kind === "fdp" ? block.startMs : restStartMs, endMs: kind === "fdp" ? (flying ? null : block.fdpEndMs) : block.startMs },
       { reason, note },
+      codes,
     )
     const how = await shareText(text)
     if (how === "copied") showToast("Report copied")

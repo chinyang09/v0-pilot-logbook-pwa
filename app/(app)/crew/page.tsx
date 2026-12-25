@@ -386,6 +386,12 @@ export default function CrewPage() {
       return;
     }
 
+    // Reloaded while adding one: the form is gone, so its empty pane goes too.
+    if (selectedCrewId === NEW_SENTINEL) {
+      setSelectedCrewId(null);
+      return;
+    }
+
     if (sortedPersonnel.length === 0) {
       // Blank: the list's own empty state already says there is nothing and
       // offers the way to add one. The panel said it again, in other words.
@@ -664,7 +670,7 @@ export default function CrewPage() {
               <EmptyState
                 icon={User}
                 title="No Crew Match"
-                description={`Nobody called “${debouncedSearchQuery.trim()}”. Add them as a new crew member?`}
+                description={`Nobody called “${debouncedSearchQuery.trim()}”`}
                 action={
                   <Button onClick={handleAddCrew} variant="outline" size="sm">
                     <Plus className="mr-1 h-4 w-4" /> Add Crew Member
@@ -675,7 +681,7 @@ export default function CrewPage() {
               <EmptyState
                 icon={User}
                 title="No Crew Yet"
-                description="Added as you log and import, or add one."
+                description="Added as you log and import."
                 action={
                   <Button onClick={handleAddCrew} variant="outline" size="sm">
                     <Plus className="mr-1 h-4 w-4" /> Add Crew Member

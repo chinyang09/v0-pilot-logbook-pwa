@@ -1,3 +1,4 @@
+import { asRostered } from "../duty-runs"
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -15,6 +16,12 @@ describe("calendar spans", () => {
   it("labels a flight by its number and where it goes", () => {
     expect(flightBarLabel({ flightNumber: "tr560", arrivalIcao: "RPMD" })).toBe("560 RPMD")
     expect(flightBarLabel({ flightNumber: "TR560", arrivalIata: "DVO" })).toBe("560 DVO")
+  })
+
+  it("names the airport by the code the pilot reads", () => {
+    const f = flight({ arrivalIata: "DVO", scheduledOut: "02:00", scheduledIn: "05:30" })
+    expect(buildCalendarSpans([], [f], UTC, opts)[0].detail).toBe("RPMD")
+    expect(buildCalendarSpans([], [f], UTC, { ...opts, iata: true })[0].detail).toBe("DVO")
   })
 
   it("drops the airline designator and leading zeros, and keeps anything else whole", () => {
@@ -222,6 +229,26 @@ describe("week layout", () => {
     const sb = bars.find((b) => b.span.id === "sb")!
     expect([over.lane, over.height]).toEqual([0, 1])
     expect([sb.lane, sb.height]).toEqual([1, 2])
+  })
+})
+
+describe("days that say one thing", () => {
+  it("a training day the logbook has as a simulator session is that session, once", () => {
+    const spans = buildCalendarSpans(
+      [duty({ id: "t", date: "2026-11-16", dutyType: "training", dutyCode: "SIM" }), duty({ id: "u", date: "2026-11-18", dutyType: "training", dutyCode: "EBT1" })],
+      [flight({ id: "s", date: "2026-11-16", entryType: "simulator", isSimulator: true, simSessionCode: "SIM", outTime: "02:30", inTime: "06:30" })],
+      UTC,
+      opts
+    )
+    expect(spans.map((s) => [s.id, s.label])).toEqual([["s", "SIM"], ["u", "EBT1"]])
+  })
+
+  it("a Backup day stored as a standby is read as what it is: a free day, its date alone", () => {
+    const stored = duty({ id: "b", date: "2026-11-20", dutyType: "standby", dutyCode: "BKUP" })
+    expect(asRostered(stored).dutyType).toBe("backup")
+    expect(buildCalendarSpans([asRostered(stored)], [], UTC, opts)[0].tone).toEqual({ kind: "duty", dutyType: "backup" })
+    const standby = duty({ id: "s", date: "2026-11-20", dutyType: "standby", dutyCode: "SBYC" })
+    expect(asRostered(standby)).toBe(standby)
   })
 })
 

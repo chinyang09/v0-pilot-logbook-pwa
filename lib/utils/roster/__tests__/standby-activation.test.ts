@@ -20,7 +20,7 @@ const standby = (over: Partial<ScheduleEntry> = {}): ScheduleEntry =>
     date: "2026-08-14",
     timeReference: "UTC",
     dutyType: "standby",
-    dutyCode: "BKUP",
+    dutyCode: "SBYC",
     reportTime: "06:00",
     debriefTime: "18:00",
     sectors: [],

@@ -29,6 +29,8 @@ import { formatDay, utcDayOfKey } from "@/lib/utils/date"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { cn } from "@/lib/utils"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import { getAirportByIata } from "@/lib/db"
 
 /** A place looked for by its code that nothing is written about yet. */
 const blank = (icao: string): NotePlace => ({ icao, routes: [`${DEFAULT_HOME_BASE[0]}-${icao}`, `${icao}-${DEFAULT_HOME_BASE[0]}`], kept: [], editedAt: 0, next: null, words: "" })
@@ -49,12 +51,23 @@ function NotesPage() {
   const airports = useAirportsByIcao(useMemo(() => places.map((p) => p.icao), [places]))
   // By PLACE, as the page is: "Xi'an", not "Xi'an Xianyang International Airp…". Either finds it.
   const cityOf = useCallback((icao: string) => placeName(icao, airports.get(icao)?.city, airports.get(icao)?.name).replace(/^[A-Z]{4}$/, ""), [airports])
-  const nameOf = useCallback((icao: string) => `${cityOf(icao)} ${airports.get(icao)?.name ?? ""}`, [airports, cityOf])
+  const { code } = useAirportCode()
+  const nameOf = useCallback((icao: string) => `${airports.get(icao)?.iata ?? ""} ${cityOf(icao)} ${airports.get(icao)?.name ?? ""}`, [airports, cityOf])
   const listed = useMemo(() => (today ? listedPlaces(places, today) : places), [places, today])
   const found = useMemo(() => searchPlaces(query.trim() ? places : listed, query, nameOf), [places, listed, query, nameOf])
-  // A four-letter code nothing is written about: the place to start writing.
+  // A code nothing is written about, ICAO or IATA: the place to start writing.
   const typed = query.trim().toUpperCase()
-  const other = useAirportByIcao(/^[A-Z]{4}$/.test(typed) && !places.some((p) => p.icao === typed) ? typed : "")
+  const [byIata, setByIata] = useState<{ iata: string; icao: string } | null>(null)
+  useEffect(() => {
+    if (!/^[A-Z]{3}$/.test(typed)) return
+    let alive = true
+    void getAirportByIata(typed).then((a) => alive && a && setByIata({ iata: typed, icao: a.icao }))
+    return () => {
+      alive = false
+    }
+  }, [typed])
+  const asked = byIata?.iata === typed ? byIata.icao : typed
+  const other = useAirportByIcao(/^[A-Z]{4}$/.test(asked) && (asked === typed || found.length === 0) && !places.some((p) => p.icao === asked) ? asked : "")
 
   const selected = useMemo(() => (selectedId ? (places.find((p) => p.icao === selectedId) ?? (/^[A-Z]{4}$/.test(selectedId) ? blank(selectedId) : null)) : null), [places, selectedId])
   useEffect(() => {
@@ -79,10 +92,10 @@ function NotesPage() {
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold text-foreground">
-          {p.icao}
+          {code(p.icao, airports.get(p.icao)?.iata)}
           {cityOf(p.icao) ? <span className="font-normal text-muted-foreground"> · {cityOf(p.icao)}</span> : null}
         </span>
-        <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ") || "Nothing written yet"}</span>
+        {(line || p.kept.length > 0) && <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ")}</span>}
       </span>
       {p.next && (
         <span className="shrink-0 text-right text-[12px] leading-snug tabular-nums text-muted-foreground">
@@ -108,14 +121,14 @@ function NotesPage() {
               <button type="button" onClick={() => setSelectedId(other.icao)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50 active:bg-secondary/50">
                 <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground">
-                  {other.icao} <span className="font-normal text-muted-foreground">· {other.name}</span>
+                  {code(other.icao, other.iata)} <span className="font-normal text-muted-foreground">· {other.name}</span>
                 </span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
             </FormSection>
           )}
           {found.length === 0 && !other && (
-            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "Search a place, a runway or a frequency. An airport's four letters start new notes." : "Search an airport's four letters to write your first, or add them from a flight's briefing."} />
+            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "An airport's code starts new notes." : "Search an airport's code to start."} />
           )}
         </div>
       )}

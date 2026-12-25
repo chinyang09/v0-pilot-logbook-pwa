@@ -21,6 +21,7 @@ import { getEntryType } from "@/lib/utils/entry-type"
 import { formatDay } from "@/lib/utils/date"
 import { PIC_FDP_DISCRETION_MIN, PIC_REST_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { scheduledOutMs } from "@/lib/utils/flight-day"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export type DiscretionKind = keyof DutyDiscretion
 
@@ -92,6 +93,7 @@ export function discretionReport(
   flights: readonly FlightLog[],
   figures: { actualMin: number; limitMin: number; startMs: number | null; endMs: number | null },
   note: Pick<DiscretionNote, "reason" | "note">,
+  codes: AirportCodes = ICAO_CODES,
 ): string {
   const span = (m: number) => `${Math.floor(Math.max(0, m) / 60)}:${String(Math.max(0, Math.round(m)) % 60).padStart(2, "0")}`
   const z = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)}Z`
@@ -103,7 +105,7 @@ export function discretionReport(
     first ? formatDay(first.date) : "",
     ...legs.map((f) => {
       const t = f.outTime && f.inTime ? `out ${f.outTime}Z in ${f.inTime}Z` : `scheduled ${f.scheduledOut || "--:--"}–${f.scheduledIn || "--:--"}Z`
-      return [f.flightNumber || "Flight", `${f.departureIcao || f.departureIata || "—"}–${f.arrivalIcao || f.arrivalIata || "—"}`, f.aircraftReg, t].filter(Boolean).join(" · ")
+      return [f.flightNumber || "Flight", `${codes.short(f.departureIcao, f.departureIata) || "—"}–${codes.short(f.arrivalIcao, f.arrivalIata) || "—"}`, f.aircraftReg, t].filter(Boolean).join(" · ")
     }),
     kind === "fdp"
       ? `FDP ${span(figures.actualMin)}, maximum ${span(figures.limitMin)}`

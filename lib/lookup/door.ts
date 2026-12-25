@@ -20,15 +20,14 @@ const LOOKUP_ROUTES: ReadonlySet<Fr24Route> = new Set<Fr24Route>([
   "airport",
   "airport/details",
   "airport/schedule",
-  "airports",
+  "airport/delays",
   "airlines",
   "search",
   "flight",
   "flight/details",
   "live",
   "airline/fleet",
-  "airline/routes",
-  "airline/routes/from",
+  "airline/timetable",
 ])
 
 export const DOOR_ROUTES: readonly string[] = [...LOOKUP_ROUTES, ...COMPOSITE_ROUTE_NAMES]
@@ -46,6 +45,7 @@ const LIVE_ROUTES: ReadonlySet<string> = new Set([
   "aircraft/whereabouts",
   "airport/schedule",
   "airport/details",
+  "airport/delays",
   "flight/details",
   "live",
 ])

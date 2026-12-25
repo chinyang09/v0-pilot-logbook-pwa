@@ -73,7 +73,7 @@ export function useDutyAlternates(brief: FlightBrief, enabled: boolean) {
   const briefings = useBriefingsByIds(ids)
   const planned = React.useMemo(() => {
     const out: Alternate[] = []
-    for (const r of briefings) {
+    for (const r of briefings.values()) {
       const b = r.data
       if (!b) continue
       const of = dests.findIndex((d) => d.icao === b.flight.arr.toUpperCase())

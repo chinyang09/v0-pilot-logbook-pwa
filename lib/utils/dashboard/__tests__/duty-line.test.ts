@@ -50,9 +50,9 @@ describe("the duty band's line", () => {
         } as never,
       },
     })
-    expect(line(l)).toBe("9V-NCA · TR289 from DPS · Gate D41 · STD 00:10Z · Landed 03:00Z · 30m ago")
+    expect(line(l)).toBe("9V-NCA · TR289 from WADD · Gate D41 · STD 00:10Z · Landed 03:00Z · 30m ago")
     // Once the leg's own gate is drawn under its stop, it is not said twice.
-    expect(line({ ...l, gates: { a: gates("D41", "") } })).toBe("9V-NCA · TR289 from DPS · STD 00:10Z · Landed 03:00Z · 30m ago")
+    expect(line({ ...l, gates: { a: gates("D41", "") } })).toBe("9V-NCA · TR289 from WADD · STD 00:10Z · Landed 03:00Z · 30m ago")
   })
 
   it("says checking while it asks, and not asked when it has not", () => {

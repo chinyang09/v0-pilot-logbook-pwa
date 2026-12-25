@@ -9,7 +9,7 @@ const duty = (over: Partial<ScheduleEntry>): ScheduleEntry =>
     date: "2026-10-20",
     timeReference: "UTC",
     dutyType: "standby",
-    dutyCode: "BKUP",
+    dutyCode: "SBYC",
     sectors: [],
     crew: [],
     createdAt: 0,

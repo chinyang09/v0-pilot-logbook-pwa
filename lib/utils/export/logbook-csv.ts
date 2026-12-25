@@ -17,6 +17,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { sortFlights } from "@/lib/utils/flight-sort"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 const ENTRY_LABEL = { flight: "Flight", simulator: "Simulator", positioning: "Positioning" } as const
 
@@ -46,7 +47,7 @@ export function isLogged(f: FlightLog): boolean {
 }
 
 /** The header row and a row per entry, oldest first; binned and unflown ones left out. */
-export function logbookCsvRows(flights: readonly FlightLog[], authority: LogbookAuthority): string[][] {
+export function logbookCsvRows(flights: readonly FlightLog[], authority: LogbookAuthority, codes: AirportCodes = ICAO_CODES): string[][] {
   const live = flights.filter(isLogged)
   const ordered = sortFlights([...live]).reverse()
   const header = [
@@ -86,8 +87,8 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     f.date,
     ENTRY_LABEL[getEntryType(f)],
     f.flightNumber ?? "",
-    f.departureIcao || f.departureIata || "",
-    f.arrivalIcao || f.arrivalIata || "",
+    codes.short(f.departureIcao, f.departureIata),
+    codes.short(f.arrivalIcao, f.arrivalIata),
     f.aircraftReg ?? "",
     f.aircraftType ?? "",
     f.outTime ?? "",
@@ -102,7 +103,7 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     String(f.dayLandings ?? 0),
     String(f.nightLandings ?? 0),
     String(f.autolands ?? 0),
-    (f.approaches ?? []).map((a) => [a.type, a.runway, a.airport].filter(Boolean).join(" ")).join("; "),
+    (f.approaches ?? []).map((a) => [a.type, a.runway, codes.short(a.airport)].filter(Boolean).join(" ")).join("; "),
     String(f.holds ?? 0),
     getEntryType(f) === "flight" ? (f.pilotFlying ? "PF" : "PM") : "",
     getEntryType(f) === "flight" && f.pilotRole ? roleLabel(f.pilotRole, authority) : "",
@@ -111,17 +112,17 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     (f.additionalCrew ?? []).map((c) => `${c.name} (${c.role})`).join("; "),
     pilotRemarks(f.remarks),
     f.signature ? "Yes" : "",
-    f.diversion?.icao || f.diversion?.iata || "",
+    codes.short(f.diversion?.icao, f.diversion?.iata),
   ])
   return [header, ...rows]
 }
 
 /** The whole file: a UTF-8 BOM (so a spreadsheet reads the names right), CRLF lines. */
-export function logbookCsv(flights: readonly FlightLog[], authority: LogbookAuthority): string {
-  return "﻿" + logbookCsvRows(flights, authority).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n"
+export function logbookCsv(flights: readonly FlightLog[], authority: LogbookAuthority, codes?: AirportCodes): string {
+  return "﻿" + logbookCsvRows(flights, authority, codes).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n"
 }
 
 /** `logbook-2026-12-10.csv` — the day it was written. */
-export function logbookCsvName(nowMs: number): string {
+export function logbookCsvName(nowMs: number = Date.now()): string {
   return `logbook-${new Date(nowMs).toISOString().slice(0, 10)}.csv`
 }

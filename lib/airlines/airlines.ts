@@ -1,62 +1,104 @@
 /**
  * The world's airlines (name, IATA, ICAO), for naming a crew card's company
- * in one standard spelling and for knowing which airline the pilot flies.
+ * in one standard spelling, for knowing which airline the pilot flies, and for
+ * the designators its fleet, its timetable and a flight's tracked times are
+ * asked by.
  *
- * Fetched through the lookup door (`lookup.airlines`, ~2,850 rows, ~145KB)
- * the first time something needs it, and kept on the device for 30 days —
- * the list changes slowly, and a stale copy is far better than none offline.
- * A failed fetch answers the stale copy, or nothing; it never throws.
+ * Ships with the app (`public/airlines.min.json`, ~50KB, written by
+ * `scripts/update-airlines.mjs`) and is fetched the first time something needs
+ * it; the service worker keeps it. Over it goes the online list of who flies
+ * NOW, kept on the device and asked once a month (`mergeAirlines`): airlines
+ * start, and take over a code, between two builds. Without it — offline, or
+ * the source gone again, as it was in Dec 2026 — the bundled list stands.
  */
 
 import type { Fr24Airline } from "@/lib/fr24/types"
+import { lookup, type AirlineCodes } from "@/lib/lookup/client"
 
-const STORAGE_KEY = "oooi-airlines-v1"
-const MAX_AGE_MS = 30 * 86_400_000
+/** Bump with the file, or a cached copy of the last one is what is read. */
+export const AIRLINES_VERSION = 1
+
+const ONLINE_KEY = "ooo:airlines:v1"
+const ONLINE_MS = 30 * 86_400_000
+
+type Row = [name: string, iata: string, icao: string]
+const airlineOf = ([name, iata, icao]: Row): Fr24Airline => ({ name, iata, icao })
 
 let memory: Fr24Airline[] | null = null
 let inFlight: Promise<Fr24Airline[]> | null = null
 
-function readStored(): { at: number; rows: Fr24Airline[] } | null {
+function keptOnline(): { at: number; rows: Row[] } | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed?.rows) && typeof parsed.at === "number" ? parsed : null
+    const kept = JSON.parse(localStorage.getItem(ONLINE_KEY) || "null")
+    return Array.isArray(kept?.rows) ? kept : null
   } catch {
     return null
   }
 }
 
-/** Every airline: memory, then the device's copy, then the network. */
-export function loadAirlines(nowMs = Date.now()): Promise<Fr24Airline[]> {
+/** Asks the online list, once a month and never in anyone's way: what it adds is there the next time airlines are read. */
+async function refreshOnline(bundled: Fr24Airline[]) {
+  const answer = await lookup.airlines()
+  if (!answer.ok || answer.data.length < 500) return
+  const rows = answer.data.map((a): Row => [a.name, a.iata, a.icao])
+  try {
+    localStorage.setItem(ONLINE_KEY, JSON.stringify({ at: Date.now(), rows }))
+  } catch {
+    /* Storage full: this session still has it. */
+  }
+  memory = mergeAirlines(bundled, answer.data)
+}
+
+/** Every airline; nothing (and asked again next time) where the file could not be read. */
+export function loadAirlines(): Promise<Fr24Airline[]> {
   if (memory) return Promise.resolve(memory)
-  if (inFlight) return inFlight
-  inFlight = (async () => {
-    const stored = readStored()
-    if (stored && nowMs - stored.at < MAX_AGE_MS) return (memory = stored.rows)
-    try {
-      const { lookup } = await import("@/lib/lookup/client")
-      const answer = await lookup.airlines()
-      if (answer.ok && Array.isArray(answer.data) && answer.data.length) {
-        const rows = (answer.data as Fr24Airline[]).filter((a) => a && a.name)
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ at: nowMs, rows }))
-        } catch {
-          // Storage full or blocked: the memory copy still serves this session.
-        }
-        return (memory = rows)
-      }
-    } catch {
-      // Offline or the door refused: fall through to the stale copy.
-    }
-    // Nothing fetched: answer the stale copy, but do not hold an EMPTY answer
-    // in memory, or a session that started offline never gets the list.
-    if (stored?.rows.length) return (memory = stored.rows)
-    return []
-  })().finally(() => {
-    inFlight = null
-  })
+  inFlight ??= fetch(`/airlines.min.json?v=${AIRLINES_VERSION}`)
+    .then((r) => (r.ok ? r.json() : []))
+    .then((rows: Row[]) => {
+      const bundled = rows.map(airlineOf)
+      if (!bundled.length) return bundled
+      const online = keptOnline()
+      memory = online ? mergeAirlines(bundled, online.rows.map(airlineOf)) : bundled
+      if (!online || Date.now() - online.at > ONLINE_MS) void refreshOnline(bundled)
+      return memory
+    })
+    .catch(() => [])
+    .finally(() => {
+      inFlight = null
+    })
   return inFlight
+}
+
+/**
+ * The bundled list with the online one over it. An airline is its ICAO
+ * designator: one the bundle lacks is added, one it has keeps its name. An
+ * IATA code goes to the airline the online list gives it to where that is ONE
+ * airline — it lists who is flying, the bundle also who was — and stays as
+ * the bundle has it where several share it. One row a name: the row without
+ * the code would answer for the one that has it.
+ */
+export function mergeAirlines(bundled: readonly Fr24Airline[], online: readonly Fr24Airline[]): Fr24Airline[] {
+  const holders = new Map<string, string[]>()
+  for (const a of online) if (a.iata && a.icao) holders.set(a.iata, [...(holders.get(a.iata) ?? []), a.icao])
+  const sole = new Map([...holders].filter(([, icaos]) => icaos.length === 1).map(([iata, [icao]]) => [iata, icao]))
+  const codeOf = new Map([...sole].map(([iata, icao]) => [icao, iata]))
+  const held = new Set(bundled.map((a) => a.icao))
+  const coded = (a: Fr24Airline): Fr24Airline => {
+    const given = codeOf.get(a.icao)
+    if (given) return given === a.iata ? a : { ...a, iata: given }
+    return a.iata && sole.has(a.iata) ? { ...a, iata: "" } : a
+  }
+  const all = [...bundled.map(coded), ...online.filter((a) => a.icao && !held.has(a.icao)).map((a) => ({ ...a, iata: codeOf.get(a.icao) ?? "" }))]
+  const named = new Set(all.filter((a) => a.iata).map((a) => fold(a.name)))
+  return all.filter((a) => a.iata || !named.has(fold(a.name)))
+}
+
+/** Both designators of the airline a code names, for asking about it; the code alone where it is not known. */
+export async function airlineCodes(code: string): Promise<AirlineCodes> {
+  const c = code.trim().toUpperCase()
+  const airline = resolveAirline(await loadAirlines(), c)
+  if (airline) return { iata: airline.iata || undefined, icao: airline.icao || undefined }
+  return c.length === 3 ? { icao: c } : { iata: c }
 }
 
 const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")

@@ -21,7 +21,7 @@ import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyName } from "@/lib/utils/roster/duty-timeline"
 import { formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
-import { circadianWords, dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
+import { dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
 import { DISCRETION_CAP, discretionHolder, discretionOf, isCovered } from "@/lib/utils/roster/discretion"
 import { extendKey } from "@/lib/utils/divert-key"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
@@ -57,19 +57,6 @@ export const WIDGET_TITLE: Record<WidgetId, string> = {
   daysOff: "Days Off",
   briefing: "Briefing",
   logbook: "Logbook",
-}
-
-/** What each tile answers — the Add Widget menu's line under its name. */
-export const WIDGET_HINT: Record<WidgetId, string> = {
-  flight: "The legs, gates, aeroplane and crew",
-  duty: "Rest, report and the FDP against its maximum",
-  airport: "Runways in use, weather and the TAF",
-  currency: "Documents and recency, for the duty",
-  limits: "The four rolling limits at the timeline",
-  sun: "Take-offs and landings by day or night",
-  daysOff: "The run since the last day off · para 5",
-  briefing: "Each leg's OFP: cruise, fuel, alternate",
-  logbook: "The month's block, sectors and gaps",
 }
 
 /* ── Building blocks ─────────────────────────────────────────────────────── */
@@ -219,7 +206,7 @@ export function widgetContent(
     case "currency":
       return {
         header: "label",
-        body: <CurrencyBody brief={brief} />,
+        body: <CurrencyBody brief={brief} openFlight={ctx.openFlight} go={ctx.go} />,
         actions: [{ id: "cur", label: "Currencies", run: () => ctx.go(WIDGET_HREF.currency!) }],
       }
     case "limits":
@@ -303,16 +290,6 @@ const MIN_MS = 60_000
  * three figures are rows here, and fly into them.
  */
 export function dutyRows(brief: FlightBrief): DutyRow[] {
-  const rows = dutyRowsOf(brief)
-  // What the duty asks of the body (para 4's early start, late finish and
-  // window of circadian low) — said on the face, so the card's alone.
-  const fatigue = circadianWords(brief, true)
-  return rows.length && fatigue.length
-    ? [...rows, { label: "Circadian", value: fatigue.join(" · "), sub: "Plan the sleep before it", cardOnly: true }]
-    : rows
-}
-
-function dutyRowsOf(brief: FlightBrief): DutyRow[] {
   const { status, duty, clock, day } = brief
   const { phase, active, next, lastDuty, rest } = status.duty
   const span = (min: number) => formatDutyClock(Math.max(0, Math.round(min)))
@@ -393,7 +370,7 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
     }
   }
   const last: DutyRow[] = lastDuty
-    ? [{ label: "Last Duty", value: lastDuty.route?.replaceAll("-", "–") || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
+    ? [{ label: "Last Duty", value: lastDuty.route?.split("-").map((c) => brief.code(c)).join("–") || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
 
   /* A STANDBY: its window, what it counts toward the limits (para 6(7):
@@ -598,8 +575,8 @@ function DiscretionAsk({ brief, openFlight }: { brief: FlightBrief; openFlight: 
   if (!holder) return null
   return (
     <LegQuestion
-      ask={recorded ? "Commander’s discretion" : `${formatDutyClock(over)} past the maximum`}
-      action={recorded ? "Change" : "Discretion"}
+      ask="Commander’s discretion"
+      action={recorded ? "Change" : "Record"}
       label={recorded ? "Change the commander’s discretion recorded" : "Record the commander’s discretion"}
       onClick={() => openFlight(extendKey(holder.id))}
     />
@@ -618,7 +595,6 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
       {brief.crew.length > 0 && (
         <div className="mt-2 border-t border-border/70 pt-1">
           <CrewBody brief={brief} go={ctx.go} />
-          <UnsignedAsk brief={brief} />
         </div>
       )}
     </div>
@@ -635,36 +611,45 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
  * owner). A tap opens their card.
  */
 function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => void }) {
+  const pilots = brief.crew.filter((m) => !m.cabin)
+  const cabin = brief.crew.filter((m) => m.cabin)
+  const line = (m: (typeof brief.crew)[number]) => {
+    const Box = m.personId ? "button" : "div"
+    return (
+      <Box
+        key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}
+        {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
+        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
+      >
+        {/* The tile's name, seat and history fly into these (shared morph). */}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
+          <span className="min-w-0 truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+            {m.name}
+          </span>
+          <span className="shrink-0 text-[12px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+            {crewRole(m.role, brief.authority)}
+          </span>
+        </span>
+        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
+          {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
+        </span>
+        {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
+      </Box>
+    )
+  }
+  // A wide card has the pilots and the cabin side by side.
   return (
-    <div>
-      {brief.crew.map((m, i) => {
-        const Box = m.personId ? "button" : "div"
-        return (
-          <React.Fragment key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}>
-            {m.cabin && !brief.crew[i - 1]?.cabin && (
-              <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
-            )}
-            <Box
-              {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
-              className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
-            >
-              {/* The tile's name, seat and history fly into these (shared morph). */}
-              <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
-                <span className="min-w-0 truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
-                  {m.name}
-                </span>
-                <span className="shrink-0 text-[12px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
-                  {crewRole(m.role, brief.authority)}
-                </span>
-              </span>
-              <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
-                {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
-              </span>
-              {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
-            </Box>
-          </React.Fragment>
-        )
-      })}
+    <div className={cn(cabin.length > 0 && "gap-x-10 @[44rem]/card:grid @[44rem]/card:grid-cols-[2fr_3fr]")}>
+      <div>
+        {pilots.map(line)}
+        <UnsignedAsk brief={brief} />
+      </div>
+      {cabin.length > 0 && (
+        <div className="@[44rem]/card:border-l @[44rem]/card:border-border/60 @[44rem]/card:pl-5">
+          <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground @[44rem]/card:border-t-0">Cabin</p>
+          <div className="[column-gap:2rem] [columns:17rem_2] [&>*]:break-inside-avoid">{cabin.map(line)}</div>
+        </div>
+      )}
     </div>
   )
 }
@@ -720,7 +705,7 @@ function UnsignedAsk({ brief }: { brief: FlightBrief }) {
  * (the owner: no gutter of empty icons, and a shorter card). A tap selects it
  * on the dots, a second deselects; the Currencies page is the footer's link.
  */
-function CurrencyBody({ brief }: { brief: FlightBrief }) {
+function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFlight: (id: string) => void; go: (href: string) => void }) {
   const logbook = brief.status.legality.requirements.filter((r) => r.group === "currency" && !r.id.startsWith("doc-"))
   const { attention, current } = brief.currency
   // Six months ahead as dots, every expiry ink — a tap on a dot or a row
@@ -755,7 +740,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground" data-morph={`cur-name-${key}`}>
           {name}
         </span>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{sub}</span>
+        <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground max-[350px]:max-w-[6.5rem]" suppressHydrationWarning>{sub}</span>
         <span className={cn("w-12 shrink-0 text-right text-[13px] font-semibold tabular-nums", tone(state))}>
           <span data-morph={`cur-fig-${key}`}>{figure}</span>
         </span>
@@ -764,8 +749,10 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
   }
   const recencyRows = currencyRows(brief).filter((r) => !r.key.startsWith("doc-"))
   const forecast = brief.currencyAsOfMs !== brief.now
+  // A wide card has the six months beside what falls in them.
   return (
-    <div>
+    <div className="gap-x-10 @[44rem]/card:grid @[44rem]/card:grid-cols-2">
+      <div>
       {/* The day every figure is read on — ALWAYS said, today too, so
           scrolling the timeline to another day changes the words, not the
           card's height (the owner, Dec 2026: the line appearing pushed the
@@ -786,11 +773,12 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
         />
         </div>
       )}
+      </div>
+      <div>
       {logbook.map((r) => {
         const shown = recencyRows.find((x) => x.key === r.id)
-        // Recency: both halves, and when it lapses; not logged: which sectors
-        // — or, for one, its DAY: the figure already names it ("TR491 TR491").
-        const oneSector = r.id === "unlogged" && r.detail?.length === 1
+        if (r.id === "unlogged") return <UnloggedRow key={r.id} r={r} openFlight={openFlight} go={go} />
+        // Recency: both halves, and when it lapses.
         const sub =
           (r.detail ?? [])
             .filter((d) => d.label !== "Status")
@@ -800,9 +788,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
                   ? // The day of the week cut the name to "Re…" on a 360px phone.
                     d.value.replace(/^\w{3}, /, "")
                   : `${d.label === "Takeoffs" ? "T/O" : "LDG"} ${d.value.split(" / ")[0]}`
-                : oneSector
-                  ? d.label
-                  : d.value,
+                : d.value,
             )
             .join(" · ") || ""
         return row(r.id, shown?.name ?? r.label, sub, shown ? shown.figure.split(" · ")[0] : r.value, shown?.state ?? r.state)
@@ -819,7 +805,36 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
           )}
         </div>,
       )}
+      </div>
     </div>
+  )
+}
+
+/**
+ * Past sectors with no times, in the currency card: how many, the first of
+ * them, and a tap opens it — or the logbook's list of them, for several. It has no day on the dots to select, and
+ * every flight number in a row left its own name as "N.".
+ */
+function UnloggedRow({ r, openFlight, go }: { r: Requirement; openFlight: (id: string) => void; go: (href: string) => void }) {
+  const named = r.detail ?? []
+  const count = Number.parseInt(r.value, 10)
+  const one = named.length === 1
+  const id = new URLSearchParams(r.href.split("?")[1]).get("selected")
+  return (
+    <button
+      type="button"
+      onClick={() => (one ? id && openFlight(id) : go(`/logbook?q=${encodeURIComponent("not logged")}`))}
+      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-1 text-left active:bg-muted/60"
+    >
+      <span className="shrink-0 text-[14px] font-medium text-foreground" data-morph="cur-name-unlogged">
+        Not Logged
+      </span>
+      <span className="min-w-0 flex-1 truncate text-right text-xs tabular-nums text-muted-foreground">
+        {one ? `${named[0].value} · ${named[0].label}` : `from ${named[0]?.value} · ${named[0]?.label}`}
+      </span>
+      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-status-warning">{one ? "Open" : count}</span>
+      <ChevronRight className="-ml-1 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
   )
 }
 
@@ -893,6 +908,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         atMs={readAt}
         nowMs={brief.now}
         height={96}
+        wide
         morph="lim-headroom"
         ticks={(from, to) => limitTicks("duty-28", from, to)}
         tickLabel={tickLabelOf(28)}
@@ -927,7 +943,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
           const all = t === null ? atPointer : limitsAt(brief.rolling, t)
           const b = t === null ? binding : tightestLimit(all)
           return (
-            <span className="mt-2 block border-t border-border/70">
+            <span className="mt-2 block border-t border-border/70 @[44rem]/card:mt-0 @[44rem]/card:border-t-0">
               {all.map((r) => (
                 <span key={r.id} className="flex items-baseline gap-2 border-b border-border/70 py-1.5 text-[13px] tabular-nums last:border-b-0">
                   <span className={cn("min-w-0 flex-1 truncate", r.id === b?.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
@@ -939,13 +955,13 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
                   </span>
                 </span>
               ))}
+              <span className="mt-1 block border-t border-border/70">
+                <CardTable rows={foot} inlineSub />
+              </span>
             </span>
           )
         }}
       />
-      <div className="mt-1 border-t border-border/70">
-        <CardTable rows={foot} inlineSub />
-      </div>
       {/* Only when the row above has not already said it, in red ("6:30 over"). */}
       {breach && !(tight && tight.leftMinutes <= 0) && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
     </div>

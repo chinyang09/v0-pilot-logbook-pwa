@@ -69,7 +69,10 @@ export function HeadroomSpark({
   tickLabel,
   readout,
   below,
+  wide = false,
 }: {
+  /** In a card with the room (`@container/card`): the chart taller, and what reads at the same instant beside it, not under it. */
+  wide?: boolean
   index: RollingIndex
   /** The instant read — the timeline's pointer, else now. */
   atMs: number
@@ -231,7 +234,8 @@ export function HeadroomSpark({
   }, [series, split, state, tickKey, runs, limitY, id])
   if (points.length < 2) return null
   return (
-    <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", TONE[state], className)} aria-hidden={readout ? undefined : true}>
+    <span className={cn("flex w-full flex-col", height == null && "min-h-0 flex-1", wide && "@[44rem]/card:grid @[44rem]/card:grid-cols-[3fr_2fr] @[44rem]/card:gap-x-10", TONE[state], className)} aria-hidden={readout ? undefined : true}>
+      <span className={cn("flex min-w-0 flex-col", height == null && "min-h-0 flex-1")}>
       {readout && (
         <span className="mb-1.5 block text-foreground" onClick={() => setScrub(null)}>
           {readout(scrub, scrubPoint)}
@@ -239,7 +243,7 @@ export function HeadroomSpark({
       )}
       <span
         ref={boxRef}
-        className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none")}
+        className={cn("relative block w-full", height == null && "min-h-0 flex-1", readout && "cursor-crosshair touch-pan-y select-none", wide && "@[44rem]/card:h-[clamp(10rem,38vh,19rem)]!")}
         style={height != null ? { height } : undefined}
         data-morph={morph}
         data-morph-stretch={morph ? "" : undefined}
@@ -299,7 +303,8 @@ export function HeadroomSpark({
           })}
         </span>
       )}
-      {below && <span className="block text-foreground">{below(scrub)}</span>}
+      </span>
+      {below && <span className="block min-w-0 text-foreground">{below(scrub)}</span>}
     </span>
   )
 }

@@ -32,6 +32,8 @@ import * as React from "react"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Moon, PlaneLanding, PlaneTakeoff, Sun, Wind } from "lucide-react"
+import { DelayFigures, hasDelays } from "@/components/airport-delays"
+import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { Airport } from "@/types/entities/airport.types"
 import type { AirportInfo } from "@/lib/weather/airport-info"
 import { metarConditions, metarReadings, type FlightCategory } from "@/lib/weather/brief"
@@ -147,6 +149,7 @@ export function AirportPanel({
   onLast,
   rwy,
   now,
+  delays,
   morph = true,
   sticky = false,
   children,
@@ -161,6 +164,8 @@ export function AirportPanel({
    * scroll — it all fits — nothing folds.
    */
   sticky?: boolean
+  /** How late it is running now; undefined while not asked or not answered. */
+  delays?: Fr24AirportDelays
   /** The page's minute clock, for the local time there. */
   now: number
   /** Whether this is the airport on show — the shared morph's keys go on it only. */
@@ -355,6 +360,11 @@ export function AirportPanel({
                     {r.lengthFt ? <span className="text-muted-foreground"> {formatRunwayLength(r.lengthFt, unit)}</span> : null}
                   </span>
                 ))}
+              </Line>
+            )}
+            {hasDelays(delays) && (
+              <Line label="Late">
+                <DelayFigures delays={delays} />
               </Line>
             )}
             {nearby.some((a) => a.planned) && (

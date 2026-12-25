@@ -131,7 +131,7 @@ export function SegmentedTabs<T extends string>({
                 <span
                   className={cn(
                     "ml-1 tabular-nums",
-                    active ? "text-primary" : "text-[var(--on-surface-muted)]"
+                    active ? "text-primary" : "text-muted-foreground"
                   )}
                 >
                   {tab.count}

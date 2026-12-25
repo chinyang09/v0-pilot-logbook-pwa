@@ -3,8 +3,9 @@
  * airline; a partial text lists what it could be, the designator first.
  */
 
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { matchAirlines, resolveAirline } from "../airlines"
+import { matchAirlines, mergeAirlines, resolveAirline } from "../airlines"
 
 const ROWS = [
   { name: "Scoot", iata: "TR", icao: "TGW" },
@@ -31,5 +32,38 @@ describe("airlines", () => {
     expect(matchAirlines(ROWS, "SQ")[0].name).toBe("Singapore Airlines")
     expect(matchAirlines(ROWS, "asia").map((a) => a.name)).toEqual(["Air Asia"])
     expect(matchAirlines(ROWS, "s")).toEqual([])
+  })
+
+  it("lays the online list over the bundled one: a code to the one airline flying under it", () => {
+    const bundled = [
+      { name: "MASwings", iata: "MY", icao: "MWG" },
+      { name: "Alaska Airlines", iata: "AS", icao: "ASA" },
+      { name: "Azur Air", iata: "", icao: "KTK" },
+      { name: "Scoot", iata: "TR", icao: "TGW" },
+    ]
+    const online = [
+      { name: "AirBorneo", iata: "MY", icao: "BNE" },
+      { name: "Alaska", iata: "AS", icao: "ASA" },
+      { name: "AlphaSky", iata: "AS", icao: "JAG" },
+      { name: "Azur Air", iata: "ZF", icao: "AZV" },
+    ]
+    expect(mergeAirlines(bundled, online)).toEqual([
+      { name: "MASwings", iata: "", icao: "MWG" },
+      // Two hold AS: the bundle's own answer stands.
+      { name: "Alaska Airlines", iata: "AS", icao: "ASA" },
+      // Not on the online list at all: as it was.
+      { name: "Scoot", iata: "TR", icao: "TGW" },
+      { name: "AirBorneo", iata: "MY", icao: "BNE" },
+      { name: "AlphaSky", iata: "", icao: "JAG" },
+      { name: "Azur Air", iata: "ZF", icao: "AZV" },
+    ])
+  })
+
+  it("ships a list that names the airlines a designator is read for", () => {
+    const rows = (JSON.parse(readFileSync("public/airlines.min.json", "utf8")) as [string, string, string][]).map(([name, iata, icao]) => ({ name, iata, icao }))
+    const known = { TR: "TGW", SQ: "SIA", "3K": "JSA", AK: "AXM", MH: "MAS", BA: "BAW", QF: "QFA", CX: "CPA", VJ: "VJC", "5J": "CEB", UA: "UAL" }
+    for (const [iata, icao] of Object.entries(known)) expect([iata, resolveAirline(rows, iata)?.icao]).toEqual([iata, icao])
+    expect(resolveAirline(rows, "British Airways")?.iata).toBe("BA")
+    expect(new Set(rows.map((r) => r.icao)).size).toBe(rows.length)
   })
 })

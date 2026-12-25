@@ -16,6 +16,7 @@
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
  * | a simulator day | Off / On Duty | "Simulator in 5:20", "2:10 left" — no FDP, it has none |
+ * | a Backup day still to come | Backup Day | the line for what is ahead |
  * | nothing ahead | Off Duty | the rest to legal |
  *
  * A duty on another day than today names it, muted at the right. The card
@@ -24,6 +25,7 @@
  */
 
 import { cn } from "@/lib/utils"
+import { isOvernight } from "@/lib/utils/roster/month-ahead"
 import { stateLine } from "@/lib/utils/dashboard/state-line"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
@@ -41,20 +43,28 @@ const MIN = 60_000
 /** "Wed, 18 Nov" → "18 Nov": a caption has no room for the weekday. */
 const shortDayOf = (d: string) => d.replace(/^\w+,?\s*/, "")
 
+/** Home's calendar, whose dates the roster is written in. */
+const HOME_MS = 8 * 60 * MIN
+
 /**
  * What the duty asks of the body (round 51 — the research's first finding:
  * the strongest predictors of fatigue are the sleep before a duty and how far
  * it runs into the window of circadian low): para 4's three terms off the
  * duty period, in ACCLIMATED time — an early start, a late finish, a take-off
- * or landing in the WOCL. Words for a tile ("Early"), and for the card.
+ * or landing in the WOCL. Said beside the state, on the tile and the card.
  */
-export function circadianWords(brief: FlightBrief, long = false): string[] {
+function circadianWords(brief: FlightBrief): string[] {
   const c = brief.duty.standby ? undefined : brief.duty.period?.circadian
-  if (!c?.disruptive) return []
+  if (!c?.disruptive) {
+    // Para 4 asks where the take-offs and landings fall, so a duty worked right
+    // through the small hours is none of its three: TR135, 0055 to 0820.
+    const w = c && brief.duty.period ? dutyWindow(brief.duty.period) : null
+    return w && isOvernight(w.startMs, w.endMs) ? ["Night"] : []
+  }
   const out: string[] = []
-  if (c.earlyStart) out.push(long ? "Early start" : "Early")
-  if (c.lateFinish) out.push(long ? "Late finish" : "Late")
-  if (c.woclOperation) out.push(long ? "Through the WOCL" : "WOCL")
+  if (c.earlyStart) out.push("Early")
+  if (c.lateFinish) out.push("Late")
+  if (c.woclOperation) out.push("WOCL")
   return out
 }
 
@@ -213,7 +223,7 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
   const room = Math.round((latestMs - e.ms) / MIN)
   if (room < 0) {
     const tone = overTone(brief, -room) ?? "fail"
-    return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} on discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
+    return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
   }
   // Tonight's delay is tomorrow's rest: short is said before a maximum that still has room.
   const short = restShortBy(brief)
@@ -243,6 +253,8 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
   const t = at ?? now
   const following = at === null
   const dayOf = (ms: number) => shortDayOf(day(ms))
+  // A Backup day still to come: no hours to be inside of, and not off either.
+  const offDuty = duty.heldDates?.has(new Date(t + HOME_MS).toISOString().slice(0, 10)) ? "Backup Day" : "Off Duty"
   const whenOf = (ms: number) => (dayOf(ms) === dayOf(now) ? undefined : dayOf(ms))
 
   /* A STANDBY: its window — no FDP (para 14 never applied to it). */
@@ -331,7 +343,9 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
       const short = r ? !r.compliant && !reduced : duty.index === 0 && stateTone === "action_required"
       const shortLine = r && !r.compliant ? `Rest short by ${formatDutyClock(owed)}` : status.dutyAction.headline
       return {
-        state: following && phase === "post_duty" ? "Duty Complete" : "Off Duty",
+        // The duty shown is the one ahead: "Complete · 29 Jul · Next duty in
+        // 35:20" was the duty just flown over the next one's day.
+        state: offDuty,
         stateTone: short ? "action_required" : late ? (late.tone === "fail" ? "action_required" : "warning") : "current",
         headline: short ? shortLine : late ? late.headline : `Next duty in ${spanText((core.startMs - t) / MIN)}`,
         when,
@@ -370,7 +384,7 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
   if (rest && !status.duty.standby) {
     const legal = Date.parse(rest.legalAtUtc)
     return {
-      state: phase === "post_duty" ? "Duty Complete" : "Off Duty",
+      state: phase === "post_duty" ? "Duty Complete" : offDuty,
       stateTone,
       headline: status.dutyAction.headline,
       figures: [
@@ -430,7 +444,8 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
           </dd>
           {f.max && rows >= 0.75 && (
             <dd className="truncate text-[11px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
-              {f.max.startsWith("min") ? "" : "max "}
+              {/* "≤" where two columns of "max 12:15" do not fit (large display text). */}
+              {!f.max.startsWith("min") && <><span className="max-[350px]:hidden">max </span><span className="hidden max-[350px]:inline" aria-hidden>≤ </span></>}
               <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
             </dd>
           )}
@@ -531,7 +546,9 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // where they are now EXPECTED (`estimateDutyIn` — a source's estimate, a
   // delay carried on, a leg airborne past its plan held at now), as the
   // timeline draws a duty running late; the schedule stays the IN figure's.
-  const est = brief.duty.current && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
+  // Not where an IN is merely MISSING: a flight never logged drew a red breach
+  // over "Log TR983's IN".
+  const est = brief.duty.current && !brief.duty.unlogged && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
   const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
   const offDuty = fdpEnd + (brief.duty.period?.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000
   const end = Math.max(max, offDuty)
@@ -582,7 +599,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   return (
     <div className={className ?? "my-auto"}>
       {bar}
-      <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground/80">
+      <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground">
         {figures.map((h) => (
           <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h)}%` }} suppressHydrationWarning>
             {String(hourOf(h)).padStart(2, "0")}
@@ -605,7 +622,7 @@ export function compactHeadline(text: string): string {
     .replace(/ max FDP$/, " max")
     .replace(/ FDP left$/, " left")
     .replace(ON_DISCRETION, "$1 disc. left")
-    .replace(/ on discretion$/, " on disc.")
+    .replace(/ discretion$/, " disc.")
     .replace(/ before it$/, "")
     .replace(/^Est\. IN (.* past max)$/, "Est. $1")
 }

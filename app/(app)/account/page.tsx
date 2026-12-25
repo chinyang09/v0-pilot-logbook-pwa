@@ -133,7 +133,7 @@ export default function AccountPage() {
   }, [logout])
 
   const passkeyCount = profile?.passkeys.length ?? null
-  const rows: Record<AccountSectionKey, { label: string; icon: typeof KeyRound; summary: string }> = {
+  const rows: Record<AccountSectionKey, { label: string; icon: typeof KeyRound; summary: string | null }> = {
     profile: { label: "Profile", icon: UserRound, summary: profile?.callsign || user?.callsign || "" },
     passkeys: {
       label: "Passkeys",
@@ -150,7 +150,7 @@ export default function AccountPage() {
       // a read that failed (offline, the server down), not a fact.
       summary: sessions.length > 0 ? `${sessions.length} signed in` : sessionsFailed && !sessionsLoading ? "Unavailable" : "",
     },
-    install: { label: "Install App", icon: Download, summary: "Home screen, works offline" },
+    install: { label: "Install App", icon: Download, summary: null },
   }
 
   return (
@@ -177,7 +177,7 @@ export default function AccountPage() {
                   <div className="text-sm font-medium">{label}</div>
                   {/* Reserves its line while the summary loads, so the rows
                       do not grow under the reader. */}
-                  <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{summary}</div>
+                  {summary !== null && <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{summary}</div>}
                 </div>
                 <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
               </button>

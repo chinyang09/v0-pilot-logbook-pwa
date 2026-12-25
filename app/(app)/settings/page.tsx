@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { usePersonnel } from "@/hooks/data/use-crew"
 import { pickSelfCard } from "@/lib/utils/self-card"
 import { seatOf, withLoggingPreferences, type Seat } from "@/lib/utils/roster/pilot-role"
@@ -22,11 +22,18 @@ import { CompanyRulesSection } from "@/components/settings/company-rules-section
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
+import { useAuth } from "@/components/providers/auth-provider"
+import { describeSync, useSyncState } from "@/components/sync-status"
+import { TAB_CONFIG } from "@/components/nav-tab-config"
+import { DEFAULT_PALETTE_ID, PALETTE_PRESETS } from "@/lib/theme/palette"
+import { checkTimesOf } from "@/lib/utils/roster/duty-times"
+import { useDayKey } from "@/hooks/use-day-key"
+import { utcDayOfKey } from "@/lib/utils/date"
 import { StorageOfflineSection } from "@/components/settings/storage-offline-section"
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
-import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
+import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.types"
 
 // ─── Data ────────────────────────────────────────────────────
@@ -37,17 +44,16 @@ interface SectionDef {
   key: SectionKey
   label: string
   icon: React.ComponentType<{ className?: string }>
-  description: string
 }
 
 const SECTIONS: SectionDef[] = [
-  { key: "appearance", label: "Appearance", icon: Sun, description: "Mode and palette" },
-  { key: "logging", label: "Logging", icon: NotebookPen, description: "Seat, role and airline" },
-  { key: "navigation", label: "Navigation", icon: Navigation, description: "Tab bar" },
-  { key: "display", label: "Display Options", icon: Monitor, description: "Times, airports, coordinates" },
-  { key: "autofill", label: "Auto-Fill Fields", icon: Clock, description: "Times filled in for you" },
-  { key: "duty", label: "Company Rules", icon: Plane, description: "Report, debrief, engine warm-up" },
-  { key: "storage", label: "Storage & Offline", icon: HardDrive, description: "Storage, offline photo reading, last sync" },
+  { key: "appearance", label: "Appearance", icon: Sun },
+  { key: "logging", label: "Logging", icon: NotebookPen },
+  { key: "navigation", label: "Navigation", icon: Navigation },
+  { key: "display", label: "Display Options", icon: Monitor },
+  { key: "autofill", label: "Auto-Fill Fields", icon: Clock },
+  { key: "duty", label: "Company Rules", icon: Plane },
+  { key: "storage", label: "Storage & Offline", icon: HardDrive },
 ]
 
 // ─── Detail panel content for each section ──────────────────
@@ -72,7 +78,7 @@ function LoggingSection({ preferences, updateLogging }: {
   const authority = preferences.logging.authority
 
   return (
-    <ReadingPanel title="Logging" description="Synced to every device.">
+    <ReadingPanel title="Logging">
       <FormSection>
         <SelectRow<LogbookAuthority>
           label="Logbook Rules"
@@ -83,13 +89,6 @@ function LoggingSection({ preferences, updateLogging }: {
         />
         <SelectRow<Seat | "unset">
           label="My Seat"
-          description={
-            seat === "captain"
-              ? "Logged PIC, flying or monitoring."
-              : seat === "first_officer"
-                ? "Logged SIC when monitoring."
-                : "Sets the role new flights start with."
-          }
           value={seat ?? "unset"}
           onValueChange={(v) => v !== "unset" && updateLogging({ seat: v })}
           options={[
@@ -101,7 +100,7 @@ function LoggingSection({ preferences, updateLogging }: {
         {seat === "first_officer" && (
           <SelectRow<"SIC" | "PICUS">
             label="When Pilot Flying, Log As"
-            description="PICUS only where your operator allows it."
+            description={pfRole === "PICUS" ? categoryLabel(timeCategory("picusTime"), authority).helper || undefined : undefined}
             value={pfRole}
             onValueChange={(v) => updateLogging({ pfRole: v })}
             options={[
@@ -112,8 +111,8 @@ function LoggingSection({ preferences, updateLogging }: {
         )}
         {seat === "first_officer" && pfRole === "PICUS" && (
           <DateRow
-            label="PICUS From"
-            description="Your check-out. Earlier legs log as SIC."
+            label={`${roleLabel("PICUS", authority)} From`}
+            description={`Earlier legs log as ${roleLabel("SIC", authority)}`}
             value={pfRoleFrom}
             // "" states "no date" outright, so a date left on the crew card
             // does not show through.
@@ -125,7 +124,6 @@ function LoggingSection({ preferences, updateLogging }: {
         <AirlineRow value={preferences.logging.airline} onCommit={(airline) => updateLogging({ airline })} />
         <SelectRow<"pf" | "pm">
           label="New Flights Start As"
-          description="Imports keep the report's."
           value={preferences.logging.newFlightPilotFlying ? "pf" : "pm"}
           onValueChange={(v) => updateLogging({ newFlightPilotFlying: v === "pf" })}
           options={[
@@ -163,12 +161,12 @@ function AirlineRow({ value, onCommit }: { value: string | null; onCommit: (airl
       label="Airline"
       description={
         !valid
-          ? "Two letters or digits, e.g. TR, 3K."
+          ? "Two characters, e.g. TR, 3K"
           : code
-            ? `Prefixes flight numbers: 288 → ${code}288.`
+            ? undefined
             : fromCard
-              ? `From your crew card: 288 → ${fromCard}288.`
-              : "Prefixes flight numbers, e.g. 288 → TR288."
+              ? "From your crew card"
+              : undefined
       }
       value={draft}
       onChange={(v) => setDraft(v.toUpperCase().slice(0, 2))}
@@ -187,7 +185,7 @@ function NavigationSection({ preferences, updateNavigation }: {
   updateNavigation: ReturnType<typeof usePreferences>["updateNavigation"]
 }) {
   return (
-    <ReadingPanel title="Navigation" description="Two to four tabs, as the bar will show them.">
+    <ReadingPanel title="Navigation">
       <FormSection>
         <div className="p-3">
           <NavBarEditor
@@ -234,7 +232,7 @@ function DisplaySection({ preferences, updateDisplay }: {
         />
         <SelectRow<"24h" | "24h-padded">
           label="Durations"
-          description={display.timeFormat === "12h" ? "Set by the 12-hour clock." : undefined}
+          description={display.timeFormat === "12h" ? "Set by the 12-hour clock" : undefined}
           value={display.timeFormat === "24h-padded" ? "24h-padded" : "24h"}
           disabled={display.timeFormat === "12h"}
           onValueChange={(value) => updateDisplay({ timeFormat: value })}
@@ -292,6 +290,30 @@ export default function SettingsPage() {
 
   // Clear stale keep-alive page actions
   useRegisterMainActions(null, true)
+
+  const { user } = useAuth()
+  const sync = useSyncState()
+  const { personnel } = usePersonnel()
+  const airline = useAirlineCode()
+  const today = utcDayOfKey(useDayKey())
+  /** Under each section, what it is SET to — never what it is for (the owner, Dec 2026: helper words only where necessary). */
+  const summary = useMemo<Record<SectionKey, string>>(() => {
+    const { display, logging, autoFill, dutyTimeDefaults, navigation } = preferences
+    const effective = withLoggingPreferences(pickSelfCard(personnel ?? []), logging)
+    const seat = seatOf(effective)
+    const mode = display.theme ?? "system"
+    const times = checkTimesOf(dutyTimeDefaults)(today)
+    const words = (parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" · ")
+    return {
+      appearance: words([mode[0].toUpperCase() + mode.slice(1), display.palette === "custom" ? "Custom" : PALETTE_PRESETS.find((p) => p.id === (display.palette ?? DEFAULT_PALETTE_ID))?.name]),
+      logging: words([logging.authority, seat === "captain" ? "Captain" : seat === "first_officer" && "First Officer", airline]),
+      navigation: words(normaliseNavTabs(navigation.bottomNavTabs).map((t) => TAB_CONFIG[t].label)),
+      display: words([display.useZuluTime ? "Zulu" : "Local", display.timeFormat === "12h" ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
+      autofill: `${TIME_CATEGORIES.filter((c) => autoFill[c.autoFill]).length} of ${TIME_CATEGORIES.length} on`,
+      duty: `Report ${times.report} min · Debrief ${times.debrief} min`,
+      storage: describeSync(sync.status, sync.pending),
+    }
+  }, [preferences, personnel, airline, today, sync.status, sync.pending])
 
   // Build detail content for a given section
   const renderSection = useCallback((key: SectionKey) => {
@@ -362,7 +384,7 @@ export default function SettingsPage() {
             <UserRound className="h-4 w-4 mr-3 flex-shrink-0 text-muted-foreground" />
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium">Account</div>
-              <div className="text-xs text-muted-foreground truncate">Profile, sign-in and devices</div>
+              <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{user?.callsign ?? ""}</div>
             </div>
             <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 ml-2" />
           </button>
@@ -389,7 +411,7 @@ export default function SettingsPage() {
                 <Icon className={cn("h-4 w-4 mr-3 flex-shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium">{section.label}</div>
-                  <div className="text-xs text-muted-foreground truncate">{section.description}</div>
+                  <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{summary[section.key]}</div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 ml-2" />
               </button>

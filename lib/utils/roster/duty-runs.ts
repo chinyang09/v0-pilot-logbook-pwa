@@ -15,14 +15,31 @@
  * "Paternal Leave") were one bar but two cards. Pure.
  */
 
+import { isSimulatorEntry } from "@/lib/utils/entry-type"
+import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
+
+/** BKUP, however the report spells it. */
+export const isBackupCode = (code: string | null | undefined) => /^(BKUP|BACKUP)/i.test((code ?? "").trim())
+
+/** Kinds that are a DATE, never a window: a day off, leave, a Backup day. */
+export const isDateOnlyDuty = (type: ScheduleEntry["dutyType"]) => type === "off" || type === "leave" || type === "backup"
+
+/**
+ * A roster entry as it is meant. A Backup day was filed as a standby until
+ * Dec 2026 and is stored so; it is a free day the company may still use (the
+ * owner), so it is read as one. Every read of the table goes through this.
+ */
+export function asRostered(entry: ScheduleEntry): ScheduleEntry {
+  return entry.dutyType === "standby" && !entry.reportTime && isBackupCode(entry.dutyCode) ? { ...entry, dutyType: "backup" } : entry
+}
 
 /**
  * A day off or leave is the whole day, whatever window a report put round it;
  * so is any duty recorded without a report time.
  */
 export function isWholeDayDuty(entry: Pick<ScheduleEntry, "dutyType" | "reportTime">): boolean {
-  return entry.dutyType === "off" || entry.dutyType === "leave" || !entry.reportTime
+  return isDateOnlyDuty(entry.dutyType) || !entry.reportTime
 }
 
 /**
@@ -75,4 +92,14 @@ export function groupDutyRuns(entries: readonly ScheduleEntry[]): DutyRun[] {
     runs.push(fresh)
   }
   return runs
+}
+
+/**
+ * The duties without the training days the logbook already has as a simulator
+ * session: an older import wrote both, the roster's with no hours on it, so
+ * one session was two bars, two cards and two lines of the roster sent home.
+ */
+export function withoutLoggedSims<E extends Pick<ScheduleEntry, "date" | "dutyType" | "reportTime">>(entries: readonly E[], flights: readonly FlightLog[]): E[] {
+  const sims = new Set(flights.filter((f) => f.deletedAt == null && isSimulatorEntry(f)).map((f) => f.date))
+  return entries.filter((e) => !(e.dutyType === "training" && !e.reportTime && sims.has(e.date)))
 }

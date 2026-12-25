@@ -24,7 +24,7 @@ import { procedureText } from "@/lib/briefing/procedure"
 import { flightClock } from "@/lib/briefing/significant"
 import { stationLocal } from "@/lib/utils/station-local"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
-import { formatZulu, offsetHoursFromName, tzOffsetName } from "@/lib/utils/tz-format"
+import { formatInstant, offsetHoursFromName, tzOffsetName } from "@/lib/utils/tz-format"
 import { cn } from "@/lib/utils"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { useFlightAnswers, VerdictRow } from "./answers"
@@ -33,14 +33,16 @@ import { useNotamViews } from "./notam-views"
 import { AirportNotesSection } from "./own-notes"
 import { Fig, kg } from "./parts"
 import { RouteEnd } from "./route-end"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 const nameOf = (end: RunwayEndOf) => (end === "dep" ? "Departure" : "Arrival")
 
 /** The page with no brief: the pilot's notes, for this flight's runway once it is picked. */
 export function EndNotes({ end, dep, arr, flightId }: { end: RunwayEndOf; dep: string; arr: string; flightId: string | null }) {
+  const { route } = useAirportCode()
   return (
     <div className="space-y-4">
-      <RouteEnd end={end} route={routeRef(dep, arr)} flightId={flightId} title={`${nameOf(end)} · ${dep}–${arr}`} />
+      <RouteEnd end={end} route={routeRef(dep, arr)} flightId={flightId} title={`${nameOf(end)} · ${route(routeRef(dep, arr))}`} />
       <AirportNotesSection icao={end === "dep" ? dep : arr} />
     </div>
   )
@@ -52,7 +54,7 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
   const a = useFlightAnswers(b, prepared ? null : record.id)
   const { setSelectedId } = useDetailPanel()
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   const [now] = React.useState(Date.now)
   const icao = end === "dep" ? b.flight.dep : b.flight.arr
   const airport = useAirportByIcao(icao)
@@ -83,7 +85,7 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
         </div>
       </FormSection>
       <RouteEnd end={end} route={routeRef(b.flight.dep, b.flight.arr)} b={b} flightId={flightId} from={from} title={end === "dep" ? "Taxi and SID" : "STAR, Approach and Taxi"} />
-      {verdict && (
+      {verdict && !a.over && (
         <FormSection title="Weather">
           <VerdictRow v={verdict} wx={a.wx} clock={clock} now={now} />
         </FormSection>
@@ -98,9 +100,9 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
         <button type="button" onClick={() => setSelectedId("notams")} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[13px] text-muted-foreground active:bg-secondary/50">
           {picked.length + flagged.length === 0
             ? prepared
-              ? `Nothing found in ${from}'s bulletin. This flight's own is not in yet`
+              ? `Nothing in ${from}'s bulletin · yours not in yet`
               : rest > 0
-                ? `Nothing that affects this flight · ${rest} in the bulletin`
+                ? `Nothing for this flight · ${rest} in the bulletin`
                 : "None in the bulletin"
             : rest > 0
               ? `${rest} more in ${prepared ? `${from}'s` : "the"} bulletin`
@@ -108,9 +110,9 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
           <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
         </button>
       </FormSection>
-      <AirportNotesSection icao={icao} title={`${icao} · Your Notes`} />
+      <AirportNotesSection icao={icao} title={`${a.codes.short(icao)} · Your Notes`} />
       {end === "arr" && b.alternates.length > 0 && (
-        <FormSection title={`If Not ${icao}`}>
+        <FormSection title={`If Not ${a.codes.short(icao)}`}>
           {b.alternates.map((x) => {
             const v = a.verdicts.find((y) => y.role === "alternate" && y.icao === x.icao)
             return (
@@ -118,7 +120,7 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] tabular-nums">
                     <span className="font-semibold text-foreground">
-                      {x.icao}
+                      {a.codes.short(x.icao)}
                       {x.runway ? `/${x.runway}` : ""}
                     </span>{" "}
                     <span className="text-muted-foreground">{[x.approach, x.minima].filter(Boolean).join(" ")}</span>

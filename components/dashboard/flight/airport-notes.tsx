@@ -38,8 +38,8 @@ const ROWS: Record<RunwayEndOf, [ProcedureRow, string][]> = {
 }
 
 const NOTE_FIELDS = [
-  ["company", "Company", "The company's airport briefing, summarised"],
-  ["community", "Community", "What to look out for next time"],
+  ["company", "Company", "Add"],
+  ["community", "Community", "Add"],
 ] as const
 
 /** The next landing and the next departure here still to come, in the order they come. */
@@ -81,7 +81,7 @@ export function AirportCardNotes({ brief, icao, rwy }: { brief: FlightBrief; ica
                 <div key={`${icao}:${field}`}>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
                   <NoteText
-                    label={`${icao} ${label.toLowerCase()} notes`}
+                    label={`${brief.code(icao)} ${label.toLowerCase()} notes`}
                     value={own?.[field] ?? ""}
                     placeholder={prompt}
                     className="text-[13px]"

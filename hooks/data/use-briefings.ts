@@ -9,7 +9,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefing, getBriefingNote, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes } from "@/lib/db"
+import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
@@ -24,12 +24,12 @@ export const BRIEFING_KEYS = {
   note: (scope: BriefingNoteScope, ref: string) => `idb:${noteId(scope, ref)}`,
 }
 
-/** A briefing by id; `null` once IndexedDB has answered that there is none. */
+/** A flight's briefing by the flight's own briefing id (`getFlightBriefing`); `null` once IndexedDB has answered that there is none. */
 export function useBriefing(id: string | null) {
   const { isReady } = useDBReady()
   const { data, isLoading, mutate } = useSWR(
     isReady && id ? BRIEFING_KEYS.one(id) : null,
-    async () => ((await checkDBReady()) && id ? ((await getBriefing(id)) ?? null) : null),
+    async () => ((await checkDBReady()) && id ? ((await getFlightBriefing(id)) ?? null) : null),
     OPTS,
   )
   // No id asks nothing, and is ANSWERED: none (the page opened bare — from a
@@ -98,10 +98,6 @@ export function useStartingPick(flightId: string | null): [string | null, (pick:
 }
 
 /**
- * The briefings of several flights by id — the dashboard's duty, for the
- * alternates its OFPs plan. Read by key, never the whole table (each is ~65KB).
- */
-/**
  * Each briefing as last read this session (`null` — read, none), so the
  * Flight Deck draws a duty it has shown before in the render the timeline
  * chooses it; a new key's read only replaces it (Dec 2026: the deck's rows
@@ -109,26 +105,26 @@ export function useStartingPick(flightId: string | null): [string | null, (pick:
  */
 const briefingSeen = new Map<string, BriefingRecord | null>()
 
-export function useBriefingsByIds(ids: readonly string[]): BriefingRecord[] {
+/** The briefings of several flights, each under the FLIGHT's briefing id it was asked by. Read by key, never the whole table (each is ~65KB). */
+export function useBriefingsByIds(ids: readonly string[]): ReadonlyMap<string, BriefingRecord> {
   const { isReady } = useDBReady()
   const { data } = useSWR(
     isReady && ids.length > 0 ? `idb:briefing:some:${ids.join("|")}` : null,
     async () => {
       if (!(await checkDBReady())) return []
-      const found = await Promise.all(ids.map((id) => getBriefing(id)))
+      const found = await Promise.all(ids.map((id) => getFlightBriefing(id)))
       found.forEach((r, i) => briefingSeen.set(ids[i], r ?? null))
-      return found.filter((r): r is BriefingRecord => !!r)
+      return found.flatMap((r, i) => (r ? [{ id: ids[i], r }] : []))
     },
     OPTS,
   )
   const idsKey = ids.join("|")
-  const earlier = useMemo(() => {
-    if (!idsKey) return NO_BRIEFINGS
-    const out = idsKey.split("|").map((id) => briefingSeen.get(id)).filter((r): r is BriefingRecord => !!r)
-    return out.length ? out : NO_BRIEFINGS
-  }, [idsKey])
-  return data ?? earlier
+  return useMemo(() => {
+    const held = data ?? (idsKey ? idsKey.split("|").flatMap((id) => { const r = briefingSeen.get(id); return r ? [{ id, r }] : [] }) : [])
+    return held.length ? new Map(held.map((x) => [x.id, x.r])) : NONE_BY_ID
+  }, [data, idsKey])
 }
+const NONE_BY_ID: ReadonlyMap<string, BriefingRecord> = new Map()
 const NO_BRIEFINGS: BriefingRecord[] = []
 
 /**

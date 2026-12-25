@@ -66,13 +66,13 @@ export function StorageOfflineSection() {
 
   const kept =
     storage?.persisted === true
-      ? "Kept on this device"
+      ? undefined
       : storage?.persisted === false
-        ? "The browser may clear it when space runs low"
+        ? "The browser may clear it"
         : undefined
 
   return (
-    <ReadingPanel title="Storage & Offline" description="What this device keeps, and what works without a network.">
+    <ReadingPanel title="Storage & Offline">
       <FormSection>
         <ValueRow
           label="Storage"
@@ -82,11 +82,7 @@ export function StorageOfflineSection() {
         <ValueRow
           label="Offline Photo Reading"
           description={
-            ocr === "ready"
-              ? "Times can be read from a photo with no network."
-              : ocr === "failed"
-                ? "The download didn't finish. It needs a network."
-                : "About 28 MB. Downloaded on Wi-Fi, or now by hand."
+            ocr === "ready" ? undefined : ocr === "failed" ? "Didn't finish. Needs a network" : "About 28 MB"
           }
           action={
             ocr === "ready" ? (
@@ -112,10 +108,10 @@ export function StorageOfflineSection() {
         />
       </FormSection>
       {/* The windows `lib/db/housekeeping.ts` clears by, in the pilot's words. */}
-      <FormSection title="How Long Things Are Kept">
-        <ValueRow label="Flights, Notes, Crew" description="Until you delete them." value="Always" />
-        <ValueRow label="Briefings" description="The latest on each route stays, to prepare from." value="90 days" />
-        <ValueRow label="Accepted Report Changes" description="To put your own figure back." value="90 days" />
+      <FormSection title="Kept For">
+        <ValueRow label="Flights, Notes, Crew" value="Always" />
+        <ValueRow label="Briefings" description="The latest on each route stays" value="90 days" />
+        <ValueRow label="Accepted Report Changes" value="90 days" />
         <ValueRow label="Bin" value="30 days" />
       </FormSection>
     </ReadingPanel>

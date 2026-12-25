@@ -18,7 +18,7 @@ export function CancelledNote({ flight, onCancelled }: { flight: FlightLog; onCa
   if (!canCancel(flight) || !reportedFor(flight, openedAt, timesOn)) return null
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-      <span className="min-w-0 text-sm text-muted-foreground">Reported, but it didn&rsquo;t go?</span>
+      <span className="min-w-0 text-sm text-muted-foreground">Didn&rsquo;t go?</span>
       <Button size="sm" variant="outline" className="shrink-0" onClick={() => onCancelled(flight.id)}>
         Cancelled
       </Button>

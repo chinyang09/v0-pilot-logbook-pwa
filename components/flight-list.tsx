@@ -28,10 +28,8 @@ import { mutate } from "swr";
 import { CACHE_KEYS } from "@/hooks/data";
 import { Card, CardContent } from "@/components/ui/card";
 import { FlightCardBody } from "@/components/flight-card-body";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plane, Trash2, FileText } from "lucide-react";
+import { Trash2, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { isOperatedFlight } from "@/lib/utils/entry-type";
 import { flightBriefingId } from "@/lib/briefing/ids";
@@ -54,6 +52,7 @@ import { logbookNowIndex } from "@/lib/utils/logbook-now";
 import type { ScheduleEntry } from "@/types/entities/roster.types";
 import { DutyCardBody } from "@/components/duty-card-body";
 import { buildLogbookRows, type LogbookRow } from "@/lib/utils/logbook-rows";
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 type DutyRow = Extract<LogbookRow, { kind: "duty" }>;
 
@@ -898,6 +897,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
       [router],
     );
 
+    const codes = useAirportCode();
     // The context preview's actions.
     const handleQuickAction = useCallback(
       async (action: FlightQuickAction, source: FlightLog) => {
@@ -907,7 +907,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
         }
         if (action === "share") {
           const { shareFlight } = await import("@/lib/utils/share-flight");
-          const done = await shareFlight(source);
+          const done = await shareFlight(source, codes);
           if (done === "copied") showToast("Flight copied");
           if (done === "failed") showToast("Couldn't share this flight");
           return;
@@ -935,7 +935,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
             .catch(() => {});
         }
       },
-      [handleToggleLock, onEdit, newFlightPilotFlying]
+      [handleToggleLock, onEdit, newFlightPilotFlying, codes]
     );
 
     // FastScroll selection handler (year-based) with instant scrolling
@@ -1153,14 +1153,6 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
               })()}
             </div>
 
-            {/* What the cards' marks mean, once, under the last card: the sun
-                and moon counts and the pen were explained nowhere (the audit,
-                21 Dec 2026). */}
-            {rows.length > 0 && (
-              <p className="text-balance px-panel pt-3 text-center text-[11px] leading-snug text-muted-foreground">
-                Times in UTC · 1D, 1N day and night landings · pen signed · lock locked
-              </p>
-            )}
             {/* Bottom padding — minus the trailing gap every row wrapper
                 already carries, so the LAST card's edge rests on the same
                 line as the sidebar's lower end and the other panels' last

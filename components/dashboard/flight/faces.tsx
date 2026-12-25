@@ -55,6 +55,7 @@ import { formatScheduledDuration } from "@/components/flight-card-body"
 import { TimeTap } from "./time-tap"
 import { useStampNow } from "@/hooks/use-stamp-now"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useCardWidth } from "./card-width"
 import { OOOI_LABEL, canStampNow, nextOooi, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
@@ -151,7 +152,7 @@ export function legLine(
   if (!f) return null
   if (i === legNow(brief) && !f.inTime && !f.outTime) {
     const inbound = duty.lookups?.inbound
-    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
+    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
     // The flight number only — where it came from is the card's; the time it
     // landed is what decides the engines' idle and the APU on the turn. Its
     // arrival GATE is where our aeroplane is (the owner, Nov 2026: "one glance
@@ -172,7 +173,7 @@ export function legLine(
     // said first, it decides how the aeroplane is left.
     const stop = nightStopAfter(brief, i)
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
     const g = duty.lookups?.gates[f.id]
     const viaAirport = g?.status === "done" ? g.gates.onwardFlight : ""
     const next = o ? [o.flight.split(" ")[0], o.crew].filter(Boolean).join(" · ") : viaAirport
@@ -1325,9 +1326,11 @@ export interface CardRow {
 export function CardTable({ rows, inlineSub = false }: { rows: CardRow[]; inlineSub?: boolean }) {
   if (rows.length === 0) return null
   return (
-    <dl>
+    // Two columns, read down and then across, wherever it has the room — off
+    // its OWN width (CSS columns), so a table beside another stays one.
+    <dl className="[column-gap:2.5rem] [columns:20rem_2]">
       {rows.map((r, i) => (
-        <div key={r.label} className={cn("flex items-baseline justify-between gap-4 py-1.5", i < rows.length - 1 && "border-b border-border/50")}>
+        <div key={r.label} className={cn("flex break-inside-avoid items-baseline justify-between gap-4 py-1.5", i < rows.length - 1 && "border-b border-border/50")}>
           <dt className="shrink-0 text-[13px] text-muted-foreground">{r.label}</dt>
           <dd className={cn("min-w-0 text-right", inlineSub && "flex items-baseline justify-end gap-2")}>
             {inlineSub && r.sub && <span className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
@@ -1397,7 +1400,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const inbound = duty.lookups?.inbound
-  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
+  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
   if (line?.kind === "inbound") {
     rows.push({
       label: "Inbound",
@@ -1414,7 +1417,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // connecting flight").
   if (line?.kind === "onward") {
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
     rows.push({
       label: "Next Flight",
       value: line.next || "Night stop",
@@ -1681,9 +1684,9 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
       type="button"
       onClick={() => openFlight(f.id)}
       aria-label={`Open ${f.flightNumber || "flight"}`}
-      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
+      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2"
     >
-      Open
+      <span className="max-[350px]:hidden">Open</span>
       <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
     </button>
   )
@@ -1706,64 +1709,36 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
  * the screen's width (`useIsDesktop`), so narrowing the deck's side of the
  * iPad split squeezed two legs into a column with room for one, their codes,
  * gates and times drawn over each other (the owner's recording, 22 Dec 2026).
- * The card measures itself (`useCardLegsWidth`); the dots at its foot read
+ * The card measures itself (`card-width.ts`); the dots at its foot read
  * the same width. Until it has been measured, the screen decides, as before.
  */
 const TWO_LEGS_MIN_PX = 480
-let cardLegsWidth: number | null = null
-const cardLegsListeners = new Set<() => void>()
-function setCardLegsWidth(w: number | null) {
-  if (w === cardLegsWidth) return
-  cardLegsWidth = w
-  for (const l of cardLegsListeners) l()
-}
-function subscribeCardLegs(l: () => void) {
-  cardLegsListeners.add(l)
-  return () => {
-    cardLegsListeners.delete(l)
-  }
-}
+/** Every leg at once where each still has this much: a four-sector day across an iPad held sideways. */
+const LEG_MIN_PX = 270
 function useCardLegsPerPage(count: number): number {
-  const wide = useIsDesktop()
-  const width = React.useSyncExternalStore(subscribeCardLegs, () => cardLegsWidth, () => null)
+  const screen = useIsDesktop()
+  const width = useCardWidth()
   if (count < 2) return 1
-  return (width === null ? wide : width >= TWO_LEGS_MIN_PX) ? 2 : 1
-}
-/** The card's legs report their width while they are on screen. */
-function useCardLegsWidth(): React.RefObject<HTMLDivElement | null> {
-  const ref = React.useRef<HTMLDivElement | null>(null)
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const measure = () => setCardLegsWidth(Math.round(el.getBoundingClientRect().width))
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => {
-      ro.disconnect()
-      setCardLegsWidth(null)
-    }
-  }, [])
-  return ref
+  if (width === null) return screen ? 2 : 1
+  return width < TWO_LEGS_MIN_PX ? 1 : width >= count * LEG_MIN_PX ? count : 2
 }
 
 export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: FlightBrief; openFlight: (id: string) => void; duty?: React.ReactNode }) {
   const { duty } = brief
   const count = duty.legs.length
   const per = useCardLegsPerPage(count)
-  const widthRef = useCardLegsWidth()
   const [page, setPage] = useRememberedPage(`flight:${duty.atMs}`, legNow(brief), count)
   if (duty.atMs === null) return <p className="py-1 text-[13px] text-muted-foreground">Nothing rostered</p>
   // The leg's Open goes with the LEG, its dots under it (not swiped); the
   // duty's table follows the pager, apart from it (the owner, Nov 2026: Open
   // "should not be in duty & FDP area").
   return (
-    <div ref={widthRef}>
+    <div>
       {/* No eyebrow: the leg's day is the card's own, large; which leg, its dots at the foot. */}
       {count === 0 ? (
         <>
           <p className="truncate text-[21px] font-bold leading-tight tracking-tight text-foreground" data-morph="fl-route">
-            {(chainOf(brief).route ?? "").split("-").filter(Boolean).join(" – ") || "—"}
+            {(chainOf(brief).route ?? "").split("-").filter(Boolean).map((c) => brief.code(c)).join(" – ") || "—"}
           </p>
         </>
       ) : (
@@ -2193,7 +2168,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
     <div className={cn("flex flex-col", !fill && "min-h-0 flex-1")}>
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
+          <span className="block truncate text-[13px] font-semibold max-[350px]:text-[12px]" data-morph={`lim-name-${r.id}`}>
             {r.short}
           </span>
           {/* Narrow, what is LEFT takes the line under the name, in its

@@ -7,6 +7,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useFlights } from "@/hooks/data"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { useDayKey } from "@/hooks/use-day-key"
 import { formatDay, utcDayOfKey } from "@/lib/utils/date"
 import { formatMinutesDisplay } from "@/lib/utils/time"
@@ -15,6 +16,7 @@ import type { FlightTogether } from "@/lib/utils/crew-history"
 
 /** One flight of a history — its day over its number and route — opening it in the logbook. */
 export function FlightLink({ label, flight }: { label: string; flight: FlightTogether }) {
+  const { route } = useAirportCode()
   return (
     <Link
       href={`/logbook?selected=${encodeURIComponent(flight.flightId)}`}
@@ -25,7 +27,7 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
         <span className="min-w-0">
           <span className="block truncate text-foreground">{formatDay(flight.date)}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {[flight.flightNumber, flight.route.replace("-", "–")].filter(Boolean).join(" · ")}
+            {[flight.flightNumber, route(flight.route)].filter(Boolean).join(" · ")}
           </span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -35,14 +37,17 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
 }
 
 /** Every flight of a history, as the logbook's own search of it: its list, how many, and the hours they come to. */
-export function AllFlightsLink({ search }: { search: string }) {
+export function AllFlightsLink({ search, label = "All Flights", value }: { search: string; label?: string; /** How many. */ value?: string }) {
   return (
     <Link
       href={`/logbook?q=${encodeURIComponent(search)}`}
       className="row-divider relative flex items-center justify-between gap-3 px-4 py-3.5 text-foreground hover:bg-secondary/50"
     >
-      All Flights
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+      {label}
+      <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
+        {value}
+        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+      </span>
     </Link>
   )
 }
@@ -76,10 +81,9 @@ export function AircraftHistory({ registration }: { registration: string }) {
   return (
     <FormSection title="Flown by You">
       {h.last && <FlightLink label="Last Flown" flight={h.last} />}
-      {h.last && <ReadOnlyRow label="Flights" value={times(h.count, h.year)} />}
+      {h.last && (h.count > 1 ? <AllFlightsLink search={registration} label="Flights" value={times(h.count, h.year)} /> : <ReadOnlyRow label="Flights" value="1" />)}
       {h.blockMinutes > 0 && <ReadOnlyRow label="Block" value={formatMinutesDisplay(h.blockMinutes, display.timeFormat)} />}
       {h.next && <FlightLink label="Next" flight={h.next} />}
-      {h.count > 1 && <AllFlightsLink search={registration} />}
     </FormSection>
   )
 }

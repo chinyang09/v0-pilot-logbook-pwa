@@ -32,9 +32,9 @@ import { HeaderSearch } from "@/components/ui/header-search"
 import { pairStart, usePanelDualMonth, usePanelSideCalendar } from "@/lib/layout/panel-mode"
 import { MONTH_PANE_MAX_PX, SIDE_CALENDAR_COLUMN } from "@/lib/layout/panel-widths"
 import { MonthStack } from "@/components/month-stack"
-import { parseYMDLocal as parseDateLocal, formatLocalYMD } from "@/lib/utils/date"
+import { parseYMDLocal as parseDateLocal } from "@/lib/utils/date"
 import { ChoicePicker } from "@/components/ui/option-menu"
-import { setDutiesView, useCalendarDuties, useListDuties } from "@/hooks/use-calendar-spans"
+import { setDutiesView, useCalendarDuties, useCalendarToday, useListDuties } from "@/hooks/use-calendar-spans"
 import { deleteScheduleEntry, discardUntouchedFlight, restoreScheduleEntry } from "@/lib/db"
 import { forgetBlankFlight, rememberBlankFlight } from "@/lib/utils/blank-flight"
 import { showUndoToast } from "@/lib/utils/undo-toast"
@@ -456,15 +456,17 @@ export default function LogbookPage() {
   }, [])
 
   // The calendar's Today: the month that holds it, and the list at it.
+  const calendarToday = useCalendarToday()
   const handleToday = useCallback(() => {
-    const now = new Date()
+    const today = calendarToday()
+    const now = parseDateLocal(today)
     // In dual mode the panes are a fixed odd|even pair: anchor on its start.
     const month = dualMonthRef.current ? pairStart(now.getMonth()) : now.getMonth()
     const next = { year: now.getFullYear(), month }
     setSelectedMonth(next)
     selectedMonthRef.current = next
-    handleDateSelect(formatLocalYMD(now))
-  }, [handleDateSelect])
+    handleDateSelect(today)
+  }, [handleDateSelect, calendarToday])
 
   // A flight opened from ELSEWHERE — a note's "Open flight", Next Leg, a link
   // with ?selected= — was lit in the list but left wherever the list was, so
@@ -538,6 +540,7 @@ export default function LogbookPage() {
     const cardOf = crewCardResolver(personnel)
     const nameOf = new Map(personnel.map((p) => [p.id, p.name]))
     return {
+      todayUtc: new Date().toISOString().slice(0, 10),
       placesOf: (icao) => {
         const a = airports.get(icao.toUpperCase())
         return a ? [a.name.replace(/\s+(International\s+)?Airport$/i, ""), a.city, placeName(a.icao, a.city), a.state, countryName(a.country)] : []
@@ -804,7 +807,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={SearchX}
           title="No Matching Flights"
-          description="Every word must match. Try a place, a name, a date, “ILS 20R” or “unsigned”."
+          description="Try a place, a name, a date, “ILS 20R” or “unsigned”."
           action={
             <Button variant="outline" size="sm" onClick={clearAllFilters}>
               Clear Search
@@ -815,7 +818,7 @@ export default function LogbookPage() {
         <EmptyState
           icon={Plane}
           title="No Flights Logged"
-          description="Import your roster and logbook reports, or a LogTen export. Or add one by hand."
+          description="Import your reports, or add one by hand."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm" onClick={() => router.push("/import")}>

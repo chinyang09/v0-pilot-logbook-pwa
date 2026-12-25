@@ -1,11 +1,12 @@
 "use client"
 
-import { useMemo, useSyncExternalStore } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useScheduleEntries } from "@/hooks/data"
 import { useDayKey } from "@/hooks/use-day-key"
 import { utcDayOfKey } from "@/lib/utils/date"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { dayKeyAt } from "@/lib/utils/roster/roster-days"
 import { buildCalendarSpans, type CalendarSpan } from "@/lib/utils/roster/calendar-bars"
 
 /**
@@ -97,6 +98,17 @@ export function useListDuties(): boolean {
 }
 
 /**
+ * Today on the calendar's OWN clock — the one its bars are laid out in. On
+ * Zulu its days are UTC days, so until 0800 in Singapore today is still
+ * yesterday's square: read off the phone's date it lit tomorrow, and Today
+ * went there, while the flight being flown stood a day to the left.
+ */
+export function useCalendarToday(): () => string {
+  const zulu = usePreferences().preferences.display.useZuluTime ?? true
+  return useCallback(() => dayKeyAt(Date.now(), { zulu }), [zulu])
+}
+
+/**
  * The spans a month calendar draws: the logbook's flights and the roster's
  * duties, in the clock the pilot reads (Zulu → UTC days), filtered by the
  * Duties toggle.
@@ -105,10 +117,12 @@ export function useCalendarSpans(flights: readonly FlightLog[]): CalendarSpan[] 
   const { scheduleEntries } = useScheduleEntries()
   const { preferences } = usePreferences()
   const zulu = preferences.display.useZuluTime ?? true
+  const iata = preferences.display.airportIdentifier === "iata"
   const duties = useCalendarDuties()
-  const todayUtc = utcDayOfKey(useDayKey())
+  const dayKey = useDayKey()
+  const todayUtc = utcDayOfKey(dayKey)
   return useMemo(
-    () => buildCalendarSpans(scheduleEntries, flights, { zulu }, { duties, todayUtc }),
-    [scheduleEntries, flights, zulu, duties, todayUtc]
+    () => buildCalendarSpans(scheduleEntries, flights, { zulu }, { duties, todayUtc, iata }),
+    [scheduleEntries, flights, zulu, duties, todayUtc, iata]
   )
 }

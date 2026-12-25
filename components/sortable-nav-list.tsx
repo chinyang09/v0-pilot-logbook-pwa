@@ -105,7 +105,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
       </div>
 
       <p className="pt-2 text-xs text-muted-foreground">
-        Drag a tab sideways to move it.
+        Drag to reorder
       </p>
 
       {available.length > 0 && (
@@ -130,7 +130,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
               )
             })}
           </div>
-          {!canAdd && <p className="pt-2 text-xs text-muted-foreground">Remove a tab to add another.</p>}
+          {!canAdd && <p className="pt-2 text-xs text-muted-foreground">Four at most</p>}
         </>
       )}
     </div>

@@ -110,7 +110,7 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
       <div className="space-y-4 px-panel pt-4">
         <CrewFormBody
           formData={formData}
-          existingSelfId={form.existingSelfId}
+          mayBeMe={form.mayBeMe}
           updateField={form.updateField}
           handleIsMeChange={form.handleIsMeChange}
           toggleRole={form.toggleRole}

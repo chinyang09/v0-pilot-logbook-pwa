@@ -38,6 +38,7 @@ import { formatDay, formatDayRange, formatLocalYMD, parseYMDLocal } from "@/lib/
 import { stationLocal } from "@/lib/utils/station-local";
 import { dutiesOnDays, homeDayOf, knownCodes, utcDateFor, type KnownCode } from "@/lib/utils/roster/stand-down";
 import { showUndoToast } from "@/lib/utils/undo-toast";
+import { isOpenDay } from "@/lib/utils/roster/days-off";
 import { MAX_PERIOD_DAYS, daysBetween, planDutyPeriod } from "@/lib/utils/duty-period";
 
 /**
@@ -49,12 +50,16 @@ import { MAX_PERIOD_DAYS, daysBetween, planDutyPeriod } from "@/lib/utils/duty-p
  */
 const DUTY_TYPES: { value: DutyType; label: string }[] = [
   { value: "standby", label: "Standby" },
+  { value: "backup", label: "Backup" },
   { value: "training", label: "Training" },
   { value: "ground", label: "Ground Duty" },
   { value: "positioning", label: "Positioning" },
   { value: "leave", label: "Leave" },
   { value: "off", label: "Day Off" },
 ];
+
+/** Kinds that may have no hours yet: an Available Day, a course still to be timed. */
+const HOURS_OPTIONAL = new Set<DutyType>(["ground", "training"]);
 
 /** Kinds that occupy a window of the day rather than the whole of it. */
 const HAS_WINDOW = new Set<DutyType>([
@@ -169,18 +174,26 @@ export function DutyDetailPanel({
       ? (stationLocal(Date.parse(`${from}T${time}:00Z`) + (nextDay ? 86_400_000 : 0), { offsetHours: 8, code: "WSSS", home: true }, { ...display, useZuluTime: true }) ?? undefined)
       : undefined;
 
-  // Leave or a day off is INSTEAD of what was rostered then: said, each with
-  // its switch, and taken off as it is saved.
+  // Leave or a day off is INSTEAD of what was rostered then, and any duty
+  // instead of a Backup or an Available Day: said, each with its switch, and
+  // taken off as it is saved.
   const { flights } = useFlights();
   const timesOn = useCheckTimes();
   const moved = isNew || from !== base.from || to !== base.to || dutyType !== base.dutyType;
   const rostered = useMemo(
-    () => (NOT_WORKING.has(dutyType) && moved ? dutiesOnDays(flights, all.filter((e) => !entries.some((own) => own.id === e.id)), from, to, timesOn) : []),
-    [dutyType, moved, flights, all, entries, from, to, timesOn],
+    () => {
+      if (!moved || !from || !to) return [];
+      const others = all.filter((e) => !entries.some((own) => own.id === e.id));
+      if (NOT_WORKING.has(dutyType)) return dutiesOnDays(flights, others, from, to, timesOn);
+      if (dutyType === "backup") return [];
+      const at = (day: string) => (wantsWindow && isValidHHMM(start) ? homeDayOf(Date.parse(`${day}T${start}:00Z`)) : day);
+      return dutiesOnDays([], others.filter(isOpenDay), at(from), at(to), timesOn);
+    },
+    [dutyType, wantsWindow, start, moved, flights, all, entries, from, to, timesOn],
   );
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 
-  // Why Save is unavailable, said out loud. The rows' placeholders ("BKUP",
+  // Why Save is unavailable, said out loud. The rows' placeholders ("SBYC",
   // "06:00", "18:00") read as filled-in values, so an unavailable Save with
   // no reason looked like the form was broken.
   const missing: string[] = [];
@@ -188,7 +201,7 @@ export function DutyDetailPanel({
   if (!to || (from && to < from)) missing.push("a last day on or after the first");
   else if (dayCount > MAX_PERIOD_DAYS) missing.push(`a period of at most ${MAX_PERIOD_DAYS} days`);
   if (!dutyCode.trim()) missing.push("a code");
-  if (wantsWindow) {
+  if (wantsWindow && !(HOURS_OPTIONAL.has(dutyType) && !start && !end)) {
     if (!isValidHHMM(start)) missing.push("a start time");
     if (!isValidHHMM(end)) missing.push("an end time");
     else if (isValidHHMM(start) && start === end) missing.push("an end time different from the start");
@@ -208,8 +221,8 @@ export function DutyDetailPanel({
         dutyType,
         dutyCode: dutyCode.trim().toUpperCase(),
         dutyDescription: description.trim() || undefined,
-        reportTime: wantsWindow ? start : undefined,
-        debriefTime: wantsWindow ? end : undefined,
+        reportTime: wantsWindow && start ? start : undefined,
+        debriefTime: wantsWindow && end ? end : undefined,
       };
       const plan = planDutyPeriod({ editing: entries, all, from, to, fields });
       let firstId = plan.firstId;
@@ -298,7 +311,7 @@ export function DutyDetailPanel({
           label="Code"
           value={dutyCode}
           onChange={(v) => set("dutyCode", v)}
-          placeholder={codes[0]?.code ?? "BKUP"}
+          placeholder={codes[0]?.code ?? "SBYC"}
           uppercase
           required
         />
@@ -325,7 +338,7 @@ export function DutyDetailPanel({
           label="Description"
           value={description}
           onChange={(v) => set("description", v)}
-          placeholder={codes[0]?.description || "Backup standby"}
+          placeholder={codes[0]?.description || "Optional"}
         />
       </FormSection>
 
@@ -352,13 +365,13 @@ export function DutyDetailPanel({
 
       {wantsWindow && (
         <FormSection title={dayCount > 1 ? "Window Each Day (UTC)" : "Window (UTC)"}>
-          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} description={atHome(start, false)} required />
+          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} description={atHome(start, false)} required={!HOURS_OPTIONAL.has(dutyType)} />
           <TimeRow
             label="End"
             value={end}
             onChange={(v) => set("end", v)}
-            description={atHome(end, isValidHHMM(start) && end <= start) ?? "Before the start means the next day."}
-            required
+            description={atHome(end, isValidHHMM(start) && end <= start)}
+            required={!HOURS_OPTIONAL.has(dutyType)}
           />
         </FormSection>
       )}

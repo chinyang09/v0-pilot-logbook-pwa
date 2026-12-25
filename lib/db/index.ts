@@ -122,6 +122,7 @@ export {
 
 export {
   getBriefing,
+  getFlightBriefing,
   getRouteBriefings,
   saveBriefing,
   getNotamRegister,
@@ -190,6 +191,7 @@ export {
 
 // Re-export roster stores - discrepancies
 export {
+  ensureDiscrepancy,
   resolveDiscrepancy,
   unresolveDiscrepancy,
   setDiscrepancyHolding,

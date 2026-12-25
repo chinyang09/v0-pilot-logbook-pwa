@@ -56,7 +56,7 @@ export function FigureRow({
   const body = (
     <>
       <span className="min-w-0 flex-1 text-left">
-        <span className="block truncate text-[15px] text-foreground">{label}</span>
+        <span className="block text-[15px] leading-tight text-foreground">{label}</span>
         {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
       </span>
       <span className={cn(YEAR_COL, "text-[15px] tabular-nums text-muted-foreground")}>{year ?? ""}</span>

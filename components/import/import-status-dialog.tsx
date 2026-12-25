@@ -281,9 +281,9 @@ function TotalsCheck({ check }: { check: ReportTotalsCheck }) {
       </table>
       <p className="mt-1.5 text-[11px] text-muted-foreground">
         {check.matches
-          ? "The logbook agrees with every figure."
+          ? "Every figure agrees"
           : generatedBeforeEnd
-            ? `Generated ${formatDayAt(check.generatedAt!, "Asia/Singapore", { weekday: false })}: after that the report is its schedule, so a change since is a difference.`
+            ? `Report of ${formatDayAt(check.generatedAt!, "Asia/Singapore", { weekday: false })}, the schedule after that`
             : "The logbook differs from the report where marked."}
       </p>
     </section>

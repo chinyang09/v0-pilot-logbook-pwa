@@ -78,7 +78,7 @@ import { useRouter } from "next/navigation";
 import { showToast } from "@/lib/utils/undo-toast";
 import { importBriefingFile, isBriefingFile } from "@/lib/briefing/import";
 import { importsMessage } from "@/lib/briefing/revision";
-import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft";
+import { briefingNumberChanges, confirmAircraftChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft";
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
@@ -86,6 +86,7 @@ import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
+import { useAirportCode } from "@/hooks/use-airport-code";
 
 interface Props {
   /** Where the button is mounted — affects success-message wording. */
@@ -121,6 +122,7 @@ function seatFromRank(rank: string): Pick<Personnel, "roles" | "defaultPIC" | "d
  */
 export function ImportFlow({ context = "shared", onComplete, request, onBusyChange, onResetPicker }: Props) {
   const router = useRouter();
+  const codes = useAirportCode();
   const [progress, setProgress] = useState<ImportStage | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [pendingPlan, setPendingPlan] = useState<PlannedImport | null>(null);
@@ -345,7 +347,10 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           await refreshBriefingCaches();
           // A flight logged on another aeroplane than its OFP: asked, never written unasked.
           const changed = await confirmAircraftChanges(saved.flatMap((s) => s.aircraftChanges));
-          if (changed || saved.some((s) => s.aircraft)) void refreshAllData();
+          // The same leg under another number: asked too, or its brief is on a flight nobody has.
+          let renumbered = false;
+          for (const s of saved) renumbered = (await confirmNumberChanges(await briefingNumberChanges(s.record))) || renumbered;
+          if (changed || renumbered || saved.some((s) => s.aircraft)) void refreshAllData();
         }
         files = files.filter((f) => !briefingFiles.includes(f));
         if (failed.length) {
@@ -359,7 +364,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         }
         const last = saved[saved.length - 1];
         const r = last.record;
-        showToast(importsMessage(saved));
+        showToast(codes.text(importsMessage(saved)));
         if (files.length === 0) {
           setBusy(false);
           onResetPicker();
@@ -717,7 +722,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         onResetPicker();
       }
     },
-    [handleExecute, runLogtenParse, onResetPicker, router]
+    [handleExecute, runLogtenParse, onResetPicker, router, codes]
   );
 
   const confirmSubject = useCallback(async () => {

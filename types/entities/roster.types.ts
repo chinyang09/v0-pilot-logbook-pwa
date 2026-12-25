@@ -10,7 +10,8 @@ import type { DutyDiscretion, SyncStatus } from "./flight.types"
 
 export type DutyType =
   | "flight"      // Regular flight duty
-  | "standby"     // BKUP, SBYG, etc.
+  | "standby"     // SBYC, SBYG, etc.
+  | "backup"      // BKUP: a free day the company may still put something on
   | "training"    // EBT1, EBT2, simulator
   | "leave"       // ALL, CCL, CSL
   | "off"         // LOFF, OOFF
@@ -43,6 +44,7 @@ export type DiscrepancyType =
   | "missing_in_schedule" // In logbook but not in schedule
   | "stale_report"        // Older report tried to overwrite newer data
   | "aircraft_mismatch"   // Logged on another aeroplane than the day's published schedule (a note, never a change)
+  | "detail_check"        // A likely slip the pilot said is right (`flight-check.ts`) — only ever stored settled
   // Kept on the record permanently rather than resolved-and-forgotten: these
   // are the pilot's own account of the sector, and a licence submission is
   // checked against them. Recorded whichever way the user decided.

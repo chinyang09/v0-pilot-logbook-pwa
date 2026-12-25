@@ -77,6 +77,7 @@ class ChartErrorBoundary extends Component<
 export default function FDPPage() {
   const {
     allDutyPeriods,
+    heldDates,
     forecast,
     isLoading,
   } = useFDPData()
@@ -184,6 +185,7 @@ export default function FDPPage() {
       setDetailContentRef.current(
         <LegalityCheckPanel
           dutyPeriods={allDutyPeriods}
+          held={heldDates}
           flightsById={flightsById}
           currencies={currencies}
           initial={draftRef.current}
@@ -204,7 +206,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, isLoading, recording, allDutyPeriods, flightsById, currencies, keepDraft, closeCheck, takeResult])
+  }, [quickCheckOpen, isLoading, recording, allDutyPeriods, heldDates, flightsById, currencies, keepDraft, closeCheck, takeResult])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open
@@ -266,6 +268,7 @@ export default function FDPPage() {
               scenario={timelineScenario}
               onClearScenario={() => setScenarioResult(null)}
               currencies={currencies}
+              held={heldDates}
               onRecord={record}
             />
           </ChartErrorBoundary>
@@ -273,7 +276,7 @@ export default function FDPPage() {
           <EmptyState
             icon={TrendingUp}
             title="No Duty Periods Yet"
-            description="Log or import flights to see FDP."
+            description="Import your roster, or log a flight."
           />
         ) : null}
       </div>

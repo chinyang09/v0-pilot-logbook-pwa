@@ -22,7 +22,7 @@ import useSWR from "swr"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { expectedInMs } from "@/lib/utils/flight-day"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
@@ -53,6 +53,8 @@ import { AircraftDefects, OwnNote } from "./own-notes"
 import { RecheckButton } from "@/components/ui/recheck-button"
 import { NotamRow } from "./notam-row"
 import { Blocks, Fig, Fold, FoldButton, kg, Line, useBriefingWeather } from "./parts"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 /* ── the aeroplane ───────────────────────────────────────────────────────── */
 
@@ -104,6 +106,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   const other = q.flight?.aircraftReg && q.ofpRegistration && normalizeRegistration(q.flight.aircraftReg) !== normalizeRegistration(q.ofpRegistration) ? q.ofpRegistration : ""
   const offMs = q.offMs
   const reg = normalizeRegistration(registration)
+  const { short } = useAirportCode()
 
   const own = React.useMemo(() => {
     const b = q.before ? withProvisionalTimes([q.before])[0] : null
@@ -123,7 +126,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
   const whereabouts = data?.status === "done" ? data.whereabouts : null
-  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs }), [whereabouts, own, offMs])
+  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, code: short }), [whereabouts, own, offMs, short])
   const status: AircraftAnswer["status"] = !reg
     ? "none"
     : gone || past
@@ -153,7 +156,7 @@ function whereLine(a: AircraftAnswer, clock: (ms: number) => string): string {
   const { answer: w } = a
   if (a.status === "loading") return "Finding it…"
   if (a.status === "failed") return "Could not be checked"
-  if (a.status === "early") return "Its position shows from a day before"
+  if (a.status === "early") return "Shown from a day before"
   if (a.status === "gone") return a.flown ? "Flown" : "Off blocks"
   if (a.status === "none") return a.registration ? "Not tracked" : ""
   if (w.arrivalMs === null) return w.headline
@@ -198,7 +201,7 @@ export function aircraftAnswerLine(a: AircraftAnswer, defects: string, clock: (m
 export function AircraftSection({ question, b }: { question: AircraftQuestion; b: Briefing | null }) {
   const a = useAircraftAnswer(question)
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   // The rule is the pilot's (Settings › Company Rules); a note per TYPE says
   // what it cannot, since engines differ.
   const w = a.answer
@@ -215,7 +218,7 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
         {a.type && <Line label="Type">{a.type}</Line>}
         {a.other && (
           <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning" role="status">
-            OFP {b?.flight.ofpVersion} is planned on {a.other}. Its fuel and weights are that aeroplane&apos;s.
+            OFP {b?.flight.ofpVersion} is planned on {a.other}
           </p>
         )}
       </FormSection>
@@ -250,13 +253,12 @@ export function AircraftSection({ question, b }: { question: AircraftQuestion; b
               </Line>
             )}
             {idle && <Line label="Warm-Up">{idle.text}</Line>}
-            {a.status === "done" && w.late && <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning">Under 30 minutes to turn it round by your STD.</p>}
+            {a.status === "done" && w.late && <p className="row-divider px-4 py-2.5 text-[13px] text-status-warning">Under 30 min to turn round</p>}
             {a.type && (
               <OwnNote
                 label={`Warm-Up Note · ${a.type}`}
                 value={warmUp?.notes ?? ""}
-                placeholder="Anything this engine needs besides"
-                foot={rule.longMin === null ? "Set the idle minutes in Settings › Company Rules." : undefined}
+                placeholder="Add"
                 onCommit={(t) => save(a.type, t)}
               />
             )}
@@ -286,7 +288,13 @@ export interface FlightAnswers {
   plan: FuelPlan
   reasons: FuelReason[]
   verdict: FuelVerdict
+  /** Airports as the pilot reads them, for the lines made of these. */
+  codes: AirportCodes
+  /** On blocks hours ago: today's forecasts and "not in yet" are nothing to a flight that is flown. */
+  over: boolean
 }
+
+const OVER_AFTER_MS = 3 * 3_600_000
 
 const PLANNED: FuelChoice = { blockKg: null, zfwKg: null }
 
@@ -300,9 +308,12 @@ export function useFuelChoice(flightId: string | null): FuelChoice {
 /** @param flightId the briefing's id, whose own block and ZFW are kept under it; null for one prepared from another flight's. */
 export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAnswers {
   const wx = useBriefingWeather(b)
+  const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
   const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
   const info = useAirportInfo(ends, true)
+  const [opened] = React.useState(Date.now)
+  const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs), [b, wx.briefs])
   const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(info).map(([id, i]) => [id, i?.runways.map((r) => r.id)]))), [b, info])
   const sigmets = React.useMemo(() => {
@@ -325,13 +336,18 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
       destination: holds ? { text: concernText(holds), belowMinima: holds.severity === "unsuitable" } : null,
       alternates,
       others: [
-        ...notams.filter((n) => n.fuel && n.severity !== "note").map((n) => ({ about: n.location, text: /only .* open$/.test(n.headline) ? `${n.headline}: arrivals share one runway.` : /CTOT/.test(n.headline) ? `${n.headline}: a slot can hold you on the ground.` : `${n.headline}.`, severity: n.severity === "stop" ? ("stop" as const) : ("caution" as const) })),
-        ...sigmets.filter((s) => s.onRoute).map((s) => ({ about: "Route", text: `${s.phenomenon} ${s.where}: allow for going round it.`, severity: "caution" as const })),
+        ...notams.filter((n) => n.fuel && n.severity !== "note").map((n) => ({ about: n.location, text: /only .* open$/.test(n.headline) ? `${n.headline}: one runway to land on.` : /CTOT/.test(n.headline) ? `${n.headline}: slot.` : `${n.headline}.`, severity: n.severity === "stop" ? ("stop" as const) : ("caution" as const) })),
+        ...sigmets.filter((s) => s.onRoute).map((s) => ({ about: "Route", text: `${s.phenomenon} ${s.where}.`, severity: "caution" as const })),
       ],
     })
     return { reasons, verdict: fuelVerdict(b, plan, alternates, reasons) }
   }, [b, plan, verdicts, notams, sigmets])
-  return React.useMemo(() => ({ wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict }), [wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
+  return React.useMemo(() => {
+    // The reasons are worked out in ICAO and said in the pilot's own.
+    const named = [b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)]
+    const say = (t: string) => codes.text(t, named)
+    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
+  }, [b, codes, over, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
 }
 
 export const toneClass = (t: Tone | "note" | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : t === "new" ? "text-primary" : undefined)
@@ -354,8 +370,8 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
   const bad = main.filter((v) => v.tone).sort((x, y) => rank(x) - rank(y))
   const words = (v: StationVerdict) => concernText(worstConcern(v.concerns)!)
   // An alternate that will not do is a different day from a destination that will not.
-  const named = (v: StationVerdict) => (v.role === "alternate" ? `Alternate ${v.icao}` : v.icao)
-  const unread = [...new Set(main.filter((v) => !v.tone && v.taf !== "covers").map((v) => v.icao))]
+  const named = (v: StationVerdict) => (v.role === "alternate" ? `Alternate ${a.codes.short(v.icao)}` : a.codes.short(v.icao))
+  const unread = [...new Set(main.filter((v) => !v.tone && v.taf !== "covers").map((v) => a.codes.short(v.icao)))]
   const enroute = a.verdicts.filter((v) => v.role === "enroute" && v.tone).length
   const lead = bad[0]
   return {
@@ -363,7 +379,7 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
     tone: lead?.tone,
     parts: parts(
       lead?.tone === "stop" && words(lead),
-      ...bad.slice(1, 4).map((v) => ({ text: `${v.icao} ${words(v)}`, tone: v.tone })),
+      ...bad.slice(1, 4).map((v) => ({ text: `${a.codes.short(v.icao)} ${words(v)}`, tone: v.tone })),
       bad.length > 4 && `${bad.length - 4} more`,
       a.sigmets.length > 0 && { text: `${a.sigmets.length} SIGMET${a.sigmets.length > 1 ? "s" : ""}`, tone: a.sigmets.some((s) => s.onRoute) ? "caution" : null },
       enroute > 0 && `${enroute} en route`,
@@ -376,13 +392,14 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
 export function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: FlightAnswers["wx"]; clock: (ms: number) => string; now: number; say?: string }) {
   const [open, setOpen] = React.useState(false)
   const name = useAirportByIcao(v.icao)?.name ?? ""
+  const { code } = useAirportCode()
   const brief = wx.briefs.find((s) => s.station === v.icao)
   return (
     <div className="row-divider">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-12 w-full items-start gap-2 px-4 py-2.5 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-foreground">
-            {v.icao}
+            {code(v.icao)}
             {name ? <span className="font-normal text-muted-foreground"> · {name}</span> : null}
           </span>
           {v.concerns.map((c, i) => (
@@ -414,7 +431,7 @@ export function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: 
 export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: FlightAnswers; prepared?: boolean }) {
   const { wx, verdicts, sigmets } = a
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   const [now] = React.useState(Date.now)
   const [quiet, setQuiet] = React.useState(false)
   const ends = verdicts.filter((v) => v.role === "departure" || v.role === "destination").sort((x) => (x.role === "destination" ? -1 : 1))
@@ -455,12 +472,14 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
         {sigmets.length === 0 && (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
             {prepared
-              ? "They come with this flight's own brief."
+              ? "Not in yet"
               : b.sigmets === undefined
-              ? "Import this package again to read its SIGMETs."
+              ? a.over
+                ? "Not kept from this PDF"
+                : "Import this PDF again to read them"
               : b.sigmets.length
-                ? "None over your route at your times. They last a few hours, so check for newer ones."
-                : "The package carries none. They last a few hours, so check for newer ones."}
+                ? "None on your route when it was issued"
+                : "None when it was issued"}
           </p>
         )}
       </FormSection>
@@ -471,7 +490,7 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
             <>
               <FoldButton open={quiet} onClick={() => setQuiet((o) => !o)}>
                 {rest.length} {loud.length ? "more" : "airports"}
-                {unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
+                {unread === rest.length ? " · no forecast for your times" : unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
               </FoldButton>
               <Fold open={quiet}>{quiet && rest.map((v) => row(v))}</Fold>
             </>
@@ -490,7 +509,7 @@ export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; ne
   const more = a.notams.length - 1
   const stops = a.notams.filter((n) => n !== lead && n.severity === "stop").length
   return {
-    headline: lead ? `${lead.location} ${lead.headline}` : from ? "Not in yet" : "Nothing that affects this flight",
+    headline: lead ? `${a.codes.short(lead.location)} ${lead.headline}` : from ? "Not in yet" : "Nothing that affects this flight",
     tone: lead?.severity === "note" ? null : lead?.severity,
     parts: parts(
       from && (lead ? `From ${from}'s bulletin` : `Nothing found in ${from}'s`),
@@ -511,18 +530,15 @@ export function SignificantSection({ a, view, briefingId, from }: { a: FlightAns
   return (
     <>
       <FormSection title={from ? `From ${from}'s Bulletin` : "For This Flight"}>
-        {groups.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nothing found that closes or takes away something this flight plans to use.</p>}
+        {groups.length === 0 && <p className="px-4 py-3 text-[13px] text-muted-foreground">Nothing found against this plan</p>}
         {groups.map((g) => (
           <div key={g.why}>
             <p className="px-4 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{g.why}</p>
             {g.list.map((n) => (
-              <NotamRow key={n.key} v={view(n)} briefingId={briefingId} lead={{ headline: `${n.location} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+              <NotamRow key={n.key} v={view(n)} briefingId={briefingId} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
             ))}
           </div>
         ))}
-        <p className="border-t border-border/70 px-4 py-2.5 text-[12px] text-muted-foreground">
-          {from ? "Those still in force at your time. This flight's own bulletin comes with its brief." : "Picked by their words and times, as an aid. The whole bulletin is below."}
-        </p>
       </FormSection>
       {a.intams.length > 0 && <IntamRows title="INTAMs for This Flight" list={a.intams} />}
     </>
@@ -572,7 +588,7 @@ export function fuelAnswerLine(a: FlightAnswers): Answer {
       `Extra ${extraText(p)}`,
       // A shortfall is the headline already: what else there is.
       a.reasons.length > (a.verdict.covered ? 0 : 1) && `${a.reasons.length} things to weigh`.replace(/^1 things/, "1 thing"),
-      !forecastIn(a) && "Weather not counted yet",
+      !a.over && !forecastIn(a) && "Weather not counted yet",
     ),
   }
 }
@@ -591,7 +607,7 @@ export function endAnswerLine(a: FlightAnswers, b: Briefing, end: "dep" | "arr",
   const kept = procedures?.[end === "dep" ? "sid" : "star"]?.sector ?? ""
   const flown = procedures?.[end === "dep" ? "taxiOut" : "app"]?.sector ?? ""
   return {
-    headline: [runway ? `RWY ${runway}` : icao, !from && (runway === planned || !planned) ? name : ""].filter(Boolean).join(" · "),
+    headline: [runway ? `RWY ${runway}` : a.codes.short(icao), !from && (runway === planned || !planned) ? name : ""].filter(Boolean).join(" · "),
     parts: parts(
       from && `${from} had ${[(end === "dep" ? b.route.depRunway : b.route.arrRunway) && `RWY ${end === "dep" ? b.route.depRunway : b.route.arrRunway}`, name].filter(Boolean).join(" · ") || "none"}`,
       runway && planned && runway !== planned && { text: `OFP has ${planned}`, tone: "caution" },
@@ -675,17 +691,17 @@ export function FuelSection({ b, a, flightId }: { b: Briefing; a: FlightAnswers;
             </p>
             {r.moreKg && planned !== null ? (
               <p className="mt-0.5 text-[13px] tabular-nums text-muted-foreground">
-                {kg(r.moreKg)}kg more would cover it: block {kg((plan.blockKg ?? planned) + r.moreKg)}.
+                {kg(r.moreKg)}kg more covers it: block {kg((plan.blockKg ?? planned) + r.moreKg)}.
               </p>
             ) : null}
           </div>
         ))}
-        {!forecastIn(a) && (
-          <p className="row-divider px-4 py-2.5 text-[13px] text-muted-foreground">The forecast for {b.flight.arr} or its alternate does not cover your times yet, so weather is not counted here.</p>
+        {!a.over && !forecastIn(a) && (
+          <p className="row-divider px-4 py-2.5 text-[13px] text-muted-foreground">Weather not counted: no forecast for your times yet</p>
         )}
         {reasons.length === 0 && (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
-            {forecastIn(a) ? "Nothing found in the weather or NOTAMs asks for more than the OFP." : "Nothing in the NOTAMs asks for more than the OFP."}
+            {forecastIn(a) ? "Nothing in the weather or NOTAMs" : "Nothing in the NOTAMs"}
           </p>
         )}
       </FormSection>
@@ -713,7 +729,6 @@ export function FuelSection({ b, a, flightId }: { b: Briefing; a: FlightAnswers;
           {kg(plan.lwKg)} <span className="text-muted-foreground">max {kg(b.weights.lw.max)}</span>
         </Line>
         {b.fuel.burnPerTonneZfw !== null && <Line label="Burn to Carry 1,000">+{b.fuel.burnPerTonneZfw}</Line>}
-        <p className="px-4 pb-3 pt-2 text-[12px] text-muted-foreground">Init B follows these. Minutes are holding at the final reserve&apos;s rate.</p>
       </FormSection>
     </div>
   )

@@ -10,24 +10,30 @@
  * it lies in, carrying the frequency kept for it. The first waypoint past each
  * FIR boundary is where a change is EXPECTED, so it is shown before anything is
  * recorded there. A note whose waypoint is not on today's plan (another route
- * was filed) is kept and listed after, never dropped. Pure.
+ * was filed) is kept and listed after, never dropped. One written with no
+ * waypoint goes by the ORDER the pilot wrote it in. Pure.
  */
 
 import type { Briefing } from "./types"
 import type { BriefingNoteRecord, FrequencyNote } from "@/types/entities/briefing.types"
 
 export interface FrequencyPoint {
+  /** "" for a frequency kept with no waypoint. */
   wp: string
-  /** Minutes from take-off. */
-  elapsedMin: number
+  /** Minutes from take-off; null where the plan gives none. */
+  elapsedMin: number | null
   /** The FIR it lies in, "" before the first boundary. */
   fir: string
   /** The first waypoint past a boundary: a change is expected here. */
   boundary: boolean
   freq: string
+  /** The note itself, for a row that is no waypoint of the nav log. */
+  note?: FrequencyNote
 }
 
 const key = (s: string) => s.trim().toUpperCase()
+/** The FIR's own code: it is written "WSJC (SG)" and "VHHK (HK)" as well. */
+const firOf = (s: string) => key(s).match(/\b[A-Z]{4}\b/)?.[0] ?? key(s)
 
 export function frequencyPlan(b: Briefing, notes: readonly FrequencyNote[]): { points: FrequencyPoint[]; others: FrequencyNote[] } {
   const points: FrequencyPoint[] = []
@@ -45,28 +51,56 @@ export function frequencyPlan(b: Briefing, notes: readonly FrequencyNote[]): { p
     crossed = false
   }
   const others: FrequencyNote[] = []
-  for (const n of notes) {
-    if (!n.freq.trim() && !n.wp.trim()) continue
-    // A note from before the plan placed them can name a FIR alone: its boundary.
-    const at = n.wp.trim() ? points.find((p) => p.wp === key(n.wp)) : points.find((p) => p.boundary && p.fir === key(n.fir) && !p.freq)
-    if (!at) {
-      if (n.freq.trim()) others.push(n)
-    } else if (!at.freq) at.freq = n.freq.trim()
+  const kept = notes.filter((n) => n.freq.trim() || n.wp.trim())
+  // Where each stands on the plan; past the end for the arrival, -1 for none.
+  const at = kept.map((n) => (key(n.wp) === b.flight.arr ? points.length : n.wp.trim() ? points.findIndex((p) => p.wp === key(n.wp)) : -1))
+  kept.forEach((n, i) => {
+    const freq = n.freq.trim()
+    if (!freq || !n.wp.trim() || at[i] === points.length) return
+    const p = points[at[i]]
+    if (!p) others.push(n)
+    else if (!p.freq) p.freq = freq
     // Two for one waypoint: both said, in the order they were written.
-    else if (n.freq.trim() && at.freq !== n.freq.trim()) at.freq = `${at.freq} ${n.freq.trim()}`
-  }
-  return { points, others }
+    else if (p.freq !== freq) p.freq = `${p.freq} ${freq}`
+  })
+  // With no waypoint, a note is where it was written: after the one before it
+  // and before the one after. Its FIR's boundary if that lies between (a note
+  // from before the plan placed them), else a row of its own there. WSJC's
+  // 133.8, first on the list and before ROBMO, was put at EGOLO, 0:20 out.
+  const after = new Map<number, FrequencyPoint[]>()
+  kept.forEach((n, i) => {
+    const freq = n.freq.trim()
+    if (!freq || (n.wp.trim() && at[i] !== points.length)) return
+    const own = firOf(n.fir)
+    const before = at.slice(0, i).findLast((x) => x >= 0) ?? -1
+    const next = at.slice(i + 1).find((x) => x >= 0) ?? points.length
+    const until = next > before ? next : points.length
+    const enters = points.findIndex((p, k) => p.boundary && own !== "" && p.fir === own && k >= before && k < until)
+    // Written first, in the FIR it leaves from: the one after take-off, whether
+    // or not the route comes back into that FIR (Singapore's, by way of WMFC).
+    const leaving = before < 0 && own.slice(0, 2) === b.flight.dep.slice(0, 2)
+    if (!n.wp.trim() && !leaving && enters >= 0 && !points[enters].freq) {
+      points[enters].freq = freq
+      return
+    }
+    const place = n.wp.trim() ? points.length : leaving ? -1 : Math.max(before, enters)
+    after.set(place, [...(after.get(place) ?? []), { wp: key(n.wp), elapsedMin: null, fir: own || points[Math.min(place, points.length - 1)]?.fir || "", boundary: false, freq, note: n }])
+  })
+  const rows = [...(after.get(-1) ?? []), ...points.flatMap((p, i) => [p, ...(after.get(i) ?? [])]), ...(after.get(points.length) ?? [])]
+  return { points: rows, others }
 }
 
 /**
  * The route's notes with one waypoint's frequency set, or taken off when it is
  * blank. Everything else is kept as it was written, other routes' waypoints
- * included; a new one goes in where the plan flies it.
+ * included; a new one goes in where the plan flies it. `point.freq` is what the
+ * row showed: one kept with no waypoint that was shown there goes with it, and
+ * no other does.
  */
-export function withFrequency(notes: readonly FrequencyNote[], point: Pick<FrequencyPoint, "wp" | "fir">, freq: string, order: readonly string[]): FrequencyNote[] {
+export function withFrequency(notes: readonly FrequencyNote[], point: Pick<FrequencyPoint, "wp" | "fir"> & { freq?: string }, freq: string, order: readonly string[]): FrequencyNote[] {
   const wp = key(point.wp)
   const value = freq.trim().toUpperCase()
-  const rest = notes.filter((n) => key(n.wp) !== wp && !(!n.wp.trim() && key(n.fir) === key(point.fir)) && (n.freq.trim() || n.wp.trim()))
+  const rest = notes.filter((n) => key(n.wp) !== wp && !(!n.wp.trim() && !!point.freq && firOf(n.fir) === firOf(point.fir) && n.freq.trim() === point.freq) && (n.freq.trim() || n.wp.trim()))
   if (!value) return rest
   const rank = (n: FrequencyNote) => order.indexOf(key(n.wp))
   const mine = order.indexOf(wp)
@@ -91,7 +125,7 @@ export function frequencyElsewhere(
   if (!point.fir) return null
   const found = notes
     .filter((n) => n.ref !== route)
-    .map((n) => ({ route: n.ref, at: n.updatedAt ?? n.createdAt ?? 0, freq: n.frequencies.find((f) => key(f.wp) === key(point.wp) && key(f.fir) === key(point.fir) && f.freq.trim())?.freq.trim() }))
+    .map((n) => ({ route: n.ref, at: n.updatedAt ?? n.createdAt ?? 0, freq: n.frequencies.find((f) => key(f.wp) === key(point.wp) && firOf(f.fir) === firOf(point.fir) && f.freq.trim())?.freq.trim() }))
     .filter((n): n is typeof n & { freq: string } => !!n.freq)
     .sort((a, b) => b.at - a.at)[0]
   return found ? { route: found.route, freq: found.freq } : null

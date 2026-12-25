@@ -33,14 +33,15 @@ import { PIC_FDP_DISCRETION_MIN, PIC_REST_DISCRETION_MIN } from "@/lib/utils/ros
 import { extendKey, shortenKey } from "@/lib/utils/divert-key"
 import { ActionRow } from "@/components/ui/action-row"
 import { formatDayAt } from "@/lib/utils/date"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { AlertTriangle, ChevronRight, Minus, Plus, X } from "lucide-react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { AlertTriangle, ChevronDown, ChevronRight, Minus, Plus, X } from "lucide-react"
 import { currencyLapses } from "@/lib/utils/roster/currency-lapses"
 import { minimumOf, rosterFindings } from "@/lib/utils/roster/roster-findings"
 import type { Currency } from "@/types/entities/roster.types"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { FDP_COLORS } from "@/components/roster/fdp-colors"
 import { formatInstant, formatZulu, tzFormatter } from "@/lib/utils/tz-format"
@@ -252,6 +253,7 @@ export function DutyTimeline({
   scenario = null,
   onClearScenario,
   currencies = NO_CURRENCIES,
+  held,
   onRecord,
 }: {
   blocks: DutyBlock[]
@@ -263,10 +265,13 @@ export function DutyTimeline({
   onRecord?: (selection: string) => void
   /** The pilot's documents: each lapse is a marker, and a duty flown on one is a finding. */
   currencies?: readonly Currency[]
+  /** Home dates held by a standby with no hours: not days off. */
+  held?: ReadonlySet<string>
 }) {
   const blocks = scenario?.blocks ?? logged
   const removed = useMemo(() => scenario?.removed ?? [], [scenario])
   const { preferences } = usePreferences()
+  const { route: routeText } = useAirportCode()
   const display = preferences.display
   const zulu = display.useZuluTime ?? true
   const zone = zulu ? "UTC" : localZone()
@@ -694,10 +699,10 @@ export function DutyTimeline({
 
   // What the schedule is heading for and what the roster breaks are the same
   // question — "what is wrong, and when" —, the what-if's when there is one.
-  const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks), [scenario, blocks])
+  const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks, { held }), [scenario, blocks, held])
   const findings = useMemo(
-    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration }).slice(0, 8),
-    [forecast, nowMs, duration, currencies, scenario, blocks],
+    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration, held }).slice(0, 8),
+    [forecast, nowMs, duration, currencies, scenario, blocks, held],
   )
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */
@@ -708,6 +713,7 @@ export function DutyTimeline({
   }
 
   return (
+    <RouteTextContext.Provider value={routeText}>
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -909,8 +915,9 @@ export function DutyTimeline({
         </div>
 
         {/* The key — a limit is drawn, not coloured: the maximum dotted, the
-            minimum rest solid, what runs past either struck red. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-muted-foreground" aria-hidden>
+            minimum rest solid, what runs past either struck red. Learnt
+            once, so it is folded: it stood under the chart at every visit. */}
+        <ChartKey>
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 13) }} />} label="Duty" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.duty, 24) }} />} label="FDP" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.flight, 90) }} />} label="Flight" />
@@ -920,7 +927,7 @@ export function DutyTimeline({
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.planned, 75) }} />} label="Scheduled" />
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: hatch(FDP_COLORS.duty) }} />} label="Standby / Ground" />
           {scenario && <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.scenario, 45) }} />} label="What-If" />}
-        </div>
+        </ChartKey>
 
         {/* What the schedule is heading for — a rolling breach, a pattern of
             days off it breaks (para 5). One row shape for both; a tap brings
@@ -959,6 +966,7 @@ export function DutyTimeline({
         )}
       </div>
     </FormSection>
+    </RouteTextContext.Provider>
   )
 }
 
@@ -1020,7 +1028,7 @@ function PointerClock({
   return (
     // Two lines, inside the controls' height: beside them a phone had no room.
     <p className="flex min-w-0 flex-col px-1 tabular-nums">
-      <span className="truncate text-base min-[400px]:text-lg font-semibold leading-tight">
+      <span className="truncate text-[15px] min-[350px]:text-base min-[400px]:text-lg font-semibold leading-tight">
         {dayMonth(t)} {clock(t)}
       </span>
       <span className="truncate text-xs font-medium leading-tight text-muted-foreground">{otherClock(t)}</span>
@@ -1038,13 +1046,14 @@ interface StateCell {
 }
 
 /** The leg at `t`: the one in the air or at the gate, else the next to fly, else the last. */
-/** A stored route ("WSSS-WIII-WSSS") as every other page writes one: en dashes. */
-const routeText = (route: string | undefined): string => (route ?? "").replace(/-/g, "–")
+/** A stored route ("WSSS-WIII-WSSS") as the pilot reads airports (`useAirportCode`). */
+type RouteText = (route: string | undefined) => string
+const RouteTextContext = createContext<RouteText>((r) => (r ?? "").replace(/-/g, "–"))
 
-function legAt(b: DutyBlock, t: number): string {
+function legAt(b: DutyBlock, t: number, routeText: RouteText): string {
   const legs = b.sectors.filter((x) => x.from || x.to).slice().sort((x, y) => x.outMs - y.outMs)
   const leg = legs.find((x) => t < x.inMs) ?? legs[legs.length - 1]
-  return leg ? `${leg.from}–${leg.to}` : routeText(b.route) || "Duty"
+  return leg ? routeText(`${leg.from}-${leg.to}`) : routeText(b.route) || "Duty"
 }
 
 /** The three cells of the state row, at the instant `t`. */
@@ -1054,6 +1063,7 @@ function stateCells(
   clock: (ms: number) => string,
   dayMonth: (ms: number) => string,
   duration: (min: number) => string,
+  routeText: RouteText,
 ): [StateCell, StateCell, StateCell] {
   const s = pointerState(blocks, t)
   const none: StateCell = { caption: "", value: "—", muted: true }
@@ -1084,9 +1094,9 @@ function stateCells(
     if (b.kind === "flight" && b.maxFdpMinutes > 0) {
       // An IN is missing: how long the FDP ran is not known, so it is not said.
       if (b.unlogged && t > (b.unloggedFromMs ?? b.startMs))
-        return [{ caption: state, value: legAt(b, t) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
+        return [{ caption: state, value: legAt(b, t, routeText) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
       return [
-        { caption: state, value: legAt(b, t) },
+        { caption: state, value: legAt(b, t, routeText) },
         { caption: "FDP", value: `${duration(s.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, over: s.fdpMinutes > b.maxFdpMinutes && !b.extended, caution: s.fdpMinutes > b.maxFdpMinutes },
         { caption: "Flight", value: duration(s.flightMinutes) },
       ]
@@ -1098,7 +1108,7 @@ function stateCells(
       return [{ caption: "Ground Duty", value: b.code || "Ground" }, { caption: "Elapsed", value: duration(s.dutyMinutes) }, { ...none, caption: "Flight" }]
     }
     return [
-      { caption: NOT_FDP[b.code] ?? state, value: b.code === "POS" ? legAt(b, t) : b.sectors[0]?.flightNumber || b.code },
+      { caption: NOT_FDP[b.code] ?? state, value: b.code === "POS" ? legAt(b, t, routeText) : b.sectors[0]?.flightNumber || b.code },
       { caption: "Elapsed", value: duration(s.dutyMinutes) },
       // A simulator or positioning duty flies nothing.
       { ...none, caption: "Flight" },
@@ -1150,7 +1160,7 @@ function PointerStateRow({
   duration: (min: number) => string
 }) {
   const t = usePointer(store)
-  const cells = stateCells(blocks, t, clock, dayMonth, duration)
+  const cells = stateCells(blocks, t, clock, dayMonth, duration, useContext(RouteTextContext))
   return (
     // Sized by the CARD, not the screen: beside the Legality Check on a tablet
     // it is a phone's width, and "12:19/12:15" was cut in the larger type.
@@ -1167,7 +1177,7 @@ function PointerStateRow({
           </span>
           <span
             className={cn(
-              "block truncate text-[13px] font-semibold leading-tight tabular-nums @min-[370px]:text-sm",
+              "block truncate text-[12px] font-semibold leading-tight tabular-nums @min-[290px]:text-[13px] @min-[370px]:text-sm",
               c.over ? "text-status-error" : c.caution ? "text-status-warning" : c.muted ? "text-muted-foreground" : "text-foreground",
             )}
           >
@@ -1244,6 +1254,19 @@ function RollingTabs({
   )
 }
 
+function ChartKey({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="px-1 text-[11px] text-muted-foreground">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="relative flex h-6 items-center gap-1 font-medium after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-['']">
+        Key
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">{children}</div>}
+    </div>
+  )
+}
+
 function Key({ swatch, label }: { swatch: React.ReactNode; label: string }) {
   return (
     <span className="flex items-center gap-1">
@@ -1292,6 +1315,7 @@ function DutyDeck({
   openEndMs: number
   onSelect: (kind: "duty" | "rest" | "after", id: string) => void
 }) {
+  const routeText = useContext(RouteTextContext)
   const future = b.isFuture
   // The duty and its FDP are ink, scheduled or flown, as on the Flight Deck;
   // only the FLYING still to come is the accent.
@@ -1589,6 +1613,7 @@ function DutyDetail({
   duration: (min: number) => string
   onClose: () => void
 }) {
+  const routeText = useContext(RouteTextContext)
   const regs = Array.from(new Set(b.sectors.map((s) => s.registration).filter(Boolean)))
   const aircraft = [b.types.join(", "), regs.join(", ")].filter(Boolean).join(" · ")
   const rest = b.restBefore
@@ -1767,6 +1792,7 @@ function RestDetail({
 }
 
 function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; block: DutyBlock; when: string; onSelect: () => void }) {
+  const routeText = useContext(RouteTextContext)
   const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (routeText(b.route) || "Duty") : b.kind === "standby" ? "Standby" : b.code
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">

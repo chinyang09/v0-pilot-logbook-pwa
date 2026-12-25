@@ -39,10 +39,14 @@ import { useParentBack } from "@/hooks/use-parent-back"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
-import { AlertCircle, CheckCircle2 } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react"
 import { AnimatePresence, motion } from "framer-motion"
 import { LIST_ITEM_TRANSITION } from "@/lib/motion"
-import { CACHE_KEYS, useDiscrepancies, useFlights } from "@/hooks/data"
+import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import { checkText } from "@/components/flight-checks"
+import { formatDay } from "@/lib/utils/date"
+import { cn } from "@/lib/utils"
 import { DiscrepancyDetailPanel, DiscrepancyRow } from "@/components/roster"
 import { FlightForm } from "@/components/flight-form"
 import { FormSection } from "@/components/ui/form-section"
@@ -96,17 +100,17 @@ const EMPTY_STATES: Record<FilterType, { title: string; description: string }> =
   comparisons: {
     title: "Nothing to Compare",
     description:
-      "Your entries match every imported report.",
+      "Every report agrees.",
   },
   accepted: {
     title: "Nothing Accepted",
     description:
-      "Company figures you take stay here for 90 days.",
+      "",
   },
   notes: {
     title: "No Notes",
     description:
-      "Import duplicates and gaps show up here.",
+      "",
   },
 }
 
@@ -120,6 +124,8 @@ export default function DiscrepanciesPage() {
   const { discrepancies, isLoading, refresh } = useDiscrepancies()
   const { flights } = useFlights()
   const { preferences } = usePreferences()
+  const checks = useFlightChecks()
+  const codes = useAirportCode()
   // `null` until the pilot picks a tab — the page then opens on the first one
   // that HAS something (below).
   const [storedFilter, setFilterType] = useSessionState<FilterType | null>(
@@ -165,7 +171,7 @@ export default function DiscrepanciesPage() {
   const notes = useMemo(
     () =>
       discrepancies
-        .filter((d) => !MISMATCH_TYPES.has(d.type) && !d.resolved)
+        .filter((d) => !MISMATCH_TYPES.has(d.type) && !d.resolved && d.type !== "detail_check")
         .sort((a, b) => b.createdAt - a.createdAt),
     [discrepancies]
   )
@@ -187,7 +193,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : mismatches.length === 0 && notes.length > 0
+      : checks.length > 0 || (mismatches.length === 0 && notes.length > 0)
         ? "notes"
         : "comparisons"
 
@@ -344,7 +350,7 @@ export default function DiscrepanciesPage() {
       ? groups.length
       : filterType === "accepted"
         ? acceptedGroups.length
-        : notes.length + handledNotes.length
+        : checks.length + notes.length + handledNotes.length
 
   const cardGroups = filterType === "accepted" ? acceptedGroups : groups
 
@@ -368,7 +374,7 @@ export default function DiscrepanciesPage() {
               label: "Accepted",
               count: acceptedGroups.length,
             },
-            { value: "notes", label: "Notes", count: notes.length },
+            { value: "notes", label: "Notes", count: notes.length + checks.length },
           ]}
         />
 
@@ -383,11 +389,8 @@ export default function DiscrepanciesPage() {
         {(filterType === "comparisons" || filterType === "accepted") &&
           cardGroups.length > 0 && (
           <>
-            <p className="px-1 text-xs text-muted-foreground">
-              {filterType === "comparisons"
-                ? "Where your entry and the company report differ. Tap a side to put it on record — you can switch back at any time."
-                : "Changes where you took the company's figure. Tap your value to put it back — after 90 days these are cleared and it can't be recovered."}
-            </p>
+            {/* The one thing a tap here cannot take back. */}
+            {filterType === "accepted" && <p className="px-1 text-xs text-muted-foreground">Yours can be put back for 90 days</p>}
             <div className="space-y-3">
               <AnimatePresence initial={false} mode="popLayout">
                 {cardGroups.map((group) => (
@@ -416,6 +419,32 @@ export default function DiscrepanciesPage() {
 
         {filterType === "notes" && (
           <>
+            {checks.length > 0 && (
+              <FormSection title={`Check · ${checks.length}`}>
+                {checks.map((c) => {
+                  const f = flightsById.get(c.flightId)
+                  if (!f) return null
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => openFlight(f)}
+                      aria-current={(isDesktop && f.id === selectedFlightId) || undefined}
+                      className={cn("row-divider flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
+                          {[f.flightNumber, `${codes.short(f.departureIcao, f.departureIata)}–${codes.short(f.arrivalIcao, f.arrivalIata)}`].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="block text-xs text-status-warning">{checkText(c, codes)}</span>
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
+                    </button>
+                  )
+                })}
+              </FormSection>
+            )}
             {notes.length > 0 && (
               <FormSection title={`Open · ${notes.length}`}>
                 {notes.map((d) => (
@@ -454,7 +483,7 @@ export default function DiscrepanciesPage() {
             title={EMPTY_STATES[filterType].title}
             description={
               filterType === "comparisons" && !compared
-                ? "Where a report you import differs from your logbook, both are kept here."
+                ? "Import a report first."
                 : EMPTY_STATES[filterType].description
             }
           />

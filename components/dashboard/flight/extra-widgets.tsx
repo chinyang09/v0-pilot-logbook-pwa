@@ -108,7 +108,7 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
   const sun = brief.extras.sun
   if (!sun || sun.legs.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No legs on this duty</p>
   return (
-    <div className="space-y-3">
+    <div className="grid gap-x-10 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))]">
       <CardTable rows={sun.legs.map((l) => legRow(brief, l))} />
       {sun.places.map((p) => (
         <div key={p.icao}>
@@ -122,7 +122,6 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
           />
         </div>
       ))}
-      <p className="text-[11px] text-muted-foreground">Night as the logbook counts it: the sun 6° below the horizon, a little after sunset and before sunrise.</p>
     </div>
   )
 }
@@ -162,6 +161,16 @@ function RunPills({ day, tone }: { day: number; tone: string }) {
   )
 }
 
+const homeDay = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
+
+/** "21 – 22 Nov", "29 Nov", and once it has begun "until 22 Nov". */
+function offRun(run: { from: string; to: string }, today: string): string {
+  const day = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
+  if (run.from === today) return run.to === today ? "today" : `until ${day(run.to)}`
+  if (run.from === run.to) return day(run.from)
+  return run.from.slice(0, 7) === run.to.slice(0, 7) ? `${Number(run.from.slice(8))} – ${day(run.to)}` : `${day(run.from)} – ${day(run.to)}`
+}
+
 export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols: number; rows: number } }) {
   const d = brief.extras.daysOff
   const tone = daysOffTone(brief) ?? ""
@@ -172,7 +181,7 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
   const runLit = runTone === "fail" ? "text-destructive" : runTone === "caution" ? "text-status-warning" : "text-foreground"
   const short = size.rows < 0.75
   const roomy = size.cols >= 2.5
-  const next = d?.nextOff ? brief.day(d.nextOff.startMs).replace(/^\w+,?\s*/, "") : null
+  const next = d?.coming ? offRun(d.coming, homeDay(brief.pointerMs ?? brief.now)) : null
   return (
     <>
       <WidgetLabel title right={short && next && roomy ? <span className="text-[11px] font-semibold text-muted-foreground">Off {next}</span> : undefined}>
@@ -213,11 +222,11 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
 export function DaysOffBody({ brief }: { brief: FlightBrief }) {
   const d = brief.extras.daysOff
   if (!d) return <p className="py-1 text-[13px] text-muted-foreground">No duty chosen</p>
-  const span = (a: number, b: number) => `${brief.day(a)} – ${brief.day(b - 1)}`
+  const today = homeDay(brief.pointerMs ?? brief.now)
   const rows: CardRow[] = [
-    { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "SGT dates since the last day off · para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
-    { label: "Last Day Off", value: d.lastOff ? brief.day(d.lastOff.startMs) : "—", sub: d.lastOff ? span(d.lastOff.startMs, d.lastOff.endMs) : undefined },
-    { label: "Next Day Off", value: d.nextOff ? brief.day(d.nextOff.startMs) : "None rostered", sub: d.nextOff ? span(d.nextOff.startMs, d.nextOff.endMs) : undefined },
+    { label: d.coming?.from === today ? "Off" : "Next Off", value: d.coming ? offRun(d.coming, today) : "None rostered" },
+    { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "Para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
+    ...(d.nextOff && d.nextOff.date !== d.coming?.from ? [{ label: "After This Duty", value: formatDay(d.nextOff.date, { year: false }) }] : []),
     // As the tile colours them: short of 5(4)(b)'s two is a violation (red),
     // 5(4)(c) under six red and six or seven amber (it read amber where the tile read red).
     { label: "In 14 Days", value: `${d.in14}`, sub: "At least 2 · para 5(4)(b)", tone: d.in14 < 2 ? "fail" : undefined },
@@ -236,7 +245,6 @@ export function DaysOffBody({ brief }: { brief: FlightBrief }) {
           ))}
         </ul>
       )}
-      <p className="text-[11px] text-muted-foreground">A day off is 34 hours free of duty with a local night; each next one 24 hours. Counted only between rostered duties.</p>
     </div>
   )
 }
@@ -289,7 +297,8 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
   const legs = brief.duty.legs
   if (legs.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No legs on this duty</p>
   return (
-    <div className="space-y-3">
+    // Its legs side by side where the card has the room.
+    <div className="grid gap-x-10 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))]">
       {legs.map((l, i) => {
         const o = brief.extras.ofp[i]
         return (
@@ -317,7 +326,7 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
                 ]}
               />
             ) : (
-              <p className="py-1 text-[13px] text-muted-foreground">No briefing imported for this leg</p>
+              <p className="py-1 text-[13px] text-muted-foreground">No OFP</p>
             )}
           </div>
         )

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Share2 } from "lucide-react"
 import { FormSection } from "@/components/ui/form-section"
-import { SelectRow } from "@/components/ui/settings-row"
+import { FoldRow, SelectRow } from "@/components/ui/settings-row"
 import { ActionRow } from "@/components/ui/action-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useScheduleEntries } from "@/hooks/data"
@@ -47,6 +47,7 @@ export function ShareRoster({ flights }: { flights: readonly FlightLog[] }) {
   const timesOn = useCheckTimes()
   const [now] = useState(() => Date.now())
   const [days, setDays] = useState<Days>(savedDays)
+  const [open, setOpen] = useState(false)
   // Two days back: a duty begun yesterday may be where the pilot is.
   const places = useMemo(() => rosterPlaces(flights, new Date(now - 2 * 86_400_000).toISOString().slice(0, 10)), [flights, now])
   const airports = useAirportsByIcao(places)
@@ -88,9 +89,12 @@ export function ShareRoster({ flights }: { flights: readonly FlightLog[] }) {
   return (
     <FormSection title="Share Roster">
       <SelectRow label="Next" value={days} options={[...DAYS]} onValueChange={choose} />
-      <p data-selectable className="row-divider max-h-[26rem] select-text overflow-y-auto overscroll-contain whitespace-pre-line px-4 py-3.5 text-[13px] leading-snug text-muted-foreground scrollbar-hide">
-        {text}
-      </p>
+      <FoldRow label="Preview" open={open} onToggle={() => setOpen((o) => !o)} />
+      {open && (
+        <p data-selectable className="row-divider max-h-[26rem] select-text overflow-y-auto overscroll-contain whitespace-pre-line px-4 py-3.5 text-[13px] leading-snug text-muted-foreground scrollbar-hide">
+          {text}
+        </p>
+      )}
       <div className="p-3">
         <ActionRow label="Share" icon={<Share2 aria-hidden />} onClick={() => void share()} />
       </div>

@@ -5,6 +5,7 @@ import * as React from "react"
 
 import { CalendarPanel, EXIT_MS, PANEL_EASE, PANEL_MS } from "@/components/calendar-panel"
 import { useFlipPush } from "@/hooks/use-flip-push"
+import { useCalendarToday } from "@/hooks/use-calendar-spans"
 import { useFlights } from "@/hooks/data/use-flights"
 import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import { pairStart, usePanelDualMonth } from "@/lib/layout/panel-mode"
@@ -85,10 +86,11 @@ export function DashboardCalendarPanel({
 
   // Today moves the calendar to the month that holds it; it does not choose a
   // day — a tap here is one end of a range.
+  const calendarToday = useCalendarToday()
   const showToday = React.useCallback(() => {
-    const now = new Date()
-    showMonth(now.getFullYear(), now.getMonth())
-  }, [showMonth])
+    const [y, m] = calendarToday().split("-").map(Number)
+    showMonth(y, m - 1)
+  }, [showMonth, calendarToday])
 
   const handleDateSelect = React.useCallback(
     (dateStr: string) => {

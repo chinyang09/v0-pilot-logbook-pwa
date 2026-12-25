@@ -34,6 +34,8 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
   const title = notamTitle(n)
   const said = lead?.headline ?? title
   const body = React.useMemo<TextBlock[]>(() => (lead && lead.headline !== title ? [{ kind: "para", text: title }, ...notamBody(n)] : notamBody(n)), [n, lead, title])
+  // "FLW TWY CLSD DUE TO MAINT:" says nothing until what follows it is read.
+  const follows = !lead && !open && /:$/.test(title.trim()) ? body.filter((b) => b.kind !== "rule").slice(0, 3).map((b) => b.text).join(" ") : ""
   const more = body.length > 0 || v.ids.length > 1 || !!n.limits
   return (
     <div className={cn("relative border-b border-border/60 last:border-b-0", v.status === "new" && "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary")}>
@@ -67,7 +69,7 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
               {lead ? (
                 <span className={cn("font-semibold", lead.severity === "stop" && "text-destructive")}>{lead.severity === "stop" ? said : <Marked text={said} />}</span>
               ) : (
-                <Marked text={said} />
+                <Marked text={follows ? `${said} ${follows}` : said} />
               )}
               {lead?.checkTimes ? <span className="text-muted-foreground"> · check its times</span> : null}
             </span>

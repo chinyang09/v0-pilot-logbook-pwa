@@ -13,7 +13,7 @@
  * line the sheets carried beside their buttons.
  */
 
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { HeaderTextButton } from "@/components/ui/header-controls"
@@ -77,6 +77,10 @@ export function DetailFormPanel({
   // Scrolled under the header, the title rides on it (small, between Back
   // and the commits) — see lib/layout/header-title.ts.
   const { titleRef, spacerRef, onScroll } = useCollapsingTitle(DETAIL_TITLE_KEY, title)
+  // A form with no description that has once said why Save is unavailable keeps
+  // that line's room, or every field moves up under the first letter typed.
+  const [heldLine, setHeldLine] = useState(false)
+  if (!heldLine && dirty && (status || error)) setHeldLine(true)
 
   return (
     <div className="relative flex h-full flex-col">
@@ -107,7 +111,7 @@ export function DetailFormPanel({
               {status}
             </p>
           ) : (
-            description && <p className="mt-1 px-1 text-sm text-muted-foreground">{description}</p>
+            (description || heldLine) && <p className="mt-1 min-h-5 px-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
         <div className="page-sheet space-y-4 px-panel pt-4">

@@ -17,6 +17,7 @@ import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useFlights, useScheduleEntries } from "@/hooks/data"
 import { useDeckFlights } from "@/hooks/data/use-flights"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { useCheckTimes } from "@/hooks/use-check-times"
 import { cancelFlights } from "@/lib/utils/cancel-flight"
 import { canCancel, cancelledDuty, cancelledEntry, clockNear, releasedNow } from "@/lib/utils/cancelled-duty"
@@ -61,6 +62,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
     const self = rows.find((f) => f.id === flight.id)
     return self ? cancelledDuty(rows, self, timesOn) : null
   }, [flights, flight.id, timesOn])
+  const { code } = useAirportCode()
   // The later sectors of the duty do not go without this one, unless the pilot says they did.
   const [going, setGoing] = useState<ReadonlySet<string>>(() => new Set())
   const legs = useMemo(() => (duty?.legs ?? []).filter((f) => !going.has(f.id)), [duty, going])
@@ -108,7 +110,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
   return (
     <DetailFormPanel
       title={`${name} Cancelled`}
-      description={`${flight.departureIcao || "—"}–${flight.arrivalIcao || "—"} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(flight.date)}`}
       dirty
       canSave={!blocked && !!entry}
       saving={saving}
@@ -123,7 +125,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
         ) : (
           <TimeRow label="Reported" value={startMs === null ? "" : hhmm(startMs)} onChange={setReported} />
         )}
-        <TimeRow label="Released" value={endMs === null ? "" : hhmm(endMs)} onChange={setReleased} required description={released || endMs === null ? undefined : "Now. Change it if you were let go earlier."} />
+        <TimeRow label="Released" value={endMs === null ? "" : hhmm(endMs)} onChange={setReleased} required description={released || endMs === null ? undefined : "Now"} />
       </FormSection>
 
       {(duty?.legs.length ?? 0) > 1 && (
@@ -134,7 +136,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
               <ToggleRow
                 key={f.id}
                 label={f.flightNumber || "Flight"}
-                description={`${f.departureIcao || "—"}–${f.arrivalIcao || "—"}`}
+                description={`${code(f.departureIcao, f.departureIata) || "—"}–${code(f.arrivalIcao, f.arrivalIata) || "—"}`}
                 checked={!going.has(f.id)}
                 onCheckedChange={(on) =>
                   setGoing((was) => {
@@ -151,15 +153,14 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
 
       {result && (
         <FormSection title="What Counts">
-          <DutyRow label="Duty" value={formatDutyClock(result.minutes)} sub="In full toward 14 and 28 days" />
+          <DutyRow label="Duty" value={formatDutyClock(result.minutes)} />
           <DutyRow
             label="FDP"
             value={result.fdp ? `${formatDutyClock(result.fdp.min)} of ${formatDutyClock(result.fdp.max)}` : "None"}
-            sub={result.fdp ? undefined : "No flight was made"}
             tone={result.fdp && result.fdp.min > result.fdp.max ? "fail" : undefined}
           />
           {result.legalMs !== null && <DutyRow label="Legal From" value={formatZulu(result.legalMs, preferences.display)} />}
-          <DutyRow label="Logbook" value="No entry" sub={legs.length > 1 ? "The flights go to the Bin" : "The flight goes to the Bin"} />
+          <DutyRow label="Logbook" value={legs.length > 1 ? "Flights to the Bin" : "Flight to the Bin"} />
         </FormSection>
       )}
     </DetailFormPanel>

@@ -63,7 +63,7 @@ const entry = (over: Partial<ScheduleEntry>): ScheduleEntry =>
     date: "2026-08-14",
     timeReference: "UTC",
     dutyType: "standby",
-    dutyCode: "BKUP",
+    dutyCode: "SBYC",
     sectors: [],
     crew: [],
     importedAt: 0,
@@ -76,9 +76,14 @@ const entry = (over: Partial<ScheduleEntry>): ScheduleEntry =>
 
 describe("classifyGroundDuty", () => {
   it("recognises the company's standby codes", () => {
-    for (const code of ["SBYG", "SBYA", "SBY", "BKUP", "STBY"]) {
+    for (const code of ["SBYG", "SBYA", "SBY", "STBY"]) {
       expect(classifyGroundDuty(code, ""), code).toBe("standby")
     }
+  })
+
+  it("a Backup day is not a standby", () => {
+    expect(classifyGroundDuty("BKUP", "Backup")).toBe("backup")
+    expect(classifyGroundDuty("BKUP", "Backup Standby SIN")).toBe("backup")
   })
 
   it("recognises days off and leave", () => {

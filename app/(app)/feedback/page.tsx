@@ -274,7 +274,6 @@ export default function FeedbackPage() {
           <EmptyState
             icon={MessageSquarePlus}
             title="Nothing Reported Yet"
-            description="Bugs, ideas and tweaks — written as you meet them."
             action={
               <Button variant="outline" size="sm" onClick={openNew}>
                 <Plus className="h-4 w-4" />
@@ -438,7 +437,7 @@ function FeedbackDetail({
         <p className="row-divider relative px-4 py-3 text-sm text-muted-foreground">
           {sentItem
             ? FEEDBACK_STATUS_MEANING[sentItem.status]
-            : "Saved on this device. It sends once you're online."}
+            : "Sends once you're online."}
         </p>
         <ReadOnlyRow label="Written" value={formatStamp(report.writtenAt)} />
         {sentItem && sentItem.updatedAt > sentItem.createdAt + 60_000 && (
@@ -480,8 +479,8 @@ function FeedbackDetail({
               label="Follow-up"
               placeholder={
                 isClosedStatus(sentItem.status)
-                  ? "Still happening, or something to add? Sending this reopens it."
-                  : "More detail, or what changed since."
+                  ? "Reopens it"
+                  : "Add"
               }
               rows={3}
             />
@@ -572,7 +571,6 @@ function NewFeedbackPanel({
   return (
     <DetailFormPanel
       title="New Report"
-      description="A bug, a new feature or a tweak."
       dirty
       canSave={!problem}
       saving={saving}
@@ -627,7 +625,7 @@ function DetailsField({
   value,
   onChange,
   label = "Details",
-  placeholder = "What happened, and what you expected — or what you'd like instead.",
+  placeholder = "What happened, and what you expected",
   rows = 5,
 }: {
   value: string

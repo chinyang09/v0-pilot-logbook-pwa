@@ -42,12 +42,16 @@ import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome";
 import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 import { lookupAirportOnline } from "@/lib/airports/online-lookup";
+import { useAirportCode } from "@/hooks/use-airport-code";
+import { usePreferences } from "@/components/providers/preferences-provider";
 
 // Memoized airport card to prevent unnecessary re-renders during virtualization
 interface AirportCardProps {
   airport: AirportListRow;
   isRecent?: boolean;
   isSelected?: boolean;
+  /** Its code as the pilot reads airports. */
+  code: string;
   /**
    * While choosing one end of a flight, the airport already at its OTHER end
    * ("Departure" while the arrival is chosen) — dimmed and named, still
@@ -63,6 +67,7 @@ const AirportCard = memo(function AirportCard({
   airport,
   isRecent = false,
   isSelected = false,
+  code,
   otherEnd,
   onSelect,
   onToggleFavorite,
@@ -98,7 +103,7 @@ const AirportCard = memo(function AirportCard({
           className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-foreground">{airport.icao}</span>
+            <span className="font-semibold text-foreground">{code}</span>
             <span className="text-sm text-foreground truncate">{airport.name}</span>
           </div>
           <div className={cn("text-sm truncate mt-0.5", isSelected ? "text-foreground/80" : "text-muted-foreground")}>
@@ -135,8 +140,12 @@ function toggledFavorite(a: AirportListRow): AirportListRow {
   return isFavorite ? rest : { ...rest, isFavorite: true };
 }
 
+/** The code the list is ordered by, which is the one its cards lead with. */
+const byIcao = (a: AirportListRow) => a.icao;
+const byIata = (a: AirportListRow) => a.iata || a.icao;
+const ICAO_LETTER = (a: AirportListRow) => (a.isFavorite ? null : railLetter(byIcao(a)));
+const IATA_LETTER = (a: AirportListRow) => (a.isFavorite ? null : railLetter(byIata(a)));
 /** Transient selection id for the mobile create overlay (never persisted). */
-const RAIL_LETTER = (a: AirportListRow) => (a.isFavorite ? null : railLetter(a.icao));
 const NEW_SENTINEL = "__new__";
 
 export default function AirportsPage() {
@@ -156,6 +165,9 @@ export default function AirportsPage() {
   // (~20s on a fresh device); the page stood empty for all of it.
   const waitingForTable = isLoading && airports.length === 0;
   const { flights } = useFlights();
+  const codes = useAirportCode();
+  const leadIata = usePreferences().preferences.display.airportIdentifier === "iata";
+  const orderBy = leadIata ? byIata : byIcao;
 
   // Search state (replacing useSearchableList)
   const [searchQuery, setSearchQuery] = useState("");
@@ -237,14 +249,16 @@ export default function AirportsPage() {
   // page (~290 components, ~116 times over a new install's seed).
   const seedProgress = useAirportSeedProgress(waitingForTable);
 
-  // Sort all airports: favorites first, then alphabetical by ICAO
+  // Sort all airports: favorites first, then alphabetical by the code shown
   const allSortedAirports = useMemo(() => {
     return [...airports].sort((a, b) => {
       if (a.isFavorite && !b.isFavorite) return -1;
       if (!a.isFavorite && b.isFavorite) return 1;
-      return a.icao.localeCompare(b.icao);
+      const x = orderBy(a);
+      const y = orderBy(b);
+      return x < y ? -1 : x > y ? 1 : 0;
     });
-  }, [airports]);
+  }, [airports, orderBy]);
 
   // Validate that selectedAirportIcao maps to a real airport in our store.
   // This prevents stale cross-route selectedId values (e.g. an aircraft registration
@@ -348,11 +362,11 @@ export default function AirportsPage() {
     // entry that scrolls to a section that isn't there is worse than no entry
     // — it reads as the control not working.
     const hasPinned = browseAirports.length < allSortedAirports.length;
-    return generateAlphabetItemsFromList(browseAirports.map((a) => a.icao), {
+    return generateAlphabetItemsFromList(browseAirports.map(orderBy), {
       numberPosition: "start",
       withTop: hasPinned,
     });
-  }, [browseAirports, allSortedAirports.length]);
+  }, [browseAirports, allSortedAirports.length, orderBy]);
 
 
   // Measure scroll margin: height of non-virtualized content above the virtual list
@@ -415,7 +429,7 @@ export default function AirportsPage() {
     virtualizer: rowVirtualizer,
     rows: displayAirports,
     browse: browseAirports,
-    letterOf: RAIL_LETTER,
+    letterOf: leadIata ? IATA_LETTER : ICAO_LETTER,
     scrollMargin,
     searching: !!debouncedSearchQuery.trim(),
   });
@@ -441,6 +455,12 @@ export default function AirportsPage() {
       setDetailContent(
         <PanelLoading />
       );
+      return;
+    }
+
+    // Reloaded while adding one: the form is gone, so its empty pane goes too.
+    if (selectedAirportIcao === NEW_SENTINEL) {
+      setSelectedAirportIcao(null);
       return;
     }
 
@@ -684,6 +704,7 @@ export default function AirportsPage() {
                           key={a.icao}
                           airport={a}
                           isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          code={codes.code(a.icao, a.iata)}
                           otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
                           onToggleFavorite={handleToggleFavorite}
@@ -701,6 +722,7 @@ export default function AirportsPage() {
                           airport={a}
                           isRecent
                           isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          code={codes.code(a.icao, a.iata)}
                           otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
                           onToggleFavorite={handleToggleFavorite}
@@ -759,7 +781,7 @@ export default function AirportsPage() {
                       className="w-full text-left rounded-lg py-2 pl-3 pr-6 transition-colors cursor-pointer bg-card border border-border hover:bg-accent"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-foreground">{fr24Result.icao}</span>
+                        <span className="font-semibold text-foreground">{codes.code(fr24Result.icao, fr24Result.iata)}</span>
                         <span className="text-sm text-foreground truncate">{fr24Result.name}</span>
                       </div>
                       {fr24Result.city && (
@@ -776,7 +798,7 @@ export default function AirportsPage() {
                   <EmptyState
                     icon={MapPin}
                     title="No Airport Match"
-                    description={`Nothing found for “${debouncedSearchQuery.trim()}”. Add it as a new airport?`}
+                    description={`Nothing found for “${debouncedSearchQuery.trim()}”`}
                     action={
                       <Button variant="outline" size="sm" onClick={handleAddClick}>
                         <Plus className="mr-1 h-4 w-4" /> Add Airport
@@ -819,6 +841,7 @@ export default function AirportsPage() {
                       <AirportCard
                         airport={airport}
                         isSelected={!fieldType && selectedAirportIcao === airport.icao}
+                        code={codes.code(airport.icao, airport.iata)}
                         otherEnd={otherEndIcao === airport.icao ? otherEndLabel : undefined}
                         onSelect={handleAirportSelect}
                         onToggleFavorite={handleToggleFavorite}

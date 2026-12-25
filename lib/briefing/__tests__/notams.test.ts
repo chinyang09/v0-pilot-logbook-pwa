@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { expiredRecords, groupNotams, notamCounts, registerChanges, registerRecordOf, statusOf, NOTAM_KEEP_AFTER_MS } from "../notams"
+import { expiredRecords, groupNotams, notamCounts, readByMs, registerChanges, registerRecordOf, statusOf, NOTAM_KEEP_AFTER_MS } from "../notams"
 import { notamKey } from "../parse"
 import { notamRecordId } from "../ids"
 import type { Notam } from "../types"
@@ -115,5 +115,31 @@ describe("flagging a NOTAM the register does not hold", () => {
     const reg = new Map([[r.id, { ...r, flagged: true, createdAt: NOW } as NotamRecord]])
     expect(statusOf(n, reg, "brief:x")).toBe("flagged")
     expect(statusOf(n, reg, "brief:y")).toBe("flagged")
+  })
+})
+
+describe("an older package read again (TR553 of 25 Nov, to prepare TR537 of 27 Dec)", () => {
+  const DAY = 86_400_000
+  const nov = Date.UTC(2026, 10, 25)
+  const dec = Date.UTC(2026, 11, 25)
+  const twy = notam("1A3350/26", "WSSS", "TWY S2 CLSD", { toMs: nov + 5 * DAY })
+  const extended = { ...twy, id: "1A4900/26", toMs: dec + 90 * DAY }
+
+  it("puts back neither the number nor the dates a later one brought", () => {
+    const reg = applyCreates(registerChanges([extended], new Map(), "brief:a", dec - DAY, dec - DAY))
+    expect(registerChanges([twy], reg, "brief:553:2026-11-25:VVTS", dec, nov)).toEqual({ create: [], update: [], purge: [] })
+    // The next real one still moves it, and what it brings is dated by itself.
+    expect(registerChanges([{ ...extended, toMs: dec + 200 * DAY }], reg, "brief:b", dec, dec).update).toHaveLength(1)
+    expect(registerChanges([twy], new Map(), "brief:553:2026-11-25:VVTS", dec, nov).create[0]).toMatchObject({ firstSeenAt: dec, lastSeenAt: nov })
+  })
+
+  it("is not NEW again where it was read for the flight it came with, and is where it came in only now", () => {
+    const id = "brief:553:2026-11-25:VVTS"
+    const borrowed = readByMs({ date: "2026-11-25", data: { flight: { date: "2026-12-27" } } })
+    const read = applyCreates(registerChanges([twy], new Map(), id, nov, nov))
+    expect(statusOf(twy, read, id)).toBe("new")
+    expect(statusOf(twy, read, id, borrowed)).toBe("known")
+    expect(statusOf(twy, applyCreates(registerChanges([twy], new Map(), id, dec, nov)), id, borrowed)).toBe("new")
+    expect(readByMs({ date: "2026-11-25", data: { flight: { date: "2026-11-25" } } })).toBeNull()
   })
 })

@@ -117,7 +117,7 @@ function newDates(before: Notam[], after: Notam[]): BriefingChange[] {
 
 const zulu = (ms: number | null) =>
   ms === null ? "" : `${formatDayAt(ms, "UTC", { weekday: false })} ${new Date(ms).toISOString().slice(11, 16).replace(":", "")}Z`
-const validityText = (n: Notam) => [`${zulu(n.fromMs)} – ${n.toMs === null ? n.toText || "UFN" : zulu(n.toMs)}`, n.schedule].filter(Boolean).join(" · ")
+const validityText = (n: Notam) => [`${zulu(n.fromMs)} – ${n.toMs == null ? n.toText || "UFN" : zulu(n.toMs)}`, n.schedule].filter(Boolean).join(" · ")
 
 /** The page's one line: the aeroplane first, then what else moved ("9V-NCA, was 9V-NCH • Route • Fuel • 2 NOTAMs"). */
 export function revisionSummary(r: BriefingRevision): string {

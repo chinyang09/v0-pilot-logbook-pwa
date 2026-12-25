@@ -38,6 +38,7 @@ describe("a note laid out to read", () => {
   it("names the subject of a line, not every dash", () => {
     const subject = (n: string) => noteLayout(n).map((l) => l.text.slice(0, l.subject))
     expect(subject("Terrain - NW @ 2723ft\nRWY 22 - VOR or RNAV\nDEP Freq: 135.25\n- Terrain: High E of A/P")).toEqual(["Terrain", "RWY 22", "DEP Freq", "Terrain"])
+    expect(subject("1. May - Nov (Typhoon)")).toEqual([""])
     expect(subject("Taxi lines Faint\n30mins additional fuel - less\nVMR\nUnreliable glideslope\n4. 30mins fuel - RA")).toEqual(["", "", "", "", ""])
   })
   it("lights the runway asked for, and nothing where the note does not speak of it", () => {
