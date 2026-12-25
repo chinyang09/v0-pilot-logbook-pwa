@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils"
 import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
-import { useDiscrepancies, usePersonnel } from "@/hooks/data"
+import { useDiscrepancies, useFlightChecks, usePersonnel } from "@/hooks/data"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { discrepancyLine, isComparison } from "@/lib/utils/roster/discrepancy-kinds"
 import { useExperience } from "@/hooks/data/use-experience"
@@ -76,11 +76,12 @@ export default function ImportPage() {
   const { preferences } = usePreferences()
   const router = useRouter()
   const { discrepancies } = useDiscrepancies()
+  const checks = useFlightChecks()
   // A comparison whose flight is gone is not on the page this row opens, so it is not counted here.
   const differs = useMemo(() => {
     const held = new Set(flights.map((f) => f.id))
-    return discrepancyLine(discrepancies.filter((d) => !isComparison(d) || !d.flightLogId || held.has(d.flightLogId)), flights.some((f) => f.scheduleReportAt || f.logbookReportAt))
-  }, [discrepancies, flights])
+    return discrepancyLine(discrepancies.filter((d) => !isComparison(d) || !d.flightLogId || held.has(d.flightLogId)), flights.some((f) => f.scheduleReportAt || f.logbookReportAt), new Set(checks.map((c) => c.flightId)).size)
+  }, [discrepancies, flights, checks])
   const entries = useMemo(() => flights.filter(isLogged).length, [flights])
   const notFlown = flights.length - entries
   const exportLogbook = () => {

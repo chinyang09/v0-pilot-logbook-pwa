@@ -12,7 +12,9 @@ import type { Table } from "dexie"
 import { userDb } from "../../user-db"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord, ProcedureRow } from "@/types/entities/briefing.types"
 import type { Briefing, Notam } from "@/lib/briefing/types"
-import { briefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
+import { briefingId, flightBriefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
+import { legBrief } from "@/lib/briefing/leg-brief"
+import { isLiveFlight } from "./flights.store"
 import { expiredBriefings, type KeptBriefing } from "@/lib/briefing/retention"
 import { withFrequency } from "@/lib/briefing/frequencies"
 import { registerChanges, registerRecordOf } from "@/lib/briefing/notams"
@@ -58,6 +60,29 @@ async function upsertDerived<T extends SyncableEntity>(
 export async function getBriefing(id: string): Promise<BriefingRecord | undefined> {
   const r = await userDb.briefings.get(id)
   return r && !r.deletedAt ? r : undefined
+}
+
+/**
+ * A flight's briefing, asked by the flight's own briefing id — or, where that
+ * number has none, the one for its LEG that no flight answers to by number
+ * (`legBrief`: the logbook's TR533, the package's TR553).
+ */
+export async function getFlightBriefing(id: string): Promise<BriefingRecord | undefined> {
+  const own = await getBriefing(id)
+  const date = id.split(":")[2] ?? ""
+  const day = Date.parse(`${date}T00:00:00Z`)
+  if (own || !id.startsWith("brief:") || Number.isNaN(day)) return own
+  const near = (n: number) => new Date(day + n * 86_400_000).toISOString().slice(0, 10)
+  const flights = (await userDb.flights.where("date").between(near(-1), near(1), true, true).toArray()).filter(isLiveFlight)
+  const flight = flights.find((f) => !!f.flightNumber && !!f.departureIcao && flightBriefingId(f) === id)
+  if (!flight) return undefined
+  const dep = flight.departureIcao.toUpperCase()
+  const briefs = await userDb.briefings
+    .where("dep")
+    .equals(dep)
+    .filter((r) => !r.deletedAt && r.date >= near(-1) && r.date <= near(1))
+    .toArray()
+  return legBrief(flight, briefs, flights) ?? undefined
 }
 
 /**
@@ -120,7 +145,7 @@ export async function getNotamRegister(): Promise<Map<string, NotamRecord>> {
 
 async function foldIntoRegister(b: Briefing, id: string, now: number): Promise<number> {
   const existing = new Map((await userDb.notams.toArray()).map((r) => [r.id, r]))
-  const { create, update, purge } = registerChanges(b.notams.items, existing, id, now)
+  const { create, update, purge } = registerChanges(b.notams.items, existing, id, now, b.flight.generatedAtMs)
   const deviceId = await getDeviceId()
   if (create.length) {
     const rows = create.map((c) => ({ ...c, createdAt: now, updatedAt: now, deviceId, syncStatus: "pending" as const }))

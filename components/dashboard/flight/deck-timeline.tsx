@@ -773,7 +773,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
                 midnight in ink, the six-hourly ones firmer than the rest, so
                 the time is read off the strongest figures first. */}
             {majorMin < 1440 && (
-              <div className="absolute inset-x-0 h-3.5 text-[10.5px] leading-[14px] tabular-nums tracking-wide text-muted-foreground/80" style={{ top: TOP_PX + stripH + 1 }}>
+              <div className="absolute inset-x-0 h-3.5 text-[10.5px] leading-[14px] tabular-nums tracking-wide text-muted-foreground" style={{ top: TOP_PX + stripH + 1 }}>
                 {marks.map((m) => (
                   <span
                     key={m.ms}

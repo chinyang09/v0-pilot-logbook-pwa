@@ -162,7 +162,6 @@ export const lookup = {
     signal?: AbortSignal
   ) => lookupGet("airport/schedule", { code, mode, ...opts }, signal),
   airports: (signal?: AbortSignal) => lookupGet("airports", {}, signal),
-  airlines: (signal?: AbortSignal) => lookupGet("airlines", {}, signal),
   search: (q: string, limit = 20, signal?: AbortSignal) => lookupGet("search", { q, limit }, signal),
   /** The flights a flight number has operated, newest first. */
   flightHistory: (number: string, page = 1, limit = 25, signal?: AbortSignal) =>

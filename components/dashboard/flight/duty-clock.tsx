@@ -223,7 +223,7 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
   const room = Math.round((latestMs - e.ms) / MIN)
   if (room < 0) {
     const tone = overTone(brief, -room) ?? "fail"
-    return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} on discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
+    return { headline: tone === "caution" ? `Est. ${formatDutyClock(-room)} discretion` : `Est. IN ${formatDutyClock(-room)} past max`, tone }
   }
   // Tonight's delay is tomorrow's rest: short is said before a maximum that still has room.
   const short = restShortBy(brief)
@@ -599,7 +599,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   return (
     <div className={className ?? "my-auto"}>
       {bar}
-      <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground/80">
+      <div aria-hidden className="relative mt-1 h-3.5 text-[10.5px] leading-[14px] tabular-nums text-muted-foreground">
         {figures.map((h) => (
           <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h)}%` }} suppressHydrationWarning>
             {String(hourOf(h)).padStart(2, "0")}
@@ -622,7 +622,7 @@ export function compactHeadline(text: string): string {
     .replace(/ max FDP$/, " max")
     .replace(/ FDP left$/, " left")
     .replace(ON_DISCRETION, "$1 disc. left")
-    .replace(/ on discretion$/, " on disc.")
+    .replace(/ discretion$/, " disc.")
     .replace(/ before it$/, "")
     .replace(/^Est\. IN (.* past max)$/, "Est. $1")
 }

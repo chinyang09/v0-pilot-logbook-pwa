@@ -290,7 +290,11 @@ export interface FlightAnswers {
   verdict: FuelVerdict
   /** Airports as the pilot reads them, for the lines made of these. */
   codes: AirportCodes
+  /** On blocks hours ago: today's forecasts and "not in yet" are nothing to a flight that is flown. */
+  over: boolean
 }
+
+const OVER_AFTER_MS = 3 * 3_600_000
 
 const PLANNED: FuelChoice = { blockKg: null, zfwKg: null }
 
@@ -308,6 +312,8 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
   const choice = useFuelChoice(flightId)
   const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
   const info = useAirportInfo(ends, true)
+  const [opened] = React.useState(Date.now)
+  const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs), [b, wx.briefs])
   const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(info).map(([id, i]) => [id, i?.runways.map((r) => r.id)]))), [b, info])
   const sigmets = React.useMemo(() => {
@@ -340,8 +346,8 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
     // The reasons are worked out in ICAO and said in the pilot's own.
     const named = [b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)]
     const say = (t: string) => codes.text(t, named)
-    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
-  }, [b, codes, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
+    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
+  }, [b, codes, over, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
 }
 
 export const toneClass = (t: Tone | "note" | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : t === "new" ? "text-primary" : undefined)
@@ -468,7 +474,9 @@ export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: Fli
             {prepared
               ? "Not in yet"
               : b.sigmets === undefined
-              ? "Import this PDF again to read them"
+              ? a.over
+                ? "Not kept from this PDF"
+                : "Import this PDF again to read them"
               : b.sigmets.length
                 ? "None on your route when it was issued"
                 : "None when it was issued"}
@@ -580,7 +588,7 @@ export function fuelAnswerLine(a: FlightAnswers): Answer {
       `Extra ${extraText(p)}`,
       // A shortfall is the headline already: what else there is.
       a.reasons.length > (a.verdict.covered ? 0 : 1) && `${a.reasons.length} things to weigh`.replace(/^1 things/, "1 thing"),
-      !forecastIn(a) && "Weather not counted yet",
+      !a.over && !forecastIn(a) && "Weather not counted yet",
     ),
   }
 }
@@ -688,7 +696,7 @@ export function FuelSection({ b, a, flightId }: { b: Briefing; a: FlightAnswers;
             ) : null}
           </div>
         ))}
-        {!forecastIn(a) && (
+        {!a.over && !forecastIn(a) && (
           <p className="row-divider px-4 py-2.5 text-[13px] text-muted-foreground">Weather not counted: no forecast for your times yet</p>
         )}
         {reasons.length === 0 && (

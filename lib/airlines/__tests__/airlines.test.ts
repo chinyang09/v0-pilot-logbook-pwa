@@ -3,6 +3,7 @@
  * airline; a partial text lists what it could be, the designator first.
  */
 
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { matchAirlines, resolveAirline } from "../airlines"
 
@@ -31,5 +32,13 @@ describe("airlines", () => {
     expect(matchAirlines(ROWS, "SQ")[0].name).toBe("Singapore Airlines")
     expect(matchAirlines(ROWS, "asia").map((a) => a.name)).toEqual(["Air Asia"])
     expect(matchAirlines(ROWS, "s")).toEqual([])
+  })
+
+  it("ships a list that names the airlines a designator is read for", () => {
+    const rows = (JSON.parse(readFileSync("public/airlines.min.json", "utf8")) as [string, string, string][]).map(([name, iata, icao]) => ({ name, iata, icao }))
+    const known = { TR: "TGW", SQ: "SIA", "3K": "JSA", AK: "AXM", MH: "MAS", BA: "BAW", QF: "QFA", CX: "CPA", VJ: "VJC", "5J": "CEB", UA: "UAL" }
+    for (const [iata, icao] of Object.entries(known)) expect([iata, resolveAirline(rows, iata)?.icao]).toEqual([iata, icao])
+    expect(resolveAirline(rows, "British Airways")?.iata).toBe("BA")
+    expect(new Set(rows.map((r) => r.icao)).size).toBe(rows.length)
   })
 })

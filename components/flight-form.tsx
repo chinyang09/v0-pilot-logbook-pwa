@@ -127,6 +127,7 @@ import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
 import { ClashNote } from "@/components/clash-note";
+import { FlightCheckBar } from "@/components/flight-checks";
 import { AlsoSectorsNote } from "@/components/also-sectors-note";
 import { RetimeNote } from "@/components/retime-note";
 import { rememberTimes } from "@/lib/utils/retime";
@@ -2890,6 +2891,7 @@ function FlightFormImpl({
             }}
           />
         )}
+        {!sim && <FlightCheckBar flightId={formData.id} />}
         {/* The rows of a closed entry are read, not changed. */}
         <div {...(sealed ? SEALED_PROPS : { className: "space-y-4" })}>
         {/* FLIGHT Section */}

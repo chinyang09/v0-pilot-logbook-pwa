@@ -595,7 +595,6 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
       {brief.crew.length > 0 && (
         <div className="mt-2 border-t border-border/70 pt-1">
           <CrewBody brief={brief} go={ctx.go} />
-          <UnsignedAsk brief={brief} />
         </div>
       )}
     </div>
@@ -612,36 +611,45 @@ function FlightBody({ brief, ctx }: { brief: FlightBrief; ctx: WidgetCtx }) {
  * owner). A tap opens their card.
  */
 function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => void }) {
+  const pilots = brief.crew.filter((m) => !m.cabin)
+  const cabin = brief.crew.filter((m) => m.cabin)
+  const line = (m: (typeof brief.crew)[number]) => {
+    const Box = m.personId ? "button" : "div"
+    return (
+      <Box
+        key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}
+        {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
+        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
+      >
+        {/* The tile's name, seat and history fly into these (shared morph). */}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
+          <span className="min-w-0 truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
+            {m.name}
+          </span>
+          <span className="shrink-0 text-[12px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
+            {crewRole(m.role, brief.authority)}
+          </span>
+        </span>
+        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
+          {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
+        </span>
+        {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
+      </Box>
+    )
+  }
+  // A wide card has the pilots and the cabin side by side.
   return (
-    <div>
-      {brief.crew.map((m, i) => {
-        const Box = m.personId ? "button" : "div"
-        return (
-          <React.Fragment key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}>
-            {m.cabin && !brief.crew[i - 1]?.cabin && (
-              <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Cabin</p>
-            )}
-            <Box
-              {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
-              className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
-            >
-              {/* The tile's name, seat and history fly into these (shared morph). */}
-              <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
-                <span className="min-w-0 truncate text-[14px] font-medium text-foreground" data-morph={`crew-name-${crewKey(m)}`}>
-                  {m.name}
-                </span>
-                <span className="shrink-0 text-[12px] text-muted-foreground" data-morph={`crew-role-${crewKey(m)}`}>
-                  {crewRole(m.role, brief.authority)}
-                </span>
-              </span>
-              <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
-                {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
-              </span>
-              {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
-            </Box>
-          </React.Fragment>
-        )
-      })}
+    <div className={cn(cabin.length > 0 && "gap-x-10 @[44rem]/card:grid @[44rem]/card:grid-cols-[2fr_3fr]")}>
+      <div>
+        {pilots.map(line)}
+        <UnsignedAsk brief={brief} />
+      </div>
+      {cabin.length > 0 && (
+        <div className="@[44rem]/card:border-l @[44rem]/card:border-border/60 @[44rem]/card:pl-5">
+          <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground @[44rem]/card:border-t-0">Cabin</p>
+          <div className="[column-gap:2rem] [columns:17rem_2] [&>*]:break-inside-avoid">{cabin.map(line)}</div>
+        </div>
+      )}
     </div>
   )
 }
@@ -741,8 +749,10 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
   }
   const recencyRows = currencyRows(brief).filter((r) => !r.key.startsWith("doc-"))
   const forecast = brief.currencyAsOfMs !== brief.now
+  // A wide card has the six months beside what falls in them.
   return (
-    <div>
+    <div className="gap-x-10 @[44rem]/card:grid @[44rem]/card:grid-cols-2">
+      <div>
       {/* The day every figure is read on — ALWAYS said, today too, so
           scrolling the timeline to another day changes the words, not the
           card's height (the owner, Dec 2026: the line appearing pushed the
@@ -763,6 +773,8 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
         />
         </div>
       )}
+      </div>
+      <div>
       {logbook.map((r) => {
         const shown = recencyRows.find((x) => x.key === r.id)
         if (r.id === "unlogged") return <UnloggedRow key={r.id} r={r} openFlight={openFlight} go={go} />
@@ -793,6 +805,7 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
           )}
         </div>,
       )}
+      </div>
     </div>
   )
 }
@@ -895,6 +908,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         atMs={readAt}
         nowMs={brief.now}
         height={96}
+        wide
         morph="lim-headroom"
         ticks={(from, to) => limitTicks("duty-28", from, to)}
         tickLabel={tickLabelOf(28)}
@@ -929,7 +943,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
           const all = t === null ? atPointer : limitsAt(brief.rolling, t)
           const b = t === null ? binding : tightestLimit(all)
           return (
-            <span className="mt-2 block border-t border-border/70">
+            <span className="mt-2 block border-t border-border/70 @[44rem]/card:mt-0 @[44rem]/card:border-t-0">
               {all.map((r) => (
                 <span key={r.id} className="flex items-baseline gap-2 border-b border-border/70 py-1.5 text-[13px] tabular-nums last:border-b-0">
                   <span className={cn("min-w-0 flex-1 truncate", r.id === b?.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
@@ -941,13 +955,13 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
                   </span>
                 </span>
               ))}
+              <span className="mt-1 block border-t border-border/70">
+                <CardTable rows={foot} inlineSub />
+              </span>
             </span>
           )
         }}
       />
-      <div className="mt-1 border-t border-border/70">
-        <CardTable rows={foot} inlineSub />
-      </div>
       {/* Only when the row above has not already said it, in red ("6:30 over"). */}
       {breach && !(tight && tight.leftMinutes <= 0) && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
     </div>

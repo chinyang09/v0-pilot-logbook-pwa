@@ -25,11 +25,12 @@ import { notamRecordId } from "./ids"
 
 /** A register record past its validity by this long is dropped (a flag outlives its NOTAM by no more). */
 export const NOTAM_KEEP_AFTER_MS = 7 * 86_400_000
+const DAY = 86_400_000
 
 export type NewNotamRecord = Omit<NotamRecord, "createdAt" | "syncStatus">
 
 /** The register's record for a NOTAM it has not held: unflagged, first seen with `briefingId`. */
-export function registerRecordOf(n: Notam, briefingId: string, now: number): NewNotamRecord {
+export function registerRecordOf(n: Notam, briefingId: string, now: number, seen = now): NewNotamRecord {
   return {
     id: notamRecordId(n.key),
     key: n.key,
@@ -47,7 +48,7 @@ export function registerRecordOf(n: Notam, briefingId: string, now: number): New
     flagged: false,
     firstBriefingId: briefingId,
     firstSeenAt: now,
-    lastSeenAt: now,
+    lastSeenAt: seen,
   }
 }
 
@@ -63,25 +64,34 @@ export function registerRecordOf(n: Notam, briefingId: string, now: number): New
  * its new dates and then purged in the same import — it read NEW (not in the
  * register) and its bookmark did nothing (the owner, Dec 2026: "some new
  * notams cannot be flagged, while some can").
+ *
+ * `issued` is when the bulletin was made. An OLDER one read again (the owner,
+ * 25 Dec 2026: November's TR553 imported to prepare TR537) puts back neither
+ * the number nor the dates a later one brought: taken over them, a flagged
+ * NOTAM extended since would have lapsed with its old dates and been purged,
+ * flag and all, by the next import.
  */
 export function registerChanges(
   items: Notam[],
   existing: ReadonlyMap<string, NotamRecord>,
   briefingId: string,
   now: number,
+  issued: number | null = null,
 ): { create: NewNotamRecord[]; update: { id: string; patch: Partial<NotamRecord> }[]; purge: string[] } {
   const create: NewNotamRecord[] = []
   const update: { id: string; patch: Partial<NotamRecord> }[] = []
   const seen = new Set<string>()
+  const at = Math.min(now, issued ?? now)
   for (const n of items) {
     if (seen.has(n.key)) continue
     seen.add(n.key)
     const id = notamRecordId(n.key)
     const old = existing.get(id)
     if (!old) {
-      create.push(registerRecordOf(n, briefingId, now))
+      create.push(registerRecordOf(n, briefingId, now, at))
       continue
     }
+    if (!old.deletedAt && at < old.lastSeenAt - DAY) continue
     const patch: Partial<NotamRecord> = {}
     if (old.notamId !== n.id) patch.notamId = n.id
     if (old.fromMs !== n.fromMs) patch.fromMs = n.fromMs
@@ -91,7 +101,7 @@ export function registerChanges(
     if (old.limits !== n.limits) patch.limits = n.limits
     if (old.deletedAt) patch.deletedAt = null
     // Last seen moves only by a day or more, so re-opening a briefing does not write.
-    if (now - old.lastSeenAt > 86_400_000) patch.lastSeenAt = now
+    if (at - old.lastSeenAt > DAY) patch.lastSeenAt = at
     if (Object.keys(patch).length) update.push({ id, patch })
   }
   const carried = new Set([...seen].map(notamRecordId))
@@ -127,16 +137,28 @@ export interface NotamGroup {
   known: NotamView[]
 }
 
+/**
+ * When what a briefing brought had been READ: a flight prepared from an
+ * earlier one's brief (`prepBriefing`: its data carries another date than its
+ * record) shows that bulletin again, and what came in for a flight since
+ * flown is not new. What was imported only now, to prepare from, is.
+ */
+export function readByMs(record: { date: string; data?: { flight: { date: string } } | null }): number | null {
+  if (!record.data || record.data.flight.date === record.date) return null
+  const day = Date.parse(`${record.date}T00:00:00Z`)
+  return Number.isNaN(day) ? null : day + 2 * DAY
+}
+
 /** Each NOTAM's status in THIS briefing. Not in the register (never imported) reads as new. */
-export function statusOf(n: Notam, register: ReadonlyMap<string, NotamRecord>, briefingId: string): NotamStatus {
+export function statusOf(n: Notam, register: ReadonlyMap<string, NotamRecord>, briefingId: string, readBy: number | null = null): NotamStatus {
   const r = register.get(notamRecordId(n.key))
   if (r?.flagged) return "flagged"
-  if (!r || r.firstBriefingId === briefingId) return "new"
+  if (!r || (r.firstBriefingId === briefingId && (readBy === null || r.firstSeenAt > readBy))) return "new"
   return "known"
 }
 
 /** The bulletin as locations, in its own order, each split flagged / new / known. */
-export function groupNotams(items: Notam[], register: ReadonlyMap<string, NotamRecord>, briefingId: string): NotamGroup[] {
+export function groupNotams(items: Notam[], register: ReadonlyMap<string, NotamRecord>, briefingId: string, readBy: number | null = null): NotamGroup[] {
   const groups = new Map<string, NotamGroup>()
   const views = new Map<string, NotamView>()
   for (const n of items) {
@@ -147,7 +169,7 @@ export function groupNotams(items: Notam[], register: ReadonlyMap<string, NotamR
       if (!v.ids.includes(n.id)) v.ids.push(n.id)
       continue
     }
-    const view: NotamView = { key: n.key, ids: [n.id], notam: n, status: statusOf(n, register, briefingId) }
+    const view: NotamView = { key: n.key, ids: [n.id], notam: n, status: statusOf(n, register, briefingId, readBy) }
     views.set(n.key, view)
     ;(view.status === "flagged" ? g.flagged : view.status === "new" ? g.fresh : g.known).push(view)
   }

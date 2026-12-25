@@ -7,11 +7,10 @@
  */
 
 import { aircraftQuestion, briefingAircraftChange, briefingAircraftPatch, namedAircraft, type AircraftChange, type BriefingAircraft } from "./aircraft"
-import { flightBriefingId } from "./ids"
+import { flightsOfBrief, otherNumber } from "./leg-brief"
 import { getAllFlights, updateFlight } from "@/lib/db/stores/user/flights.store"
 import { batchGetAircraftByRegistrations } from "@/lib/db/stores/reference/aircraft.store"
 import { appConfirm } from "@/lib/utils/app-alert"
-import { getEntryType } from "@/lib/utils/entry-type"
 import { userDb } from "@/lib/db/user-db"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -26,19 +25,17 @@ export async function resolveOfpAircraft(b: BriefingAircraft) {
 
 /**
  * The OFP's aeroplane onto its logbook flight — the flight whose briefing id
- * this is (`flightBriefingId`), through `updateFlight` so it syncs as a field
+ * this is (`flightsOfBrief`), through `updateFlight` so it syncs as a field
  * patch. Answers how many flights had a blank filled, and the flights that
  * name another aeroplane — for the caller to ask about, not written here.
  */
 export async function applyBriefingAircraft(
-  record: Pick<BriefingRecord, "id" | "registration" | "aircraftType" | "ofpVersion">,
+  record: Pick<BriefingRecord, "id" | "date" | "dep" | "arr" | "data" | "registration" | "aircraftType" | "ofpVersion">,
   all?: readonly FlightLog[],
 ): Promise<{ filled: number; changes: AircraftChange[] }> {
   const out: { filled: number; changes: AircraftChange[] } = { filled: 0, changes: [] }
   if (!record.registration?.trim()) return out
-  const flights = (all ?? (await getAllFlights())).filter(
-    (f) => !!f.flightNumber && !!f.departureIcao && getEntryType(f) === "flight" && flightBriefingId(f) === record.id,
-  )
+  const flights = flightsOfBrief(record, all ?? (await getAllFlights()))
   if (flights.length === 0) return out
   const known = await knownAircraft(record.registration)
   for (const f of flights) {
@@ -48,6 +45,38 @@ export async function applyBriefingAircraft(
     if (change) out.changes.push({ flightId: f.id, flightNumber: f.flightNumber, ofp: record.ofpVersion, ...change })
   }
   return out
+}
+
+/** A flight whose number the OFP has otherwise: the same leg, TR533 in the logbook and TR553 on the plan. */
+export interface NumberChange {
+  flightId: string
+  logged: string
+  ofp: string
+  signedBy: string | null
+  locked: boolean
+}
+
+export async function briefingNumberChanges(record: Pick<BriefingRecord, "id" | "date" | "dep" | "arr" | "data" | "flightNumber">): Promise<NumberChange[]> {
+  return flightsOfBrief(record, await getAllFlights()).flatMap((f) => {
+    const ofp = otherNumber(f, record)
+    return ofp ? [{ flightId: f.id, logged: f.flightNumber, ofp, signedBy: f.signature ? f.signature.signerName || "the captain" : null, locked: !!f.isLocked }] : []
+  })
+}
+
+/** Ask which number is right; answers whether anything was written. A locked flight is not asked about. */
+export async function confirmNumberChanges(changes: readonly NumberChange[]): Promise<boolean> {
+  let changed = false
+  for (const c of changes) {
+    if (c.locked) continue
+    const yes = await appConfirm({
+      title: `${c.logged} or ${c.ofp}?`,
+      message: `Your logbook has ${c.logged} for this leg. Its OFP is ${c.ofp}.${c.signedBy ? `\nSigned by ${c.signedBy}; the signature stays.` : ""}`,
+      confirmLabel: `Change to ${c.ofp}`,
+      cancelLabel: `Keep ${c.logged}`,
+    })
+    if (yes && (await updateFlight(c.flightId, { flightNumber: c.ofp }))) changed = true
+  }
+  return changed
 }
 
 /** Ask before a logbook aeroplane is replaced by an OFP's; answers whether anything was written. */

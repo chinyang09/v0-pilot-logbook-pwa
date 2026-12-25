@@ -1,61 +1,36 @@
 /**
  * The world's airlines (name, IATA, ICAO), for naming a crew card's company
- * in one standard spelling and for knowing which airline the pilot flies.
+ * in one standard spelling, for knowing which airline the pilot flies, and for
+ * the designator a flight's tracked times are asked by.
  *
- * Fetched through the lookup door (`lookup.airlines`, ~2,850 rows, ~145KB)
- * the first time something needs it, and kept on the device for 30 days —
- * the list changes slowly, and a stale copy is far better than none offline.
- * A failed fetch answers the stale copy, or nothing; it never throws.
+ * Ships with the app (`public/airlines.min.json`, ~50KB, written by
+ * `scripts/update-airlines.mjs`) and is fetched the first time something needs
+ * it; the service worker keeps it. It was read live from the flight tracker,
+ * whose list went away without a word (Dec 2026).
  */
 
 import type { Fr24Airline } from "@/lib/fr24/types"
 
-const STORAGE_KEY = "oooi-airlines-v1"
-const MAX_AGE_MS = 30 * 86_400_000
+/** Bump with the file, or a cached copy of the last one is what is read. */
+export const AIRLINES_VERSION = 1
 
 let memory: Fr24Airline[] | null = null
 let inFlight: Promise<Fr24Airline[]> | null = null
 
-function readStored(): { at: number; rows: Fr24Airline[] } | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed?.rows) && typeof parsed.at === "number" ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-/** Every airline: memory, then the device's copy, then the network. */
-export function loadAirlines(nowMs = Date.now()): Promise<Fr24Airline[]> {
+/** Every airline; nothing (and asked again next time) where the file could not be read. */
+export function loadAirlines(): Promise<Fr24Airline[]> {
   if (memory) return Promise.resolve(memory)
-  if (inFlight) return inFlight
-  inFlight = (async () => {
-    const stored = readStored()
-    if (stored && nowMs - stored.at < MAX_AGE_MS) return (memory = stored.rows)
-    try {
-      const { lookup } = await import("@/lib/lookup/client")
-      const answer = await lookup.airlines()
-      if (answer.ok && Array.isArray(answer.data) && answer.data.length) {
-        const rows = (answer.data as Fr24Airline[]).filter((a) => a && a.name)
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ at: nowMs, rows }))
-        } catch {
-          // Storage full or blocked: the memory copy still serves this session.
-        }
-        return (memory = rows)
-      }
-    } catch {
-      // Offline or the door refused: fall through to the stale copy.
-    }
-    // Nothing fetched: answer the stale copy, but do not hold an EMPTY answer
-    // in memory, or a session that started offline never gets the list.
-    if (stored?.rows.length) return (memory = stored.rows)
-    return []
-  })().finally(() => {
-    inFlight = null
-  })
+  inFlight ??= fetch(`/airlines.min.json?v=${AIRLINES_VERSION}`)
+    .then((r) => (r.ok ? r.json() : []))
+    .then((rows: [string, string, string][]) => {
+      const list = rows.map(([name, iata, icao]) => ({ name, iata, icao }))
+      if (list.length) memory = list
+      return list
+    })
+    .catch(() => [])
+    .finally(() => {
+      inFlight = null
+    })
   return inFlight
 }
 

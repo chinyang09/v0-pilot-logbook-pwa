@@ -720,9 +720,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const planIds = React.useMemo(() => legs.filter((l) => l.flightNumber).map((l) => flightBriefingId(l)), [legs])
   const planRecords = useBriefingsByIds(planIds)
   const planned = React.useMemo(() => {
-    const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
-      const r = l.flightNumber ? byId.get(flightBriefingId(l)) : undefined
+      const r = l.flightNumber ? planRecords.get(flightBriefingId(l)) : undefined
       return r?.registration ? { registration: r.registration, aircraftType: r.aircraftType, ofp: r.ofpVersion } : null
     })
   }, [legs, planRecords])
@@ -730,9 +729,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // The runways and procedures each OFP plans, and what the pilot has kept
   // about the duty's routes and airports — for the airport card.
   const plannedRoutes = React.useMemo(() => {
-    const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
-      const d = l.flightNumber ? byId.get(flightBriefingId(l))?.data : undefined
+      const d = l.flightNumber ? planRecords.get(flightBriefingId(l))?.data : undefined
       return d ? { depRunway: d.route.depRunway, arrRunway: d.route.arrRunway, sid: procedureNamed(d.sid), star: procedureNamed(d.star) } : null
     })
   }, [legs, planRecords])
@@ -789,9 +787,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     return daysOffAt(daysOffResult, blocks, w.startMs, w.endMs, offFromMs)
   }, [daysOffResult, blocks, choice, offFromMs])
   const ofp = React.useMemo(() => {
-    const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
-      const r = l.flightNumber ? byId.get(flightBriefingId(l)) : undefined
+      const r = l.flightNumber ? planRecords.get(flightBriefingId(l)) : undefined
       return r?.data ? ofpBrief(r.data) : null
     })
   }, [legs, planRecords])

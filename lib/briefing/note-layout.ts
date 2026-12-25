@@ -28,8 +28,8 @@ const SPACE = "[\\s\\u200b\\u200c\\u2060\\ufeff]"
 const ITEM = new RegExp(`^${SPACE}*(?:(\\d{1,2})[.)](?!\\d)|([-•*])(?=${SPACE}))${SPACE}*`)
 const LEAD = new RegExp(`^${SPACE}+`)
 const TAIL = new RegExp(`${SPACE}+$`)
-/** "Terrain - …", "DEP Freq: …", "RWY 22 - …": short, and before the first dash or colon. */
-const SUBJECT = /^(?=[^-:]*[A-Za-z]{2})[A-Z][A-Za-z0-9/&().' ]{1,28}?(?= - |: )/
+/** "Terrain - …", "DEP Freq: …", "RWY 22 - …": short, and before the first dash or colon. A month there opens a season ("May - Nov (Typhoon)"), not a subject. */
+const SUBJECT = /^(?=[^-:]*[A-Za-z]{2})(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* - )[A-Z][A-Za-z0-9/&().' ]{1,28}?(?= - |: )/
 
 function line(kind: NoteLine["kind"], mark: string, raw: string, at: number, runways: string[] | null, gap: boolean): NoteLine {
   const lead = LEAD.exec(raw)?.[0].length ?? 0

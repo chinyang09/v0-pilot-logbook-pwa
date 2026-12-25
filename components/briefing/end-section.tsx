@@ -85,7 +85,7 @@ export function EndSection({ end, record, from, flightId }: { end: RunwayEndOf; 
         </div>
       </FormSection>
       <RouteEnd end={end} route={routeRef(b.flight.dep, b.flight.arr)} b={b} flightId={flightId} from={from} title={end === "dep" ? "Taxi and SID" : "STAR, Approach and Taxi"} />
-      {verdict && (
+      {verdict && !a.over && (
         <FormSection title="Weather">
           <VerdictRow v={verdict} wx={a.wx} clock={clock} now={now} />
         </FormSection>

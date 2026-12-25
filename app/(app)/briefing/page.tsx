@@ -79,10 +79,12 @@ import type { Briefing } from "@/lib/briefing/types"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useBriefingNote, useNotamRegister, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
-import { confirmAircraftChanges } from "@/lib/briefing/apply-aircraft"
+import { briefingNumberChanges, confirmAircraftChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
+import { flightsOfBrief, otherNumber } from "@/lib/briefing/leg-brief"
+import { OfpNumberNote } from "@/components/ofp-number-note"
 import { importBriefingFile } from "@/lib/briefing/import"
 import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
-import { groupNotams, notamCounts } from "@/lib/briefing/notams"
+import { groupNotams, notamCounts, readByMs } from "@/lib/briefing/notams"
 import { warmPdfReader } from "@/lib/utils/pdf-reader"
 import { showToast } from "@/lib/utils/undo-toast"
 import { appAlert } from "@/lib/utils/app-alert"
@@ -169,7 +171,9 @@ function BriefingPage() {
   const { flights, isLoading: flightsLoading } = useFlights()
   // The logbook's flight this page is about — with no briefing, it is the
   // page: its airports' notes are the pilot's.
-  const self = useMemo(() => flightOfBriefingId(id, flights), [id, flights])
+  // A brief no flight answers to by number is its LEG's (TR553's, on the
+  // logbook's TR533), and the page is that flight's.
+  const self = useMemo(() => flightOfBriefingId(id, flights) ?? (briefing ? (flightsOfBrief(briefing, flights)[0] ?? null) : null), [id, flights, briefing])
   const flight = briefing === null ? self : null
   const register = useNotamRegister()
   const input = useRef<HTMLInputElement>(null)
@@ -193,8 +197,8 @@ function BriefingPage() {
     [id],
   )
   const sectorSwitch = useMemo(
-    () => (id && sectors.length ? <SectorSwitch sectors={sectors} value={id} onChange={switchSector} /> : null),
-    [id, sectors, switchSector],
+    () => (id && sectors.length ? <SectorSwitch sectors={sectors} value={self ? flightBriefingId(self) : id} onChange={switchSector} /> : null),
+    [id, self, sectors, switchSector],
   )
   // Over the open section on a phone only: on a tablet the list beside it carries the switch.
   const detailSwitch = isDesktop ? null : sectorSwitch
@@ -251,7 +255,12 @@ function BriefingPage() {
       await refreshBriefingCaches()
       // A flight logged on another aeroplane than its OFP: asked, never written unasked.
       const changed = await confirmAircraftChanges(aircraftChanges)
-      if (changed || aircraft) void refreshAllData()
+      const numbers = asStart ? [] : await briefingNumberChanges(record)
+      const renumbered = await confirmNumberChanges(numbers)
+      if (changed || aircraft || renumbered) void refreshAllData()
+      await refreshBriefingCaches()
+      // The leg on this page, under another number: it is this flight's brief.
+      const here = record.id === id || (!!self && !renumbered && numbers.some((n) => n.flightId === self.id))
       // Another flight's brief, to prepare this one from: kept as that
       // flight's, and this page stays on this flight.
       if (asStart && record.id !== id) {
@@ -261,8 +270,8 @@ function BriefingPage() {
       }
       showToast(codes.text(importMessage(result)))
       // A new plan over this one: beside the list, straight to what it changed.
-      if (result.kind === "revised" && isDesktop && record.id === id) setSelectedId("revision", { explicit: false })
-      if (record.id !== id) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
+      if (result.kind === "revised" && isDesktop && here) setSelectedId("revision", { explicit: false })
+      if (!here) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
     } catch (e) {
       void appAlert({ title: "Briefing Not Imported", message: e instanceof Error ? e.message : "This PDF could not be read as a briefing package." })
     } finally {
@@ -313,7 +322,7 @@ function BriefingPage() {
   }, [self, flights, b])
   const counts = useMemo(() => (b && briefing ? notamCounts(groupNotams(b.notams.items, register, briefing.id)) : undefined), [b, briefing, register])
   const prepCounts = useMemo(
-    () => (prepRecord?.data ? notamCounts(groupNotams(prepRecord.data.notams.items, register, prepRecord.id)) : undefined),
+    () => (prepRecord?.data ? notamCounts(groupNotams(prepRecord.data.notams.items, register, prepRecord.id, readByMs(prepRecord))) : undefined),
     [prepRecord, register],
   )
   // The top up: what this flight's brief says differently from the one before it.
@@ -416,6 +425,20 @@ function BriefingPage() {
               `OFP ${b.flight.ofpVersion}`,
             ]}
           />
+          {self && otherNumber(self, briefing) && (
+            <FormSection>
+              <OfpNumberNote
+                logged={self.flightNumber}
+                ofp={briefing.flightNumber}
+                locked={self.isLocked}
+                onUse={() => briefingNumberChanges(briefing).then(confirmNumberChanges).then((done) => {
+                  if (!done) return
+                  router.replace(`/briefing?id=${encodeURIComponent(briefing.id)}`, { scroll: false })
+                  return refreshAllData()
+                })}
+              />
+            </FormSection>
+          )}
           {b.revision && (
             <SectionList
               title={`Revised · OFP ${b.revision.ofpVersion} → OFP ${b.flight.ofpVersion}`}
@@ -610,7 +633,7 @@ function BriefingSectionLists({
   const tone = (key: BriefingSectionKey) => (key === "sec" && altTone ? toneClass(altTone === "unsuitable" ? "stop" : "caution") : undefined)
   return (
     <>
-      <AnswerList title="The Brief" keys={prepFrom ? PREP_ANSWERS : ANSWER_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
+      <AnswerList title="The Brief" keys={prepFrom ? PREP_ANSWERS : answers.over ? ANSWER_KEYS.filter((k) => k !== "weather") : ANSWER_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
       <AnswerList title="Departure and Arrival" keys={END_KEYS} answer={answer} selected={selected} onSelect={onSelect} />
       <SectionList
         title={prepFrom ? `Prepare · from ${prepFrom}` : "Prepare · DIFSRIP"}

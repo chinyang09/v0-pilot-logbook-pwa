@@ -108,7 +108,7 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
   const sun = brief.extras.sun
   if (!sun || sun.legs.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No legs on this duty</p>
   return (
-    <div className="space-y-3">
+    <div className="grid gap-x-10 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))]">
       <CardTable rows={sun.legs.map((l) => legRow(brief, l))} />
       {sun.places.map((p) => (
         <div key={p.icao}>
@@ -297,7 +297,8 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
   const legs = brief.duty.legs
   if (legs.length === 0) return <p className="py-1 text-[13px] text-muted-foreground">No legs on this duty</p>
   return (
-    <div className="space-y-3">
+    // Its legs side by side where the card has the room.
+    <div className="grid gap-x-10 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))]">
       {legs.map((l, i) => {
         const o = brief.extras.ofp[i]
         return (

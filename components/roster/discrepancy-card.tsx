@@ -80,6 +80,11 @@ export const DISCREPANCY_TYPE_CONFIG: Record<
     label: "Aircraft",
     description: "Aircraft differs from the day's schedule",
   },
+  detail_check: {
+    icon: CheckCircle2,
+    label: "Flight Detail",
+    description: "Right as logged",
+  },
   // These two normally render as a FlightMismatchCard on the discrepancies
   // page; the entries exist so a resolved one still has a label in the notes
   // list.
