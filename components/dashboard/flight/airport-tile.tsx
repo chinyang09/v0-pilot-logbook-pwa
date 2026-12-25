@@ -550,6 +550,7 @@ function CardPage({
         onLast={d?.last ? () => openFlight(d.last!.flightId) : undefined}
         rwy={rwy}
         now={brief.now}
+        delays={brief.delays[icao]}
         morph={lead}
         sticky
       >

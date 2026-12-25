@@ -20,6 +20,7 @@ import type { LegTimes } from "@/lib/weather/brief"
 import type { CurrencySummary } from "@/lib/utils/dashboard/currency-summary"
 import type { WeatherState } from "./weather"
 import type { RunwayGeo } from "@/lib/runways/parse"
+import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { AirportInfo } from "@/lib/weather/airport-info"
 import type { LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
@@ -134,6 +135,8 @@ export interface FlightBrief {
   notes?: ReadonlyMap<string, BriefingNoteRecord>
   /** Runways and frequencies for the destinations, by ICAO (undefined while asked, null when the source has none). */
   airportInfo: Record<string, AirportInfo | null>
+  /** How late each is running now, near the duty only; one not answered is left out. */
+  delays: Record<string, Fr24AirportDelays>
   /** Runway geometry (thresholds, true headings) by ICAO — OurAirports; undefined while asked, null when it has none. */
   runways: Record<string, RunwayGeo[] | null>
   weather: WeatherState

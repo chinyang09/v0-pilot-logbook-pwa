@@ -458,6 +458,12 @@ export default function AirportsPage() {
       return;
     }
 
+    // Reloaded while adding one: the form is gone, so its empty pane goes too.
+    if (selectedAirportIcao === NEW_SENTINEL) {
+      setSelectedAirportIcao(null);
+      return;
+    }
+
     if (allSortedAirports.length === 0) {
       // Blank, as on the aircraft and crew pages: the list itself says what is
       // happening (the table is still being set up), and "No airports found"

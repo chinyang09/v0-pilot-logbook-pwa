@@ -135,42 +135,27 @@ export interface Fr24Fleet {
   types: { typecode: string; count: number; aircraft: { registration: string; model: string }[] }[]
 }
 
-export interface Fr24RouteEnd {
-  iata: string
-  icao: string
-  name: string
-  country: string
-  latitude: number | null
-  longitude: number | null
-}
-
-/** Every airport pair an airline flies (its routes page). */
-export interface Fr24AirlineRoutes {
+/** The flight numbers an airline flies on one route, each with the instants it leaves (ISO UTC), about a week ahead. */
+export interface Fr24Timetable {
   airline: Fr24Airline
-  routes: { from: Fr24RouteEnd; to: Fr24RouteEnd }[]
+  /** The first to leave first. `typecode` is the type down for that day, as the schedule writes it ("A21N", "32Q"). */
+  flights: { number: string; departures: { at: string; typecode: string }[] }[]
 }
 
-export interface Fr24RouteAirport {
-  iata: string
-  icao: string
-  name: string
-  city: string
-  latitude: number | null
-  longitude: number | null
-  /**
-   * The flight numbers serving it and the days each operates, a few days
-   * ahead. `departure` (ISO UTC) is on DEPARTURES only — the scheduled
-   * departure from the airport asked; an arrival's time is not verified.
-   */
-  flights: { number: string; days: { date: string; departure?: string | null; equipment: string }[] }[]
+/** One direction's delays over the last hours. */
+export interface Fr24Delays {
+  /** How many flights the average is of. */
+  flights: number
+  averageMinutes: number
+  delayed: number
+  cancelled: number
+  trend: "up" | "down" | null
 }
 
-/** One airport's destinations (and origins) on an airline. */
-export interface Fr24AirportRoutes {
-  airline: Fr24Airline
-  airport: string
-  departures: Fr24RouteAirport[]
-  arrivals: Fr24RouteAirport[]
+/** How late an airport is running now; null where nothing has moved lately. */
+export interface Fr24AirportDelays {
+  arrivals: Fr24Delays | null
+  departures: Fr24Delays | null
 }
 
 /** What each normalized Worker route answers with in `data`. */
@@ -180,7 +165,7 @@ export interface Fr24Routes {
   airport: Fr24Airport
   "airport/details": Fr24AirportDetails
   "airport/schedule": Fr24Schedule
-  airports: Fr24Airport[]
+  "airport/delays": Fr24AirportDelays
   airlines: Fr24Airline[]
   search: Record<string, unknown[]>
   flight: Fr24FlightPage
@@ -191,8 +176,7 @@ export interface Fr24Routes {
   "flight/view": { json: string }
   live: Fr24LiveFlight[]
   "airline/fleet": Fr24Fleet
-  "airline/routes": Fr24AirlineRoutes
-  "airline/routes/from": Fr24AirportRoutes
+  "airline/timetable": Fr24Timetable
 }
 
 export type Fr24Route = keyof Fr24Routes

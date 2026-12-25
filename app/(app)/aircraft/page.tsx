@@ -454,6 +454,12 @@ export default function AircraftPage() {
       return
     }
 
+    // Reloaded while adding one: the form is gone, so its empty pane goes too.
+    if (selectedAircraftReg === NEW_SENTINEL) {
+      setSelectedAircraftReg(null)
+      return
+    }
+
     const named = !!selectedAircraftReg && selectedAircraftReg !== NEW_SENTINEL
     if (allSortedAircraft.length === 0 && !named) {
       // Blank: the list's own empty state already says there is nothing and

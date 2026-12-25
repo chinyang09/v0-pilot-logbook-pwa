@@ -386,6 +386,12 @@ export default function CrewPage() {
       return;
     }
 
+    // Reloaded while adding one: the form is gone, so its empty pane goes too.
+    if (selectedCrewId === NEW_SENTINEL) {
+      setSelectedCrewId(null);
+      return;
+    }
+
     if (sortedPersonnel.length === 0) {
       // Blank: the list's own empty state already says there is nothing and
       // offers the way to add one. The panel said it again, in other words.

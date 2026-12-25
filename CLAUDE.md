@@ -630,16 +630,19 @@ Aircraft and airport reference data is managed through a multi-tier lookup and e
 
   | Worker route | Chain |
   |---|---|
-  | `/airport` | `airport.json` + `traffic-stats` (carry the timezone) → `_json/airports.php` + search (position only) |
+  | `/airport` | `airport.json` + `traffic-stats` → the airport's page (all three carry the timezone) + search (position only) |
   | `/aircraft` | search → the registration's flight history → live feed |
-  | `/aircraft/flights`, `/flight` | `common/v1/flight/list.json` by registration / flight number |
+  | `/aircraft/flights`, `/flight` | `common/v1/flight/list.json` by registration / flight number → the same list off its page (another host; the first page only) |
   | `/airport/details`, `/airport/schedule` | `airport.json` plugins (runways, weather, boards) |
-  | `/airports`, `/airlines`, `/search`, `/live`, `/flight/details` | the lists, search grouped by kind, the live feed, one live flight |
+  | `/airport/delays` | `airport.json` details — the last hours' arrivals and departures: average delay, how many, cancelled |
+  | `/airlines`, `/airline/fleet`, `/airline/timetable` | the data their pages carry (`pageData`) |
+  | `/search`, `/live`, `/flight/details` | search grouped by kind, the live feed, one live flight |
 
   `GET /probe` on the deployed Worker reports which upstreams answer from
   Cloudflare today — run it before concluding a lookup is broken in the app;
   `explore=1` adds sources no route reads yet and the SHAPE of what each
-  answers (and of what the in-use normalizers drop), for deciding what to add.
+  answers (and of what the in-use normalizers drop), for deciding what to add;
+  `page=/data/…&at=a.b` and `source=details&code=` show one of them.
   **FR24 scores whoever CALLS the Worker, not the Worker.** For a Worker's
   subrequest Cloudflare carries the original caller's bot signals through,
   so the same Worker, headers and endpoints pass from a pilot's browser and
@@ -755,22 +758,32 @@ one looks it up in full like a typed code.
 | filling the form (`lib/utils/flight-seed.ts` `lookupPatch`, `useFlightLookup`) | — | asked ONLY on the form's Lookup button (or Enter in Flight #) — it used to ask by itself once the number settled, a lookup per pause while typing. An answer is applied only while the form still holds the number and date it was asked for (`sameFlightNumber`) — one landing after the pilot moved on is dropped, and the status line hides once either changes. Writes BLANK fields and whatever the PREVIOUS lookup wrote that the pilot has not touched since (`ownedAfter`), so 288 then 289 moves the route and times with the number and clears 288's aeroplane; anything the pilot entered is kept, and "Replace" writes over it. Replace is offered only where the pilot's OWN non-blank value differs — a blank is filled, and a value that merely completes theirs (the IATA of their ICAO, the type of their registration) is filled too; "9VTNF" and "wsss" are not differences. It is read off the form AS IT STANDS (`lookupDiffers`), not stored when the answer came, so it follows edits; the line names the rows ("Kept yours: Aircraft, To") under the summary, never beside it A `usual` answer fills route and times (the pilot asked; the status line says "Usual times (6 Nov)") but never the aeroplane; never OOOI, never a simulator, signed or locked entry. The status line wraps between its parts (`whitespace-nowrap` per part), never inside a registration |
 | gates (`flight/gates`, `useDutyLookups`) | the flight's OWN RECORD first, at every airport (`lib/lookup/flightview.ts`, below); then the tracked flight's `info`, else the departures board at the origin and the arrivals board at the destination, from an hour before | NOT in the flight form (it is for logging): drawn on the dashboard's sector chain, under each stop, asked ONLY while the page is on screen and the duty within 18h of now (no SWR key otherwise, so coming back asks about the duty as it now stands — deduplicated to 5 min — instead of showing a stale "nothing yet"), every 15 min while it stays up, with a refresh. The ANSWER is not stored, but every published gate the deck sees is kept per leg end (`ooo:gates-seen:v1`, `gate-changes.ts`, 120 days, the newest 1000) and stands in wherever the lookups leave an end blank — offline in the air, or a flown duty the sources no longer answer for (`describeDuty`'s `seen`; the owner, 22 Dec 2026: the gate went when offline in the air, and old flights' gates were gone). The duty's legs end at the first 8h on the ground (`dutyFlights` — 18h can reach the next duty's first sector). The line under the chain (`describeDuty`, `lib/utils/dashboard/duty-line.ts`) never calls a failure "not published yet": checking / not checked / unavailable / not published are four different sentences. A gate missing at one end of a SHORT TURN is taken from the other side of it (`acrossTurns`; the owner, Nov 2026: "if 698 goes into 699 and 699 is B14 we can safely assume that 698 will go into B14"): the arrival of a leg whose next leg leaves the same airport within `SAME_STAND_TURN_MIN` (180) on the same or an unnamed aeroplane takes that departure's gate, and the other way round — drawn as a DASHED "expected" chip and said in the card ("Expected · TR699 leaves from it"), never over a published gate. Where the record has none, the gates come from the airport's departures / arrivals board (B14 at VTCC was its departures board). The aeroplane NIGHT-STOPS when its next flight leaves `NIGHT_STOP_GAP_MIN` (6h) or more after our last leg arrives (`nightStopAfter`, off the registration's list, else the record's onward): the last line says "Night stop · Next TR290 · …". It was Changi's terminal "0", until that record went |
 | a fleet (`airline/fleet`, `AirlineFleetSection`, the add-aircraft form's **By fleet** mode) | the airline's fleet page, by type | By registration is the default; By fleet asks for the pilot's airline when it opens, and otherwise only on Find / Enter — never per keystroke. Add writes a whole type in one `bulkPut` (`addFleetAircraftToDatabase`); a registration already held is left as it is |
-| the network (`airline/routes`, `airline/routes/from`) | the routes page's `arrRoutes`; a map pin's per-airport JSON | in the door, nothing reads them yet — the destination seeding they enable is on hold |
+| a route's flights (`airline/timetable`, `flightsInside`) | the airline's routes page asked with `from=` and `to=` | Add to Roster's **Find Flights**: every flight number on the route and the instant each leaves, about a week ahead (UTC; the page's own day key is not read) |
+| how late an airport is running (`airport/delays`, `useAirportDelays`, `DelayFigures`) | the airport's details | "Late · Arr 14m Dep 45m" on the Flight Deck's airport card (while the duty is within 18h) and the Airports page (Now); amber from 30 minutes or one in ten cancelled; nothing where nothing has moved lately |
 | where the aeroplane is (`aircraft/whereabouts`, `lib/lookup/aircraft-whereabouts.ts`) | the registration's list: the last flight it DEPARTS on before `at` (our departure, or now) — landed / airborne / not yet left — and the one after; the inbound's ARRIVAL gate from the live flight, else the arrivals board | the duty band's line under the chain for the NEXT LEG STILL TO FLY (`inboundLeg` — on duty a later leg can be another tail; legs in FLOWN order, `sortFlights` is newest first), the duty panel, and the aircraft panel's **Now** section (on a tap); "9V-NCA · TR289 from DPS · Gate D41 · STD 00:10Z · Landed 03:00Z · 30m ago" (the gate alone — no terminal anywhere on the Flight Deck, the owner: "gate number is good enough") — the inbound FLIGHT first, its gate and STD beside it (a gate apart from its flight meant little, the owner); the inbound's arrival gate is said only while the leg's OWN departure gate is not yet published (it is drawn under the stop; saying it twice was the owner's report); no belt; never stored; a departure within 20 min of `at` is our own flight pushing back, not the inbound |
 | the missing sector (`seedDerivedLeg`, `seedFromNextFlight`) | what the aeroplane flies after the leg a Next Leg / Return was made from (`aircraft/whereabouts` at that leg's arrival) | fills the new leg's blanks — number, far end, scheduled times — only when that flight leaves from this leg's departure airport; may move the DERIVED leg's date a day on (an overnight return), only while it records no times |
 | the pilot's airline (`useAirlineCode`: Settings › Logging › Airline, `logging_airline`, else the SELF card's company through the airline list) | the airline list (`lib/airlines/airlines.ts`, `public/airlines.min.json`, ships with the app) | an EMPTY Flight # starts with it on focus (`DraftInput`'s `prefill`, committed only once something is typed — clearing it leaves the field empty; not on a simulator). A LETTER typed first replaces it and a digit is added to it (`afterPrefill`), so typing "TR288" out of habit or pasting it is not "TRTR288"; Lookup prefixes a digits-only number (`withAirlinePrefix`); By fleet starts with it. A crew card's company field lists airlines as it is typed and a pick writes the standard name |
 | gates from the dashboard | the flight page's This / Next Duty tile | gates under each stop and the inbound line; the tile opens each leg's Gates, the Inbound and Open Flight on the SAME cache (`lookup:duty:` key), so either refreshes both |
 | the import cross-check (`aircraft-cross-check.ts`) | `flight/suggest` per touched flight, a week back to a day ahead, ≤ 24, nearest today first | a flight logged on another aeroplane than that day's SCHEDULED one gets an `aircraft_mismatch` NOTE (`aircraft-check:<flight>`, once; resolves itself when they agree) — never a change |
 
-**The airline list SHIPS WITH THE APP** (25 Dec 2026): `public/airlines.min.json`,
-1,713 airlines off Wikidata (CC0), written by `scripts/update-airlines.mjs` (then
-bump `AIRLINES_VERSION`). It was read live, and the tracker's list went away
-unsaid (`airlines.php`, `airports.php` and `zones` answer 404), taking with it
-the designator tracked times are asked by past three days. The Worker still
-reads the dead list: `airline/fleet` and `airline/routes` find no airline from
-an IATA code alone, and with both codes the fleet page answers in a new markup
-`parseFleetPage` reads nothing from. By Fleet says "No fleet list for TR right
-now. Add by registration." until the Worker is changed and deployed.
+**The airline list SHIPS WITH THE APP, the online one laid over it** (25 Dec
+2026): `public/airlines.min.json`, 1,713 airlines off Wikidata (CC0), written by
+`scripts/update-airlines.mjs` (then bump `AIRLINES_VERSION`). It was read live
+alone, and the source's list went away unsaid (`_json/airlines.php`,
+`airports.php`: 404), taking with it the designator tracked times are asked by.
+The new list (2,245, `lookup.airlines`) is asked once a month in the background
+and kept on the device (`ooo:airlines:v1`): `mergeAirlines` gives an IATA code to
+the one airline flying under it NOW (MY is AirBorneo, not MASwings) and adds
+those the bundle lacks (Air Peace, FlyArystan); offline, the bundle stands.
+
+**The source's pages carry their data as JSON** (`pageData`, `readPage`): one
+`data-page` attribute holding `{component, props}`. The pages were rebuilt in Dec
+2026 and the parsers that read their markup found nothing, which is what broke
+By Fleet. Nothing reads markup now. A page without the attribute is a 502 ("the
+page carries no data") and a FAIL line in `/probe`, never "no such airline". An
+airline's pages are found by its ICAO designator; `airlineCodes` sends both, so
+the 5MB list page is read only for a code the app does not know. Serial numbers,
+ages, runways used and hourly movements are for its subscribers: not read.
 
 The flight number's list, the boards and the per-airport timetable all reach
 only a few days ahead: a date further out gets usual times, not a schedule.
@@ -5997,7 +6010,7 @@ Notable route groups:
 | `/api/lookup/flight/suggest?number=&date=` | GET | Yes | A flight number on a UTC date: that day's schedule (`basis: "scheduled"`) or its usual times (`"usual"`); `out=HH:MM` picks between two the same day |
 | `/api/lookup/flight/times?number=&date=&out=[&dep=&tz=&icao=]` | GET | Yes | That flight's OUT / OFF / ON / IN, status and aeroplane — recorded (the flight-status page, about three days back), else tracked OFF / ON with estimated OUT / IN (the flight-tracking page, about twelve) |
 | `/api/lookup/flight/gates?number=&date=` | GET | Yes | That flight's gates, terminals and belt — the tracked flight, else the airport boards; "" until published |
-| `/api/lookup/airline/{fleet,routes,routes/from}?iata=` | GET | Yes | The Worker's airline routes passed through: fleet by type, every airport pair, one airport's destinations with flight numbers |
+| `/api/lookup/airline/{fleet,timetable}`, `/api/lookup/airport/delays` | GET | Yes | An airline's fleet by type; its flights from one airport to another with when each leaves; how late an airport is running |
 | `/api/lookup-test/<route>` | GET | No (OFF in production unless `LOOKUP_TEST_ROUTE=1`; a preview is behind Vercel's deployment protection) | The operator's test door, EDGE: every `/api/lookup` route without the sign-in, plus the Worker's `/probe` (`probe?explore=1`) run from where the APP runs — never `/raw` |
 | `/api/lookup/weather?ids=` | GET | Yes | METAR and TAF for up to 24 stations from the weather cache (MongoDB snapshot, refreshed on demand from aviationweather.gov's cache files) — Node |
 | `/api/lookup/runways?ids=` | GET | Yes | Runway thresholds, true headings, elevations for up to 24 airports — OurAirports, one MongoDB document each; refreshes a week-old store after answering — Node |
@@ -7305,7 +7318,7 @@ writes and their undo `lib/utils/add-to-roster.ts`):
 |---|---|
 | standby, ground | one roster entry on its UTC date. The code is the company's own for those HOURS, off the roster held (`usualCode`: 06:00–18:00 is SBYC, 23:59 counts as midnight), else SBY / what the pilot types |
 | a flight duty | a scheduled flight per sector, as this pilot logs one (`newFlightOn`, `lib/utils/new-flight.ts` — the logbook's Add starts there too). It leaves from where the duty before ended; every sector from where the last arrives; the return is numbered off the outbound (`returnNumber`) until typed |
-| times | the first OUT and last IN are crewing's; what is between is spread evenly and SAID to be "A first guess". **Look Up Times** (on the tap only) writes the published ones, "Usual time" where that day is not out yet. A report the first OUT does not imply is kept as `reportTime` |
+| times | the first OUT and last IN are crewing's; what is between is spread evenly and SAID to be "A first guess". **Look Up Times** (on the tap only) writes the published ones, "Usual time" where that day is not out yet. With only the PLACE known the same button is **Find Flights**: the pilot's airline's flights there that leave inside the duty ("TR424 1450"), and one tap numbers the way out and back and brings the times of both (`withFlight`). A report the first OUT does not imply is kept as `reportTime` |
 | the check | read again on the times as they stand in the form, its answer under them and "Not Legal" at the top. It never refuses: the pilot decides |
 | in place of | the duty swapped out goes to the Bin in the same step, back on Undo; one flown, signed or locked meanwhile writes nothing |
 | the next roster | brings the same standby under its own code: the report's copy takes the place of the one put on by hand — same kind, same date, overlapping hours (`isSameDutyByHand`, in `bulkUpsertScheduleEntries`) — never beside it, counted twice |
@@ -8829,4 +8842,7 @@ When making changes, be aware of these high-impact files:
 - Do not look a brief up by its id alone — `getFlightBriefing`: the OFP and the logbook can number one leg differently; and never save one without saying where it can be seen
 - Do not write a check's correction by itself, add one off a rule of thumb, or loosen one without running it over the owner's real flights (`flight-check.ts`)
 - Do not cap an open Flight Deck card's width, or lay its contents out by the screen — by the card's own (`useCardWidth`, `@container/card`)
-- Do not read the airline list online — it ships with the app (`scripts/update-airlines.mjs`)
+- Do not read an airline off the online list alone — the bundled one is the base, the online one laid over it (`mergeAirlines`)
+- Do not read the source's page MARKUP — `pageData`; and do not let a page that lost its data answer 404
+- Do not list a route's flights by the timetable's day key — by the instant beside it: 0650 at Changi is the UTC day before
+- Do not show an average delay without saying which way, or where nothing has moved — "0m" there is not on time

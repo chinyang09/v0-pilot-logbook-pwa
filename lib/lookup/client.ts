@@ -25,6 +25,9 @@ import type { Alternate } from "@/lib/weather/alternates"
 
 const CLIENT_TIMEOUT_MS = 15000
 
+/** An airline's designators; the ICAO one is what its pages are found by. */
+export type AirlineCodes = { iata?: string; icao?: string }
+
 /**
  * The caller's signal (a newer request cancelling this one) AND a timeout —
  * a caller passing its own signal used to drop the timeout, so a request that
@@ -77,12 +80,6 @@ async function poolPost<T>(path: string, body: unknown, signal?: AbortSignal): P
   } catch {
     return null
   }
-}
-
-/** An airline by its IATA (2) or ICAO (3) designator, as the airline routes take it. */
-const airlineQuery = (code: string): { iata: string } | { icao: string } => {
-  const c = code.trim()
-  return c.length === 3 ? { icao: c } : { iata: c }
 }
 
 /** METAR and TAF for stations (ICAO), from the weather cache — `/api/lookup/weather`, Node. */
@@ -154,14 +151,6 @@ export const lookup = {
   airport: (code: string, signal?: AbortSignal) => lookupGet("airport", { code }, signal),
   /** Details plus runways and current weather. */
   airportDetails: (code: string, signal?: AbortSignal) => lookupGet("airport/details", { code }, signal),
-  /** An airport's departures or arrivals board; `timestamp` is epoch seconds. */
-  airportSchedule: (
-    code: string,
-    mode: "arrivals" | "departures" = "departures",
-    opts: { page?: number; limit?: number; timestamp?: number } = {},
-    signal?: AbortSignal
-  ) => lookupGet("airport/schedule", { code, mode, ...opts }, signal),
-  airports: (signal?: AbortSignal) => lookupGet("airports", {}, signal),
   search: (q: string, limit = 20, signal?: AbortSignal) => lookupGet("search", { q, limit }, signal),
   /** The flights a flight number has operated, newest first. */
   flightHistory: (number: string, page = 1, limit = 25, signal?: AbortSignal) =>
@@ -202,13 +191,15 @@ export const lookup = {
    */
   aircraftWhereabouts: (reg: string, at?: string, signal?: AbortSignal) =>
     lookupGet("aircraft/whereabouts", { reg, at }, signal),
-  /** An airline's fleet by type; `code` is its IATA (2) or ICAO (3) designator. */
-  airlineFleet: (code: string, signal?: AbortSignal) => lookupGet("airline/fleet", airlineQuery(code), signal),
-  /** Every airport pair an airline flies. */
-  airlineRoutes: (code: string, signal?: AbortSignal) => lookupGet("airline/routes", airlineQuery(code), signal),
-  /** One airport's destinations on an airline, with the flight numbers serving each. */
-  airlineRoutesFrom: (code: string, airportIata: string, signal?: AbortSignal) =>
-    lookupGet("airline/routes/from", { ...airlineQuery(code), airport: airportIata }, signal),
+  /** Every airline the source keeps, for the ones the app's own list lacks (`lib/airlines/airlines.ts`). */
+  airlines: (signal?: AbortSignal) => lookupGet("airlines", {}, signal),
+  /** An airline's fleet by type (`airlineCodes` gives both its designators). */
+  airlineFleet: (airline: AirlineCodes, signal?: AbortSignal) => lookupGet("airline/fleet", { ...airline }, signal),
+  /** The flight numbers an airline flies from one airport to another and when each leaves, about a week ahead. */
+  airlineTimetable: (airline: AirlineCodes, from: string, to: string, signal?: AbortSignal) =>
+    lookupGet("airline/timetable", { ...airline, from, to }, signal),
+  /** How late an airport's arrivals and departures are running now. */
+  airportDelays: (code: string, signal?: AbortSignal) => lookupGet("airport/delays", { code }, signal),
   /** Live positions; give at least one filter. `bounds` is "N,S,W,E". */
   live: (filters: { reg?: string; airline?: string; type?: string; bounds?: string; limit?: number }, signal?: AbortSignal) =>
     lookupGet("live", filters, signal),

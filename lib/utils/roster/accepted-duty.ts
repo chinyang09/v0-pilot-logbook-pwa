@@ -15,6 +15,7 @@
  * roster brings them.
  */
 
+import type { Fr24Timetable } from "@/lib/fr24/types"
 import type { DutyPeriod, DutyType, ScheduleEntry, ScheduleEntryCreate } from "@/types/entities/roster.types"
 import type { AskedDuty } from "@/lib/utils/roster/legality-check"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
@@ -29,8 +30,8 @@ export interface AcceptedSector {
   to: string
   outMs: number
   inMs: number
-  /** Where its times are from; "guess" is said on the row. */
-  times: "guess" | "schedule" | "usual" | "pilot"
+  /** Where its times are from; "guess" is said on the row. "out": only its OUT is known ("outUsual": by its usual time), the IN still guessed. */
+  times: "guess" | "schedule" | "usual" | "pilot" | "out" | "outUsual"
 }
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -71,6 +72,56 @@ export function returnNumber(outbound: string): string {
   const m = /^([A-Z]{2,3}|[A-Z0-9]{2})?(\d{1,4})$/.exec(outbound.trim().toUpperCase().replace(/\s/g, ""))
   if (!m || Number(m[2]) % 2 !== 0) return ""
   return `${m[1] ?? ""}${String(Number(m[2]) + 1).padStart(m[2].length, "0")}`
+}
+
+/**
+ * The flights of a route's timetable that leave inside a duty, nearest its own
+ * guess first kept, in the order they leave. The timetable reaches about a
+ * week: past its last day a flight is taken at the time it leaves on that day,
+ * and `usual` says so.
+ */
+export function flightsInside(
+  flights: Fr24Timetable["flights"],
+  sector: Pick<AcceptedSector, "outMs">,
+  fromMs: number,
+  toMs: number,
+  limit = 6,
+): { number: string; outMs: number; usual: boolean }[] {
+  const reach = Math.max(0, ...flights.flatMap((f) => f.departures.map((d) => Date.parse(d.at))))
+  return flights
+    .flatMap((f) => {
+      const times = f.departures.map((d) => Date.parse(d.at))
+      const listed = times.find((ms) => ms >= fromMs && ms <= toMs)
+      if (listed !== undefined) return [{ number: f.number, outMs: listed, usual: false }]
+      const last = times[times.length - 1]
+      if (fromMs <= reach || last === undefined) return []
+      const outMs = last + Math.ceil((fromMs - last) / DAY) * DAY
+      return outMs <= toMs ? [{ number: f.number, outMs, usual: true }] : []
+    })
+    .sort((a, b) => Math.abs(a.outMs - sector.outMs) - Math.abs(b.outMs - sector.outMs))
+    .slice(0, limit)
+    .sort((a, b) => a.outMs - b.outMs)
+}
+
+/** One sector numbered. The way back is numbered off the way out, until the pilot numbers it. */
+export function numbered(sectors: readonly AcceptedSector[], at: number, value: string): AcceptedSector[] {
+  const back = sectors[at + 1]
+  const follows = at % 2 === 0 && back && back.flightNumber === returnNumber(sectors[at].flightNumber)
+  return sectors.map((s, i) => (i === at ? { ...s, flightNumber: value } : follows && i === at + 1 ? { ...s, flightNumber: returnNumber(value) } : s))
+}
+
+/**
+ * A flight of the timetable taken for a sector: its number and its OUT. What is
+ * only guessed after it moves with it; the last IN is crewing's and stays.
+ */
+export function withFlight(sectors: readonly AcceptedSector[], at: number, flight: { number: string; outMs: number; usual: boolean }): AcceptedSector[] {
+  const by = flight.outMs - sectors[at].outMs
+  return numbered(sectors, at, flight.number).map((s, i) => {
+    if (i < at || (i > at && s.times !== "guess")) return s
+    const outMs = s.outMs + by
+    const inMs = i === sectors.length - 1 && s.inMs > outMs ? s.inMs : s.inMs + by
+    return { ...s, outMs, inMs, ...(i === at ? { times: flight.usual ? ("outUsual" as const) : ("out" as const) } : {}) }
+  })
 }
 
 /** Why it cannot go onto the roster yet, in words. */

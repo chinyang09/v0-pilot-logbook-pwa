@@ -13,9 +13,10 @@
  *   www.flightradar24.com
  *     /v1/search/web/find          search (aircraft, airports, airlines, live)
  *     /airports/traffic-stats/     one airport's details
- *     /_json/airports.php          every airport, one payload
- *     /_json/airlines.php          every airline, one payload
- *     /webapi/v1/airport-disruptions, /flights/most-tracked, /js/zones.js.php
+ *     /data/airlines, /data/airlines/<icao>/{fleet,routes}, /data/airports/<icao>,
+ *     /data/flights/<number>, /data/aircraft/<reg>
+ *                                  pages, each carrying its data as JSON (`pageData`)
+ *     /webapi/v1/airport-disruptions, /flights/most-tracked
  *   api.flightradar24.com/common/v1
  *     /airport.json                details, schedule, runways, weather (plugins)
  *     /flight/list.json            flight history by registration or number
@@ -40,20 +41,21 @@
  *   /probe                 every upstream, once, from this Worker
  *   /probe?explore=1       … plus CANDIDATE sources no route uses yet, with the
  *                          shape of what each answers (what the app could add)
+ *   /probe?page=/data/…&at=a.b     the shape of one public page's data
+ *   /probe?source=details&code=&at=   … of a JSON source a route already reads
  *   /aircraft?reg=         aircraft by registration  (search → flight list → live feed)
  *   /aircraft/flights?reg=&page=&limit=   flight history for a registration
- *   /airport?code=         airport by ICAO or IATA   (airport.json + traffic-stats → airport list + search)
+ *   /airport?code=         airport by ICAO or IATA   (airport.json + traffic-stats → its page + search)
  *   /airport/details?code= airport details + runways + weather
  *   /airport/schedule?code=&mode=arrivals|departures&page=&limit=&timestamp=
- *   /airports              every airport  (cached a day)
+ *   /airport/delays?code=  how late its arrivals and departures are running now
  *   /airlines              every airline  (cached a day)
  *   /search?q=&limit=      FR24 search, grouped by kind
  *   /flight?number=&page=&limit=   flight history for a flight number
  *   /flight/details?id=    one live flight (FR24 flight id, from /live)
  *   /airline/fleet?iata=|icao=          an airline's fleet, by type (its fleet page)
- *   /airline/routes?iata=|icao=         every airport pair it flies (its routes page)
- *   /airline/routes/from?iata=|icao=&airport=SIN   one airport's destinations
- *                          on it, each with the flight numbers and their days
+ *   /airline/timetable?iata=|icao=&from=&to=   the flight numbers on a route and
+ *                          when each leaves, about a week ahead
  *   /live?reg=|airline=|type=|bounds=   live positions
  *   /raw?url=              verbatim passthrough to an FR24 host (needs PROXY_SECRET)
  *
@@ -113,7 +115,7 @@ const CACHE_TTL = {
   "/airport": 7 * 86400,
   "/airport/details": 600,
   "/airport/schedule": 120,
-  "/airports": 86400,
+  "/airport/delays": 300,
   "/airlines": 86400,
   "/aircraft": 86400,
   "/aircraft/flights": 600,
@@ -122,8 +124,7 @@ const CACHE_TTL = {
   "/flight/view": 120,
   "/search": 3600,
   "/airline/fleet": 86400,
-  "/airline/routes": 86400,
-  "/airline/routes/from": 6 * 3600,
+  "/airline/timetable": 6 * 3600,
 }
 
 // ---------------------------------------------------------------------------
@@ -211,7 +212,7 @@ const ROUTES = {
   "/airport": handleAirport,
   "/airport/details": handleAirportDetails,
   "/airport/schedule": handleAirportSchedule,
-  "/airports": handleAirports,
+  "/airport/delays": handleAirportDelays,
   "/airlines": handleAirlines,
   "/search": handleSearch,
   "/flight": handleFlightHistory,
@@ -220,19 +221,18 @@ const ROUTES = {
   "/flight/view": handleFlightView,
   "/live": handleLive,
   "/airline/fleet": handleAirlineFleet,
-  "/airline/routes": handleAirlineRoutes,
-  "/airline/routes/from": handleAirlineRoutesFrom,
+  "/airline/timetable": handleAirlineTimetable,
 }
 
 const ROUTE_DOCS = {
   "/health": "liveness",
-  "/probe": "which upstreams answer from this Worker (code=, reg=, flight= override the samples; explore=1 adds candidate sources and the shape of their data)",
+  "/probe": "which upstreams answer from this Worker (code=, reg=, flight= override the samples; explore=1 adds candidate sources and the shape of their data; page= or source= with at= shows one of them)",
   "/aircraft?reg=9V-TNL": "aircraft by registration",
   "/aircraft/flights?reg=9V-TNL&page=1&limit=25": "flight history for a registration",
   "/airport?code=WSSS": "airport by ICAO or IATA",
   "/airport/details?code=WSSS": "airport details, runways, weather",
   "/airport/schedule?code=WSSS&mode=departures&page=1&limit=50": "arrivals or departures",
-  "/airports": "every airport",
+  "/airport/delays?code=WSSS": "how late arrivals and departures are running now",
   "/airlines": "every airline",
   "/search?q=TR600&limit=20": "search, grouped by kind",
   "/flight?number=TR600&page=1&limit=25": "flight history for a flight number",
@@ -241,8 +241,7 @@ const ROUTE_DOCS = {
   "/flight/view?number=TR288&date=2026-12-15&dep=SIN": "a flight's own record (gates, belt, block times, the inbound flight) on the LOCAL date of its departure, as JSON text",
   "/live?reg=9V-TNL": "live positions (reg | airline | type | bounds=N,S,W,E)",
   "/airline/fleet?iata=TR": "an airline's fleet by type (iata= or icao=)",
-  "/airline/routes?iata=TR": "every airport pair an airline flies",
-  "/airline/routes/from?iata=TR&airport=SIN": "one airport's destinations on an airline, with flight numbers and days",
+  "/airline/timetable?iata=TR&from=WSSS&to=WMKP": "the flight numbers on a route and when each leaves (UTC), about a week ahead",
   "/raw?url=https://api.flightradar24.com/...": "verbatim passthrough (needs PROXY_SECRET)",
 }
 
@@ -434,7 +433,7 @@ async function flightHistory(by, query, url, log) {
   const page = intParam(url, "page", 1, 1, 100)
   const limit = intParam(url, "limit", 25, 1, 100)
   const res = await upstream("flight-list", flightListUrl(by, query, page, limit), log)
-  if (!res.ok) return failed(log)
+  if (!res.ok) return page === 1 ? flightHistoryPage(by, query, log) : failed(log)
   const response = res.data?.result?.response
   const items = Array.isArray(response?.data) ? response.data.map(normalizeFlight) : []
   return {
@@ -451,6 +450,25 @@ async function flightHistory(by, query, url, log) {
       },
     },
   }
+}
+
+/**
+ * The same list off the site's own page, asked when the list itself cannot be
+ * read: a different host, so one being challenged says nothing of the other.
+ *
+ * @param {"reg" | "flight"} by
+ * @param {string} query
+ * @param {Attempt[]} log
+ * @returns {Promise<Answer>}
+ */
+async function flightHistoryPage(by, query, log) {
+  const props = await readPage(by === "reg" ? `/data/aircraft/${query}` : `/data/flights/${query}`, log)
+  if (!Array.isArray(props?.flights)) return failed(log)
+  const flights = props.flights.map((/** @type {any} */ f) => flightFromPage(f, props.airline)).filter(isPresent)
+  return found(
+    { aircraft: by === "reg" ? aircraftFromPage(props) : null, page: 1, totalPages: null, total: flights.length, flights },
+    "flight-page"
+  )
 }
 
 /**
@@ -554,15 +572,15 @@ async function handleAirport(url, log) {
   const fromTraffic = matchingAirport(normalizeAirportDetails(traffic.data?.details), code)
   if (fromTraffic) return found(fromTraffic, "traffic-stats")
 
-  // Tier 2 — position without a timezone. The caller derives the zone from
-  // the coordinates (the app has geo-tz); a missing zone must never be read
-  // as UTC.
-  const [rows, search] = await Promise.all([
-    airportRows(log),
+  // Tier 2 — its page (timezone too), and search, which knows the position
+  // only. The caller derives a missing zone from the coordinates (the app has
+  // geo-tz); it must never be read as UTC.
+  const [props, search] = await Promise.all([
+    readPage(`/data/airports/${code}`, log),
     upstream("search", searchUrl(code, 10), log),
   ])
-  const listed = rows ? findAirportRow(rows, code) : null
-  if (listed) return found(listed, "airport-list")
+  const fromPage = matchingAirport(airportFromPage(props?.airport), code)
+  if (fromPage) return found(fromPage, "airport-page")
 
   const hits = Array.isArray(search.data?.results) ? search.data.results : []
   for (const hit of hits) {
@@ -584,6 +602,20 @@ async function handleAirportDetails(url, log) {
   const airport = normalizeAirportDetails(plugin?.details)
   if (!airport) return notFound(`No airport found for ${code}`)
   return found({ airport, runways: plugin?.runways ?? [], weather: plugin?.weather ?? null }, "airport.json")
+}
+
+/**
+ * How late an airport is running: the last hours' arrivals and departures.
+ * @type {Handler}
+ */
+async function handleAirportDelays(url, log) {
+  const code = cleanCode(url.searchParams.get("code"), 3, 4)
+  if (!code) return bad("code= is required")
+  const res = await upstream("airport.json", airportJsonUrl(code, ["details"], 1, 1), log)
+  if (!res.ok) return failed(log)
+  const details = res.data?.result?.response?.airport?.pluginData?.details
+  if (!matchingAirport(normalizeAirportDetails(details), code)) return notFound(`No airport found for ${code}`)
+  return found({ arrivals: delaysOf(details.stats?.arrivals), departures: delaysOf(details.stats?.departures) }, "airport.json")
 }
 
 /** @type {Handler} */
@@ -621,19 +653,9 @@ async function handleAirportSchedule(url, log) {
 }
 
 /** @type {Handler} */
-async function handleAirports(_url, log) {
-  const rows = await airportRows(log)
-  if (!rows) return failed(log)
-  return found(rows, "airport-list")
-}
-
-/** @type {Handler} */
 async function handleAirlines(_url, log) {
-  const res = await upstream("airlines.php", `${WWW}/_json/airlines.php`, log)
-  if (!res.ok) return failed(log)
-  const rows = (Array.isArray(res.data?.rows) ? res.data.rows : []).map(normalizeAirline).filter(Boolean)
-  if (!rows.length) return failed(log)
-  return found(rows, "airline-list")
+  const rows = await airlineRows(log)
+  return rows ? found(rows, "airlines-page") : failed(log)
 }
 
 /** @type {Handler} */
@@ -682,15 +704,135 @@ async function handleLive(url, log) {
 }
 
 // ---------------------------------------------------------------------------
-// An airline: its fleet and its network. FR24 publishes both only as pages
-// (`/data/airlines/<iata>-<icao>/…`), so these READ the page — the fleet off
-// its `#list-aircraft` table, the network off the `arrRoutes` it embeds — and
-// one airport's destinations off the JSON the routes map asks for on a pin.
+// Pages. The site publishes some things only as pages, and each carries what it
+// is drawn from whole, as JSON, in one attribute — read that, never the markup
+// (the markup changed under us in Dec 2026 and took By Fleet with it).
 // ---------------------------------------------------------------------------
 
 /**
- * The airline a request names, by IATA and/or ICAO — the page needs both, so
- * the missing one is read off the airline list.
+ * The data a page is drawn from: `{ component, props }` out of the root
+ * element's `data-page` attribute. Null where a page has none, or it does not
+ * parse: the page changed again.
+ *
+ * @param {string} html
+ * @returns {{ component: string, props: any } | null}
+ */
+export function pageData(html) {
+  const raw = /\sdata-page="([^"]*)"/.exec(html || "")?.[1]
+  if (!raw) return null
+  try {
+    // `&amp;` last, or `&amp;quot;` would become a quote.
+    const page = JSON.parse(
+      raw.replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+    )
+    return page?.props && typeof page.props === "object" ? { component: str(page.component), props: page.props } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * One page's props, or null: refused, missing, or no longer carrying them —
+ * which is logged as a failure, so it is a 502 and never "no such thing".
+ *
+ * @param {string} path
+ * @param {Attempt[]} log
+ * @returns {Promise<any>}
+ */
+async function readPage(path, log) {
+  const res = await upstream("page", `${WWW}${path.toLowerCase()}`, log, { text: true })
+  if (!res.ok) return null
+  const page = pageData(res.text)
+  if (!page) {
+    res.attempt.ok = false
+    res.attempt.error = "the page carries no data"
+  }
+  return page?.props ?? null
+}
+
+/** Whether the last page asked answered that it does not exist. @param {Attempt[]} log */
+const pageMissing = (log) => log.at(-1)?.status === 404
+
+/** An airport as a page names it. @param {any} a */
+export function airportFromPage(a) {
+  if (!a || typeof a !== "object") return null
+  const latitude = num(a.latitude)
+  const longitude = num(a.longitude)
+  const icao = str(a.icao).toUpperCase()
+  const iata = str(a.iata).toUpperCase()
+  if ((!icao && !iata) || latitude === null || longitude === null) return null
+  return {
+    icao, iata, name: str(a.name), city: str(a.city), country: str(a.countryName), countryCode: "",
+    latitude, longitude, elevation: num(a.elevationFt) ?? 0, timezone: str(a.timezone), timezoneOffsetSeconds: null,
+  }
+}
+
+/** A flight as a page lists it, in the shape a flight list has. @param {any} f @param {any} [airline] */
+export function flightFromPage(f, airline) {
+  if (!f || typeof f !== "object") return null
+  /** @param {any} a */
+  const end = (a) =>
+    a && typeof a === "object"
+      ? { icao: str(a.icao).toUpperCase(), iata: str(a.iata).toUpperCase(), name: str(a.name), timezone: str(a.timezone), gate: "", terminal: "", baggage: "" }
+      : null
+  const status = str(f.status?.name)
+  const actualDeparture = isoFromEpoch(f.actualDeparture)
+  // A page gives one arrival time; once the flight has landed it is the landing.
+  const landed = /^landed/i.test(status)
+  return {
+    fr24Id: str(f.flightId) || null,
+    flightNumber: str(f.flightNumber),
+    callsign: str(f.callsign),
+    status: status.charAt(0).toUpperCase() + status.slice(1),
+    live: f.live === true,
+    registration: str(f.aircraft?.registration).toUpperCase(),
+    typecode: str(f.aircraft?.type).toUpperCase(),
+    model: "",
+    airline: normalizeAirline(airline),
+    origin: end(f.origin),
+    destination: end(f.destination),
+    scheduledDeparture: isoFromEpoch(f.scheduledDeparture),
+    scheduledArrival: isoFromEpoch(f.scheduledArrival),
+    actualDeparture,
+    actualArrival: landed ? isoFromEpoch(f.estimatedArrival) : null,
+    estimatedDeparture: actualDeparture ? null : isoFromEpoch(f.estimatedDeparture),
+    estimatedArrival: landed ? null : isoFromEpoch(f.estimatedArrival),
+    durationSeconds: num(f.flightTimeSeconds),
+  }
+}
+
+/** The airframe an aircraft's page is about. @param {any} props */
+function aircraftFromPage(props) {
+  const a = props?.aircraft
+  if (!str(a?.registration)) return null
+  return {
+    registration: str(a.registration).toUpperCase(), icao24: str(a.modeS).toUpperCase(), typecode: str(a.typeCode).toUpperCase(),
+    model: str(a.model), serialNumber: "", operator: str(props.airline?.name), operatorIata: str(props.airline?.iata).toUpperCase(),
+    operatorIcao: str(props.airline?.icao).toUpperCase(), owner: str(a.owner),
+  }
+}
+
+/**
+ * One direction's delays: how many flights the figure is of (`flights`), their
+ * average delay, the shares delayed and cancelled, and which way it is going.
+ * Null where nothing has moved — an average of nothing is not "on time".
+ *
+ * @param {any} s
+ */
+export function delaysOf(s) {
+  const recent = s?.recent
+  const [onTime, delayed, cancelled] = [recent?.quantity?.onTime, recent?.quantity?.delayed, recent?.quantity?.canceled].map((v) => num(v) ?? 0)
+  const flights = onTime + delayed + cancelled
+  const averageMinutes = num(recent?.delayAvg)
+  if (!flights || averageMinutes === null) return null
+  const trend = str(recent?.percentage?.trend)
+  return { flights, averageMinutes, delayed, cancelled, trend: trend === "up" || trend === "down" ? trend : null }
+}
+
+/**
+ * The airline a request names, by IATA and/or ICAO. Its pages are found by the
+ * ICAO alone; from an IATA code it is read off the airline list (a 5MB page —
+ * the app sends both codes whenever its own list has them).
  *
  * @param {URL} url
  * @param {Attempt[]} log
@@ -700,16 +842,11 @@ async function airlineFromQuery(url, log) {
   const iata = cleanCode(url.searchParams.get("iata"), 2, 2)
   const icao = cleanCode(url.searchParams.get("icao"), 3, 3)
   if (!iata && !icao) return bad("iata= or icao= is required (e.g. iata=TR)")
+  if (icao) return { iata, icao, name: "" }
   const rows = await airlineRows(log)
-  const known = rows?.find((a) => (iata && icao ? a.iata === iata && a.icao === icao : iata ? a.iata === iata : a.icao === icao))
-  if (known) return known
-  if (iata && icao) return { iata, icao, name: "" }
   if (!rows) return failed(log)
-  return notFound(`No airline found for ${iata || icao}`)
+  return rows.find((/** @type {{ iata: string, icao: string }} */ a) => a.iata === iata && a.icao) ?? notFound(`No airline found for ${iata}`)
 }
-
-/** @param {{ iata: string, icao: string }} a */
-const airlinePage = (a) => `${WWW}/data/airlines/${a.iata.toLowerCase()}-${a.icao.toLowerCase()}`
 
 /** @param {unknown} v @returns {v is Answer} */
 const isAnswer = (v) => !!v && typeof v === "object" && "status" in v && "body" in v
@@ -718,168 +855,143 @@ const isAnswer = (v) => !!v && typeof v === "object" && "status" in v && "body" 
 async function handleAirlineFleet(url, log) {
   const airline = await airlineFromQuery(url, log)
   if (isAnswer(airline)) return airline
-  const res = await upstream("fleet page", `${airlinePage(airline)}/fleet`, log, { text: true })
-  if (!res.ok) return failed(log)
-  const types = parseFleetPage(res.text)
-  if (!types.length) return notFound(`No fleet listed for ${airline.iata || airline.icao}`)
-  return found({ airline, total: types.reduce((n, t) => n + t.aircraft.length, 0), types }, "fleet-page")
+  const props = await readPage(`/data/airlines/${airline.icao}/fleet`, log)
+  if (!props) return pageMissing(log) ? notFound(`No airline found for ${airline.icao}`) : failed(log)
+  const types = fleetTypes(props.fleet)
+  if (!types) return failed(log)
+  if (!types.length) return notFound(`No fleet listed for ${airline.icao}`)
+  return found({ airline: normalizeAirline(props.airline) ?? airline, total: types.reduce((n, t) => n + t.aircraft.length, 0), types }, "fleet-page")
+}
+
+/**
+ * An airline's airframes by TYPE CODE — the page groups them by family name,
+ * and a family can hold more than one code. (Serial number and age are for
+ * its subscribers, and are not read.) Null when the page no longer lists them.
+ *
+ * @param {any} fleet
+ * @returns {{ typecode: string, count: number, aircraft: { registration: string, model: string }[] }[] | null}
+ */
+export function fleetTypes(fleet) {
+  if (!Array.isArray(fleet?.families)) return null
+  /** @type {Map<string, { registration: string, model: string }[]>} */
+  const byType = new Map()
+  for (const family of fleet.families) {
+    for (const a of Array.isArray(family?.aircraft) ? family.aircraft : []) {
+      const registration = str(a?.registration).toUpperCase()
+      const typecode = (str(a?.typeCode) || str(family.code)).toUpperCase()
+      if (!registration || !typecode) continue
+      byType.set(typecode, [...(byType.get(typecode) ?? []), { registration, model: str(a.type) }])
+    }
+  }
+  return [...byType].map(([typecode, aircraft]) => ({ typecode, count: aircraft.length, aircraft }))
 }
 
 /** @type {Handler} */
-async function handleAirlineRoutes(url, log) {
+async function handleAirlineTimetable(url, log) {
+  const from = cleanCode(url.searchParams.get("from"), 3, 4)
+  const to = cleanCode(url.searchParams.get("to"), 3, 4)
+  if (!from || !to) return bad("from= and to= are required (ICAO or IATA codes)")
   const airline = await airlineFromQuery(url, log)
   if (isAnswer(airline)) return airline
-  const res = await upstream("routes page", `${airlinePage(airline)}/routes`, log, { text: true })
-  if (!res.ok) return failed(log)
-  const routes = parseRoutesPage(res.text)
-  if (!routes) return failed(log)
-  return found({ airline, routes }, "routes-page")
+  const props = await readPage(`/data/airlines/${airline.icao}/routes?from=${from}&to=${to}`, log)
+  if (!props) return pageMissing(log) ? notFound(`No airline found for ${airline.icao}`) : failed(log)
+  // The page ignores an airport it does not know, and then shows no timetable.
+  if (!props.selectedFrom || !props.selectedTo) return notFound(`No airport found for ${props.selectedFrom ? to : from}`)
+  return found({ airline: normalizeAirline(props.airline) ?? airline, flights: timetableFlights(props.schedule) }, "routes-page")
 }
 
-/** @type {Handler} */
-async function handleAirlineRoutesFrom(url, log) {
-  const airport = cleanCode(url.searchParams.get("airport"), 3, 3)
-  if (!airport) return bad("airport= is required (an IATA code, e.g. SIN)")
-  const airline = await airlineFromQuery(url, log)
-  if (isAnswer(airline)) return airline
-  const res = await upstream("routes by airport", `${airlinePage(airline)}/routes?get-airport-arr-dep=${airport}&format=json`, log)
-  if (!res.ok) return failed(log)
-  return found({ airline, airport, ...normalizeAirportRoutes(res.data) }, "routes-page")
+/**
+ * A route's flight numbers, each with the instants it leaves (UTC) and the
+ * type down for it, in the order they leave. The page keys each departure by a
+ * calendar day; the instant beside it is what is read.
+ *
+ * @param {any} schedule
+ * @returns {{ number: string, departures: { at: string, typecode: string }[] }[]}
+ */
+export function timetableFlights(schedule) {
+  return (Array.isArray(schedule?.flights) ? schedule.flights : [])
+    .map((/** @type {any} */ f) => ({
+      number: str(f?.flightNumber).toUpperCase(),
+      departures: Object.values(f?.departures || {})
+        .map((d) => ({ at: isoFromEpoch(/** @type {any} */ (d)?.time) ?? "", typecode: str(/** @type {any} */ (d)?.aircraft).toUpperCase() }))
+        .filter((d) => d.at)
+        .sort((x, y) => (x.at < y.at ? -1 : 1)),
+    }))
+    .filter((/** @type {any} */ f) => f.number && f.departures.length)
+    .sort((/** @type {any} */ x, /** @type {any} */ y) => (x.departures[0].at < y.departures[0].at ? -1 : 1))
 }
 
 /** @type {{ at: number, rows: { iata: string, icao: string, name: string }[] } | null} */
 let airlineList = null
+const AIRLINE_LIST_MS = 6 * 3600 * 1000
 
-/** @param {Attempt[]} log @returns {Promise<{ iata: string, icao: string, name: string }[] | null>} */
+/** Every airline the site keeps, held per isolate as well as in the cache. @param {Attempt[]} log */
 async function airlineRows(log) {
-  if (airlineList && Date.now() - airlineList.at < AIRPORT_LIST_MS) return airlineList.rows
-  const res = await upstream("airlines.php", `${WWW}/_json/airlines.php`, log)
-  if (!res.ok) return airlineList?.rows ?? null
-  const rows = (Array.isArray(res.data?.rows) ? res.data.rows : []).map(normalizeAirline).filter(isPresent)
+  if (airlineList && Date.now() - airlineList.at < AIRLINE_LIST_MS) return airlineList.rows
+  const props = await readPage("/data/airlines", log)
+  const rows = (Array.isArray(props?.airlines) ? props.airlines : []).map(normalizeAirline).filter(isPresent)
   if (!rows.length) return airlineList?.rows ?? null
   airlineList = { at: Date.now(), rows }
   return rows
 }
 
+/** Pages the inspector may read: the site's public data pages, nothing else. */
+const INSPECTABLE = /^\/(?:data\/(?:airlines|airports|flights|aircraft|disruptions|statistics)|airport)(?:\/[a-z0-9-]+){0,4}$/
+
 /**
- * An airline's fleet page, by type: each `<dt>` names a type and its count,
- * the `<dd>` after it lists the airframes — a registration link and the model.
- * (Serial number and age are behind FR24's paywall on that page, so they are
- * not read.)
+ * `/probe?page=/data/airlines/tr-tgw/fleet`: what ONE public data page carries,
+ * for writing its parser — the component and the SHAPE of its props, and with
+ * `at=` (a dotted path) that part alone, with its value when it is small.
  *
- * @param {string} html
- * @returns {{ typecode: string, count: number, aircraft: { registration: string, model: string }[] }[]}
+ * @param {URL} url
+ * @param {Attempt[]} log
+ * @returns {Promise<Answer>}
  */
-export function parseFleetPage(html) {
-  const list = /<dl[^>]*id=["']list-aircraft["'][^>]*>([\s\S]*?)<\/dl>/i.exec(html || "")?.[1]
-  if (!list) return []
-  const types = []
-  for (const m of list.matchAll(/<dt(?![^>]*class=["'][^"']*header)[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/gi)) {
-    const cells = [...m[1].matchAll(/<div[^>]*>([\s\S]*?)<\/div>/gi)].map((c) => textOf(c[1]))
-    const typecode = (cells[0] || "").toUpperCase()
-    if (!typecode) continue
-    const aircraft = []
-    for (const row of m[2].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const reg = /<a[^>]*class=["'][^"']*regLinks[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(row[1])
-      if (!reg) continue
-      const tds = [...row[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => textOf(c[1]))
-      aircraft.push({ registration: textOf(reg[1]).toUpperCase(), model: tds[1] || "" })
-    }
-    types.push({ typecode, count: Number(cells[1]) || aircraft.length, aircraft })
-  }
-  return types
+async function inspectPage(url, log) {
+  const [path, query = ""] = (url.searchParams.get("page") || "").toLowerCase().split("?")
+  if (!INSPECTABLE.test(path) || !/^[a-z0-9_=&-]{0,80}$/.test(query)) return bad("page= is a public data page's path")
+  const props = await readPage(`${path}${query ? `?${query}` : ""}`, log)
+  if (!props) return failed(log)
+  // Every page repeats the site's own state (the visitor, their map settings).
+  for (const chrome of ["dispatcher", "features", "campaigns", "errors", "host", "locale", "route"]) delete props[chrome]
+  return { status: 200, body: { ok: true, ...partOf(props, url) } }
 }
 
 /**
- * Every airport pair on an airline's routes page — the `arrRoutes` it embeds
- * for its map. `null` when the page carries none (its markup changed).
+ * `/probe?source=traffic-stats&code=WSSS`: the same for a JSON source a route
+ * already reads — what its normalizer leaves on the table.
  *
- * @param {string} html
+ * @param {URL} url
+ * @param {Attempt[]} log
+ * @returns {Promise<Answer>}
  */
-export function parseRoutesPage(html) {
-  const at = /\barrRoutes\s*=\s*\[/.exec(html || "")
-  if (!at) return null
-  let rows
-  try {
-    rows = JSON.parse(balancedLiteral(html, at.index + at[0].length - 1))
-  } catch {
-    return null
+async function inspectSource(url, log) {
+  const code = cleanCode(url.searchParams.get("code"), 3, 4) || "WSSS"
+  /** @type {Record<string, string>} */
+  const sources = {
+    "traffic-stats": `${WWW}/airports/traffic-stats/?airport=${code}`,
+    details: airportJsonUrl(code, ["details"], 1, 1),
+    disruptions: `${WWW}/webapi/v1/airport-disruptions`,
   }
-  if (!Array.isArray(rows)) return null
-  /** @param {any} a */
-  const end = (a) =>
-    a && typeof a === "object"
-      ? {
-          iata: str(a.iata).toUpperCase(),
-          icao: str(a.icao).toUpperCase(),
-          name: str(a.name),
-          country: str(a.country),
-          latitude: num(a.lat),
-          longitude: num(a.lon),
-        }
-      : null
-  return rows
-    .map((/** @type {any} */ r) => ({ from: end(r?.airport1), to: end(r?.airport2) }))
-    .filter((r) => r.from && r.to)
+  const target = sources[url.searchParams.get("source") || ""]
+  if (!target) return bad(`source= is one of ${Object.keys(sources).join(", ")}`)
+  const res = await upstream("source", target, log)
+  if (!res.ok) return failed(log)
+  return { status: 200, body: { ok: true, ...partOf(res.data, url) } }
 }
 
-/**
- * The routes map's answer for one airport: `{ arrivals, departures }`, each by
- * country → `{ airports: { <IATA>: { name, city, icao, position, flights } } }`,
- * where `flights` is by flight number → `{ utc: { <YYYY-MM-DD>: { time, timestamp,
- * aircraft, offset } } }`. Flattened to one row per airport.
- *
- * A DEPARTURE's `time`/`timestamp` is its scheduled departure from the airport
- * asked, in UTC (measured against the flight list: TR38 SIN 02:55Z both). An
- * arrival's has not been checked against anything, so arrivals carry their
- * flight numbers and dates only.
- *
- * @param {any} data
- */
-export function normalizeAirportRoutes(data) {
-  /** @param {any} side @param {boolean} timed */
-  const flatten = (side, timed) => {
-    const out = []
-    for (const country of Object.values(side && typeof side === "object" ? side : {})) {
-      for (const [code, a] of Object.entries(/** @type {any} */ (country)?.airports || {})) {
-        const flights = Object.entries(/** @type {any} */ (a)?.flights || {}).map(([number, f]) => ({
-          number: number.toUpperCase(),
-          days: Object.entries(/** @type {any} */ (f)?.utc || {})
-            .map(([date, d]) => ({
-              date,
-              ...(timed ? { departure: isoFromEpoch(/** @type {any} */ (d)?.timestamp) } : {}),
-              equipment: str(/** @type {any} */ (d)?.aircraft).toUpperCase(),
-            }))
-            .sort((x, y) => (x.date < y.date ? -1 : 1)),
-        }))
-        out.push({
-          iata: code.toUpperCase(),
-          icao: str(/** @type {any} */ (a)?.icao).toUpperCase(),
-          name: str(/** @type {any} */ (a)?.name),
-          city: str(/** @type {any} */ (a)?.city),
-          latitude: num(/** @type {any} */ (a)?.position?.lat),
-          longitude: num(/** @type {any} */ (a)?.position?.lon),
-          flights,
-        })
-      }
-    }
-    return out
-  }
-  return { departures: flatten(data?.departures, true), arrivals: flatten(data?.arrivals, false) }
-}
-
-/** A cell's text: tags dropped, entities that matter decoded, whitespace collapsed. @param {string} html */
-function textOf(html) {
-  return html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
+/** The part of a document `at=` names: its shape, and its value when it is small. @param {any} data @param {URL} url */
+function partOf(data, url) {
+  const at = (url.searchParams.get("at") || "").split(".").filter(Boolean)
+  const value = at.reduce((/** @type {any} */ v, k) => (v == null ? v : v[k]), data)
+  const small = JSON.stringify(value ?? null)
+  return { shape: shapeOf(value, intParam(url, "depth", 4, 1, 8)), ...(at.length && small.length <= 6000 ? { value } : {}) }
 }
 
 /** @type {Handler} */
 async function handleProbe(url, log) {
+  if (url.searchParams.has("page")) return inspectPage(url, log)
+  if (url.searchParams.has("source")) return inspectSource(url, log)
   const code = cleanCode(url.searchParams.get("code"), 3, 4) || "WSSS"
   const reg = cleanCode(url.searchParams.get("reg"), 2, 12) || "9V-TNL"
   const flight = cleanCode(url.searchParams.get("flight"), 2, 10) || "TR600"
@@ -889,19 +1001,27 @@ async function handleProbe(url, log) {
     ["traffic-stats", `${WWW}/airports/traffic-stats/?airport=${code}`],
     ["airport.json details", airportJsonUrl(code, ["details"], 1, 1)],
     ["airport.json schedule", airportJsonUrl(code, ["schedule"], 1, 5)],
-    ["airports.php", `${WWW}/_json/airports.php`],
-    ["airlines.php", `${WWW}/_json/airlines.php`],
     ["flight-list by reg", flightListUrl("reg", reg, 1, 5)],
     ["flight-list by flight", flightListUrl("flight", flight, 1, 5)],
     ["live-feed", feedUrl({ bounds: "1.6,1.1,103.5,104.2", limit: "5" })],
     ["airport-disruptions", `${WWW}/webapi/v1/airport-disruptions`],
     ["most-tracked", `${WWW}/flights/most-tracked`],
-    ["zones", `${WWW}/js/zones.js.php`],
   ]
   const results = await Promise.all(checks.map(([name, target]) => upstream(name, target, log)))
+  // The pages the airline routes read: answering is not enough, they must still carry their data.
+  await Promise.all(
+    [["fleet page", "/data/airlines/tgw/fleet"], ["timetable page", "/data/airlines/tgw/routes?from=wsss&to=wmkp"], ["airport page", `/data/airports/${code}`]].map(
+      async ([name, path]) => {
+        /** @type {Attempt[]} */
+        const own = []
+        await readPage(path, own)
+        log.push(...own.map((a) => ({ ...a, name })))
+      }
+    )
+  )
 
   // The click handler needs a live flight id; take one from the feed.
-  const liveId = parseFeed(results[8].data)[0]?.id
+  const liveId = parseFeed(results[6].data)[0]?.id
   const click = liveId ? await upstream("clickhandler", `${DATA_LIVE}/clickhandler/?flight=${liveId}`, log) : null
 
   const explore =
@@ -913,9 +1033,7 @@ async function handleProbe(url, log) {
             flight,
             airline: cleanCode(url.searchParams.get("airline"), 3, 3) || "TGW",
             airlineIata: cleanCode(url.searchParams.get("airlineIata"), 2, 2) || "TR",
-            airportId: (url.searchParams.get("airportId") || "").replace(/[^0-9]/g, "").slice(0, 8),
-            airportIata: cleanCode(url.searchParams.get("airportIata"), 3, 3) || "SIN",
-            flightList: results[6].data,
+            flightList: results[4].data,
             click: click?.data,
             inUse: results,
           },
@@ -942,49 +1060,17 @@ async function handleProbe(url, log) {
  * first element), never the data itself; the in-use sources are shaped too, at
  * the level their normalizers read, so a field they drop shows up as well.
  *
- * A guessed URL is marked as one: it is asked to find out whether it exists.
- * An HTML page (an airline's fleet or routes page, an airport's board, a
- * flight number's history) is not returned — it is READ (`pageAnatomy`): the
- * data endpoints its scripts reference, the JSON it embeds (by name and
- * shape), its `data-*` attributes, and how often it mentions a gate. That is
- * what a browser's network tab would show about where the page gets its data,
- * measured from where the app runs.
+ * A page's data is read with `/probe?page=` instead.
  *
- * @param {{ code: string, reg: string, flight: string, airline: string, airlineIata: string, airportId: string, airportIata: string, flightList: any, click: any, inUse: { data: any }[] }} s
+ * @param {{ code: string, reg: string, flight: string, airline: string, airlineIata: string, flightList: any, click: any, inUse: { data: any }[] }} s
  * @param {Attempt[]} log
  */
 async function exploreUpstreams(s, log) {
   const first = s.flightList?.result?.response?.data?.[0]
   const fr24Id = first?.identification?.id
   const departed = first?.time?.real?.departure || first?.time?.scheduled?.departure
-  const slug = `${s.airlineIata}-${s.airline}`.toLowerCase()
-  /** @type {[name: string, url: string, pick: ((data: any) => any) | "html" | "html-excerpt" | "bytes"][]} */
+  /** @type {[name: string, url: string, pick: ((data: any) => any) | "bytes"][]} */
   const candidates = [
-    // The newer web API (`/api/v1/…`, sniffed from the site). The airport id
-    // is FR24's own number; without one the code is tried.
-    ["www api/v1 airport (sniffed)", `${WWW}/api/v1/airports/${s.airportId || s.code}`, (d) => d],
-    ["www api/v1 airline (guess)", `${WWW}/api/v1/airlines/${s.airline}`, (d) => d],
-    ["www api/v1 airline fleet (guess)", `${WWW}/api/v1/airlines/${s.airline}/fleet`, (d) => d],
-    // An airline's fleet and routes, as the site shows them (HTML).
-    ["airline fleet page", `${WWW}/data/airlines/${slug}/fleet`, "html-excerpt"],
-    ["airline routes page", `${WWW}/data/airlines/${slug}/routes`, "html"],
-    // What a routes-map pin asks for: an airport's destinations on this
-    // airline (a guess at the page's own query, from its old markup).
-    // Answered as `{ arrivals, departures }`, each by country → `{ number, airports }`;
-    // shaped down to ONE destination, which is where the detail is.
-    [
-      "airline routes from an airport (sample)",
-      `${WWW}/data/airlines/${slug}/routes?get-airport-arr-dep=${s.airportIata}&format=json`,
-      (d) => {
-        const country = Object.values(d?.departures || {})[0]
-        const [code, airport] = Object.entries(country?.airports || {})[0] || []
-        const [number, timetable] = Object.entries(airport?.flights || {})[0] || []
-        return { countries: Object.keys(d?.departures || {}).length, code, airport: { ...airport, flights: undefined }, number, timetable }
-      },
-    ],
-    // An airport's departures board and a flight number's history, as pages.
-    ["airport departures page", `${WWW}/airport/${s.airportIata.toLowerCase()}/departures`, "html"],
-    ["flight number page", `${WWW}/data/flights/${s.flight.toLowerCase()}`, "html"],
     // Whether a flight number's list reaches the days AHEAD, and whether those
     // already name an aeroplane: one line per row, no more.
     [
@@ -1004,16 +1090,7 @@ async function exploreUpstreams(s, log) {
     // What the airline has in the air (and on the ground, last 4h) right now.
     ["live-feed by airline", feedUrl({ airline: s.airline }), (d) => parseFeed(d)],
     ["airline logo", `https://cdn.flightradar24.com/assets/airlines/logotypes/${s.airlineIata}_${s.airline}.png`, "bytes"],
-    ["volcanic eruptions", `${WWW}/webapi/v1/volcanic-eruption-data`, (d) => d],
-    // A second search host: a tier for the search chain if www is challenged.
-    ["api search.json", `${API}/search.json?query=${encodeURIComponent(s.reg)}&limit=10`, (d) => d?.result],
-    [
-      "airport.json every plugin",
-      airportJsonUrl(s.code, ["details", "runways", "weather", "aircraftOnGround", "aircraftCount", "scheduledRoutesStatistics", "satelliteImage", "flightdiary"], 1, 1),
-      (d) => d?.result?.response?.airport?.pluginData,
-    ],
     ["airport.json routes page", airportJsonUrl(s.code, ["scheduledRoutesStatistics"], 1, 100), (d) => d?.result?.response?.airport?.pluginData?.scheduledRoutesStatistics],
-    ["flight-list by airport", `${API}/flight/list.json?query=${s.code.toLowerCase()}&fetchBy=airport&page=1&limit=5`, (d) => d?.result?.response],
     ["airport-disruptions", `${WWW}/webapi/v1/airport-disruptions`, (d) => d],
     ["most-tracked", `${WWW}/flights/most-tracked`, (d) => d],
     ["live-feed by callsign", feedUrl({ callsign: s.flight, limit: "5" }), (d) => parseFeed(d)],
@@ -1042,19 +1119,6 @@ async function exploreUpstreams(s, log) {
       // well: a shape cannot say whether a time is UTC or what a code names.
       const small = JSON.stringify(data ?? null)
       out[name] = { status: a.attempt.status, bytes: a.attempt.bytes, rows, shape: shapeOf(data), ...(name.endsWith("(sample)") && small.length <= 4000 ? { sample: data } : {}) }
-    } else if (pick === "html" || pick === "html-excerpt") {
-      const regs = registrationTokens(a.text)
-      out[name] = {
-        status: a.attempt.status,
-        bytes: a.attempt.bytes,
-        registrations: regs.length,
-        sample: regs.slice(0, 5),
-        ...pageAnatomy(a.text),
-        // The markup around the first registration — how the list is laid
-        // out, for writing its parser.
-        // A registration that is an element's whole TEXT, not a header's (X-UA-Compatible).
-        ...(pick === "html-excerpt" ? { excerpt: markupAround(a.text, />\s*(?:[A-Z][A-Z0-9]?|[0-9][A-Z])-[A-Z0-9]{2,5}\s*</) } : {}),
-      }
     } else if (pick === "bytes") {
       out[name] = { status: a.attempt.status, bytes: a.attempt.bytes, contentType: a.attempt.contentType }
     }
@@ -1067,121 +1131,6 @@ async function exploreUpstreams(s, log) {
   out["in use: clickhandler"] = s.click ? { shape: shapeOf(s.click) } : { error: "no live flight in the sample bounds" }
   out["in use: search hit kinds"] = { shape: shapeOf(s.inUse[0].data?.results) }
   return out
-}
-
-/**
- * Where a page gets its data, read off the page itself: the data endpoints its
- * markup references (and the scripts it loads, where the rest are written), the JSON it embeds (`var arrRoutes = [...]`,
- * `<script type="application/json">`) by name, size and shape, its distinct
- * `data-*` attributes (a table row's fields), and how often it says gate,
- * terminal or baggage. Shapes and names only, never the values.
- *
- * @param {string} html
- */
-export function pageAnatomy(html) {
-  const text = html || ""
-  const endpoints = new Set()
-  const scripts = new Set()
-  const ENDPOINT =
-    /(?:https?:)?\/\/[a-z0-9.-]*flightradar24\.com\/[^\s"'<>()\\]+|["'`](\/(?:api|webapi|common|_json|v1|zones|clickhandler|data\/airlines|data\/flights|airports?)\/[^"'`\s<>]*)["'`]/gi
-  for (const m of text.matchAll(ENDPOINT)) {
-    const found = (m[1] || m[0]).replace(/^["'`]|["'`]$/g, "")
-    // Assets are not data.
-    if (/\.(?:png|jpe?g|svg|gif|webp|css|woff2?|ico)(?:\?|$)/i.test(found)) continue
-    // A script is where a page's own requests are written — the next place to read.
-    if (/\.m?js(?:\?|$)/i.test(found)) {
-      if (scripts.size < 15) scripts.add(found.slice(0, 160))
-    } else if (endpoints.size < 30) endpoints.add(found.slice(0, 160))
-  }
-
-  /** @type {{ name: string, chars: number, parses: boolean, rows?: number, shape?: unknown }[]} */
-  const embedded = []
-  for (const m of text.matchAll(/(?:\b(?:var|let|const)\s+|window\.)([A-Za-z_$][\w$]*)\s*=\s*([[{])/g)) {
-    if (embedded.length >= 10) break
-    const literal = balancedLiteral(text, (m.index ?? 0) + m[0].length - 1)
-    if (literal.length < 2) continue
-    embedded.push(describeLiteral(m[1], literal))
-  }
-  for (const m of text.matchAll(/<script[^>]*type=["']application\/(?:ld\+)?json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-    if (embedded.length >= 14) break
-    const id = /id=["']([^"']+)["']/.exec(m[0])?.[1] || "script json"
-    embedded.push(describeLiteral(id, m[1].trim()))
-  }
-
-  const dataAttributes = [...new Set([...text.matchAll(/\sdata-([a-z][a-z0-9-]*)=/g)].map((m) => m[1]))].slice(0, 40)
-  const count = (/** @type {RegExp} */ re) => (text.match(re) || []).length
-  return {
-    endpoints: [...endpoints],
-    scripts: [...scripts],
-    embedded,
-    dataAttributes,
-    mentions: { gate: count(/\bgate\b/gi), terminal: count(/\bterminal\b/gi), baggage: count(/\bbaggage\b|\bbelt\b/gi) },
-  }
-}
-
-/** @param {string} name @param {string} literal */
-function describeLiteral(name, literal) {
-  try {
-    const value = JSON.parse(literal)
-    return { name, chars: literal.length, parses: true, rows: Array.isArray(value) ? value.length : undefined, shape: shapeOf(value, 3) }
-  } catch {
-    return { name, chars: literal.length, parses: false }
-  }
-}
-
-/**
- * The markup around the first match of `needle` in a page: scripts and styles
- * dropped, whitespace collapsed, ~1.5KB before it and ~1.5KB after.
- *
- * @param {string} html
- * @param {RegExp} needle
- */
-export function markupAround(html, needle) {
-  const clean = html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/\s+/g, " ")
-  const at = clean.search(needle)
-  return at < 0 ? "" : clean.slice(Math.max(0, at - 1500), at + 1500)
-}
-
-/**
- * The array or object literal opening at `start`, by bracket depth — strings
- * skipped, so a bracket inside one does not count. Empty when it never closes.
- *
- * @param {string} text
- * @param {number} start
- */
-export function balancedLiteral(text, start) {
-  let depth = 0
-  /** @type {string | null} */
-  let quote = null
-  for (let i = start; i < text.length && i - start < 2_000_000; i++) {
-    const c = text[i]
-    if (quote) {
-      if (c === "\\") i++
-      else if (c === quote) quote = null
-    } else if (c === '"' || c === "'") quote = c
-    else if (c === "[" || c === "{") depth++
-    else if (c === "]" || c === "}") {
-      if (--depth === 0) return text.slice(start, i + 1)
-    }
-  }
-  return ""
-}
-
-/**
- * Distinct registration-like tokens in a page — `9V-OFH`, `B-LRA`, `4X-EKA`: a
- * country prefix with a letter in it, a dash, a mark. A date's `10-30` is not
- * one; a dashless US `N12345` is missed, which a count can afford.
- *
- * @param {string} text
- * @returns {string[]}
- */
-export function registrationTokens(text) {
-  const seen = new Set()
-  for (const m of (text || "").matchAll(/\b((?:[A-Z][A-Z0-9]?|[0-9][A-Z])-[A-Z0-9]{2,5})\b/g)) seen.add(m[1])
-  return [...seen]
 }
 
 /**
@@ -1209,30 +1158,6 @@ export function shapeOf(value, depth = 4) {
   }
   return typeof value
 }
-
-// ---------------------------------------------------------------------------
-// The airport list — big, stable, and the airport chain's tier-2 source, so
-// it is kept per isolate as well as in the cache.
-// ---------------------------------------------------------------------------
-
-/** @type {{ at: number, rows: AppAirport[] } | null} */
-let airportList = null
-const AIRPORT_LIST_MS = 6 * 3600 * 1000
-
-/** @param {Attempt[]} log @returns {Promise<AppAirport[] | null>} */
-async function airportRows(log) {
-  if (airportList && Date.now() - airportList.at < AIRPORT_LIST_MS) return airportList.rows
-  const res = await upstream("airports.php", `${WWW}/_json/airports.php`, log)
-  if (!res.ok) return airportList?.rows ?? null
-  const rows = (Array.isArray(res.data?.rows) ? res.data.rows : []).map(normalizeAirportRow).filter(isPresent)
-  if (!rows.length) return airportList?.rows ?? null
-  airportList = { at: Date.now(), rows }
-  return rows
-}
-
-// ---------------------------------------------------------------------------
-// URL builders
-// ---------------------------------------------------------------------------
 
 /** @param {string} query @param {number} limit */
 function searchUrl(query, limit) {
@@ -1312,25 +1237,6 @@ export function normalizeAirportDetails(details) {
 }
 
 /**
- * A row of `_json/airports.php`: `{ name, iata, icao, lat, lon, country, alt }`.
- *
- * @param {any} row
- * @returns {AppAirport | null}
- */
-export function normalizeAirportRow(row) {
-  if (!row || typeof row !== "object" || Array.isArray(row)) return null
-  const latitude = num(row.lat)
-  const longitude = num(row.lon)
-  const icao = str(row.icao).toUpperCase()
-  const iata = str(row.iata).toUpperCase()
-  if ((!icao && !iata) || latitude === null || longitude === null) return null
-  return {
-    icao, iata, name: str(row.name), city: "", country: str(row.country), countryCode: "",
-    latitude, longitude, elevation: num(row.alt) ?? 0, timezone: "", timezoneOffsetSeconds: null,
-  }
-}
-
-/**
  * An airport search hit: `{ id, label: "Singapore Changi Airport (SIN / WSSS)",
  * detail: { lat, lon }, type: "airport" }`. The codes live only in the label.
  *
@@ -1350,20 +1256,6 @@ export function airportFromSearchHit(hit) {
     icao, iata, name: label.replace(/\s*\([^)]*\)\s*$/, ""), city: "", country: "", countryCode: "",
     latitude, longitude, elevation: 0, timezone: "", timezoneOffsetSeconds: null,
   }
-}
-
-/**
- * The airport a code names in a list. A 4-character code is an ICAO first, a
- * 3-character one an IATA first; either falls back to the other field.
- *
- * @param {AppAirport[]} rows
- * @param {string} code
- */
-export function findAirportRow(rows, code) {
-  const c = code.toUpperCase()
-  const primary = c.length === 4 ? "icao" : "iata"
-  const secondary = primary === "icao" ? "iata" : "icao"
-  return rows.find((r) => r[primary] === c) || rows.find((r) => r[secondary] === c) || null
 }
 
 /** @param {AppAirport | null} airport @param {string} code */
@@ -1549,15 +1441,15 @@ export function groupSearch(content) {
 }
 
 /**
- * A row of `_json/airlines.php` — `{ Name, Code, ICAO }`, lowercase accepted too.
+ * An airline as a page names it.
  *
  * @param {any} row
  */
 export function normalizeAirline(row) {
   if (!row || typeof row !== "object") return null
-  const name = str(row.Name ?? row.name)
-  const iata = str(row.Code ?? row.iata ?? row.code).toUpperCase()
-  const icao = str(row.ICAO ?? row.icao).toUpperCase()
+  const name = str(row.name)
+  const iata = str(row.iata).toUpperCase()
+  const icao = str(row.icao).toUpperCase()
   if (!name || (!iata && !icao)) return null
   return { name, iata, icao }
 }

@@ -7,7 +7,10 @@
  * own for those hours is already in. A flight duty needs its sectors: a flight
  * number and where it goes. Crewing says no more than that on the phone, so
  * the times between the report and the last IN are spread as a first guess,
- * and Look Up Times reads the published ones.
+ * and Look Up Times reads the published ones. Where only the place was said,
+ * the same button lists the airline's own flights there inside those hours
+ * (`flightsInside`): one tap numbers the way out and back and brings both's
+ * times.
  *
  * The check is read again on the times as they stand here, because a schedule
  * that brings the pilot back an hour later may not be the duty that was legal.
@@ -24,6 +27,7 @@ import { ReadOnlyRow, SettingsRow } from "@/components/ui/settings-row"
 import { TimeRow } from "@/components/ui/time-row"
 import { useScheduleEntries } from "@/hooks/data"
 import { useAirlineCode } from "@/hooks/use-airline-code"
+import { airlineCodes } from "@/lib/airlines/airlines"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber } from "@/lib/lookup/flight-suggest"
 import { addToRoster } from "@/lib/utils/add-to-roster"
@@ -34,11 +38,13 @@ import {
   chained,
   clockFrom,
   entryOf,
+  flightsInside,
   guessSectors,
+  numbered,
   replacedBy,
-  returnNumber,
   sectorsBlocked,
   usualCode,
+  withFlight,
   type AcceptedSector,
 } from "@/lib/utils/roster/accepted-duty"
 import { DEFAULT_HOME_BASE, isOpenDay } from "@/lib/utils/roster/days-off"
@@ -47,6 +53,7 @@ import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { dutyName } from "@/lib/utils/roster/duty-timeline"
 import { checkLegality, type AskedDuty } from "@/lib/utils/roster/legality-check"
+import { haptic } from "@/lib/utils/haptics"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -105,24 +112,27 @@ export function AddToRosterPanel({
   const change = (id: string, at: number, patch: Partial<AcceptedSector>) =>
     setSectors((all) => ({ ...all, [id]: chained(all[id].map((s, i) => (i === at ? { ...s, ...patch } : s))) }))
   const setNumber = (id: string, at: number, value: string) =>
-    setSectors((all) => {
-      const was = all[id]
-      // The way back is numbered off the way out, until the pilot numbers it.
-      const follows = at % 2 === 0 && was[at + 1] && was[at + 1].flightNumber === returnNumber(was[at].flightNumber)
-      return { ...all, [id]: was.map((s, i) => (i === at ? { ...s, flightNumber: value } : follows && i === at + 1 ? { ...s, flightNumber: returnNumber(value) } : s)) }
-    })
+    setSectors((all) => ({ ...all, [id]: numbered(all[id], at, value) }))
 
   /* ── The published times ─────────────────────────────────────────────── */
   const [looking, setLooking] = useState(false)
   const [found, setFound] = useState<string | null>(null)
-  const numbered = Object.values(sectors).some((list) => list.some((s) => normalizeFlightNumber(s.flightNumber).length >= 1))
-  const lookUp = async () => {
+  const hasNumber = Object.values(sectors).some((list) => list.some((s) => normalizeFlightNumber(s.flightNumber).length >= 1))
+  // The first sector of each duty that is known only by where it goes.
+  const unnumbered = asked.flatMap((a) => {
+    const at = (sectors[a.id] ?? []).findIndex((s) => !s.flightNumber.trim())
+    const s = at < 0 ? null : sectors[a.id][at]
+    return s?.from && s.to && airline ? [{ a, at, s }] : []
+  })
+  const [offered, setOffered] = useState<Record<string, ReturnType<typeof flightsInside>>>({})
+
+  const lookUp = async (from: Record<string, AcceptedSector[]>) => {
     setLooking(true)
     setFound(null)
     const missed: string[] = []
     let failed = false
     let usual = false
-    for (const [id, list] of Object.entries(sectors)) {
+    for (const [id, list] of Object.entries(from)) {
       const next = [...list]
       for (let i = 0; i < next.length; i++) {
         const s = next[i]
@@ -157,6 +167,37 @@ export function AddToRosterPanel({
           ? "Not published yet · usual times"
           : null,
     )
+  }
+
+  /** The airline's flights on each of those routes, inside the duty's hours. */
+  const findFlights = async () => {
+    const codes = await airlineCodes(airline!)
+    let failed = false
+    const none: string[] = []
+    for (const { a, at, s } of unnumbered) {
+      const answer = await lookup.airlineTimetable(codes, s.from, s.to)
+      if (!answer.ok && answer.status !== 404) failed = true
+      const fits = answer.ok ? flightsInside(answer.data.flights, s, at === 0 ? a.reportMs : sectors[a.id][at - 1].inMs, a.endMs) : []
+      setOffered((all) => ({ ...all, [`${a.id}-${at}`]: fits }))
+      if (answer.ok && fits.length === 0) none.push(`${short(s.from)}–${short(s.to)}`)
+    }
+    return failed ? "Couldn't look up the flights. Check the connection." : none.length ? `No ${airline} flight ${none.join(", ")} in those hours.` : null
+  }
+
+  const take = (id: string, at: number, flight: { number: string; outMs: number; usual: boolean }) => {
+    haptic("tick")
+    const next = { ...sectors, [id]: withFlight(sectors[id], at, flight) }
+    setOffered((all) => ({ ...all, [`${id}-${at}`]: [] }))
+    setSectors(next)
+    void lookUp(next)
+  }
+
+  const find = async () => {
+    setLooking(true)
+    const said = await findFlights()
+    if (hasNumber) await lookUp(sectors)
+    setLooking(false)
+    if (said) setFound(said)
   }
 
   /* ── The codes of the others ─────────────────────────────────────────── */
@@ -217,10 +258,11 @@ export function AddToRosterPanel({
 
   const clockIn = (ms: number) => new Date(ms + offsetMs).toISOString().slice(11, 16)
   const timed = (s: AcceptedSector, i: number, list: readonly AcceptedSector[], which: "outMs" | "inMs") => {
-    if (s.times === "usual") return "Usual time"
+    if (s.times === "usual" || (s.times === "outUsual" && which === "outMs")) return "Usual time"
     // The first OUT and the last IN are what crewing gave.
     const given = (which === "outMs" && i === 0) || (which === "inMs" && i === list.length - 1)
-    return s.times === "guess" && !given ? "A first guess" : undefined
+    const guessed = s.times === "guess" || (which === "inMs" && (s.times === "out" || s.times === "outUsual"))
+    return guessed && !given ? "A first guess" : undefined
   }
 
   return (
@@ -254,6 +296,22 @@ export function AddToRosterPanel({
         return list.map((s, i) => (
           <FormSection key={`${a.id}-${i}`} title={`${asked.length > 1 ? `Duty ${n + 1} · ` : ""}Sector ${i + 1} · ${words.day(s.outMs)}`}>
             <SettingsRow label="Flight #" value={s.flightNumber} onChange={(v) => setNumber(a.id, i, v)} uppercase maxLength={8} placeholder={airline ? `${airline}…` : "Optional"} />
+            {(offered[`${a.id}-${i}`]?.length ?? 0) > 0 && !s.flightNumber.trim() && (
+              <div role="group" aria-label={`Flights ${short(s.from)} to ${short(s.to)}`} className="row-divider flex flex-wrap gap-1.5 px-4 py-2.5">
+                {offered[`${a.id}-${i}`].map((f) => (
+                  <button
+                    key={f.number}
+                    type="button"
+                    disabled={looking}
+                    onClick={() => take(a.id, i, f)}
+                    aria-label={`${f.number}, ${words.clock(f.outMs)}${f.usual ? ", usual time" : ""}`}
+                    className="control-surface h-9 rounded-full px-3 text-[13px] font-medium tabular-nums text-foreground"
+                  >
+                    {f.number} <span className="font-normal text-muted-foreground">{words.clock(f.outMs)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {i === 0 ? <AirportField label="From" icao={s.from} onChange={(from) => change(a.id, i, { from })} /> : <ReadOnlyRow label="From" value={short(s.from)} />}
             <AirportField label="To" icao={s.to} onChange={(to) => change(a.id, i, { to })} />
             <TimeRow
@@ -282,7 +340,7 @@ export function AddToRosterPanel({
 
       {Object.keys(sectors).length > 0 && (
         <ActionStack>
-          <ActionRow label={looking ? "Looking Up…" : "Look Up Times"} icon={<Search aria-hidden />} disabled={!numbered || looking} onClick={() => void lookUp()} />
+          <ActionRow label={looking ? "Looking Up…" : airline && !hasNumber ? "Find Flights" : "Look Up Times"} icon={<Search aria-hidden />} disabled={(!hasNumber && unnumbered.length === 0) || looking} onClick={() => void find()} />
           {found && (
             <p role="status" className="px-1 text-xs text-muted-foreground">
               {found}

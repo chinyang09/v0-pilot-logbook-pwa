@@ -4,12 +4,14 @@ import {
   chained,
   clockFrom,
   entryOf,
+  flightsInside,
   guessSectors,
   isSameDutyByHand,
   returnNumber,
   sectorFields,
   sectorsBlocked,
   usualCode,
+  withFlight,
 } from "../accepted-duty"
 import type { AskedDuty } from "../legality-check"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -43,6 +45,37 @@ describe("a flight duty said yes to on the phone", () => {
     expect(returnNumber("TR275")).toBe("")
     expect(returnNumber("")).toBe("")
     expect(returnNumber("TR12A")).toBe("")
+  })
+  it("lists the airline's own flights on the route inside the duty, and moves the guess with the one taken", () => {
+    // WSSS–WMKP on Scoot, 25 Dec 2026: 0800, 1450, 1945 and 0650 at Changi.
+    const week = (number: string, hhmm: string) => ({
+      number,
+      departures: ["2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28"].map((d) => ({ at: `${d}T${hhmm}:00.000Z`, typecode: "A21N" })),
+    })
+    const flights = [week("TR426", "00:00"), week("TR424", "06:50"), week("TR498", "11:45"), week("TR430", "22:50")]
+    const [out, back] = chained([{ ...guessSectors(asked(), "WSSS", "WSSS", timesOn)[0], to: "WMKP" }, guessSectors(asked(), "WSSS", "WSSS", timesOn)[1]])
+    // Report 0500, back 1200 at Changi on the 27th.
+    const inside = flightsInside(flights, out, asked().reportMs, asked().endMs)
+    expect(inside.map((f) => [f.number, iso(f.outMs), f.usual])).toEqual([
+      ["TR430", "2026-12-26T22:50", false],
+      ["TR426", "2026-12-27T00:00", false],
+    ])
+    const taken = withFlight([out, back], 0, inside[0])
+    expect(taken.map((s) => s.flightNumber)).toEqual(["TR430", "TR431"])
+    expect([iso(taken[0].outMs), taken[0].times]).toEqual(["2026-12-26T22:50", "out"])
+    // The way back was a guess: it moves by the same 50 minutes, still a guess.
+    expect(taken[1].outMs - back.outMs).toBe(50 * 60_000)
+    expect(taken[1].times).toBe("guess")
+    // The last IN is crewing's own.
+    expect(iso(taken[1].inMs)).toBe("2026-12-27T04:00")
+    // A day it does not fly inside the timetable is not made up; past the timetable it is the usual time.
+    const notOn27 = [{ ...flights[0], departures: flights[0].departures.filter((d) => !d.at.startsWith("2026-12-27")) }, flights[1]]
+    expect(flightsInside(notOn27, out, asked().reportMs, asked().endMs)).toEqual([])
+    const later = 14 * 86_400_000
+    expect(flightsInside(flights, { outMs: out.outMs + later }, asked().reportMs + later, asked().endMs + later).map((f) => [f.number, iso(f.outMs), f.usual])).toEqual([
+      ["TR430", "2027-01-09T22:50", true],
+      ["TR426", "2027-01-10T00:00", true],
+    ])
   })
   it("says what is missing, and an order that cannot be flown", () => {
     const list = guessSectors(asked(), "WSSS", "WSSS", timesOn)

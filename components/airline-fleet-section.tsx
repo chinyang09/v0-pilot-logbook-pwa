@@ -17,6 +17,7 @@ import { mutate } from "swr"
 import { Loader2, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
+import { airlineCodes } from "@/lib/airlines/airlines"
 import { lookup } from "@/lib/lookup/client"
 import type { Fr24Fleet } from "@/lib/fr24/types"
 import { addFleetAircraftToDatabase, batchGetAircraftByRegistrations } from "@/lib/db"
@@ -55,7 +56,7 @@ export function AirlineFleetSection({ onAdded }: { onAdded?: (count: number) => 
     if (!key || !askedCode) return
     let cancelled = false
     void (async () => {
-      const answer = await lookup.airlineFleet(askedCode)
+      const answer = await lookup.airlineFleet(await airlineCodes(askedCode))
       if (cancelled) return
       if (!answer.ok) {
         setResult({ key, value: answer.status === 404 ? { status: "missing" } : { status: "failed" } })

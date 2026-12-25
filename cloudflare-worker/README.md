@@ -58,31 +58,38 @@ Add `debug=1` to any route to see each upstream attempt.
 |---|---|---|
 | `/health` | liveness | — |
 | `/probe` | every upstream once, from here (`code=`, `reg=`, `flight=` set the samples) | — |
-| `/probe?explore=1` | … plus CANDIDATE sources no route reads yet (a second search host, every `airport.json` plugin, an airport's route statistics, flight playback, disruptions, most-tracked), each answered with the SHAPE of its data — keys and types, never values — and the in-use sources shaped at the level their normalizers read, so a field they drop shows up too. HTML pages (an airline's fleet and routes pages, an airport's departures board, a flight number's history) are READ, not returned: the data endpoints and scripts they reference, the JSON they embed (by name and shape), their `data-*` attributes and how often they say gate/terminal/baggage — where the page gets its data, measured from wherever the probe is called. `airline=` (ICAO), `airlineIata=`, `airportIata=` (default SIN), `airportId=` pick the samples | — |
+| `/probe?explore=1` | … plus CANDIDATE sources no route reads yet, each answered with the SHAPE of its data (keys and types, never values), and the in-use sources shaped at the level their normalizers read, so a field they drop shows up too. `airline=` (ICAO) and `airlineIata=` pick the samples | — |
+| `/probe?page=/data/airlines/tr-tgw/fleet&at=fleet.families.0` | the shape of the data ONE public page carries, or of the part `at=` names (with its value when it is small): for writing or mending its reader | the page |
+| `/probe?source=details&code=WSSS&at=` | the same for a JSON source (`details`, `traffic-stats`, `disruptions`) | — |
 | `/aircraft?reg=9V-TNL` | aircraft by registration | search → the registration's flight history → live feed |
-| `/aircraft/flights?reg=9V-TNL&page=1&limit=25` | the airframe + the flights it has flown | `common/v1/flight/list.json?fetchBy=reg` |
-| `/airport?code=WSSS` | airport by ICAO or IATA | `airport.json` + `traffic-stats` (both carry the timezone) → `_json/airports.php` + search (position only; `timezone` is `""`, which the app derives from the coordinates) |
+| `/aircraft/flights?reg=9V-TNL&page=1&limit=25` | the airframe + the flights it has flown | `common/v1/flight/list.json?fetchBy=reg` → `/data/aircraft/<reg>` (first page) |
+| `/airport?code=WSSS` | airport by ICAO or IATA | `airport.json` + `traffic-stats` → `/data/airports/<code>` (all three carry the timezone) + search (position only; `timezone` is `""`, which the app derives from the coordinates) |
 | `/airport/details?code=WSSS` | details, runways, weather | `airport.json` plugins |
 | `/airport/schedule?code=WSSS&mode=departures&page=1&limit=50&timestamp=` | departures or arrivals board | `airport.json` schedule plugin |
-| `/airports` | every airport | `_json/airports.php` |
-| `/airlines` | every airline | `_json/airlines.php` |
+| `/airport/delays?code=WSSS` | how late arrivals and departures have run over the last hours: average minutes, how many flights, how many delayed and cancelled, the trend; null each way where nothing moved | `airport.json` details |
+| `/airlines` | every airline (name, IATA, ICAO) | `/data/airlines` |
 | `/search?q=TR600&limit=20` | search, grouped by kind (aircraft, airport, operator, live, schedule) | `v1/search/web/find` |
-| `/flight?number=TR600&page=1&limit=25` | the flights a flight number has operated | `common/v1/flight/list.json?fetchBy=flight` |
+| `/flight?number=TR600&page=1&limit=25` | the flights a flight number has operated | `common/v1/flight/list.json?fetchBy=flight` → `/data/flights/<number>` (first page) |
 | `/flight/details?id=<fr24 id>` | one live flight, with its trail | `data-live …/clickhandler` |
 | `/flight/track?ident=TGW561` | a flight-tracking page's state for an ICAO callsign, as JSON TEXT (the app parses it — `lib/lookup/flightaware.ts`); its flights about 12 days back, tracked take-off and landing. Asked by the app's door only when the page refuses Vercel's servers (402); cached 5 min, a refusal never | `www.flightaware.com/live/flight/<ident>` |
 | `/flight/view?number=TR288&date=2026-12-15&dep=SIN` | a flight's own record as JSON TEXT (the app parses it — `lib/lookup/flightview.ts`): gates, terminals, the belt, scheduled / estimated / OUT / OFF / ON / IN, the type, and the inbound flight, on the LOCAL date of its departure. Asked by the app's door only when the service refuses Vercel's servers; the Worker builds the URL from the validated number, date and origin and passes nothing else through; cached 2 min, a refusal never | `app-api.flightview.com/api/v2/flight/<al>/<n>` |
 | `/live?reg=` / `airline=` / `type=` / `bounds=N,S,W,E` | live positions | `data-cloud …/zones/fcgi/feed.js` |
-| `/airline/fleet?iata=TR` (or `icao=TGW`) | an airline's fleet by type: count, each airframe's registration and model (serial and age are paywalled there, so not read) | `/data/airlines/<iata>-<icao>/fleet` (HTML, `#list-aircraft`); the other code off `_json/airlines.php` |
-| `/airline/routes?iata=TR` | every airport pair it flies | `/data/airlines/…/routes` (HTML, the `arrRoutes` it embeds) |
-| `/airline/routes/from?iata=TR&airport=SIN` | one airport's destinations (and origins), each with the flight numbers serving it and the days, a few ahead — a DEPARTURE's day carries its scheduled UTC departure | `/data/airlines/…/routes?get-airport-arr-dep=SIN&format=json` (what a pin on the routes map asks) |
+| `/airline/fleet?icao=TGW` (or `iata=TR`) | an airline's fleet by type: count, each airframe's registration and model (serial and age are for subscribers, so not read) | `/data/airlines/<icao>/fleet`; an IATA code alone is read off `/data/airlines` (5MB) first |
+| `/airline/timetable?icao=TGW&from=WSSS&to=WMKP` | the flight numbers an airline flies on a route and the instants each leaves (UTC), about a week ahead | `/data/airlines/<icao>/routes?from=&to=` |
 | `/raw?url=https://api.flightradar24.com/...` | verbatim, FR24 hosts only — **off unless `PROXY_SECRET` is set** | — |
 | `/v1/search/web/find`, `/airports/traffic-stats/` | LEGACY verbatim passthroughs, for an app deployment that predates the routes above | — |
+
+**Pages are read by their data, never their markup.** Each `/data/…` page holds
+what it is drawn from, whole, as JSON in one `data-page` attribute (`pageData`).
+The pages were rebuilt in Dec 2026, and the readers of their old markup found
+nothing. One that no longer carries the attribute answers 502, and `/probe` has a
+line for each kind.
 
 Times are ISO-8601 UTC. FR24's "actual" times are its own observation, not the
 company's OOOI record.
 
 Answers are cached at the Worker (Cache API, per data centre): airports 7 days,
-the airport and airline lists a day, aircraft a day, flight histories 10
+the airline list and fleets a day, a timetable 6 hours, delays 5 minutes, aircraft a day, flight histories 10
 minutes, boards 2 minutes. Only a found answer is cached — never a failure.
 (The Cache API is a no-op in the dashboard's preview, and may be on a bare
 `workers.dev` URL; it is an optimisation only.)

@@ -14,6 +14,8 @@ import { formatCoordinates } from "@/lib/utils/coordinates"
 import { formatInstant, tzOffsetName } from "@/lib/utils/tz-format"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { briefStations } from "@/lib/weather/brief"
+import { DelayFigures, hasDelays } from "@/components/airport-delays"
+import { useAirportDelays } from "@/hooks/use-airport-delays"
 import { useAirportInfo } from "@/hooks/use-airport-info"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { AirportHistory } from "@/components/flight-history-rows"
@@ -50,6 +52,7 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
   const clock = useCallback((ms: number) => formatInstant(ms, display), [display])
   const ids = useMemo(() => [icao], [icao])
   const wx = useAirportWeather(ids, true)
+  const delays = useAirportDelays(ids, true)[icao.toUpperCase()]
   const brief = useMemo(() => briefStations(ids, [], wx.weather)[0], [ids, wx.weather])
   const status = weatherStatus(
     { ...wx, briefs: [], asked: true, checkedAt: wx.weather?.checkedAt ?? null, sourceAt: null, stale: wx.weather?.stale ?? false },
@@ -57,9 +60,9 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
   )
   const has = !!(brief?.metar || brief?.taf)
   // Asked, answered, and the source has nothing: not every aerodrome reports.
-  if (wx.weather && !has) return null
+  if (wx.weather && !has && !hasDelays(delays)) return null
   return (
-    <FormSection title="Weather">
+    <FormSection title="Now">
       <div className="px-4 pb-3 pt-1.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[12px] text-muted-foreground" suppressHydrationWarning>
@@ -69,6 +72,14 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
         </div>
         {has && <StationWeather b={brief} clock={clock} now={now} />}
       </div>
+      {hasDelays(delays) && (
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 text-sm tabular-nums">
+          <span className="text-foreground">Running Late</span>
+          <span className="flex flex-wrap justify-end gap-x-3">
+            <DelayFigures delays={delays} />
+          </span>
+        </div>
+      )}
     </FormSection>
   )
 }

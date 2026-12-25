@@ -5,7 +5,7 @@
 
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { matchAirlines, resolveAirline } from "../airlines"
+import { matchAirlines, mergeAirlines, resolveAirline } from "../airlines"
 
 const ROWS = [
   { name: "Scoot", iata: "TR", icao: "TGW" },
@@ -32,6 +32,31 @@ describe("airlines", () => {
     expect(matchAirlines(ROWS, "SQ")[0].name).toBe("Singapore Airlines")
     expect(matchAirlines(ROWS, "asia").map((a) => a.name)).toEqual(["Air Asia"])
     expect(matchAirlines(ROWS, "s")).toEqual([])
+  })
+
+  it("lays the online list over the bundled one: a code to the one airline flying under it", () => {
+    const bundled = [
+      { name: "MASwings", iata: "MY", icao: "MWG" },
+      { name: "Alaska Airlines", iata: "AS", icao: "ASA" },
+      { name: "Azur Air", iata: "", icao: "KTK" },
+      { name: "Scoot", iata: "TR", icao: "TGW" },
+    ]
+    const online = [
+      { name: "AirBorneo", iata: "MY", icao: "BNE" },
+      { name: "Alaska", iata: "AS", icao: "ASA" },
+      { name: "AlphaSky", iata: "AS", icao: "JAG" },
+      { name: "Azur Air", iata: "ZF", icao: "AZV" },
+    ]
+    expect(mergeAirlines(bundled, online)).toEqual([
+      { name: "MASwings", iata: "", icao: "MWG" },
+      // Two hold AS: the bundle's own answer stands.
+      { name: "Alaska Airlines", iata: "AS", icao: "ASA" },
+      // Not on the online list at all: as it was.
+      { name: "Scoot", iata: "TR", icao: "TGW" },
+      { name: "AirBorneo", iata: "MY", icao: "BNE" },
+      { name: "AlphaSky", iata: "", icao: "JAG" },
+      { name: "Azur Air", iata: "ZF", icao: "AZV" },
+    ])
   })
 
   it("ships a list that names the airlines a designator is read for", () => {
