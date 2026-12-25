@@ -1681,9 +1681,9 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
       type="button"
       onClick={() => openFlight(f.id)}
       aria-label={`Open ${f.flightNumber || "flight"}`}
-      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
+      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2"
     >
-      Open
+      <span className="max-[350px]:hidden">Open</span>
       <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
     </button>
   )
@@ -2193,7 +2193,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
     <div className={cn("flex flex-col", !fill && "min-h-0 flex-1")}>
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0 leading-tight">
-          <span className="block truncate text-[13px] font-semibold" data-morph={`lim-name-${r.id}`}>
+          <span className="block truncate text-[13px] font-semibold max-[350px]:text-[12px]" data-morph={`lim-name-${r.id}`}>
             {r.short}
           </span>
           {/* Narrow, what is LEFT takes the line under the name, in its

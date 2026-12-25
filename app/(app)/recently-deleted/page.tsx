@@ -27,6 +27,7 @@
  * case; the panel is where you check it is the one you want back.
  */
 
+import { DUTY_TYPE_LABEL } from "@/components/duty-card-body"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Trash2, RotateCcw, Plane, Users, BadgeCheck, CalendarClock } from "lucide-react"
 import { AnimatePresence, motion } from "framer-motion"
@@ -231,7 +232,7 @@ async function loadBinned(): Promise<Binned[]> {
       id: d.id,
       kind: "duty",
       deletedAt: d.deletedAt ?? 0,
-      title: d.dutyCode || d.dutyType,
+      title: d.dutyCode || DUTY_TYPE_LABEL[d.dutyType],
       subtitle: [
         d.date ? formatDay(d.date) : null,
         d.reportTime && d.debriefTime ? `${d.reportTime}–${d.debriefTime}Z` : null,
@@ -240,7 +241,7 @@ async function loadBinned(): Promise<Binned[]> {
         .join(" · "),
       details: filled([
         ["Code", d.dutyCode],
-        ["Type", d.dutyType],
+        ["Type", DUTY_TYPE_LABEL[d.dutyType]],
         ["Date", d.date ? formatYMDMedium(d.date) : null],
         ["Window (UTC)", d.reportTime && d.debriefTime ? `${d.reportTime} – ${d.debriefTime}` : null],
       ]),

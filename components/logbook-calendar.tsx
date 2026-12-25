@@ -196,6 +196,8 @@ const quietDuty = (hue: string): Tone => ({
 const DUTY_BAR: Record<string, Tone> = {
   // Standby is LOUD: it is a commitment that can turn into a flight.
   standby: { className: "text-amber-950", background: solid(HUE.standby, 88), loud: true },
+  // Free unless the company uses it: nothing to shout about.
+  backup: quietDuty(HUE.other),
   training: quietDuty(HUE.training),
   leave: quietDuty(HUE.rest),
   off: quietDuty(HUE.rest),

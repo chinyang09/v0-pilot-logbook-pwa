@@ -269,7 +269,7 @@ export function PhotoTimesRow({
             <Camera className="h-[18px] w-[18px] shrink-0" aria-hidden />
             {/* With Confirm beside it a 360px phone has room for "Read Photo". */}
             <span className="truncate">
-              Read{onConfirm ? <span className="hidden min-[420px]:inline"> Times from</span> : " Times from"} Photo
+              Read{onConfirm ? <span className="hidden min-[420px]:inline"> Times from</span> : <span className="hidden min-[350px]:inline"> Times from</span>} Photo
             </span>
           </label>
           <label

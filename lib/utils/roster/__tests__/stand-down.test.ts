@@ -49,7 +49,7 @@ describe("the duties a day of leave takes off", () => {
   })
   it("takes a standby on its home day, one with no times on its own, and a simulator; never a day off", () => {
     const sim = f("", "2027-01-05", "", "", "09:30", "15:30", { id: "sim", entryType: "simulator", isSimulator: true, simSessionCode: "EBT1" })
-    const entries = [e("s", "2027-01-03", "standby", "SBYC", "22:00", "10:00"), e("b", "2027-01-05", "standby", "BKUP"), e("o", "2027-01-05", "off", "LOFF")]
+    const entries = [e("s", "2027-01-03", "standby", "SBYC", "22:00", "10:00"), e("b", "2027-01-05", "backup", "BKUP"), e("o", "2027-01-05", "off", "LOFF")]
     expect(on("2027-01-03", "2027-01-03", [...flights, sim], entries)).toEqual([])
     expect(on("2027-01-04", "2027-01-05", [...flights, sim], entries)).toEqual(["SBYC", "BKUP", "EBT1"])
   })

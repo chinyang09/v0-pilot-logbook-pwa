@@ -286,7 +286,7 @@ function CardTitle({
           <React.Fragment key={a.id}>
           {/* Where it stands ("Checked 06:02Z", "Updating…"), beside the re-check. */}
           {(a.note || (a.online && offline)) && (
-            <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground" role="status" aria-live="polite" suppressHydrationWarning>
+            <span className="min-w-0 shrink truncate text-[11px] tabular-nums text-muted-foreground max-[350px]:sr-only" role="status" aria-live="polite" suppressHydrationWarning>
               {a.online && offline ? [a.note, "Offline"].filter(Boolean).join(" · ") : a.note}
             </span>
           )}

@@ -30,10 +30,11 @@
  * - **Local nights in Singapore time**, as for every rest period (the owner's
  *   ruling) — a day off is "an extended rest period".
  *
- * - **A Backup day still to come is not a day off** (`heldDatesOf`): it prints
- *   no times, so nothing on the timeline says it may be called. Once midnight
- *   has passed into it uncalled it is a rest day (the owner, Dec 2026), and an
- *   Available Day, a working day with nothing planned, never was duty.
+ * - **A Backup day is a FREE day the company may still put something on**, not
+ *   a standby (the owner, Dec 2026). So the roster is judged with it free, and
+ *   again with it used: what is wrong only then is a caution that says so.
+ *   Still to come, it is not counted on as a day off either; once midnight has
+ *   passed into it, it is one. An Available Day never was duty.
  *
  * 5(6) (a disrupted flight may cut the ensuing day off by 4 hours if made up)
  * is not modelled: whether a disruption was unforeseen is not in the record.
@@ -112,17 +113,20 @@ const isoOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10)
 
 type DayEntry = Pick<ScheduleEntry, "date" | "dutyType" | "deletedAt"> & Partial<Pick<ScheduleEntry, "reportTime" | "debriefTime" | "dutyCode" | "dutyDescription">>
 
-/** A Backup day: a standby with no hours. The pilot may be called until midnight passes into it. */
-export const isBackupDay = (e: DayEntry) => e.deletedAt == null && e.dutyType === "standby" && !(e.reportTime && e.debriefTime)
+/** A Backup day, live. Its type is settled by `asRostered` where the roster is read. */
+export const isBackupDay = (e: DayEntry) => e.deletedAt == null && e.dutyType === "backup"
 
 /** An Available Day: a working day with nothing planned. Not duty. */
 export const isAvailableDay = (e: DayEntry) =>
   e.deletedAt == null && e.dutyType === "ground" && !(e.reportTime && e.debriefTime) && (/^ADAY$/i.test(e.dutyCode ?? "") || /\bavailable\b/i.test(e.dutyDescription ?? ""))
 
+/** A working day with nothing on it: whatever is put there takes its place. */
+export const isOpenDay = (e: DayEntry) => isBackupDay(e) || isAvailableDay(e)
+
 /**
- * The home dates of Backup days not begun at `nowMs`: the pilot may still be
- * called, so they are not counted on as days off. A date with a day off or
- * leave on it as well is that.
+ * The home dates of Backup days not begun at `nowMs`: the company may still
+ * put something on them, so they are not counted on as days off. A date with a
+ * day off or leave on it as well is that.
  */
 export function heldDatesOf(entries: readonly DayEntry[], nowMs: number): ReadonlySet<string> {
   const today = isoOf(sgtDay(nowMs))
@@ -154,7 +158,7 @@ export function daysOffIn(freeFromMs: number, freeUntilMs: number, held: Readonl
     end = Math.max(end + SUBSEQUENT_DAY_OFF_HOURS * HOUR, night ?? Infinity)
   }
   // Each takes one of the dates free from midnight to midnight, in order, those
-  // held by a standby last; one with no such date the day it mostly is.
+  // held by a Backup last; one with no such date the day it mostly is.
   const free: string[] = []
   for (let d = Math.ceil((freeFromMs + SGT_MIN * MIN) / DAY); sgtMidnight(d + 1) <= freeUntilMs; d++) free.push(isoOf(d))
   const open = free.filter((d) => !held.has(d))
@@ -175,9 +179,25 @@ function endsAt(b: DutyBlock): string | null {
 /** Midday SGT of a day — the same calendar date in UTC and in Singapore. */
 const sgtMidday = (day: number) => sgtMidnight(day) + 12 * HOUR
 
+/** What a finding says when it stands only with a Backup day used. */
+const IF_USED = " if Backup is used"
+
 export function analyseDaysOff(
   blocks: readonly DutyBlock[],
   options: { homeBase?: readonly string[]; held?: ReadonlySet<string> } = {},
+): DaysOffResult {
+  const asRostered = analyse(blocks, { homeBase: options.homeBase })
+  if (!options.held?.size) return asRostered
+  const used = analyse(blocks, options)
+  const only = used.findings
+    .filter((u) => !asRostered.findings.some((f) => f.rule === u.rule && Math.abs(f.atMs - u.atMs) <= 14 * DAY))
+    .map((u) => ({ ...u, severity: "caution" as const, label: u.label + IF_USED }))
+  return { daysOff: used.daysOff, runs: asRostered.runs, findings: [...asRostered.findings, ...only].sort((a, b) => a.atMs - b.atMs) }
+}
+
+function analyse(
+  blocks: readonly DutyBlock[],
+  options: { homeBase?: readonly string[]; held?: ReadonlySet<string> },
 ): DaysOffResult {
   const homeBase = new Set((options.homeBase ?? DEFAULT_HOME_BASE).map((c) => c.toUpperCase()))
   const held = options.held ?? NONE
@@ -207,8 +227,8 @@ export function analyseDaysOff(
     gapDaysOff.push(found)
   }
 
-  // 5(4)(a): days worked — SGT dates touched by duty, or held by a standby
-  // with no hours — between days off. The finding stands where the eighth day
+  // 5(4)(a): days worked — SGT dates touched by duty, or held for one —
+  // between days off. The finding stands where the eighth day
   // begins and says how long the whole stretch is ("8 days on" was said of
   // nine, and of twelve).
   const runs: WorkRun[] = []

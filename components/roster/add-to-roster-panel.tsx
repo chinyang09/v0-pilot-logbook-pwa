@@ -27,6 +27,7 @@ import { useAirlineCode } from "@/hooks/use-airline-code"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber } from "@/lib/lookup/flight-suggest"
 import { addToRoster } from "@/lib/utils/add-to-roster"
+import { formatDay } from "@/lib/utils/date"
 import { withAirlinePrefix } from "@/lib/utils/flight-seed"
 import {
   askedOf,
@@ -40,7 +41,8 @@ import {
   usualCode,
   type AcceptedSector,
 } from "@/lib/utils/roster/accepted-duty"
-import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { DEFAULT_HOME_BASE, isOpenDay } from "@/lib/utils/roster/days-off"
+import { homeDayOf } from "@/lib/utils/roster/stand-down"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { dutyName } from "@/lib/utils/roster/duty-timeline"
@@ -169,6 +171,8 @@ export function AddToRosterPanel({
     [dutyPeriods, asIs, flightsById, currencies, timesOn, held],
   )
   const leaving = before.filter((b) => asked.some((a) => a.insteadOf === b.id))
+  // A Backup or an Available Day it falls on: the free day is what became this.
+  const openDays = scheduleEntries.filter((e) => isOpenDay(e) && asIs.some((a) => homeDayOf(a.reportMs) <= e.date && homeDayOf(a.endMs) >= e.date))
 
   /* ── Writing it ──────────────────────────────────────────────────────── */
   const [saving, setSaving] = useState(false)
@@ -179,6 +183,7 @@ export function AddToRosterPanel({
     setSaving(true)
     setError(null)
     try {
+      const replaced = replacedBy(asked, dutyPeriods)
       const done = await addToRoster({
         flights: asked
           .filter((a) => a.kind === "flight")
@@ -189,7 +194,7 @@ export function AddToRosterPanel({
             const { code, description } = codeOf(a)
             return entryOf(a, code, description, now)
           }),
-        replaced: replacedBy(asked, dutyPeriods),
+        replaced: { ...replaced, entryIds: [...new Set([...replaced.entryIds, ...openDays.map((e) => e.id)])] },
         timesOn,
       })
       if (!done) {
@@ -284,10 +289,13 @@ export function AddToRosterPanel({
         </ActionStack>
       )}
 
-      {leaving.length > 0 && (
+      {leaving.length + openDays.length > 0 && (
         <FormSection title="Goes to the Bin">
           {leaving.map((b) => (
             <ReadOnlyRow key={b.id} label={dutyName(b)} value={words.day(b.startMs)} />
+          ))}
+          {openDays.map((e) => (
+            <ReadOnlyRow key={e.id} label={e.dutyCode || "Duty"} value={formatDay(e.date)} />
           ))}
         </FormSection>
       )}

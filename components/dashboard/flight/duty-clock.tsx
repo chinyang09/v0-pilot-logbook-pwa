@@ -444,7 +444,8 @@ function DutyFigures({ figures, cols, rows }: { figures: DutyFigure[]; cols: num
           </dd>
           {f.max && rows >= 0.75 && (
             <dd className="truncate text-[11px] font-medium leading-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning>
-              {f.max.startsWith("min") ? "" : "max "}
+              {/* "≤" where two columns of "max 12:15" do not fit (large display text). */}
+              {!f.max.startsWith("min") && <><span className="max-[350px]:hidden">max </span><span className="hidden max-[350px]:inline" aria-hidden>≤ </span></>}
               <span data-morph={f.maxMorph}><ClockText text={f.max} /></span>
             </dd>
           )}

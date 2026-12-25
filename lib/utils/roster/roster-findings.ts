@@ -62,7 +62,7 @@ export function rosterFindings(input: {
   currencies: readonly Currency[]
   nowMs: number
   duration: (min: number) => string
-  /** Home dates a standby holds with no hours (`FDPPipelineResult.heldDates`). */
+  /** Home dates of Backup days ahead (`FDPPipelineResult.heldDates`). */
   held?: ReadonlySet<string>
 }): RosterFinding[] {
   const { blocks, exceedances, currencies, nowMs, duration } = input

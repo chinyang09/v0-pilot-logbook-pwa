@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { sameFlightNumber } from "../reconciler"
+import { sameFlightNumber } from "../flight-number"
 
 describe("sameFlightNumber", () => {
   it("ignores leading zeros, spacing and case", () => {

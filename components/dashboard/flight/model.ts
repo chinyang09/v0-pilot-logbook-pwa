@@ -78,7 +78,7 @@ export interface FlightBrief {
      * The tiles about a flight step aside while it is set.
      */
     standby: { startMs: number; endMs: number; current: boolean; code: string; sessions: FlightLog[] | null; about?: string } | null
-    /** Home dates a standby holds with no hours on it (a Backup day): neither on standby by the clock nor off. */
+    /** Home dates of Backup days ahead: free, but the company may still use them. */
     heldDates?: ReadonlySet<string>
   }
   /** The four rolling limits in detail: headroom, what fills them, roll-off, the next duty's share (`limitDetails`). */

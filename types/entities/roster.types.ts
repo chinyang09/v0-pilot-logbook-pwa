@@ -10,7 +10,8 @@ import type { DutyDiscretion, SyncStatus } from "./flight.types"
 
 export type DutyType =
   | "flight"      // Regular flight duty
-  | "standby"     // BKUP, SBYG, etc.
+  | "standby"     // SBYC, SBYG, etc.
+  | "backup"      // BKUP: a free day the company may still put something on
   | "training"    // EBT1, EBT2, simulator
   | "leave"       // ALL, CCL, CSL
   | "off"         // LOFF, OOFF

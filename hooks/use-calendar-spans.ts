@@ -4,7 +4,7 @@ import { useMemo, useSyncExternalStore } from "react"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useScheduleEntries } from "@/hooks/data"
 import { useDayKey } from "@/hooks/use-day-key"
-import { localDayOfKey, utcDayOfKey } from "@/lib/utils/date"
+import { utcDayOfKey } from "@/lib/utils/date"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { buildCalendarSpans, type CalendarSpan } from "@/lib/utils/roster/calendar-bars"
 
@@ -108,9 +108,8 @@ export function useCalendarSpans(flights: readonly FlightLog[]): CalendarSpan[] 
   const duties = useCalendarDuties()
   const dayKey = useDayKey()
   const todayUtc = utcDayOfKey(dayKey)
-  const todayHome = localDayOfKey(dayKey)
   return useMemo(
-    () => buildCalendarSpans(scheduleEntries, flights, { zulu }, { duties, todayUtc, todayHome }),
-    [scheduleEntries, flights, zulu, duties, todayUtc, todayHome]
+    () => buildCalendarSpans(scheduleEntries, flights, { zulu }, { duties, todayUtc }),
+    [scheduleEntries, flights, zulu, duties, todayUtc]
   )
 }

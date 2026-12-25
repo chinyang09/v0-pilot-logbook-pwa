@@ -9,6 +9,7 @@ import type {
 } from "@/types/entities/roster.types"
 import { addToSyncQueue, enqueueMany, getDeviceId } from "./sync-queue.store"
 import { diffFields } from "@/lib/sync/changes"
+import { asRostered } from "@/lib/utils/roster/duty-runs"
 import { isSameDutyByHand } from "@/lib/utils/roster/accepted-duty"
 import type { SyncChangeMeta } from "@/types/sync/sync.types"
 import {
@@ -86,7 +87,7 @@ export async function purgeExpiredDeletedScheduleEntries(now = Date.now()): Prom
 /** The binned entries, for Recently Deleted. */
 export async function getDeletedScheduleEntries(): Promise<ScheduleEntry[]> {
   const all = await userDb.scheduleEntries.orderBy("date").toArray()
-  return all.filter((e) => !isLiveEntity(e))
+  return all.filter((e) => !isLiveEntity(e)).map(asRostered)
 }
 
 /**
@@ -101,7 +102,7 @@ export async function silentDeleteScheduleEntry(id: string): Promise<boolean> {
  */
 export async function getAllScheduleEntries(): Promise<ScheduleEntry[]> {
   const all = await userDb.scheduleEntries.orderBy("date").toArray()
-  return all.filter(isLiveEntity)
+  return all.filter(isLiveEntity).map(asRostered)
 }
 
 /**
@@ -115,7 +116,7 @@ export async function getScheduleEntriesByDateRange(
     .where("date")
     .between(startDate, endDate, true, true)
     .toArray()
-  return rows.filter(isLiveEntity)
+  return rows.filter(isLiveEntity).map(asRostered)
 }
 
 /**

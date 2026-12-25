@@ -1,3 +1,4 @@
+import { asRostered } from "../duty-runs"
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -236,11 +237,12 @@ describe("days that say one thing", () => {
     expect(spans.map((s) => [s.id, s.label])).toEqual([["s", "SIM"], ["u", "EBT1"]])
   })
 
-  it("a Backup day is a standby until midnight at home has passed into it", () => {
-    const tone = (todayHome: string) =>
-      buildCalendarSpans([duty({ id: "b", date: "2026-11-20", dutyType: "standby", dutyCode: "BKUP" })], [], UTC, { ...opts, todayHome })[0].tone
-    expect(tone("2026-11-19")).toEqual({ kind: "duty", dutyType: "standby" })
-    expect(tone("2026-11-20")).toEqual({ kind: "duty", dutyType: "other" })
+  it("a Backup day stored as a standby is read as what it is: a free day, its date alone", () => {
+    const stored = duty({ id: "b", date: "2026-11-20", dutyType: "standby", dutyCode: "BKUP" })
+    expect(asRostered(stored).dutyType).toBe("backup")
+    expect(buildCalendarSpans([asRostered(stored)], [], UTC, opts)[0].tone).toEqual({ kind: "duty", dutyType: "backup" })
+    const standby = duty({ id: "s", date: "2026-11-20", dutyType: "standby", dutyCode: "SBYC" })
+    expect(asRostered(standby)).toBe(standby)
   })
 })
 

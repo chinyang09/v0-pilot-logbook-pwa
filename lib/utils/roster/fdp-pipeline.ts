@@ -49,7 +49,7 @@ export interface FDPPipelineResult {
   forecast: ReturnType<typeof forecastExceedances>
   restViolations: DutyPeriod[]
   restUntilLegal: RestUntilLegalResult | null
-  /** Home dates a standby holds with no hours on it (a Backup day): no duty to draw, and no day off (`days-off.ts`). */
+  /** Home dates of Backup days ahead: free, but the company may still use them (`days-off.ts`). */
   heldDates: ReadonlySet<string>
   failed: boolean
 }

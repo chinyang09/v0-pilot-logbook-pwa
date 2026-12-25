@@ -76,18 +76,18 @@ describe("the roster for the people at home", () => {
     expect(text).not.toContain("standby")
   })
 
-  it("a working day with nothing planned: an Available Day, and a Backup begun uncalled", () => {
+  it("a working day with nothing planned: an Available Day, and a Backup, which may change until it begins", () => {
     const text = share(
       [f({ date: "2026-12-28", flightNumber: "TR274", departureIcao: "WSSS", arrivalIcao: "WIII", scheduledOut: "02:00", scheduledIn: "03:50" })],
       [
-        e({ date: "2026-12-25", dutyType: "standby", dutyCode: "BKUP", dutyDescription: "Backup" }),
-        e({ date: "2026-12-26", dutyType: "standby", dutyCode: "BKUP", dutyDescription: "Backup" }),
+        e({ date: "2026-12-25", dutyType: "backup", dutyCode: "BKUP", dutyDescription: "Backup" }),
+        e({ date: "2026-12-26", dutyType: "backup", dutyCode: "BKUP", dutyDescription: "Backup" }),
         e({ date: "2026-12-27", dutyType: "ground", dutyCode: "ADAY", dutyDescription: "Available Day" }),
         e({ date: "2026-12-28", dutyType: "ground", dutyCode: "ADAY", dutyDescription: "Available Day" }),
       ],
       4,
     )
-    expect(text).toContain("Fri, 25 Dec · Nothing planned\n\nSat, 26 Dec · On standby\n\nSun, 27 Dec · Nothing planned\n\nMon, 28 Dec · To Jakarta")
+    expect(text).toContain("Fri, 25 Dec · Nothing planned\n\nSat, 26 Dec · Free, may change\n\nSun, 27 Dec · Nothing planned\n\nMon, 28 Dec · To Jakarta")
     expect(text.split("28 Dec")).toHaveLength(3)
   })
 

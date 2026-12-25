@@ -732,7 +732,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-foreground" data-morph={`cur-name-${key}`}>
           {name}
         </span>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground" suppressHydrationWarning>{sub}</span>
+        <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground max-[350px]:max-w-[6.5rem]" suppressHydrationWarning>{sub}</span>
         <span className={cn("w-12 shrink-0 text-right text-[13px] font-semibold tabular-nums", tone(state))}>
           <span data-morph={`cur-fig-${key}`}>{figure}</span>
         </span>

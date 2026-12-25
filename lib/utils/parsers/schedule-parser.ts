@@ -20,6 +20,7 @@
  */
 
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
+import { isBackupCode, isDateOnlyDuty } from "@/lib/utils/roster/duty-runs";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type {
   ScheduledCrewMember,
@@ -908,8 +909,11 @@ export function classifyGroundDuty(
   const d = (description || "").toLowerCase();
   if (!c) return null;
 
-  // Standby: the company's codes are SBYG / SBYA / SBY… plus BKUP (backup).
-  if (/^(SBY|STBY|BKUP|RES)/.test(c) || d.includes("standby")) return "standby";
+  // Backup is NOT a standby (the owner): a free day the company may still put
+  // something on. It is a date, never a window.
+  if (isBackupCode(c)) return "backup";
+  // Standby: the company's codes are SBYG / SBYA / SBY….
+  if (/^(SBY|STBY|RES)/.test(c) || d.includes("standby")) return "standby";
   // Days off — LOFF (local day off), OOFF (off away from base).
   if (/^[LO]?OFF$/.test(c) || /^(DO|RDO)$/.test(c) || d.includes("day off")) {
     return "off";
@@ -955,7 +959,7 @@ function tryExtractGroundDuty(
   // to UTC would move the day — a Local Base LOFF on the 12th becomes 16:00Z
   // on the 11th — and the calendar would draw it across two half days.
   const range =
-    dutyType === "off" || dutyType === "leave"
+    isDateOnlyDuty(dutyType)
       ? null
       : cols.join(" ").match(/(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})/);
 

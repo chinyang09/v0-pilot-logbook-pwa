@@ -13,7 +13,7 @@ import { formatDayAt } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
-import { DEFAULT_HOME_BASE, isAvailableDay, isBackupDay } from "@/lib/utils/roster/days-off"
+import { DEFAULT_HOME_BASE, isBackupDay, isOpenDay } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -100,6 +100,8 @@ export function whereTo(legs: readonly Pick<Leg, "from" | "to">[], placeOf: (cod
 const REST = { off: "Off", leave: "On leave" } as const
 const STANDBY = "On standby"
 const OPEN_DAY = "Nothing planned"
+const MAY_CHANGE = "Free, may change"
+const OPEN = new Set([OPEN_DAY, MAY_CHANGE])
 
 function instant(date: string, time: string | undefined): number | null {
   if (!time) return null
@@ -162,10 +164,10 @@ export function rosterShareText(input: RosterShareInput): string {
       continue
     }
     const start = instant(e.date, e.reportTime)
-    // A working day with nothing on it: an Available Day, or a Backup nobody called by midnight.
+    // A working day with nothing on it. A Backup day ahead is free unless the company uses it.
     const day = Math.floor(Date.parse(`${e.date}T00:00:00Z`) / DAY)
-    if (isAvailableDay(e) || (isBackupDay(e) && day <= first)) {
-      put(day, { atMs: 0, title: OPEN_DAY, detail: "" })
+    if (isOpenDay(e)) {
+      put(day, { atMs: 0, title: isBackupDay(e) && day > first ? MAY_CHANGE : OPEN_DAY, detail: "" })
       continue
     }
     const title = e.dutyType === "standby" ? STANDBY : e.dutyType === "training" ? "Training" : (e.dutyDescription || "Ground duty").trim()
@@ -187,9 +189,9 @@ export function rosterShareText(input: RosterShareInput): string {
     const all = (items.get(day) ?? []).sort((a, b) => a.atMs - b.atMs).filter((x, i, same) => same.findIndex((y) => y.title === x.title && y.detail === x.detail) === i)
     // On leave from a standby, or called for a flight after all: that says the day.
     const list = all.some((x) => x.title === REST.leave)
-      ? all.filter((x) => x.title !== STANDBY && x.title !== OPEN_DAY)
+      ? all.filter((x) => x.title !== STANDBY && !OPEN.has(x.title))
       : all.some((x) => x.detail)
-        ? all.filter((x) => x.detail || (x.title !== OPEN_DAY && x.title !== STANDBY))
+        ? all.filter((x) => x.detail || (!OPEN.has(x.title) && x.title !== STANDBY))
         : all
     if (list.length === 0) {
       // Landed by the END of the day: a flight in at 00:45 leaves the whole of

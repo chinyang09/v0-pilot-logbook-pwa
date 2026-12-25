@@ -80,9 +80,10 @@ function buildStandbyDoc(frameLabel: string, window: string, offWindow = ""): No
       "Indicators",
       "Crew",
     ]),
-    row(394, ["02/06/2026 Tue", "BKUP", "Backup Standby SIN", window, "", "", "", ""]),
+    row(394, ["02/06/2026 Tue", "SBYC", "Standby 0600-1800", window, "", "", "", ""]),
     row(340, ["03/06/2026 Wed", "LOFF", "Local Day Off for Tech Crew", offWindow, "", "", "", ""]),
-    row(320, ["04/06/2026 Thu", "TSPL", "Temporary Shared Parental\nLeave", "", "", "", "", ""]),
+    row(330, ["04/06/2026 Thu", "BKUP", "Backup", "", "", "", "", ""]),
+    row(320, ["05/06/2026 Fri", "TSPL", "Temporary Shared Parental\nLeave", "", "", "", "", ""]),
   ].map((r, i) => ({ ...r, index: i }));
 
   return {
@@ -103,6 +104,12 @@ describe("standby rows survive the parser", () => {
     expect(off.startTime).toBeUndefined();
   });
 
+  it("reads a Backup day as a free day that may be used, not a standby", async () => {
+    const plan = await parseScheduleCSV(buildStandbyDoc("UTC", "06:00 - 18:00"));
+    const backup = plan.groundDuties.find((d) => d.dutyCode === "BKUP")!;
+    expect([backup.dutyType, backup.date, backup.startTime]).toEqual(["backup", "2026-06-04", undefined]);
+  });
+
   it("joins a description the PDF wrapped onto two lines", async () => {
     const plan = await parseScheduleCSV(buildStandbyDoc("UTC", "06:00 - 18:00"));
     expect(plan.groundDuties.find((d) => d.dutyCode === "TSPL")?.description).toBe("Temporary Shared Parental Leave");
@@ -113,7 +120,7 @@ describe("standby rows survive the parser", () => {
 
     const standby = plan.groundDuties.find((d) => d.dutyType === "standby");
     expect(standby).toBeDefined();
-    expect(standby!.dutyCode).toBe("BKUP");
+    expect(standby!.dutyCode).toBe("SBYC");
     expect(standby!.startTime).toBe("06:00");
     expect(standby!.endTime).toBe("18:00");
 

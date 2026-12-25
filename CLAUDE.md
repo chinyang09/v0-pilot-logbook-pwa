@@ -7648,7 +7648,7 @@ Summary, Experience and the CSV agreeing to the minute. What was wrong:
 
 | Was | Is |
 |---|---|
-| a Backup day (BKUP, a standby with no hours printed) STILL TO COME counted as a day off | `heldDatesOf` (`days-off.ts`), carried on the pipeline's result (`heldDates`) to every reader of para 5: not a day off, and a day worked in the run of seven. The owner, 25 Dec 2026: "if not called pass midnight into the backup day, it becomes a rest day with nothing planned", so one begun is free; so is an "Available Day", "a working day with nothing planned", ahead or not |
+| a Backup day (BKUP) STILL TO COME counted as a day off | not counted on until midnight at home has passed into it (`heldDatesOf`, `days-off.ts`, carried on the pipeline's result as `heldDates`); an "Available Day", "a working day with nothing planned", never was duty. What a Backup IS: "Backup is a free day" below |
 | a day off dated by the middle of its 34 hours: off the 1st for a landing at 0010 on it, where the roster has the 2nd | `DayOff.date`, the day free from midnight to midnight at home. December 2026 and January 2027 match the roster date for date |
 | Days Off said the one AFTER the next duty: "Off 29 Nov" on the 20th, with the 21st and 22nd off | `daysOffAt`'s `coming`: the next RUN from the pointer, "21 – 22 Nov", "until 26 Dec" once in it |
 | after landing, "Complete · 29 Jul" over "Next duty in 35:20" | the state is the duty shown: Off Duty before it. On a held date, **Backup Day** |
@@ -7679,7 +7679,32 @@ page twice is there once.
 | the four hour limits in Company Rules; the timezone under an airport's local time; Circadian under a card already headed EARLY | gone: the figure beside them says it |
 | a simulator day twice, on the calendar, the list and the roster sent home; "SIM SIM" | `withoutLoggedSims` (`duty-runs.ts`): the logbook's own session |
 | sick from a standby: "On leave" and "On standby" to the family | On leave |
-| Available Day, and a Backup that passed uncalled | "Nothing planned" at home; the passed Backup quiet on the calendar; counted apart in the month ahead |
+| Available Day, and a Backup that has begun | "Nothing planned" at home; counted apart in the month ahead |
+
+### Backup is a free day (25 Dec 2026)
+
+The owner: "Backup is not standby. It is a free day that could be changed into
+something else … a backup that the company have in mind ready to assign
+something but will not be activated last minute to go straight to the airport."
+
+| | Rule |
+|---|---|
+| type | `DutyType` "backup". Every BKUP row held was stored as a standby: read as a backup by `asRostered` (`duty-runs.ts`) in every read of the store, nothing rewritten. A DATE, never a window (`isDateOnlyDuty`), like a day off |
+| looks | quiet, as an Available Day is; "Backup Day" on the Flight Deck; "Free, may change" in the roster sent home |
+| para 5 | the roster is judged with it FREE. What is wrong only with it used is a caution that says so, "… if Backup is used" (`analyseDaysOff`). Ahead, it is not counted on as a day off; once begun it is one |
+| something put on it | takes its place: Add to Roster and New Duty take a Backup or Available Day off with the save, said, with Undo (`isOpenDay`). A ground or training day may be saved with no hours: an Available Day could not be edited at all |
+
+**The same flight twice** (`clashing-flight.ts`, `ClashNote` under Flight #):
+one typed by hand that the roster already had counted twice in the hours and
+the limits, and nothing said so. The same number from the same place that day,
+or another entry over the same time (flown against flown, plan against plan: a
+late leg runs into the next one's schedule), said in amber with the other one
+a tap away. Not after an air return.
+
+**Larger display text**: a phone zoomed for reading is ~317px wide. Every page
+was walked there: Import & Export ran off the screen, Positioning was cut off
+the flight form, and maxima and the registration were cut on the Flight Deck.
+`max-[350px]:` is the variant for it.
 
 ### A phone turned sideways, and a stray tap (25 Dec 2026)
 
@@ -8734,7 +8759,8 @@ When making changes, be aware of these high-impact files:
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
 - Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
 - Do not date a day off by an instant of it, or in UTC — `DayOff.date`; and do not call `analyseDaysOff` without the pipeline's `heldDates`, or a Backup day is a day off again
-- Do not hold a Backup day once midnight at home has passed into it, or an Available Day at all: neither is duty, both are days off for para 5 (the owner). Ahead, a Backup day may still be called: held
+- Do not treat a Backup day as a standby anywhere — no standby colour, hours, activation or "On standby"; it is a free day (`dutyType: "backup"`), read through `asRostered`. And do not call a roster illegal because of one: a caution, "if Backup is used"
 - Do not print on a page what the control beside it, or the row over it, already says — the flight on a brief's section under the sector switch, a timezone under its local time, a count over an All Flights row, a condition that was every hour
 - Do not answer "next day off" from the chosen duty — from the instant read (`coming`)
 - Do not place a frequency with no waypoint by its FIR alone — by where the pilot wrote it; and never drop one because another was changed
+- Do not give a page's grid an implicit column (`grid` alone): a row that will not wrap widens it past the screen — `grid-cols-[minmax(0,1fr)]`; and look at a new page at 317px wide

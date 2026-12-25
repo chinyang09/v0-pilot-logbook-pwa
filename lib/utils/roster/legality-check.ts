@@ -226,7 +226,7 @@ export function checkLegality({
   currencies?: readonly Currency[]
   limits?: FTLLimits
   timesOn?: CheckTimesOn
-  /** Home dates a standby holds with no hours (`FDPPipelineResult.heldDates`). */
+  /** Home dates of Backup days ahead (`FDPPipelineResult.heldDates`). */
   held?: ReadonlySet<string>
 }): LegalityResult {
   const removedIds = new Set(asked.map((a) => a.insteadOf).filter((id): id is string => !!id))

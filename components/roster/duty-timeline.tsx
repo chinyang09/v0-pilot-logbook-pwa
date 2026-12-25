@@ -1024,7 +1024,7 @@ function PointerClock({
   return (
     // Two lines, inside the controls' height: beside them a phone had no room.
     <p className="flex min-w-0 flex-col px-1 tabular-nums">
-      <span className="truncate text-base min-[400px]:text-lg font-semibold leading-tight">
+      <span className="truncate text-[15px] min-[350px]:text-base min-[400px]:text-lg font-semibold leading-tight">
         {dayMonth(t)} {clock(t)}
       </span>
       <span className="truncate text-xs font-medium leading-tight text-muted-foreground">{otherClock(t)}</span>
@@ -1171,7 +1171,7 @@ function PointerStateRow({
           </span>
           <span
             className={cn(
-              "block truncate text-[13px] font-semibold leading-tight tabular-nums @min-[370px]:text-sm",
+              "block truncate text-[12px] font-semibold leading-tight tabular-nums @min-[290px]:text-[13px] @min-[370px]:text-sm",
               c.over ? "text-status-error" : c.caution ? "text-status-warning" : c.muted ? "text-muted-foreground" : "text-foreground",
             )}
           >

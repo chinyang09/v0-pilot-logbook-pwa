@@ -128,7 +128,7 @@ export default function ImportPage() {
       <div className="@container px-panel pt-4">
         {/* Wide enough, two columns — what is brought in and sent out, and what
            the roster holds; one otherwise, the roster straight after its import. */}
-        <div className="grid gap-4 @4xl:grid-cols-2 @4xl:items-start">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-2 @4xl:items-start">
           <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-4">
             <div className="order-1 space-y-4">
               <FormSection title="Import">

@@ -126,6 +126,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { ClashNote } from "@/components/clash-note";
 import { AlsoSectorsNote } from "@/components/also-sectors-note";
 import { RetimeNote } from "@/components/retime-note";
 import { rememberTimes } from "@/lib/utils/retime";
@@ -2912,7 +2913,7 @@ function FlightFormImpl({
                     aria-checked={active}
                     onClick={() => setEntryType(value)}
                     className={cn(
-                      "relative rounded-full px-3 py-1 text-sm font-medium transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']",
+                      "relative rounded-full px-3 py-1 text-sm font-medium max-[350px]:px-1.5 max-[350px]:text-[13px] transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']",
                       active
                         ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:text-foreground"
@@ -3015,6 +3016,8 @@ function FlightFormImpl({
             </SettingsRow>
           </SwipeableRow>
           )}
+
+          {!sim && formData.id && <ClashNote flight={formData as FlightLog} />}
 
           {/* What the lookup found. It has already written the blanks (and
               what the last lookup wrote); a value the pilot entered is kept

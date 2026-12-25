@@ -19,12 +19,27 @@ import { isSimulatorEntry } from "@/lib/utils/entry-type"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 
+/** BKUP, however the report spells it. */
+export const isBackupCode = (code: string | null | undefined) => /^(BKUP|BACKUP)/i.test((code ?? "").trim())
+
+/** Kinds that are a DATE, never a window: a day off, leave, a Backup day. */
+export const isDateOnlyDuty = (type: ScheduleEntry["dutyType"]) => type === "off" || type === "leave" || type === "backup"
+
+/**
+ * A roster entry as it is meant. A Backup day was filed as a standby until
+ * Dec 2026 and is stored so; it is a free day the company may still use (the
+ * owner), so it is read as one. Every read of the table goes through this.
+ */
+export function asRostered(entry: ScheduleEntry): ScheduleEntry {
+  return entry.dutyType === "standby" && !entry.reportTime && isBackupCode(entry.dutyCode) ? { ...entry, dutyType: "backup" } : entry
+}
+
 /**
  * A day off or leave is the whole day, whatever window a report put round it;
  * so is any duty recorded without a report time.
  */
 export function isWholeDayDuty(entry: Pick<ScheduleEntry, "dutyType" | "reportTime">): boolean {
-  return entry.dutyType === "off" || entry.dutyType === "leave" || !entry.reportTime
+  return isDateOnlyDuty(entry.dutyType) || !entry.reportTime
 }
 
 /**
