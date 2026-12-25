@@ -123,6 +123,7 @@ import { afterPrefill, isSeedable, lookupPatch, ownedAfter, withAirlinePrefix, t
 import { getAirportDisplayCode } from "@/lib/utils/airport-display";
 import { canLookUp, useFlightLookup, type FlightLookupState } from "@/hooks/use-flight-suggestion";
 import { useAirlineCode } from "@/hooks/use-airline-code";
+import { AlsoSectorsNote } from "@/components/also-sectors-note";
 import { CancelledNote } from "@/components/cancelled-note";
 import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
@@ -2959,6 +2960,7 @@ function FlightFormImpl({
               }}
             />
           )}
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="aircraft" />}
 
           {(!sim || formData.departureIcao || formData.arrivalIcao) && (
           <>
@@ -3355,6 +3357,7 @@ function FlightFormImpl({
               icon={<User className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="pic" />}
 
           {/* Only when there is someone to swap: with both seats empty it was
               a button that did nothing, between two "Select" rows. */}
@@ -3387,6 +3390,7 @@ function FlightFormImpl({
               icon={<User className="h-4 w-4" />}
             />
           </SwipeableRow>
+          {!sim && <AlsoSectorsNote flightId={formData.id} kind="sic" />}
 
           {/* Crew beyond the two seats — a relief pilot on an augmented crew,
               a check pilot, an instructor. Each is a row in the PIC/SIC rows'

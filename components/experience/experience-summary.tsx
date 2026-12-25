@@ -25,6 +25,7 @@ import { formatMinutesDisplay } from "@/lib/utils/time"
 import { FigureRow, FigureSection, PlainRow } from "./figures"
 
 export const typeKey = (type: string) => `type:${type}`
+export const yearKey = (year: string) => `year:${year}`
 export const beforeKey = (id: string) => `before:${id}`
 export const UNSIGNED_KEY = "unsigned"
 
@@ -153,6 +154,23 @@ export function ExperienceSummary({
               total={hours(t.hours.block)}
               onOpen={() => onSelect(typeKey(t.type))}
               selected={selectedId === typeKey(t.type)}
+            />
+          ))}
+        </FigureSection>
+      )}
+
+      {/* The calendar's own totals: what a form asks year by year, and a month
+          to hold against the company's. */}
+      {experience.years.length > 0 && (
+        <FigureSection title={broughtMin > 0 ? "Years in This Logbook" : "Years"} columns={["Sectors", "Block"]} opens>
+          {experience.years.map((y) => (
+            <FigureRow
+              key={y.span}
+              label={y.span}
+              year={String(y.sectors)}
+              total={hours(y.block)}
+              onOpen={() => onSelect(yearKey(y.span))}
+              selected={selectedId === yearKey(y.span)}
             />
           ))}
         </FigureSection>

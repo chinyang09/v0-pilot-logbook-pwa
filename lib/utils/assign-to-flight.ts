@@ -15,6 +15,7 @@ import { assignCrewToFlight } from "@/lib/db/stores/user/flights.store"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { rememberReplacedArrival } from "./replaced-arrival"
+import { rememberPick } from "./sector-picks"
 import { recalculateStoredFlight } from "./recalculate-stored-flight"
 import type { ApplicableField } from "./roster/note-choices"
 
@@ -54,6 +55,8 @@ export async function assignAirportToFlight(
 }
 
 export async function assignAircraftToFlight(flightId: string, registration: string, typecode: string | undefined): Promise<void> {
+  const before = await userDb.flights.get(flightId)
+  if (before) rememberPick(before, "aircraft")
   await updateFlight(flightId, { aircraftReg: registration, aircraftType: typecode || "" })
   await recalculateStoredFlight(flightId)
 }
@@ -83,6 +86,9 @@ export async function applyNoteValue(flightId: string, field: ApplicableField, v
 }
 
 export async function assignCrew(flightId: string, field: string, crew: { id: string; name: string; isMe?: boolean }): Promise<void> {
+  const seat = field === "picId" || field === "pic" ? "pic" : field === "sicId" || field === "sic" ? "sic" : null
+  const before = seat && (await userDb.flights.get(flightId))
+  if (before) rememberPick(before, seat)
   await assignCrewToFlight(flightId, field, crew)
   await recalculateStoredFlight(flightId)
 }

@@ -1,6 +1,7 @@
 "use client"
 
 import { formatDay } from "@/lib/utils/date"
+import { resolveSpan, spanShort, type CalendarSpan } from "@/lib/utils/calendar-period"
 import * as React from "react"
 import { useDayKey } from "@/hooks/use-day-key"
 
@@ -8,6 +9,8 @@ export type DashboardPreset = "7d" | "28d" | "1y" | "all"
 
 export type DashboardPeriod =
   | { kind: "preset"; preset: DashboardPreset }
+  /** A calendar month or year, by name: December stays December once January begins. */
+  | { kind: "calendar"; span: CalendarSpan }
   | { kind: "custom"; from: string; to: string }
 
 export interface ResolvedPeriod {
@@ -60,7 +63,7 @@ const ALL_TIME_FROM_ISO = "1970-01-01"
  * departure is already "tomorrow" — ending the period on the local date left
  * it out of every period until local midnight.
  */
-function todayIso(): string {
+export function todayIso(): string {
   const now = new Date()
   const y = now.getFullYear()
   const m = (now.getMonth() + 1).toString().padStart(2, "0")
@@ -106,6 +109,10 @@ export function resolvePeriod(period: DashboardPeriod): ResolvedPeriod {
       rangeLabel: formatRangeLabel(fromIso, toIso),
       shortLabel: cfg.short,
     }
+  }
+  if (period.kind === "calendar") {
+    const { fromIso, toIso, label } = resolveSpan(period.span, todayIso())
+    return { period, fromIso, toIso, rangeLabel: label, shortLabel: spanShort(period.span) }
   }
   return {
     period,

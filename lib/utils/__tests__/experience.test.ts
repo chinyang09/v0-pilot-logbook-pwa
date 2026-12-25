@@ -55,6 +55,31 @@ describe("experienceOf", () => {
     expect(e.types[0].hours.block).toBe(60_120)
   })
 
+  it("adds up each calendar year and month, by the flight's UTC date, without the hours from before", () => {
+    const before = [{ id: "b", type: "A320", until: "2025-12-01", hours: { block: 60_000 }, counts: {} }]
+    const e = experienceOf(
+      [
+        flight({ date: "2025-12-31", blockTime: "02:00", dayLandings: 1 }),
+        flight({ date: "2026-01-01", blockTime: "03:00" }),
+        flight({ date: "2026-12-23", blockTime: "04:30", nightLandings: 1 }),
+        flight({ date: "2026-12-23", blockTime: "04:50" }),
+        flight({ date: "2026-12-26", entryType: "positioning", blockTime: "00:00" }),
+        flight({ date: "2026-12-28", outTime: "", inTime: "", offTime: "", onTime: "", blockTime: "00:00" }),
+      ],
+      before,
+      "2026-12-31",
+      () => "A320",
+    )
+    expect(e.years.map((y) => [y.span, y.block, y.sectors, y.landings])).toEqual([
+      ["2026", 740, 3, 3],
+      ["2025", 120, 1, 2],
+    ])
+    expect(e.years[0].months.map((m) => [m.span, m.block, m.sectors])).toEqual([
+      ["2026-12", 560, 2],
+      ["2026-01", 180, 1],
+    ])
+  })
+
   it("counts each window to the day", () => {
     // 28 days ending on the 24th begin on 27 Nov.
     const e = run([flight({ id: "1", date: "2026-11-27" }), flight({ id: "2", date: "2026-11-26" }), flight({ id: "3", date: "2025-12-25" }), flight({ id: "4", date: "2025-12-24" })])

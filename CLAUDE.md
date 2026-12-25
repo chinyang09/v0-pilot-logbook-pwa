@@ -85,6 +85,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/settings/__tests__/` | per-user settings — flat sparse fields, only moved keys written, the legacy carry-up seeding only non-default choices the account lacks, theme kept off the record |
 | `lib/utils/roster/__tests__/discretion.test.ts` | the commander's discretion on the owner's own 23 Dec (12:19 of 12:15): a breach until recorded, an extension on any of its flights, 3:00 and no more, in the air, a reduced rest, where it is kept, the report's text |
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
+| `lib/utils/roster/__tests__/stand-down.test.ts`, `lib/utils/__tests__/sector-picks.test.ts`, `calendar-period.test.ts` | leave onto a rostered day, on the owner's own roster: the day at HOME, a trip taken whole, never a sector flown, signed or locked; the company's codes by use; a standby's UTC date; a captain or aeroplane picked for one sector and which others are offered it, through the real stores; a calendar month or year, running and over, across New Year |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
 | `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
@@ -7284,6 +7285,22 @@ writes and their undo `lib/utils/add-to-roster.ts`):
   long goes over two smaller lines, then is cut; a FIGURE is never cut.
   A character Helvetica has not (陈) prints "?".
 
+### Leave onto a rostered day, a change of captain, a calendar month (25 Dec 2026)
+
+Walked on the owner's roster to 1 Jan 27. Sick, childcare and urgent leave are
+over thirty days of it, and the leave went on BESIDE the duty: the Flight Deck
+went on counting down to it, its hours stayed in the limits, and each sector was
+binned by itself.
+
+| | Rule |
+|---|---|
+| New Duty | the company's codes for the type as capsules, most used first (`knownCodes`, off the roster held): nobody remembers whether sick is PSL or CSL. One tap writes code, description and, for a standby, its window. "0600L" is 22:00Z the day before: the day chosen stays the day AT HOME (`utcDateFor`), and Start / End say theirs under them ("0600 SGT · Tue, 29 Dec") |
+| Leave, Day Off | **Take Off the Roster** (`lib/utils/roster/stand-down.ts`): the duties that REPORT on those home days, each with its switch, on. A trip is one thing, out and back; one that only lands on the day is not its duty; never one begun, signed or locked. Binned as the leave is saved, back on Undo |
+| Aircraft, PIC, SIC picked for one sector | the duty's others still on what it replaced are offered under the row, "TR425, TR434 have Wong Seng Loong · **Change Too**" (`sector-picks.ts`, `AlsoSectorsNote`; Undo). Later ones, or earlier ones not flown; the memory of the pick is the session's, nothing stored |
+| Summary › period | this month and last, this year and last, by name ("Dec 26", "2026"), beside the rolling windows: a payslip and a form go by the calendar (`calendar-period.ts`, by UTC date). A month chosen stays that month once the next begins |
+| Experience › Years | each year's sectors and block; its months open under it, and a month opens the Summary on it. Not the hours from before this logbook: they have no dates. In the shared text too |
+| Logbook as PDF | a part by year, by name: "This Year" was an empty book on 1 January |
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -8453,4 +8470,7 @@ When making changes, be aware of these high-impact files:
 - Do not take "Today" for a flight's date off the device's calendar — a flight is dated in UTC (`DatePicker`'s `utc`); at six in the morning in Singapore they are a day apart
 - Do not print an FDP past the moment a leg that was never logged was due (`unloggedFromMs`), or date a document's expiry by the day after its last valid one
 - Do not call a day "Nothing rostered" for home when the pilot landed away in its first hours — away by the END of the day is away
+- Do not put leave or a day off on the roster beside the duty it is instead of — say what is rostered then and take it off with it (`dutiesOnDays`), by the day at HOME, never silently
+- Do not offer a "This Year" or "This Month" by that name alone — name it, and offer the one just finished: on the 1st it is empty
+- Do not change another sector because one was changed — offer it (`AlsoSectorsNote`), and never one flown before the change
 - Do not write a second airport-notes or defects field — `own-notes.tsx` is the one the briefing and both pages use

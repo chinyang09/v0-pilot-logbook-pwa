@@ -24,13 +24,20 @@ import { DateRow } from "@/components/ui/date-row";
 import { DetailFormPanel } from "@/components/ui/detail-form-panel";
 import { FormSection } from "@/components/ui/form-section";
 import { TimeRow } from "@/components/ui/time-row";
-import { SettingsRow, SelectRow } from "@/components/ui/settings-row";
+import { SettingsRow, SelectRow, ToggleRow } from "@/components/ui/settings-row";
 import { SwipeableCard } from "@/components/swipeable-card";
 import { useDraft } from "@/hooks/use-draft";
-import { addScheduleEntry, deleteScheduleEntry, updateScheduleEntry } from "@/lib/db";
+import { refreshAllData, useFlights } from "@/hooks/data";
+import { usePreferences } from "@/components/providers/preferences-provider";
+import { useCheckTimes } from "@/hooks/use-check-times";
+import { addScheduleEntry, deleteFlight, deleteScheduleEntry, restoreFlight, restoreScheduleEntry, updateScheduleEntry } from "@/lib/db";
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types";
+import { cn } from "@/lib/utils";
 import { isValidHHMM } from "@/lib/utils/time";
-import { formatDay, formatDayRange } from "@/lib/utils/date";
+import { formatDay, formatDayRange, formatLocalYMD, parseYMDLocal } from "@/lib/utils/date";
+import { stationLocal } from "@/lib/utils/station-local";
+import { dutiesOnDays, homeDayOf, knownCodes, utcDateFor, type KnownCode } from "@/lib/utils/roster/stand-down";
+import { showUndoToast } from "@/lib/utils/undo-toast";
 import { MAX_PERIOD_DAYS, daysBetween, planDutyPeriod } from "@/lib/utils/duty-period";
 
 /**
@@ -57,7 +64,15 @@ const HAS_WINDOW = new Set<DutyType>([
   "positioning",
 ]);
 
-const todayUTC = () => new Date().toISOString().slice(0, 10);
+/** The calendar date `n` days after `ymd`. */
+const addDays = (ymd: string, n: number) => {
+  const d = parseYMDLocal(ymd);
+  d.setDate(d.getDate() + n);
+  return d;
+};
+
+/** Kinds the pilot is not at work on: what is rostered on those days comes off. */
+const NOT_WORKING = new Set<DutyType>(["leave", "off"]);
 
 interface DutyFields {
   from: string;
@@ -71,7 +86,7 @@ interface DutyFields {
 
 function fieldsOf(entries: readonly ScheduleEntry[], defaultDate?: string): DutyFields {
   const first = entries[0];
-  const day = first?.date ?? defaultDate ?? todayUTC();
+  const day = first?.date ?? defaultDate ?? homeDayOf(Date.now());
   return {
     from: day,
     to: entries[entries.length - 1]?.date ?? day,
@@ -123,12 +138,47 @@ export function DutyDetailPanel({
   const isNew = entries.length === 0;
   const base = useMemo(() => fieldsOf(entries, defaultDate), [entries, defaultDate]);
   const { values, set, reset, dirty } = useDraft(base);
+  const { display } = usePreferences().preferences;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { from, to, dutyType, dutyCode, description, start, end } = values;
   const wantsWindow = HAS_WINDOW.has(dutyType);
   const dayCount = daysBetween(from, to).length;
+
+  // The company's own codes for this kind of duty, off the roster held.
+  const codes = useMemo(() => (isNew || dutyType !== base.dutyType ? knownCodes(all, dutyType) : []), [isNew, base.dutyType, all, dutyType]);
+  const takeCode = (c: KnownCode) => {
+    set("dutyCode", c.code);
+    set("description", c.description);
+    if (!wantsWindow || !c.start || !c.end) return;
+    // The code's hours are the company's local ones ("0600L"): the day chosen
+    // stays the day AT HOME, and From goes to the UTC date of that start.
+    const homeDay = isValidHHMM(start) && from ? homeDayOf(Date.parse(`${from}T${start}:00Z`)) : from;
+    if (homeDay && to >= from) {
+      const first = utcDateFor(homeDay, c.start);
+      set("from", first);
+      set("to", formatLocalYMD(addDays(first, dayCount - 1)));
+    }
+    set("start", c.start);
+    set("end", c.end);
+  };
+  // What the window is on the clock at home, with its day.
+  const atHome = (time: string, nextDay: boolean) =>
+    from && isValidHHMM(time)
+      ? (stationLocal(Date.parse(`${from}T${time}:00Z`) + (nextDay ? 86_400_000 : 0), { offsetHours: 8, code: "WSSS", home: true }, { ...display, useZuluTime: true }) ?? undefined)
+      : undefined;
+
+  // Leave or a day off is INSTEAD of what was rostered then: said, each with
+  // its switch, and taken off as it is saved.
+  const { flights } = useFlights();
+  const timesOn = useCheckTimes();
+  const moved = isNew || from !== base.from || to !== base.to || dutyType !== base.dutyType;
+  const rostered = useMemo(
+    () => (NOT_WORKING.has(dutyType) && moved ? dutiesOnDays(flights, all.filter((e) => !entries.some((own) => own.id === e.id)), from, to, timesOn) : []),
+    [dutyType, moved, flights, all, entries, from, to, timesOn],
+  );
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 
   // Why Save is unavailable, said out loud. The rows' placeholders ("BKUP",
   // "06:00", "18:00") read as filled-in values, so an unavailable Save with
@@ -179,8 +229,21 @@ export function DutyDetailPanel({
       }
       for (const id of plan.deletes) await deleteScheduleEntry(id);
       if (!firstId) throw new Error("Nothing saved");
+      // The leave first: stopped between the two, nothing rostered is lost.
+      const off = rostered.filter((d) => !kept.has(d.id));
+      const flightIds = off.flatMap((d) => d.flightIds);
+      const entryIds = off.flatMap((d) => d.entryIds);
+      for (const id of flightIds) await deleteFlight(id);
+      for (const id of entryIds) await deleteScheduleEntry(id);
       await onSaved(firstId);
       reset();
+      if (off.length > 0) {
+        showUndoToast(`${off.map((d) => d.label).join(", ")} taken off`, async () => {
+          for (const id of flightIds) await restoreFlight(id);
+          for (const id of entryIds) await restoreScheduleEntry(id);
+          await refreshAllData();
+        });
+      }
     } catch (err) {
       console.error("[Roster] Saving duty failed:", err);
       setError("Couldn't save this duty. Try again.");
@@ -235,26 +298,66 @@ export function DutyDetailPanel({
           label="Code"
           value={dutyCode}
           onChange={(v) => set("dutyCode", v)}
-          placeholder="BKUP"
+          placeholder={codes[0]?.code ?? "BKUP"}
           uppercase
           required
         />
+        {codes.length > 0 && (
+          <div role="group" aria-label="Codes used on your roster" className="row-divider flex gap-1.5 overflow-x-auto px-4 py-2.5 scrollbar-hide">
+            {codes.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                aria-pressed={dutyCode.trim().toUpperCase() === c.code}
+                aria-label={c.description ? `${c.code}, ${c.description}` : c.code}
+                onClick={() => takeCode(c)}
+                className={cn(
+                  "control-surface h-9 min-w-10 shrink-0 rounded-full px-3 text-[13px] font-medium text-foreground",
+                  dutyCode.trim().toUpperCase() === c.code && "control-surface-primary font-semibold",
+                )}
+              >
+                {c.code}
+              </button>
+            ))}
+          </div>
+        )}
         <SettingsRow
           label="Description"
           value={description}
           onChange={(v) => set("description", v)}
-          placeholder="Backup standby"
+          placeholder={codes[0]?.description || "Backup standby"}
         />
       </FormSection>
 
+      {rostered.length > 0 && (
+        <FormSection title="Take Off the Roster">
+          {rostered.map((d) => (
+            <ToggleRow
+              key={d.id}
+              label={d.label}
+              description={formatDay(d.day)}
+              checked={!kept.has(d.id)}
+              onCheckedChange={(on) =>
+                setKept((prev) => {
+                  const next = new Set(prev);
+                  if (on) next.delete(d.id);
+                  else next.add(d.id);
+                  return next;
+                })
+              }
+            />
+          ))}
+        </FormSection>
+      )}
+
       {wantsWindow && (
         <FormSection title={dayCount > 1 ? "Window Each Day (UTC)" : "Window (UTC)"}>
-          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} required />
+          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} description={atHome(start, false)} required />
           <TimeRow
             label="End"
             value={end}
             onChange={(v) => set("end", v)}
-            description="Before the start means the next day."
+            description={atHome(end, isValidHHMM(start) && end <= start) ?? "Before the start means the next day."}
             required
           />
         </FormSection>

@@ -1,12 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useRouter } from "next/navigation"
 import { mutate } from "swr"
 import { Share } from "lucide-react"
 
 import { PageContainer } from "@/components/page-container"
 import { FlightDetail } from "@/components/flight-detail"
-import { BeforePanel, TypePanel, UnsignedPanel } from "@/components/experience/experience-panels"
+import { BeforePanel, TypePanel, UnsignedPanel, YearPanel } from "@/components/experience/experience-panels"
 import { ExperienceSummary, UNSIGNED_KEY, beforeKey } from "@/components/experience/experience-summary"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { PageLoading, PanelMessage } from "@/components/ui/page-loading"
@@ -15,9 +16,11 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useExperience } from "@/hooks/data/use-experience"
+import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { syncService } from "@/lib/sync"
 import { overlapOf, type BroughtForward } from "@/lib/utils/experience"
 import { experienceText } from "@/lib/utils/share-experience"
@@ -38,6 +41,16 @@ export default function ExperiencePage() {
   const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
   const isDesktop = useIsDesktop()
   const { preferences } = usePreferences()
+  const router = useRouter()
+  const { setPeriod } = useDashboardPeriod()
+  const openSummary = useCallback(
+    (span: string) => {
+      setPeriod({ kind: "calendar", span })
+      setNextPageTransition("push")
+      router.push("/summary")
+    },
+    [router, setPeriod],
+  )
 
   // While a NEW entry's form is open, data-driven re-syncs must not replace it
   // — but choosing another row ends it (the currencies page's rule).
@@ -76,6 +89,10 @@ export default function ExperiencePage() {
       const type = experience.types.find((t) => t.type === selectedId.slice(5))
       return setDetailContent(type ? <TypePanel key={type.type} type={type} /> : <PanelMessage title="Nothing on this type" description="No hours are logged on it any more." />)
     }
+    if (selectedId.startsWith("year:")) {
+      const year = experience.years.find((y) => y.span === selectedId.slice(5))
+      return setDetailContent(year ? <YearPanel key={year.span} year={year} onOpen={openSummary} /> : <PanelMessage title="Nothing that year" description="No flights are logged in it any more." />)
+    }
     if (selectedId.startsWith("before:")) {
       const entry = before.find((b) => b.id === selectedId.slice(7))
       return setDetailContent(
@@ -102,7 +119,7 @@ export default function ExperiencePage() {
         />
       </div>,
     )
-  }, [selectedId, isLoading, experience, before, overlap, saveEntry, deleteEntry, isDesktop, setDetailContent, setSelectedId])
+  }, [selectedId, isLoading, experience, before, overlap, saveEntry, deleteEntry, openSummary, isDesktop, setDetailContent, setSelectedId])
 
   useEffect(() => {
     syncDetailPanel()

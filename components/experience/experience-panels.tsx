@@ -17,13 +17,14 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { SignSet, signable } from "./sign-set"
 import { useCrewHistory } from "@/hooks/data"
 import { useDraft } from "@/hooks/use-draft"
+import { monthName } from "@/lib/utils/calendar-period"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatDay } from "@/lib/utils/date"
 import { COUNT_FIELDS, HOUR_FIELDS, parseHours, type BroughtForward, type CountField, type Experience, type HourField, type TypeExperience, type UnsignedGroup } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map"
 import { formatMinutesDisplay } from "@/lib/utils/time"
-import { PlainRow } from "./figures"
+import { FigureRow, FigureSection, PlainRow } from "./figures"
 
 const COUNT_LABEL: Record<CountField, string> = {
   sectors: "Sectors",
@@ -53,6 +54,22 @@ export function TypePanel({ type }: { type: TypeExperience }) {
           <PlainRow key={k} label={COUNT_LABEL[k]} value={String(type.counts[k])} />
         ))}
       </FormSection>
+    </ReadingPanel>
+  )
+}
+
+/** A calendar year, month by month; each opens the Summary on it, where its flights are. */
+export function YearPanel({ year, onOpen }: { year: Experience["years"][number]; onOpen: (span: string) => void }) {
+  const { preferences } = usePreferences()
+  const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
+  return (
+    <ReadingPanel title={year.span} description="Months go by the UTC date of each flight.">
+      <FigureSection title="Months" columns={["Sectors", "Block"]} opens>
+        {year.months.map((m) => (
+          <FigureRow key={m.span} label={monthName(m.span)} year={String(m.sectors)} total={hours(m.block)} onOpen={() => onOpen(m.span)} />
+        ))}
+        <FigureRow label={`All of ${year.span}`} year={String(year.sectors)} total={hours(year.block)} onOpen={() => onOpen(year.span)} />
+      </FigureSection>
     </ReadingPanel>
   )
 }

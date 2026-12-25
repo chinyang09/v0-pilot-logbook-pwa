@@ -11,14 +11,25 @@ const YEAR_COL = "w-[4.25rem] shrink-0 text-right"
 const TOTAL_COL = "w-[5rem] shrink-0 text-right"
 
 /** A section whose rows carry two figures, its columns named once in the header band. */
-export function FigureSection({ title, opens = false, children }: { title: string; /** Its rows open something: the columns keep the chevron's room. */ opens?: boolean; children: ReactNode }) {
+export function FigureSection({
+  title,
+  opens = false,
+  columns = ["12 Months", "Total"],
+  children,
+}: {
+  title: string
+  /** Its rows open something: the columns keep the chevron's room. */
+  opens?: boolean
+  columns?: readonly [string, string]
+  children: ReactNode
+}) {
   return (
     <FormSection
       title={title}
       action={
         <span className={cn("flex text-[11px] text-muted-foreground", opens && "pr-6")}>
-          <span className={YEAR_COL}>12 Months</span>
-          <span className={TOTAL_COL}>Total</span>
+          <span className={YEAR_COL}>{columns[0]}</span>
+          <span className={TOTAL_COL}>{columns[1]}</span>
         </span>
       }
     >
