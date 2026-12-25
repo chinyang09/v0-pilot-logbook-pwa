@@ -7,6 +7,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useFlights } from "@/hooks/data"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { useDayKey } from "@/hooks/use-day-key"
 import { formatDay, utcDayOfKey } from "@/lib/utils/date"
 import { formatMinutesDisplay } from "@/lib/utils/time"
@@ -15,6 +16,7 @@ import type { FlightTogether } from "@/lib/utils/crew-history"
 
 /** One flight of a history — its day over its number and route — opening it in the logbook. */
 export function FlightLink({ label, flight }: { label: string; flight: FlightTogether }) {
+  const { route } = useAirportCode()
   return (
     <Link
       href={`/logbook?selected=${encodeURIComponent(flight.flightId)}`}
@@ -25,7 +27,7 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
         <span className="min-w-0">
           <span className="block truncate text-foreground">{formatDay(flight.date)}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {[flight.flightNumber, flight.route.replace("-", "–")].filter(Boolean).join(" · ")}
+            {[flight.flightNumber, route(flight.route)].filter(Boolean).join(" · ")}
           </span>
         </span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

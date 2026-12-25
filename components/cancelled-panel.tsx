@@ -17,6 +17,7 @@ import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useFlights, useScheduleEntries } from "@/hooks/data"
 import { useDeckFlights } from "@/hooks/data/use-flights"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { useCheckTimes } from "@/hooks/use-check-times"
 import { cancelFlights } from "@/lib/utils/cancel-flight"
 import { canCancel, cancelledDuty, cancelledEntry, clockNear, releasedNow } from "@/lib/utils/cancelled-duty"
@@ -61,6 +62,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
     const self = rows.find((f) => f.id === flight.id)
     return self ? cancelledDuty(rows, self, timesOn) : null
   }, [flights, flight.id, timesOn])
+  const { code } = useAirportCode()
   // The later sectors of the duty do not go without this one, unless the pilot says they did.
   const [going, setGoing] = useState<ReadonlySet<string>>(() => new Set())
   const legs = useMemo(() => (duty?.legs ?? []).filter((f) => !going.has(f.id)), [duty, going])
@@ -108,7 +110,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
   return (
     <DetailFormPanel
       title={`${name} Cancelled`}
-      description={`${flight.departureIcao || "—"}–${flight.arrivalIcao || "—"} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(flight.date)}`}
       dirty
       canSave={!blocked && !!entry}
       saving={saving}
@@ -134,7 +136,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
               <ToggleRow
                 key={f.id}
                 label={f.flightNumber || "Flight"}
-                description={`${f.departureIcao || "—"}–${f.arrivalIcao || "—"}`}
+                description={`${code(f.departureIcao, f.departureIata) || "—"}–${code(f.arrivalIcao, f.arrivalIata) || "—"}`}
                 checked={!going.has(f.id)}
                 onCheckedChange={(on) =>
                   setGoing((was) => {

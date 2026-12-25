@@ -33,7 +33,7 @@ import { PIC_FDP_DISCRETION_MIN, PIC_REST_DISCRETION_MIN } from "@/lib/utils/ros
 import { extendKey, shortenKey } from "@/lib/utils/divert-key"
 import { ActionRow } from "@/components/ui/action-row"
 import { formatDayAt } from "@/lib/utils/date"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AlertTriangle, ChevronDown, ChevronRight, Minus, Plus, X } from "lucide-react"
 import { currencyLapses } from "@/lib/utils/roster/currency-lapses"
 import { minimumOf, rosterFindings } from "@/lib/utils/roster/roster-findings"
@@ -41,6 +41,7 @@ import type { Currency } from "@/types/entities/roster.types"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
+import { useAirportCode } from "@/hooks/use-airport-code"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { FDP_COLORS } from "@/components/roster/fdp-colors"
 import { formatInstant, formatZulu, tzFormatter } from "@/lib/utils/tz-format"
@@ -270,6 +271,7 @@ export function DutyTimeline({
   const blocks = scenario?.blocks ?? logged
   const removed = useMemo(() => scenario?.removed ?? [], [scenario])
   const { preferences } = usePreferences()
+  const { route: routeText } = useAirportCode()
   const display = preferences.display
   const zulu = display.useZuluTime ?? true
   const zone = zulu ? "UTC" : localZone()
@@ -711,6 +713,7 @@ export function DutyTimeline({
   }
 
   return (
+    <RouteTextContext.Provider value={routeText}>
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -963,6 +966,7 @@ export function DutyTimeline({
         )}
       </div>
     </FormSection>
+    </RouteTextContext.Provider>
   )
 }
 
@@ -1042,13 +1046,14 @@ interface StateCell {
 }
 
 /** The leg at `t`: the one in the air or at the gate, else the next to fly, else the last. */
-/** A stored route ("WSSS-WIII-WSSS") as every other page writes one: en dashes. */
-const routeText = (route: string | undefined): string => (route ?? "").replace(/-/g, "–")
+/** A stored route ("WSSS-WIII-WSSS") as the pilot reads airports (`useAirportCode`). */
+type RouteText = (route: string | undefined) => string
+const RouteTextContext = createContext<RouteText>((r) => (r ?? "").replace(/-/g, "–"))
 
-function legAt(b: DutyBlock, t: number): string {
+function legAt(b: DutyBlock, t: number, routeText: RouteText): string {
   const legs = b.sectors.filter((x) => x.from || x.to).slice().sort((x, y) => x.outMs - y.outMs)
   const leg = legs.find((x) => t < x.inMs) ?? legs[legs.length - 1]
-  return leg ? `${leg.from}–${leg.to}` : routeText(b.route) || "Duty"
+  return leg ? routeText(`${leg.from}-${leg.to}`) : routeText(b.route) || "Duty"
 }
 
 /** The three cells of the state row, at the instant `t`. */
@@ -1058,6 +1063,7 @@ function stateCells(
   clock: (ms: number) => string,
   dayMonth: (ms: number) => string,
   duration: (min: number) => string,
+  routeText: RouteText,
 ): [StateCell, StateCell, StateCell] {
   const s = pointerState(blocks, t)
   const none: StateCell = { caption: "", value: "—", muted: true }
@@ -1088,9 +1094,9 @@ function stateCells(
     if (b.kind === "flight" && b.maxFdpMinutes > 0) {
       // An IN is missing: how long the FDP ran is not known, so it is not said.
       if (b.unlogged && t > (b.unloggedFromMs ?? b.startMs))
-        return [{ caption: state, value: legAt(b, t) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
+        return [{ caption: state, value: legAt(b, t, routeText) }, { caption: "FDP", value: "Not logged", caution: true }, { caption: "Flight", value: duration(s.flightMinutes) }]
       return [
-        { caption: state, value: legAt(b, t) },
+        { caption: state, value: legAt(b, t, routeText) },
         { caption: "FDP", value: `${duration(s.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, over: s.fdpMinutes > b.maxFdpMinutes && !b.extended, caution: s.fdpMinutes > b.maxFdpMinutes },
         { caption: "Flight", value: duration(s.flightMinutes) },
       ]
@@ -1102,7 +1108,7 @@ function stateCells(
       return [{ caption: "Ground Duty", value: b.code || "Ground" }, { caption: "Elapsed", value: duration(s.dutyMinutes) }, { ...none, caption: "Flight" }]
     }
     return [
-      { caption: NOT_FDP[b.code] ?? state, value: b.code === "POS" ? legAt(b, t) : b.sectors[0]?.flightNumber || b.code },
+      { caption: NOT_FDP[b.code] ?? state, value: b.code === "POS" ? legAt(b, t, routeText) : b.sectors[0]?.flightNumber || b.code },
       { caption: "Elapsed", value: duration(s.dutyMinutes) },
       // A simulator or positioning duty flies nothing.
       { ...none, caption: "Flight" },
@@ -1154,7 +1160,7 @@ function PointerStateRow({
   duration: (min: number) => string
 }) {
   const t = usePointer(store)
-  const cells = stateCells(blocks, t, clock, dayMonth, duration)
+  const cells = stateCells(blocks, t, clock, dayMonth, duration, useContext(RouteTextContext))
   return (
     // Sized by the CARD, not the screen: beside the Legality Check on a tablet
     // it is a phone's width, and "12:19/12:15" was cut in the larger type.
@@ -1309,6 +1315,7 @@ function DutyDeck({
   openEndMs: number
   onSelect: (kind: "duty" | "rest" | "after", id: string) => void
 }) {
+  const routeText = useContext(RouteTextContext)
   const future = b.isFuture
   // The duty and its FDP are ink, scheduled or flown, as on the Flight Deck;
   // only the FLYING still to come is the accent.
@@ -1606,6 +1613,7 @@ function DutyDetail({
   duration: (min: number) => string
   onClose: () => void
 }) {
+  const routeText = useContext(RouteTextContext)
   const regs = Array.from(new Set(b.sectors.map((s) => s.registration).filter(Boolean)))
   const aircraft = [b.types.join(", "), regs.join(", ")].filter(Boolean).join(" · ")
   const rest = b.restBefore
@@ -1784,6 +1792,7 @@ function RestDetail({
 }
 
 function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; block: DutyBlock; when: string; onSelect: () => void }) {
+  const routeText = useContext(RouteTextContext)
   const name = b.kind === "flight" ? NOT_FDP[b.code] ?? (routeText(b.route) || "Duty") : b.kind === "standby" ? "Standby" : b.code
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">

@@ -7701,6 +7701,18 @@ or another entry over the same time (flown against flown, plan against plan: a
 late leg runs into the next one's schedule), said in amber with the other one
 a tap away. Not after an air return.
 
+**The other settings, and the hours before 0800** (25 Dec 2026). Every walk had
+been on the owner's own settings; on 12-hour, local, IATA and FAA, and on Zulu
+between midnight and 0800 in Singapore:
+
+| Was | Is |
+|---|---|
+| on Zulu the calendar's days are UTC days, and "today" was the phone's: until 0800 it lit tomorrow's square and Today went there | today on the calendar's OWN clock (`useCalendarToday`), on the logbook's and the Summary's |
+| Airport Codes: IATA was read by the cards and not by the calendar, the FDP page, the flight form, the histories, Divert or Cancelled | `useAirportCode` (`code` one airport, `route` a stored "WSSS-WIII-WSSS"), one code an airport in a title, a route or a calendar bar. The briefing, the notes and the import page keep ICAO: they are the OFP's |
+| the duty tile's bar drew a red FDP breach over "Log TR983's IN" | no estimate is drawn while an IN is missing (`FdpBar`) |
+| sixteen sectors not logged crushed their own name to "N." in the currency card, and a tap did nothing | "Not Logged · from TR536 · 26 Dec · 16 ›": one opens the flight, several the logbook's list of them ("not logged" is a search) |
+| "1 Feb · MEDICAL expires · Last valid day" on a phone in Tokyo | dated by the middle of its last valid day at home |
+
 **Larger display text**: a phone zoomed for reading is ~317px wide. Every page
 was walked there: Import & Export ran off the screen, Positioning was cut off
 the flight form, and maxima and the registration were cut on the Flight Deck.
@@ -8763,4 +8775,6 @@ When making changes, be aware of these high-impact files:
 - Do not print on a page what the control beside it, or the row over it, already says — the flight on a brief's section under the sector switch, a timezone under its local time, a count over an All Flights row, a condition that was every hour
 - Do not answer "next day off" from the chosen duty — from the instant read (`coming`)
 - Do not place a frequency with no waypoint by its FIR alone — by where the pilot wrote it; and never drop one because another was changed
+- Do not read "today" for a calendar off the phone's date — `useCalendarToday`, the clock its days are laid out in
+- Do not print a stored ICAO code or route on an app page without `useAirportCode` (or `brief.code` on the Flight Deck)
 - Do not give a page's grid an implicit column (`grid` alone): a row that will not wrap widens it past the screen — `grid-cols-[minmax(0,1fr)]`; and look at a new page at 317px wide

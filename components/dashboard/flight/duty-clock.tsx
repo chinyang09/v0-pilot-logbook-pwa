@@ -546,7 +546,9 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // where they are now EXPECTED (`estimateDutyIn` — a source's estimate, a
   // delay carried on, a leg airborne past its plan held at now), as the
   // timeline draws a duty running late; the schedule stays the IN figure's.
-  const est = brief.duty.current && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
+  // Not where an IN is merely MISSING: a flight never logged drew a red breach
+  // over "Log TR983's IN".
+  const est = brief.duty.current && !brief.duty.unlogged && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
   const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
   const offDuty = fdpEnd + (brief.duty.period?.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000
   const end = Math.max(max, offDuty)

@@ -206,7 +206,7 @@ export function widgetContent(
     case "currency":
       return {
         header: "label",
-        body: <CurrencyBody brief={brief} />,
+        body: <CurrencyBody brief={brief} openFlight={ctx.openFlight} go={ctx.go} />,
         actions: [{ id: "cur", label: "Currencies", run: () => ctx.go(WIDGET_HREF.currency!) }],
       }
     case "limits":
@@ -370,7 +370,7 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
     }
   }
   const last: DutyRow[] = lastDuty
-    ? [{ label: "Last Duty", value: lastDuty.route?.replaceAll("-", "–") || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
+    ? [{ label: "Last Duty", value: lastDuty.route?.split("-").map((c) => brief.code(c)).join("–") || formatDutyClock(lastDuty.elapsedMinutes), sub: `Released ${clock(lastDuty.debriefMs)} · ${day(lastDuty.debriefMs)}`, cardOnly: true, at: lastDuty.debriefMs }]
     : []
 
   /* A STANDBY: its window, what it counts toward the limits (para 6(7):
@@ -697,7 +697,7 @@ function UnsignedAsk({ brief }: { brief: FlightBrief }) {
  * (the owner: no gutter of empty icons, and a shorter card). A tap selects it
  * on the dots, a second deselects; the Currencies page is the footer's link.
  */
-function CurrencyBody({ brief }: { brief: FlightBrief }) {
+function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFlight: (id: string) => void; go: (href: string) => void }) {
   const logbook = brief.status.legality.requirements.filter((r) => r.group === "currency" && !r.id.startsWith("doc-"))
   const { attention, current } = brief.currency
   // Six months ahead as dots, every expiry ink — a tap on a dot or a row
@@ -765,9 +765,8 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
       )}
       {logbook.map((r) => {
         const shown = recencyRows.find((x) => x.key === r.id)
-        // Recency: both halves, and when it lapses; not logged: which sectors
-        // — or, for one, its DAY: the figure already names it ("TR491 TR491").
-        const oneSector = r.id === "unlogged" && r.detail?.length === 1
+        if (r.id === "unlogged") return <UnloggedRow key={r.id} r={r} openFlight={openFlight} go={go} />
+        // Recency: both halves, and when it lapses.
         const sub =
           (r.detail ?? [])
             .filter((d) => d.label !== "Status")
@@ -777,9 +776,7 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
                   ? // The day of the week cut the name to "Re…" on a 360px phone.
                     d.value.replace(/^\w{3}, /, "")
                   : `${d.label === "Takeoffs" ? "T/O" : "LDG"} ${d.value.split(" / ")[0]}`
-                : oneSector
-                  ? d.label
-                  : d.value,
+                : d.value,
             )
             .join(" · ") || ""
         return row(r.id, shown?.name ?? r.label, sub, shown ? shown.figure.split(" · ")[0] : r.value, shown?.state ?? r.state)
@@ -797,6 +794,34 @@ function CurrencyBody({ brief }: { brief: FlightBrief }) {
         </div>,
       )}
     </div>
+  )
+}
+
+/**
+ * Past sectors with no times, in the currency card: how many, the first of
+ * them, and a tap opens it — or the logbook's list of them, for several. It has no day on the dots to select, and
+ * every flight number in a row left its own name as "N.".
+ */
+function UnloggedRow({ r, openFlight, go }: { r: Requirement; openFlight: (id: string) => void; go: (href: string) => void }) {
+  const named = r.detail ?? []
+  const count = Number.parseInt(r.value, 10)
+  const one = named.length === 1
+  const id = new URLSearchParams(r.href.split("?")[1]).get("selected")
+  return (
+    <button
+      type="button"
+      onClick={() => (one ? id && openFlight(id) : go(`/logbook?q=${encodeURIComponent("not logged")}`))}
+      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-1 text-left active:bg-muted/60"
+    >
+      <span className="shrink-0 text-[14px] font-medium text-foreground" data-morph="cur-name-unlogged">
+        Not Logged
+      </span>
+      <span className="min-w-0 flex-1 truncate text-right text-xs tabular-nums text-muted-foreground">
+        {one ? `${named[0].value} · ${named[0].label}` : `from ${named[0]?.value} · ${named[0]?.label}`}
+      </span>
+      <span className="shrink-0 text-[13px] font-semibold tabular-nums text-status-warning">{one ? "Open" : count}</span>
+      <ChevronRight className="-ml-1 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+    </button>
   )
 }
 

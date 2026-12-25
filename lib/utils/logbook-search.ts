@@ -27,6 +27,7 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { pilotRemarks } from "@/lib/utils/remarks"
 import { hhmmToMinutes } from "@/lib/utils/time"
@@ -81,6 +82,8 @@ export interface SearchKnowledge {
   placesOf?: (icao: string) => readonly (string | null | undefined)[]
   /** The crew card a seat names, as the card spells it (a report cuts a name to 20 letters). */
   cardNameOf?: (id: string | undefined, name: string | undefined) => string | null
+  /** Today (UTC): a past sector with no times is found by "not logged". */
+  todayUtc?: string
 }
 
 /** Under this a word is not looked for in a place's name. */
@@ -136,6 +139,7 @@ export function flightSearchFields(f: FlightLog, known: SearchKnowledge = {}): S
     if (a.type && a.runway) tag(`${a.type}${a.runway}`)
   }
   if (f.isLocked) tags.add("locked")
+  if (known.todayUtc && isUnloggedPast(f, known.todayUtc)) for (const t of ["notlogged", "unlogged"]) tags.add(t)
   // Who flew and who signed are asked of a flight that was flown.
   if (getEntryType(f) === "flight" && isFlownFlight(f)) {
     tags.add(f.signature ? "signed" : "unsigned")

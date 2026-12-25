@@ -209,6 +209,8 @@ export interface CalendarSpanOptions {
   duties: boolean
   /** YYYY-MM-DD (UTC) — a past sector with no times is drawn as NOT LOGGED. */
   todayUtc: string
+  /** The pilot reads airports by their IATA codes ("248 PEN"). */
+  iata?: boolean
 }
 
 /**
@@ -271,7 +273,8 @@ export function buildCalendarSpans(
     const number = pair
       ? pairedFlightNumber(shortFlightNumber(a.flight.flightNumber), shortFlightNumber(pair.flight.flightNumber))
       : shortFlightNumber(a.flight.flightNumber)
-    const to = airportCode(a.flight.arrivalIcao, a.flight.arrivalIata)
+    const { arrivalIcao: icao, arrivalIata: iata } = a.flight
+    const to = options.iata ? airportCode(iata, icao) : airportCode(icao, iata)
     spans.push({
       id: a.flight.id,
       label: number || flightBarLabel(a.flight),

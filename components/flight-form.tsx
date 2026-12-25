@@ -2274,15 +2274,17 @@ function FlightFormImpl({
     if (getEntryType(formData) === "simulator") {
       return [formData.simSessionCode || "Simulator", formData.date ? formatDay(formData.date, { weekday: false }) : ""].filter(Boolean).join(" · ");
     }
+    // One code an airport in the bar, whichever the pilot reads: both would not fit.
+    const titleCode = (icao?: string, iata?: string) => getAirportDisplayCode(icao, iata, airportPref === "iata" ? "iata" : "icao");
     const route =
       formData.departureIcao && formData.arrivalIcao
-        ? `${formData.departureIcao}–${formData.arrivalIcao}`
-        : formData.departureIcao || formData.arrivalIcao || "";
+        ? `${titleCode(formData.departureIcao, formData.departureIata)}–${titleCode(formData.arrivalIcao, formData.arrivalIata)}`
+        : titleCode(formData.departureIcao || formData.arrivalIcao, formData.departureIata || formData.arrivalIata);
     return (
       [formData.flightNumber, route].filter(Boolean).join(" · ") ||
       (formData.date ? formatDay(formData.date, { weekday: false }) : "Flight")
     );
-  }, [formData]);
+  }, [formData, airportPref]);
   const {
     titleRef: identityEndRef,
     spacerRef: titleSpacerRef,
@@ -3095,7 +3097,7 @@ function FlightFormImpl({
           >
             <SettingsRow
               label="From"
-              value={formData.departureIcao}
+              value={getAirportDisplayCode(formData.departureIcao, formData.departureIata, airportPref)}
               placeholder="Select"
               onClick={() => openAirportPicker("departureIcao")}
               showChevron
@@ -3112,7 +3114,7 @@ function FlightFormImpl({
             <SettingsRow
               rowRef={identityEndRef}
               label="To"
-              value={formData.arrivalIcao}
+              value={getAirportDisplayCode(formData.arrivalIcao, formData.arrivalIata, airportPref)}
               placeholder="Select"
               onClick={() => openAirportPicker("arrivalIcao")}
               showChevron

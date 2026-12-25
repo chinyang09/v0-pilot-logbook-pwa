@@ -18,6 +18,12 @@ describe("calendar spans", () => {
     expect(flightBarLabel({ flightNumber: "TR560", arrivalIata: "DVO" })).toBe("560 DVO")
   })
 
+  it("names the airport by the code the pilot reads", () => {
+    const f = flight({ arrivalIata: "DVO", scheduledOut: "02:00", scheduledIn: "05:30" })
+    expect(buildCalendarSpans([], [f], UTC, opts)[0].detail).toBe("RPMD")
+    expect(buildCalendarSpans([], [f], UTC, { ...opts, iata: true })[0].detail).toBe("DVO")
+  })
+
   it("drops the airline designator and leading zeros, and keeps anything else whole", () => {
     expect(shortFlightNumber("TR0288")).toBe("288")
     expect(shortFlightNumber("TGW288")).toBe("288")

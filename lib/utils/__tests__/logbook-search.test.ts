@@ -124,6 +124,12 @@ describe("asked the way a pilot asks", () => {
     expect(matchesTerms(ahead, [prepareTerm("unsigned")])).toBe(false)
   })
 
+  it("a past sector with no times, by \"not logged\"", () => {
+    const gap = flightSearchFields({ ...flown, outTime: "", inTime: "" } as FlightLog, { todayUtc: "2027-06-01" })
+    for (const t of ["not logged", "unlogged"]) expect(matchesTerms(gap, [prepareTerm(t)]), t).toBe(true)
+    expect(finds("not logged")).toBe(false)
+  })
+
   it("by a crew card's name, where the flight's is cut short", () => {
     expect(finds("Muhammad Amirul Hafizuddin")).toBe(true)
   })

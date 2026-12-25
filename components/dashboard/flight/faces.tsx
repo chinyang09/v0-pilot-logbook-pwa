@@ -1763,7 +1763,7 @@ export function FlightCardLegs({ brief, openFlight, duty: dutyNode }: { brief: F
       {count === 0 ? (
         <>
           <p className="truncate text-[21px] font-bold leading-tight tracking-tight text-foreground" data-morph="fl-route">
-            {(chainOf(brief).route ?? "").split("-").filter(Boolean).join(" – ") || "—"}
+            {(chainOf(brief).route ?? "").split("-").filter(Boolean).map((c) => brief.code(c)).join(" – ") || "—"}
           </p>
         </>
       ) : (
