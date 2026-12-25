@@ -102,7 +102,7 @@ export function PhotoReviewDialog({
       }}
     >
       <DialogContent
-        className="z-[110] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl sm:max-w-md"
+        className="z-[110] flex max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl sm:max-w-md sideways:max-h-[calc(100dvh-1rem)] sideways:max-w-2xl"
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
         backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
         showCloseButton={false}
@@ -112,10 +112,10 @@ export function PhotoReviewDialog({
           ;(e.currentTarget as HTMLElement).focus()
         }}
       >
-        <DialogHeader className="space-y-0 px-5 pt-5 text-left">
+        <DialogHeader className="space-y-0 px-5 pt-5 text-left sideways:gap-0 sideways:pt-3">
           <DialogTitle className="text-base">Check the times</DialogTitle>
           {review?.about && <p className="pt-1 text-sm font-medium tabular-nums">{review.about.title}</p>}
-          <DialogDescription className="pt-0.5 text-xs">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
+          <DialogDescription className="pt-0.5 text-xs sideways:sr-only">Each time is outlined where it was read. Nothing is logged until you use them.</DialogDescription>
         </DialogHeader>
         {/* Keyed on the photo: each read starts from what it read. */}
         {review && <ReviewBody key={review.url} review={review} onUse={onUse} onOther={onOther} onCancel={onCancel} afterRef={afterRef} />}
@@ -185,10 +185,12 @@ function ReviewBody({
 
   return (
     <>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-3 overscroll-contain">
+        {/* A phone held sideways, as it is to photograph the MCDU: the photo
+            and the times side by side, or the times are under the fold. */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-3 overscroll-contain sideways:grid sideways:grid-cols-2 sideways:content-start sideways:gap-x-3">
           {/* Not this flight's photo: said before anything else, with the flight it is of. */}
           {other && (
-            <div role="alert" className="mb-3 rounded-2xl border border-status-warning/60 px-4 py-3 text-sm">
+            <div role="alert" className="mb-3 rounded-2xl border border-status-warning/60 px-4 py-3 text-sm sideways:col-span-2 sideways:mb-2 sideways:py-1.5">
               <p className="font-semibold text-status-warning">
                 These look like {other.name}&rsquo;s times, not {about.name === "This flight" ? "this flight" : about.name}&rsquo;s
               </p>
@@ -198,13 +200,13 @@ function ReviewBody({
           {(
             // The photo, the outlines laid exactly over it: the box is the
             // image's own drawn size, so the SVG's viewBox maps 1:1.
-            <div className="flex justify-center rounded-2xl bg-black/80">
+            <div className="flex justify-center rounded-2xl bg-black/80 sideways:items-center">
               <div className="relative inline-block max-w-full">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, not an asset */}
                 <img
                   src={review.url}
                   alt="The photo the times were read from"
-                  className="block max-h-[38dvh] w-auto max-w-full rounded-2xl object-contain"
+                  className="block max-h-[38dvh] sideways:max-h-[58dvh] w-auto max-w-full rounded-2xl object-contain"
                   onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                   draggable={false}
                 />
@@ -246,7 +248,7 @@ function ReviewBody({
             </div>
           )}
           {/* The four times, in their order — the form's own rows, in brief. */}
-          <div className="mt-3 overflow-hidden rounded-2xl border border-border">
+          <div className="mt-3 overflow-hidden rounded-2xl border border-border sideways:mt-0">
             {REVIEW_FIELDS.map((k) => {
               const value = parsed[k]
               const unsure = review.unsure.includes(k) && typed[k] === (review.times[k] ?? "").replace(":", "")
@@ -268,7 +270,7 @@ function ReviewBody({
                           ? { text: "Not read", warn: false }
                           : null
               return (
-                <label key={k} className={cn("flex min-h-14 items-center gap-3 px-4 py-2", k !== "outTime" && "border-t border-border", focus === k && "bg-muted/50")}>
+                <label key={k} className={cn("flex min-h-14 items-center gap-3 px-4 py-2 sideways:min-h-12 sideways:py-1", k !== "outTime" && "border-t border-border", focus === k && "bg-muted/50")}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-foreground">{LABEL[k]}</span>
                     {/* Always a line, so a note appearing moves nothing. */}
@@ -301,7 +303,7 @@ function ReviewBody({
             })}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
+        <div className="flex justify-end gap-2 border-t border-border px-5 py-3 sideways:py-2">
           <Button variant="outline" className={cn("h-11", other ? "px-3.5" : "px-4")} onClick={onCancel}>
             Cancel
           </Button>

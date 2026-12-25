@@ -117,7 +117,7 @@ export function SignatureDialog({
     >
       <div
         className={cn(
-          "flex items-center justify-between px-4 h-14 flex-shrink-0 border-b border-border",
+          "flex items-center justify-between px-4 h-14 flex-shrink-0 border-b sideways:h-11 border-border",
           // The safe-area inset belongs to a surface that reaches the screen
           // edge; inside the content region the chrome offset already carries it.
           !isDesktop && "pt-safe"

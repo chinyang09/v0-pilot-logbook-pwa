@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone held SIDEWAYS: a screen too short for a sheet's rows stacked over
+   its wheels, or a signer's fields over the pad (Dec 2026). */
+@custom-variant sideways (@media (max-height: 480px) and (min-width: 600px));
 
 /* Inter, served by the app itself (Muse audit, Dec 2026). It was a Google
    Fonts stylesheet in the <head>: render-blocking, a second origin on the

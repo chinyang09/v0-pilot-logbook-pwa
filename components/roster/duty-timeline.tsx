@@ -1152,9 +1152,12 @@ function PointerStateRow({
   const t = usePointer(store)
   const cells = stateCells(blocks, t, clock, dayMonth, duration)
   return (
-    <div className="grid grid-cols-[1.4fr_1fr_1fr] rounded-lg bg-muted/50 px-1 py-1">
+    // Sized by the CARD, not the screen: beside the Legality Check on a tablet
+    // it is a phone's width, and "12:19/12:15" was cut in the larger type.
+    <div className="@container rounded-lg bg-muted/50 px-1 py-1">
+    <div className="grid grid-cols-[1.4fr_1fr_1fr]">
       {cells.map((c, i) => (
-        <div key={i} className="min-w-0 px-1 min-[400px]:px-1.5">
+        <div key={i} className="min-w-0 px-1 @min-[370px]:px-1.5">
           {/* One line: a second part that does not fit drops whole — on a phone
               the rest's minimum was cut to "Mi…". */}
           <span className="flex h-[1.25em] flex-wrap gap-x-1 overflow-hidden text-[11px] font-medium leading-tight text-muted-foreground">
@@ -1164,7 +1167,7 @@ function PointerStateRow({
           </span>
           <span
             className={cn(
-              "block truncate text-[13px] font-semibold leading-tight tabular-nums min-[400px]:text-sm",
+              "block truncate text-[13px] font-semibold leading-tight tabular-nums @min-[370px]:text-sm",
               c.over ? "text-status-error" : c.caution ? "text-status-warning" : c.muted ? "text-muted-foreground" : "text-foreground",
             )}
           >
@@ -1172,6 +1175,7 @@ function PointerStateRow({
           </span>
         </div>
       ))}
+    </div>
     </div>
   )
 }

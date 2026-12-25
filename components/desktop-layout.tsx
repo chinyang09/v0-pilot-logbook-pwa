@@ -10,11 +10,13 @@ import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransit
 import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
+import { DetailSlot, useDetailHost } from "@/components/detail-host"
 import { FlightDetail } from "@/components/flight-detail"
 import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
 import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import { ChevronLeft, X } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
@@ -315,6 +317,10 @@ function AppShellContent({ children }: AppShellProps) {
   // frame). Leaving, it stays mounted for the slide, holding the record it
   // showed (`FreezeDetailPanel`) — the selection is already gone by then.
   const [overlayShownBefore, setOverlayShownBefore] = useState(showMobileOverlay)
+  const detailHost = useDetailHost()
+  // The layout it was last drawn in: an overlay that comes because the phone
+  // was turned upright was on screen already, and is not pushed in.
+  const [overlayTier, setOverlayTier] = useState(isDesktop)
   const [overlayLeaving, setOverlayLeaving] = useState(false)
   // A detail that comes or goes WITH a route change (a picker opened from the
   // form, the Back from it) FADES instead: the page under it is itself
@@ -337,7 +343,7 @@ function AppShellContent({ children }: AppShellProps) {
     // already shown the screen under it — here, the record: nothing more to
     // draw, coming or going.
     const uaDrawn = peekUAVisualTransition()
-    if (showMobileOverlay) setOverlayArrived(!uaDrawn)
+    if (showMobileOverlay) setOverlayArrived(!uaDrawn && overlayTier === isDesktop)
     setOverlayLeaving(!showMobileOverlay && !isDesktop && !uaDrawn)
     setOverlayFade(overlayPath !== shellPathname || isPageTransitionRunning())
     setOverlayWithRoute(overlayPath !== shellPathname)
@@ -345,6 +351,7 @@ function AppShellContent({ children }: AppShellProps) {
   } else if (!showMobileOverlay && !overlayLeaving && overlayPath !== shellPathname) {
     setOverlayPath(shellPathname)
   }
+  if (overlayTier !== isDesktop) setOverlayTier(isDesktop)
   const overlayFlightId = searchParams.get("flightId")
   const [overlayRoute, setOverlayRoute] = useState<HeldRoute>({ pathname: shellPathname, flightId: overlayFlightId })
   if (showMobileOverlay && (overlayRoute.pathname !== shellPathname || overlayRoute.flightId !== overlayFlightId)) {
@@ -559,7 +566,7 @@ function AppShellContent({ children }: AppShellProps) {
               <div ref={detailPanelRef} className="relative h-full">
                 <SheetCorners slot="detail" />
                 {isDesktop ? (
-                  <DetailPanelContent />
+                  <DetailSlot host={detailHost} />
                 ) : !hydrated ? (
                   <div className="flex flex-col items-center justify-center h-full text-muted-foreground bg-background">
                     <p>Select an item to view details</p>
@@ -632,10 +639,19 @@ function AppShellContent({ children }: AppShellProps) {
               </div>
             </div>
           </div>
-          <DetailPanelContent held={showMobileOverlay ? null : overlayRoute} />
+          <DetailSlot host={detailHost} />
           <SheetCorners slot="detail" />
           {showMobileOverlay && <EdgeSwipeBack target={overlayPanelRef} onBack={backFromDetail} />}
         </div>
+        </FreezeDetailPanel>
+      )}
+
+      {/* The open record, rendered once and shown by whichever place above is
+          up, so turning the phone moves it instead of building it again
+          (`DetailSlot`). After both: their effects run first. */}
+      {detailHost && (isDesktop || showMobileOverlay || overlayLeaving) && (
+        <FreezeDetailPanel frozen={!isDesktop && !showMobileOverlay}>
+          {createPortal(<DetailPanelContent held={isDesktop || showMobileOverlay ? null : overlayRoute} />, detailHost)}
         </FreezeDetailPanel>
       )}
 

@@ -74,7 +74,7 @@ export function WheelSheet({
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className={cn("relative w-full max-w-md rounded-2xl bg-card", closing ? "modal-sheet-out" : "modal-sheet-in")}
+        className={cn("relative w-full max-w-md rounded-2xl bg-card sideways:max-w-2xl", closing ? "modal-sheet-out" : "modal-sheet-in")}
         onClick={(e) => e.stopPropagation()}
       >
         {/* The grabber, and the bar under it, take a downward drag that
@@ -103,7 +103,13 @@ export function WheelSheet({
           </button>
         </div>
         </div>
-        {children}
+        {/* A phone held sideways has no height for the rows over the wheels:
+            Cancel, Save and the clock switch went off the top of the screen
+            (Dec 2026). There the wheels (`data-wheels`) take the right half,
+            whole, and the rest stands beside them. */}
+        <div className="sideways:grid sideways:max-h-[calc(100dvh-4.5rem)] sideways:grid-cols-2 sideways:content-center sideways:overflow-hidden sideways:[&>[data-wheels]]:col-start-2 sideways:[&>[data-wheels]]:row-start-1 sideways:[&>[data-wheels]]:row-end-6 sideways:[&>[data-wheels]]:py-1">
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

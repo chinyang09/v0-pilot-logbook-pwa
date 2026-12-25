@@ -79,6 +79,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
@@ -7609,6 +7610,24 @@ edits: on about half the flights OUT, OFF, ON and IN went in one at a time.
 | a flight worked out again where an airport is not on the device yet (a new phone's first seconds) or has no position had its logged landing written to ZERO, by the Undo, a picker or NOW on the deck | what is logged at that end stands, and its night with it (`calculateTakeoffsLandings`'s `logged`) |
 | a reload with a new duty on screen opened the logbook at the far end of the roster | at now: only a selection the list HOLDS keeps it from there |
 
+### A phone turned sideways, and a stray tap (25 Dec 2026)
+
+The app under a random hand (taps, swipes, typing, Back, turning the phone) on
+the owner's logbook: no crash, no signed flight touched. What it did show:
+
+| Was | Is |
+|---|---|
+| turning the phone built the open record again (a phone's overlay above the split layout's 720px became the panel): a photo being read, its check, an open time, a half-drawn signature were gone. The MCDU is photographed and a captain signs with the phone turned | the record is rendered ONCE, into a box (`useDetailHost`, a portal in `desktop-layout.tsx`), and `DetailSlot` puts the box in the panel or the overlay: a turn moves it, how far down it was read kept |
+| sideways, the date and time wheels ran off the top: no Cancel, Save, Now or UTC / Local | the wheels (`data-wheels`) take the right half, the rest beside them (`WheelSheet`) |
+| the signing pad was a 55px strip under the signer's fields | the signer beside the pad, ~235px of it; turned while being signed, what is drawn keeps its shape |
+| the photo check had the times under the fold | photo and times side by side |
+| the duty tile printed Rest Before Report over the maxima | the face keeps its own height first (`WideDuty`) |
+| one tap on Type took a flown sector's hours, landings and pilot flying off, and tapping Flight again left it PM | "Type changed to Positioning · Undo", and the old type tapped again gives it all back (`entryTypeFigures`) |
+
+`sideways:` (globals.css) is the variant for it: under 480px high and at least
+600 wide. The FDP page's state row sizes its type by its own card
+(`@container`), not the screen: beside the Legality Check it is a phone's width.
+
 ## Database Schema
 
 ### User Database (Dexie — `userDb`)
@@ -8638,4 +8657,7 @@ When making changes, be aware of these high-impact files:
 - Do not count a takeoff or landing against an airport with no position without passing what is logged — a gap in the airport table is not a flight nobody landed
 - Do not render a new record's form in the slot of an open one without a `key` — React keeps the open one's state
 - Do not call the end of civil twilight "sunset" — "night from"
+- Do not render the open record in the panel and the overlay as two copies, or anywhere but the one portal (`detailHost`); a turn of the phone loses whatever is half done on it. Its slots come before it in the tree
+- Do not give a sheet or full-screen surface a height the phone has only upright — look at it at 844 × 390 too (`sideways:`)
+- Do not take a flight's figures off with a change of type and say nothing
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)

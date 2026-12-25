@@ -109,9 +109,11 @@ import { useRegisterDetailActions } from "@/hooks/use-page-actions";
 import { cn } from "@/lib/utils";
 import {
   ENTRY_TYPES,
+  entryTypeFigures,
   entryTypePatch,
   gateSpan,
   getEntryType,
+  hasLoggedFigures,
   positioningPatch,
   withoutSimulatorPins, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { ADDITIONAL_CREW_ROLES, additionalCrewField, additionalCrewRoleLabel, requiresTwoPilots } from "@/lib/utils/crew-complement";
@@ -2070,6 +2072,15 @@ function FlightFormImpl({
     return () => window.clearTimeout(id);
   }, [photoRowLit]);
 
+  /** False once the form is gone: an Undo then writes the stored flight. */
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
   /**
    * Switch this record between flight, simulator and positioning.
    *
@@ -2079,9 +2090,36 @@ function FlightFormImpl({
    * across rather than leaving it in the field the new type ignores, so a
    * mis-typed entry stops inflating flight hours the moment it is corrected.
    */
+  const typeWasRef = useRef<{ id?: string; type: EntryType; figures: Partial<FlightLog>; pins: FlightLog["manualOverrides"] } | null>(null);
   const setEntryType = useCallback((type: EntryType) => {
     const prev = formDataRef.current;
     if (getEntryType(prev) === type) return;
+    // Tapped back to what it was: its hours, landings and pilot flying come
+    // back with it. One stray tap on the row under the title took a flown
+    // sector's figures off, and tapping Flight again left it PM (Dec 2026).
+    const was = typeWasRef.current;
+    if (was && was.id === prev.id && was.type === type) {
+      typeWasRef.current = null;
+      setFormData({ ...prev, ...was.figures });
+      setManualOverrides(was.pins);
+      return;
+    }
+    const kept = { id: prev.id, type: getEntryType(prev), figures: entryTypeFigures(prev), pins: manualOverrides };
+    typeWasRef.current = kept;
+    if (hasLoggedFigures(prev)) {
+      const now = ENTRY_TYPES.find((t) => t.value === type)?.label ?? type;
+      showUndoToast(`Type changed to ${now}`, async () => {
+        typeWasRef.current = null;
+        if (aliveRef.current && formDataRef.current.id === kept.id) {
+          setFormData((cur) => ({ ...cur, ...kept.figures }));
+          setManualOverrides(kept.pins);
+        } else if (kept.id) {
+          await updateFlight(kept.id, { ...kept.figures, manualOverrides: kept.pins });
+          await recalculateStoredFlight(kept.id);
+          await mutate(CACHE_KEYS.flights);
+        }
+      });
+    }
     const patch = entryTypePatch(type);
     // The overrides the save and every recalculation read are the
     // `manualOverrides` STATE, not the copy on the form data. Writing only
@@ -2126,7 +2164,7 @@ function FlightFormImpl({
     }
     setFormData(next);
     setManualOverrides(pins);
-  }, []);
+  }, [manualOverrides]);
 
   // Clear a field
   const clearField = useCallback(
@@ -2153,13 +2191,6 @@ function FlightFormImpl({
   // Every Clear says what went and gives it back: one tap took a time, a name
   // or a remark off with nothing said (Dec 2026). The flight's date goes back
   // with them — an OUT cleared moves it as it is saved.
-  const aliveRef = useRef(true);
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-    };
-  }, []);
   const withUndo = useCallback((label: string, fields: readonly (keyof FlightLog)[], clear: () => void) => {
     const was = formDataRef.current;
     const had = fields.some((k) => {

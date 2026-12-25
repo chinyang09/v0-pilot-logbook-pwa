@@ -179,7 +179,7 @@ export function DatePicker({
       </div>
 
       {/* Wheel Picker */}
-      <div className="relative px-4 py-4">
+      <div data-wheels className="relative px-4 py-4">
         {/* Highlight bar */}
         <div
           className={`pointer-events-none absolute left-4 right-4 top-1/2 z-0 -translate-y-1/2 rounded-lg ${WHEEL_FILL}`}

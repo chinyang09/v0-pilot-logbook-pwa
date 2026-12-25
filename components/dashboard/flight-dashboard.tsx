@@ -178,7 +178,11 @@ function WideDuty({ brief, size }: { brief: FlightBrief; size: TileSize }) {
     .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: size.cols >= 2.5 ? r.sub : undefined, tone: r.tone }))
   return (
     <>
-      <DutyFace brief={brief} size={size} />
+      {/* The face keeps the height of its own lines before the rows take any:
+          on a phone held sideways the rest was printed over the maxima. */}
+      <div className="flex min-h-[86px] flex-1 flex-col">
+        <DutyFace brief={brief} size={size} />
+      </div>
       <TileRows stacked rows={rows} maxPx={rows.length * DUTY_ROW_PX + DUTY_ROWS_GAP_PX} />
     </>
   )
