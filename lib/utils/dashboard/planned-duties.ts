@@ -24,6 +24,7 @@
  * does this duty run, how many sectors is it, and what is its FDP maximum".
  */
 
+import { expectedIn } from "@/lib/utils/flight-day"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import {
@@ -53,7 +54,7 @@ export function buildPlannedDuties(flights: FlightLog[], timesOn: CheckTimesOn =
     if (!flight.date || !isLiveFlight(flight)) continue
 
     const out = flight.outTime || flight.scheduledOut || ""
-    const inn = flight.inTime || flight.scheduledIn || ""
+    const inn = expectedIn(flight)
     if (!out || !inn) continue
 
     // A projection, not a mutation: the real flight rows are what every other

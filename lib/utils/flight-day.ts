@@ -76,6 +76,22 @@ export function scheduledInMs(f: Timed & { date: string }): number | null {
 }
 
 /**
+ * The clock time a flight is, or will be, on blocks: its IN; off blocks and
+ * not down yet, its OUT and the planned block; before that, the schedule.
+ * "" when nothing says. The scheduled IN alone was read against the actual
+ * OUT: a leg gone later than its whole block (three hours late, SIN–CGK) then
+ * "arrived" before it left, so the next day — a 23:55 flight on the timeline,
+ * a day's duty, and a rest too short (Dec 2026).
+ */
+export function expectedIn(f: Timed & { inTime?: string | null }): string {
+  if (f.inTime) return f.inTime
+  if (!isClock(f.outTime) || !isClock(f.scheduledOut) || !isClock(f.scheduledIn)) return f.scheduledIn || ""
+  const block = (minutesOf(f.scheduledIn) - minutesOf(f.scheduledOut) + DAY_MIN) % DAY_MIN
+  const m = (minutesOf(f.outTime) + block) % DAY_MIN
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
+}
+
+/**
  * The UTC date a flight ARRIVES on: its IN (after midnight when earlier in the
  * day than its OUT), else its scheduled IN, else the date it is keyed on.
  */

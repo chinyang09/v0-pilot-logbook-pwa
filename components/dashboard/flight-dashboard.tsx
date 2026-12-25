@@ -65,7 +65,7 @@ import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckPointerMinute, useDeckSettled } from "@/hooks/use-deck-pointer"
-import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
+import { buildDutyTimeline, restToNext, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { recordGates, useSeenGates } from "@/hooks/use-gate-changes"
 import { loggedTypeFor } from "@/lib/utils/dashboard/logged-type"
@@ -578,6 +578,26 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // to now — or to its landing — so the pointer following now stays inside it
   // rather than passing on to the next duty (`withRunningDuties`).
   const deckBlocks = React.useMemo(() => withRunningDuties(blocks, nowMinute * 60_000, landings), [blocks, nowMinute, landings])
+  // What that IN leaves of the rest before the NEXT duty: late tonight is
+  // short tomorrow, and nothing said so until the duty was over.
+  const restAfter = React.useMemo(
+    () => (index === 0 && !standby && !unlogged && estimate && choice?.period ? restToNext(blocks, choice.period.id, estimate.ms) : null),
+    [blocks, index, standby, unlogged, estimate, choice],
+  )
+  // A later duty read while one is being flown: its rest as the logbook's OUTs
+  // now leave it, not as the roster had it.
+  const active = status.duty.phase === "on_duty" ? status.duty.active : null
+  const period = React.useMemo(() => {
+    const dp = choice?.period ?? null
+    const block = dp?.restBefore && index > 0 && active ? blocks.find((b) => b.id === dp.id) : null
+    if (!dp?.restBefore || !block?.restBefore || block.restBefore.previousId !== active!.id) return dp
+    const flying = dutyFlights(flights, active!.startMs)
+    const est = estimateDutyIn(flying, {}, null, nowMinute * 60_000)
+    if (!est || unloggedLegIndex(flying, est, nowMinute * 60_000) >= 0) return dp
+    const rest = restToNext(blocks, active!.id, est.ms)?.rest
+    if (!rest || rest.requiredMinutes === null || rest.compliant === null) return dp
+    return { ...dp, restBefore: { ...dp.restBefore, restMinutes: rest.minutes, requiredRestMinutes: rest.requiredMinutes, compliant: rest.compliant } }
+  }, [choice, index, active, blocks, flights, nowMinute])
   // The gates last seen at each leg end stand in where the lookups have none:
   // offline in the air, and on a flown duty the sources no longer answer for.
   const seenGates = useSeenGates()
@@ -817,9 +837,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         current,
         choices,
         index,
-        period: choice?.period ?? null,
+        period,
         fdp,
-        restBefore: index !== 0 ? (choice?.period?.restBefore ?? null) : null,
+        restAfter,
         legs,
         times,
         lookups: lookupsClose ? lookups.lookups : null,
@@ -857,7 +877,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, choice, fdp, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

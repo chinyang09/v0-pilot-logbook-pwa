@@ -193,7 +193,7 @@ async function hydrateFlightFromSector(
   // Crew: schedule provides full crew with crewIds; logbook-only path uses
   // the resolved truncation. `deriveSectorCrew` is the shared resolver the
   // reconciler's update-diff also uses, so create and re-import agree.
-  const { picId, picName, sicId, sicName, isSelfCPT, additionalCrew } = deriveSectorCrew(
+  const { picId, picName, sicId, sicName, isSelfCPT, isSelfFO, additionalCrew } = deriveSectorCrew(
     sector,
     currentUser
   );
@@ -205,7 +205,9 @@ async function hydrateFlightFromSector(
 
   const pilotRole: FlightLog["pilotRole"] = importedSectorRole({
     reportSaysPic: isUserPic,
-    reportSaysNotPic: sector.isUserPic === false,
+    // Listed as the first officer: a captain since brings in an older report,
+    // and those sectors were not theirs to command.
+    reportSaysNotPic: sector.isUserPic === false || isSelfFO,
     pilotFlying,
     seat: seatOf(currentUser),
     nonPicPfRole: nonPicPfRoleOf(currentUser, importDefaults.nonPicPfRole, sector.date),

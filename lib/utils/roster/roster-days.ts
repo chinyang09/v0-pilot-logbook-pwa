@@ -21,6 +21,7 @@
  * passes the device's, the tests pass their own.
  */
 
+import { expectedIn } from "@/lib/utils/flight-day"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
@@ -138,7 +139,7 @@ export function buildRosterDays(
       id: flight.id,
       flight,
       startMs,
-      endMs: endAfter(startMs, flight.date, flight.inTime || flight.scheduledIn),
+      endMs: endAfter(startMs, flight.date, expectedIn(flight)),
       flown,
       simulator: isSimulatorEntry(flight),
     })

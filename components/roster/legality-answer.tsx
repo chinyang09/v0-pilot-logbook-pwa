@@ -13,7 +13,8 @@ import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { cn } from "@/lib/utils"
 import { restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { MAX_CONSECUTIVE_WORK_DAYS } from "@/lib/utils/roster/days-off"
-import { dutyName, type AskedResult, type LegalityProblem, type LegalityResult } from "@/lib/utils/roster/legality-check"
+import { dutyName } from "@/lib/utils/roster/duty-timeline"
+import { type AskedResult, type LegalityProblem, type LegalityResult } from "@/lib/utils/roster/legality-check"
 
 /** The form's own clock and day, so the answer reads in the same one. */
 export interface AnswerWords {

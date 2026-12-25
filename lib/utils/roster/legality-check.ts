@@ -24,7 +24,7 @@ import { hhmmToMinutes } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
 import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { analyseDaysOff, MAX_CONSECUTIVE_WORK_DAYS, type DaysOffFinding } from "@/lib/utils/roster/days-off"
-import { buildDutyTimeline, type DutyBlock, type RestBefore } from "@/lib/utils/roster/duty-timeline"
+import { buildDutyTimeline, dutyName, type DutyBlock, type RestBefore } from "@/lib/utils/roster/duty-timeline"
 import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
 import { lapseOf } from "@/lib/utils/roster/currency-lapses"
 import {
@@ -128,14 +128,6 @@ export function estimatedFlightMinutes(
   const pre = timesOn(dayOf(duty.reportMs)).report
   const span = Math.round((duty.endMs - duty.reportMs) / MIN) - pre - Math.max(0, duty.sectors - 1) * TURN_MIN
   return Math.max(0, span)
-}
-
-/** What a duty is called on the roster: its flights, else its code, else its route. */
-export function dutyName(b: DutyBlock): string {
-  if (b.scenario) return "This Duty"
-  const flights = b.sectors.map((s) => s.flightNumber).filter(Boolean)
-  if (flights.length > 1) return `${flights[0]}–${flights[flights.length - 1].replace(/^\D+/, "")}`
-  return flights[0] || b.code || b.route || "Duty"
 }
 
 function askedPeriod(asked: AskedDuty, startOffsetHours: number, timesOn: CheckTimesOn): DutyPeriod | null {

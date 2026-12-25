@@ -29,15 +29,15 @@ import { LegalityAnswer, type AnswerWords } from "@/components/roster/legality-a
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useCheckTimes } from "@/hooks/use-check-times"
 import { formatDayAt } from "@/lib/utils/date"
+import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import {
   checkLegality,
-  dutyName,
   estimatedFlightMinutes,
   type AskedDuty,
   type AskedKind,
   type LegalityResult,
 } from "@/lib/utils/roster/legality-check"
-import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
+import { dutyName, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { formatMinutesDisplay, hhmmToMinutes } from "@/lib/utils/time"
 import type { Currency, DutyPeriod } from "@/types/entities/roster.types"
@@ -92,6 +92,17 @@ function newEntry(from: number): Entry {
   return { id: `c${nextId++}`, kind: "flight", reportMs, endMs: reportMs + 8 * 60 * MIN, sectors: 2, flightMinutes: null, insteadOf: "", dated: false }
 }
 
+/** On standby with the phone ringing it is today they ask about: a report two hours on, to the half hour. */
+function firstEntry(now: number, duties: readonly DutyPeriod[]): Entry {
+  const onStandby = duties.some((dp) => {
+    const w = dp.dutyKind === "standby" ? dutyWindow(dp) : null
+    return !!w && w.startMs <= now && now < w.endMs
+  })
+  if (!onStandby) return newEntry(now)
+  const reportMs = Math.ceil((now + 120 * MIN) / (30 * MIN)) * 30 * MIN
+  return { ...newEntry(now), reportMs, endMs: reportMs + 8 * 60 * MIN, dated: true }
+}
+
 const offsetOf = (frame: Frame) => (frame === "sgt" ? SGT_MS : 0)
 const ymdOf = (ms: number, frame: Frame) => new Date(ms + offsetOf(frame)).toISOString().slice(0, 10)
 const clockOf = (ms: number, frame: Frame) => new Date(ms + offsetOf(frame)).toISOString().slice(11, 16)
@@ -132,7 +143,7 @@ export function LegalityCheckPanel({
   const timesOn = useCheckTimes()
   const [openedAt] = useState(() => Date.now())
   const [frame, setFrame] = useState<Frame>(() => savedFrame(display.useZuluTime))
-  const [entries, setEntries] = useState<Entry[]>(() => initial?.entries ?? [newEntry(openedAt)])
+  const [entries, setEntries] = useState<Entry[]>(() => initial?.entries ?? [firstEntry(openedAt, dutyPeriods)])
   // Asked for once, then kept up with every change: "and if I report at seven?"
   const [checked, setChecked] = useState(initial?.checked ?? false)
   /** Said yes: the same duty on its way to the roster. */

@@ -7301,6 +7301,20 @@ binned by itself.
 | Experience › Years | each year's sectors and block; its months open under it, and a month opens the Summary on it. Not the hours from before this logbook: they have no dates. In the shared text too |
 | Logbook as PDF | a part by year, by name: "This Year" was an empty book on 1 January |
 
+### A late duty and the one after it, a call-out, an older report (25 Dec 2026)
+
+Walked on the owner's roster with TR520 (14 Jan 27) three hours late: legal on
+its FDP, and TR248 the next morning no longer was. Nothing said so.
+
+| | Rule |
+|---|---|
+| the rest after | `restToNext` (`duty-timeline.ts`): the duty's last IN, as now expected, against the NEXT report. A delay costs twice: the rest starts later, and past ten hours on duty its minimum grows (para 3(1)(c)). The Flight Deck's duty says "Next rest 1:25 short" (after an FDP past its maximum, before one that is only close); its card has **Rest After** (with when the next duty becomes legal) while on duty, and **IN for Legal Rest**, the latest, once it is short or within the hour. Not where the next duty is over 48 hours on, nor while an IN is missing |
+| read everywhere | a later duty chosen on the timeline shows its rest as the running duty leaves it (`period` in `flight-dashboard.tsx`); `withRunningDuties` judges the next rest AGAIN (`restWhenReleased`), where it only moved the bar |
+| when a leg lands | `expectedIn` (`flight-day.ts`): the IN, else the OUT and the PLANNED BLOCK, else the schedule. A leg gone later than its whole block (three hours late, SIN–CGK) was read against its scheduled IN, now before its OUT, so "arrived" the next day: a 23:55 flight on both timelines, and a rest of 24 hours asked for |
+| the legs after it | `withRunningDuties` moves them by what each leg hands on, and the end of the duty with them, as `estimateDutyIn` does; nothing off a diverted leg, nothing past a leg whose IN is only missing |
+| the phone rings on standby | **Called Out** on the standby's card opens the Legality Check (`/fdp?selected=legal-check`) on TODAY, a report two hours on; Back is the Flight Deck. The standby is not "In Place Of": it stays and is cut at the report (para 6(6)) |
+| an older report after a command | a sector that lists this pilot as the FO is not logged PIC because they are a captain now (`isSelfFO` in the executor) |
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -8474,3 +8488,5 @@ When making changes, be aware of these high-impact files:
 - Do not offer a "This Year" or "This Month" by that name alone — name it, and offer the one just finished: on the 1st it is empty
 - Do not change another sector because one was changed — offer it (`AlsoSectorsNote`), and never one flown before the change
 - Do not write a second airport-notes or defects field — `own-notes.tsx` is the one the briefing and both pages use
+- Do not read a flight's IN as `inTime || scheduledIn` where it is off blocks — `expectedIn`: the scheduled IN can be before the OUT, and "the next day" then makes a 24-hour flight
+- Do not move a rest (a late duty, an estimate) without judging it again — `restWhenReleased`; its minimum depends on how long the duty before it ran

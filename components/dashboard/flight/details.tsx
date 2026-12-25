@@ -19,7 +19,8 @@ import { flightToComplete } from "@/lib/utils/flight-to-complete"
 import { TimeTap } from "./time-tap"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { formatDutyClock, formatRestSpan } from "@/lib/utils/dashboard/duty-status"
+import { dutyName } from "@/lib/utils/roster/duty-timeline"
+import { formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { circadianWords, dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
 import { DISCRETION_CAP, discretionHolder, discretionOf, isCovered } from "@/lib/utils/roster/discretion"
 import { extendKey } from "@/lib/utils/divert-key"
@@ -106,10 +107,13 @@ export function widgetContent(
   const session = brief.duty.standby?.sessions?.[0]
   const toOpen = session ?? brief.duty.unlogged
   const openSession: WidgetAction[] = toOpen ? [{ id: "open", label: "Open", run: () => ctx.openFlight(toOpen.id) }] : []
+  // The phone rings on standby: what crewing asks for, checked and put on the roster.
+  const sb = brief.duty.standby
+  const calledOut: WidgetAction[] = sb?.current && !sb.sessions ? [{ id: "called", label: "Called Out", run: () => ctx.go("/fdp?selected=legal-check") }] : []
   switch (id) {
     case "duty":
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
-      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} openFlight={ctx.openFlight} /> : null, actions: [...openSession, fdp] }
+      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} openFlight={ctx.openFlight} /> : null, actions: [...openSession, ...calledOut, fdp] }
     case "flight": {
       // The flight card is the legs and the crew; the FDP is the duty card's
       // (the owner, Dec 2026: "flight card no longer deals with FDP").
@@ -346,6 +350,36 @@ function dutyRowsOf(brief: FlightBrief): DutyRow[] {
         ],
       },
       ...(est ? [est] : []),
+      ...(duty.index === 0 ? restAfterRow() : []),
+    ]
+  }
+  /**
+   * On duty, or late for it: what its last IN leaves of the rest before the
+   * NEXT duty, and the IN that keeps it legal — the other "latest IN" a crew
+   * running late asks about. Left out where the next duty is days away.
+   */
+  const restAfterRow = (): DutyRow[] => {
+    const a = duty.restAfter
+    if (!a || a.next.startMs - a.rest.signOffMs > 48 * 60 * MIN_MS) return []
+    const { rest: r, next: n } = a
+    const live = duty.estimate?.kind !== "scheduled"
+    const tight = live && r.status === "tight"
+    if (!duty.current && r.compliant !== false && !tight) return []
+    const min = r.minimumMinutes === undefined ? formatDutyClock(r.requiredMinutes ?? 0) : restMinimumText({ requiredMinutes: r.requiredMinutes ?? 0, minimumMinutes: r.minimumMinutes, withNight: r.withNight ?? false })
+    return [
+      {
+        label: "Rest After",
+        value: formatRestSpan(r.minutes),
+        sub:
+          r.compliant === false && r.minimumEndMs !== null
+            ? `Min ${min} · ${dutyName(n)} legal from ${clock(r.minimumEndMs)}`
+            : `Min ${min} · ${dutyName(n)} at ${clock(n.startMs)}`,
+        tone: r.compliant === false && !r.reduced ? "fail" : r.compliant === false || tight ? "caution" : undefined,
+        at: n.startMs,
+      },
+      ...(a.latestInMs !== null && (r.compliant === false || tight)
+        ? [{ label: "IN for Legal Rest", value: clock(a.latestInMs), sub: "Latest", at: a.latestInMs }]
+        : []),
     ]
   }
   const reduced = discretionOf(duty.legs)?.rest

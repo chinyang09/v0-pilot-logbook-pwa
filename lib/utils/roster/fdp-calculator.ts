@@ -74,7 +74,7 @@ const HOME_BASE_OFFSET_MINUTES = 8 * 60
  * "3 consecutive local nights in a time zone" is a different question and is
  * still read in that zone.
  */
-const LOCAL_NIGHT_ZONE_MINUTES = HOME_BASE_OFFSET_MINUTES
+export const LOCAL_NIGHT_ZONE_MINUTES = HOME_BASE_OFFSET_MINUTES
 
 /**
  * Para 10's threshold. A reporting delay below this keeps the FDP maximum on
