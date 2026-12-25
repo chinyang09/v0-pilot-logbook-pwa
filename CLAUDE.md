@@ -62,6 +62,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 |---|---|
 | `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
+| `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
 | `lib/lookup/__tests__/flightview.test.ts` | a flight's own record read off REAL answers (`fixtures/flightview/`) — arrived (OFF, the belt, the inbound), in the air (its OUT, the arrival gate at SIN, the estimate), scheduled, a number flying two legs, no such flight, an answer that is not the record rejected; local times to UTC by each end's offset (the year across New Year); the onward check (number, origin and day); OFF recorded and OUT / IN only estimates. `composite.test.ts` runs `flight/gates` on them: the record over the boards at any airport, the gateway on a refusal, the onward by the paired return and by the board scan, the record alone when the trackers' list fails, and `flight/times` |
@@ -6176,11 +6177,8 @@ complement — is read off the duty period. A duty carrying no `fdpStartLocal`
 falls back to `reportTime`, which is the old behaviour and is wrong only for a
 delayed report.
 
-The report time also has to be moved into the **departure station's** clock from
-whichever frame the source stated it in — UTC shifts by the departure offset,
-LOCAL_BASE shifts from SGT to it, and **LOCAL_STATION is already there** and must
-not be shifted at all (it was, which is an eight-hour error on a UTC+0
-departure).
+The report time also has to be moved into the **departure station's** clock: by the
+departure's offset, since everything stored is UTC.
 
 #### TWO report times, and paragraph 10
 
@@ -6393,10 +6391,6 @@ hours given past the ordinary duties. Both are pinned in
   BLANK one (`""`, the canonical default) counts as none (`||`, not `??`). Every
   planned sector and older logbook rows carry out/in only; treating those as "no
   take-off or landing" would classify all of them as never touching the window.
-- **A LOCAL_STATION schedule report supplies no instants at all.** Its
-  departure-side and arrival-side times are in different zones and the entry
-  does not carry the arrival's offset, so it is left unclassified rather than
-  read against a clock that could be a whole timezone out.
 
 #### Verified correct
 
@@ -6865,7 +6859,7 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   Scoot "Crew Logbook Report" export: that format has **18 columns and no
   remarks column** (col 16/17 are SYNTH. DEVICES Time/Type). So this is harmless
   redundancy, not data loss — left as-is.
-- **Crew logbook CSV times are UTC** (`logbook-parser-v2.ts` ~:62-63) — verified
+- **Crew logbook CSV times are UTC** (now checked, see "Everything stored is UTC") — verified
   by cross-referencing the crew logbook export against the three **labeled**
   schedule reports (UTC / Local Base / Local Station) for the same flights: the
   logbook's dep/arr times match the **UTC** report exactly (e.g. 02/04 SIN→BKK
@@ -7435,6 +7429,36 @@ air, a four-sector day. What reads wrong only with real data:
 | the return leg's Report an hour before its own Scheduled Out ("1505" where the crew reported at 0915) | "Reported for TR124" (`ReportRow`, `dutySectorsOf`) |
 | the CSV export held the month's roster as blank entries | only what is logged (`isLogged`), and the row says how many unflown were left out |
 
+### Everything stored is UTC (the owner, 25 Dec 2026)
+
+"All date and time should uniformly be stored as UTC … report import and export
+we can pre/post process the time so it stays as UTC date and time for data
+integrity." Every record is; a report is converted as it is READ, a file or a
+message says which clock it is in.
+
+| | Rule |
+|---|---|
+| a roster duty | `ScheduleEntry.timeReference` is the type `"UTC"`: a duty in a local frame does not compile. The calculator's branches for one are gone |
+| "Generated on" | the company's own clock, SINGAPORE, whatever clock the flights are in (`report-clock.ts` `COMPANY_CLOCK_OFFSET_MIN`; the owner's report of 18 Nov 26 prints 22:19, its file was made at 22:19+08:00). Read as UTC it stamped every import eight hours into the future. Stamps kept from before are 8h late: they are only ever compared with a newer report's, so they were left |
+| the crew logbook report | never says which clock it is in. `logbookFrame`: what it states, else its own BLOCK times (between two zones only one reading adds up: station time), else the flights already logged (all exactly 8 hours away: the base's clock); three flights at least, else UTC. One in another clock is CONVERTED (`rowToUtc`, the date with the OUT) and the import says so |
+| flown or still ahead | `isPlannedRow`: on blocks after the report was generated, to the minute. By the date alone the evening flight on a morning's report was logged as FLOWN, on its schedule |
+| proof | `utc-storage.test.ts`: the same days printed in UTC, Local Base and Local Station, through both REAL parsers, store the same dates and times |
+| periods | the Summary's "28 days" and "this month" are counted from the UTC date, as flights are dated; from the phone's date they were a day short each morning until 0800 |
+| exports | the CSV's date column is "Date (UTC)"; the PDF says dates and times are UTC |
+| not a time | a day off, leave and a document's last valid day are calendar DAYS at home, with no time to convert. `getCurrencyStatus` counts them on Singapore's calendar wherever the phone is |
+
+### The month ahead (25 Dec 2026)
+
+A new roster is read for the month before any one duty, and the import said only
+what it had written. **Rest of December / January Roster** on Import & Export
+(`lib/utils/roster/month-ahead.ts`, pure; `components/import/month-ahead.tsx`):
+flying, days off with leave and standbys, layovers, early reports (0400–0659 at
+home), overnight duties (through 0200–0459), first time to a place and with a
+crew member, the closest limit and its day, a document's last valid day, and
+what is wrong with it. Months are HOME's, by the report. What is wrong is
+`rosterFindings` (`roster-findings.ts`), the ONE list the FDP page draws too;
+a row goes there.
+
 ### The design audit's rules (Android and iOS, Dec 2026)
 
 From the owner's "Fix the design audit" (the audit doc: 10 bugs, 16
@@ -7870,7 +7894,7 @@ When making changes, be aware of these high-impact files:
 - Do not read the window of circadian low against a duty period or a cruise — it is defined "in relation to a **take-off or landing**", 0200–0459. A sector airborne at 2310 and landing at 0650 is over the window for its whole middle and touches neither end of it
 - Do not track paragraph 4 inside `calculateRestPeriod` — 4(2) reacts to the two duties BEFORE the one whose rest is being measured, so neither duty in a pair can see it. `calculateAllRestPeriods` carries a `CircadianState` (`stepCircadian`): two consecutive disruptive FDPs make 24 hours OWED before every disruptive one until a DAY OFF (34h with a local night) ends the series; an ordinary FDP breaks the run but does NOT discharge it, and neither does a 24-hour rest. And do not ask 24 hours before a disruptive duty merely because the one before was ordinary — a series runs between days off (the owner's reading, tested against the owner's rosters), so that rest is paragraph 3's
 - Do not draw an FDP breach to the sign-off, or the FDP maximum round the whole duty — the FDP ends at the last on-blocks (`fdpEndMs`, `fdpLimitMs`), and the post-flight half hour after it is duty. And do not start the rest bar at the sign-off: rest commences an hour later (`RestBefore.startMs`)
-- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong. A LOCAL_STATION schedule report is the opposite case and is left unclassified on purpose: its departure-side and arrival-side times are in different zones the entry cannot resolve
+- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong.
 - Do not count only the LONGEST sector for the para 14(2) adjustment — the schedule says long sectorS. Two 8-hour sectors are 4 effective sectors under Table A, not 3, and under-counting raises the FDP maximum. Pass `sectorMinutes: number[]`, and carry `DutyPeriod.sectorMinutes` through `mergeAdjacentDutyPeriods` or a merged overnight silently loses the adjustment
 - Do not apply the para 14(2) long-sector adjustment to an augmented crew or to Table C — it applies where the crew "only consists of 2 pilots", and an augmented crew's ceiling comes from para 15 instead
 - Do not grant the augmented-crew extension without `inFlightRestFacilities === true` — para 15(3)(b) forbids any extension without rest facilities, and UNKNOWN must withhold it rather than assume in favour of a longer duty
@@ -7899,7 +7923,6 @@ When making changes, be aware of these high-impact files:
 - Do not clamp a duty's report to midnight of its flights' date — a 00:30Z departure reports at 23:30Z the DAY BEFORE. Put the duty on the date it was reported for (`dutyDate` in `createDutyPeriodFromFlightGroup`), so every reader building an instant from `date` + `reportTime` gets the right one; keep its id on the flights' date
 - Do not compute an FDP maximum anywhere but `deriveMaxFDP` — it is the ONE derivation, and every stage (both producers, the overnight merge, the acclimatisation pass, the hypothetical-duty builders) goes through it. Four sites recomputing it from whatever inputs each had is what put 10:15 on a duty the schedule allows 12:15 for
 - Do not enter Table A on `reportTime`. That is when the duty STARTED; the table is entered on `fdpStartLocal`, which is the **original** (scheduled) reporting time in the DEPARTURE station's clock. Para 10(a) is explicit — a delay under 4 hours keeps the maximum on the original report while the FDP starts at the actual one — and a 23-minute pushback on a 2150 report crosses into the 2200–0559 band and takes an hour and a half off the maximum, which then reads as an exceedance the pilot never committed
-- Do not shift a LOCAL_STATION report time by the departure offset — it is ALREADY the local time where the crew member reports, so shifting double-counts (eight hours, two bands of Table A, on a UTC+0 departure). UTC shifts by the departure offset; LOCAL_BASE shifts from SGT to it
 - Do not HARDCODE an FDP maximum, ever. Under CAAS Reg 14 it moves with report time, sectors, crew complement, acclimatisation and the long-sector adjustment; `DutyPeriod.maxFdpMinutes` already holds the figure `calculateMaxFDP` computed for THAT duty, and `fdpTableUsed` is printed beside it so it can be checked. A duty with no computed maximum shows a dash, not a default — a default is a number somebody might fly to
 - Do not add a 7-day duty figure to the dashboard. CAAS imposes 14-day and 28-day duty caps (Reg 12) and 28-day/12-month flight caps (Reg 107); a 7-day limit is not in the regulation and printing one is worse than printing none
 - Do not turn the legal page back into a stack of glass cards — six cards' borders, radii and margins cost ~120px of a phone's height, which is the difference between it fitting and not. One surface, hairline `divide-y` rules. And keep it `max-h-full`, not `h-full`: stretching makes the one `flex-1` section absorb every spare pixel and leaves a hole under the last requirement
@@ -8504,3 +8527,7 @@ When making changes, be aware of these high-impact files:
 - Do not move a rest (a late duty, an estimate) without judging it again — `restWhenReleased`; its minimum depends on how long the duty before it ran
 - Do not match an imported sector to a flight by an equal UTC date alone — midnight UTC is 0800 in Singapore (`acrossMidnight`); and write the report's `date` with its times, never let the store work one out from them
 - Do not move the rest of a duty because one flight was retimed — offer it (`RetimeNote`)
+- Do not store a date or time in anything but UTC, or give `ScheduleEntry.timeReference` another value — convert where a report is read, and add its clock to `utc-storage.test.ts`
+- Do not read a report's "Generated on" as UTC (it is Singapore's clock), or call a sector flown because its DATE is not after the report's (`isPlannedRow`)
+- Do not count a period back from the phone's date — `todayIso` is UTC
+- Do not work out a roster's findings anywhere but `rosterFindings`

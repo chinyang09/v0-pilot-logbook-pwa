@@ -1,7 +1,8 @@
 /**
- * A currency's days left are counted between two LOCAL midnights, and a
- * summer-time change between them makes one of those days 23 or 25 hours.
- * Ceiled, the 25-hour day read as one more day left than the document has.
+ * A currency's days left are whole days of the HOME calendar, wherever the
+ * phone is and whatever its clocks do: a summer-time change on the phone's own
+ * calendar made one of them 23 or 25 hours, and a layover to the west gave the
+ * document a day more than it has.
  */
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -36,4 +37,14 @@ describe("getCurrencyStatus across a summer-time change", () => {
       expect(getCurrencyStatus(doc("2026-04-01")).daysRemaining).toBe(31)
     })
   }
+
+  it("lapses at midnight in Singapore, on a layover too", () => {
+    process.env.TZ = "Europe/London"
+    vi.useFakeTimers()
+    // 0100 on 1 February in Singapore, still 31 January where the phone is.
+    vi.setSystemTime(new Date("2027-01-31T17:00:00Z"))
+    expect(getCurrencyStatus(doc("2027-01-31")).status).toBe("expired")
+    vi.setSystemTime(new Date("2027-01-31T15:59:00Z"))
+    expect(getCurrencyStatus(doc("2027-01-31")).daysRemaining).toBe(0)
+  })
 })

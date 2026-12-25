@@ -47,9 +47,7 @@ interface Window {
 }
 
 function entryWindow(e: ScheduleEntry): Window | null {
-  // One in a local frame is left out rather than counted a timezone wrong: the
-  // import and the duty form both write UTC.
-  if (e.timeReference !== "UTC" || !e.reportTime || !e.debriefTime) return null
+  if (!e.reportTime || !e.debriefTime) return null
   const startMs = utcMidnightMs(e.date) + hhmmToMinutes(e.reportTime) * MIN
   let length = hhmmToMinutes(e.debriefTime) - hhmmToMinutes(e.reportTime)
   if (length < 0) length += DAY_MIN

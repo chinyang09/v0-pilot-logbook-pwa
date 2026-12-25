@@ -164,11 +164,11 @@ export function replacedBy(asked: readonly AskedDuty[], duties: readonly DutyPer
  * came back in the next roster as "SBYC", and counted twice.
  */
 export function isSameDutyByHand(
-  held: Pick<ScheduleEntry, "id" | "date" | "dutyType" | "reportTime" | "debriefTime" | "reportAt" | "deletedAt" | "timeReference" | "dutyCode">,
-  reported: Pick<ScheduleEntry, "date" | "dutyType" | "reportTime" | "debriefTime" | "timeReference">,
+  held: Pick<ScheduleEntry, "id" | "date" | "dutyType" | "reportTime" | "debriefTime" | "reportAt" | "deletedAt" | "dutyCode">,
+  reported: Pick<ScheduleEntry, "date" | "dutyType" | "reportTime" | "debriefTime">,
 ): boolean {
   if (held.deletedAt != null || held.reportAt || held.id.startsWith("duty:") || held.dutyCode === "CNX") return false
-  if (held.dutyType !== reported.dutyType || held.date !== reported.date || held.timeReference !== reported.timeReference) return false
+  if (held.dutyType !== reported.dutyType || held.date !== reported.date) return false
   const span = (e: { reportTime?: string; debriefTime?: string }) => {
     if (!e.reportTime || !e.debriefTime) return null
     const at = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))

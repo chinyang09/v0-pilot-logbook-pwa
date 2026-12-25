@@ -7,7 +7,8 @@
  * from the file (`import-flow.tsx`). Export is a card of its own under it:
  * the logbook as pages to print and sign (`logbook-pdf.ts`) or a CSV file
  * (`logbook-csv.ts`), the hours named as the pilot's logbook rules name them.
- * Between them, the next days of the roster as a message for home.
+ * Between them, the months ahead as a pilot reads a new roster, what the last
+ * report changed, and the next days as a message for home.
  * Briefings are reached from the flight they belong to (the logbook card's
  * right swipe, the Flight Deck's flights card), not listed here.
  */
@@ -20,6 +21,7 @@ import { useImportPicker } from "@/components/import/unified-import-button"
 import { refreshAllData } from "@/hooks/data/use-db"
 import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
+import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { usePersonnel } from "@/hooks/data"
@@ -150,6 +152,8 @@ export default function ImportPage() {
             <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
           </button>
         </FormSection>
+
+        <MonthAhead />
 
         {roster && (
           <FormSection title="Last Roster">

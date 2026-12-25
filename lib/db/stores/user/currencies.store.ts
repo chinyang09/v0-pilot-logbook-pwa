@@ -2,6 +2,7 @@
  * Currency/Expiry store operations
  */
 
+import { utcMidnightMs } from "@/lib/utils/date"
 import { userDb } from "../../user-db"
 import type {
   Currency,
@@ -24,23 +25,11 @@ import {
  * Calculate currency status based on expiry date
  */
 export function getCurrencyStatus(currency: Currency): CurrencyWithStatus {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-
-  // From its parts, in LOCAL time. `new Date("YYYY-MM-DD")` is UTC midnight,
-  // which west of UTC is the PREVIOUS local day — so a document read as
-  // expired on its last valid day, and every count was a day short.
-  const [ey, em, ed] = String(currency.expiryDate).slice(0, 10).split("-").map(Number)
-  const expiryDate = [ey, em, ed].every(Number.isFinite)
-    ? new Date(ey, em - 1, ed)
-    : new Date(currency.expiryDate)
-  expiryDate.setHours(0, 0, 0, 0)
-
-  const diffTime = expiryDate.getTime() - today.getTime()
-  // ROUNDED, not ceiled: both ends are local midnights, and a summer-time
-  // change between them makes the span 23 or 25 hours a day — ceiled, 25 read
-  // as one more day left than the document has.
-  const daysRemaining = Math.round(diffTime / (1000 * 60 * 60 * 24))
+  // Its last valid DAY, at home: a document lapses at midnight in Singapore
+  // (`currency-lapses.ts`), wherever the phone is. Read on the phone's own
+  // calendar it had a day more left on a layover to the west.
+  const today = Math.floor((Date.now() + 8 * 3_600_000) / 86_400_000)
+  const daysRemaining = Math.round(utcMidnightMs(String(currency.expiryDate).slice(0, 10)) / 86_400_000) - today
 
   let status: CurrencyStatus
   if (daysRemaining < 0) {

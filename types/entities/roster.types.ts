@@ -18,8 +18,6 @@ export type DutyType =
   | "positioning" // Deadhead/positioning flights
   | "other"
 
-export type TimeReference = "UTC" | "LOCAL_BASE" | "LOCAL_STATION"
-
 export type CurrencyCode =
   | "MEDIC"      // Medical
   | "SEP-E"      // SEP Exam
@@ -72,8 +70,8 @@ export interface ScheduledSector {
   aircraftType: string              // "320", "32Q", "32N"
   departureIata: string             // "SIN"
   arrivalIata: string               // "YIA"
-  scheduledOut: string              // HH:MM (in timeReference)
-  scheduledIn: string               // HH:MM (in timeReference)
+  scheduledOut: string              // HH:MM, UTC
+  scheduledIn: string               // HH:MM, UTC
   actualOut?: string                // From "A" prefix times
   actualIn?: string
   delay?: number                    // Minutes, from /00:47 notation
@@ -120,9 +118,11 @@ export interface ScheduleEntry {
   id: string
   userId?: string
 
-  // Date & timing
+  // Date & timing — UTC, always. A report in another clock is converted as it
+  // is READ (`time-reference-normalizer.ts`); nothing stored is in local time.
+  // A duty with no times (leave, a day off) is the calendar day it is given for.
   date: string                      // YYYY-MM-DD
-  timeReference: TimeReference
+  timeReference: "UTC"
   reportTime?: string               // HH:MM
   debriefTime?: string              // HH:MM
 

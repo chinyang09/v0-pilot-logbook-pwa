@@ -58,29 +58,15 @@ const PRESET_CONFIG: Record<DashboardPreset, { short: string; days: number | "al
 const ALL_TIME_FROM_ISO = "1970-01-01"
 
 /**
- * The end of a preset period: the LATER of today's local and UTC dates. A
- * flight is keyed on the UTC date of its OUT, so west of UTC an evening
- * departure is already "tomorrow" — ending the period on the local date left
- * it out of every period until local midnight.
+ * Today, in UTC: what a flight is dated in, and so what a period runs to and
+ * is counted back from. Counted from the phone's own date, "28 days" in
+ * Singapore was a day short of flying every morning until 0800.
  */
 export function todayIso(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = (now.getMonth() + 1).toString().padStart(2, "0")
-  const d = now.getDate().toString().padStart(2, "0")
-  const local = `${y}-${m}-${d}`
-  const utc = now.toISOString().slice(0, 10)
-  return utc > local ? utc : local
+  return new Date().toISOString().slice(0, 10)
 }
 
-function isoDaysAgo(days: number): string {
-  const now = new Date()
-  now.setDate(now.getDate() - days)
-  const y = now.getFullYear()
-  const m = (now.getMonth() + 1).toString().padStart(2, "0")
-  const d = now.getDate().toString().padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
+const isoDaysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
 
 /** "16 Oct – 6 Nov", with the years once they differ. */
 function formatRangeLabel(fromIso: string, toIso: string): string {

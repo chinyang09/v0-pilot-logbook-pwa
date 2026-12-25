@@ -19,7 +19,7 @@
  */
 
 import type { Personnel } from "@/types/entities/crew.types";
-import { getCurrentUserPersonnel, getAllPersonnel, getAirportTimeInfo } from "@/lib/db";
+import { getCurrentUserPersonnel, getAllFlights, getAllPersonnel, getAirportTimeInfo } from "@/lib/db";
 import { suggestToLdg, type ToLdgSuggestion } from "./shared/to-ldg-suggestion";
 import {
   calculateNightTimeComplete,
@@ -47,7 +47,8 @@ function shiftHHMM(hhmm: string, offsetHours: number): string {
 import { parseDDMMYY } from "./shared/csv-split";
 import type { NormalizedDocument } from "./types";
 import { normalize } from "./shared/name-normalize";
-import { parseGeneratedAt, isPlannedDate } from "./shared/generated-at";
+import { parseGeneratedAt, isPlannedRow } from "./shared/generated-at";
+import { logbookFrame, rowToUtc, type FrameRow, type FrameWitness } from "./shared/report-clock";
 import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import {
   enrichAircraftBatch,
@@ -62,7 +63,7 @@ import { resolveCrewByName } from "./shared/crew-resolver";
 // ============================================================
 
 export interface ParsedLogbookSector {
-  /** UTC YYYY-MM-DD (logbook is already UTC). */
+  /** UTC YYYY-MM-DD. */
   date: string;
   /** Optional — logbook usually doesn't carry the flight number. */
   flightNumber?: string;
@@ -115,7 +116,7 @@ export interface ParsedLogbookSector {
   /** Source CSV/PDF line for diagnostics. */
   sourceLine: number;
   /**
-   * True when the row is dated after the report's generation date — a planned
+   * True when the row was still ahead when the report was generated — a planned
    * roster sector, NOT a flown flight. The times are scheduled (not actual),
    * there are no takeoff/landing counts, and pilot-flying is unknown. The
    * sector→ParsedSector mapper routes these to scheduledOut/In accordingly.
@@ -439,13 +440,47 @@ export async function parseLogbookV2(
 
     const newPersonnel: Personnel[] = [];
 
+    // Everything stored is UTC, so the rows are put in it before anything
+    // reads them (`report-clock.ts` — this report never says which clock it is in).
+    const offsetAt = (iata: string, at: number | null) => {
+      const airport = pickAirportAt(airportEnrich.enriched, iata, at);
+      return airport?.tz ? getAirportTimeInfo(airport.tz, new Date(at ?? Date.now())).offset : null;
+    };
+    const frameRows: FrameRow[] = rawRows.flatMap((r) => {
+      const depOffset = offsetAt(r.depIata, flightInstantMs(r.flightDate, r.outT));
+      const arrOffset = offsetAt(r.arrIata, flightInstantMs(r.flightDate, r.inT, r.outT));
+      if (depOffset === null || arrOffset === null) return [];
+      return [{ date: r.flightDate, outT: r.outT, inT: r.inT, blockT: r.blockT, dep: r.depIata, arr: r.arrIata, depOffset, arrOffset }];
+    });
+    const held: FrameWitness[] = (await getAllFlights()).map((f) => ({
+      date: f.date,
+      outTime: f.outTime,
+      departureIata: f.departureIata,
+      arrivalIata: f.arrivalIata,
+    }));
+    const { frame, evidence } = logbookFrame(doc.rawText, frameRows, held);
+    if (frame !== "UTC") {
+      for (const row of rawRows) {
+        const at = flightInstantMs(row.flightDate, row.outT);
+        const dep = offsetAt(row.depIata, at);
+        const arr = offsetAt(row.arrIata, at);
+        const utc = rowToUtc({ date: row.flightDate, outT: row.outT, inT: row.inT }, frame, { dep: dep ?? 8, arr: arr ?? dep ?? 8 });
+        row.flightDate = utc.date;
+        row.outT = utc.outT;
+        row.inT = utc.inT;
+      }
+      plan.warnings.push({
+        line: 0,
+        message: `This report's times are ${frame === "LOCAL_BASE" ? "in Singapore time" : "in local time at each airport"}, not UTC, and were converted. ${evidence}`,
+      });
+    }
+
     onProgress?.(70, "Building", "Building flight records…");
 
     for (const row of rawRows) {
       try {
         if (isSimRow(row)) {
-          // The logbook is already UTC, so the row's dep/arr times are the
-          // sim session's UTC window.
+          // The row's dep/arr times are the session's window.
           plan.simSessions.push({
             date: row.flightDate,
             duration: row.synthTime || row.blockT || "00:00",
@@ -468,7 +503,7 @@ export async function parseLogbookV2(
         }
 
         // A code names the airport it meant WHEN the sector flew (VTZ moved
-        // from VOVZ to VOVI on 17 Aug 2026). The logbook's times are UTC.
+        // from VOVZ to VOVI on 17 Aug 2026).
         const depAt = flightInstantMs(row.flightDate, row.outT);
         const arrAt = flightInstantMs(row.flightDate, row.inT, row.outT);
         const depAp = pickAirportAt(airportEnrich.enriched, row.depIata, depAt);
@@ -499,11 +534,11 @@ export async function parseLogbookV2(
           newPersonnel,
         });
 
-        // Rows dated after the report's generation are PLANNED roster sectors,
+        // Rows still ahead when the report was generated are PLANNED sectors,
         // not flown flights. Their times are scheduled — we must not hydrate
         // them as actual out/in/block/pilot-flying, and the expensive sun /
         // night computation below is skipped (no actuals to classify).
-        const planned = isPlannedDate(row.flightDate, plan.generatedAt);
+        const planned = isPlannedRow(row.flightDate, row.outT, row.inT, plan.generatedAt);
 
         // We don't compute night time here — the executor will run
         // recalculateFlightFields() once all derived inputs are known.

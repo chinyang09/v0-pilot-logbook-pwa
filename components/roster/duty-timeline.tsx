@@ -35,7 +35,8 @@ import { ActionRow } from "@/components/ui/action-row"
 import { formatDayAt } from "@/lib/utils/date"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { AlertTriangle, ChevronRight, Minus, Plus, X } from "lucide-react"
-import { currencyFindings, currencyLapses } from "@/lib/utils/roster/currency-lapses"
+import { currencyLapses } from "@/lib/utils/roster/currency-lapses"
+import { minimumOf, rosterFindings } from "@/lib/utils/roster/roster-findings"
 import type { Currency } from "@/types/entities/roster.types"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
@@ -47,21 +48,8 @@ import { formatMinutesDisplay } from "@/lib/utils/time"
 import { pointerState, REST_RULE_LABEL, type DutyBlock, type OpenRest, type RestBefore } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingSeries, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
-import { formatRestSpan, LONG_REST_MIN, restMinimumText } from "@/lib/utils/dashboard/duty-status"
+import { formatRestSpan, LONG_REST_MIN } from "@/lib/utils/dashboard/duty-status"
 
-/**
- * A rest's minimum as its rule reads ("10:00 + night", "12:00") — never the
- * span to the night's completion ("11:56"), which read as a miscount.
- */
-function minimumOf(
-  r: { requiredMinutes: number | null; minimumMinutes?: number; withNight?: boolean },
-  clock: (min: number) => string,
-  short = false,
-): string {
-  if (r.requiredMinutes == null) return ""
-  if (r.minimumMinutes === undefined) return clock(r.requiredMinutes)
-  return short ? clock(r.minimumMinutes) : restMinimumText({ requiredMinutes: r.requiredMinutes, minimumMinutes: r.minimumMinutes, withNight: r.withNight }, clock)
-}
 import type { ForecastResult, FTLLimits } from "@/types/entities/roster.types"
 
 const MIN = 60_000
@@ -157,7 +145,6 @@ interface RollingView {
   label: string
   /** The limit, minutes. */
   limit: number
-  limitName: string
   color: string
 }
 
@@ -310,10 +297,10 @@ export function DutyTimeline({
 
   const views: RollingView[] = useMemo(
     () => [
-      { key: "duty14", label: "Duty 14d", limit: limits.maxDuty14Days * 60, limitName: "14-day duty", color: FDP_COLORS.duty },
-      { key: "duty28", label: "Duty 28d", limit: limits.maxDuty28Days * 60, limitName: "28-day duty", color: FDP_COLORS.duty },
-      { key: "flight28", label: "Flight 28d", limit: limits.maxFlight28Days * 60, limitName: "28-day flight", color: FDP_COLORS.flight },
-      { key: "flight365", label: "Flight 12m", limit: limits.maxFlight365Days * 60, limitName: "12-month flight", color: FDP_COLORS.flight },
+      { key: "duty14", label: "Duty 14d", limit: limits.maxDuty14Days * 60, color: FDP_COLORS.duty },
+      { key: "duty28", label: "Duty 28d", limit: limits.maxDuty28Days * 60, color: FDP_COLORS.duty },
+      { key: "flight28", label: "Flight 28d", limit: limits.maxFlight28Days * 60, color: FDP_COLORS.flight },
+      { key: "flight365", label: "Flight 12m", limit: limits.maxFlight365Days * 60, color: FDP_COLORS.flight },
     ],
     [limits],
   )
@@ -705,60 +692,13 @@ export function DutyTimeline({
     return out
   }, [visible, xOf, duration])
 
-  // A breach of ANY limit, not only the tab being drawn — one hidden behind
-  // another tab was not shown at all. The first date per limit: a breach runs
-  // on day after day, and three rows of the same one said nothing more.
-  const exceedances = useMemo(() => {
-    const out: { view: RollingView; date: string; projected: number; limit: number; regulation: string }[] = []
-    for (const e of forecast?.exceedances ?? []) {
-      const v = views.find((x) => e.limitName.startsWith(x.limitName))
-      if (!v || out.some((o) => o.view.key === v.key)) continue
-      out.push({ view: v, date: e.date, projected: e.projected, limit: e.limit, regulation: e.limitName.match(/\((Reg [^)]+)\)/)?.[1] ?? "" })
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date))
-  }, [forecast, views])
-
-  // Para 5 — days off — read off the same blocks the chart draws (the what-if's
-  // when there is one). Listed from four weeks back: what is still to be flown,
-  // and the month a pilot is about to account for.
+  // What the schedule is heading for and what the roster breaks are the same
+  // question — "what is wrong, and when" —, the what-if's when there is one.
   const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks), [scenario, blocks])
-  // One list, in date order: what the schedule is heading for and what the
-  // roster breaks are the same question — "what is wrong, and when".
-  const findings = useMemo(() => {
-    const rows: { key: string; atMs: number; severity: "violation" | "caution"; text: string; source: string; series?: RollingKind; open?: Selection }[] = []
-    for (const e of exceedances) {
-      const at = Date.parse(`${e.date}T12:00:00Z`)
-      rows.push({
-        key: e.view.key,
-        atMs: at,
-        severity: "violation",
-        text: `${e.view.label} ${duration(e.projected * 60)}/${duration(e.limit * 60)}`,
-        source: e.regulation,
-        series: e.view.key,
-      })
-    }
-    for (const f of daysOffState.findings) {
-      if (f.atMs < nowMs - 28 * DAY) continue
-      rows.push({ key: `${f.rule}${f.atMs}`, atMs: f.atMs, severity: f.severity, text: f.label, source: `Para ${f.rule}` })
-    }
-    // An FDP that ran past its maximum and a rest that fell short, until the
-    // commander's discretion is recorded for them — or, ahead, a schedule
-    // that is not legal as it stands. A short rest was red on the chart and
-    // in no list (Dec 2026).
-    for (const b of scenario?.blocks ?? blocks) {
-      if (b.startMs < nowMs - 28 * DAY || b.kind !== "flight" || b.unlogged) continue
-      if (b.maxFdpMinutes > 0 && b.fdpMinutes > b.maxFdpMinutes && !b.extended) {
-        rows.push({ key: `fdp${b.id}`, atMs: b.startMs, severity: "violation", text: `FDP ${duration(b.fdpMinutes)}/${duration(b.maxFdpMinutes)}`, source: "Para 14", open: { kind: "duty", id: b.id } })
-      }
-      const r = b.restBefore
-      if (r?.status === "short" && !r.reduced && r.requiredMinutes != null) {
-        rows.push({ key: `rest${b.id}`, atMs: b.startMs, severity: "violation", text: `Rest ${duration(r.minutes)}, minimum ${minimumOf(r, duration)}`, source: r.rule?.startsWith("4") ? "Para 4" : "Para 3", open: { kind: "rest", id: b.id } })
-      }
-    }
-    // The documents: a duty that flies on an expired one, else one about to lapse.
-    for (const f of currencyFindings(currencies, scenario?.blocks ?? blocks, nowMs)) rows.push(f)
-    return rows.sort((a, b) => a.atMs - b.atMs).slice(0, 8)
-  }, [exceedances, daysOffState, nowMs, duration, currencies, scenario, blocks])
+  const findings = useMemo(
+    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration }).slice(0, 8),
+    [forecast, nowMs, duration, currencies, scenario, blocks],
+  )
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */
   const openFinding = (f: { atMs: number; series?: RollingKind; open?: Selection }) => {

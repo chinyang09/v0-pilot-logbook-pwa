@@ -13,7 +13,7 @@ export type CalendarSpan = string
 
 export const isYear = (span: CalendarSpan): boolean => span.length === 4
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 /** "December 2026", or the year alone. */
 export function spanName(span: CalendarSpan): string {
