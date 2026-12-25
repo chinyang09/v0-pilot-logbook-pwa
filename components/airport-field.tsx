@@ -9,6 +9,7 @@ import { useMemo, useState } from "react"
 import { SettingsRow } from "@/components/ui/settings-row"
 import { SuggestionList } from "@/components/ui/suggestion-list"
 import { useAirportByIcao, useAirportDatabase } from "@/hooks/data"
+import { placeName } from "@/lib/airports/place-name"
 import { getAirportByIata, getAirportByIcao, searchAirports } from "@/lib/db"
 
 /** The airports a code or a name could be, off the device's own list. */
@@ -48,7 +49,7 @@ export function AirportField({ label, icao, onChange }: { label: string; icao: s
     <>
       <SettingsRow
         label={label}
-        description={typed === null && icao ? airport?.city || airport?.name || undefined : undefined}
+        description={typed === null && icao ? airport ? placeName(airport.icao, airport.city, airport.name) : undefined : undefined}
         value={typed ?? icao}
         onChange={(text) => {
           setTyped(text)

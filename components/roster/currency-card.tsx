@@ -22,13 +22,13 @@ import { formatYMDMedium as formatDate } from "@/lib/utils/date"
 import { daysFigure } from "@/lib/utils/dashboard/currency-summary"
 
 /**
- * The icon carries the state on every row — never colour alone. Only a
- * FLAGGED row tints its figure: tinting the met ones too would paint the whole
- * list and leave the one that needs attention nothing to stand out against
- * (the dashboard's currency band follows the same rule).
+ * The icon carries the state on every row — never colour alone — and only a
+ * FLAGGED row is lit, icon and figure (the dark cockpit): ten green shields
+ * down a list with nothing wrong in it left the amber one little to stand out
+ * against.
  */
 const STATUS: Record<CurrencyStatus, { icon: typeof ShieldCheck; text: string; label: string }> = {
-  valid: { icon: ShieldCheck, text: "text-status-valid", label: "Valid" },
+  valid: { icon: ShieldCheck, text: "text-muted-foreground", label: "Valid" },
   warning: { icon: ShieldAlert, text: "text-status-warning", label: "Expiring Soon" },
   critical: { icon: ShieldAlert, text: "text-status-critical", label: "Critical" },
   expired: { icon: ShieldX, text: "text-status-error", label: "Expired" },

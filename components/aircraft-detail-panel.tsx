@@ -162,6 +162,13 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
       onSave={() => void handleSave()}
       onCancel={handleCancel}
     >
+      {/* The pilot's own first: when they last flew it, then where it is, and what
+          they noted wrong with it. Its register entry is under them. */}
+      {aircraft.registration && <AircraftHistory registration={aircraft.registration} />}
+      {/* Where it is now — checked on a tap, never stored. */}
+      {aircraft.registration && <AircraftNowSection registration={aircraft.registration} />}
+      {aircraft.registration && <AircraftDefects registration={aircraft.registration} />}
+
       <FormSection title="Details">
         <SettingsRow
           label="Registration"
@@ -211,30 +218,20 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
         />
       </FormSection>
 
-      {/* Where it is now — checked on a tap, never stored. */}
-      {aircraft.registration && <AircraftNowSection registration={aircraft.registration} />}
-      {/* The pilot's own: when they last flew it, and what they noted wrong with it. */}
-      {aircraft.registration && <AircraftHistory registration={aircraft.registration} />}
-      {aircraft.registration && <AircraftDefects registration={aircraft.registration} />}
-
       {displayType ? (
         <FormSection title="Type Information">
-          <SettingsRow label="Description" value={displayType.description} readOnly />
-          <SettingsRow label="WTC" value={displayType.wtc} readOnly />
-          <SettingsRow label="WTG" value={displayType.wtg} readOnly />
           <SettingsRow label="Manufacturer" value={displayType.manufacturer} readOnly />
           <SettingsRow
             label="Category"
             value={`${displayType.category} · ${displayType.engineCount} × ${displayType.engineType}`}
             readOnly
           />
+          <SettingsRow label="Wake" value={wakeOf(displayType)} readOnly />
         </FormSection>
       ) : (
-        (aircraft.shortDescription || aircraft.wtc || aircraft.wtg || aircraft.manufacturerCode) && (
+        (aircraft.wtc || aircraft.wtg || aircraft.manufacturerCode) && (
           <FormSection title="Type Information">
-            {aircraft.shortDescription && <SettingsRow label="Description" value={aircraft.shortDescription} readOnly />}
-            {aircraft.wtc && <SettingsRow label="WTC" value={aircraft.wtc} readOnly />}
-            {aircraft.wtg && <SettingsRow label="WTG" value={aircraft.wtg} readOnly />}
+            {(aircraft.wtc || aircraft.wtg) && <SettingsRow label="Wake" value={wakeOf(aircraft)} readOnly />}
             {aircraft.manufacturerCode && <SettingsRow label="Manufacturer" value={aircraft.manufacturerCode} readOnly />}
           </FormSection>
         )
@@ -242,6 +239,10 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
     </DetailFormPanel>
   )
 }
+
+/** "Medium · Group D": the category in a word, and the group where there is one. */
+const WAKE: Record<string, string> = { L: "Light", M: "Medium", H: "Heavy", J: "Super" }
+const wakeOf = (t: { wtc?: string; wtg?: string }) => [WAKE[t.wtc ?? ""] ?? t.wtc, t.wtg && `Group ${t.wtg}`].filter(Boolean).join(" · ")
 
 /**
  * The aeroplane's last flight — landed, in the air or not yet left, and the

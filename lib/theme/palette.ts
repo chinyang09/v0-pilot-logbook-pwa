@@ -318,7 +318,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     // Dimmed off-white: a large field of #fff is what costs dark adaptation.
     foreground = ink(0.9)
     secondaryForeground = ink(0.82)
-    muted = ensureContrast(ink(0.66), [card, raised], 4.5, 1)
+    muted = ink(0.66)
   } else {
     // The Claude app's light theme, measured (Dec 2026): a band #f0eeec
     // (L 0.951) over a sheet #f9f9f6 (0.982), the header's buttons and the
@@ -338,7 +338,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     chromeControl = card
     foreground = ink(0.22)
     secondaryForeground = ink(0.32)
-    muted = ensureContrast(ink(0.47), [card, raised, background], 4.5, -1)
+    muted = ink(0.47)
   }
 
   // The accent carries text (links, the scheduled-flight card, "Undo"), so it
@@ -351,6 +351,11 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     c: seed.accentChroma * 0.35,
     h: seed.accentHue,
   })
+  // Secondary text lands on a control too (an unselected tab): checked on the
+  // cards alone it read 4.2:1 there in the dark (axe, 25 Dec 2026). A row
+  // washed in the accent carries `text-foreground/80` instead — lifting every
+  // grey to clear that wash would leave little between it and the ink.
+  muted = ensureContrast(muted, [card, raised, background, control], 4.5, dark ? 1 : -1)
   const primary = ensureContrast(
     // On a light ground the accent is LOW (it must read as text on white),
     // and at the seed's chroma a low blue read as black beside the ink (the

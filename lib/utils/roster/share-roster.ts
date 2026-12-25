@@ -11,7 +11,7 @@
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { formatDayAt } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -63,7 +63,7 @@ function legsOf(flights: readonly FlightLog[]): Leg[] {
     if (f.deletedAt != null || !f.date || getEntryType(f) === "simulator") continue
     const outMs = f.outTime ? flightInstantMs(f.date, f.outTime) : scheduledOutMs(f)
     if (outMs === null) continue
-    const inMs = f.inTime ? flightInstantMs(f.date, f.inTime, f.outTime || f.scheduledOut) : scheduledInMs(f)
+    const inMs = expectedInMs(f)
     let reportMs: number | null = null
     if (f.reportTime) {
       const at = flightInstantMs(f.date, f.reportTime)
@@ -194,12 +194,6 @@ export function rosterShareText(input: RosterShareInput): string {
     return `${name} · ${r.title}${r.detail ? `\n${r.detail}` : ""}`
   })
   return [`My roster, ${formatDayAt(dayStart(first) + DAY / 2, zone, { weekday: false, year: false })} – ${formatDayAt(dayStart(last) + DAY / 2, zone, { weekday: false, year: false })}`, `${zoneName} time`, "", lines.join("\n\n")].join("\n")
-}
-
-/** What home calls it: "Bali", not "Denpasar-Bali Island". */
-export function homeName(code: string, city: string | undefined, name: string | undefined): string {
-  if (code === "WADD") return "Bali"
-  return city?.replace(/-[^-]*Island$/, "") || name || code
 }
 
 /** Every airport the text could name, for reading them once. */

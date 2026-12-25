@@ -19,6 +19,7 @@ import { useExperience } from "@/hooks/data/use-experience"
 import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useOpenBeside } from "@/hooks/use-open-beside"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { syncService } from "@/lib/sync"
@@ -51,6 +52,8 @@ export default function ExperiencePage() {
     },
     [router, setPeriod],
   )
+
+  useOpenBeside(!isLoading && experience.types[0] ? `type:${experience.types[0].type}` : null)
 
   // While a NEW entry's form is open, data-driven re-syncs must not replace it
   // — but choosing another row ends it (the currencies page's rule).

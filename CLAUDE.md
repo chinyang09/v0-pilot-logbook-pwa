@@ -62,6 +62,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 |---|---|
 | `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
+| `lib/utils/roster/__tests__/duty-break.test.ts`, `lib/airports/__tests__/place-name.test.ts` | where one duty ends and the next begins (eight hours on the ground; a rest cut to 8:00 a finding, never a day-long duty); what a place is called, off the bundled airports |
 | `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
@@ -7459,6 +7460,23 @@ what is wrong with it. Months are HOME's, by the report. What is wrong is
 `rosterFindings` (`roster-findings.ts`), the ONE list the FDP page draws too;
 a row goes there.
 
+### Where a duty ends, names, and half-empty screens (25 Dec 2026)
+
+Random rosters through the real pipeline (800 months, five phone time zones) and
+random reports through the real parser (11,202 sectors in three clocks). The
+reports came back exact and nothing depended on the phone's zone. What was wrong:
+
+| | Rule |
+|---|---|
+| one duty or two | `DUTY_BREAK_MINUTES` (`fdp-calculator.ts`): eight hours on the ground between sectors ends a duty, as `dutyFlights`, Share Roster and Add to Roster have it. It was TEN hours debrief to report, the minimum rest, so a rest a delay had cut to 9:30, or the commander to 8:00 (para 3(2)), was never a rest: the two duties read as one of twenty hours and more, and past a day its end wrapped onto the day before. Never a day long. The owner's history has nothing between 3 and 14 hours, so no past duty moved |
+| when a flight gets in | `expectedInMs` (`flight-day.ts`): IN, else OUT and the planned block, else the schedule. Next Leg's date, the roster sent home, leave over a trip and how long the engines were off read the SCHEDULED IN of a leg gone late |
+| a place | `placeName` (`lib/airports/place-name.ts`): the database's city is the town the field stands in — Xianyang, Duong Dong, Angeles City, "Denpasar-Bali Island". Under the codes on the Flight Deck, in Share Roster and the month ahead; searched in the logbook too. An AIRPORT is still named by the database's `name` |
+| a tablet | `useOpenBeside`: a list page opens on the row most likely wanted (the document soonest gone, the latest flight, the type most flown, the favourite or most recent aeroplane, airport, captain) as the logbook and Notes do; half the screen said "Select a …". Import & Export is two columns from 56rem |
+| Aircraft | a row says "Flown 8× · 23 Dec 26" where it said WTC:M, WTG:D and L2J; its page leads with Flown by You, the register entry last; no rail for one letter |
+| Currencies | a document in date is unlit (dark cockpit): ten green shields stood round the amber one |
+| dark greys | `--muted-foreground` clears 4.5:1 on a control too; a selected row's second line is `text-foreground/80` |
+| Legality Check | its clock follows the display's until one is chosen, read as it stands: at mount, from a cold start, the settings had not loaded and it asked in UTC |
+
 ### The design audit's rules (Android and iOS, Dec 2026)
 
 From the owner's "Fix the design audit" (the audit doc: 10 bugs, 16
@@ -8531,3 +8549,8 @@ When making changes, be aware of these high-impact files:
 - Do not read a report's "Generated on" as UTC (it is Singapore's clock), or call a sector flown because its DATE is not after the report's (`isPlannedRow`)
 - Do not count a period back from the phone's date — `todayIso` is UTC
 - Do not work out a roster's findings anywhere but `rosterFindings`
+- Do not take the minimum rest as the line between two duties — `DUTY_BREAK_MINUTES`; a rest too short has to exist to be said
+- Do not read `scheduledInMs` for when a flight gets in — `expectedInMs`; the scheduled IN is for the schedule
+- Do not print an airport's `city` to a pilot — `placeName`
+- Do not seed state from the preferences at mount (`useState(() => display.…)`) — they load after the first render; keep the pilot's choice in state and fall back to the setting as it stands
+- Do not select a row for a tablet by an effect of your own — `useOpenBeside`: once per visit, never over a pick, never explicit

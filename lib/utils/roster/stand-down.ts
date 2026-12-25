@@ -17,7 +17,7 @@
 
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -78,7 +78,7 @@ export function dutiesOnDays(flights: readonly FlightLog[], entries: readonly Sc
     if (f.deletedAt != null || !f.date) continue
     const outMs = f.outTime ? flightInstantMs(f.date, f.outTime) : scheduledOutMs(f)
     if (outMs === null) continue
-    const inMs = (f.inTime ? flightInstantMs(f.date, f.inTime, f.outTime || f.scheduledOut) : scheduledInMs(f)) ?? outMs
+    const inMs = expectedInMs(f) ?? outMs
     if (getEntryType(f) === "simulator") {
       const day = homeDayOf(outMs)
       if (inRange(day) && !f.outTime && !f.signature && !f.isLocked) out.push({ id: f.id, label: f.simSessionCode || "Simulator", startMs: outMs, day, flightIds: [f.id], entryIds: [] })

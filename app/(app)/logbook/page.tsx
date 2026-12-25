@@ -3,6 +3,7 @@
 import { findEntries, flightSearchFields, matchesTerms, prepareTerm, searchMinutes, squashFields, type SearchKnowledge } from "@/lib/utils/logbook-search"
 import { crewCardResolver } from "@/lib/utils/crew-history"
 import { countryName } from "@/lib/utils/country-name"
+import { placeName } from "@/lib/airports/place-name"
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { usePreferences } from "@/components/providers/preferences-provider"
@@ -539,7 +540,7 @@ export default function LogbookPage() {
     return {
       placesOf: (icao) => {
         const a = airports.get(icao.toUpperCase())
-        return a ? [a.name.replace(/\s+(International\s+)?Airport$/i, ""), a.city, a.state, countryName(a.country)] : []
+        return a ? [a.name.replace(/\s+(International\s+)?Airport$/i, ""), a.city, placeName(a.icao, a.city), a.state, countryName(a.country)] : []
       },
       cardNameOf: (id, name) => nameOf.get(cardOf(id, name) ?? "") ?? null,
     }

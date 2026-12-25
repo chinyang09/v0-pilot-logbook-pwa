@@ -24,8 +24,7 @@ import { cn } from "@/lib/utils"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
-import { flightInstantMs } from "@/lib/airports/code-changes"
-import { scheduledInMs } from "@/lib/utils/flight-day"
+import { expectedInMs } from "@/lib/utils/flight-day"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { lookup } from "@/lib/lookup/client"
 import { FormSection } from "@/components/ui/form-section"
@@ -107,7 +106,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   const own = React.useMemo(() => {
     const b = q.before ? withProvisionalTimes([q.before])[0] : null
     if (!b || !reg || normalizeRegistration(b.aircraftReg || "") !== reg || b.arrivalIcao !== q.dep) return null
-    const inMs = b.inTime ? flightInstantMs(b.date, b.inTime, b.outTime) : scheduledInMs(b)
+    const inMs = expectedInMs(b)
     return inMs === null ? null : { flightNumber: b.flightNumber || "your last sector", inMs, landed: !!b.inTime }
   }, [q.before, q.dep, reg])
 

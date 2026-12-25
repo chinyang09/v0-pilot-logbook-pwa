@@ -13,10 +13,11 @@ import { SelectRow } from "@/components/ui/settings-row"
 import { ActionRow } from "@/components/ui/action-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useScheduleEntries } from "@/hooks/data"
+import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useCheckTimes } from "@/hooks/use-check-times"
-import { homeName, rosterPlaces, rosterShareText } from "@/lib/utils/roster/share-roster"
+import { rosterPlaces, rosterShareText } from "@/lib/utils/roster/share-roster"
 import { shareText } from "@/lib/utils/share-flight"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
@@ -62,7 +63,7 @@ export function ShareRoster({ flights }: { flights: readonly FlightLog[] }) {
         days: Number(days),
         placeOf: (code) => {
           const a = airports.get(code)
-          return homeName(code, a?.city, a?.name)
+          return placeName(code, a?.city, a?.name)
         },
         timesOn,
         clock: (ms) => formatInstant(ms, { ...display, useZuluTime: false }, HOME_ZONE),

@@ -10,6 +10,10 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useOpenBeside } from "@/hooks/use-open-beside"
+import { useFlights } from "@/hooks/data/use-flights"
+import { isOperatedFlight } from "@/lib/utils/entry-type"
+import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { FlightDetail } from "@/components/flight-detail"
 import { syncService } from "@/lib/sync"
 import { SummaryActions } from "@/components/dashboard/dashboard-actions"
@@ -36,6 +40,9 @@ export default function SummaryPage() {
   // MAIN / DETAIL: a flight row opens the flight in the detail panel.
   const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
   const isDesktop = useIsDesktop()
+  // The latest flown, the top of the period's list.
+  const { flights } = useFlights()
+  useOpenBeside(useMemo(() => flights.find((f) => isOperatedFlight(f) && isFlownFlight(f))?.id, [flights]))
   useEffect(() => {
     setDetailContent(
       selectedId ? (

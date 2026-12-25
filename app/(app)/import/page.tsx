@@ -113,95 +113,106 @@ export default function ImportPage() {
 
   return (
     <PageContainer title="Import & Export">
-      <div className="mx-auto max-w-2xl space-y-4 px-panel pt-4">
-        {element}
-        <FormSection title="Import">
-          <button
-            type="button"
-            onClick={open}
-            disabled={working}
-            onDragOver={(e) => {
-              e.preventDefault()
-              e.dataTransfer.dropEffect = "copy"
-              if (!over) setOver(true)
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => {
-              e.preventDefault()
-              setOver(false)
-              if (!working) take(Array.from(e.dataTransfer.files))
-            }}
-            aria-label="Choose files to import, or drop them here"
-            className={cn(
-              "m-3 flex w-[calc(100%-1.5rem)] flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors",
-              over ? "border-primary bg-primary/10" : "border-border hover:bg-secondary/40 active:bg-secondary/40",
+      {element}
+      <div className="@container px-panel pt-4">
+        {/* Wide enough, two columns — what is brought in and sent out, and what
+           the roster holds; one otherwise, the roster straight after its import. */}
+        <div className="grid gap-4 @4xl:grid-cols-2 @4xl:items-start">
+          <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-4">
+            <div className="order-1">
+              <FormSection title="Import">
+                <button
+                  type="button"
+                  onClick={open}
+                  disabled={working}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    e.dataTransfer.dropEffect = "copy"
+                    if (!over) setOver(true)
+                  }}
+                  onDragLeave={() => setOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setOver(false)
+                    if (!working) take(Array.from(e.dataTransfer.files))
+                  }}
+                  aria-label="Choose files to import, or drop them here"
+                  className={cn(
+                    "m-3 flex w-[calc(100%-1.5rem)] flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors",
+                    over ? "border-primary bg-primary/10" : "border-border hover:bg-secondary/40 active:bg-secondary/40",
+                  )}
+                >
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary">
+                    {working ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileUp className="h-5 w-5 text-muted-foreground" />}
+                  </span>
+                  <span className="text-sm font-semibold">{working ? "Reading…" : over ? "Drop to Import" : "Drop Files or Tap to Choose"}</span>
+                  <span className="grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-left text-xs">
+                    {READS.map(([label, kind]) => (
+                      <span key={label} className="contents">
+                        <span className="text-foreground">{label}</span>
+                        <span className="text-right text-muted-foreground">{kind}</span>
+                      </span>
+                    ))}
+                  </span>
+                  <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
+                </button>
+              </FormSection>
+
+            </div>
+            <div className="order-3">
+              <ShareRoster flights={flights} />
+            </div>
+            <div className="order-4">
+              <FormSection title="Export">
+                <ChoicePicker
+                  label="Logbook as PDF"
+                  value={"" as Part}
+                  options={parts}
+                  onValueChange={(part) => void printLogbook(part)}
+                  disabled={entries === 0 || printing}
+                  className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">Logbook as PDF</span>
+                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign, totals on every page"}</span>
+                  </span>
+                  {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+                </ChoicePicker>
+                <button
+                  type="button"
+                  onClick={exportLogbook}
+                  disabled={entries === 0}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+                >
+                  <Download className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">Logbook as CSV</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </FormSection>
+            </div>
+          </div>
+          <div className="order-2 space-y-4 empty:hidden">
+            <MonthAhead />
+            {roster && (
+              <FormSection title="Last Roster">
+                {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, "UTC")} ${formatZulu(roster.generatedAt, preferences.display)}`} />}
+                <ReadOnlyRow label="Covers" value={formatDayRange(roster.range.start, roster.range.end)} />
+                {roster.changes.length > 0 ? (
+                  <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />
+                ) : (
+                  <ReadOnlyRow label="Changes" value="None" />
+                )}
+                {roster.documents && roster.documents.length > 0 && <DocumentChangesList documents={roster.documents} rowClassName="row-divider px-4 py-3" />}
+              </FormSection>
             )}
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary">
-              {working ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileUp className="h-5 w-5 text-muted-foreground" />}
-            </span>
-            <span className="text-sm font-semibold">{working ? "Reading…" : over ? "Drop to Import" : "Drop Files or Tap to Choose"}</span>
-            <span className="grid w-full max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-left text-xs">
-              {READS.map(([label, kind]) => (
-                <span key={label} className="contents">
-                  <span className="text-foreground">{label}</span>
-                  <span className="text-right text-muted-foreground">{kind}</span>
-                </span>
-              ))}
-            </span>
-            <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
-          </button>
-        </FormSection>
-
-        <MonthAhead />
-
-        {roster && (
-          <FormSection title="Last Roster">
-            {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, "UTC")} ${formatZulu(roster.generatedAt, preferences.display)}`} />}
-            <ReadOnlyRow label="Covers" value={formatDayRange(roster.range.start, roster.range.end)} />
-            {roster.changes.length > 0 ? (
-              <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />
-            ) : (
-              <ReadOnlyRow label="Changes" value="None" />
-            )}
-            {roster.documents && roster.documents.length > 0 && <DocumentChangesList documents={roster.documents} rowClassName="row-divider px-4 py-3" />}
-          </FormSection>
-        )}
-
-        <ShareRoster flights={flights} />
-
-        <FormSection title="Export">
-          <ChoicePicker
-            label="Logbook as PDF"
-            value={"" as Part}
-            options={parts}
-            onValueChange={(part) => void printLogbook(part)}
-            disabled={entries === 0 || printing}
-            className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
-          >
-            <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">Logbook as PDF</span>
-              <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign, totals on every page"}</span>
-            </span>
-            {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
-          </ChoicePicker>
-          <button
-            type="button"
-            onClick={exportLogbook}
-            disabled={entries === 0}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
-          >
-            <Download className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">Logbook as CSV</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown left out` : ""}`}
-              </span>
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-          </button>
-        </FormSection>
+          </div>
+        </div>
       </div>
     </PageContainer>
   )

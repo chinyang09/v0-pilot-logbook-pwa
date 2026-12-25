@@ -14,6 +14,7 @@ import { CurrencyCard, CurrencyDetailPanel } from "@/components/roster"
 import { PanelLoading } from "@/components/ui/page-loading"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useOpenBeside } from "@/hooks/use-open-beside"
 import type { Currency, CurrencyWithStatus } from "@/types/entities/roster.types"
 import { deleteCurrency, restoreCurrency } from "@/lib/db"
 import { showUndoToast } from "@/lib/utils/undo-toast"
@@ -40,6 +41,8 @@ export default function CurrenciesPage() {
       current: byExpiry.filter((c) => c.status === "valid"),
     }
   }, [currencies])
+
+  useOpenBeside((attention[0] ?? current[0])?.id)
 
   const selected = useMemo(
     () => currencies.find((c) => c.id === selectedId) ?? null,

@@ -113,12 +113,13 @@ const nextAfter = (after: number, ms: number) => {
   return after + (gap === 0 ? DAY : gap)
 }
 
-function savedFrame(zulu: boolean): Frame {
+function savedFrame(): Frame | null {
   try {
     const kept = localStorage.getItem(FRAME_KEY)
-    if (kept === "sgt" || kept === "utc") return kept
-  } catch {}
-  return zulu ? "utc" : "sgt"
+    return kept === "sgt" || kept === "utc" ? kept : null
+  } catch {
+    return null
+  }
 }
 
 export function LegalityCheckPanel({
@@ -142,7 +143,11 @@ export function LegalityCheckPanel({
   const { display } = usePreferences().preferences
   const timesOn = useCheckTimes()
   const [openedAt] = useState(() => Date.now())
-  const [frame, setFrame] = useState<Frame>(() => savedFrame(display.useZuluTime))
+  // Chosen here before, else the display's own — read as it stands, not once
+  // at mount: opened from a cold start the settings had not loaded yet, and
+  // the form asked in UTC of a pilot who reads local time.
+  const [chosen, setChosen] = useState<Frame | null>(savedFrame)
+  const frame: Frame = chosen ?? (display.useZuluTime ? "utc" : "sgt")
   const [entries, setEntries] = useState<Entry[]>(() => initial?.entries ?? [firstEntry(openedAt, dutyPeriods)])
   // Asked for once, then kept up with every change: "and if I report at seven?"
   const [checked, setChecked] = useState(initial?.checked ?? false)
@@ -154,7 +159,7 @@ export function LegalityCheckPanel({
   }, [entries, checked, onDraft])
 
   const chooseFrame = (next: Frame) => {
-    setFrame(next)
+    setChosen(next)
     try {
       localStorage.setItem(FRAME_KEY, next)
     } catch {}
