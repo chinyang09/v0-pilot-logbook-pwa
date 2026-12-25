@@ -19,7 +19,7 @@ import { Moon, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
-import { dayOffDate, tonnes, type LegSun } from "@/lib/utils/dashboard/deck-widgets"
+import { tonnes, type LegSun } from "@/lib/utils/dashboard/deck-widgets"
 import { CardTable, type CardRow } from "./faces"
 import { WidgetLabel } from "./widget"
 import type { FlightBrief } from "./model"
@@ -161,6 +161,16 @@ function RunPills({ day, tone }: { day: number; tone: string }) {
   )
 }
 
+const homeDay = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10)
+
+/** "21 – 22 Nov", "29 Nov", and once it has begun "until 22 Nov". */
+function offRun(run: { from: string; to: string }, today: string): string {
+  const day = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
+  if (run.from === today) return run.to === today ? "today" : `until ${day(run.to)}`
+  if (run.from === run.to) return day(run.from)
+  return run.from.slice(0, 7) === run.to.slice(0, 7) ? `${Number(run.from.slice(8))} – ${day(run.to)}` : `${day(run.from)} – ${day(run.to)}`
+}
+
 export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols: number; rows: number } }) {
   const d = brief.extras.daysOff
   const tone = daysOffTone(brief) ?? ""
@@ -171,7 +181,7 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
   const runLit = runTone === "fail" ? "text-destructive" : runTone === "caution" ? "text-status-warning" : "text-foreground"
   const short = size.rows < 0.75
   const roomy = size.cols >= 2.5
-  const next = d?.nextOff ? formatDay(dayOffDate(d.nextOff), { weekday: false, year: false }) : null
+  const next = d?.coming ? offRun(d.coming, homeDay(brief.pointerMs ?? brief.now)) : null
   return (
     <>
       <WidgetLabel title right={short && next && roomy ? <span className="text-[11px] font-semibold text-muted-foreground">Off {next}</span> : undefined}>
@@ -212,10 +222,11 @@ export function DaysOffFace({ brief, size }: { brief: FlightBrief; size: { cols:
 export function DaysOffBody({ brief }: { brief: FlightBrief }) {
   const d = brief.extras.daysOff
   if (!d) return <p className="py-1 text-[13px] text-muted-foreground">No duty chosen</p>
+  const today = homeDay(brief.pointerMs ?? brief.now)
   const rows: CardRow[] = [
+    { label: d.coming?.from === today ? "Off" : "Next Off", value: d.coming ? offRun(d.coming, today) : "None rostered" },
     { label: "This Duty", value: d.runDay !== null ? `Day ${d.runDay} of 7` : "—", sub: "Para 5(4)(a)", tone: d.runDay !== null && d.runDay > 7 ? "fail" : d.runDay === 7 ? "caution" : undefined },
-    { label: "Last Day Off", value: d.lastOff ? formatDay(dayOffDate(d.lastOff), { year: false }) : "—" },
-    { label: "Next Day Off", value: d.nextOff ? formatDay(dayOffDate(d.nextOff), { year: false }) : "None rostered" },
+    ...(d.nextOff && d.nextOff.date !== d.coming?.from ? [{ label: "After This Duty", value: formatDay(d.nextOff.date, { year: false }) }] : []),
     // As the tile colours them: short of 5(4)(b)'s two is a violation (red),
     // 5(4)(c) under six red and six or seven amber (it read amber where the tile read red).
     { label: "In 14 Days", value: `${d.in14}`, sub: "At least 2 · para 5(4)(b)", tone: d.in14 < 2 ? "fail" : undefined },

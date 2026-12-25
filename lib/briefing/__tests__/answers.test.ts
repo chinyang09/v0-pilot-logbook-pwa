@@ -224,6 +224,37 @@ describe("frequencies along the plan", () => {
     // Another day's route: kept, and listed apart.
     expect(others).toEqual([{ fir: "", wp: "ELALO", freq: "124.05" }])
   })
+  it("one with no waypoint is where the pilot wrote it, by its FIR's own code", () => {
+    // TR124 leaves Singapore into WMFC: the first is Singapore's own, before any waypoint.
+    const notes = [
+      { fir: "WSJC (SG)", wp: "", freq: "133.8" },
+      { fir: "WMFC", wp: "VMR", freq: "133.25" },
+      { fir: "WSJC", wp: "RAXIM", freq: "134.4" },
+      { fir: "VVHM (HCM)", wp: "DUDIS", freq: "120.9" },
+      { fir: "VVHM", wp: "", freq: "128.175" },
+      { fir: "", wp: "ZGHA", freq: "119.65" },
+      { fir: "", wp: "", freq: "121.85" },
+    ]
+    const { points, others } = frequencyPlan(tr124, notes)
+    expect(others).toEqual([])
+    const kept = points.filter((p) => p.freq).map((p) => [p.fir, p.wp, p.freq])
+    expect(kept.map((k) => k[2])).toEqual(["133.8", "133.25", "134.4", "120.9", "128.175", "119.65", "121.85"])
+    expect(points[0]).toMatchObject({ fir: "WSJC", wp: "", freq: "133.8", elapsedMin: null })
+    expect(kept[4].slice(0, 2)).toEqual(["VVHM", ""])
+    // Changing RAXIM's leaves Singapore's own alone.
+    const order = points.filter((p) => !p.note).map((p) => p.wp)
+    const next = withFrequency(notes, { wp: "RAXIM", fir: "WSJC", freq: "134.4" }, "134.9", order)
+    expect(next.filter((n) => n.fir.startsWith("WSJC")).map((n) => n.freq)).toEqual(["133.8", "134.9"])
+  })
+  it("a FIR alone still marks the boundary into it, and goes when that is changed", () => {
+    const notes = [{ fir: "VVHM", wp: "", freq: "120.9" }]
+    const { points } = frequencyPlan(tr124, notes)
+    const into = points.find((p) => p.boundary && p.fir === "VVHM")!
+    expect(into.freq).toBe("120.9")
+    expect(withFrequency(notes, into, "120.7", [into.wp])).toEqual([{ fir: "VVHM", wp: into.wp, freq: "120.7" }])
+    // The FIR it leaves from is not the boundary back into it.
+    expect(frequencyPlan(tr124, [{ fir: "WSJC", wp: "", freq: "133.8" }]).points[0].freq).toBe("133.8")
+  })
   it("adds a missed one where the plan flies it, and takes a blank one off", () => {
     const order = ["VMR", "RAXIM", "DUDIS"]
     const kept = [

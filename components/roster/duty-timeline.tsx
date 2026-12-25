@@ -252,6 +252,7 @@ export function DutyTimeline({
   scenario = null,
   onClearScenario,
   currencies = NO_CURRENCIES,
+  held,
   onRecord,
 }: {
   blocks: DutyBlock[]
@@ -263,6 +264,8 @@ export function DutyTimeline({
   onRecord?: (selection: string) => void
   /** The pilot's documents: each lapse is a marker, and a duty flown on one is a finding. */
   currencies?: readonly Currency[]
+  /** Home dates held by a standby with no hours: not days off. */
+  held?: ReadonlySet<string>
 }) {
   const blocks = scenario?.blocks ?? logged
   const removed = useMemo(() => scenario?.removed ?? [], [scenario])
@@ -694,10 +697,10 @@ export function DutyTimeline({
 
   // What the schedule is heading for and what the roster breaks are the same
   // question — "what is wrong, and when" —, the what-if's when there is one.
-  const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks), [scenario, blocks])
+  const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks, { held }), [scenario, blocks, held])
   const findings = useMemo(
-    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration }).slice(0, 8),
-    [forecast, nowMs, duration, currencies, scenario, blocks],
+    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration, held }).slice(0, 8),
+    [forecast, nowMs, duration, currencies, scenario, blocks, held],
   )
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */

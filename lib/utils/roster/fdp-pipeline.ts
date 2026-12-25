@@ -14,6 +14,7 @@ import { DEFAULT_FTL_LIMITS, type DutyPeriod, type ScheduleEntry } from "@/types
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { heldDatesOf } from "@/lib/utils/roster/days-off"
 import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
 import {
   buildPlannedDuties,
@@ -48,6 +49,8 @@ export interface FDPPipelineResult {
   forecast: ReturnType<typeof forecastExceedances>
   restViolations: DutyPeriod[]
   restUntilLegal: RestUntilLegalResult | null
+  /** Home dates a standby holds with no hours on it (a Backup day): no duty to draw, and no day off (`days-off.ts`). */
+  heldDates: ReadonlySet<string>
   failed: boolean
 }
 
@@ -111,6 +114,7 @@ export function runFDPPipeline(
 
   return {
     allDutyPeriods: withRest,
+    heldDates: heldDatesOf(scheduleEntries),
     scheduleDutyPeriods: scheduleDPs,
     plannedDutyPeriods: plannedDPs,
     pastDuties,

@@ -7635,9 +7635,26 @@ app can show was listed off its source and judged by one rule:
   (`heldLine`, `DetailFormPanel`), now that no description stands there.
 
 Found on the same walk: a DAY OFF is dated at home by the day it mostly is
-(`dayOffDate`, `deck-widgets.ts`) — on Zulu the Flight Deck read "Off 23 Dec" during
+(since `DayOff.date`, below) — on Zulu the Flight Deck read "Off 23 Dec" during
 the duty of 23 Dec; and Import & Export counted comparisons whose flight is gone
 ("2 flights differ" over a page with none).
+
+### The whole logbook, replayed (25 Dec 2026)
+
+All 378 entries, the roster, 105 crew and 21 briefings put into the app, and
+the duty status run at 2,242 moments of nineteen months as they stood at the
+time: phase, sector, FDP maximum and rest clock right at every one, and the
+Summary, Experience and the CSV agreeing to the minute. What was wrong:
+
+| Was | Is |
+|---|---|
+| a Backup day (BKUP, a standby with no hours printed) counted as a day off, all seventeen of them | `heldDatesOf` (`days-off.ts`), carried on the pipeline's result (`heldDates`) to every reader of para 5: not a day off, and a day worked in the run of seven. Tested against every off day the company rostered: no false finding in eighteen months. An "Available Day" is left as free: held, June 2025 would have been a breach |
+| a day off dated by the middle of its 34 hours: off the 1st for a landing at 0010 on it, where the roster has the 2nd | `DayOff.date`, the day free from midnight to midnight at home. December 2026 and January 2027 match the roster date for date |
+| Days Off said the one AFTER the next duty: "Off 29 Nov" on the 20th, with the 21st and 22nd off | `daysOffAt`'s `coming`: the next RUN from the pointer, "21 – 22 Nov", "until 26 Dec" once in it |
+| after landing, "Complete · 29 Jul" over "Next duty in 35:20" | the state is the duty shown: Off Duty before it. On a held date, **Standby Day** |
+| TR135, 0055 to 0820 at home, carried no fatigue word: para 4 reads the take-off and landing alone | "Night" / "Through the night" (`isOvernight`, the month ahead's own rule) |
+| the roster sent home said "Fri, 1 Jan · Nothing rostered" of the morning they land at 0215 | "Home from 0215" |
+| a frequency kept with no waypoint was put at the next boundary into its FIR (WSJC's 133.8, written first, at EGOLO beside 134.9), or under Not on This Plan; "WSJC (SG)" matched nothing; editing EGOLO took 133.8 with it | `frequencyPlan`: by the ORDER it was written in, its FIR by its four letters (`firOf`), a row of its own where no waypoint is named, the arrival's own last. `withFrequency` takes off only what the row showed |
 
 ### A phone turned sideways, and a stray tap (25 Dec 2026)
 
@@ -8691,4 +8708,6 @@ When making changes, be aware of these high-impact files:
 - Do not take a flight's figures off with a change of type and say nothing
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
 - Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
-- Do not date a day off by the instant it starts, or in UTC — `dayOffDate`
+- Do not date a day off by an instant of it, or in UTC — `DayOff.date`; and do not call `analyseDaysOff` without the pipeline's `heldDates`, or a Backup day is a day off again
+- Do not answer "next day off" from the chosen duty — from the instant read (`coming`)
+- Do not place a frequency with no waypoint by its FIR alone — by where the pilot wrote it; and never drop one because another was changed

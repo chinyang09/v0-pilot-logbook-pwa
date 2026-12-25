@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { dayOffDate, daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents, tonnes } from "../deck-widgets"
+import { daysOffAt, legSun, logbookMonth, ofpBrief, sunEvents, tonnes } from "../deck-widgets"
 import { parseBriefing } from "@/lib/briefing/parse"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -54,7 +54,7 @@ describe("sunEvents — when night next begins and ends", () => {
 })
 
 describe("daysOffAt — the duty against para 5", () => {
-  const off = (from: string, hours: number) => ({ startMs: at(from), endMs: at(from) + hours * H })
+  const off = (from: string, hours: number) => ({ startMs: at(from), endMs: at(from) + hours * H, date: from.slice(0, 10) })
   const result = {
     daysOff: [off("2026-10-25T02:00:00Z", 34), off("2026-11-08T02:00:00Z", 34), off("2026-11-16T02:00:00Z", 34), off("2026-11-17T12:00:00Z", 24)],
     findings: [{ rule: "5(4)(a)" as const, severity: "violation" as const, atMs: at("2026-11-15T00:00:00Z"), label: "8 dates without a day off", excess: 1 }],
@@ -69,17 +69,14 @@ describe("daysOffAt — the duty against para 5", () => {
     const d = daysOffAt(result, duties, duties[2].startMs, duties[2].endMs)
     // The run began on 10 Nov (SGT): 13 Nov is its fourth date.
     expect(d.runDay).toBe(4)
-    expect(d.lastOff?.startMs).toBe(at("2026-11-08T02:00:00Z"))
     expect(d.nextOff?.startMs).toBe(at("2026-11-16T02:00:00Z"))
     expect(d.findings).toHaveLength(1)
   })
-  it("a day off is dated at home, by the day it mostly is", () => {
-    // Released 06:04 SGT on the 24th, resting from 07:04 — 23 Dec 23:04Z.
-    expect(dayOffDate({ startMs: at("2026-12-23T23:04:00Z") })).toBe("2026-12-24")
-    // Released in the evening: the day off is the next one.
-    expect(dayOffDate({ startMs: at("2026-12-23T14:30:00Z") })).toBe("2026-12-24")
-    // Released mid-morning: still that day.
-    expect(dayOffDate({ startMs: at("2026-12-23T01:00:00Z") })).toBe("2026-12-23")
+  it("the next days off are counted from the instant read, and said as a run", () => {
+    // Read on the 8th, before the duty of the 10th: that day itself.
+    expect(daysOffAt(result, duties, duties[0].startMs, duties[0].endMs, at("2026-11-08T04:00:00Z")).coming).toEqual({ from: "2026-11-08", to: "2026-11-08" })
+    expect(daysOffAt(result, duties, duties[2].startMs, duties[2].endMs).coming).toEqual({ from: "2026-11-16", to: "2026-11-17" })
+    expect(daysOffAt(result, duties, duties[2].startMs, duties[2].endMs, at("2026-11-18T00:00:00Z")).coming).toBeNull()
   })
   it("counts the days off in the 14 and 28 dates ending on the duty's", () => {
     const d = daysOffAt(result, duties, at("2026-11-19T00:00:00Z"), at("2026-11-19T08:00:00Z"))

@@ -30,10 +30,15 @@
  * - **Local nights in Singapore time**, as for every rest period (the owner's
  *   ruling) — a day off is "an extended rest period".
  *
+ * - **A day held by a duty with no hours on it is not a day off**
+ *   (`heldDatesOf`): a Backup day prints no times, so there was nothing on the
+ *   timeline and all seventeen of the owner's counted as days off.
+ *
  * 5(6) (a disrupted flight may cut the ensuing day off by 4 hours if made up)
  * is not modelled: whether a disruption was unforeseen is not in the record.
  */
 
+import type { ScheduleEntry } from "@/types/entities/roster.types"
 import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import {
   countsConsecutiveLocalNights,
@@ -62,6 +67,12 @@ export const DEFAULT_HOME_BASE = ["WSSS", "SIN"]
 export interface DayOff {
   startMs: number
   endMs: number
+  /**
+   * The date it is at HOME, "YYYY-MM-DD": the day that is free from midnight
+   * to midnight, as it is rostered. By the middle of its 34 hours, the day off
+   * after a flight on blocks at ten past midnight was the day of the landing.
+   */
+  date: string
 }
 
 export type DaysOffRule = "5(4)(a)" | "5(4)(b)" | "5(4)(c)" | "5(5)"
@@ -96,15 +107,29 @@ export interface DaysOffResult {
 const sgtDay = (ms: number) => Math.floor((ms + SGT_MIN * MIN) / DAY)
 /** Midnight SGT that opens a day number, as an instant. */
 const sgtMidnight = (day: number) => day * DAY - SGT_MIN * MIN
+const isoOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10)
+
+/**
+ * The home dates a standby holds with no hours of its own (BKUP): duty as any
+ * standby is here, but nothing the timeline can draw. A date with a day off or
+ * leave on it as well is that.
+ */
+export function heldDatesOf(entries: readonly Pick<ScheduleEntry, "date" | "dutyType" | "reportTime" | "debriefTime" | "deletedAt">[]): ReadonlySet<string> {
+  const held = new Set<string>()
+  for (const e of entries) if (e.deletedAt == null && e.dutyType === "standby" && !(e.reportTime && e.debriefTime)) held.add(e.date)
+  for (const e of entries) if (e.deletedAt == null && (e.dutyType === "off" || e.dutyType === "leave")) held.delete(e.date)
+  return held
+}
+const NONE: ReadonlySet<string> = new Set()
 
 /**
  * The days off a free interval holds, earliest first: the first once 34 hours
  * including a local night have passed, each after it once another 24 hours
  * including a local night have.
  */
-export function daysOffIn(freeFromMs: number, freeUntilMs: number): DayOff[] {
-  const out: DayOff[] = []
-  if (!(freeUntilMs > freeFromMs)) return out
+export function daysOffIn(freeFromMs: number, freeUntilMs: number, held: ReadonlySet<string> = NONE): DayOff[] {
+  const out: Pick<DayOff, "startMs" | "endMs">[] = []
+  if (!(freeUntilMs > freeFromMs)) return []
   let end = freeFromMs + DAY_OFF_MIN_HOURS * HOUR
   // Any 34 hours holds a full 2200–0800 window, so the first local night is
   // already in; checked all the same rather than assumed.
@@ -117,7 +142,15 @@ export function daysOffIn(freeFromMs: number, freeUntilMs: number): DayOff[] {
     const night = earliestLocalNightCompletion(end, SGT_MIN)
     end = Math.max(end + SUBSEQUENT_DAY_OFF_HOURS * HOUR, night ?? Infinity)
   }
+  // Each takes one of the dates free from midnight to midnight, in order, those
+  // held by a standby last; one with no such date the day it mostly is.
+  const free: string[] = []
+  for (let d = Math.ceil((freeFromMs + SGT_MIN * MIN) / DAY); sgtMidnight(d + 1) <= freeUntilMs; d++) free.push(isoOf(d))
+  const open = free.filter((d) => !held.has(d))
+  const taken = [...open, ...free.filter((d) => held.has(d))].slice(0, out.length).sort()
   return out
+    .map((o, i) => ({ ...o, date: taken[i] ?? isoOf(sgtDay((o.startMs + o.endMs) / 2)) }))
+    .filter((o) => !held.has(o.date))
 }
 
 /** The airport a duty ends at, when the block says. */
@@ -133,9 +166,10 @@ const sgtMidday = (day: number) => sgtMidnight(day) + 12 * HOUR
 
 export function analyseDaysOff(
   blocks: readonly DutyBlock[],
-  options: { homeBase?: readonly string[] } = {},
+  options: { homeBase?: readonly string[]; held?: ReadonlySet<string> } = {},
 ): DaysOffResult {
   const homeBase = new Set((options.homeBase ?? DEFAULT_HOME_BASE).map((c) => c.toUpperCase()))
+  const held = options.held ?? NONE
   const duties = blocks
     .filter((b) => b.endMs > b.startMs)
     .slice()
@@ -155,28 +189,30 @@ export function analyseDaysOff(
 
   // 5(1)/(3): the days off in each gap, which commence an hour after the duty.
   const daysOff: DayOff[] = []
-  const gapDaysOff: number[] = []
+  const gapDaysOff: DayOff[][] = []
   for (let i = 0; i + 1 < busy.length; i++) {
-    const found = daysOffIn(busy[i].endMs + REST_STARTS_AFTER_DUTY_MIN * MIN, busy[i + 1].startMs)
+    const found = daysOffIn(busy[i].endMs + REST_STARTS_AFTER_DUTY_MIN * MIN, busy[i + 1].startMs, held)
     daysOff.push(...found)
-    gapDaysOff.push(found.length)
+    gapDaysOff.push(found)
   }
 
-  // 5(4)(a): days worked — SGT dates touched by duty — between days off. The
-  // finding stands where the eighth day begins and says how long the whole
-  // stretch is ("8 days on" was said of nine, and of twelve).
+  // 5(4)(a): days worked — SGT dates touched by duty, or held by a standby
+  // with no hours — between days off. The finding stands where the eighth day
+  // begins and says how long the whole stretch is ("8 days on" was said of
+  // nine, and of twelve).
   const runs: WorkRun[] = []
   let worked = new Set<number>()
   let runStart = 0
+  let runEnd = 0
   let overAt: number | null = null
-  for (let i = 0; i < busy.length; i++) {
-    if (worked.size === 0) runStart = busy[i].startMs
-    for (let d = sgtDay(busy[i].startMs); d <= sgtDay(busy[i].endMs - 1); d++) {
-      worked.add(d)
-      if (overAt === null && worked.size > MAX_CONSECUTIVE_WORK_DAYS) overAt = Math.max(busy[i].startMs, sgtMidnight(d))
-    }
-    if (i < gapDaysOff.length && gapDaysOff[i] === 0) continue
-    runs.push({ startMs: runStart, endMs: busy[i].endMs, days: worked.size })
+  const work = (day: number, fromMs: number, toMs: number) => {
+    if (worked.size === 0) runStart = fromMs
+    runEnd = toMs
+    worked.add(day)
+    if (overAt === null && worked.size > MAX_CONSECUTIVE_WORK_DAYS) overAt = Math.max(fromMs, sgtMidnight(day))
+  }
+  const closeRun = () => {
+    runs.push({ startMs: runStart, endMs: runEnd, days: worked.size })
     if (overAt !== null) {
       findings.push({
         rule: "5(4)(a)",
@@ -189,15 +225,30 @@ export function analyseDaysOff(
     worked = new Set()
     overAt = null
   }
+  for (let i = 0; i < busy.length; i++) {
+    for (let d = sgtDay(busy[i].startMs); d <= sgtDay(busy[i].endMs - 1); d++) work(d, busy[i].startMs, busy[i].endMs)
+    if (i === busy.length - 1) break
+    const offDates = new Set(gapDaysOff[i].map((o) => o.date))
+    let closed = offDates.size === 0
+    for (let d = sgtDay(busy[i].endMs - 1) + 1; d < sgtDay(busy[i + 1].startMs); d++) {
+      const date = isoOf(d)
+      if (offDates.has(date)) {
+        closed = true
+        if (worked.size > 0) closeRun()
+      } else if (held.has(date)) work(d, sgtMidnight(d), sgtMidnight(d + 1))
+    }
+    // Thirty-four hours made of two part days: no date between the duties is free.
+    if (!closed) closeRun()
+  }
+  if (worked.size > 0) closeRun()
 
   // 5(4)(b)/(c): rolling windows of SGT dates, only inside the covered span.
-  // A day off belongs to the date its middle falls on.
   const firstDay = sgtDay(busy[0].startMs)
   const lastDay = sgtDay(busy[busy.length - 1].endMs)
   // Prefix counts by day, so a window is one subtraction over a career.
   const prefix = new Int32Array(lastDay - firstDay + 2)
   for (const o of daysOff) {
-    const d = sgtDay((o.startMs + o.endMs) / 2)
+    const d = Date.parse(o.date) / DAY
     if (d >= firstDay && d <= lastDay) prefix[d - firstDay + 1] += 1
   }
   for (let i = 1; i < prefix.length; i++) prefix[i] += prefix[i - 1]

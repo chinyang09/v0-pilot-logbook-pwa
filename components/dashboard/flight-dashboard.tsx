@@ -418,7 +418,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     if (!logbookAirports) return
     whenIdle(() => void readAirportsByIcao(logbookAirports.split(",")).catch(() => {}))
   }, [logbookAirports])
-  const { allDutyPeriods, pastDuties } = useFDPData()
+  const { allDutyPeriods, pastDuties, heldDates } = useFDPData()
   // The timeline: every duty as blocks (the FDP page's model), and the
   // rolling limits read off them at the pointer.
   const flightsById = React.useMemo(() => new Map(flights.map((f) => [f.id, f])), [flights])
@@ -780,12 +780,14 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     return { legs: sunLegs, places }
   }, [sunOn, legs, times, airports, stations, dutyAtMs])
   const daysOffOn = enabled.has("daysOff")
-  const daysOffResult = React.useMemo(() => (daysOffOn ? analyseDaysOff(blocks) : null), [daysOffOn, blocks])
+  const daysOffResult = React.useMemo(() => (daysOffOn ? analyseDaysOff(blocks, { held: heldDates }) : null), [daysOffOn, blocks, heldDates])
+  // By the home day being read, so it is worked out again when that changes.
+  const offFromMs = Math.floor(((pointerMs ?? now) + 288e5) / 864e5) * 864e5 - 288e5
   const daysOff = React.useMemo(() => {
     const w = choice?.period ? dutyWindow(choice.period) : null
     if (!daysOffResult || !w) return null
-    return daysOffAt(daysOffResult, blocks, w.startMs, w.endMs)
-  }, [daysOffResult, blocks, choice])
+    return daysOffAt(daysOffResult, blocks, w.startMs, w.endMs, offFromMs)
+  }, [daysOffResult, blocks, choice, offFromMs])
   const ofp = React.useMemo(() => {
     const byId = new Map(planRecords.map((r) => [r.id, r]))
     return legs.map((l) => {
@@ -853,6 +855,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         estimate,
         unlogged,
         standby,
+        heldDates,
       },
       limits: limitDetail,
       rolling,
@@ -881,7 +884,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

@@ -58,6 +58,7 @@ const KIND = { flight: "Flight Duty", standby: "Standby", ground: "Ground Duty" 
 export function AddToRosterPanel({
   asked,
   dutyPeriods,
+  held,
   flightsById,
   currencies,
   timesOn,
@@ -69,6 +70,7 @@ export function AddToRosterPanel({
 }: {
   asked: readonly AskedDuty[]
   dutyPeriods: DutyPeriod[]
+  held?: ReadonlySet<string>
   flightsById: ReadonlyMap<string, FlightLog>
   currencies: readonly Currency[]
   timesOn: CheckTimesOn
@@ -163,8 +165,8 @@ export function AddToRosterPanel({
   /* ── The check, on the duty as it stands here ────────────────────────── */
   const asIs = useMemo(() => asked.map((a) => askedOf(a, sectors[a.id] ?? [])), [asked, sectors])
   const result = useMemo(
-    () => checkLegality({ duties: dutyPeriods, asked: asIs, flightsById, currencies, timesOn }),
-    [dutyPeriods, asIs, flightsById, currencies, timesOn],
+    () => checkLegality({ duties: dutyPeriods, asked: asIs, flightsById, currencies, timesOn, held }),
+    [dutyPeriods, asIs, flightsById, currencies, timesOn, held],
   )
   const leaving = before.filter((b) => asked.some((a) => a.insteadOf === b.id))
 

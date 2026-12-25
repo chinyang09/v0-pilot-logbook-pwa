@@ -46,7 +46,7 @@ describe("the roster for the people at home", () => {
         "Wed, 30 Dec · Home from Jakarta",
         "TR275 · report 22:00, back 00:55 Thu",
         "",
-        "Thu, 31 Dec · Nothing rostered",
+        "Thu, 31 Dec · Home from 00:55",
       ].join("\n"),
     )
   })

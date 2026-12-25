@@ -180,7 +180,9 @@ export function rosterShareText(input: RosterShareInput): string {
       // Landed by the END of the day: a flight in at 00:45 leaves the whole of
       // that day away (TR134 to Xi'an), and it read "Nothing rostered".
       const stay = left.filter((l) => l.atMs < dayStart(day + 1)).at(-1)
-      const title = stay?.at && !home.has(stay.at) && duties.some((d) => d[0].outMs >= dayStart(day)) ? `In ${placeOf(stay.at)}` : "Nothing rostered"
+      // Home in the small hours: "Nothing rostered" was said of the morning they land.
+      const landed = stay && home.has(stay.at) && stay.atMs >= dayStart(day)
+      const title = landed ? `Home from ${clock(stay.atMs)}` : stay?.at && !home.has(stay.at) && duties.some((d) => d[0].outMs >= dayStart(day)) ? `In ${placeOf(stay.at)}` : "Nothing rostered"
       list.push({ atMs: 0, title, detail: "" })
     }
     for (const x of list) {

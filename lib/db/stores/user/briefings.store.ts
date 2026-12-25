@@ -207,7 +207,7 @@ export async function saveProcedureNote(ref: string, row: ProcedureRow, side: "p
 }
 
 /** One waypoint's frequency on a route, laid over the rows AS STORED (see `saveProcedureNote`); `order` is the plan's waypoints. */
-export async function saveFrequencyNote(ref: string, point: { wp: string; fir: string }, freq: string, order: readonly string[]): Promise<BriefingNoteRecord> {
+export async function saveFrequencyNote(ref: string, point: { wp: string; fir: string; freq?: string }, freq: string, order: readonly string[]): Promise<BriefingNoteRecord> {
   const stored = (await getBriefingNote("route", ref))?.frequencies ?? []
   return saveBriefingNote("route", ref, { frequencies: withFrequency(stored, point, freq, order) })
 }

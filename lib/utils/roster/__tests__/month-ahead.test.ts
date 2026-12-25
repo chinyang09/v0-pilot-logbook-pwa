@@ -7,7 +7,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { Currency, ScheduleEntry } from "@/types/entities/roster.types"
 import { buildDutyTimeline } from "../duty-timeline"
 import { runFDPPipeline } from "../fdp-pipeline"
-import { homeMonthOf, monthsAhead } from "../month-ahead"
+import { homeMonthOf, isOvernight, monthsAhead } from "../month-ahead"
 import { rosterFindings } from "../roster-findings"
 
 const NOW = Date.parse("2026-12-25T04:00:00Z")
@@ -49,6 +49,14 @@ function read(flights = [...flown, ...ahead], rows = entries, currencies: Curren
 }
 
 describe("the months ahead", () => {
+  it("a duty is an overnight one by the hours it is worked through, at home", () => {
+    const at = (t: string) => Date.parse(`${t}:00Z`)
+    // The owner's TR135, 0055 to 0820 at home: no take-off or landing in the window, and all of it worked.
+    expect(isOvernight(at("2026-12-29T16:55"), at("2026-12-30T00:20"))).toBe(true)
+    expect(isOvernight(at("2026-12-28T10:15"), at("2026-12-28T17:15"))).toBe(false) // home by 0115
+    expect(isOvernight(at("2026-12-26T21:50"), at("2026-12-27T04:40"))).toBe(false) // from 0550
+  })
+
   it("counts a duty in the month it reports in at home", () => {
     const { months } = read()
     expect(months.map((m) => [m.month, m.rest, m.duties, m.sectors, m.blockMinutes])).toEqual([

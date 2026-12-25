@@ -12,7 +12,7 @@ import { Reorder, useDragControls } from "framer-motion"
 import { SPRING } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
-import { frequencyElsewhere, frequencyPlan } from "@/lib/briefing/frequencies"
+import { frequencyElsewhere, frequencyPlan, type FrequencyPoint } from "@/lib/briefing/frequencies"
 import type { Briefing } from "@/lib/briefing/types"
 import { saveBriefingNote, saveFrequencyNote } from "@/lib/db"
 import { refreshBriefingCaches, useRouteNotes } from "@/hooks/data/use-briefings"
@@ -189,24 +189,32 @@ const elapsed = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).pad
 export function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRecord | null | undefined; route: string }) {
   const [all, setAll] = React.useState(false)
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])
-  const order = React.useMemo(() => points.map((p) => p.wp), [points])
-  const save = (point: { wp: string; fir: string }, freq: string) => void saveFrequencyNote(route, point, freq, order).then(refreshBriefingCaches)
+  const order = React.useMemo(() => points.filter((p) => !p.note).map((p) => p.wp), [points])
+  const save = (point: FrequencyPoint, freq: string) => {
+    // A row that is no waypoint of the plan is the note itself, edited where it stands.
+    const own = point.note
+    const kept = note?.frequencies ?? NO_ROWS
+    const saved = own
+      ? saveBriefingNote("route", route, { frequencies: kept.flatMap((n) => (n !== own ? [n] : freq.trim() ? [{ ...n, freq: freq.trim().toUpperCase() }] : [])) })
+      : saveFrequencyNote(route, point, freq, order)
+    void saved.then(refreshBriefingCaches)
+  }
   const elsewhere = useRouteNotes(note !== undefined)
   const shown = all ? points : points.filter((p) => p.boundary || p.freq)
   const hidden = points.length - points.filter((p) => p.boundary || p.freq).length
   return (
     <FormSection title={`Frequencies · ${route.replace("-", "–")}`}>
       {shown.map((p, i) => {
-        const found = p.freq ? null : frequencyElsewhere(elsewhere, route, p)
+        const found = p.freq || p.note ? null : frequencyElsewhere(elsewhere, route, p)
         return (
-        <React.Fragment key={p.wp}>
+        <React.Fragment key={p.note ? `note-${i}` : p.wp}>
           {p.fir && p.fir !== shown[i - 1]?.fir && (
             <p className="border-b border-border/70 bg-secondary/40 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{p.fir}</p>
           )}
           <label className={cn("grid min-h-11 grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1.1fr)] items-center gap-x-3 px-4", !found && "border-b border-border/70 last:border-b-0")}>
-            <span className="truncate text-[14px] font-semibold text-foreground">{p.wp}</span>
-            <span className="text-right text-[12px] tabular-nums text-muted-foreground">{elapsed(p.elapsedMin)}</span>
-            <NoteText single label={`Frequency at ${p.wp}`} value={p.freq} placeholder="Freq" onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
+            <span className="truncate text-[14px] font-semibold text-foreground">{p.wp || <span className="font-normal text-muted-foreground">—</span>}</span>
+            <span className="text-right text-[12px] tabular-nums text-muted-foreground">{p.elapsedMin === null ? "" : elapsed(p.elapsedMin)}</span>
+            <NoteText single label={p.wp ? `Frequency at ${p.wp}` : `Frequency in ${p.fir || "this route"}, no waypoint`} value={p.freq} placeholder="Freq" onCommit={(t) => save(p, t)} className="py-2 tabular-nums" />
           </label>
           {found && <FrequencyFrom found={found} wp={p.wp} onUse={(f) => save(p, f)} />}
         </React.Fragment>
@@ -214,7 +222,7 @@ export function PlanFrequencies({ b, note, route }: { b: Briefing; note: Briefin
       })}
       {hidden > 0 && (
         <FoldButton open={all} onClick={() => setAll((o) => !o)}>
-          {all ? "Only the changes" : `All Waypoints · ${points.length}`}
+          {all ? "Only the changes" : `All Waypoints · ${order.length}`}
         </FoldButton>
       )}
       {others.length > 0 && (

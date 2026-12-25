@@ -27,6 +27,12 @@ const EARLY = { from: 4, to: 7 }
 /** The hours that make a duty an overnight one: 0200–0459 at home, the window of circadian low. */
 const NIGHT = { from: 2 * HOUR, to: 5 * HOUR }
 
+/** Whether a duty is worked through any of those hours. */
+export function isOvernight(startMs: number, endMs: number): boolean {
+  const midnight = Math.floor((startMs + HOME_MS) / (24 * HOUR)) * 24 * HOUR - HOME_MS
+  return [midnight, midnight + 24 * HOUR].some((at) => startMs < at + NIGHT.to && endMs > at + NIGHT.from)
+}
+
 /** "2027-01": the month an instant is in on home's calendar. */
 export const homeMonthOf = (ms: number) => homeOf(ms).slice(0, 7)
 
@@ -100,8 +106,7 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     }
     m.duties++
     const hour = Number(homeOf(b.startMs).slice(11, 13))
-    const midnight = Date.parse(`${day}T00:00:00Z`) - HOME_MS
-    if ([midnight, midnight + 24 * HOUR].some((at) => b.startMs < at + NIGHT.to && b.endMs > at + NIGHT.from)) m.overnight.push(day)
+    if (isOvernight(b.startMs, b.endMs)) m.overnight.push(day)
     else if (hour >= EARLY.from && hour < EARLY.to) {
       const clock = (ms: number) => homeOf(ms).slice(11, 16)
       m.early = { count: (m.early?.count ?? 0) + 1, earliestMs: m.early && clock(m.early.earliestMs) <= clock(b.startMs) ? m.early.earliestMs : b.startMs }

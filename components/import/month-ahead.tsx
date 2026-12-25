@@ -40,7 +40,7 @@ export function MonthAhead() {
   const { scheduleEntries } = useScheduleEntries()
   const { personnel } = usePersonnel()
   const { currencies } = useCurrencies()
-  const { allDutyPeriods, forecast, failed } = useFDPData()
+  const { allDutyPeriods, heldDates, forecast, failed } = useFDPData()
   const [now] = useState(() => Date.now())
 
   const blocks = useMemo(() => buildDutyTimeline(allDutyPeriods, new Map(flights.map((f) => [f.id, f]))), [allDutyPeriods, flights])
@@ -50,10 +50,10 @@ export function MonthAhead() {
   )
   const findings = useMemo(
     () =>
-      rosterFindings({ blocks, exceedances: forecast.exceedances, currencies, nowMs: now, duration: (m) => formatMinutesDisplay(m, display?.timeFormat) }).filter(
+      rosterFindings({ blocks, held: heldDates, exceedances: forecast.exceedances, currencies, nowMs: now, duration: (m) => formatMinutesDisplay(m, display?.timeFormat) }).filter(
         (f) => f.atMs >= now,
       ),
-    [blocks, forecast, currencies, now, display?.timeFormat],
+    [blocks, heldDates, forecast, currencies, now, display?.timeFormat],
   )
   const places = useMemo(() => [...new Set(months.flatMap((m) => [...m.newPlaces, ...m.layovers.map((l) => l.at)]))], [months])
   const airports = useAirportsByIcao(places)

@@ -217,6 +217,7 @@ export function checkLegality({
   currencies = [],
   limits = DEFAULT_FTL_LIMITS,
   timesOn = regulationCheckTimes,
+  held,
 }: {
   /** The FDP pipeline's whole timeline. */
   duties: DutyPeriod[]
@@ -225,6 +226,8 @@ export function checkLegality({
   currencies?: readonly Currency[]
   limits?: FTLLimits
   timesOn?: CheckTimesOn
+  /** Home dates a standby holds with no hours (`FDPPipelineResult.heldDates`). */
+  held?: ReadonlySet<string>
 }): LegalityResult {
   const removedIds = new Set(asked.map((a) => a.insteadOf).filter((id): id is string => !!id))
   const kept = duties.filter((dp) => !removedIds.has(dp.id))
@@ -324,8 +327,8 @@ export function checkLegality({
   }
 
   // Days off, read off the same blocks the timeline draws.
-  const wasOff = analyseDaysOff(before)
-  const isOff = analyseDaysOff(blocks)
+  const wasOff = analyseDaysOff(before, { held })
+  const isOff = analyseDaysOff(blocks, { held })
   for (const f of isOff.findings) {
     if (alreadyThere(f, wasOff.findings)) continue
     problems.push({ key: `off-${f.rule}-${f.atMs}`, rule: "daysOff", severity: f.severity, atMs: f.atMs, text: f.label, source: `Para ${f.rule}` })

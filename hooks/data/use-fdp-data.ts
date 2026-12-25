@@ -57,6 +57,7 @@ const EMPTY_RESULT = {
   restViolations: [] as DutyPeriod[],
   restUntilLegal: null as RestUntilLegalResult | null,
   /** The pipeline threw: the empty figures above are NOT a clear pilot. */
+  heldDates: new Set() as ReadonlySet<string>,
   failed: false as boolean,
 }
 

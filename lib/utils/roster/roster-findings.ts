@@ -62,6 +62,8 @@ export function rosterFindings(input: {
   currencies: readonly Currency[]
   nowMs: number
   duration: (min: number) => string
+  /** Home dates a standby holds with no hours (`FDPPipelineResult.heldDates`). */
+  held?: ReadonlySet<string>
 }): RosterFinding[] {
   const { blocks, exceedances, currencies, nowMs, duration } = input
   // Four weeks back: what is still to be flown, and the month a pilot is
@@ -84,7 +86,7 @@ export function rosterFindings(input: {
     })
   }
 
-  for (const f of analyseDaysOff(blocks).findings) {
+  for (const f of analyseDaysOff(blocks, { held: input.held }).findings) {
     if (f.atMs < from) continue
     rows.push({ key: `${f.rule}${f.atMs}`, atMs: f.atMs, severity: f.severity, text: f.label, source: `Para ${f.rule}` })
   }

@@ -29,7 +29,7 @@ import {
   truncateActivatedStandby,
 } from "../fdp-calculator"
 import { acclimatisedOffsetMinutes, acclimatisedOffsetsAtEachDuty, containsLocalNight } from "../regulation-definitions"
-import { analyseDaysOff, daysOffIn } from "../days-off"
+import { analyseDaysOff, daysOffIn, heldDatesOf } from "../days-off"
 import { buildDutyTimeline, type DutyBlock } from "../duty-timeline"
 import { createRollingIndex, rollingAt } from "../rolling-at"
 import { DEFAULT_FTL_LIMITS, type DutyPeriod, type ScheduleEntry } from "@/types/entities/roster.types"
@@ -625,6 +625,27 @@ describe("Para 5 — days off", () => {
   it("(4)(a) a day off resets the count", () => {
     const blocks = [...daily("2026-08-01", 6), ...daily("2026-08-09", 6)] // the 7th–8th free
     expect(analyseDaysOff(blocks).findings.filter((f) => f.rule === "5(4)(a)")).toHaveLength(0)
+  })
+
+  it("a day off is the date free from midnight to midnight at home", () => {
+    // On blocks ten past midnight on 1 January: the day off is the 2nd, as rostered.
+    const free = D("2026-12-31T17:40:00Z")
+    expect(daysOffIn(free, D("2027-01-02T22:00:00Z")).map((o) => o.date)).toEqual(["2027-01-02"])
+    // Two part days that make the 34 hours: the one it mostly is.
+    expect(daysOffIn(D("2026-12-22T22:00:00Z"), D("2026-12-24T09:00:00Z")).map((o) => o.date)).toEqual(["2026-12-23"])
+  })
+
+  it("a Backup day, a standby with no hours printed, is worked and is no day off", () => {
+    const row = (date: string, dutyType: string, over = {}) => ({ date, dutyType, ...over }) as Parameters<typeof heldDatesOf>[0][number]
+    const held = heldDatesOf([row("2026-08-07", "standby"), row("2026-08-08", "off"), row("2026-08-20", "standby", { reportTime: "22:00", debriefTime: "10:00" }), row("2026-08-21", "standby"), row("2026-08-21", "leave")])
+    expect([...held]).toEqual(["2026-08-07"])
+    const blocks = [...daily("2026-08-01", 6), ...daily("2026-08-08", 6)]
+    expect(analyseDaysOff(blocks).daysOff.map((o) => o.date)).toEqual(["2026-08-07"])
+    const r = analyseDaysOff(blocks, { held })
+    expect(r.daysOff).toEqual([])
+    expect(r.findings.filter((f) => f.rule === "5(4)(a)").map((f) => f.label)).toEqual(["13 days on in a row (max 7)"])
+    // Beside a real day off it costs that one nothing.
+    expect(analyseDaysOff([...daily("2026-08-01", 6), ...daily("2026-08-09", 6)], { held }).daysOff.map((o) => o.date)).toEqual(["2026-08-08"])
   })
 
   it("(4)(b) at least 2 days off in every 2 consecutive weeks", () => {
