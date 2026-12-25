@@ -23,7 +23,8 @@ import { useDayKey } from "@/hooks/use-day-key"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { notePlaces, searchPlaces, type NotePlace } from "@/lib/briefing/note-places"
+import { placeName } from "@/lib/airports/place-name"
+import { listedPlaces, notePlaces, searchPlaces, type NotePlace } from "@/lib/briefing/note-places"
 import { formatDay, utcDayOfKey } from "@/lib/utils/date"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
@@ -46,8 +47,11 @@ function NotesPage() {
     return notePlaces(notes ?? [], ahead, DEFAULT_HOME_BASE)
   }, [notes, flights, today])
   const airports = useAirportsByIcao(useMemo(() => places.map((p) => p.icao), [places]))
-  const nameOf = useCallback((icao: string) => airports.get(icao)?.name ?? "", [airports])
-  const found = useMemo(() => searchPlaces(places, query, nameOf), [places, query, nameOf])
+  // By PLACE, as the page is: "Xi'an", not "Xi'an Xianyang International Airp…". Either finds it.
+  const cityOf = useCallback((icao: string) => placeName(icao, airports.get(icao)?.city, airports.get(icao)?.name).replace(/^[A-Z]{4}$/, ""), [airports])
+  const nameOf = useCallback((icao: string) => `${cityOf(icao)} ${airports.get(icao)?.name ?? ""}`, [airports, cityOf])
+  const listed = useMemo(() => (today ? listedPlaces(places, today) : places), [places, today])
+  const found = useMemo(() => searchPlaces(query.trim() ? places : listed, query, nameOf), [places, listed, query, nameOf])
   // A four-letter code nothing is written about: the place to start writing.
   const typed = query.trim().toUpperCase()
   const other = useAirportByIcao(/^[A-Z]{4}$/.test(typed) && !places.some((p) => p.icao === typed) ? typed : "")
@@ -56,9 +60,9 @@ function NotesPage() {
   useEffect(() => {
     if (!notes) return
     if (selected) setDetailContent(<PlaceNotesPanel key={selected.icao} place={selected} />)
-    else if (isDesktop && places.length) setSelectedId(places[0].icao, { explicit: false })
+    else if (isDesktop && listed.length) setSelectedId(listed[0].icao, { explicit: false })
     else setDetailContent(null)
-  }, [notes, selected, isDesktop, places, setDetailContent, setSelectedId])
+  }, [notes, selected, isDesktop, listed, setDetailContent, setSelectedId])
 
   const actions = useMemo(
     () => <HeaderSearch isOpen={searching} onToggle={() => setSearching((s) => !s)} value={query} onChange={setQuery} placeholder="Place, runway, frequency…" />,
@@ -76,7 +80,7 @@ function NotesPage() {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold text-foreground">
           {p.icao}
-          {nameOf(p.icao) ? <span className="font-normal text-muted-foreground"> · {nameOf(p.icao)}</span> : null}
+          {cityOf(p.icao) ? <span className="font-normal text-muted-foreground"> · {cityOf(p.icao)}</span> : null}
         </span>
         <span className="block truncate text-[13px] text-muted-foreground">{line || p.kept.join(" · ") || "Nothing written yet"}</span>
       </span>

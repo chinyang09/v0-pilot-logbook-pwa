@@ -111,6 +111,13 @@ export function StorageOfflineSection() {
           value={lastSync === undefined ? "-" : lastSync === null ? "Never" : since(lastSync)}
         />
       </FormSection>
+      {/* The windows `lib/db/housekeeping.ts` clears by, in the pilot's words. */}
+      <FormSection title="How Long Things Are Kept">
+        <ValueRow label="Flights, Notes, Crew" description="Until you delete them." value="Always" />
+        <ValueRow label="Briefings" description="The latest on each route stays, to prepare from." value="90 days" />
+        <ValueRow label="Accepted Report Changes" description="To put your own figure back." value="90 days" />
+        <ValueRow label="Bin" value="30 days" />
+      </FormSection>
     </ReadingPanel>
   )
 }

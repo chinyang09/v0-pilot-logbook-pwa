@@ -7,14 +7,16 @@
  * from the file (`import-flow.tsx`). Export is a card of its own under it:
  * the logbook as pages to print and sign (`logbook-pdf.ts`) or a CSV file
  * (`logbook-csv.ts`), the hours named as the pilot's logbook rules name them.
- * Between them, the months ahead as a pilot reads a new roster, what the last
+ * Where a report and the logbook differ is a page of its own, a row under the
+ * import that found it. Between them, the months ahead as a pilot reads a new roster, what the last
  * report changed, and the next days as a message for home.
  * Briefings are reached from the flight they belong to (the logbook card's
  * right swipe, the Flight Deck's flights card), not listed here.
  */
 
 import { useMemo, useState } from "react"
-import { ChevronRight, Download, FileText, FileUp, Loader2 } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { ChevronRight, Download, FileText, FileUp, GitCompareArrows, Loader2 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { FormSection } from "@/components/ui/form-section"
 import { useImportPicker } from "@/components/import/unified-import-button"
@@ -24,7 +26,9 @@ import { cn } from "@/lib/utils"
 import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
-import { usePersonnel } from "@/hooks/data"
+import { useDiscrepancies, usePersonnel } from "@/hooks/data"
+import { setNextPageTransition } from "@/lib/layout/page-transition"
+import { discrepancyLine } from "@/lib/utils/roster/discrepancy-kinds"
 import { useExperience } from "@/hooks/data/use-experience"
 import { resolveSpan } from "@/lib/utils/calendar-period"
 import { monthsBefore } from "@/lib/utils/experience"
@@ -69,6 +73,9 @@ export default function ImportPage() {
   const { flights, before, today, typeOf, isLoading: flightsLoading } = useExperience()
   const { personnel } = usePersonnel()
   const { preferences } = usePreferences()
+  const router = useRouter()
+  const { discrepancies } = useDiscrepancies()
+  const differs = useMemo(() => discrepancyLine(discrepancies, flights.some((f) => f.scheduleReportAt || f.logbookReportAt)), [discrepancies, flights])
   const entries = useMemo(() => flights.filter(isLogged).length, [flights])
   const notFlown = flights.length - entries
   const exportLogbook = () => {
@@ -119,7 +126,7 @@ export default function ImportPage() {
            the roster holds; one otherwise, the roster straight after its import. */}
         <div className="grid gap-4 @4xl:grid-cols-2 @4xl:items-start">
           <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-4">
-            <div className="order-1">
+            <div className="order-1 space-y-4">
               <FormSection title="Import">
                 <button
                   type="button"
@@ -157,7 +164,24 @@ export default function ImportPage() {
                   <span className="text-xs text-muted-foreground">Several at once — a schedule and a logbook report are read together.</span>
                 </button>
               </FormSection>
-
+              {/* What an import leaves to weigh: it had a sidebar row of its own, and is read about once a month. */}
+              <FormSection>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNextPageTransition("push")
+                    router.push("/discrepancies", { scroll: false })
+                  }}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
+                >
+                  <GitCompareArrows className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">Discrepancies</span>
+                    <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </FormSection>
             </div>
             <div className="order-3">
               <ShareRoster flights={flights} />

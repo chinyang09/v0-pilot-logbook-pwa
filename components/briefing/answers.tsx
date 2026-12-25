@@ -88,6 +88,8 @@ export interface AircraftAnswer {
   answer: AeroplaneAnswer
   /** Too early to ask, already gone, being asked, no answer, or answered. */
   status: "early" | "gone" | "none" | "loading" | "failed" | "done"
+  /** On blocks at the other end. */
+  flown: boolean
   checkedAt: number | null
   now: number
   refreshing: boolean
@@ -137,7 +139,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
               : answer.state === "unknown"
                 ? "none"
                 : "done"
-  return { registration, type, other, answer, status, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
+  return { registration, type, other, answer, status, flown: !!q.flight?.inTime, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
 }
 
 const inOrAgo = (ms: number, now: number) => {
@@ -152,7 +154,7 @@ function whereLine(a: AircraftAnswer, clock: (ms: number) => string): string {
   if (a.status === "loading") return "Finding it…"
   if (a.status === "failed") return "Could not be checked"
   if (a.status === "early") return "Its position shows from a day before"
-  if (a.status === "gone") return "Off blocks"
+  if (a.status === "gone") return a.flown ? "Flown" : "Off blocks"
   if (a.status === "none") return a.registration ? "Not tracked" : ""
   if (w.arrivalMs === null) return w.headline
   const at = clock(w.arrivalMs)

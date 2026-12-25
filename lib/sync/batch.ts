@@ -10,7 +10,7 @@ import { approxBytes } from "./schema"
 /** What this device still has waiting to push for one record. */
 export interface PendingEdit {
   type: "create" | "update" | "delete"
-  /** Fields the pending edit changes; absent = the whole record. */
+  /** Fields the pending edit changes (for a create, since it was made); absent = the whole record. */
   fields?: string[]
 }
 
@@ -23,7 +23,7 @@ export interface PendingEdit {
  * | no local copy, or nothing pending | the server's record, whatever the clocks say |
  * | a dead-lettered local edit (`error`) | last-write-wins — it is unsynced work with no queue row |
  * | a pending FIELD edit | the server's record with those fields laid over it |
- * | a pending whole-record write (a create) | last-write-wins, as before |
+ * | a pending create | the server's copy of that same creation with what was edited since laid over it; another creation of a derived id, last-write-wins |
  * | a pending purge | nothing — don't resurrect what this device just deleted |
  *
  * No clock is consulted in the common cases. The record came off the server's
@@ -52,7 +52,11 @@ export function planLocalApply<T extends Authored & Record<string, unknown>>(
       out.push(record)
       return
     }
-    if (edit.fields) {
+    // A create coming back from the server is this device's own, landed without
+    // its answer (the same `createdAt`): what it edited since is laid over it.
+    // Two creations that share a derived id are still settled by the clock.
+    const known = edit.type !== "create" || (record as Authored).createdAt === (local as Authored).createdAt
+    if (edit.fields && known) {
       out.push(rebaseOnServer(record, local, edit.fields))
       return
     }
@@ -74,8 +78,7 @@ export function pendingEdits(rows: SyncQueueItem[]): Map<string, PendingEdit> {
       continue
     }
     const type = prev?.type === "create" || row.type === "create" ? "create" : "update"
-    const fields =
-      type === "create" ? undefined : prev && prev.type !== "delete" ? unionFields(prev.fields, row.changedFields) : row.changedFields
+    const fields = prev && prev.type !== "delete" ? unionFields(prev.fields, row.changedFields) : row.changedFields
     map.set(id, fields ? { type, fields } : { type })
   }
   return map

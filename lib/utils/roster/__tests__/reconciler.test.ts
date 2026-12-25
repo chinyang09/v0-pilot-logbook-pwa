@@ -1221,6 +1221,20 @@ describe("reconcileRoster — a leg across midnight UTC (Dec 2026)", () => {
     expect(dateChange(ops[0])?.to).toBe("2026-04-15");
   });
 
+  it("a flown row with its actual times alone finds the flight it was rostered as, a UTC day on", () => {
+    // Off blocks at 0756 for 0800 in Singapore; a flown row prints no schedule.
+    const held = { id: "x", date: "2026-04-15", scheduledOut: "00:00", scheduledIn: "02:15", outTime: "", inTime: "" };
+    const flown = { date: "2026-04-14", scheduledOut: undefined, scheduledIn: undefined, actualOut: "23:56", actualIn: "02:08" };
+    // By its number, and by its route alone (the crew logbook report prints no numbers).
+    for (const flightNumber of [makeSector({}).flightNumber, ""]) {
+      const ops = run({ ...flown, flightNumber }, held);
+      expect(ops.map((o) => ("flight" in o ? o.flight.id : o.kind))).toEqual(["x"]);
+      expect(dateChange(ops[0])).toEqual({ field: "date", from: "2026-04-15", to: "2026-04-14" });
+    }
+    // The next day's is not it.
+    expect(run(flown, { ...held, scheduledOut: "10:00" }).some((o) => o.kind === "create")).toBe(true);
+  });
+
   it("one the pilot has logged keeps its day when the report has no times yet", () => {
     const ops = run(
       { date: "2026-04-14", scheduledOut: "23:55", scheduledIn: "02:10", actualOut: undefined, actualIn: undefined },

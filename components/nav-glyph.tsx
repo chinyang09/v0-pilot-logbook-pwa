@@ -20,11 +20,11 @@
  */
 
 import * as React from "react"
-import type { BottomNavTab } from "@/types/db/stores.types"
+import type { NavTab } from "@/types/db/stores.types"
 
 /** Every icon the nav draws: the tabs, and the sidebar's one row that is
  *  never a tab (Feedback). */
-export type GlyphKey = BottomNavTab | "feedback"
+export type GlyphKey = NavTab | "feedback"
 
 type El = [tag: "path" | "circle" | "rect" | "line" | "polyline", attrs: Record<string, string>]
 
@@ -59,10 +59,8 @@ const PIN = "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20
 const RIBBON = "m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"
 const GEAR =
   "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-const TRIANGLE = "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
 const BIN_BODY = "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6z"
 const BUBBLE = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
-const ACCOUNT_SHOULDERS = "M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"
 const USERS_BACK = ["M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"] as const
 
 const PAD = "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"
@@ -92,13 +90,6 @@ const GLYPHS: Record<GlyphKey, Glyph> = {
     cut: [p("M20 17H6.5")],
     root: "book",
   },
-  roster: {
-    outline: [p("M8 2v4"), p("M16 2v4"), ["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2" }], p("M3 10h18")],
-    body: [["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2" }]],
-    line: [p("M8 2v4"), p("M16 2v4")],
-    cut: [p("M3 10h18")],
-    root: "hop",
-  },
   aircraft: { outline: [p(PLANE, "plane")], body: [p(PLANE, "plane")] },
   crew: {
     outline: [p("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"), c("9", "7", "4"), p(USERS_BACK[0], "beside"), p(USERS_BACK[1], "beside")],
@@ -120,21 +111,10 @@ const GLYPHS: Record<GlyphKey, Glyph> = {
   },
   currencies: { outline: [p(RIBBON), c("12", "8", "6")], body: [p(RIBBON), c("12", "8", "6")], root: "swing" },
   settings: { outline: [p(GEAR, "spin"), c("12", "12", "3")], body: [p(GEAR, "spin")], cut: [c("12", "12", "3", true)] },
-  account: {
-    outline: [c("12", "12", "10"), c("12", "10", "3", false, "nod"), p(ACCOUNT_SHOULDERS, "nod")],
-    body: [c("12", "12", "10")],
-    cut: [c("12", "10", "3", true, "nod"), p(ACCOUNT_SHOULDERS, "nod")],
-  },
   fdp: {
     outline: [c("12", "12", "10"), ln("12", "12", "12", "6", "hour"), ln("12", "12", "16", "14", "minute")],
     body: [c("12", "12", "10")],
     cut: [ln("12", "12", "12", "6", "hour"), ln("12", "12", "16", "14", "minute")],
-  },
-  discrepancies: {
-    outline: [p(TRIANGLE), p("M12 9v4"), p("M12 17h.01")],
-    body: [p(TRIANGLE)],
-    cut: [p("M12 9v4"), p("M12 17h.01")],
-    root: "shake",
   },
   import: {
     outline: [p("m3 16 4 4 4-4", "down"), p("M7 20V4", "down"), p("m21 8-4-4-4 4", "up"), p("M17 4v16", "up")],
@@ -276,10 +256,6 @@ const ANIMS: Record<string, Motion> = {
   // Written the same way —
   // award: the medal swings on its ribbon.
   swing: { frames: [t("rotate(0deg)"), t("rotate(-10deg)"), t("rotate(8deg)"), t("rotate(-4deg)"), t("rotate(0deg)")], ms: 640, origin: "50% 0%", easing: IN_OUT },
-  // user: a nod.
-  nod: { frames: [t("translateY(0)"), t("translateY(-1.5px)"), t("translateY(0.5px)"), t("translateY(0)")], ms: 480, easing: IN_OUT },
-  // alert: a shake.
-  shake: { frames: [t("rotate(0deg)"), t("rotate(-9deg)"), t("rotate(8deg)"), t("rotate(-6deg)"), t("rotate(4deg)"), t("rotate(0deg)")], ms: 520, origin: "50% 85%", easing: IN_OUT },
   // import & export: one arrow down, the other up.
   down: { frames: [t("translateY(0)"), t("translateY(3px)"), t("translateY(0)")], ms: 520, easing: IN_OUT },
   up: { frames: [t("translateY(0)"), t("translateY(-3px)"), t("translateY(0)")], ms: 520, delay: 60, easing: IN_OUT },

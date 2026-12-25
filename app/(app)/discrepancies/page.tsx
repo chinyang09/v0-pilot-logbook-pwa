@@ -35,6 +35,7 @@ import { mutate } from "swr"
 import { useSessionState } from "@/hooks/use-session-state"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { useParentBack } from "@/hooks/use-parent-back"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
@@ -336,6 +337,7 @@ export default function DiscrepanciesPage() {
   // Refresh had nothing to do. An empty registration still claims the slot,
   // so the previous page's buttons do not linger.
   useRegisterMainActions(null, true)
+  useParentBack("/discrepancies", "/import")
 
   const showing =
     filterType === "comparisons"

@@ -21,6 +21,7 @@ import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, UserRound 
 import { useAuth } from "@/components/providers/auth-provider"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { useParentBack } from "@/hooks/use-parent-back"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { FormSection } from "@/components/ui/form-section"
@@ -51,6 +52,7 @@ export default function AccountPage() {
 
   // Clear stale keep-alive page actions
   useRegisterMainActions(null, true)
+  useParentBack("/account", "/settings")
 
   const [isLoggingOutAll, setIsLoggingOutAll] = useState(false)
 

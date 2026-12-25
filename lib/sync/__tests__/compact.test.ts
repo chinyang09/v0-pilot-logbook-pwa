@@ -44,13 +44,10 @@ describe("compactSyncQueue", () => {
     expect((out[0].data as unknown as { v: number }).v).toBe(2)
   })
 
-  it("drops a record created and deleted before ever syncing", () => {
-    const out = compactSyncQueue([
-      op("create", "a", 1),
-      op("update", "a", 2),
-      op("delete", "a", 3),
-    ])
-    expect(out).toHaveLength(0)
+  it("still sends the purge of a record whose create was never answered — it may have landed", () => {
+    const out = compactSyncQueue([op("create", "a", 1), op("update", "a", 2), op("delete", "a", 3)])
+    expect(out).toHaveLength(1)
+    expect(out[0].type).toBe("delete")
   })
 
   it("keeps a delete for a record that was already synced (no pending create)", () => {

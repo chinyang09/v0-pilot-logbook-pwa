@@ -26,18 +26,18 @@ import { setOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { SIDEBAR_WIDTH_PX } from "@/lib/layout/panel-widths"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
-import { navSections, navHrefs } from "@/components/nav-sections"
+import { navSections, navHrefs, PAGE_PARENT } from "@/components/nav-sections"
 import { onOpenOverlaySidebar } from "@/lib/layout/header-chrome"
 import { NavSyncRim, SyncBadge, SyncStatus, describeSync, useSyncState } from "@/components/sync-status"
 import { haptic } from "@/lib/utils/haptics"
 import { isShortcut } from "@/lib/utils/shortcuts"
-import type { BottomNavTab } from "@/types/db/stores.types"
+import type { NavTab } from "@/types/db/stores.types"
 import { normaliseNavTabs } from "@/lib/utils/nav-tabs"
 
 // ─── Tab config ──────────────────────────────────────────────
 
-/** Where a tab goes. (A stored "roster" tab is folded into Logbook — see normaliseNavTabs.) */
-function tabHref(key: BottomNavTab): string | undefined {
+/** Where a tab goes. (A tab that became part of another page is folded — see normaliseNavTabs.) */
+function tabHref(key: NavTab): string | undefined {
   return TAB_CONFIG[key]?.href
 }
 
@@ -805,7 +805,7 @@ const PillBarContent = memo(function PillBarContent({
   mode,
   onToggleSidebar,
 }: {
-  tabs: readonly BottomNavTab[]
+  tabs: readonly NavTab[]
   pathname: string
   mode: "desktop" | "mobile"
   onToggleSidebar: () => void
@@ -1275,8 +1275,9 @@ const SidebarNav = memo(function SidebarNav({
   }
 
   const isItemActive = (href: string) => {
-    if (href === "/") return pathname === "/"
-    return pathname === href || pathname?.startsWith(href + "/")
+    const at = PAGE_PARENT[pathname] ?? pathname
+    if (href === "/") return at === "/"
+    return at === href || at?.startsWith(href + "/")
   }
 
   // Rendered item order (matches DOM): dashboard, then each expanded section's
@@ -1494,7 +1495,7 @@ const EXPANDED_HEIGHT =
  * neither re-renders the nav; the tick is read at the capture phase, before
  * the route change, inside the tap itself.
  */
-function useHardwareNav(tabs: readonly BottomNavTab[]) {
+function useHardwareNav(tabs: readonly NavTab[]) {
   const router = useRouter()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1517,7 +1518,7 @@ function useHardwareNav(tabs: readonly BottomNavTab[]) {
   }, [tabs, router])
 }
 
-function activeTabIndex(tabs: readonly BottomNavTab[], pathname: string): number {
+function activeTabIndex(tabs: readonly NavTab[], pathname: string): number {
   const own = tabs.findIndex((k) => {
     const href = TAB_CONFIG[k]?.href
     return !!href && (pathname === href || (href !== "/" && pathname.startsWith(href + "/")))
@@ -1755,7 +1756,7 @@ function DesktopPillMorph({
   onToggleSidebar,
   prefersReducedMotion,
 }: {
-  tabs: readonly BottomNavTab[]
+  tabs: readonly NavTab[]
   pathname: string
   sidebarOpen: boolean
   onToggleSidebar: () => void
@@ -1885,7 +1886,7 @@ function MobilePillMorph({
   pathname,
   prefersReducedMotion,
 }: {
-  tabs: readonly BottomNavTab[]
+  tabs: readonly NavTab[]
   pathname: string
   prefersReducedMotion: boolean
 }) {

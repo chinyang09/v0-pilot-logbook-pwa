@@ -4,20 +4,17 @@ import {
   ChartColumn,
   Sigma,
   Book,
-  Calendar,
   Plane,
   Users,
   MapPin,
   NotebookPen,
   Award,
   Clock,
-  AlertTriangle,
   Settings,
-  UserCircle,
   Trash2,
   ArrowDownUp,
 } from "lucide-react"
-import type { BottomNavTab } from "@/types/db/stores.types"
+import type { NavTab } from "@/types/db/stores.types"
 
 /**
  * Every destination a tab bar can carry — the nav draws from it and Settings ›
@@ -26,7 +23,7 @@ import type { BottomNavTab } from "@/types/db/stores.types"
  * (`nav-sections.tsx`), in its order (`NAV_TAB_CHOICES`).
  */
 export const TAB_CONFIG: Record<
-  BottomNavTab,
+  NavTab,
   {
     label: string
     icon: React.ComponentType<{ className?: string }>
@@ -60,25 +57,13 @@ export const TAB_CONFIG: Record<
     icon: Book,
     href: "/logbook",
     // The pages with no tab of their own that are ABOUT the logbook light it:
-    // Duty & Compliance (Currencies, FDP, Discrepancies — the record checked
-    // against the rules) and the Bin (deleted entries, mostly flights). The
-    // roster is this list with its duties on, so the old Roster tab's pages
-    // are among them.
+    // Duty & Compliance (Currencies, FDP — the record checked against the
+    // rules) and the Bin (deleted entries, mostly flights).
     isActive: (p) =>
       p === "/logbook" ||
       p?.startsWith("/flights/") ||
       p === "/currencies" ||
       p === "/recently-deleted" ||
-      p === "/discrepancies" ||
-      p === "/fdp",
-  },
-  roster: {
-    label: "Roster",
-    icon: Calendar,
-    href: "/roster",
-    isActive: (p) =>
-      p === "/roster" ||
-      p === "/discrepancies" ||
       p === "/fdp",
   },
   aircraft: {
@@ -115,13 +100,7 @@ export const TAB_CONFIG: Record<
     label: "Settings",
     icon: Settings,
     href: "/settings",
-    isActive: (p) => p === "/settings",
-  },
-  account: {
-    label: "Account",
-    icon: UserCircle,
-    href: "/account",
-    isActive: (p) => p === "/account",
+    isActive: (p) => p === "/settings" || p === "/account",
   },
   fdp: {
     label: "FDP",
@@ -129,17 +108,11 @@ export const TAB_CONFIG: Record<
     href: "/fdp",
     isActive: (p) => p === "/fdp",
   },
-  discrepancies: {
-    label: "Discrepancies",
-    icon: AlertTriangle,
-    href: "/discrepancies",
-    isActive: (p) => p === "/discrepancies",
-  },
   import: {
     label: "Import",
     icon: ArrowDownUp,
     href: "/import",
-    isActive: (p) => p === "/import" || p === "/briefing",
+    isActive: (p) => p === "/import" || p === "/briefing" || p === "/discrepancies",
   },
   bin: {
     label: "Bin",
@@ -149,8 +122,8 @@ export const TAB_CONFIG: Record<
   },
 }
 
-/** What Settings offers, in the sidebar's order. (Roster is not a tab: it is the logbook with its duties on.) */
-export const NAV_TAB_CHOICES: readonly BottomNavTab[] = [
+/** What Settings offers, in the sidebar's order. (Roster is the logbook with its duties on, Account a row of Settings, Discrepancies one of Import & Export.) */
+export const NAV_TAB_CHOICES: readonly NavTab[] = [
   "dashboard",
   "summary",
   "experience",
@@ -161,9 +134,7 @@ export const NAV_TAB_CHOICES: readonly BottomNavTab[] = [
   "notes",
   "currencies",
   "fdp",
-  "discrepancies",
   "import",
-  "account",
   "settings",
   "bin",
 ]

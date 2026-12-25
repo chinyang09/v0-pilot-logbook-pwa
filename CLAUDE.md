@@ -96,6 +96,8 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
+| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer |
+| `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
 Tests that touch a parser must mock `@/lib/db` and
@@ -376,6 +378,20 @@ PATCH, not a record:
   is confirmed: the fields now on the server are dropped and its base moves to
   the seq the push landed at (`reconcilePushedRecords`). Re-sending them
   against the old base made another device's later edit look concurrent.
+- **The queue is ordered by itself, not by the clock** (`nextStamp`, 25 Dec
+  2026): a confirmed push clears the rows not NEWER than what it took, so an
+  edit in the same millisecond, or after the phone's clock was set back on
+  landing, went with them, unsent and unsaid. A row is always later than the
+  one it follows.
+- **A create whose ANSWER was lost is a patch the second time**
+  (`isSameCreation`: the same id and `createdAt`): only the fields edited since
+  it was made (`changedFields`, kept on a create). Sent whole, it took back
+  what the iPad had added. `planLocalApply` lays them over a pulled copy alike.
+- **A purge is always sent**, a pending create or not: "never synced" is only
+  what this device has heard, and the record came back at the next pull.
+- **A derived id made anew from base 0 is a creation** (`decidePush`): a NOTAM
+  cleared a week after it lapsed and re-issued in the same words was refused
+  and deleted again on the device — NEW for ever, its bookmark doing nothing.
 - **An orphan is requeued as a field PATCH** of every field against its last
   seq, not a whole record — a stale copy with a newer `updatedAt` used to win
   every field by clock. Enqueueing is ONE transaction (read + write).
@@ -3872,8 +3888,8 @@ report carries that the pilot changed to another code, because the report is
 the authority on whether its duty exists.
 
 Roster is in no nav, tab picker or keep-alive list; a stored "roster" tab is
-folded into Logbook (`normaliseNavTabs`, `lib/utils/nav-tabs.ts`). FDP and
-Discrepancies light the Logbook tab.
+folded into Logbook (`normaliseNavTabs`, `lib/utils/nav-tabs.ts`), as Account is
+into Settings and Discrepancies into Import. FDP lights the Logbook tab.
 
 ### ONE Calendar Panel (`components/calendar-panel.tsx`)
 
@@ -4816,8 +4832,9 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
   under DASHBOARD), then DATABASE (Aircraft, Airports, Crew, Notes), DUTY &
-  COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Account,
-  Settings, Import & Export, Bin, Feedback). A section whose one row
+  COMPLIANCE (Currencies, FDP) and SYSTEM (Settings, Import & Export, Bin,
+  Feedback). Account and Discrepancies have no row of their own
+  (`PAGE_PARENT`, 25 Dec 2026): a row in Settings and on Import & Export. A section whose one row
   carries its own name draws no heading (`heading: false`) — LOGBOOK over
   Logbook is one word twice, with a chevron hiding one row. A row's
   `description` ("Master fleet records") is its tooltip. Headings are ONE
@@ -7319,7 +7336,7 @@ UTC date. Three places did not know:
 |---|---|
 | the form | a new Scheduled Out takes the date with it, the short way round the clock (`dateForRetime`; not off blocks, not a first schedule), and says so, as a typed OUT across midnight now does. It stood a day EARLIER, and the duty with it. The store does not: a lookup writes a schedule for the date it asked about |
 | what stayed behind | `RetimeNote` under Scheduled Out (`lib/utils/retime.ts`): "Report, Scheduled In and TR537 are on the old times · **Move +2:00**", Undo. Later sectors of the duty AS IT WAS, never one flown, signed, locked or moved since. The report had stood three hours before the departure, and the FDP ran from it |
-| an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
+| an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. A FLOWN row prints its actual times alone, so with no schedule on both sides it is judged by when it left; with no number (the crew logbook report), by its route within three hours. `crossHydrate` pairs the two reports the same way. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
 | Date (UTC) | the day where it leaves, under it, where that is another ("Sun, 27 Dec at WSSS") |
 
 ### Company Rules (Settings, 24 Dec 2026)
@@ -7476,6 +7493,19 @@ reports came back exact and nothing depended on the phone's zone. What was wrong
 | Currencies | a document in date is unlit (dark cockpit): ten green shields stood round the amber one |
 | dark greys | `--muted-foreground` clears 4.5:1 on a control too; a selected row's second line is `text-foreground/80` |
 | Legality Check | its clock follows the display's until one is chosen, read as it stands: at mount, from a cold start, the settings had not loaded and it asked in UTC |
+
+### What is kept, and pages under pages (25 Dec 2026)
+
+The owner, on all three proposals: "Yes … imagine you're a pilot you have a
+better idea how far back you need things".
+
+| | Rule |
+|---|---|
+| kept | `letGoOfExpired` (`lib/db/housekeeping.ts`), once a launch, after a pull that SUCCEEDED: the Bin 30 days, an accepted company figure and a handled import note 90, a briefing package 90 days from its flight or its import, and **the newest on each route for good** (`expiredBriefings`: it is what the next flight there is prepared from). Never the pilot's notes, flagged NOTAMs, an open note, a standing comparison, or a note raised once (`airport-code:`). Each window was swept only by the page that shows it, so a Bin never opened was never emptied. Said in Settings › Storage & Offline |
+| a flown flight with no brief | the page is its notes: nothing to "prepare" from (`flown`, `briefing/page.tsx`) |
+| Account, Discrepancies | `useParentBack`: Back goes to the page they were opened FROM (`pushedFrom` — the Summary's bell too), else the parent. The Discrepancies row says what is there (`discrepancyLine`); amber only for an open note |
+| Notes › Coming Up | a place with nothing written only where it is flown within 14 days (`listedPlaces`); the search finds the rest. Named by `placeName` |
+| a report's times on a flight with a remark | into BLANKS they are no conflict (`fillsBlank`): it waited unticked in the review and went unlogged. Over a figure that is there it is still asked, and a signed or locked flight always |
 
 ### The design audit's rules (Android and iOS, Dec 2026)
 
@@ -8258,7 +8288,7 @@ When making changes, be aware of these high-impact files:
 - Do not bring back the month-capsule grid or a year stepper in the calendar's month/year picker — it is two wheels, live, closed by the date selector; and in the dual layout it takes the RIGHT pane with the month being chosen still drawn on the left. Keep `WHEEL_ITEM_PX` small enough that the wheel fits a dual pane's grid, or the panel grows (or clips) when it opens
 - Do not cap a date wheel's past at a few years — a pilot back-filling a paper logbook enters flights from decades ago; the default is 70
 - Do not make "Add Crew" open the crew picker directly, and do not lay an additional crew member out differently from the PIC/SIC rows — role on the LEFT (the menu), name on the RIGHT (the picker, for THAT row), a swipe to clear. The pick carries the row's role and index (`additionalCrewField`); address rows by index, never by crew-card id
-- Do not fix the tab bar at four tabs, or edit it as a list — it carries TWO to FOUR (`normaliseNavTabs`, `MIN_NAV_TABS`/`MAX_NAV_TABS`; a stored Roster tab still hands its slot on so an old bar keeps its size), chosen from the sidebar's destinations (`NAV_TAB_CHOICES` — FDP, Discrepancies and Bin included) in `components/nav-tab-config.ts`, the one table the nav and Settings both read. Settings › Navigation (`NavBarEditor`) is a COPY of the bar the device shows — the bottom bar on a phone, the top pill where the nav sits at the top (`useDesktopPill`) — whose tabs are dragged sideways to reorder, with a × each (down to two) and the rest as chips to add (up to four)
+- Do not fix the tab bar at four tabs, or edit it as a list — it carries TWO to FOUR (`normaliseNavTabs`, `MIN_NAV_TABS`/`MAX_NAV_TABS`; a stored Roster tab still hands its slot on so an old bar keeps its size), chosen from the sidebar's destinations (`NAV_TAB_CHOICES` — FDP and Bin included) in `components/nav-tab-config.ts`, the one table the nav and Settings both read. Settings › Navigation (`NavBarEditor`) is a COPY of the bar the device shows — the bottom bar on a phone, the top pill where the nav sits at the top (`useDesktopPill`) — whose tabs are dragged sideways to reorder, with a × each (down to two) and the rest as chips to add (up to four)
 - Do not size the phone's bottom bar to its tabs, or let it run the full width of a tablet — it is `MOBILE_PILL_WIDTH`, the screen less the panel gutter and 12px more each side (the same proportion of every phone), capped at 25rem so an iPad in portrait keeps a bar rather than a slab. The tabs are EQUAL columns (`grid-flow-col`: `minmax(0, 1fr)` in the fixed-width bar, `1fr` — the widest label — in the desktop pill, whose width is its content), so every tab and the highlight that slides between them is one width and the labels are evenly spaced; sized to their labels, "Dashboard" carried a wider highlight than "Crew". A label too long for its column truncates (an iPad Split View window of 320). The bar's HEIGHT is not scaled: an iPad window at "iPhone size" draws CSS px at ~132 px/inch against a phone's ~150–160, so everything there is physically ~20% larger — that is the device, and sizing per platform would break the one-look rule
 - Do not put per-row `measureElement` on ANY virtualised list of same-height rows (airports, aircraft, crew, logbook) — calibrate once with `useCalibratedRowHeight`, and keep the card one height by construction (truncate, reserve empty lines). And never pass `useVirtualizer` an inline `getItemKey`: its measurements are memoised on that function's identity, so a new arrow per render rebuilds every row's position on every scroll-driven render (29k rows on the airports list)
 - Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
@@ -8554,3 +8584,7 @@ When making changes, be aware of these high-impact files:
 - Do not print an airport's `city` to a pilot — `placeName`
 - Do not seed state from the preferences at mount (`useState(() => display.…)`) — they load after the first render; keep the pilot's choice in state and fall back to the setting as it stands
 - Do not select a row for a tablet by an effect of your own — `useOpenBeside`: once per visit, never over a pick, never explicit
+- Do not compare two queue rows by `Date.now()`, or drop a purge because the record's create is still queued — an unanswered push may have landed
+- Do not keep a sync write from being a CREATION because it is typed "update" — a derived id is written from base 0
+- Do not leave an expiry to the page that shows it — add it to `letGoOfExpired`; and never purge a route's newest briefing
+- Do not give a page used once a month a sidebar row — a row on the page it belongs to, `PAGE_PARENT`, `useParentBack`
