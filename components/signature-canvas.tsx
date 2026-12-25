@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { ChoicePicker } from "@/components/ui/option-menu";
 import { Trash2, Check, PenLine, UserCheck, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { likelySigner } from "@/lib/utils/signer";
 import type {
   SignaturePoint,
   SignatureStroke,
@@ -27,11 +28,12 @@ export interface SignatureCrewMember {
   name: string;
   role: SignerRole;
   licenseNumber?: string;
+  /** The pilot whose logbook this is (`likelySigner`). */
+  self?: boolean;
 }
 
 interface SignatureCanvasProps {
   onSave: (signature: FlightSignature) => void;
-  onClear: () => void;
   onLicenseUpdate?: (crewId: string, licenseNumber: string) => void;
   initialSignature?: FlightSignature | null;
   flightCrew?: SignatureCrewMember[];
@@ -52,7 +54,6 @@ interface SignatureCanvasProps {
 
 export function SignatureCanvas({
   onSave,
-  onClear,
   onLicenseUpdate,
   initialSignature,
   flightCrew = [],
@@ -101,8 +102,8 @@ export function SignatureCanvas({
   );
 
   const [selectedCrewId, setSelectedCrewId] = useState<string>(
-    // One person who can sign needs no choosing.
-    initialSignature?.signerId || (flightCrew.length === 1 ? flightCrew[0].id : "")
+    // The captain, unless something says otherwise; changed at the top.
+    initialSignature?.signerId || likelySigner(flightCrew)?.id || ""
   );
   const [licenseInput, setLicenseInput] = useState<string>("");
   const fieldId = useId();
@@ -351,8 +352,7 @@ export function SignatureCanvas({
     setStrokes([]);
     currentStrokeRef.current = [];
     setHasUnsavedChanges(false);
-    onClear();
-  }, [onClear]);
+  }, []);
 
   const handleSave = useCallback(() => {
     if (strokes.length === 0 || !selectedCrewId) return;
@@ -402,15 +402,17 @@ export function SignatureCanvas({
     onSave,
   ]);
 
+  // The pad for a new signature. The one on the flight stays there until the
+  // new one is saved: it was taken off on this tap, so a pad closed without
+  // signing lost the captain's (Dec 2026).
   const handleResign = useCallback(() => {
     setStrokes([]);
     currentStrokeRef.current = [];
     setHasUnsavedChanges(false);
     setIsLocked(false);
-    setSelectedCrewId("");
+    setSelectedCrewId(likelySigner(flightCrew)?.id ?? "");
     setLicenseInput("");
-    onClear();
-  }, [onClear]);
+  }, [flightCrew]);
 
   const handleCrewChange = useCallback((crewId: string) => {
     setSelectedCrewId(crewId);

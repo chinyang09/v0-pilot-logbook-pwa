@@ -55,6 +55,14 @@ const EMPTY_FORM: CrewFormData = {
   pfRoleFrom: "",
 }
 
+/** A new card starts with what was searched for: a name as it is written on a roster, or a staff number. */
+export function crewFormFromSearch(search: string): CrewFormData {
+  const text = search.trim().replace(/\s+/g, " ")
+  if (!text) return EMPTY_FORM
+  if (/^\d+$/.test(text)) return { ...EMPTY_FORM, crewId: text }
+  return { ...EMPTY_FORM, name: text === text.toLowerCase() ? text.replace(/(^|[\s'-])\p{L}/gu, (c) => c.toUpperCase()) : text }
+}
+
 function formFromCrew(data: Personnel): CrewFormData {
   return {
     name: data.name || "",
@@ -110,16 +118,19 @@ export function useCrewForm({
   id,
   isNew,
   onSaved,
+  search = "",
 }: {
   id: string
   isNew: boolean
+  /** New card: what the crew list was being searched for (`crewFormFromSearch`). */
+  search?: string
   onSaved?: (saved: Personnel | null) => void
 }) {
   const [crew, setCrew] = useState<Personnel | null>(null)
   const [isLoading, setIsLoading] = useState(!isNew)
   const [isSaving, setIsSaving] = useState(false)
   const [existingSelfId, setExistingSelfId] = useState<string | null>(null)
-  const [formData, setFormData] = useState<CrewFormData>(EMPTY_FORM)
+  const [formData, setFormData] = useState<CrewFormData>(() => (isNew ? crewFormFromSearch(search) : EMPTY_FORM))
 
   const prevIdRef = useRef(id)
   useEffect(() => {

@@ -49,6 +49,7 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
   const form = useCrewForm({
     id: "new",
     isNew: true,
+    search: searchParams.get("search") ?? "",
     onSaved: (saved) => {
       if (!saved) return;
       if (flightId) {

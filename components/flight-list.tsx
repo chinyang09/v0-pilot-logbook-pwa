@@ -616,7 +616,9 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     useEffect(() => {
       if (openedAtNowRef.current || isLoading || rows.length === 0 || rowHeight <= 0) return;
       openedAtNowRef.current = true;
-      if (selectedFlightId) return;
+      // A selection the list holds; one it does not (a new duty being entered
+      // when the app was reloaded) opened it on the far end of the roster.
+      if (selectedFlightId && rows.some((r) => r.key === selectedFlightId)) return;
       const flightIndex = logbookNowIndex(flights, new Date().toISOString().slice(0, 10));
       const index = flightIndex <= 0 ? flightIndex : rows.findIndex((r) => r.key === flights[flightIndex].id);
       if (index <= 0) return;

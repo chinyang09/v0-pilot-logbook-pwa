@@ -437,8 +437,12 @@ export default function CrewPage() {
     creatingRef.current = { sel: selectedCrewId ?? null };
     setDetailContent(
       <CrewDetailPanel
+        // Its own form: without a key it took over the open card's, and a new
+        // crew member started as a copy of whoever was on screen.
+        key="new"
         crewId="new"
         isNew
+        search={searchQuery}
         onUpdated={async (saved) => {
           creatingRef.current = false;
           await mutate(CACHE_KEYS.personnel);
@@ -461,7 +465,7 @@ export default function CrewPage() {
         }}
       />
     );
-  }, [selectedCrewId, selectedCrew, setDetailContent, setSelectedCrewId]);
+  }, [selectedCrewId, selectedCrew, searchQuery, setDetailContent, setSelectedCrewId]);
 
   const handleAddCrew = useCallback(() => {
     if (fieldType) {
@@ -470,6 +474,7 @@ export default function CrewPage() {
       params.set("field", fieldType);
       params.set("return", returnUrl);
       if (flightId) params.set("flightId", flightId);
+      if (searchQuery.trim()) params.set("search", searchQuery.trim());
       router.push(`/crew/new?${params.toString()}`);
       return;
     }
@@ -478,7 +483,7 @@ export default function CrewPage() {
     // ?selected overlay opens with the same form.
     openCreatePanel();
     if (!isDesktop) setSelectedCrewId(NEW_SENTINEL);
-  }, [isDesktop, fieldType, returnUrl, flightId, router, openCreatePanel, setSelectedCrewId]);
+  }, [isDesktop, fieldType, returnUrl, flightId, searchQuery, router, openCreatePanel, setSelectedCrewId]);
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
   // snappy as opening a card (no RSC fetch on tap).

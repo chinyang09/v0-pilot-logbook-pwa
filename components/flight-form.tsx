@@ -40,6 +40,7 @@ import { CACHE_KEYS } from "@/hooks/data";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { TimePicker } from "@/components/time-picker";
+import { nextTimeField, startOf } from "@/lib/utils/time-entry";
 import { flightFieldLabel } from "@/lib/utils/field-labels";
 import { DatePicker } from "@/components/date-picker";
 import type { FlightLog, AdditionalCrew, Approach, FlightSignature } from "@/lib/db";
@@ -191,8 +192,10 @@ function SwipeableRow({
   onClear,
 }: {
   children: React.ReactNode;
-  onClear: () => void;
+  /** Absent where there is nothing to clear: a plain row. */
+  onClear?: () => void;
 }) {
+  if (!onClear) return <>{children}</>;
   return (
     <SwipeableCard
       variant="row"
@@ -1454,8 +1457,10 @@ function FlightFormImpl({
     const af = preferences.autoFill;
 
 
-    if (airportsPending) {
-      // Hold what the flight already has until both airports are known.
+    const unplaced = (!!formData.departureIcao && !depAirport) || (!!formData.arrivalIcao && !arrAirport);
+    if (airportsPending || (af.night !== false && unplaced && formData.outTime && formData.inTime)) {
+      // Hold what the flight already has until both airports are known — or
+      // for good, at an airport this device does not have.
       nightTime = formData.nightTime || "00:00";
       dayTime = calculateDayTime(blockTime, nightTime);
     } else if (
@@ -1510,7 +1515,7 @@ function FlightFormImpl({
           nightTakeoffs: formData.nightTakeoffs ?? 0,
           nightLandings: formData.nightLandings ?? 0,
         }
-      : formData.date && airborne && depAirport && arrAirport
+      : formData.date && airborne
         ? calculateTakeoffsLandings(
             formData.date,
             airborne.off,
@@ -1518,7 +1523,13 @@ function FlightFormImpl({
             depAirport,
             arrAirport,
             formPilotFlying,
-            formData.outTime
+            formData.outTime,
+            {
+              dayTakeoffs: formData.dayTakeoffs,
+              nightTakeoffs: formData.nightTakeoffs,
+              dayLandings: formData.dayLandings,
+              nightLandings: formData.nightLandings,
+            }
           )
         : {
             dayTakeoffs: 0,
@@ -2139,6 +2150,39 @@ function FlightFormImpl({
     [updateField, markManualOverride, manualOverrides]
   );
 
+  // Every Clear says what went and gives it back: one tap took a time, a name
+  // or a remark off with nothing said (Dec 2026). The flight's date goes back
+  // with them — an OUT cleared moves it as it is saved.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+  const withUndo = useCallback((label: string, fields: readonly (keyof FlightLog)[], clear: () => void) => {
+    const was = formDataRef.current;
+    const had = fields.some((k) => {
+      const v = was[k];
+      return Array.isArray(v) ? v.length > 0 : !!v && v !== "00:00";
+    });
+    const pins = fields.filter((k) => manualOverrides?.[k as keyof FlightLog["manualOverrides"]]);
+    clear();
+    if (!had) return;
+    const id = was.id;
+    const before: Partial<FlightLog> = Object.fromEntries([...fields, "date" as const].map((k) => [k, was[k]]));
+    showUndoToast(`${label} cleared`, async () => {
+      if (aliveRef.current && formDataRef.current.id === id) {
+        setFormData((cur) => ({ ...cur, ...before }));
+        for (const k of pins) markManualOverride(k as keyof FlightLog["manualOverrides"], true);
+      } else if (id) {
+        // Another flight, or none, is on screen: the form saved the blank as it left.
+        await updateFlight(id, before);
+        await recalculateStoredFlight(id);
+        await mutate(CACHE_KEYS.flights);
+      }
+    });
+  }, [manualOverrides, markManualOverride]);
 
   // Whether scroll has already been restored for the current mount. Restore runs
   // once, then the user scrolls freely. A fresh mount (e.g. switching back into
@@ -2427,7 +2471,7 @@ function FlightFormImpl({
 
   // Handle time picker
   const handleTimeSelect = useCallback(
-    (time: string) => {
+    (time: string, next?: string) => {
       if (activeTimePicker) {
         updateField(activeTimePicker as keyof FlightLog, time);
         // An OUT, or a new schedule, on the other side of midnight UTC takes
@@ -2444,7 +2488,9 @@ function FlightFormImpl({
         // it simply follows the block (as USE does); any other figure is a
         // pin no recalculation touches (`categoryState`).
         if (isBlockFollowingField(activeTimePicker)) markManualOverride(activeTimePicker, true);
-        setActiveTimePicker(null);
+        // On to the next blank time, the sheet staying up; else the picker
+        // closes itself.
+        if (next) setActiveTimePicker(next);
       }
     },
     [activeTimePicker, updateField, markManualOverride]
@@ -2622,6 +2668,7 @@ function FlightFormImpl({
   // Build flight crew list for signature selection
   const flightCrew = useMemo((): SignatureCrewMember[] => {
     const crew: SignatureCrewMember[] = [];
+    const selfId = pickSelfCard(personnel)?.id;
 
     // Add PIC if assigned
     if (formData.picId && formData.picName) {
@@ -2630,6 +2677,7 @@ function FlightFormImpl({
         id: formData.picId,
         name: formData.picName === "Self" ? (picPersonnel?.name || "Self") : formData.picName,
         role: "pic",
+        self: formData.picName === "Self" || formData.picId === selfId,
         licenseNumber: picPersonnel?.licenceNumber,
       });
     }
@@ -2641,6 +2689,7 @@ function FlightFormImpl({
         id: formData.sicId,
         name: formData.sicName === "Self" ? (sicPersonnel?.name || "Self") : formData.sicName,
         role: "sic",
+        self: formData.sicName === "Self" || formData.sicId === selfId,
         licenseNumber: sicPersonnel?.licenceNumber,
       });
     }
@@ -2679,13 +2728,6 @@ function FlightFormImpl({
     }));
   }, []);
 
-  const handleSignatureClear = useCallback(() => {
-    setFormData((prev) => ({
-      ...prev,
-      signature: undefined,
-    }));
-  }, []);
-
   // Handle license update from signature component
   const handleLicenseUpdate = useCallback(
     async (crewId: string, licenseNumber: string) => {
@@ -2711,6 +2753,9 @@ function FlightFormImpl({
     }
     return arrTimezone;
   }, [activeTimePicker, depTimezone, arrTimezone]);
+
+  const pickerNext = activeTimePicker ? nextTimeField(formData, activeTimePicker, wheels) : null;
+  const pickerLabel = (field: string) => (sim ? SESSION_ROW_LABEL[field] : undefined) ?? TIME_ROW_LABEL[field] ?? flightFieldLabel(field);
 
   // The ROSTERED report — scheduled gate-out less the pilot's report time
   // (Settings › Duty Rules). Shown muted when nothing has been entered, because
@@ -2821,7 +2866,7 @@ function FlightFormImpl({
                     aria-checked={active}
                     onClick={() => setEntryType(value)}
                     className={cn(
-                      "rounded-full px-3 py-1 text-sm font-medium transition-colors",
+                      "relative rounded-full px-3 py-1 text-sm font-medium transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']",
                       active
                         ? "bg-primary/15 text-primary"
                         : "text-muted-foreground hover:text-foreground"
@@ -2834,7 +2879,8 @@ function FlightFormImpl({
             </div>
           </SettingsRow>
 
-          <SwipeableRow onClear={() => clearField("date")}>
+          {/* No Clear: a flight always has a day. Without one it fell to the
+              foot of the logbook, out of every total by date (Dec 2026). */}
             {/* "Date (UTC)": a UTC logbook dates a flight by its UTC day, which
                 between 0000 and 0800 in Singapore is yesterday's — say so
                 (the audit, 21 Dec 2026). */}
@@ -2846,14 +2892,13 @@ function FlightFormImpl({
               }
               onClick={() => setDatePickerOpen(true)}
             />
-          </SwipeableRow>
 
           {/* A session is named by its CODE and its device, not by a flight
               number and a tail: the code an import brought in was nowhere on
               this form, and Aircraft read "Select" over a type it held. */}
           {sim && (
             <>
-              <SwipeableRow onClear={() => clearField("simSessionCode")}>
+              <SwipeableRow onClear={() => withUndo("Session", ["simSessionCode"], () => clearField("simSessionCode"))}>
                 <SettingsRow label="Session">
                   <DraftInput
                     type="text"
@@ -2867,7 +2912,7 @@ function FlightFormImpl({
                   />
                 </SettingsRow>
               </SwipeableRow>
-              <SwipeableRow onClear={() => clearField("aircraftType")}>
+              <SwipeableRow onClear={() => withUndo("Device", ["aircraftType"], () => clearField("aircraftType"))}>
                 <SettingsRow label="Device">
                   <DraftInput
                     type="text"
@@ -2885,7 +2930,7 @@ function FlightFormImpl({
           )}
 
           {(!sim || formData.flightNumber) && (
-          <SwipeableRow onClear={() => clearField("flightNumber")}>
+          <SwipeableRow onClear={() => withUndo("Flight number", ["flightNumber"], () => clearField("flightNumber"))}>
             <SettingsRow label="Flight #">
               <DraftInput
                 ref={flightNumberRef}
@@ -2959,10 +3004,10 @@ function FlightFormImpl({
 
           {(!sim || formData.aircraftReg) && (
           <SwipeableRow
-            onClear={() => {
+            onClear={() => withUndo("Aircraft", ["aircraftReg", "aircraftType"], () => {
               updateField("aircraftReg", "");
               updateField("aircraftType", "");
-            }}
+            })}
           >
             <SettingsRow
               label="Aircraft"
@@ -2994,10 +3039,10 @@ function FlightFormImpl({
           {(!sim || formData.departureIcao || formData.arrivalIcao) && (
           <>
           <SwipeableRow
-            onClear={() => {
+            onClear={() => withUndo("From", ["departureIcao", "departureIata"], () => {
               updateField("departureIcao", "");
               updateField("departureIata", "");
-            }}
+            })}
           >
             <SettingsRow
               label="From"
@@ -3010,10 +3055,10 @@ function FlightFormImpl({
           </SwipeableRow>
 
           <SwipeableRow
-            onClear={() => {
+            onClear={() => withUndo("To", ["arrivalIcao", "arrivalIata"], () => {
               updateField("arrivalIcao", "");
               updateField("arrivalIata", "");
-            }}
+            })}
           >
             <SettingsRow
               rowRef={identityEndRef}
@@ -3030,7 +3075,7 @@ function FlightFormImpl({
           {entryKind !== "simulator" && formData.id && <DivertNote flight={formData as FlightLog} onDivert={onDivert} />}
 
           {(!sim || formData.reportTime) && (
-          <SwipeableRow onClear={() => clearField("reportTime")}>
+          <SwipeableRow onClear={() => withUndo("Report", ["reportTime"], () => clearField("reportTime"))}>
             <ReportRow
               flight={formData as FlightLog}
               utcValue={formData.reportTime || ""}
@@ -3047,7 +3092,7 @@ function FlightFormImpl({
           )}
 
           {(!sim || formData.scheduledOut) && (
-          <SwipeableRow onClear={() => clearField("scheduledOut")}>
+          <SwipeableRow onClear={() => withUndo("Scheduled Out", ["scheduledOut"], () => clearField("scheduledOut"))}>
             <TimeRow
               label="Scheduled Out"
               utcValue={formData.scheduledOut || ""}
@@ -3067,7 +3112,7 @@ function FlightFormImpl({
           {!sim && <RetimeNote flightId={formData.id} />}
 
           {(!sim || formData.scheduledIn) && (
-          <SwipeableRow onClear={() => clearField("scheduledIn")}>
+          <SwipeableRow onClear={() => withUndo("Scheduled In", ["scheduledIn"], () => clearField("scheduledIn"))}>
             <TimeRow
               label="Scheduled In"
               utcValue={formData.scheduledIn || ""}
@@ -3101,7 +3146,7 @@ function FlightFormImpl({
               />
             )}
 
-          <SwipeableRow onClear={() => clearField("outTime")}>
+          <SwipeableRow onClear={() => withUndo(sim ? "Start" : "Out", ["outTime"], () => clearField("outTime"))}>
             <TimeRow
               label={sim ? "Start" : "Out"}
               utcValue={formData.outTime || ""}
@@ -3120,7 +3165,7 @@ function FlightFormImpl({
           </SwipeableRow>
 
           {(wheels || formData.offTime) && (
-          <SwipeableRow onClear={() => clearField("offTime")}>
+          <SwipeableRow onClear={() => withUndo("Off", ["offTime"], () => clearField("offTime"))}>
             <TimeRow
               label="Off"
               utcValue={formData.offTime || ""}
@@ -3140,7 +3185,7 @@ function FlightFormImpl({
           )}
 
           {(wheels || formData.onTime) && (
-          <SwipeableRow onClear={() => clearField("onTime")}>
+          <SwipeableRow onClear={() => withUndo("On", ["onTime"], () => clearField("onTime"))}>
             <TimeRow
               label="On"
               utcValue={formData.onTime || ""}
@@ -3159,7 +3204,7 @@ function FlightFormImpl({
           </SwipeableRow>
           )}
 
-          <SwipeableRow onClear={() => clearField("inTime")}>
+          <SwipeableRow onClear={() => withUndo(sim ? "End" : "In", ["inTime"], () => clearField("inTime"))}>
             <TimeRow
               label={sim ? "End" : "In"}
               utcValue={formData.inTime || ""}
@@ -3288,7 +3333,7 @@ function FlightFormImpl({
                 />
                 <button
                   type="button"
-                  onClick={() => removeApproach(approach.id)}
+                  onClick={() => withUndo(`${approach.type || "Approach"} ${approach.runway || ""}`.trim(), ["approaches"], () => removeApproach(approach.id))}
                   aria-label="Remove approach"
                   className="-m-2 p-2 text-destructive"
                 >
@@ -3329,6 +3374,9 @@ function FlightFormImpl({
               SIGNATURE
             </h2>
           </div>
+        {/* Taken off by a swipe, like any row — with the way back a captain's
+            signature needs. */}
+        <SwipeableRow onClear={formData.signature ? () => withUndo("Signature", ["signature"], () => updateField("signature", undefined)) : undefined}>
         <button
           type="button"
           onClick={() => setSignatureOpen(true)}
@@ -3358,6 +3406,7 @@ function FlightFormImpl({
           )}
           <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
         </button>
+        </SwipeableRow>
         </div>
 
         </>
@@ -3373,10 +3422,10 @@ function FlightFormImpl({
           </div>
 
           <SwipeableRow
-            onClear={() => {
+            onClear={() => withUndo("PIC", ["picId", "picName"], () => {
               updateField("picId", "");
               updateField("picName", "");
-            }}
+            })}
           >
             <SettingsRow
               label="PIC / P1"
@@ -3406,10 +3455,10 @@ function FlightFormImpl({
           )}
 
           <SwipeableRow
-            onClear={() => {
+            onClear={() => withUndo("SIC", ["sicId", "sicName"], () => {
               updateField("sicId", "");
               updateField("sicName", "");
-            }}
+            })}
           >
             <SettingsRow
               label="SIC / P2"
@@ -3429,7 +3478,7 @@ function FlightFormImpl({
               picker for THIS row (`additionalCrewField(role, i)` — the pick
               replaces it, in its role). Swipe clears it, as it does a seat. */}
           {(formData.additionalCrew ?? []).map((member, i) => (
-            <SwipeableRow key={member.id ?? `${member.name}-${i}`} onClear={() => removeAdditionalCrew(i)}>
+            <SwipeableRow key={member.id ?? `${member.name}-${i}`} onClear={() => withUndo(member.name || "Crew member", ["additionalCrew"], () => removeAdditionalCrew(i))}>
               <AdditionalCrewRow
                 role={member.role}
                 name={member.name || "Unnamed"}
@@ -3488,10 +3537,10 @@ function FlightFormImpl({
             // A session is an EVENT: its length lives in the one field a
             // flight uses for hood time, told apart by the entry type.
             <SwipeableRow
-              onClear={() => {
+              onClear={() => withUndo("Session", ["simulatedInstrumentTime"], () => {
                 updateField("simulatedInstrumentTime", "00:00");
                 markManualOverride("simulatedInstrumentTime", false);
-              }}
+              })}
             >
               <TimeDisplayRow
                 label="Session"
@@ -3558,10 +3607,10 @@ function FlightFormImpl({
                 return (
                   <SwipeableRow
                     key={field}
-                    onClear={() => {
+                    onClear={() => withUndo(label, [field], () => {
                       updateField(field, "00:00");
                       markManualOverride(field, false);
-                    }}
+                    })}
                   >
                     <TimeDisplayRow
                       label={label}
@@ -3703,7 +3752,7 @@ function FlightFormImpl({
               origin, the old remark unreadable past its first words, and no
               way to write a second line — on the field where a pilot records
               what happened on the flight. */}
-          <SwipeableRow onClear={() => clearField("remarks")}>
+          <SwipeableRow onClear={() => withUndo("Remarks", ["remarks"], () => clearField("remarks"))}>
             <div className="px-4 py-3 row-divider">
               <RemarksField value={pilotRemarks(formData.remarks)} onCommit={commitRemarks} />
             </div>
@@ -3739,7 +3788,6 @@ function FlightFormImpl({
         open={signatureOpen}
         onClose={() => setSignatureOpen(false)}
         onSave={handleSignatureSave}
-        onClear={handleSignatureClear}
         onLicenseUpdate={handleLicenseUpdate}
         initialSignature={formData.signature}
         flightCrew={flightCrew}
@@ -3748,18 +3796,20 @@ function FlightFormImpl({
       {/* Time Picker Modal */}
       {activeTimePicker && (
         <TimePicker
-          key={activeTimePicker}
+          step={activeTimePicker}
           isOpen={!!activeTimePicker}
-          // A blank row holding a tracked time starts the picker there: the
-          // pilot adjusts a minute or two rather than winding from nothing.
-          initialTime={
-            (formData[activeTimePicker as keyof FlightLog] as string) ||
+          initialTime={(formData[activeTimePicker as keyof FlightLog] as string) || ""}
+          // A blank row starts near its answer: a time tracking holds, else
+          // beside the times already in, else this minute on the day itself.
+          startAt={
             trackedFields.get(activeTimePicker as OooiField)?.value ||
-            ""
+            (activeTimePicker === "reportTime" ? rosteredReport : startOf(formData, activeTimePicker)) ||
+            (canStampNow && !isBlockFollowingField(activeTimePicker) ? getCurrentTimeUTC() : "")
           }
           onSelect={handleTimeSelect}
+          next={pickerNext ? { label: pickerLabel(pickerNext), onNext: (time) => handleTimeSelect(time, pickerNext) } : undefined}
           onClose={() => setActiveTimePicker(null)}
-          label={(sim ? SESSION_ROW_LABEL[activeTimePicker] : undefined) ?? TIME_ROW_LABEL[activeTimePicker] ?? flightFieldLabel(activeTimePicker)}
+          label={pickerLabel(activeTimePicker)}
           timezoneOffset={getTimePickerTimezone()}
           duration={isBlockFollowingField(activeTimePicker)}
           frame={timePickerFrame}

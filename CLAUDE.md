@@ -79,6 +79,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
@@ -7591,6 +7592,23 @@ improvements, 2 cuts). What a new surface owes:
   and **a tap on its dots' row moves to the next page** (wrapping), never
   opening the tile's card (`PagerDots`' `onStep`).
 
+### Entering things by hand (25 Dec 2026)
+
+"Audit … from a pilot perspective, ease of use." Read off the owner's own
+edits: on about half the flights OUT, OFF, ON and IN went in one at a time.
+
+| Was | Is |
+|---|---|
+| a blank time's wheels started at 00:00 with OUT 0753 on the page | near its answer (`startOf`, `lib/utils/time-entry.ts`): a time tracking holds, else beside the times in (OFF a taxi after OUT, IN off the OUT and the planned block), else the schedule, else this minute on the day itself. A start only: nothing is written until it is saved |
+| each time opened, wound, saved and closed on its own | **Next: Off** at the picker's foot saves this one and stays up for the next BLANK one (`nextTimeField`; Scheduled In after Scheduled Out). The sheet stays mounted: `step` seeds it again. Not a tour: with the rest in, there is no Next |
+| only wheels | the grid button turns them into a KEYPAD, kept per device (`ooo:time-entry`; the wheels are the default): 0456, or 745 as it is said. A digit that cannot follow is dim (`typeDigit`), a time not entered is dashes and cannot be saved. A real keyboard types over either, Enter goes on. The pad is the app's own: the phone's keyboard covers a bottom sheet |
+| a swipe's Clear took a time, a name or a remark off with nothing said | "Out cleared · Undo" (`withUndo` in the flight form), the date with it, onto the stored flight where another is open by then. The DATE has no Clear |
+| **Re-sign** took the captain's signature off on the tap: a pad closed again had lost it | it stays until a new one is saved; a swipe on its row clears it, with the Undo |
+| the pad opened on "Select who is signing…" | on the captain (`likelySigner`), else the instructor, never the pilot's own name while somebody else is aboard; changed at the top |
+| + on Crew with a card open beside it (a tablet) started a copy of that person | `key="new"`; and it starts with the name or staff number searched for (`crewFormFromSearch`) |
+| a flight worked out again where an airport is not on the device yet (a new phone's first seconds) or has no position had its logged landing written to ZERO, by the Undo, a picker or NOW on the deck | what is logged at that end stands, and its night with it (`calculateTakeoffsLandings`'s `logged`) |
+| a reload with a new duty on screen opened the logbook at the far end of the roster | at now: only a selection the list HOLDS keeps it from there |
+
 ## Database Schema
 
 ### User Database (Dexie — `userDb`)
@@ -8615,5 +8633,9 @@ When making changes, be aware of these high-impact files:
 - Do not give a page used once a month a sidebar row — a row on the page it belongs to, `PAGE_PARENT`, `useParentBack`
 - Do not read a TAF line's `conditions` or `stated` for a time later than its start without `broughtBy` — a BECMG since may have cleared it, or left it standing
 - Do not match a SIGMET's area against the plan's waypoints alone, or gate one that draws an area by its FIR; and take a flight's FIRs from `firsOf`, never the nav log's boundaries by themselves
+- Do not start a blank time at 00:00, write `startOf`'s answer unasked, or let the keypad save dashes; and do not remount the time picker between two times (`step`)
+- Do not take anything off a flight in the form without `withUndo`, give its date a Clear, or remove a stored signature before the new one is saved
+- Do not count a takeoff or landing against an airport with no position without passing what is logged — a gap in the airport table is not a flight nobody landed
+- Do not render a new record's form in the slot of an open one without a `key` — React keeps the open one's state
 - Do not call the end of civil twilight "sunset" — "night from"
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)

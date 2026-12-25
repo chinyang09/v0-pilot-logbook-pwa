@@ -14,6 +14,8 @@ interface CrewDetailPanelProps {
   crewId: string
   /** New-entry mode: renders the form in create state (used by desktop [+]). */
   isNew?: boolean
+  /** New-entry mode: what the list was being searched for. */
+  search?: string
   onUpdated?: (saved?: Personnel | null) => void
   /** Called when back button is pressed (mobile overlay dismiss) */
   onBack?: () => void
@@ -26,10 +28,11 @@ interface CrewDetailPanelProps {
  * duty opens in: the person's name as the title, every field editable in
  * place, and Cancel / Save in the header only once something has changed.
  */
-export function CrewDetailPanel({ crewId, isNew = false, onUpdated, onCancelNew }: CrewDetailPanelProps) {
+export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCancelNew }: CrewDetailPanelProps) {
   const form = useCrewForm({
     id: crewId,
     isNew,
+    search,
     onSaved: (saved) => onUpdated?.(saved),
   })
   const { crew, isLoading, isDirty, isSaving, formData } = form
