@@ -23,9 +23,8 @@ import * as React from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
-import { formatDay } from "@/lib/utils/date"
-import { formatZulu } from "@/lib/utils/tz-format"
-import { formatClockDisplay } from "@/lib/utils/time"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { FormSection } from "@/components/ui/form-section"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
@@ -38,7 +37,7 @@ import { AircraftSection, FuelSection, IntamRows, SignificantSection, useFlightA
 import { Fig, Fold, FoldButton, kg, Line, Marked, useBriefingWeather } from "./parts"
 import { flightWeather } from "@/lib/briefing/flight-wx"
 import type { FuelPlan } from "@/lib/briefing/fuel"
-import type { SignificantNotam } from "@/lib/briefing/significant"
+import { flightClock, type SignificantNotam } from "@/lib/briefing/significant"
 import { hhmm, initA, initB, tonnes, type McduPage } from "@/lib/briefing/mcdu"
 import { notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/notams"
 import { alternateConcerns, type AlternateConcern } from "@/lib/briefing/alternate-wx"
@@ -52,6 +51,8 @@ import { metarReadings } from "@/lib/weather/brief"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 /* ── the sections ────────────────────────────────────────────────────────── */
 
@@ -290,7 +291,8 @@ function NavLog({ b }: { b: Briefing }) {
 }
 
 function FplnSection({ b, from }: { b: Briefing; /** Another flight's plan, to prepare from. */ from?: string }) {
-  const separator = usePreferences().preferences.display.clockSeparator
+  const { display } = usePreferences().preferences
+  const times = flightClock(b)
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
   return (
@@ -301,7 +303,7 @@ function FplnSection({ b, from }: { b: Briefing; /** Another flight's plan, to p
         </p>
         <div className="grid grid-cols-2 divide-x divide-border/70 border-t border-border/70">
           <Fig label="Distance" value={b.route.groundNm !== null ? `${b.route.groundNm}nm` : "—"} sub={b.route.airNm !== null ? `${b.route.airNm}nm air` : undefined} />
-          <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={`${formatClockDisplay(b.route.schedDep, separator)}–${formatClockDisplay(b.route.schedArr, separator)}Z`} />
+          <Fig label="Trip Time" value={b.route.tripTime || "—"} sub={times ? `${formatInstant(times.depMs, display)}–${formatInstant(times.arrMs, display)}` : undefined} />
         </div>
         {(b.route.levels?.length ?? 0) > 1 && (
           <div className="border-t border-border/70 px-4 py-2.5">
@@ -363,9 +365,10 @@ function ConcernLine({ c, clock }: { c: AlternateConcern; clock: (ms: number) =>
 function SecSection({ b }: { b: Briefing }) {
   const wx = useBriefingWeather(b)
   const concerns = useAlternateConcerns(b, wx)
+  const { short } = useAirportCode()
   const reach = React.useMemo(() => new Map(flightWeather(b, wx.briefs).filter((v) => v.role === "alternate").map((v) => [v.icao, v.taf])), [b, wx.briefs])
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   if (b.alternates.length === 0) return <p className="px-1 text-[14px] text-muted-foreground">None on the OFP</p>
   return (
     <FormSection>
@@ -375,7 +378,7 @@ function SecSection({ b }: { b: Briefing }) {
           <div key={a.icao} className="row-divider px-4 py-3">
             <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] tabular-nums">
               <span className="font-semibold text-foreground">
-                {a.icao}/{a.runway}
+                {short(a.icao)}/{a.runway}
               </span>
               <span className="text-foreground">{a.approach}</span>
               <span className="text-muted-foreground">{a.minima}</span>
@@ -468,13 +471,14 @@ function ByCategory({ views, briefingId }: { views: NotamView[]; briefingId: str
 
 function NotamLocation({ g, mode, briefingId }: { g: NotamGroup; mode: "review" | "flagged"; briefingId: string }) {
   const [showKnown, setShowKnown] = React.useState(false)
+  const { code } = useAirportCode()
   const shown = mode === "flagged" ? g.flagged : [...g.flagged, ...g.fresh]
   const known = mode === "flagged" ? [] : g.known
   if (shown.length === 0 && known.length === 0) return null
   return (
     <div className="border-b border-border last:border-b-0">
       <p className="truncate px-4 pb-0.5 pt-2.5 text-[14px] font-semibold text-foreground">
-        {g.location}
+        {code(g.location)}
         {g.locationName ? <span className="font-normal text-muted-foreground"> · {g.locationName}</span> : null}
       </p>
       <ByCategory views={shown} briefingId={briefingId} />
@@ -496,6 +500,7 @@ const NEW_TO_OPEN = 12
 /** A `====` section of the bulletin — Departure Airport, Destination Alternate(s), an area — with its airports. */
 function NotamSectionBlock({ section, groups, mode, briefingId, many }: { section: string; groups: NotamGroup[]; mode: "review" | "flagged"; briefingId: string; many: boolean }) {
   const c = notamCounts(groups)
+  const { short } = useAirportCode()
   // What is new opens by itself while it is a list to read. A first import,
   // where a hundred are new, opened twelve screens of it.
   const active = c.flagged > 0 || (mode === "review" && !many && c.new > 0)
@@ -507,7 +512,7 @@ function NotamSectionBlock({ section, groups, mode, briefingId, many }: { sectio
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{section}</span>
           <span className="block truncate text-[12px] tabular-nums text-muted-foreground">
-            {groups.map((g) => g.location).join(" • ")}
+            {groups.map((g) => short(g.location)).join(" • ")}
             {c.flagged > 0 && <span className="text-status-warning"> · {c.flagged} flagged</span>}
             {c.new > 0 && <span className="text-primary"> · {c.new} new</span>}
             {c.known > 0 && <span> · {c.known} seen</span>}
@@ -647,13 +652,14 @@ function AirportRow({
   // said "Ho Chi Minh City" where the airport database says "Tan Son
   // Nhat…"): the airport database's, else the WX list's, else the source's.
   const db = useAirportByIcao(station.icao)
+  const { code } = useAirportCode()
   const name = db?.name || station.name || info?.name || ""
   return (
     <div className="row-divider">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-12 w-full items-start gap-2 px-4 py-2.5 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-foreground">
-            {station.icao}
+            {code(station.icao)}
             {name ? <span className="font-normal text-muted-foreground"> · {name}</span> : null}
           </span>
           {/* What the OFP plans (an alternate's runway, approach, distance), then its runways. */}
@@ -775,6 +781,12 @@ export function SectorSwitch({ sectors, value, onChange }: { sectors: BriefingSe
 
 /* ── one section, in the detail panel ────────────────────────────────────── */
 
+/** The flight's day on the clock its times are shown in: an evening off in UTC is the next morning's at Changi. */
+const flightDayText = (b: Briefing, display: Parameters<typeof formatInstant>[1]) => {
+  const at = flightClock(b)
+  return at ? formatDayAt(at.depMs, (display?.useZuluTime ?? true) ? "UTC" : undefined, { weekday: false }) : formatDay(b.flight.date, { weekday: false })
+}
+
 export function BriefingSectionPanel({
   record,
   section,
@@ -798,11 +810,13 @@ export function BriefingSectionPanel({
   sectors?: React.ReactNode
 }) {
   const b = record.data!
+  const { route } = useAirportCode()
+  const { display } = usePreferences().preferences
   const def = BRIEFING_SECTIONS.find((s) => s.key === section)!
   // "TR552", of "TR552 · 25 Nov 26".
   const fromFlight = from?.split(" · ")[0]
   // With the switch under it, the flight is named there.
-  const description = `${sectors ? "" : `${b.flight.number} ${b.flight.dep}–${b.flight.arr} · `}${formatDay(b.flight.date, { weekday: false })} · ${from ? `from ${fromFlight}` : `OFP ${b.flight.ofpVersion}`}`
+  const description = `${sectors ? "" : `${b.flight.number} ${route(routeRef(b.flight.dep, b.flight.arr))} · `}${flightDayText(b, display)} · ${from ? `from ${fromFlight}` : `OFP ${b.flight.ofpVersion}`}`
   return (
     <ReadingPanel title={def.title} description={description}>
       {sectors}
@@ -906,7 +920,7 @@ function ChangesSection({ from, latest }: { from: BriefingRecord; latest: Briefi
   return (
     <div className="space-y-3">
       <p className="px-1 text-[12px] text-muted-foreground">Since {since} · fuel and weights not compared</p>
-      <ChangeGroups changes={changes} />
+      <ChangeGroups changes={changes} b={latest} />
     </div>
   )
 }
@@ -920,7 +934,7 @@ function RevisionSection({ b, revision }: { b: Briefing; revision: BriefingRevis
     return <p className="px-1 text-[14px] text-muted-foreground">Same as OFP {revision.ofpVersion}</p>
   return (
     <div className="space-y-3">
-      <ChangeGroups changes={revision.changes} />
+      <ChangeGroups changes={revision.changes} b={b} />
     </div>
   )
 }
@@ -928,7 +942,11 @@ function RevisionSection({ b, revision }: { b: Briefing; revision: BriefingRevis
 /** A figure's change fits one line: the label, what it was, what it is. */
 const isFigure = (c: BriefingChange) => !!c.before && !!c.after && c.before.length <= 14 && c.after.length <= 14
 
-function ChangeGroups({ changes }: { changes: readonly BriefingChange[] }) {
+function ChangeGroups({ changes, b }: { changes: readonly BriefingChange[]; b: Briefing }) {
+  const codes = useAirportCode()
+  // "Alternate WMKJ", "NOTAM WSSS A123": the app's own labels, some of them kept in the brief.
+  const airports = [...new Set([b.flight.dep, b.flight.arr, ...changes.flatMap((c) => (c.kind === "alternate" || c.kind === "notam" ? [c.label.split(" ")[1] ?? ""] : []))])]
+  const say = (label: string) => codes.text(label, airports)
   return (
     <>
       {CHANGE_GROUPS.map((g) => {
@@ -938,7 +956,7 @@ function ChangeGroups({ changes }: { changes: readonly BriefingChange[] }) {
           <FormSection key={g.title} title={g.title}>
             {rows.map((c, i) => isFigure(c) ? (
               <div key={`${c.label}:${i}`} className="row-divider flex items-baseline justify-between gap-3 px-4 py-2.5 text-[13px] tabular-nums">
-                <p className="min-w-0 truncate text-muted-foreground">{c.label}</p>
+                <p className="min-w-0 truncate text-muted-foreground">{say(c.label)}</p>
                 <p data-selectable className="shrink-0">
                   <span className="mr-2 text-[12px] text-muted-foreground line-through">{c.before}</span>
                   <span className="font-semibold text-foreground">{c.after}</span>
@@ -947,7 +965,7 @@ function ChangeGroups({ changes }: { changes: readonly BriefingChange[] }) {
             ) : (
               <div key={`${c.label}:${i}`} className="row-divider px-4 py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{c.label}</p>
+                  <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{say(c.label)}</p>
                   <p className={cn("shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em]", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
                     {!c.before ? "New" : !c.after ? "Gone" : "Changed"}
                   </p>
@@ -975,10 +993,12 @@ export interface SummaryContext {
   groundTempC?: number | null
   /** The fuel with the pilot's own block and ZFW in it. */
   plan?: FuelPlan
+  codes?: AirportCodes
 }
 
 /** The one-line summary under each section's row on the page, its parts set apart by "•". */
 export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: SummaryContext = {}): string {
+  const { short } = ctx.codes ?? ICAO_CODES
   const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" • ")
   switch (key) {
     case "init-a":
@@ -991,7 +1011,7 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
     case "fpln":
       return join([b.route.groundNm !== null ? `${b.route.groundNm}nm` : "", b.route.tripTime])
     case "sec":
-      return join(b.alternates.map((a) => a.icao)) || "None"
+      return join(b.alternates.map((a) => short(a.icao))) || "None"
     case "init-b":
       return join([`Block ${tonnes(ctx.plan?.blockKg ?? b.fuel.inTanks.kg)}`, `Trip ${tonnes(b.fuel.trip.kg)}`, `MDF ${tonnes(b.fuel.mdf)}`])
     case "perf":
@@ -999,7 +1019,7 @@ export function sectionSummary(key: BriefingSectionKey, b: Briefing, ctx: Summar
     case "intams":
       return b.intams.length ? join([`${b.intams.length}`, b.intams[0].title]) : "None"
     case "airports":
-      return join(briefingAirports(airportsOfBriefing(b)).main.map((s) => s.icao))
+      return join(briefingAirports(airportsOfBriefing(b)).main.map((s) => short(s.icao)))
     // The page's own: the four answers, and what a newer plan or the top up changed.
     case "aircraft":
     case "weather":

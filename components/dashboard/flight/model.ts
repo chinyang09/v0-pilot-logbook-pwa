@@ -141,6 +141,8 @@ export interface FlightBrief {
   weatherStation: string | null
   /** An airport's code as the pilot reads them (Settings › Display). */
   code: (icao: string, iata?: string) => string
+  /** One code, where both would not fit. */
+  short: (icao?: string, iata?: string) => string
   /** A point in time as the app writes one. */
   clock: (ms: number) => string
   /** "Thu 19 Nov" — a day, short. */

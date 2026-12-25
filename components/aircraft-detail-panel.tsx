@@ -21,6 +21,7 @@ import { AircraftDefects } from "@/components/briefing/own-notes"
 import { useAircraftWhereabouts, whereaboutsValue } from "@/hooks/use-aircraft-whereabouts"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatInstant } from "@/lib/utils/tz-format"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 interface AircraftDetailPanelProps {
   /** Aircraft data from the parent's SWR hook (reactive) */
@@ -253,13 +254,14 @@ function AircraftNowSection({ registration }: { registration: string }) {
   const { preferences } = usePreferences()
   const clock = (ms: number) => formatInstant(ms, preferences.display)
   const { state, check } = useAircraftWhereabouts(registration)
+  const { short } = useAirportCode()
   const next = state?.status === "done" ? state.whereabouts.next : null
   const nextAt = next?.scheduledDeparture
   return (
     <FormSection title="Now">
       <CheckRow
         label="Last Flight"
-        value={whereaboutsValue(state, clock)}
+        value={whereaboutsValue(state, clock, { code: short })}
         loading={state?.status === "loading"}
         onCheck={() => void check()}
       />
@@ -268,7 +270,7 @@ function AircraftNowSection({ registration }: { registration: string }) {
           label="Next Flight"
           value={[
             next.flightNumber,
-            next.destination && `to ${next.destination.iata || next.destination.icao}`,
+            next.destination && `to ${short(next.destination.icao, next.destination.iata)}`,
             nextAt && clock(Date.parse(nextAt)),
           ]
             .filter(Boolean)

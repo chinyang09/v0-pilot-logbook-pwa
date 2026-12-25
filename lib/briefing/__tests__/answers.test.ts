@@ -13,6 +13,7 @@ import { frequencyPlan, withFrequency } from "../frequencies"
 import { flightWeather } from "../flight-wx"
 import { aeroplaneAnswer } from "../aeroplane"
 import { briefStations } from "@/lib/weather/brief"
+import { airportCodes } from "@/lib/airports/airport-codes"
 
 const load = (f: string) => parseBriefing(JSON.parse(readFileSync(join(__dirname, "fixtures", `${f}.pages.json`), "utf8")))
 const tr124 = load("tr124-wsss-zgha")
@@ -312,7 +313,9 @@ describe("the aeroplane", () => {
   const w = (status: "landed" | "airborne", arrival: string) => ({ registration: "9V-NCA", typecode: "A21N", at: "", next: null, inbound: { ...inbound, actualArrival: null, status, arrival, arrivalGate: "D41", arrivalTerminal: "" } }) as never
   it("says where it is and how long its engines will have been off", () => {
     const offMs = z("2026-12-23T10:15")
-    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from DPS", gate: "D41" })
+    // Where it came from is written as the pilot reads airports.
+    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs, code: airportCodes("iata").short }).flight).toBe("TR289 from DPS")
+    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from WADD", gate: "D41" })
     expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
     expect(aeroplaneAnswer({ whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
     expect(aeroplaneAnswer({ whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })

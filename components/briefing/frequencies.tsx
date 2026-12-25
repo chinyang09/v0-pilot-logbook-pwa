@@ -20,6 +20,7 @@ import { showUndoToast } from "@/lib/utils/undo-toast"
 import type { BriefingNoteRecord, FrequencyNote } from "@/types/entities/briefing.types"
 import { FoldButton } from "./parts"
 import { NoteText } from "./note-text"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 const NO_ROWS: FrequencyNote[] = []
 
@@ -187,6 +188,7 @@ const elapsed = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).pad
  * written where it happens. Kept for the ROUTE (`frequencyPlan`).
  */
 export function PlanFrequencies({ b, note, route }: { b: Briefing; note: BriefingNoteRecord | null | undefined; route: string }) {
+  const codes = useAirportCode()
   const [all, setAll] = React.useState(false)
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])
   const order = React.useMemo(() => points.filter((p) => !p.note).map((p) => p.wp), [points])
@@ -203,7 +205,7 @@ export function PlanFrequencies({ b, note, route }: { b: Briefing; note: Briefin
   const shown = all ? points : points.filter((p) => p.boundary || p.freq)
   const hidden = points.length - points.filter((p) => p.boundary || p.freq).length
   return (
-    <FormSection title={`Frequencies · ${route.replace("-", "–")}`}>
+    <FormSection title={`Frequencies · ${codes.route(route)}`}>
       {shown.map((p, i) => {
         const found = p.freq || p.note ? null : frequencyElsewhere(elsewhere, route, p)
         return (
@@ -255,10 +257,11 @@ export function PlanFrequencies({ b, note, route }: { b: Briefing; note: Briefin
 
 /** The frequency the pilot has at this waypoint on another route, a tap away. */
 function FrequencyFrom({ found, wp, onUse }: { found: { route: string; freq: string }; wp: string; onUse: (freq: string) => void }) {
+  const codes = useAirportCode()
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 pb-2 last:border-b-0">
-      <span className="min-w-0 truncate text-[12px] text-muted-foreground">{found.route.replace("-", "–")}</span>
-      <button type="button" aria-label={`Use ${found.freq} at ${wp}, from ${found.route}`} onClick={() => onUse(found.freq)} className="control-surface h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium tabular-nums text-foreground">
+      <span className="min-w-0 truncate text-[12px] text-muted-foreground">{codes.route(found.route)}</span>
+      <button type="button" aria-label={`Use ${found.freq} at ${wp}, from ${codes.route(found.route)}`} onClick={() => onUse(found.freq)} className="control-surface h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium tabular-nums text-foreground">
         Use {found.freq}
       </button>
     </div>

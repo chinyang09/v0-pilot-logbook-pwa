@@ -11,10 +11,12 @@ import { SuggestionList } from "@/components/ui/suggestion-list"
 import { useAirportByIcao, useAirportDatabase } from "@/hooks/data"
 import { placeName } from "@/lib/airports/place-name"
 import { getAirportByIata, getAirportByIcao, searchAirports } from "@/lib/db"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** The airports a code or a name could be, off the device's own list. */
 export function AirportMatches({ query, onPick }: { query: string; onPick: (icao: string) => void }) {
   const { airports, isLoading } = useAirportDatabase()
+  const { short } = useAirportCode()
   const matches = useMemo(() => searchAirports(airports, query, 6), [airports, query])
   if (isLoading && airports.length === 0) return <p className="px-4 pb-3 text-sm text-muted-foreground">Searching…</p>
   if (matches.length === 0) return <p className="px-4 pb-3 text-sm text-muted-foreground">No airport matches</p>
@@ -22,7 +24,7 @@ export function AirportMatches({ query, onPick }: { query: string; onPick: (icao
     <div className="px-3 pb-3">
       <SuggestionList
         label="Matching airports"
-        items={matches.map((a) => ({ key: a.icao, title: a.icao, meta: a.iata ? [a.iata] : undefined, subtitle: [a.name, a.city].filter(Boolean).join(" · ") }))}
+        items={matches.map((a) => ({ key: a.icao, title: short(a.icao, a.iata), meta: a.iata ? [short(a.icao, a.iata) === a.icao ? a.iata : a.icao] : undefined, subtitle: [a.name, a.city].filter(Boolean).join(" · ") }))}
         onSelect={onPick}
       />
     </div>
@@ -36,6 +38,7 @@ export function AirportMatches({ query, onPick }: { query: string; onPick: (icao
 export function AirportField({ label, icao, onChange }: { label: string; icao: string; onChange: (icao: string) => void }) {
   const [typed, setTyped] = useState<string | null>(null)
   const airport = useAirportByIcao(icao)
+  const { short } = useAirportCode()
   const pick = (code: string) => {
     onChange(code)
     setTyped(null)
@@ -50,7 +53,7 @@ export function AirportField({ label, icao, onChange }: { label: string; icao: s
       <SettingsRow
         label={label}
         description={typed === null && icao ? airport ? placeName(airport.icao, airport.city, airport.name) : undefined : undefined}
-        value={typed ?? icao}
+        value={typed ?? short(icao, airport?.iata)}
         onChange={(text) => {
           setTyped(text)
           if (icao) onChange("")

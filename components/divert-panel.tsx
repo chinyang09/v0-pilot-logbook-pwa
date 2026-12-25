@@ -85,7 +85,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   const { preferences } = usePreferences()
   const diverted = flight.diversion ?? null
   const plannedIcao = diverted?.icao || flight.arrivalIcao
-  const { code } = useAirportCode()
+  const { code, short } = useAirportCode()
   const plannedName = code(plannedIcao)
   const name = flight.flightNumber || "Flight"
 
@@ -225,7 +225,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
                   on && "bg-primary/10",
                 )}
               >
-                <span className={cn("w-14 shrink-0 text-[15px] font-semibold", on ? "text-primary" : "text-foreground")}>{o.icao}</span>
+                <span className={cn("w-14 shrink-0 text-[15px] font-semibold", on ? "text-primary" : "text-foreground")}>{short(o.icao, a?.iata)}</span>
                 <span className="min-w-0 flex-1 truncate text-sm text-foreground">{a?.name || a?.city || ""}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{o.why}</span>
               </button>

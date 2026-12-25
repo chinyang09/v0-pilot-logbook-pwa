@@ -12,6 +12,7 @@ import { formatDay, formatDayAt } from "@/lib/utils/date"
 import type { DocumentChange } from "@/lib/utils/roster/currency-import"
 import type { RosterChange, RosterItem } from "@/lib/utils/roster/roster-diff"
 import { formatInstant } from "@/lib/utils/tz-format"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 function useTimes(day: string) {
   const { display } = usePreferences().preferences
@@ -28,10 +29,11 @@ function useTimes(day: string) {
 
 function ChangedDay({ change, className }: { change: RosterChange; className: string }) {
   const { start, span } = useTimes(change.day)
+  const { text } = useAirportCode()
   const line = (item: RosterItem, was: boolean) => (
     <p key={`${was}${item.label}${item.startMs}`} className={cn(was && "text-muted-foreground line-through decoration-muted-foreground/60")}>
       {was && <span className="sr-only">Was </span>}
-      <span className="whitespace-nowrap">{item.label}</span>
+      <span className="whitespace-nowrap">{text(item.label)}</span>
       {item.startMs !== null && <span className={cn("whitespace-nowrap", !was && "text-muted-foreground")}> {start(item)}</span>}
     </p>
   )
@@ -46,7 +48,7 @@ function ChangedDay({ change, className }: { change: RosterChange; className: st
           const times = from.startMs === to.startMs ? span : start
           return (
             <p key={`m${to.label}${to.startMs}`}>
-              <span className="whitespace-nowrap">{to.label}</span>{" "}
+              <span className="whitespace-nowrap">{text(to.label)}</span>{" "}
               <span className="sr-only">was </span>
               <span className="whitespace-nowrap text-muted-foreground line-through decoration-muted-foreground/60">{times(from)}</span>{" "}
               <span className="sr-only">now </span>

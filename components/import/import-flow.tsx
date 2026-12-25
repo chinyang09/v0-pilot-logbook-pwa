@@ -86,6 +86,7 @@ import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
+import { useAirportCode } from "@/hooks/use-airport-code";
 
 interface Props {
   /** Where the button is mounted — affects success-message wording. */
@@ -121,6 +122,7 @@ function seatFromRank(rank: string): Pick<Personnel, "roles" | "defaultPIC" | "d
  */
 export function ImportFlow({ context = "shared", onComplete, request, onBusyChange, onResetPicker }: Props) {
   const router = useRouter();
+  const codes = useAirportCode();
   const [progress, setProgress] = useState<ImportStage | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [pendingPlan, setPendingPlan] = useState<PlannedImport | null>(null);
@@ -359,7 +361,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         }
         const last = saved[saved.length - 1];
         const r = last.record;
-        showToast(importsMessage(saved));
+        showToast(codes.text(importsMessage(saved)));
         if (files.length === 0) {
           setBusy(false);
           onResetPicker();
@@ -717,7 +719,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         onResetPicker();
       }
     },
-    [handleExecute, runLogtenParse, onResetPicker, router]
+    [handleExecute, runLogtenParse, onResetPicker, router, codes]
   );
 
   const confirmSubject = useCallback(async () => {

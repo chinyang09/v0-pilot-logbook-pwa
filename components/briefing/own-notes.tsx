@@ -23,6 +23,7 @@ import { useDayKey } from "@/hooks/use-day-key"
 import { cn } from "@/lib/utils"
 import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 import { NoteText } from "./note-text"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** The header's share button for a set of notes. */
 export function ShareIconButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -85,9 +86,10 @@ export function AirportNotes({ icao }: { icao: string }) {
 
 /** The same on the airport's own page, a card of its own that can be passed on. */
 export function AirportNotesSection({ icao, title = "Your Notes" }: { icao: string; title?: string }) {
-  const text = airportNotesText(icao, useBriefingNote("airport", icao))
+  const codes = useAirportCode()
+  const text = airportNotesText(icao, useBriefingNote("airport", icao), codes)
   return (
-    <FormSection title={title} action={text ? <ShareIconButton label={`Share your notes on ${icao} as text`} onClick={() => void shareNotes(text)} /> : undefined}>
+    <FormSection title={title} action={text ? <ShareIconButton label={`Share your notes on ${codes.short(icao)} as text`} onClick={() => void shareNotes(text)} /> : undefined}>
       <AirportNotes icao={icao} />
     </FormSection>
   )

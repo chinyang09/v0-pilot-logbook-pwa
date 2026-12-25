@@ -11,6 +11,7 @@
  */
 
 import type { AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export interface AeroplaneAnswer {
   state: "ground" | "air" | "due" | "ours" | "unknown"
@@ -35,6 +36,7 @@ export function aeroplaneAnswer(q: {
   /** Our own sector on this aeroplane into the departure airport, just before. */
   own: { flightNumber: string; inMs: number; landed: boolean } | null
   offMs: number | null
+  code?: AirportCodes["short"]
 }): AeroplaneAnswer {
   const { whereabouts: w, own, offMs } = q
   const off = (at: number | null) => (at !== null && offMs !== null ? Math.max(0, minutes(offMs - at)) : null)
@@ -53,7 +55,7 @@ export function aeroplaneAnswer(q: {
   if (!i) return { state: "unknown", headline: "Not known", flight: "", gate: "", arrivalMs: null, offMin: null, late: false }
   const at = i.arrival ? Date.parse(i.arrival) : NaN
   const arrivalMs = Number.isNaN(at) ? null : at
-  const from = i.origin ? ` from ${i.origin.iata || i.origin.icao}` : ""
+  const from = i.origin ? ` from ${(q.code ?? ICAO_CODES.short)(i.origin.icao, i.origin.iata)}` : ""
   return {
     state: i.status === "landed" ? "ground" : i.status === "airborne" ? "air" : "due",
     headline: i.status === "landed" ? "On the ground" : i.status === "airborne" ? "In the air" : "Not left yet",

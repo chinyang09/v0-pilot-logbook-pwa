@@ -101,6 +101,14 @@ describe("planRosterDuties", () => {
     expect(plan([entry("2026-12-25", "SBYE"), entry("2027-01-02", "SBYE"), entry("2026-12-21", "SBYE", { deletedAt: 1 })]).withdraw).toEqual([])
   })
 
+  it("nor over a duty imported since, from before reports were stamped on them", () => {
+    const EARLIER = Date.UTC(2026, 10, 18)
+    const held = [entry("2026-12-21", "CSL", { reportAt: undefined }), entry("2026-12-20", "SBYC", { reportAt: undefined, importedAt: EARLIER - 1, updatedAt: EARLIER - 1 })]
+    const at = (generatedAt: number) => planRosterDuties({ report: REPORT, generatedAt, duties: [], entries: held, flights: [] }).withdraw.map((e) => e.dutyCode)
+    expect(at(EARLIER)).toEqual(["SBYC"])
+    expect(at(NEW).sort()).toEqual(["CSL", "SBYC"])
+  })
+
   it("an older report neither puts back nor takes away on a day a newer one has read", () => {
     const now = [entry("2026-12-21", "LOFF", { reportAt: NEW }), entry("2026-12-21", "SBYE", { reportAt: NEW, deletedAt: NEW })]
     const p = plan(now, [duty("2026-12-21", "SBYE", "04:00"), duty("2026-12-22", "SBYE", "04:00")], { generatedAt: OLD })

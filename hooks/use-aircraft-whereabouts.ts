@@ -13,6 +13,7 @@ import { lookup } from "@/lib/lookup/client"
 import { whereaboutsLines, type AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"
 import type { Fr24Result } from "@/lib/fr24/types"
 import { normalizeRegistration } from "@/lib/utils/string"
+import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 /** A whereabouts answer as it is shown: found, nothing found (404), or not asked (anything else). */
 export type WhereaboutsAnswer =
@@ -46,7 +47,7 @@ export function useAircraftWhereabouts(registration: string | undefined, atIso?:
 export function whereaboutsValue(
   state: WhereaboutsState | null | undefined,
   clock?: (ms: number) => string,
-  opts: { gate?: boolean } = {}
+  opts: { gate?: boolean; code?: AirportCodes["short"] } = {}
 ): { primary: string; secondary?: string } | null {
   if (!state || state.status === "loading") return null
   if (state.status === "missing") return { primary: "No recent flights found" }

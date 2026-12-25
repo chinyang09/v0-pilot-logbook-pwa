@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils"
 import type { ProcedureRow } from "@/types/entities/briefing.types"
 import { NoteText } from "./note-text"
 import { EditedLine, ShareIconButton, shareNotes } from "./own-notes"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** The rows of each end, in the order they are flown. */
 export const END_ROWS: Record<RunwayEndOf, { row: ProcedureRow; label: string }[]> = {
@@ -65,6 +66,7 @@ export function RouteEnd({
   title?: string
 }) {
   const note = useBriefingNote("route", route)
+  const codes = useAirportCode()
   const [kept, keep] = useRunwayPick(flightId, end)
   const [looked, look] = React.useState<string | null>(null)
   const pick = flightId ? kept : looked
@@ -133,7 +135,7 @@ export function RouteEnd({
             {typedPlan && <NoteText label={`${label} OFP note`} value={typedPlan} onCommit={(t) => save(row, "plan", t)} className="mt-1 text-muted-foreground" />}
             {other && (
               <button type="button" onClick={() => save(row, "sector", other.text)} className="control-surface mt-1.5 flex min-h-9 max-w-full flex-col items-start rounded-[18px] px-3 py-1.5 text-left">
-                <span className="text-[12px] font-semibold text-foreground">Use {other.route.replace("-", "–")}&apos;s</span>
+                <span className="text-[12px] font-semibold text-foreground">Use {codes.route(other.route)}&apos;s</span>
                 <span className="whitespace-pre-line text-[12px] leading-snug text-muted-foreground">{other.text}</span>
               </button>
             )}
@@ -144,7 +146,7 @@ export function RouteEnd({
             )}
             {differs && (
               <p className="mt-1 text-[12px] font-medium text-status-warning">
-                {differs.route.replace("-", "–")} has {differs.runways.map((r) => `${r.runway}: ${r.designator}`).join(", ")}
+                {codes.route(differs.route)} has {differs.runways.map((r) => `${r.runway}: ${r.designator}`).join(", ")}
               </p>
             )}
           </div>
@@ -154,7 +156,7 @@ export function RouteEnd({
         <div className="flex min-h-11 items-center justify-between gap-3 px-4">
           <EditedLine note={note} texts={rows.flatMap((r) => [note?.procedures?.[r.row]?.sector ?? "", note?.procedures?.[r.row]?.plan ?? ""])} className="py-2.5" />
           <span className="ml-auto">
-            <ShareIconButton label={`Share your ${route.replace("-", "–")} notes as text`} onClick={() => void shareNotes(routeNotesText(route, note))} />
+            <ShareIconButton label={`Share your ${codes.route(route)} notes as text`} onClick={() => void shareNotes(routeNotesText(route, note, codes))} />
           </span>
         </div>
       )}

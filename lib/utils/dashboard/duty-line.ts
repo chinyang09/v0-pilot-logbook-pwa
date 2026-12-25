@@ -13,6 +13,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { gateKey, type SeenGates } from "@/lib/utils/dashboard/gate-changes"
+import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 /** What the duty band shows under the chain, from the duty's lookups. */
 export interface DutyInfo {
@@ -94,6 +95,7 @@ export function describeDuty(
   onRefresh: () => void,
   display?: DisplayPreferences,
   seen?: SeenGates,
+  code?: AirportCodes["short"],
 ): DutyInfo {
   const last = (id: string, end: "dep" | "arr") => seen?.[gateKey(id, end)]?.gate ?? ""
   const legGates = acrossTurns(
@@ -105,10 +107,10 @@ export function describeDuty(
       return { dep: dep || last(f.id, "dep"), arr: arr || last(f.id, "arr") }
     }),
   )
-  return { legGates, line: dutyLine(legs, lookups, loading, display), loading, onRefresh }
+  return { legGates, line: dutyLine(legs, lookups, loading, display, code), loading, onRefresh }
 }
 
-function dutyLine(legs: FlightLog[], lookups: DutyLookups | null, loading: boolean, display?: DisplayPreferences): string {
+function dutyLine(legs: FlightLog[], lookups: DutyLookups | null, loading: boolean, display?: DisplayPreferences, code?: AirportCodes["short"]): string {
   if (!lookups) return loading ? "Checking gates and aircraft…" : "Gates and aircraft not checked yet"
   const reg = lookups.inboundRegistration
   const w = lookups.inbound
@@ -118,7 +120,7 @@ function dutyLine(legs: FlightLog[], lookups: DutyLookups | null, loading: boole
     // published yet does the inbound's arrival gate stand in for it.
     const leg = lookups.inboundFlightId ? lookups.gates[lookups.inboundFlightId] : undefined
     const gateShown = leg?.status === "done" && !!leg.gates.departure.gate
-    const lines = whereaboutsLines(w.whereabouts, w.checkedAt, (ms) => formatInstant(ms, display), { gate: !gateShown })
+    const lines = whereaboutsLines(w.whereabouts, w.checkedAt, (ms) => formatInstant(ms, display), { gate: !gateShown, code })
     // The flight first, with its own gate and STD beside it, then what it is
     // doing — a gate said apart from its flight was the owner's question.
     return lines

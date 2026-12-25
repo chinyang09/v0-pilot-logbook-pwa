@@ -151,7 +151,7 @@ export function legLine(
   if (!f) return null
   if (i === legNow(brief) && !f.inTime && !f.outTime) {
     const inbound = duty.lookups?.inbound
-    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
+    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
     // The flight number only — where it came from is the card's; the time it
     // landed is what decides the engines' idle and the APU on the turn. Its
     // arrival GATE is where our aeroplane is (the owner, Nov 2026: "one glance
@@ -172,7 +172,7 @@ export function legLine(
     // said first, it decides how the aeroplane is left.
     const stop = nightStopAfter(brief, i)
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
     const g = duty.lookups?.gates[f.id]
     const viaAirport = g?.status === "done" ? g.gates.onwardFlight : ""
     const next = o ? [o.flight.split(" ")[0], o.crew].filter(Boolean).join(" · ") : viaAirport
@@ -1397,7 +1397,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const inbound = duty.lookups?.inbound
-  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock) : null
+  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
   if (line?.kind === "inbound") {
     rows.push({
       label: "Inbound",
@@ -1414,7 +1414,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // connecting flight").
   if (line?.kind === "onward") {
     const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock) : null
+    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
     rows.push({
       label: "Next Flight",
       value: line.next || "Night stop",

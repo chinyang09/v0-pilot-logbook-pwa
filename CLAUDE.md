@@ -1040,7 +1040,7 @@ an OLDER report put back what a newer one had withdrawn.
 |---|---|
 | the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
 | a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
-| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`. Nor does it offer a flight a newer report brought for removal |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal |
 | a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
 | a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
 | said | `rosterChanges`: each changed day, what stood there struck through beside what does now, in the finished import's dialog and kept on the Import page as **Last Roster** with when the report was generated (`recordRosterRead`). Only days inside what was held: a new month is a new roster, not a list of changes |
@@ -2840,7 +2840,7 @@ against what THAT duty needs. "Legal from" survives only for the case with no
 next duty, where there is nothing to work backwards from.
 
 **A Zulu clock shown BESIDE the pilot's own, or read off a Zulu document**
-(the timelines' second clock, the briefing's OFP times) goes through
+(the timelines' second clock, a NOTAM's validity) goes through
 `formatZulu`: 24-hour with its Z whatever the 12-hour setting. `formatInstant`
 in 12-hour form carries no Z, so "07:38 PM | 11:38 AM" read as two local
 times (Dec 2026 audit).
@@ -5793,9 +5793,24 @@ the sun timeline, the flight form's time rows) must go through
 goes through `formatRunwayLength` — the airport card and the briefing's
 Airports alike; the sources store feet.
 
-`airportIdentifier` (`icao` / `iata` / `both`) goes through
-`getAirportDisplayCode` — which needs BOTH codes populated on whatever it is
-given, or it silently falls back to the other one.
+`airportIdentifier` (`icao` / `iata` / `both`) goes through `useAirportCode`
+(`lib/airports/airport-codes.ts`) on EVERY page — the brief, the notes, the
+exports and shared text too (the owner, 25 Dec 2026: "it should follow settings
+preferences throughout the PWA"):
+
+| | |
+|---|---|
+| `code` | one airport, both codes where both were asked for |
+| `short` | one code: a tab, a route, beside a runway |
+| `route` | a stored "WSSS-WIII-WSSS" |
+| `text` | a line the APP wrote earlier or in a pure function ("Cancelled TR438 WSSS–WADD", "Covers WMKJ"): its routes, and the airports it is told of |
+
+The IATA comes off the record, else the logbook's flights, else the device's
+table, read by key and shared (`iata-store.ts`: an alternate, a NOTAM's
+airport). Pure functions take `codes` / `code` and write ICAO unless told. The
+Airports list is ordered, and its rail lettered, by the code it shows. Left as
+they are: INIT A (the MCDU takes ICAO), and words the app did not write — a
+NOTAM, a METAR, the filed route, a note.
 
 ### Palettes (`lib/theme/`)
 
@@ -7708,7 +7723,7 @@ between midnight and 0800 in Singapore:
 | Was | Is |
 |---|---|
 | on Zulu the calendar's days are UTC days, and "today" was the phone's: until 0800 it lit tomorrow's square and Today went there | today on the calendar's OWN clock (`useCalendarToday`), on the logbook's and the Summary's |
-| Airport Codes: IATA was read by the cards and not by the calendar, the FDP page, the flight form, the histories, Divert or Cancelled | `useAirportCode` (`code` one airport, `route` a stored "WSSS-WIII-WSSS"), one code an airport in a title, a route or a calendar bar. The briefing, the notes and the import page keep ICAO: they are the OFP's |
+| Airport Codes: IATA was read by the cards and not by the calendar, the FDP page, the flight form, the histories, Divert or Cancelled | `useAirportCode` (`code` one airport, `route` a stored "WSSS-WIII-WSSS"), one code an airport in a title, a route or a calendar bar. |
 | the duty tile's bar drew a red FDP breach over "Log TR983's IN" | no estimate is drawn while an IN is missing (`FdpBar`) |
 | sixteen sectors not logged crushed their own name to "N." in the currency card, and a tap did nothing | "Not Logged · from TR536 · 26 Dec · 16 ›": one opens the flight, several the logbook's list of them ("not logged" is a search) |
 | "1 Feb · MEDICAL expires · Last valid day" on a phone in Tokyo | dated by the middle of its last valid day at home |
@@ -8213,7 +8228,7 @@ When making changes, be aware of these high-impact files:
 - Do not let a sun widget's ✈ wrap over its arrow — narrow it is the arrow alone (`Phase bare`)
 - Do not put anything on the deck timeline outside its absolute `[contain:strict]` wrapper — the pointer label's rolling digits change every frame of a scroll, and outside it each change laid out the whole page
 - Do not let a leg off blocks and not down carry an estimated IN in the past on the duty in progress — `estimateDutyIn` holds it at now (`nowMs`, passed only for the duty in progress); and do not label a duty IN "Sch" unless it IS the schedule (the last leg's scheduled IN)
-- Do not format a reference Zulu clock (beside the pilot's own, or an OFP's) with `formatInstant` — `formatZulu`, so a 12-hour setting never drops its Z
+- Do not format a reference Zulu clock (beside the pilot's own, or a NOTAM's) with `formatInstant` — `formatZulu`, so a 12-hour setting never drops its Z
 - Do not draw a timeline date label that runs off the strip's edge — half a date read through the edge fade (`DayLabels` skips it); and keep an `EmptyState` inside the page's gutter (`px-panel`) like every other page's
 - Do not write a Flight Deck time with a hard "Z" or off a stored `HH:MM` — go through `brief.clock` at the instant (`legEndTime`, `scheduleRange`), so the leg card follows the pilot's clock (Zulu or local, 12 or 24 hours) as the duty card does; it wrote "11:16Z" beside a duty card in local time. A 12-hour time in a figure or a leg sets its AM / PM small (`ClockText`)
 - Do not number an hour axis off `brief.clock` — a 12-hour clock gave the FDP bar "12, 02"; the hour figures are 24-hour on the display clock, counted on it (`FdpBar`'s `hourOf`), as the timeline's
@@ -8776,5 +8791,7 @@ When making changes, be aware of these high-impact files:
 - Do not answer "next day off" from the chosen duty — from the instant read (`coming`)
 - Do not place a frequency with no waypoint by its FIR alone — by where the pilot wrote it; and never drop one because another was changed
 - Do not read "today" for a calendar off the phone's date — `useCalendarToday`, the clock its days are laid out in
-- Do not print a stored ICAO code or route on an app page without `useAirportCode` (or `brief.code` on the Flight Deck)
+- Do not print a stored ICAO code or route anywhere, the brief and exports included, without `useAirportCode` (`brief.code` / `brief.short` on the Flight Deck); and never put `text` over words the app did not write
+- Do not show the brief's times in Zulu to a pilot on Local (`formatInstant`), or its date on another clock than them; a NOTAM's validity stays Zulu, beside its own UTC schedule
+- Do not let a report undo a roster entry imported after it was generated — an entry with no `reportAt` (all from before Dec 2026) is heard from at its `importedAt`
 - Do not give a page's grid an implicit column (`grid` alone): a row that will not wrap widens it past the screen — `grid-cols-[minmax(0,1fr)]`; and look at a new page at 317px wide

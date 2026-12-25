@@ -104,7 +104,11 @@ export function planRosterDuties<T extends { date: string; dutyCode: string; dut
   const hear = (day: string, at: number | undefined | null) => {
     if (at && at > (heard.get(day) ?? 0)) heard.set(day, at)
   }
-  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt)
+  // An entry from before the stamp was kept says only WHEN it was imported: the
+  // report that brought it is no newer than that, and one generated before it
+  // must not undo it (the sick leave of 24 Nov, taken off by November's report
+  // read again).
+  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt ?? (e.id.startsWith("duty:") ? e.importedAt : null))
   for (const f of flights) if (f.deletedAt == null) hear(flightDay(f, offsetMin), f.scheduleReportAt)
   const older = (day: string) => (heard.get(day) ?? 0) > generatedAt
 

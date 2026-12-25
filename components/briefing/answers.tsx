@@ -22,7 +22,7 @@ import useSWR from "swr"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { expectedInMs } from "@/lib/utils/flight-day"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
@@ -53,6 +53,8 @@ import { AircraftDefects, OwnNote } from "./own-notes"
 import { RecheckButton } from "@/components/ui/recheck-button"
 import { NotamRow } from "./notam-row"
 import { Blocks, Fig, Fold, FoldButton, kg, Line, useBriefingWeather } from "./parts"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 /* ── the aeroplane ───────────────────────────────────────────────────────── */
 
@@ -104,6 +106,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   const other = q.flight?.aircraftReg && q.ofpRegistration && normalizeRegistration(q.flight.aircraftReg) !== normalizeRegistration(q.ofpRegistration) ? q.ofpRegistration : ""
   const offMs = q.offMs
   const reg = normalizeRegistration(registration)
+  const { short } = useAirportCode()
 
   const own = React.useMemo(() => {
     const b = q.before ? withProvisionalTimes([q.before])[0] : null
@@ -123,7 +126,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
   const whereabouts = data?.status === "done" ? data.whereabouts : null
-  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs }), [whereabouts, own, offMs])
+  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, code: short }), [whereabouts, own, offMs, short])
   const status: AircraftAnswer["status"] = !reg
     ? "none"
     : gone || past
@@ -198,7 +201,7 @@ export function aircraftAnswerLine(a: AircraftAnswer, defects: string, clock: (m
 export function AircraftSection({ question, b }: { question: AircraftQuestion; b: Briefing | null }) {
   const a = useAircraftAnswer(question)
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   // The rule is the pilot's (Settings › Company Rules); a note per TYPE says
   // what it cannot, since engines differ.
   const w = a.answer
@@ -285,6 +288,8 @@ export interface FlightAnswers {
   plan: FuelPlan
   reasons: FuelReason[]
   verdict: FuelVerdict
+  /** Airports as the pilot reads them, for the lines made of these. */
+  codes: AirportCodes
 }
 
 const PLANNED: FuelChoice = { blockKg: null, zfwKg: null }
@@ -299,6 +304,7 @@ export function useFuelChoice(flightId: string | null): FuelChoice {
 /** @param flightId the briefing's id, whose own block and ZFW are kept under it; null for one prepared from another flight's. */
 export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAnswers {
   const wx = useBriefingWeather(b)
+  const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
   const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
   const info = useAirportInfo(ends, true)
@@ -330,7 +336,12 @@ export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAn
     })
     return { reasons, verdict: fuelVerdict(b, plan, alternates, reasons) }
   }, [b, plan, verdicts, notams, sigmets])
-  return React.useMemo(() => ({ wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict }), [wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
+  return React.useMemo(() => {
+    // The reasons are worked out in ICAO and said in the pilot's own.
+    const named = [b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)]
+    const say = (t: string) => codes.text(t, named)
+    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
+  }, [b, codes, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
 }
 
 export const toneClass = (t: Tone | "note" | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : t === "new" ? "text-primary" : undefined)
@@ -353,8 +364,8 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
   const bad = main.filter((v) => v.tone).sort((x, y) => rank(x) - rank(y))
   const words = (v: StationVerdict) => concernText(worstConcern(v.concerns)!)
   // An alternate that will not do is a different day from a destination that will not.
-  const named = (v: StationVerdict) => (v.role === "alternate" ? `Alternate ${v.icao}` : v.icao)
-  const unread = [...new Set(main.filter((v) => !v.tone && v.taf !== "covers").map((v) => v.icao))]
+  const named = (v: StationVerdict) => (v.role === "alternate" ? `Alternate ${a.codes.short(v.icao)}` : a.codes.short(v.icao))
+  const unread = [...new Set(main.filter((v) => !v.tone && v.taf !== "covers").map((v) => a.codes.short(v.icao)))]
   const enroute = a.verdicts.filter((v) => v.role === "enroute" && v.tone).length
   const lead = bad[0]
   return {
@@ -362,7 +373,7 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
     tone: lead?.tone,
     parts: parts(
       lead?.tone === "stop" && words(lead),
-      ...bad.slice(1, 4).map((v) => ({ text: `${v.icao} ${words(v)}`, tone: v.tone })),
+      ...bad.slice(1, 4).map((v) => ({ text: `${a.codes.short(v.icao)} ${words(v)}`, tone: v.tone })),
       bad.length > 4 && `${bad.length - 4} more`,
       a.sigmets.length > 0 && { text: `${a.sigmets.length} SIGMET${a.sigmets.length > 1 ? "s" : ""}`, tone: a.sigmets.some((s) => s.onRoute) ? "caution" : null },
       enroute > 0 && `${enroute} en route`,
@@ -375,13 +386,14 @@ export function weatherAnswerLine(a: FlightAnswers): Answer {
 export function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: FlightAnswers["wx"]; clock: (ms: number) => string; now: number; say?: string }) {
   const [open, setOpen] = React.useState(false)
   const name = useAirportByIcao(v.icao)?.name ?? ""
+  const { code } = useAirportCode()
   const brief = wx.briefs.find((s) => s.station === v.icao)
   return (
     <div className="row-divider">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-12 w-full items-start gap-2 px-4 py-2.5 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-semibold text-foreground">
-            {v.icao}
+            {code(v.icao)}
             {name ? <span className="font-normal text-muted-foreground"> · {name}</span> : null}
           </span>
           {v.concerns.map((c, i) => (
@@ -413,7 +425,7 @@ export function VerdictRow({ v, wx, clock, now, say }: { v: StationVerdict; wx: 
 export function WeatherSection({ b, a, prepared = false }: { b: Briefing; a: FlightAnswers; prepared?: boolean }) {
   const { wx, verdicts, sigmets } = a
   const { preferences } = usePreferences()
-  const clock = React.useCallback((ms: number) => formatZulu(ms, preferences.display), [preferences.display])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, preferences.display), [preferences.display])
   const [now] = React.useState(Date.now)
   const [quiet, setQuiet] = React.useState(false)
   const ends = verdicts.filter((v) => v.role === "departure" || v.role === "destination").sort((x) => (x.role === "destination" ? -1 : 1))
@@ -489,7 +501,7 @@ export function notamAnswerLine(a: FlightAnswers, counts?: { flagged: number; ne
   const more = a.notams.length - 1
   const stops = a.notams.filter((n) => n !== lead && n.severity === "stop").length
   return {
-    headline: lead ? `${lead.location} ${lead.headline}` : from ? "Not in yet" : "Nothing that affects this flight",
+    headline: lead ? `${a.codes.short(lead.location)} ${lead.headline}` : from ? "Not in yet" : "Nothing that affects this flight",
     tone: lead?.severity === "note" ? null : lead?.severity,
     parts: parts(
       from && (lead ? `From ${from}'s bulletin` : `Nothing found in ${from}'s`),
@@ -515,7 +527,7 @@ export function SignificantSection({ a, view, briefingId, from }: { a: FlightAns
           <div key={g.why}>
             <p className="px-4 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{g.why}</p>
             {g.list.map((n) => (
-              <NotamRow key={n.key} v={view(n)} briefingId={briefingId} lead={{ headline: `${n.location} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+              <NotamRow key={n.key} v={view(n)} briefingId={briefingId} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
             ))}
           </div>
         ))}
@@ -587,7 +599,7 @@ export function endAnswerLine(a: FlightAnswers, b: Briefing, end: "dep" | "arr",
   const kept = procedures?.[end === "dep" ? "sid" : "star"]?.sector ?? ""
   const flown = procedures?.[end === "dep" ? "taxiOut" : "app"]?.sector ?? ""
   return {
-    headline: [runway ? `RWY ${runway}` : icao, !from && (runway === planned || !planned) ? name : ""].filter(Boolean).join(" · "),
+    headline: [runway ? `RWY ${runway}` : a.codes.short(icao), !from && (runway === planned || !planned) ? name : ""].filter(Boolean).join(" · "),
     parts: parts(
       from && `${from} had ${[(end === "dep" ? b.route.depRunway : b.route.arrRunway) && `RWY ${end === "dep" ? b.route.depRunway : b.route.arrRunway}`, name].filter(Boolean).join(" · ") || "none"}`,
       runway && planned && runway !== planned && { text: `OFP has ${planned}`, tone: "caution" },

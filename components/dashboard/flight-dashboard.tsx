@@ -52,12 +52,10 @@ import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/utils/dashboard/flight-brief"
 import { WINDOW_MS, briefStations, stationWindows, type StationWindow } from "@/lib/weather/brief"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
-import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatInstant, formatZulu } from "@/lib/utils/tz-format"
 import { formatDayAt, utcDayOfKey } from "@/lib/utils/date"
 import { readAirportsByIcao } from "@/lib/db/stores/reference/airports.store"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
-import type { Airport } from "@/types/entities/airport.types"
 import { cn } from "@/lib/utils"
 import { usePageTick } from "./flight/instruments"
 import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legAircraft, legDelay } from "./flight/faces"
@@ -98,6 +96,7 @@ import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** The tiles a standby or a simulator day has nothing for: no legs, no OFP, no sunrise to fly through. */
 const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
@@ -605,14 +604,15 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // The gates last seen at each leg end stand in where the lookups have none:
   // offline in the air, and on a flown duty the sources no longer answer for.
   const seenGates = useSeenGates()
+  const codes = useAirportCode()
   const info = React.useMemo(
     () =>
       lookupsClose && lookups.legs.length > 0
-        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates)
+        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, codes.short)
         : legs.length > 0
-          ? describeDuty(legs, null, false, lookups.refresh, display, seenGates)
+          ? describeDuty(legs, null, false, lookups.refresh, display, seenGates, codes.short)
           : null,
-    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, legs],
+    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, legs, codes],
   )
   // Every PUBLISHED gate seen is remembered by leg end, so a later answer
   // naming another gate shows as a change on the ticket ("B14, was B12" —
@@ -822,16 +822,6 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     (ms: number) => formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
     [display, zone],
   )
-  const pref = display?.airportIdentifier
-  const iataOf = React.useMemo(() => {
-    const m = new Map<string, string>()
-    for (const l of legs) {
-      if (l.departureIcao && l.departureIata) m.set(l.departureIcao.toUpperCase(), l.departureIata)
-      if (l.arrivalIcao && l.arrivalIata) m.set(l.arrivalIcao.toUpperCase(), l.arrivalIata)
-    }
-    for (const [icao, a] of airports) if (a.iata && !m.has(icao)) m.set(icao, a.iata)
-    return m
-  }, [legs, airports])
   const brief: FlightBrief = React.useMemo(
     () => ({
       status: unlogged ? { ...status, dutyState: "warning" } : status,
@@ -879,12 +869,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       runways,
       weather,
       weatherStation,
-      code: (icao: string, iata?: string) =>
-        getAirportDisplayCode(icao, iata || iataOf.get((icao || "").toUpperCase()), pref) || icao,
+      code: codes.code,
+      short: codes.short,
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, iataOf, pref, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

@@ -51,6 +51,7 @@ import { hhmmToMinutes } from "@/lib/utils/time"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Currency, DutyPeriod } from "@/types/entities/roster.types"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 const HOME = DEFAULT_HOME_BASE[0]
 /** Where the last duty ended, by ICAO; home where the row says nothing usable. */
@@ -83,6 +84,7 @@ export function AddToRosterPanel({
   onCancel: () => void
   onAdded: () => void
 }) {
+  const { short } = useAirportCode()
   const { scheduleEntries } = useScheduleEntries()
   const airline = useAirlineCode()
   const [now] = useState(() => Date.now())
@@ -252,7 +254,7 @@ export function AddToRosterPanel({
         return list.map((s, i) => (
           <FormSection key={`${a.id}-${i}`} title={`${asked.length > 1 ? `Duty ${n + 1} · ` : ""}Sector ${i + 1} · ${words.day(s.outMs)}`}>
             <SettingsRow label="Flight #" value={s.flightNumber} onChange={(v) => setNumber(a.id, i, v)} uppercase maxLength={8} placeholder={airline ? `${airline}…` : "Optional"} />
-            {i === 0 ? <AirportField label="From" icao={s.from} onChange={(from) => change(a.id, i, { from })} /> : <ReadOnlyRow label="From" value={s.from} />}
+            {i === 0 ? <AirportField label="From" icao={s.from} onChange={(from) => change(a.id, i, { from })} /> : <ReadOnlyRow label="From" value={short(s.from)} />}
             <AirportField label="To" icao={s.to} onChange={(to) => change(a.id, i, { to })} />
             <TimeRow
               label="Out"

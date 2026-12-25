@@ -41,6 +41,7 @@ import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
+import { useAirportCode } from "@/hooks/use-airport-code"
 
 /** Hand the browser a file to save. iOS's installed app offers it to the share sheet. */
 function saveFile(name: string, data: string | Uint8Array, type: string): void {
@@ -84,7 +85,7 @@ export default function ImportPage() {
   const notFlown = flights.length - entries
   const exportLogbook = () => {
     if (entries === 0) return
-    saveFile(logbookCsvName(Date.now()), logbookCsv(flights, preferences.logging.authority), "text/csv;charset=utf-8")
+    saveFile(logbookCsvName(), logbookCsv(flights, preferences.logging.authority, codes), "text/csv;charset=utf-8")
     showToast(`Logbook exported · ${entries} ${entries === 1 ? "entry" : "entries"}`)
   }
   // Years by name, the newest first, and only ones flown in: on 1 January
@@ -95,6 +96,7 @@ export default function ImportPage() {
     return [{ value: "all", label: "Whole Logbook" }, { value: "months", label: "Last 12 Months", hint }, ...years.map((y) => ({ value: y, label: y, hint: y === years[years.length - 1] ? undefined : hint }))]
   }, [flights])
   const [printing, setPrinting] = useState(false)
+  const codes = useAirportCode()
   const printLogbook = async (part: Part) => {
     if (entries === 0 || printing) return
     setPrinting(true)
@@ -109,6 +111,7 @@ export default function ImportPage() {
         authority: preferences.logging.authority,
         pilot: { name: self?.name ?? "", licence: self?.licenceNumber || undefined },
         typeOf,
+        codes,
         today: year?.toIso ?? today,
         from: year?.fromIso ?? (part === "months" ? monthsBefore(today, 12) : undefined),
       })

@@ -16,6 +16,7 @@
 import type { Fr24Flight } from "@/lib/fr24/types"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { suggestedAirport, type SuggestedAirport } from "./flight-suggest"
+import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export interface AircraftMovement {
   flightNumber: string
@@ -108,7 +109,7 @@ export function whereaboutsLines(
   w: AircraftWhereabouts,
   nowMs: number,
   clock: ClockOf = formatZulu,
-  opts: { gate?: boolean } = {}
+  opts: { gate?: boolean; code?: AirportCodes["short"] } = {}
 ): { primary: string; secondary: string; flight: string; std: string; gate: string } | null {
   const inbound = w.inbound
   if (!inbound) return null
@@ -122,7 +123,7 @@ export function whereaboutsLines(
           ? `Landing ${arrives} · due now`
           : `Landing ${arrives}${at !== null ? ` · in ${span(at - nowMs)}` : ""}`
         : `Due ${arrives} · not departed yet`
-  const from = inbound.origin ? ` from ${inbound.origin.iata || inbound.origin.icao}` : ""
+  const from = inbound.origin ? ` from ${(opts.code ?? ICAO_CODES.short)(inbound.origin.icao, inbound.origin.iata)}` : ""
   const flight = `${inbound.flightNumber || "Flight"}${from}`
   const std = inbound.scheduledDeparture ? `STD ${clock(Date.parse(inbound.scheduledDeparture))}` : ""
   // The gate alone (the owner, Nov 2026: "remove all terminal … gate number is good enough").
@@ -145,10 +146,11 @@ const NEXT_CREW_BEFORE_MS = 3600_000
 export function onwardLines(
   w: AircraftWhereabouts,
   clock: ClockOf = formatZulu,
+  code: AirportCodes["short"] = ICAO_CODES.short,
 ): { flight: string; std: string; crew: string; line: string } | null {
   const next = w.next
   if (!next || !next.flightNumber) return null
-  const to = next.destination ? ` to ${next.destination.iata || next.destination.icao}` : ""
+  const to = next.destination ? ` to ${code(next.destination.icao, next.destination.iata)}` : ""
   const stdMs = next.scheduledDeparture ? Date.parse(next.scheduledDeparture) : NaN
   const flight = `${next.flightNumber}${to}`
   const std = Number.isFinite(stdMs) ? `STD ${clock(stdMs)}` : ""
