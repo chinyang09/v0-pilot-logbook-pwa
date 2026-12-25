@@ -46,8 +46,6 @@ interface SignatureCanvasProps {
    * one.
    */
   canvasHeight?: number;
-  /** Hide the crew/licence header (the dialog puts it in its own chrome). */
-  hideSignerFields?: boolean;
   /** Fill the parent instead of sitting in a bordered card. */
   fill?: boolean;
 }
@@ -59,7 +57,6 @@ export function SignatureCanvas({
   flightCrew = [],
   disabled = false,
   canvasHeight = 120,
-  hideSignerFields = false,
   fill = false,
 }: SignatureCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -96,6 +93,7 @@ export function SignatureCanvas({
   const strokeColorRef = useRef<string | null>(null);
   const strokeStartTime = useRef<number>(0);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const sizeRef = useRef({ width: 0, height: 0 });
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isLocked, setIsLocked] = useState(
     !!(initialSignature?.strokes && initialSignature.strokes.length > 0)
@@ -115,21 +113,32 @@ export function SignatureCanvas({
     const updateSize = () => {
       if (containerRef.current) {
         const rect = containerRef.current.getBoundingClientRect();
-        setCanvasSize({
-          width: rect.width,
-          height: fill ? Math.max(120, Math.round(rect.height)) : canvasHeight,
-        });
+        const width = rect.width;
+        const height = fill ? Math.max(120, Math.round(rect.height)) : canvasHeight;
+        // Turned while it is being signed: what is drawn keeps its shape on
+        // the new pad (its points are shares of the pad, and stretched).
+        const was = sizeRef.current;
+        if (was.width > 0 && (was.width !== width || was.height !== height)) {
+          const k = Math.min(1, width / was.width, height / was.height);
+          const fx = (was.width * k) / width;
+          const fy = (was.height * k) / height;
+          setStrokes((all) =>
+            all.map((s) => ({ ...s, points: s.points.map((p) => ({ ...p, x: p.x * fx, y: p.y * fy })) })),
+          );
+        }
+        sizeRef.current = { width, height };
+        setCanvasSize({ width, height });
       }
     };
 
-    // Small delay to ensure DOM has rendered
-    const timer = setTimeout(updateSize, 10);
     updateSize();
-    window.addEventListener("resize", updateSize);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("resize", updateSize);
-    };
+    // The pad's own box, not the window's resize: a turned phone lays the
+    // dialog out again after that event.
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [selectedCrewId, isLocked, canvasHeight, fill]);
 
   // Draw all strokes on canvas
@@ -505,7 +514,9 @@ export function SignatureCanvas({
       className={cn(
         "overflow-hidden",
         fill
-          ? "flex h-full flex-col bg-background"
+          ? // Held sideways to sign, the natural way to: the signer stands
+            // beside the pad, not over it, or a strip is left (Dec 2026).
+              "flex h-full flex-col bg-background sideways:flex-row"
           : "rounded-lg border border-border bg-card"
       )}
     >
@@ -513,7 +524,7 @@ export function SignatureCanvas({
       <div
         className={cn(
           "px-4 py-3 bg-muted/50 border-b border-border space-y-3",
-          hideSignerFields && "hidden"
+          fill && "sideways:w-60 sideways:shrink-0 sideways:overflow-y-auto sideways:border-b-0 sideways:border-r",
         )}
       >
         <div className="space-y-1.5">
@@ -576,7 +587,7 @@ export function SignatureCanvas({
 
       {/* Signature Canvas - only show when crew is selected */}
       {canSign ? (
-        <>
+        <div className={cn(fill && "flex min-h-0 min-w-0 flex-1 flex-col")}>
           <div
             ref={containerRef}
             className={cn("relative bg-background", fill && "flex-1 min-h-0")}
@@ -631,7 +642,7 @@ export function SignatureCanvas({
               </Button>
             </div>
           </div>
-        </>
+        </div>
       ) : (
         /* Prompt to select crew */
         <div className="px-4 py-8 bg-background">

@@ -314,7 +314,7 @@ export function TimePicker({
       )}
 
       {keys && (
-        <div className="px-4 pb-1 pt-3">
+        <div data-wheels className="px-4 pb-1 pt-3">
           <p
             aria-live="polite"
             aria-label={canSave ? shown : "No time yet"}
@@ -354,7 +354,7 @@ export function TimePicker({
           halves had sat ~210px apart with the colon alone between them
           (design audit, Dec 2026). */}
       {!keys && (
-      <div className="relative px-8 py-4">
+      <div data-wheels className="relative px-8 py-4">
         {/* The clock being set, ON the selected row, where the eye is while
             the wheels turn. */}
         {!duration && (

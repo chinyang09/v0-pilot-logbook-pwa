@@ -124,6 +124,33 @@ const POSITIONING_ZERO_COUNTS = [
   "autolands",
 ] as const satisfies ReadonlyArray<keyof FlightLog>;
 
+/**
+ * What a change of type may take off a flight: its hours, its counts, who
+ * flew it. Kept from before the change so the old type tapped again (or the
+ * Undo) gives them back.
+ */
+const ENTRY_TYPE_FIELDS = [
+  "entryType",
+  "isSimulator",
+  ...POSITIONING_ZERO_TIMES,
+  ...POSITIONING_ZERO_COUNTS,
+  "pilotFlying",
+  "pilotRole",
+] as const satisfies ReadonlyArray<keyof FlightLog>;
+
+/** A flight's figures as they stand, for putting its type back. */
+export function entryTypeFigures(flight: Partial<FlightLog>): Partial<FlightLog> {
+  return Object.fromEntries(ENTRY_TYPE_FIELDS.map((k) => [k, flight[k]]));
+}
+
+/** True when a change of type would take something off the flight that was logged. */
+export function hasLoggedFigures(flight: Partial<FlightLog>): boolean {
+  return (
+    POSITIONING_ZERO_TIMES.some((k) => hasDuration(flight[k])) ||
+    POSITIONING_ZERO_COUNTS.some((k) => (flight[k] ?? 0) !== 0)
+  );
+}
+
 /** What it takes to put a positioning sector right: empty when it already carries nothing. */
 export function positioningPatch(flight: Partial<FlightLog>): Partial<FlightLog> {
   if (!isPositioningEntry({ entryType: flight.entryType, isSimulator: flight.isSimulator })) return {};
