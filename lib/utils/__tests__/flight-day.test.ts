@@ -2,12 +2,25 @@ import { describe, expect, it } from "vitest"
 import { createEmptyFlightLog } from "../flight-calculations"
 import { deriveFlight } from "../derive-flight"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { arrivalDateOf, dateForOut, expectedIn, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
+import { arrivalDateOf, dateForOut, dateForRetime, expectedIn, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
 
 /**
  * A flight is dated by its actual OUT once there is one (as every import
  * writes it), so a red-eye's schedule can be the evening BEFORE its date.
  */
+describe("dateForRetime — a schedule moved across midnight UTC takes the date with it", () => {
+  const f = { date: "2026-12-26", scheduledOut: "22:50" }
+  it("the short way round the clock", () => {
+    expect(dateForRetime(f, "00:10")).toBe("2026-12-27")
+    expect(dateForRetime(f, "21:30")).toBe("2026-12-26")
+    expect(dateForRetime({ date: "2026-12-27", scheduledOut: "00:10" }, "23:40")).toBe("2026-12-26")
+  })
+  it("not once it is off blocks, nor for a first schedule", () => {
+    expect(dateForRetime({ ...f, outTime: "22:55" }, "00:10")).toBe("2026-12-26")
+    expect(dateForRetime({ date: "2026-12-26" }, "00:10")).toBe("2026-12-26")
+  })
+})
+
 describe("expectedIn — when a flight is, or will be, on blocks", () => {
   const f = { scheduledOut: "07:15", scheduledIn: "09:05" }
   it("the IN, else the OUT and the planned block, else the schedule", () => {

@@ -7315,6 +7315,18 @@ its FDP, and TR248 the next morning no longer was. Nothing said so.
 | the phone rings on standby | **Called Out** on the standby's card opens the Legality Check (`/fdp?selected=legal-check`) on TODAY, a report two hours on; Back is the Flight Deck. The standby is not "In Place Of": it stays and is cut at the report (para 6(6)) |
 | an older report after a command | a sector that lists this pilot as the FO is not logged PIC because they are a captain now (`isSelfFO` in the executor) |
 
+### A retime, and midnight UTC at eight in the morning (25 Dec 2026)
+
+0000Z is 0800 in Singapore, so a morning departure moved by an hour changes its
+UTC date. Three places did not know:
+
+| | Rule |
+|---|---|
+| the form | a new Scheduled Out takes the date with it, the short way round the clock (`dateForRetime`; not off blocks, not a first schedule), and says so, as a typed OUT across midnight now does. It stood a day EARLIER, and the duty with it. The store does not: a lookup writes a schedule for the date it asked about |
+| what stayed behind | `RetimeNote` under Scheduled Out (`lib/utils/retime.ts`): "Report, Scheduled In and TR537 are on the old times · **Move +2:00**", Undo. Later sectors of the duty AS IT WAS, never one flown, signed, locked or moved since. The report had stood three hours before the departure, and the FDP ran from it |
+| an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
+| Date (UTC) | the day where it leaves, under it, where that is another ("Sun, 27 Dec at WSSS") |
+
 ### Company Rules (Settings, 24 Dec 2026)
 
 The owner, on report and debrief: "I'd prefer it not be fixed … it can change
@@ -8490,3 +8502,5 @@ When making changes, be aware of these high-impact files:
 - Do not write a second airport-notes or defects field — `own-notes.tsx` is the one the briefing and both pages use
 - Do not read a flight's IN as `inTime || scheduledIn` where it is off blocks — `expectedIn`: the scheduled IN can be before the OUT, and "the next day" then makes a 24-hour flight
 - Do not move a rest (a late duty, an estimate) without judging it again — `restWhenReleased`; its minimum depends on how long the duty before it ran
+- Do not match an imported sector to a flight by an equal UTC date alone — midnight UTC is 0800 in Singapore (`acrossMidnight`); and write the report's `date` with its times, never let the store work one out from them
+- Do not move the rest of a duty because one flight was retimed — offer it (`RetimeNote`)

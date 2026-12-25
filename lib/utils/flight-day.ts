@@ -120,6 +120,21 @@ const retimed = (was?: string | null, now?: string | null) => {
 }
 
 /**
+ * The date of a flight not yet flown once its SCHEDULED OUT changes: a retime
+ * is the short way round the clock, so 22:50 to 00:10 is eighty minutes later
+ * and the next day — 0650 to 0810 of one morning in Singapore. Left on the old
+ * date it read as nearly a day EARLIER, and the duty with it. The date
+ * unchanged off blocks (it is the OUT's), and where no schedule was there.
+ */
+export function dateForRetime(
+  row: { date: string; outTime?: string | null; scheduledOut?: string | null },
+  scheduledOut: string | null | undefined,
+): string {
+  if (!row.date || isClock(row.outTime) || !isClock(row.scheduledOut) || !isClock(scheduledOut)) return row.date
+  return shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
+}
+
+/**
  * The date a flight is keyed on once its OUT changes from `before` to
  * `after` — what an import writes, for an OUT typed by hand. From no OUT the
  * row is dated by its schedule, so the new OUT is placed against the

@@ -961,6 +961,9 @@ export async function executeRosterImport(
         case "update_safe":
         case "update_consult": {
           const patch = buildUpdatePatch(op);
+          // The report's own date with its times: left out, the store works
+          // one out from the clock times alone (`dateForOut`).
+          if (!patch.date && op.sector.date === op.flight.date) patch.date = op.sector.date;
           await backfillTimezones(op.flight, patch);
           if (reportGeneratedAt) patch.reportGeneratedAt = reportGeneratedAt;
           patch.importSource = importSource;

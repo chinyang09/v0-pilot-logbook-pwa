@@ -44,6 +44,7 @@ import { inferPilotFlying } from "@/lib/utils/flight-evidence";
 import { isPositioningEntry } from "@/lib/utils/entry-type";
 import { importedFlightNumber } from "@/lib/utils/flight-seed";
 import { categoryState, isBlockFollowingField } from "@/lib/utils/flight-calculations";
+import { scheduledOutMs } from "@/lib/utils/flight-day";
 
 // ============================================================
 // Public types
@@ -578,13 +579,15 @@ function dateInRange(
  *   2. Date + arrival + aircraft — covers a stored flight whose departure
  *      airport is stale (e.g. "XSP" instead of "SIN").
  *   3. Date + departure + aircraft — same idea for arrival drift.
+ *   4. The day before or after, the same number and route, scheduled within
+ *      hours: one leg either side of midnight UTC (`acrossMidnight`).
  *
  * There is deliberately no "date + aircraft" tier: a turnaround flies one
  * airframe over several legs, so that would make every leg of the day a
  * candidate for every other.
  */
 function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
-  if (flight.date !== sector.date) return null;
+  if (flight.date !== sector.date) return acrossMidnight(sector, flight) ? 4 : null;
 
   if (sameFlightNumber(sector.flightNumber || "", flight.flightNumber || "")) {
     return 0;
@@ -610,6 +613,27 @@ function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
   return null;
 }
 
+/** A leg retimed further than this is another flight. */
+const RETIME_MS = 6 * 3_600_000;
+
+/**
+ * One leg dated either side of midnight UTC — 0800 in Singapore, so not a rare
+ * one. Two ways there: the company retimed it (22:50 to 00:10), or it left
+ * after midnight and only one side knows (a 23:55 red-eye off blocks at 00:28
+ * is dated by its OUT in the report and by its schedule in the logbook until
+ * the pilot logs it). Matched by date alone, each came in as a second copy,
+ * and the first stayed as a flight never logged, with the pilot's changes on
+ * it. Strict where the same date is loose: number, route and schedule all have
+ * to agree, and the next day's flight of the same number is a day away.
+ */
+function acrossMidnight(sector: ParsedSector, flight: FlightLog): boolean {
+  if (!sector.flightNumber || !flight.flightNumber || !sameFlightNumber(sector.flightNumber, flight.flightNumber)) return false;
+  if (sector.departureIata !== flight.departureIata || sector.arrivalIata !== flight.arrivalIata) return false;
+  const theirs = scheduledOutMs({ date: sector.date, outTime: sector.actualOut, scheduledOut: sector.scheduledOut });
+  const ours = scheduledOutMs(flight);
+  return theirs !== null && ours !== null && Math.abs(theirs - ours) <= RETIME_MS;
+}
+
 /**
  * The binned flight this sector IS, for a sector no live flight matched: the
  * same date, the same number where both carry one, and the same route. Strict,
@@ -619,7 +643,7 @@ function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
 export function binnedCopyOf(sector: ParsedSector, binned: readonly FlightLog[]): FlightLog | null {
   let hit: FlightLog | null = null;
   for (const f of binned) {
-    if (f.deletedAt == null || f.date !== sector.date) continue;
+    if (f.deletedAt == null || (f.date !== sector.date && !acrossMidnight(sector, f))) continue;
     if (sector.flightNumber && f.flightNumber && !sameFlightNumber(sector.flightNumber, f.flightNumber)) continue;
     if (f.departureIata !== sector.departureIata || f.arrivalIata !== sector.arrivalIata) continue;
     if (!hit || f.deletedAt > (hit.deletedAt ?? 0)) hit = f;
@@ -865,6 +889,13 @@ function diffSectorVsFlight(
       from: flight.flightNumber,
       to: csvFullFlightNum,
     });
+  }
+
+  // The same leg on the other side of midnight UTC (`acrossMidnight`): dated by
+  // the report's OUT, or its new schedule — never off a day the pilot's own OUT
+  // already gave it.
+  if (sector.date !== flight.date && (sector.actualOut || !flight.outTime)) {
+    changes.push({ field: "date", from: flight.date, to: sector.date });
   }
 
   if (sector.scheduledOut && sector.scheduledOut !== flight.scheduledOut) {

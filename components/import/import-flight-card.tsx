@@ -16,6 +16,7 @@
 
 "use client";
 
+import { formatDay } from "@/lib/utils/date";
 import { Trash2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -522,9 +523,9 @@ export function ImportFlightCard({
                 {fieldLabel(c.field, authority)}
               </span>
               <span className="text-muted-foreground line-through decoration-muted-foreground/60">
-                {c.from || "—"}
+                {(c.field === "date" ? formatDay(c.from) : c.from) || "—"}
               </span>
-              <span className="font-semibold text-primary">{c.to}</span>
+              <span className="font-semibold text-primary">{c.field === "date" ? formatDay(c.to) : c.to}</span>
             </span>
           ))}
         </div>
