@@ -40,10 +40,10 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { usePathname } from "next/navigation"
 import { NavGlyph } from "@/components/nav-glyph"
-import type { BottomNavTab } from "@/types/db/stores.types"
+import type { NavTab } from "@/types/db/stores.types"
 
 interface SlideState {
-  tabs: readonly BottomNavTab[]
+  tabs: readonly NavTab[]
   /** Each tab's centre along the bar, and a tab's width (px). */
   centres: number[]
   width: number
@@ -64,7 +64,7 @@ function emit() {
   for (const l of listeners) l()
 }
 
-export function beginTabSlide(tabs: readonly BottomNavTab[], centres: number[], width: number, origin: number, at: number) {
+export function beginTabSlide(tabs: readonly NavTab[], centres: number[], width: number, origin: number, at: number) {
   state = { tabs, centres, width, origin, leaving: null, id: nextId++ }
   x = at
   emit()

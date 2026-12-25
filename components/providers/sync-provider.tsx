@@ -11,6 +11,7 @@ import {
   repairReassignedAirports,
   repairSimulatorEntries,
 } from "@/lib/db"
+import { letGoOfExpired } from "@/lib/db/housekeeping"
 import { applyRecentBriefingAircraft } from "@/lib/briefing/apply-aircraft"
 import { fillTrackedTimes, onTrackedTimesRequest } from "@/lib/lookup/fill-tracked-times"
 import { useAuth } from "@/components/providers/auth-provider"
@@ -135,6 +136,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     // without needing a manual sync tap.
     if (navigator.onLine) {
       void (async () => {
+        // Nothing past its time is let go of on a copy that has not caught up.
+        let synced = false
         try {
           console.log("[App] Performing initial sync")
           // Guard against indefinite hangs; fullSync also has per-request timeouts.
@@ -144,6 +147,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           )
 
           const result = await Promise.race([syncPromise, timeoutPromise])
+          synced = (result as { ok?: boolean }).ok === true
           console.log("[App] Initial sync complete:", result)
         } catch (error) {
           console.error("[App] Initial sync failed:", error)
@@ -156,7 +160,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         // table in the busiest seconds of a launch — exactly when the pilot
         // taps their first tab.
         const migrated = await migrateSettings()
-        const repaired = await repairStoredFlights()
+        const repaired = (await repairStoredFlights()) + (synced ? await letGoOfExpired() : 0)
         if (migrated || repaired > 0) await refreshAllData()
         void repairAirportCodes()
         void closeTrackedFlights()

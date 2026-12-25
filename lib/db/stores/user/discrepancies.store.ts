@@ -10,6 +10,7 @@ import type {
 import { addToSyncQueue, getDeviceId } from "./sync-queue.store"
 import { updateEntity, purgeEntity, silentDeleteEntity } from "./crud-helpers"
 import { isWithinRetention } from "@/lib/utils/retention"
+import { COMPARISON_TYPES } from "@/lib/utils/roster/discrepancy-kinds"
 
 /**
  * Add a note under a DERIVED id, once — for a note a repair raises about a
@@ -106,6 +107,20 @@ export async function purgeExpiredAcceptedDiscrepancies(
     await purgeEntity<Discrepancy>(userDb.discrepancies, "discrepancies", d.id)
   }
   return expired.length
+}
+
+/**
+ * Drop import notes handled more than 90 days ago. Settled, they are nothing
+ * but history, and they were kept for good. A note a repair raises ONCE about
+ * a flight it may not change (`airport-code:`) stays: gone, the next launch
+ * would raise it again.
+ */
+export async function purgeHandledNotes(now = Date.now()): Promise<number> {
+  const done = await userDb.discrepancies
+    .filter((d: Discrepancy) => d.resolved && !COMPARISON_TYPES.has(d.type) && !d.id.startsWith("airport-code:") && !isWithinRetention(d.resolvedAt ?? d.createdAt, now))
+    .toArray()
+  for (const d of done) await purgeEntity<Discrepancy>(userDb.discrepancies, "discrepancies", d.id)
+  return done.length
 }
 
 /**

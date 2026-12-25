@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { homeName, rosterShareText, whereTo } from "../share-roster"
+import { rosterShareText, whereTo } from "../share-roster"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 
@@ -77,13 +77,6 @@ describe("the roster for the people at home", () => {
     expect(text).not.toContain("Course")
     expect(text).toContain("To Ho Chi Minh City")
   })
-})
-
-it("calls a place what home calls it", () => {
-  expect(homeName("WADD", "Denpasar-Bali Island", "Ngurah Rai")).toBe("Bali")
-  expect(homeName("WAMM", "Manado-Celebes Island", "")).toBe("Manado")
-  expect(homeName("VVTS", "Ho Chi Minh City", "")).toBe("Ho Chi Minh City")
-  expect(homeName("XXXX", undefined, undefined)).toBe("XXXX")
 })
 
 it("says where a duty goes", () => {

@@ -57,14 +57,12 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Currencies", href: "/currencies", glyph: "currencies" },
       { label: "FDP", href: "/fdp", glyph: "fdp" },
-      { label: "Discrepancies", href: "/discrepancies", glyph: "discrepancies" },
     ],
   },
   {
     label: "System",
     heading: true,
     items: [
-      { label: "Account", href: "/account", glyph: "account" },
       { label: "Settings", href: "/settings", glyph: "settings" },
       {
         label: "Import & Export",
@@ -83,5 +81,17 @@ export const navSections: NavSection[] = [
   },
 ]
 
-/** Every nav destination, in sidebar order. */
-export const navHrefs: string[] = navSections.flatMap((s) => s.items.map((i) => i.href))
+/**
+ * Pages reached FROM another, with no row of their own (the owner, 25 Dec
+ * 2026): the account is a row at the top of Settings, and the discrepancies
+ * are what an import leaves, a row on Import & Export. Their parent's row
+ * stays lit while they are open, and their Back goes to where the pilot came
+ * from, else to the parent (`useParentBack`).
+ */
+export const PAGE_PARENT: Readonly<Record<string, string>> = {
+  "/account": "/settings",
+  "/discrepancies": "/import",
+}
+
+/** Every page the nav leads to, in sidebar order, then the ones under them (warmed at idle alike). */
+export const navHrefs: string[] = [...navSections.flatMap((s) => s.items.map((i) => i.href)), ...Object.keys(PAGE_PARENT)]

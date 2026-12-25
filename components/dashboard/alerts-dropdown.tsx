@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { HEADER_BUTTON } from "@/components/ui/header-controls"
 import { MorphSurface, controlBox, menuHeight, placeOver, type Placement } from "@/components/ui/option-menu"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
+import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { useUnresolvedDiscrepancies } from "@/hooks/data/use-discrepancies"
 import { cn } from "@/lib/utils"
 import { openImportNotes } from "@/lib/utils/roster/discrepancy-kinds"
@@ -62,7 +63,10 @@ export function AlertsDropdown() {
       } catch {
         /* private mode: the page picks its first non-empty tab */
       }
-      dismiss(() => router.push("/discrepancies"))
+      dismiss(() => {
+        setNextPageTransition("push")
+        router.push("/discrepancies")
+      })
     },
     [dismiss, router],
   )

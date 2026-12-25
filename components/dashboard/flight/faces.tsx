@@ -7,6 +7,7 @@
  * move as the answers land). The detail behind each is in `details.tsx`.
  */
 
+import { placeName } from "@/lib/airports/place-name"
 import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
 import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
@@ -476,6 +477,13 @@ function EndTime({ t, align, morph }: { t: LegEndTime | null; align: "left" | "r
   )
 }
 
+/** The city under a code, once the airport has been read. */
+function cityOf(brief: FlightBrief, icao: string): string {
+  const airport = brief.airports.get(icao)
+  const place = airport ? placeName(icao, airport.city) : ""
+  return place === icao ? "" : place
+}
+
 /**
  * The leg as a TICKET (the owner, Dec 2026: the tile is taller now — "relook
  * at display of information to declutter + display important info"): each
@@ -494,7 +502,7 @@ function LegTicket({ brief, i, gates: showGates = true }: { brief: FlightBrief; 
   const f = duty.legs[i]
   const gates = duty.info?.legGates[i]
   const asked = !!duty.lookups
-  const city = (icao: string) => brief.airports.get(icao)?.city || ""
+  const city = (icao: string) => cityOf(brief, icao)
   const from = city(f.departureIcao)
   const to = city(f.arrivalIcao)
   // The block under the aeroplane: as flown, else as scheduled.
@@ -772,7 +780,7 @@ export function LegCardBody({
   const long = Math.max(depCode.length, arrCode.length) > 4
   const short = variant === "short"
   const muted = planned ? "text-primary-muted" : "text-muted-foreground"
-  const city = (icao: string) => brief.airports.get(icao)?.city || ""
+  const city = (icao: string) => cityOf(brief, icao)
   const cities = showCities ?? (variant === "foot" || variant === "card")
   const flightCrew = crew.filter((m) => !m.cabin)
   const time = (e: LegEndTime | null, end: "dep" | "arr") =>
@@ -1416,15 +1424,14 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   }
   // Where it was going, on a leg that landed somewhere else.
   if (f.diversion) rows.push({ label: "Diverted", value: `Was going to ${brief.code(f.diversion.icao, f.diversion.iata)}` })
-  rows.push({
+  // None named yet: the type beside the flight number has said all there is.
+  if (ac.reg || ac.other) rows.push({
     label: "Aircraft",
     value: ac.reg ? `${ac.reg}${ac.type ? ` ${ac.type}` : ""}` : ac.type || "TBA",
     // The card's say of another aeroplane: on the leg's line, Open cut it short.
     tone: ac.other ? "caution" : undefined,
     sub: ac.other
       ? `${ac.other.source} names ${ac.other.reg}`
-      : !ac.reg && ac.type
-      ? "Registration not named yet"
       : ac.via
       ? `Expected · as ${ac.from}, the connecting flight`
       : ac.expected

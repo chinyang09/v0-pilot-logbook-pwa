@@ -161,6 +161,19 @@ describe("classifyChanges", () => {
     ).toBe("edited_conflict");
   });
 
+  it("a report's times into blanks are no conflict with the pilot's remark", () => {
+    const blank = makeFlight({ date: "2026-06-01", outTime: "", inTime: "" });
+    const times = [
+      { field: "outTime", from: "", to: "01:05" },
+      { field: "blockTime", from: "00:00", to: "02:10" },
+      { field: "date", from: "2026-06-01", to: "2026-05-31" },
+    ] as never;
+    expect(classifyChanges(blank, times, ["has_remarks"], "2026-08-01")).toBe("update_safe");
+    // Over a time that is there, it is asked; on a signed flight, always.
+    expect(classifyChanges(makeFlight({ date: "2026-06-01" }), [{ field: "outTime", from: "01:00", to: "01:05" }] as never, ["has_remarks"], "2026-08-01")).toBe("edited_conflict");
+    expect(classifyChanges(blank, times, ["has_signature"], "2026-08-01")).toBe("edited_conflict");
+  });
+
   it("past flight + manual-override edit reason → edited_conflict", () => {
     const changes: FieldDiff[] = [
       { field: "outTime", from: "04:00", to: "04:49" },

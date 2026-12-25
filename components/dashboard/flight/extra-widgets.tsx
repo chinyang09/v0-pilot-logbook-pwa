@@ -9,13 +9,13 @@
  *
  * | Tile | Glance | Card |
  * |---|---|---|
- * | Sun & Night | each leg's take-off and landing by day or night and its night time; the next sunrise or sunset where the duty goes | each leg's row; the sun at every airport of the duty |
+ * | Sun & Night | each leg's take-off and landing by day or night and its night time; when night next begins or ends where the duty goes | each leg's row; the sun at every airport of the duty |
  * | Days Off | which date of the run since the last day off (of seven); the next day off; the days off in 14 and 28 days | the same as rows, and para 5's findings near the duty |
  * | Briefing | each leg's OFP in a line — cruise, trip, block fuel, alternate | each leg's table — and its briefing a tap away |
  * | Logbook | the duty's month: block, sectors, landings, night; what is still to log | the same as rows; each sector not logged opens its flight |
  */
 
-import { Moon, Sun, Sunrise, Sunset } from "lucide-react"
+import { Moon, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
@@ -79,9 +79,9 @@ export function SunFace({ brief, size }: { brief: FlightBrief; size?: { cols: nu
             <p key={place.icao} className="flex min-w-0 items-center gap-1 truncate text-[11px] leading-[16px] text-muted-foreground" suppressHydrationWarning>
               {brief.code(place.icao)}
               {narrow ? (
-                next.kind === "sunrise" ? <Sunrise className="h-3 w-3 shrink-0" aria-label="Sunrise" /> : <Sunset className="h-3 w-3 shrink-0" aria-label="Sunset" />
+                next.kind === "night" ? <Moon className="h-3 w-3 shrink-0" aria-label="Night from" /> : <Sun className="h-3 w-3 shrink-0" aria-label="Day from" />
               ) : (
-                <span>{next.kind === "sunrise" ? "sunrise" : "sunset"}</span>
+                <span>{next.kind === "night" ? "night" : "day"}</span>
               )}
               <span className="font-semibold text-foreground">{brief.clock(next.atMs)}</span>
             </p>
@@ -112,17 +112,17 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
       <CardTable rows={sun.legs.map((l) => legRow(brief, l))} />
       {sun.places.map((p) => (
         <div key={p.icao}>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sun at {brief.code(p.icao)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Night at {brief.code(p.icao)}</p>
           <CardTable
             rows={p.events.map((e) => ({
-              label: e.kind === "sunrise" ? "Sunrise" : "Sunset",
+              label: e.kind === "night" ? "Night From" : "Day From",
               value: brief.clock(e.atMs),
               sub: brief.day(e.atMs),
             }))}
           />
         </div>
       ))}
-      <p className="text-[11px] text-muted-foreground">Night as the logbook counts it: the sun 6° below the horizon.</p>
+      <p className="text-[11px] text-muted-foreground">Night as the logbook counts it: the sun 6° below the horizon, a little after sunset and before sunrise.</p>
     </div>
   )
 }

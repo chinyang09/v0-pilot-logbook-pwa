@@ -29,7 +29,7 @@ export function RollingText({
   className?: string
 }) {
   return (
-    <span className={cn("inline-flex", className)} aria-label={text}>
+    <span className={cn("inline-flex", className)} role="img" aria-label={text}>
       {Array.from(text).map((ch, i) =>
         ch >= "0" && ch <= "9" ? (
           <DigitSlot key={i} ch={ch} dir={direction} />

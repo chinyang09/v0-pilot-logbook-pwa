@@ -58,7 +58,6 @@ export function SignatureDialog({
   open,
   onClose,
   onSave,
-  onClear,
   onLicenseUpdate,
   initialSignature,
   flightCrew,
@@ -68,7 +67,6 @@ export function SignatureDialog({
   open: boolean;
   onClose: () => void;
   onSave: (signature: FlightSignature) => void;
-  onClear: () => void;
   onLicenseUpdate?: (crewId: string, licenseNumber: string) => void;
   initialSignature?: FlightSignature | null;
   flightCrew: SignatureCrewMember[];
@@ -145,7 +143,6 @@ export function SignatureDialog({
           // Save is the CLOSE's follow-up so the marker history entry is
           // released before anything the save triggers can navigate.
           onSave={(sig) => dismiss(() => onSave(sig))}
-          onClear={onClear}
           onLicenseUpdate={onLicenseUpdate}
           initialSignature={initialSignature}
           flightCrew={flightCrew}

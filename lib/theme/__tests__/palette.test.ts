@@ -25,6 +25,7 @@ function expectReadable(seed: PaletteSeed, mode: ThemeMode) {
   expect(contrast(colors.foreground, colors.background), `fg/bg ${ctx}`).toBeGreaterThanOrEqual(7)
   expect(contrast(colors.foreground, colors.card), `fg/card ${ctx}`).toBeGreaterThanOrEqual(7)
   expect(contrast(colors.muted, colors.card), `muted/card ${ctx}`).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(colors.muted, colors.control), `muted/control ${ctx}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(colors.primary, colors.card), `primary/card ${ctx}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(colors.primary, colors.background), `primary/bg ${ctx}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(colors.primaryForeground, colors.primary), `on-primary ${ctx}`).toBeGreaterThanOrEqual(4.5)

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { createEmptyFlightLog } from "../flight-calculations"
 import { deriveFlight } from "../derive-flight"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { arrivalDateOf, dateForOut, dateForRetime, expectedIn, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
+import { arrivalDateOf, dateForOut, dateForRetime, expectedIn, expectedInMs, scheduledInMinutes, scheduledInMs, scheduledOutMinutes, scheduledOutMs } from "../flight-day"
 
 /**
  * A flight is dated by its actual OUT once there is one (as every import
@@ -123,4 +123,18 @@ describe("the day, against flights whose true day is known", () => {
       }
     }
   })
+})
+
+describe("expectedInMs — when a flight gets in, whatever its schedule said", () => {
+  it("off blocks, its OUT and the planned block; past midnight UTC the next day", () => {
+    const late = { date: "2027-01-14", scheduledOut: "21:45", scheduledIn: "23:40", outTime: "23:30", inTime: "" }
+    expect(new Date(expectedInMs(late)!).toISOString()).toBe("2027-01-15T01:25:00.000Z")
+    // The return made from it is the day after, not the schedule's.
+    expect(arrivalDateOf(late)).toBe("2027-01-15")
+  })
+  it("a red-eye not gone yet is on its schedule; one down, on its IN", () => {
+    expect(new Date(expectedInMs({ date: "2027-01-14", scheduledOut: "23:55", scheduledIn: "01:50" })!).toISOString()).toBe("2027-01-15T01:50:00.000Z")
+    expect(new Date(expectedInMs({ date: "2027-01-15", scheduledOut: "23:55", scheduledIn: "01:50", outTime: "00:28", inTime: "02:20" })!).toISOString()).toBe("2027-01-15T02:20:00.000Z")
+  })
+  it("nothing recorded, nothing said", () => expect(expectedInMs({ date: "2027-01-14" })).toBeNull())
 })

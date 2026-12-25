@@ -80,12 +80,13 @@ export function legSun(l: LegSunInput): LegSun {
 }
 
 export interface SunEvent {
-  kind: "sunrise" | "sunset"
+  /** Night beginning, or the day: civil twilight ending or beginning — not the sun on the horizon, which is some 21 minutes off at Singapore. */
+  kind: "night" | "day"
   atMs: number
 }
 
 /**
- * The next sunrises and sunsets at a place after `fromMs` (civil twilight —
+ * When night next begins and ends at a place after `fromMs` (civil twilight —
  * the night the logbook counts), to the minute: scanned in five-minute steps,
  * each crossing then found to the minute. Within 36 hours, at most `count`.
  */
@@ -106,7 +107,7 @@ export function sunEvents(p: GeoPoint, fromMs: number, count = 2): SunEvent[] {
           break
         }
       }
-      out.push({ kind: d ? "sunset" : "sunrise", atMs: at })
+      out.push({ kind: d ? "night" : "day", atMs: at })
       dark = d
     }
     t = next

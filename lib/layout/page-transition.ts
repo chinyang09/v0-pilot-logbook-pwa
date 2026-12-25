@@ -66,6 +66,12 @@ export function decidePageTransition(prev: string, next: string): PageTransition
   return kind
 }
 
+/** The page a push opened `path` from, while that push is still open — where its Back goes. */
+export function pushedFrom(path: string): string | null {
+  for (let i = pushes.length - 1; i >= 0; i--) if (pushes[i].to === path) return pushes[i].from
+  return null
+}
+
 /* ── Which way along the bar ─────────────────────────────────────────── */
 
 /**

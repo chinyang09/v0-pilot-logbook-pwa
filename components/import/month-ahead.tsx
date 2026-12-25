@@ -16,6 +16,7 @@ import { useCurrencies, usePersonnel, useScheduleEntries } from "@/hooks/data"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
+import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { MONTHS } from "@/lib/utils/calendar-period"
@@ -24,7 +25,6 @@ import { currencyLapses, type CurrencyLapse } from "@/lib/utils/roster/currency-
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { homeMonthOf, monthsAhead, type MonthAhead as Month } from "@/lib/utils/roster/month-ahead"
 import { rosterFindings, type RosterFinding } from "@/lib/utils/roster/roster-findings"
-import { homeName } from "@/lib/utils/roster/share-roster"
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { formatInstant } from "@/lib/utils/tz-format"
 
@@ -62,7 +62,7 @@ export function MonthAhead() {
   }, [places.length])
   const placeOf = (code: string) => {
     const a = airports.get(code)
-    return homeName(code, a?.city, a?.name)
+    return placeName(code, a?.city, a?.name)
   }
 
   return months.map((m) => (

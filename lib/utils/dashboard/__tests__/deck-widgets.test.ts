@@ -39,14 +39,17 @@ describe("legSun — each leg by day or night", () => {
   })
 })
 
-describe("sunEvents — when the sun next rises and sets", () => {
-  it("Singapore's next sunset and sunrise from noon, to the minute, in order", () => {
+describe("sunEvents — when night next begins and ends", () => {
+  it("Singapore's next night and day from noon, to the minute, in order", () => {
     const ev = sunEvents(WSSS, at("2026-11-19T04:00:00Z"))
-    expect(ev.map((e) => e.kind)).toEqual(["sunset", "sunrise"])
+    expect(ev.map((e) => e.kind)).toEqual(["night", "day"])
     // Civil dusk near 19:20 SGT (11:20Z), civil dawn near 06:30 SGT (22:30Z).
     expect(Math.abs(ev[0].atMs - at("2026-11-19T11:20:00Z"))).toBeLessThan(20 * 60_000)
     expect(Math.abs(ev[1].atMs - at("2026-11-19T22:30:00Z"))).toBeLessThan(20 * 60_000)
     expect(ev[0].atMs % 60_000).toBe(0)
+    // The AIP's sunset for Singapore that week is 1051 (GEN 2.7): night is after it, not at it.
+    expect((ev[0].atMs - at("2026-11-19T10:51:00Z")) / 60_000).toBeGreaterThan(18)
+    expect((ev[0].atMs - at("2026-11-19T10:51:00Z")) / 60_000).toBeLessThan(26)
   })
 })
 

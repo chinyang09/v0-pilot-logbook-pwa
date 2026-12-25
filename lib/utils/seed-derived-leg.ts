@@ -12,14 +12,13 @@
  */
 
 import type { FlightLog } from "@/lib/db"
-import { flightInstantMs } from "@/lib/airports/code-changes"
 import { lookup } from "@/lib/lookup/client"
+import { expectedInMs } from "@/lib/utils/flight-day"
 import { seedFromNextFlight } from "@/lib/utils/flight-seed"
 
 export async function seedDerivedLeg(created: FlightLog, source: FlightLog): Promise<boolean> {
-  const arrivalTime = source.inTime || source.scheduledIn
-  if (!created.aircraftReg || !arrivalTime || !source.date) return false
-  const arrivedMs = flightInstantMs(source.date, arrivalTime, source.outTime || source.scheduledOut)
+  if (!created.aircraftReg || !source.date) return false
+  const arrivedMs = expectedInMs(source)
   if (arrivedMs === null) return false
 
   // A minute after it landed: the flight it landed from is the inbound, and

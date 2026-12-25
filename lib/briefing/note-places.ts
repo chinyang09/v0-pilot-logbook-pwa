@@ -6,6 +6,7 @@
  * so WSSS–WADD and WADD–WSSS are one place. Pure.
  */
 
+import { utcMidnightMs } from "@/lib/utils/date"
 import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 
 export interface NotePlace {
@@ -82,6 +83,20 @@ export function notePlaces(notes: readonly BriefingNoteRecord[], ahead: readonly
     p.routes.sort((a, b) => Number(!a.endsWith(p.icao)) - Number(!b.endsWith(p.icao)) || a.localeCompare(b))
   }
   return [...out.values()].sort((a, b) => (a.next && b.next ? a.next.date.localeCompare(b.next.date) : Number(!a.next) - Number(!b.next)) || a.icao.localeCompare(b.icao))
+}
+
+/** How far ahead a place with nothing written is listed: what a pilot prepares, not the month. */
+export const BLANK_AHEAD_DAYS = 14
+
+/**
+ * What the page lists unasked: every place with a note, and a blank one only
+ * where it is flown within a fortnight. With a month's roster in, sixteen rows
+ * of "Nothing written yet" stood over the notes there were. The search still
+ * finds the others.
+ */
+export function listedPlaces<T extends NotePlace>(places: readonly T[], todayUtc: string): T[] {
+  const until = new Date(utcMidnightMs(todayUtc) + BLANK_AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10)
+  return places.filter((p) => p.kept.length > 0 || (!!p.next && p.next.date <= until))
 }
 
 /** The places a search is about: every word of it somewhere in the place's code, name or notes. */

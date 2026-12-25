@@ -29,6 +29,11 @@ describe("normaliseNavTabs", () => {
     expect(normaliseNavTabs(["roster", "dashboard"])).toEqual(["logbook", "dashboard"])
   })
 
+  it("folds Account into Settings and Discrepancies into Import, the bar's size kept", () => {
+    expect(normaliseNavTabs(["dashboard", "account", "logbook"])).toEqual(["dashboard", "settings", "logbook"])
+    expect(normaliseNavTabs(["dashboard", "discrepancies", "settings", "account"])).toEqual(["dashboard", "import", "settings", "aircraft"])
+  })
+
   it("drops duplicates and tabs it does not know", () => {
     expect(normaliseNavTabs(["crew", "crew", "nope" as never, "logbook"])).toEqual(["crew", "logbook"])
   })

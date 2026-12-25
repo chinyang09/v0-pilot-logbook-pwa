@@ -215,6 +215,24 @@ describe("two devices", () => {
     expect(again.results[0]).toMatchObject({ success: true, rejected: true })
   })
 
+  it("a NOTAM cleared and then re-issued in the same words comes back, flag and all", async () => {
+    // The register writes an UPDATE from base 0 for a record it does not hold.
+    const id = "notam:WADD-abc"
+    const made = (flagged: boolean, updatedAt: number) => ({ ...op("notams", "update", { id, location: "WADD", flagged, updatedAt }), changedFields: ["location", "flagged"], baseSeq: 0 })
+    await push(made(true, 1))
+    const held = (await fake.collection("notams").findOne({ id }))!.serverSeq as number
+    await push(op("notams", "delete", { id }))
+    const { results } = await push(made(true, 9))
+    expect(results[0]).toMatchObject({ success: true })
+    expect(results[0].rejected).toBeFalsy()
+    expect(await fake.collection("notams").findOne({ id })).toMatchObject({ location: "WADD", flagged: true })
+
+    // A device that still held the cleared one and missed the clearing does not bring it back.
+    await push(op("notams", "delete", { id }))
+    const stale = await push({ ...made(true, 10), baseSeq: held })
+    expect(stale.results[0]).toMatchObject({ success: true, rejected: true })
+  })
+
   it("a soft delete and a restore both travel as ordinary updates", async () => {
     const b = device()
     await push(op("aircraft", "create", { id: "a1", registration: "9V-TNK", updatedAt: 1 }))

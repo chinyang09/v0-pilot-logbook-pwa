@@ -34,6 +34,7 @@ import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import { useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { useOpenBeside } from "@/hooks/use-open-beside";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
 import { usePageHiddenRef, usePageSearchParams } from "@/hooks/use-page-active";
 import { useRegisterMainActionsWhileShown } from "@/hooks/use-page-actions";
@@ -135,7 +136,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
             </div>
             {/* Always present (a no-break space when empty): every card in the
                 virtualised list must be one height. */}
-            <div className="text-sm text-muted-foreground truncate mt-0.5">
+            <div className={cn("text-sm truncate mt-0.5", isSelected ? "text-foreground/80" : "text-muted-foreground")}>
               {secondaryParts.join(" · ") || "\u00A0"}
             </div>
           </div>
@@ -281,6 +282,8 @@ export default function CrewPage() {
     () => sortedPersonnel.filter((p) => p.favorite && !p.isMe),
     [sortedPersonnel]
   );
+
+  useOpenBeside(fieldType ? null : (favoriteCrew[0] ?? recentlyUsedCrew[0])?.id, hiddenRef);
 
   // Generate FastScroll items from crew names (all personnel for full alphabet coverage)
   const fastScrollItems = useMemo(() => {
@@ -434,8 +437,12 @@ export default function CrewPage() {
     creatingRef.current = { sel: selectedCrewId ?? null };
     setDetailContent(
       <CrewDetailPanel
+        // Its own form: without a key it took over the open card's, and a new
+        // crew member started as a copy of whoever was on screen.
+        key="new"
         crewId="new"
         isNew
+        search={searchQuery}
         onUpdated={async (saved) => {
           creatingRef.current = false;
           await mutate(CACHE_KEYS.personnel);
@@ -458,7 +465,7 @@ export default function CrewPage() {
         }}
       />
     );
-  }, [selectedCrewId, selectedCrew, setDetailContent, setSelectedCrewId]);
+  }, [selectedCrewId, selectedCrew, searchQuery, setDetailContent, setSelectedCrewId]);
 
   const handleAddCrew = useCallback(() => {
     if (fieldType) {
@@ -467,6 +474,7 @@ export default function CrewPage() {
       params.set("field", fieldType);
       params.set("return", returnUrl);
       if (flightId) params.set("flightId", flightId);
+      if (searchQuery.trim()) params.set("search", searchQuery.trim());
       router.push(`/crew/new?${params.toString()}`);
       return;
     }
@@ -475,7 +483,7 @@ export default function CrewPage() {
     // ?selected overlay opens with the same form.
     openCreatePanel();
     if (!isDesktop) setSelectedCrewId(NEW_SENTINEL);
-  }, [isDesktop, fieldType, returnUrl, flightId, router, openCreatePanel, setSelectedCrewId]);
+  }, [isDesktop, fieldType, returnUrl, flightId, searchQuery, router, openCreatePanel, setSelectedCrewId]);
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
   // snappy as opening a card (no RSC fetch on tap).

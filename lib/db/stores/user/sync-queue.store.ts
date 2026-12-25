@@ -24,14 +24,16 @@ export function notifySyncService() {
   }
 }
 
+/** The queue's own order: never the same moment twice, nor an earlier one after the clock is set back. */
+let lastStamp = 0;
+const nextStamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
+
 /**
  * Add an item to the sync queue, deduplicating to ONE live row per record
  * (via the `[collection+recordId]` index):
  * - create/update: collapse into the existing pending row (keeping a "create"
  *   type sticky), refreshing data + timestamp. N rapid edits → 1 row.
- * - delete: drop any pending rows for the record; if a not-yet-pushed CREATE
- *   was pending the create+delete cancel out entirely (nothing to send),
- *   otherwise a single delete row is enqueued.
+ * - delete: any pending rows for the record give way to a single delete row.
  * Also notifies the sync trigger manager for intelligent scheduling.
  */
 export async function addToSyncQueue(
@@ -67,23 +69,30 @@ export async function enqueueInTransaction(
       .equals([collection, recordId])
       .toArray();
 
+    // Always LATER than the rows it follows, whatever the clock says. A push in
+    // flight took those at their old timestamps, and is confirmed by clearing
+    // every row not newer (`reconcilePushedRecords`): an edit in the same
+    // millisecond, or after the phone's clock was set back (a network's time
+    // on landing), went with them — never sent, never said.
+    const after = Math.max(nextStamp(), ...existingRows.map((r) => r.timestamp + 1));
+
     if (type === "delete") {
       const keys = existingRows.map((r) => r.id);
       if (keys.length) await userDb.syncQueue.bulkDelete(keys);
-      const hadPendingCreate = existingRows.some((r) => r.type === "create");
-      // A record created but never pushed → fully cancel; nothing to delete.
-      if (!hadPendingCreate) {
-        await userDb.syncQueue.put({
-          id: crypto.randomUUID(),
-          type: "delete",
-          collection,
-          recordId,
-          data: { id: recordId },
-          timestamp: Date.now(),
-          retryCount: 0,
-          ...(meta.baseSeq !== undefined ? { baseSeq: meta.baseSeq } : {}),
-        });
-      }
+      // Sent even where the record's create is still waiting here: that says
+      // only that no answer has been heard. On a poor signal it may have
+      // landed, and the record then came back at the next pull. A purge of
+      // something the server never had costs one tombstone.
+      await userDb.syncQueue.put({
+        id: crypto.randomUUID(),
+        type: "delete",
+        collection,
+        recordId,
+        data: { id: recordId },
+        timestamp: after,
+        retryCount: 0,
+        ...(meta.baseSeq !== undefined ? { baseSeq: meta.baseSeq } : {}),
+      });
       return;
     }
 
@@ -102,7 +111,7 @@ export async function enqueueInTransaction(
         ...rest,
         type: nextType,
         data,
-        timestamp: Date.now(),
+        timestamp: after,
         retryCount: 0,
         ...(changedFields !== undefined ? { changedFields } : {}),
         ...(baseSeq !== undefined ? { baseSeq } : {}),
@@ -117,7 +126,7 @@ export async function enqueueInTransaction(
     collection,
     recordId,
     data,
-    timestamp: Date.now(),
+    timestamp: nextStamp(),
     retryCount: 0,
     ...(type !== "delete" && meta.changedFields !== undefined ? { changedFields: meta.changedFields } : {}),
     ...(meta.baseSeq !== undefined ? { baseSeq: meta.baseSeq } : {}),
@@ -141,7 +150,7 @@ export async function enqueueMany(
 export async function enqueueManyInTransaction(
   items: ({ type: SyncOperationType; collection: SyncCollection; data: SyncQueueData } & SyncChangeMeta)[]
 ): Promise<void> {
-  const now = Date.now();
+  const now = nextStamp();
   const rows: SyncQueueItem[] = items.map((it) => ({
     id: crypto.randomUUID(),
     type: it.type,
@@ -319,6 +328,11 @@ export async function reconcilePushedRecords(
   await userDb.transaction("rw", table, userDb.syncQueue, async () => {
     for (const entry of entries) {
       const record = await table.get(entry.id);
+      const rows = await userDb.syncQueue
+        .where("[collection+recordId]")
+        .equals([collection, entry.id])
+        .toArray();
+      const editedSince = rows.some((row) => row.timestamp > entry.pushedTimestamp);
       if (record) {
         const current = record as { updatedAt?: number; serverSeq?: number };
         // The record now stands at the seq this push was written at. Recording
@@ -328,8 +342,9 @@ export async function reconcilePushedRecords(
           typeof entry.serverSeq === "number" && entry.serverSeq > (current.serverSeq ?? 0)
             ? { serverSeq: entry.serverSeq }
             : {};
-        // Compare-and-set: only flip to synced if untouched since push.
-        if (current.updatedAt === entry.pushedUpdatedAt) {
+        // Compare-and-set: only flip to synced if untouched since push — by the
+        // clock AND by the queue, which orders two edits in one millisecond.
+        if (current.updatedAt === entry.pushedUpdatedAt && !editedSince) {
           await table.put({ ...record, ...seq, syncStatus: "synced" } as never);
         } else if (seq.serverSeq !== undefined) {
           await table.put({ ...record, ...seq } as never);
@@ -338,10 +353,6 @@ export async function reconcilePushedRecords(
       // Clear only queue rows for this record that were part of (or older than)
       // what we pushed. Rows enqueued AFTER the push snapshot have a larger
       // timestamp and are intentionally preserved so the new edit re-syncs.
-      const rows = await userDb.syncQueue
-        .where("[collection+recordId]")
-        .equals([collection, entry.id])
-        .toArray();
       const staleRows = rows.filter((row) => row.timestamp <= entry.pushedTimestamp).map((row) => row.id);
       if (staleRows.length > 0) {
         await userDb.syncQueue.bulkDelete(staleRows);

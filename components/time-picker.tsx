@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
+import { Delete, Grid3x3, Rows3 } from "lucide-react"
 import { WheelPicker, WheelPickerWrapper } from "@ncdai/react-wheel-picker"
 import "@ncdai/react-wheel-picker/style.css"
 import { WheelSheet } from "@/components/ui/wheel-sheet"
@@ -9,6 +10,8 @@ import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useLeaveThen } from "@/hooks/use-exit-presence"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { cn } from "@/lib/utils"
+import { haptic } from "@/lib/utils/haptics"
+import { typeDigit, typedTime, untypeDigit } from "@/lib/utils/time-entry"
 import { formatTimezoneOffset, getCurrentTimeUTC, isValidHHMM, localToUTC, utcToLocal } from "@/lib/utils/time"
 
 interface TimePickerProps {
@@ -36,7 +39,31 @@ interface TimePickerProps {
   zone?: string
   /** The pilot switched clocks inside the picker (the UTC | Local tabs). */
   onFrameChange?: (frame: "utc" | "local") => void
+  /** Where the wheels start on a time not entered yet (`startOf`, UTC). */
+  startAt?: string
+  /**
+   * The time after this one, still blank: "Next: Off" saves this one and stays
+   * up for it. The parent moves the picker on by changing `step` with the
+   * value, label and offset that go with it.
+   */
+  next?: { label: string; onNext: (value: string) => void }
+  /** Which time is being set; a change seeds the wheels again, the sheet staying up. */
+  step?: string
 }
+
+/**
+ * The digits or the wheels, as the pilot last left it on this device. Four
+ * digits read off a page of times are quicker typed than wound (Dec 2026).
+ */
+const KEYS_KEY = "ooo:time-entry"
+const readKeys = () => {
+  try {
+    return localStorage.getItem(KEYS_KEY) === "keys"
+  } catch {
+    return false
+  }
+}
+const KEYPAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"] as const
 
 function parseClock(hhmm: string): { hours: number; minutes: number } {
   if (!isValidHHMM(hhmm)) return { hours: 0, minutes: 0 }
@@ -72,6 +99,9 @@ export function TimePicker({
   frame: initialFrame = "utc",
   onFrameChange,
   zone,
+  startAt = "",
+  next,
+  step = "",
 }: TimePickerProps) {
   // The clock the wheels show is switchable INSIDE the picker: on an empty
   // row NOW stands where the local column would be, so this is how an empty
@@ -83,9 +113,29 @@ export function TimePicker({
   // Seeded once per open — the sheet mounts each time it opens (and the form
   // keys it on the field and frame), so a sync landing underneath an open
   // picker cannot move the wheels out from under the finger.
-  const [initial] = useState(() => parseClock(local ? utcToLocal(initialTime, timezoneOffset) : initialTime))
+  const seed = () => {
+    const from = initialTime || startAt
+    return parseClock(local && from ? utcToLocal(from, timezoneOffset) : from)
+  }
+  const [initial] = useState(seed)
   const [hours, setHours] = useState(initial.hours)
   const [minutes, setMinutes] = useState(initial.minutes)
+
+  const [keys, setKeys] = useState(readKeys)
+  /** What has been typed, or null: the time as it stands. */
+  const [digits, setDigits] = useState<string | null>(null)
+  // A time not entered yet is dashes on the keypad, not the wheels' start:
+  // Save there would write a guess.
+  const [unset, setUnset] = useState(!initialTime)
+  const [seeded, setSeeded] = useState(step)
+  if (seeded !== step) {
+    const at = seed()
+    setSeeded(step)
+    setHours(at.hours)
+    setMinutes(at.minutes)
+    setDigits(null)
+    setUnset(!initialTime)
+  }
 
   // Lock body scroll when open
   useEffect(() => {
@@ -105,16 +155,78 @@ export function TimePicker({
 
   const shown = `${pad(hours)}:${pad(minutes)}`
 
+  const canSave = digits !== null ? digits.length === 4 : !(keys && unset)
+
+  const value = local ? localToUTC(shown, timezoneOffset) : shown
   const handleConfirm = useCallback(() => {
-    onSelect?.(local ? localToUTC(shown, timezoneOffset) : shown)
+    if (!canSave) return
+    onSelect?.(value)
     dismiss()
-  }, [local, shown, timezoneOffset, onSelect, dismiss])
+  }, [canSave, value, onSelect, dismiss])
+  const goOn = () => {
+    if (!canSave) return
+    if (!next) return handleConfirm()
+    haptic("tap")
+    next.onNext(value)
+  }
+
+  const typed = (d: string | "back") => {
+    const was = digits ?? ""
+    const now = d === "back" ? untypeDigit(digits ?? (unset ? "" : shown.replace(":", ""))) : typeDigit(was, d)
+    if (now === null) return
+    haptic("tick")
+    setDigits(now)
+    const time = typedTime(now)
+    if (!time) return
+    const at = parseClock(time)
+    setHours(at.hours)
+    setMinutes(at.minutes)
+    setUnset(false)
+  }
+
+  const showKeys = (on: boolean) => {
+    setKeys(on)
+    setDigits(null)
+    try {
+      localStorage.setItem(KEYS_KEY, on ? "keys" : "wheels")
+    } catch {
+      /* the choice is only a convenience */
+    }
+  }
+
+  // A real keyboard types a time whichever of the two is up; the choice kept
+  // on the device is left alone.
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  useEffect(() => {
+    onKeyRef.current = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const back = e.key === "Backspace"
+      if (/^\d$/.test(e.key) || (back && keys)) {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!keys) setKeys(true)
+        typed(back ? "back" : e.key)
+      } else if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        e.stopPropagation()
+        goOn()
+      }
+    }
+  })
+  useEffect(() => {
+    if (!isOpen || leaving) return
+    const on = (e: KeyboardEvent) => onKeyRef.current(e)
+    window.addEventListener("keydown", on, true)
+    return () => window.removeEventListener("keydown", on, true)
+  }, [isOpen, leaving])
 
   const handleSetNow = useCallback(() => {
     const utcNow = getCurrentTimeUTC()
     const now = parseClock(local ? utcToLocal(utcNow, timezoneOffset) : utcNow)
     setHours(now.hours)
     setMinutes(now.minutes)
+    setDigits(null)
+    setUnset(false)
   }, [local, timezoneOffset])
 
   // The OTHER clock, read live off the wheels, so a local edit shows the UTC
@@ -135,11 +247,25 @@ export function TimePicker({
       const moved = parseClock(next === "local" ? utcToLocal(utc, timezoneOffset) : utc)
       setHours(moved.hours)
       setMinutes(moved.minutes)
+      setDigits(null)
       setFrame(next)
       onFrameChange?.(next)
     },
     [frame, shown, timezoneOffset, onFrameChange],
   )
+
+  const keysButton = (
+    <button
+      type="button"
+      onClick={() => showKeys(!keys)}
+      aria-label={keys ? "Use the wheels" : "Type the time"}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-primary control-surface"
+    >
+      {keys ? <Rows3 className="size-5" /> : <Grid3x3 className="size-5" />}
+    </button>
+  )
+  // "0456" typed so far, or the time as it stands; a dash for each still to come.
+  const slots = (digits ?? (unset ? "" : shown.replace(":", ""))).padEnd(4, "–")
 
   return (
     <WheelSheet
@@ -147,6 +273,7 @@ export function TimePicker({
       label={label || "Select time"}
       dismiss={dismiss}
       onSave={handleConfirm}
+      canSave={canSave}
       middle={
         <>
           {label && <span className="text-sm font-semibold text-foreground">{label}</span>}
@@ -172,16 +299,53 @@ export function TimePicker({
           <button
             type="button"
             onClick={handleSetNow}
-            className="h-9 rounded-full px-4 text-sm font-semibold text-primary control-surface"
+            className="h-11 rounded-full px-4 text-sm font-semibold text-primary control-surface"
           >
             Now
           </button>
+          {keysButton}
         </div>
       )}
+      {(duration || zone) && <div className="flex justify-end px-4 pt-3">{keysButton}</div>}
       {switchable && (
         <p className="px-4 pt-2 text-center text-xs text-muted-foreground tabular-nums">
-          = {otherClock.value} {local ? "UTC" : `Local ${zoneLabel}`}
+          = {canSave ? otherClock.value : "--:--"} {local ? "UTC" : `Local ${zoneLabel}`}
         </p>
+      )}
+
+      {keys && (
+        <div className="px-4 pb-1 pt-3">
+          <p
+            aria-live="polite"
+            aria-label={canSave ? shown : "No time yet"}
+            className="flex items-baseline justify-center gap-0.5 pb-3 text-4xl font-semibold tabular-nums"
+          >
+            {[...slots].map((c, i) => (
+              <span key={i} className={cn("w-[0.7em] text-center", i === 2 && "ml-3", c === "–" && "text-muted-foreground")}>
+                {c}
+              </span>
+            ))}
+            {!duration && <span className="ml-2 text-xs font-semibold text-primary">{local ? "LT" : (zone ?? "UTC")}</span>}
+          </p>
+          <div className="mx-auto grid max-w-xs grid-cols-3 gap-2">
+            {KEYPAD.map((k) =>
+              k === "" ? (
+                <span key="gap" />
+              ) : (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => typed(k)}
+                  disabled={k === "back" ? slots === "––––" : digits !== null && typeDigit(digits, k) === null}
+                  aria-label={k === "back" ? "Delete" : k}
+                  className="flex h-12 items-center justify-center rounded-full text-xl font-medium tabular-nums text-foreground transition-opacity control-surface disabled:opacity-40"
+                >
+                  {k === "back" ? <Delete className="size-5" /> : k}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
       )}
 
       {/* Wheel Picker — the hours and the minutes side by side at the colon,
@@ -189,6 +353,7 @@ export function TimePicker({
           one number (an iOS time picker's shape). At a phone's width the two
           halves had sat ~210px apart with the colon alone between them
           (design audit, Dec 2026). */}
+      {!keys && (
       <div className="relative px-8 py-4">
         {/* The clock being set, ON the selected row, where the eye is while
             the wheels turn. */}
@@ -217,7 +382,7 @@ export function TimePicker({
               <WheelPicker
                 options={hourOptions}
                 value={hours}
-                onValueChange={(val) => setHours(val as number)}
+                onValueChange={(val) => { setHours(val as number); setUnset(false) }}
                 infinite
                 optionItemHeight={ITEM_HEIGHT}
                 visibleCount={VISIBLE_COUNT}
@@ -232,7 +397,7 @@ export function TimePicker({
               <WheelPicker
                 options={minuteOptions}
                 value={minutes}
-                onValueChange={(val) => setMinutes(val as number)}
+                onValueChange={(val) => { setMinutes(val as number); setUnset(false) }}
                 infinite
                 optionItemHeight={ITEM_HEIGHT}
                 visibleCount={VISIBLE_COUNT}
@@ -242,6 +407,22 @@ export function TimePicker({
           </WheelPickerWrapper>
         </div>
       </div>
+      )}
+
+      {/* Under the thumb: the next blank time, the sheet staying up — or, on
+          the keypad, Save, whose own place is the far corner. */}
+      {(next || keys) && (
+        <div className="px-4 pb-4 pt-3">
+          <button
+            type="button"
+            disabled={!canSave}
+            onClick={goOn}
+            className="h-11 w-full rounded-full text-sm font-semibold control-surface control-surface-primary disabled:opacity-40"
+          >
+            {next ? `Next: ${next.label}` : "Save"}
+          </button>
+        </div>
+      )}
     </WheelSheet>
   )
 }

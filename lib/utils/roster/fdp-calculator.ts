@@ -400,8 +400,8 @@ export function truncateActivatedStandby(dutyPeriods: DutyPeriod[]): DutyPeriod[
 /**
  * Create duty periods from actual flight logs, grouped by date.
  * Flights on the same date are split into separate duty periods when the gap
- * between consecutive flights (previous IN → next OUT) exceeds minimum rest
- * (10h), indicating the pilot went off duty between them.
+ * between consecutive flights (previous IN → next OUT) is a break between
+ * duties (`DUTY_BREAK_MINUTES`).
  * Estimates report/debrief from earliest OUT and latest IN times.
  */
 export function createDutyPeriodsFromFlights(
@@ -432,7 +432,8 @@ export function createDutyPeriodsFromFlights(
       return aOut - bOut
     })
 
-    // Split into sub-groups when gap between consecutive flights >= MIN_REST_MINUTES
+    // Split into sub-groups where the ground time between flights ends a duty
+    const times = timesOn(date)
     const subGroups: FlightLog[][] = [[sorted[0]]]
     for (let i = 1; i < sorted.length; i++) {
       const prevFlight = sorted[i - 1]
@@ -447,8 +448,13 @@ export function createDutyPeriodsFromFlights(
         const currOut = hhmmToMinutes(currFlight.outTime)
         const gap = currOut - prevIn
         // If gap < 0, currOut is earlier in the day (shouldn't happen after sort)
-        // If gap >= MIN_REST_MINUTES, start a new sub-group
-        if (gap >= MIN_REST_MINUTES) {
+        // Nor is one duty ever a day long: its end is a clock time, and wraps.
+        const first = subGroups[subGroups.length - 1][0]
+        // From its rostered report: a delay does not move it.
+        const firstOut = Math.min(hhmmToMinutes(first.outTime), scheduledOutMinutes(first) ?? Infinity)
+        let currIn = hhmmToMinutes(currFlight.inTime || currFlight.outTime)
+        if (currIn < currOut) currIn += 1440
+        if (gap >= DUTY_BREAK_MINUTES || currIn - firstOut + times.report + times.debrief >= 1440) {
           subGroups.push([currFlight])
           continue
         }
@@ -460,7 +466,7 @@ export function createDutyPeriodsFromFlights(
     // Create a DutyPeriod for each sub-group
     for (let idx = 0; idx < subGroups.length; idx++) {
       const groupFlights = subGroups[idx]
-      const dp = createDutyPeriodFromFlightGroup(date, groupFlights, idx, subGroups.length, timesOn(date))
+      const dp = createDutyPeriodFromFlightGroup(date, groupFlights, idx, subGroups.length, times)
       if (dp) dutyPeriods.push(dp)
     }
   }
@@ -1021,13 +1027,20 @@ export function mergeDutyPeriods(
 // Overnight duty period merging
 // ============================================
 
-/** Minimum rest period in minutes (Reg 3(1)(a): 10h) */
-const MIN_REST_MINUTES = 600
+/**
+ * On the ground this long, the crew went off duty — the line `dutyFlights`,
+ * Share Roster and Add to Roster draw too. It is NOT the minimum rest: with ten
+ * hours here, a rest a delay had cut to 9:30, or the commander to 8:00 (para
+ * 3(2)), was never a rest at all. The two duties read as one of twenty hours
+ * and more, its FDP far past any maximum, and where that came to over a day its
+ * end wrapped onto the day before (Dec 2026). A rest too short is a finding.
+ */
+const DUTY_BREAK_MINUTES = 480
 
 /**
- * Merge adjacent duty periods where the gap between debrief and next report
- * is less than minimum rest (10 hours).
- * This handles overnight flights that get split across dates.
+ * Merge adjacent duty periods with less than `DUTY_BREAK_MINUTES` on the ground
+ * between them: one duty whose sectors fall on two UTC dates. Never past a day
+ * in all.
  */
 export function mergeAdjacentDutyPeriods(dutyPeriods: DutyPeriod[]): DutyPeriod[] {
   if (dutyPeriods.length <= 1) return dutyPeriods
@@ -1101,15 +1114,16 @@ export function mergeAdjacentDutyPeriods(dutyPeriods: DutyPeriod[]): DutyPeriod[
       continue
     }
 
-    if (gap < MIN_REST_MINUTES) {
-      // Merge: combine into a single duty period
-      let currDebriefAbs = currDayMinutes + hhmmToMinutes(curr.debriefTime)
-      if (hhmmToMinutes(curr.debriefTime) < hhmmToMinutes(curr.reportTime)) {
-        currDebriefAbs += 1440
-      }
+    // The gap runs debrief to report: the checks either side are ground time.
+    const ground = gap + (prev.postFlightMin ?? 0) + (curr.preFlightMin ?? 0)
+    let currDebriefAbs = currDayMinutes + hhmmToMinutes(curr.debriefTime)
+    if (hhmmToMinutes(curr.debriefTime) < hhmmToMinutes(curr.reportTime)) {
+      currDebriefAbs += 1440
+    }
+    const totalDutyMinutes = currDebriefAbs - (prevDayMinutes + hhmmToMinutes(prev.reportTime))
 
-      const prevReportAbs = prevDayMinutes + hhmmToMinutes(prev.reportTime)
-      const totalDutyMinutes = currDebriefAbs - prevReportAbs
+    if (ground < DUTY_BREAK_MINUTES && totalDutyMinutes < 1440) {
+      // Merge: combine into a single duty period
       const totalSectors = prev.sectorCount + curr.sectorCount
 
       // The merged duty's sector lengths, so para 14(2) still applies. Without

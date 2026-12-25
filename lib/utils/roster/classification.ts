@@ -126,6 +126,12 @@ export function isSafeChange(
   return false;
 }
 
+/** A blank taking a value; and the date, where it follows an OUT that was blank. */
+function fillsBlank(change: FieldDiff, all: readonly FieldDiff[]): boolean {
+  if (change.field === "date") return all.some((c) => c.field === "outTime" && !c.from);
+  return !change.from || change.from === "00:00";
+}
+
 export function classifyChanges(
   flight: FlightLog,
   changes: FieldDiff[],
@@ -144,6 +150,14 @@ export function classifyChanges(
   // report without asking, the pilot's PF/PM and landings included.
   if (flight.date >= todayUtc && !flight.outTime && !flight.inTime) {
     return changes.some((c) => c.field === "aircraftReg" && !!c.from) ? "update_consult" : "update_safe";
+  }
+
+
+  // Only what the record has NOT got: a flight the pilot wrote a remark on
+  // before logging its times is no conflict with a report that brings them.
+  // It waited in the review, unticked, and went unlogged if nobody looked.
+  if (changes.every((c) => fillsBlank(c, changes) && isSafeChange(c, flight))) {
+    return "update_safe";
   }
 
   // Flown, and the pilot has worked on it (remarks, their own figures).

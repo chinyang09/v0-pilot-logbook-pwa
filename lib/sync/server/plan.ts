@@ -100,6 +100,12 @@ function isRecreatable(item: PushItem): boolean {
   return item.collection === "scheduleEntries" && item.data.id.startsWith("duty:")
 }
 
+/** One creation, not two that share a derived id: the moment it was made is the writer's own. */
+function isSameCreation(item: PushItem, existing: Record<string, unknown>): boolean {
+  const made = toTimestamp((item.data as Record<string, unknown>).createdAt)
+  return made !== undefined && made === toTimestamp(existing.createdAt)
+}
+
 export type PushDecision = "insert" | "update" | "patch" | "delete" | "stale" | "rejected"
 
 /**
@@ -108,10 +114,12 @@ export type PushDecision = "insert" | "update" | "patch" | "delete" | "stale" | 
  * - a delete applies (tombstone first, then the record) — unless it is a
  *   purge of a record another device has since RESTORED, which is `stale`
  * - a write for a TOMBSTONED id is rejected — it was purged elsewhere, and
- *   re-creating it would resurrect it on every device
+ *   re-creating it would resurrect it on every device (a DERIVED id made anew
+ *   is inserted, see below)
  * - a write for a record the server doesn't have is an insert
  * - an update that says which fields it changed is a PATCH (field-level
- *   merge, `applyFieldPatch`) — the normal case for a current client
+ *   merge, `applyFieldPatch`) — the normal case for a current client, and so
+ *   is a CREATE whose first sending landed without this device hearing
  * - otherwise (a whole-record write from an older build) last-write-wins by
  *   (updatedAt, deviceId); an equal or older version is `stale`
  */
@@ -144,11 +152,23 @@ export function decidePush(
     // — on every device, silently. A CREATE of such an id is a new record,
     // not a stale write; the engine clears the tombstone in the same
     // transaction. Random-id collections keep the rejection.
-    if (item.type === "create" && isRecreatable(item)) return "insert"
+    // A briefing, a NOTAM and a note are written as an UPDATE from base 0 — the
+    // writer held no row — so that is a creation too. Taken for a stale edit,
+    // a NOTAM cleared a week after it lapsed and re-issued in the same words
+    // was refused and deleted again on the device: it read NEW for ever and
+    // its bookmark did nothing. A device that HAD the record (base > 0) and
+    // missed its purge is still turned away.
+    const created = item.type === "create" || (item.type === "update" && item.baseSeq === 0)
+    if (created && isRecreatable(item)) return "insert"
     return "rejected"
   }
   if (!existing) return "insert"
   if (item.type === "update" && Array.isArray(item.changedFields)) return "patch"
+  // The SAME creation sent again: it landed, and its answer was lost on the way
+  // back. Sent whole, it took back everything another device had put on the
+  // record since — an iPad's remarks on a flight the phone had just made on a
+  // poor signal. Only what this device has changed since making it is an edit.
+  if (item.type === "create" && Array.isArray(item.changedFields) && isSameCreation(item, existing)) return "patch"
   return compareAuthorship(item.data as never, existing as never) > 0 ? "update" : "stale"
 }
 

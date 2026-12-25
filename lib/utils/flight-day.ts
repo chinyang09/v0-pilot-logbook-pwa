@@ -92,18 +92,24 @@ export function expectedIn(f: Timed & { inTime?: string | null }): string {
 }
 
 /**
- * The UTC date a flight ARRIVES on: its IN (after midnight when earlier in the
- * day than its OUT), else its scheduled IN, else the date it is keyed on.
+ * The instant a flight is, or will be, on blocks (`expectedIn`): its IN, off
+ * blocks its OUT and the planned block, else its scheduled IN. The one to use
+ * for "when did / does it get in"; `scheduledInMs` is for the SCHEDULE.
  */
-export function arrivalDateOf(f: Timed & { date: string; inTime?: string | null }): string {
+export function expectedInMs(f: Timed & { date: string; inTime?: string | null }): number | null {
   const d = midnightMs(f.date)
-  if (d === null) return f.date
-  let ms: number | null = null
-  if (isClock(f.inTime)) {
-    const out = isClock(f.outTime) ? minutesOf(f.outTime) : scheduledOutMinutes(f)
-    const m = minutesOf(f.inTime)
-    ms = d + (out !== null && m < out ? m + DAY_MIN : m) * 60_000
-  } else ms = scheduledInMs(f)
+  if (d === null) return null
+  if (!isClock(f.inTime) && !isClock(f.outTime)) return scheduledInMs(f)
+  const at = expectedIn(f)
+  if (!isClock(at)) return null
+  const out = isClock(f.outTime) ? minutesOf(f.outTime) : scheduledOutMinutes(f)
+  const m = minutesOf(at)
+  return d + (out !== null && m < out ? m + DAY_MIN : m) * 60_000
+}
+
+/** The UTC date a flight ARRIVES on (`expectedInMs`), else the date it is keyed on. */
+export function arrivalDateOf(f: Timed & { date: string; inTime?: string | null }): string {
+  const ms = expectedInMs(f)
   return ms === null ? f.date : new Date(ms).toISOString().slice(0, 10)
 }
 

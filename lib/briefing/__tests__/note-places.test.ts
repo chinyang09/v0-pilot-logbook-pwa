@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { notePlaces, searchPlaces } from "@/lib/briefing/note-places"
+import { listedPlaces, notePlaces, searchPlaces } from "@/lib/briefing/note-places"
 import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 
 const note = (scope: "route" | "airport" | "aircraft", ref: string, at: number, x: Partial<BriefingNoteRecord> = {}) =>
@@ -28,6 +28,11 @@ describe("notes by place", () => {
   it("leads with where the pilot flies next, a place with nothing written included", () => {
     expect(places.map((p) => p.icao)).toEqual(["VVTS", "WADD", "VTCC", "WMKP"])
     expect(places[0]).toMatchObject({ kept: [], routes: ["WSSS-VVTS", "VVTS-WSSS"], next: { flightNumber: "TR536" } })
+  })
+  it("lists a blank place only where it is flown within a fortnight", () => {
+    const at = (today: string) => listedPlaces(places, today).map((p) => p.icao)
+    expect(at("2026-12-25")).toEqual(["VVTS", "WADD", "VTCC", "WMKP"])
+    expect(at("2026-12-11")).toEqual(["WADD", "VTCC", "WMKP"])
   })
   it("leaves out an empty note and an aeroplane's", () => {
     expect(places.some((p) => p.icao === "RPLC" || p.icao === "9V-NCA")).toBe(false)

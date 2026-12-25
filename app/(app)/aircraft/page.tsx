@@ -28,12 +28,14 @@ import { syncService } from "@/lib/sync"
 import { assignAircraftToFlight } from "@/lib/utils/assign-to-flight"
 import { Button } from "@/components/ui/button"
 import { PageContainer } from "@/components/page-container"
-import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-scroll"
+import { FAST_SCROLL_TOP_KEY, FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-scroll"
 import { PinnedSection } from "@/components/ui/pinned-section"
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail"
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useOpenBeside } from "@/hooks/use-open-beside"
+import { flownByAircraft } from "@/lib/utils/flight-history"
 import { AircraftDetailPanel } from "@/components/aircraft-detail-panel"
 import { AircraftNewForm } from "@/components/aircraft-new-form"
 import { cn } from "@/lib/utils"
@@ -49,6 +51,8 @@ import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 // Memoized swipeable aircraft card (matches crew card pattern)
 interface AircraftCardProps {
   aircraft: NormalizedAircraft
+  /** "Flown 8× · 23 Dec 26", where it has been. */
+  flown?: string
   isRecent?: boolean
   isSelected?: boolean
   isFavorite?: boolean
@@ -64,6 +68,7 @@ interface AircraftCardProps {
 
 const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
   aircraft,
+  flown,
   isRecent = false,
   isSelected = false,
   isFavorite = false,
@@ -84,20 +89,10 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
         },
       ]}
     >
-      {/* A div, not a <button>: the favourite star inside is a button, and a
-          button inside a button is invalid HTML (React reports it as a
-          hydration error). Still a keyboard target — Enter/Space click it,
-          which bubbles to the SwipeableCard's onClick like a tap. */}
+      {/* The keyboard target is the registration's block, not the card: the
+          card holds the favourite star, and a button inside a button is
+          focused and announced twice (the crew card's rule). */}
       <div
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            e.currentTarget.click();
-          }
-        }}
         className={cn(
           "w-full text-left bg-card border border-border rounded-lg py-2 pl-3 pr-6 transition-colors hover:bg-accent",
           isRecent &&
@@ -106,7 +101,18 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
         )}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex-1 min-w-0">
+          <div
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.target !== e.currentTarget) return;
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+          >
             {/* One line, whatever the description says — a wrapped row would
                 make this card taller than the rest of the virtualised list. */}
             <div className="flex items-center gap-2 min-w-0">
@@ -114,16 +120,9 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
               {aircraft.typecode && (
                 <span className="text-xs text-primary bg-primary/10 px-1.5 py-0.5 rounded flex-shrink-0">{aircraft.typecode}</span>
               )}
-              {aircraft.shortDescription && (
-                <span className="text-xs text-muted-foreground truncate min-w-0">{aircraft.shortDescription}</span>
-              )}
             </div>
-            <div className="text-sm text-muted-foreground truncate mt-0.5">
-              {[
-                aircraft.wtc && `WTC:${aircraft.wtc}`,
-                aircraft.wtg && `WTG:${aircraft.wtg}`,
-                aircraft.operator,
-              ].filter(Boolean).join(" · ") || "\u00A0"}
+            <div className={cn("text-sm truncate mt-0.5", isSelected ? "text-foreground/80" : "text-muted-foreground")}>
+              {[flown, aircraft.operator].filter(Boolean).join(" · ") || "\u00A0"}
             </div>
           </div>
           {onToggleFavorite ? (
@@ -307,6 +306,9 @@ export default function AircraftPage() {
     return allSortedAircraft.filter((a) => favoriteRegs.has(a.registration.toUpperCase()))
   }, [allSortedAircraft, favoriteRegs])
 
+  /** "Flown 8× · 23 Dec 26" by registration: what a pilot asks of a tail, where the row said its wake category. */
+  const flown = useMemo(() => flownByAircraft(flights), [flights])
+
   // Set of recently used registrations for fast lookup
   const recentRegistrations = useMemo(() => {
     return new Set(recentlyUsed.map((a) => a.registration.toUpperCase()))
@@ -425,6 +427,7 @@ export default function AircraftPage() {
   const hiddenRef = usePageHiddenRef((hidden) => {
     if (!hidden) syncRef.current()
   })
+  useOpenBeside(selectMode ? null : (favoriteAircraft[0] ?? recentlyUsed[0])?.registration, hiddenRef)
 
   // While the create form is open (detail panel on desktop, ?selected overlay
   // on mobile), data-driven re-syncs must not clobber the in-progress entry —
@@ -650,7 +653,8 @@ export default function AircraftPage() {
 
   const showFavorites = !debouncedSearchQuery && favoriteAircraft.length > 0
   const showRecentlyUsed = !debouncedSearchQuery && recentNonFavorites.length > 0
-  const showFastScroll = fastScrollItems.length > 1 && !debouncedSearchQuery.trim()
+  // One letter to jump to is no rail: a fleet of 9V tails had "#" alone.
+  const showFastScroll = fastScrollItems.filter((i) => i.key !== FAST_SCROLL_TOP_KEY).length > 1 && !debouncedSearchQuery.trim()
 
   // The header's actions — the search and +
   const picking = selectMode && !!flightId
@@ -708,6 +712,7 @@ export default function AircraftPage() {
                         <SwipeableAircraftCard
                           key={`fav-${aircraft.registration}`}
                           aircraft={aircraft}
+                          flown={flown.get(normalizeRegistration(aircraft.registration || ""))}
                           onSelect={handleSelectAircraft}
                           onDelete={performDelete}
                           isFavorite
@@ -725,6 +730,7 @@ export default function AircraftPage() {
                         <SwipeableAircraftCard
                           key={`recent-${aircraft.registration || aircraft.icao24}`}
                           aircraft={aircraft}
+                          flown={flown.get(normalizeRegistration(aircraft.registration || ""))}
                           onSelect={handleSelectAircraft}
                           onDelete={performDelete}
                           isRecent
@@ -838,6 +844,7 @@ export default function AircraftPage() {
                       <div className="pt-1">
                         <SwipeableAircraftCard
                           aircraft={aircraft}
+                          flown={flown.get(normalizeRegistration(aircraft.registration || ""))}
                           onSelect={handleSelectAircraft}
                           onDelete={performDelete}
                           isFavorite={favoriteRegs.has(aircraft.registration.toUpperCase())}

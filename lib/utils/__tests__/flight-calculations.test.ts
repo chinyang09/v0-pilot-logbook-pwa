@@ -71,3 +71,21 @@ describe("calculateNightTimeComplete — out-of-order times", () => {
     expect(r.totalBlockMinutes).toBe(0)
   })
 })
+
+describe("a landing already logged, at an airport with no position", () => {
+  const logged = { pilotFlying: true, dayTakeoffs: 0, nightTakeoffs: 1, dayLandings: 0, nightLandings: 1 }
+  it("stands: not on this device yet, or saved blank", () => {
+    for (const nowhere of [null, BLANK]) {
+      const u = recalculateFlightFields(flight(logged), nowhere, nowhere)
+      expect(u).toMatchObject({ nightTakeoffs: 1, dayTakeoffs: 0, nightLandings: 1, dayLandings: 0 })
+    }
+  })
+  it("is still worked out at the end that is known", () => {
+    // 12:10Z off Changi is after dark; the landing at an unknown field stays as logged.
+    const u = recalculateFlightFields(flight({ ...logged, dayTakeoffs: 1, nightTakeoffs: 0, dayLandings: 1, nightLandings: 0 }), SIN, null)
+    expect(u).toMatchObject({ nightTakeoffs: 1, dayTakeoffs: 0, dayLandings: 1, nightLandings: 0 })
+  })
+  it("is not kept by a pilot who did not fly it", () => {
+    expect(recalculateFlightFields(flight({ ...logged, pilotFlying: false }), null, null)).toMatchObject({ nightTakeoffs: 0, nightLandings: 0 })
+  })
+})

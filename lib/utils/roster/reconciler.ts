@@ -627,12 +627,27 @@ const RETIME_MS = 6 * 3_600_000;
  * to agree, and the next day's flight of the same number is a day away.
  */
 function acrossMidnight(sector: ParsedSector, flight: FlightLog): boolean {
-  if (!sector.flightNumber || !flight.flightNumber || !sameFlightNumber(sector.flightNumber, flight.flightNumber)) return false;
+  // The crew logbook report prints no numbers: then the route, closer in time —
+  // nobody leaves on the same one twice in three hours.
+  const numbered = !!sector.flightNumber && !!flight.flightNumber;
+  if (numbered && !sameFlightNumber(sector.flightNumber || "", flight.flightNumber)) return false;
+  if (!sector.departureIata || !sector.arrivalIata) return false;
   if (sector.departureIata !== flight.departureIata || sector.arrivalIata !== flight.arrivalIata) return false;
-  const theirs = scheduledOutMs({ date: sector.date, outTime: sector.actualOut, scheduledOut: sector.scheduledOut });
-  const ours = scheduledOutMs(flight);
-  return theirs !== null && ours !== null && Math.abs(theirs - ours) <= RETIME_MS;
+  const theirs = { date: sector.date, outTime: sector.actualOut, scheduledOut: sector.scheduledOut };
+  // A row for a leg already flown prints its actual times ALONE, and an eight
+  // o'clock departure off blocks at 07:56 is the day before in UTC: with no
+  // schedule to compare it came in as a second copy. When it left, then.
+  const bySchedule = !!theirs.scheduledOut && !!flight.scheduledOut;
+  const at = (f: Pick<FlightLog, "date" | "scheduledOut"> & { outTime?: string }) => (bySchedule || !f.outTime ? scheduledOutMs(f as never) : outMs(f.date, f.outTime));
+  const a = at(theirs as never);
+  const b = at(flight);
+  return a !== null && b !== null && Math.abs(a - b) <= (numbered ? RETIME_MS : RETIME_MS / 2);
 }
+
+const outMs = (date: string, hhmm: string): number | null => {
+  const ms = Date.parse(`${date}T${hhmm}:00Z`);
+  return Number.isFinite(ms) ? ms : null;
+};
 
 /**
  * The binned flight this sector IS, for a sector no live flight matched: the

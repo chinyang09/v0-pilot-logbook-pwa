@@ -17,6 +17,7 @@ import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { normalizeRegistration } from "@/lib/utils/string"
+import { formatDay } from "@/lib/utils/date"
 
 export interface FlightHistory {
   count: number
@@ -62,4 +63,20 @@ export function airportHistory(flights: readonly FlightLog[], icao: string, toda
 export function aircraftHistory(flights: readonly FlightLog[], registration: string, today: string): FlightHistory {
   const reg = normalizeRegistration(registration)
   return historyOf(flights, (f) => !!f.aircraftReg && normalizeRegistration(f.aircraftReg) === reg, today)
+}
+
+/** Every aeroplane flown, by registration key, as its row says it: "Flown 8× · 23 Dec 26". One pass, for a list. */
+export function flownByAircraft(flights: readonly FlightLog[]): Map<string, string> {
+  const seen = new Map<string, { n: number; last: string }>()
+  for (const f of flights) {
+    if (f.deletedAt != null || !f.aircraftReg || getEntryType(f) !== "flight" || !isFlownFlight(f)) continue
+    const key = normalizeRegistration(f.aircraftReg)
+    const s = seen.get(key)
+    if (!s) seen.set(key, { n: 1, last: f.date })
+    else {
+      s.n++
+      if (f.date > s.last) s.last = f.date
+    }
+  }
+  return new Map([...seen].map(([key, s]) => [key, `Flown ${s.n}× · ${formatDay(s.last, { weekday: false })}`]))
 }

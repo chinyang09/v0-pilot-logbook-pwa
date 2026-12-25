@@ -1,5 +1,6 @@
 "use client";
 
+import { placeLine } from "@/lib/airports/place-name";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo } from "react";
 import { recentlyFlownKeys } from "@/lib/utils/recently-used";
 import type React from "react";
@@ -30,6 +31,7 @@ import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import { useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
+import { useOpenBeside } from "@/hooks/use-open-beside";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
 import { AirportNewForm } from "@/components/airport-new-form";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -69,13 +71,6 @@ const AirportCard = memo(function AirportCard({
     <div
       id={`airport-${airport.icao}`}
       onClick={() => onSelect(airport.icao)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e: React.KeyboardEvent) => {
-        if (e.key === "Enter" || e.key === " ") {
-          onSelect(airport.icao);
-        }
-      }}
       className={cn(
         // Additive like the aircraft/crew cards: the recent gradient paints
         // OVER bg-card. The old ternary dropped bg-card for recent rows, so
@@ -89,14 +84,26 @@ const AirportCard = memo(function AirportCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex-1 min-w-0">
+        {/* The keyboard target, clear of the star (the crew card's rule):
+            Enter on the star used to open the airport as well. */}
+        <div
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e: React.KeyboardEvent<HTMLDivElement>) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          }}
+          className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+        >
           <div className="flex items-center gap-2">
             <span className="font-semibold text-foreground">{airport.icao}</span>
             <span className="text-sm text-foreground truncate">{airport.name}</span>
           </div>
-          <div className="text-sm text-muted-foreground truncate mt-0.5">
+          <div className={cn("text-sm truncate mt-0.5", isSelected ? "text-foreground/80" : "text-muted-foreground")}>
             {otherEnd ? `${otherEnd} · ` : ""}
-            {airport.city}, {airport.country}
+            {placeLine(airport.icao, airport.city, airport.country)}
           </div>
         </div>
 
@@ -319,6 +326,8 @@ export default function AirportsPage() {
     () => airports.filter((a) => a.isFavorite),
     [airports]
   );
+
+  useOpenBeside(fieldType ? null : (favoriteAirports[0] ?? recentAirports[0])?.icao, hiddenRef);
 
   // Set of recent ICAO codes for fast lookup
   const recentIcaos = useMemo(() => {
@@ -755,7 +764,7 @@ export default function AirportsPage() {
                       </div>
                       {fr24Result.city && (
                         <div className="text-sm text-muted-foreground truncate mt-0.5">
-                          {fr24Result.city}, {fr24Result.country}
+                          {placeLine(fr24Result.icao, fr24Result.city, fr24Result.country)}
                         </div>
                       )}
                     </div>

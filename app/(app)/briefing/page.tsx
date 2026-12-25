@@ -72,6 +72,7 @@ import {
 } from "@/components/briefing/answers"
 import { END_ROWS } from "@/components/briefing/route-end"
 import { useRunwayPick } from "@/hooks/use-runway-pick"
+import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { flightClock } from "@/lib/briefing/significant"
 import type { Briefing } from "@/lib/briefing/types"
@@ -209,12 +210,16 @@ function BriefingPage() {
     () => (id && dep && arr && routeBriefings ? latestOnRoute(routeBriefings, { id, date: briefing?.date ?? dateOfBriefingId(id), dep, arr }) : null),
     [id, dep, arr, routeBriefings, briefing?.date],
   )
+  // A flight already flown has nothing to prepare for: with no brief kept, the
+  // page is what the pilot wrote for its route and airports. It offered last
+  // month's flight an earlier brief to "prepare" from.
+  const flown = !!flight && isFlownFlight(flight)
   const startingPoint: BriefingRecord | null = useMemo(() => {
-    if (!id || pick === "none") return null
+    if (!id || pick === "none" || flown) return null
     const picked = pick ? (routeBriefings?.find((r) => r.id === pick) ?? (offRoute ? offRouteRecord : null)) : null
     if (picked?.data && picked.id !== id) return picked
     return latest?.data ? latest : null
-  }, [id, pick, routeBriefings, offRoute, offRouteRecord, latest])
+  }, [id, pick, flown, routeBriefings, offRoute, offRouteRecord, latest])
   // The starting point dressed as THIS flight's (its date, schedule, aeroplane; NOTAMs still valid).
   const prepRecord: BriefingRecord | null = useMemo(() => {
     if (!flight || !startingPoint?.data || !flight.departureIcao || !flight.arrivalIcao) return null
@@ -449,12 +454,12 @@ function BriefingPage() {
               <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{busy ? "Reading the PDF…" : "Import PDF"}</span>
-                <span className="block truncate text-xs text-muted-foreground">INIT A to PERF, NOTAMs, INTAMs</span>
+                <span className="block truncate text-xs text-muted-foreground">{flown ? "Not here. Briefings are kept 90 days" : "INIT A to PERF, NOTAMs, INTAMs"}</span>
               </span>
               <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </FormSection>
-          <StartFrom
+          {!flown && <StartFrom
             options={(routeBriefings ?? []).filter((r) => r.id !== id)}
             offRoute={offRoute && offRouteRecord?.data ? offRouteRecord : null}
             chosen={startingPoint}
@@ -463,7 +468,7 @@ function BriefingPage() {
             busy={busy}
             onChoose={(r) => setPick(r === "none" ? "none" : r.id === latest?.id ? null : r.id)}
             onImport={pickStart}
-          />
+          />}
           {prepRecord?.data ? (
             <BriefingSectionLists
               b={prepRecord.data}

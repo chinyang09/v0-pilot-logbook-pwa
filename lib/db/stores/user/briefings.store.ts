@@ -13,6 +13,7 @@ import { userDb } from "../../user-db"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord, ProcedureRow } from "@/types/entities/briefing.types"
 import type { Briefing, Notam } from "@/lib/briefing/types"
 import { briefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
+import { expiredBriefings, type KeptBriefing } from "@/lib/briefing/retention"
 import { withFrequency } from "@/lib/briefing/frequencies"
 import { registerChanges, registerRecordOf } from "@/lib/briefing/notams"
 import { diffFields } from "@/lib/sync/changes"
@@ -98,6 +99,17 @@ export async function saveBriefing(b: Briefing, fileName: string): Promise<{ rec
   const record = await upsertDerived<BriefingRecord>(userDb.briefings, "briefings", id, { ...fields, deletedAt: null }, fields)
   const newNotams = await foldIntoRegister(b, id, now)
   return { record, newNotams }
+}
+
+/** Let go of the packages past their time (`expiredBriefings`). Read by key and small fields: `each` never holds more than one package. */
+export async function purgeExpiredBriefings(now = Date.now()): Promise<number> {
+  const rows: KeptBriefing[] = []
+  await userDb.briefings.each((r) => {
+    if (!r.deletedAt) rows.push({ id: r.id, date: r.date, dep: r.dep, arr: r.arr, importedAt: r.importedAt })
+  })
+  const gone = expiredBriefings(rows, now)
+  for (const id of gone) await purgeEntity<BriefingRecord>(userDb.briefings, "briefings", id)
+  return gone.length
 }
 
 /* ── the NOTAM register ──────────────────────────────────────────────────── */

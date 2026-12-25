@@ -48,7 +48,6 @@ export function SignSet({ group, name, onClose }: { group: UnsignedGroup; name: 
       title={flights.length === 1 ? `Sign ${flights[0].flightNumber || "Flight"}` : `Sign ${flights.length} Sectors`}
       covers={`${flights.length === 1 ? formatDay(flights[0].date) : formatDayRange(flights[flights.length - 1].date, flights[0].date)} · ${hours} ${name}`}
       flightCrew={crew}
-      onClear={() => {}}
       onLicenseUpdate={(crewId, licenceNumber) => {
         if (group.picId) void updatePersonnel(crewId, { licenceNumber })
       }}

@@ -62,6 +62,11 @@ export interface CrossHydrateResult {
   unmatchedSchedule: ParsedSector[];
 }
 
+const instant = (date: string, hhmm: string | undefined): number | null => {
+  const ms = hhmm ? Date.parse(`${date}T${hhmm}:00Z`) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+};
+
 interface ScheduleSectorWithIndex {
   sector: ParsedSector;
   index: number;
@@ -112,6 +117,21 @@ function assignSchedule(
           entry.sector.scheduledOut
         ) ?? NO_TIME_COST;
       pairs.push({ left, right, cost: delta });
+    }
+    // The other side of midnight UTC, eight in the morning in Singapore: a
+    // schedule printed before the flight dates it by its plan, the logbook by
+    // the OUT. Unpaired, one leg went in twice. Only within three hours, and
+    // only after every pair of one date.
+    const leftAt = instant(log.date, log.outTime);
+    if (leftAt === null) return;
+    for (const step of [-1, 1]) {
+      const day = new Date(Date.parse(`${log.date}T00:00:00Z`) + step * 86_400_000).toISOString().slice(0, 10);
+      for (const entry of scheduleIndex.get(keyFor(day, log.departureIata, log.arrivalIata, log.aircraftType)) ?? []) {
+        const right = entryPosition.get(entry.index);
+        const at = instant(day, entry.sector.actualOut || entry.sector.scheduledOut);
+        if (right === undefined || at === null || Math.abs(at - leftAt) > 3 * 3_600_000) continue;
+        pairs.push({ left, right, cost: 10_000 + Math.abs(at - leftAt) / 60_000 });
+      }
     }
   });
 

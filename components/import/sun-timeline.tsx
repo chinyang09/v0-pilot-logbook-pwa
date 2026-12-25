@@ -1,5 +1,5 @@
 /**
- * Sunrise / sunset arc.
+ * The sun over the day, its crossings where the logbook's night ends and begins (civil twilight, not the sunrise and sunset of an almanac).
  *
  * The sun's path across the horizon for one airport on one day. The flight
  * event sits ABOVE the arc — icon and time together, on a leader line dropping
@@ -13,7 +13,7 @@
 "use client";
 
 import { useId } from "react";
-import { PlaneTakeoff, PlaneLanding, Sunrise, Sunset } from "lucide-react";
+import { PlaneTakeoff, PlaneLanding, Sun, Moon } from "lucide-react";
 import { OptionPair } from "./option-pair";
 import { formatClockDisplay } from "@/lib/utils/time";
 
@@ -157,8 +157,8 @@ export function SunTimeline({
         style={{ height: "auto" }}
         role="img"
         aria-label={
-          `${kind} at ${eventUtc ? fmt(eventUtc) : "unknown"}, sunrise ` +
-          `${fmt(sunriseUtc!)}, sunset ${fmt(sunsetUtc!)} — ` +
+          `${kind} at ${eventUtc ? fmt(eventUtc) : "unknown"}, day from ` +
+          `${fmt(sunriseUtc!)}, night from ${fmt(sunsetUtc!)} — ` +
           (isNight ? "night" : "day")
         }
       >
@@ -243,8 +243,8 @@ export function SunTimeline({
       {/* Sun crossings: icon + time, below the arc */}
       <div className="relative h-4">
         {[
-          { minute: set, utc: sunsetUtc!, Ico: Sunset },
-          { minute: rise, utc: sunriseUtc!, Ico: Sunrise },
+          { minute: set, utc: sunsetUtc!, Ico: Moon },
+          { minute: rise, utc: sunriseUtc!, Ico: Sun },
         ].map(({ minute, utc, Ico }) => (
           <div
             key={utc}

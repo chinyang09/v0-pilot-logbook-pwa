@@ -20,6 +20,7 @@
  * is said as "check times" — never as clear. Pure.
  */
 
+import { firsOf } from "./firs"
 import { procedureNamed } from "./procedure"
 import type { Briefing, Intam, Notam } from "./types"
 import { notamTitle } from "./notam-text"
@@ -305,7 +306,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
   const out: SignificantNotam[] = []
   const seen = new Set<string>()
   const routePoints = new Set(b.navlog.filter((p) => !p.fir).map((p) => p.name))
-  const firs = new Set(b.navlog.map((p) => p.fir).filter((f): f is string => !!f))
+  const firs = firsOf(b)
   const levels = new Set([b.route.cruiseFl, ...(b.route.levels ?? []).map((l) => l.fl)])
   const closed = new Map<string, { why: string; runways: Map<string, RunwayClosure["applies"]>; notams: Notam[] }>()
   const add = (n: Notam, why: string, headline: string, severity: Severity, check: boolean, fuel = false) => {
@@ -433,7 +434,7 @@ const countryOf = (icao: string) => COUNTRY[icao.slice(0, 2)] ?? COUNTRY[icao.sl
 export function relevantIntams(b: Briefing): { intam: Intam; why: string }[] {
   const away = [b.flight.dep, b.flight.arr].filter((x) => !x.startsWith("WS"))
   const type = b.flight.aircraftType.match(/A(3\d\d)/)?.[1] ?? ""
-  const firs = [...new Set(b.navlog.map((p) => p.fir).filter((f): f is string => !!f))]
+  const firs = [...firsOf(b)]
   const out: { intam: Intam; why: string }[] = []
   for (const i of b.intams) {
     const title = i.title.toUpperCase()

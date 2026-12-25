@@ -33,6 +33,7 @@ export function WheelSheet({
   onSave,
   middle,
   children,
+  canSave = true,
 }: {
   open: boolean
   label: string
@@ -40,6 +41,8 @@ export function WheelSheet({
   onSave: () => void
   middle: ReactNode
   children: ReactNode
+  /** False while what is typed is not a time yet. */
+  canSave?: boolean
 }) {
   useEffect(() => {
     if (!open) return
@@ -89,11 +92,12 @@ export function WheelSheet({
           <div className="flex flex-col items-center">{middle}</div>
           <button
             type="button"
+            disabled={!canSave}
             onClick={() => {
               haptic("tap")
               onSave()
             }}
-            className={cn(SHEET_TEXT_BUTTON, "font-semibold")}
+            className={cn(SHEET_TEXT_BUTTON, "font-semibold disabled:text-muted-foreground disabled:active:opacity-100")}
           >
             Save
           </button>

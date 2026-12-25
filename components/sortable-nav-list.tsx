@@ -24,11 +24,11 @@ import { Surface } from "@/components/ui/surface"
 import { TAB_CONFIG, NAV_TAB_CHOICES } from "@/components/nav-tab-config"
 import { MAX_NAV_TABS, MIN_NAV_TABS } from "@/lib/utils/nav-tabs"
 import { useDesktopPill } from "@/hooks/use-is-desktop"
-import type { BottomNavTab, NavigationPreferences } from "@/types/db/stores.types"
+import type { NavTab, NavigationPreferences } from "@/types/db/stores.types"
 
 interface NavBarEditorProps {
   /** The bar as it stands (already normalised: two to four, in order). */
-  selectedTabs: BottomNavTab[]
+  selectedTabs: NavTab[]
   onUpdate: (nav: NavigationPreferences) => void
 }
 
@@ -38,7 +38,7 @@ export function NavBarEditor({ selectedTabs, onUpdate }: NavBarEditorProps) {
   const canAdd = selectedTabs.length < MAX_NAV_TABS
   const available = NAV_TAB_CHOICES.filter((t) => !selectedTabs.includes(t))
 
-  const set = (bottomNavTabs: BottomNavTab[]) => onUpdate({ bottomNavTabs })
+  const set = (bottomNavTabs: NavTab[]) => onUpdate({ bottomNavTabs })
 
   return (
     <div className="select-none">

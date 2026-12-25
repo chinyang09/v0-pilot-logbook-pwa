@@ -454,6 +454,7 @@ export function FlightCardBody({
               <span
                 className="shrink-0 pl-1"
                 title={extraCrew.join(", ")}
+                role="img"
                 aria-label={`and ${extraCrew.length} more crew: ${extraCrew.join(", ")}`}
               >
                 +{extraCrew.length}
@@ -481,13 +482,13 @@ export function FlightCardBody({
               </span>
             )}
             {showLandingChips && totalDayLandings > 0 && (
-              <div className="flex items-center gap-0.5" title={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`} aria-label={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`}>
+              <div className="flex items-center gap-0.5" role="img" title={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`} aria-label={`${totalDayLandings} day landing${totalDayLandings === 1 ? "" : "s"}`}>
                 <Sun className="h-3 w-3" aria-hidden />
                 <span aria-hidden>{totalDayLandings}D</span>
               </div>
             )}
             {showLandingChips && totalNightLandings > 0 && (
-              <div className="flex items-center gap-0.5" title={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`} aria-label={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`}>
+              <div className="flex items-center gap-0.5" role="img" title={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`} aria-label={`${totalNightLandings} night landing${totalNightLandings === 1 ? "" : "s"}`}>
                 <Moon className="h-3 w-3" aria-hidden />
                 <span aria-hidden>{totalNightLandings}N</span>
               </div>

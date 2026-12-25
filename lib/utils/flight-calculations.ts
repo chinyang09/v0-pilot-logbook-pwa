@@ -214,8 +214,15 @@ export function isLandingAtNight(
   return isNight(onDate, airport.latitude as number, airport.longitude as number)
 }
 
+type ToLdgCounts = Partial<Pick<FlightLog, "dayTakeoffs" | "nightTakeoffs" | "dayLandings" | "nightLandings">>
+
 /**
  * Calculate takeoffs and landings
+ *
+ * `logged` — the counts the flight holds. At an airport with no position (not
+ * on this device yet, or a custom one saved blank) the sun cannot say day or
+ * night, so what is logged there stands: worked out against the gap, a
+ * landing went to zero and was saved so (Dec 2026).
  */
 export function calculateTakeoffsLandings(
   date: string,
@@ -224,7 +231,8 @@ export function calculateTakeoffsLandings(
   depAirport: Airport | null,
   arrAirport: Airport | null,
   pilotFlying: boolean,
-  outTime?: string
+  outTime?: string,
+  logged?: ToLdgCounts
 ): {
   dayTakeoffs: number
   dayLandings: number
@@ -240,7 +248,10 @@ export function calculateTakeoffsLandings(
 
   if (!pilotFlying) return result
 
-  if (offTime && isValidHHMM(offTime) && depAirport) {
+  if (!hasCoordinates(depAirport) && (logged?.dayTakeoffs || logged?.nightTakeoffs)) {
+    result.dayTakeoffs = logged.dayTakeoffs ?? 0
+    result.nightTakeoffs = logged.nightTakeoffs ?? 0
+  } else if (offTime && isValidHHMM(offTime) && depAirport) {
     const takeoffNight = isTakeoffAtNight(date, offTime, depAirport, outTime)
     if (takeoffNight) {
       result.nightTakeoffs = 1
@@ -249,7 +260,10 @@ export function calculateTakeoffsLandings(
     }
   }
 
-  if (onTime && isValidHHMM(onTime) && arrAirport) {
+  if (!hasCoordinates(arrAirport) && (logged?.dayLandings || logged?.nightLandings)) {
+    result.dayLandings = logged.dayLandings ?? 0
+    result.nightLandings = logged.nightLandings ?? 0
+  } else if (onTime && isValidHHMM(onTime) && arrAirport) {
     const landingNight = isLandingAtNight(date, offTime, onTime, arrAirport, outTime)
     if (landingNight) {
       result.nightLandings = 1
@@ -481,7 +495,8 @@ export function recalculateFlightFields(
       depAirport,
       arrAirport,
       flight.pilotFlying ?? inferPilotFlying(flight),
-      flight.outTime
+      flight.outTime,
+      flight
     )
 
     if (shouldCalcTO) {
