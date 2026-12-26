@@ -60,7 +60,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 
 | Area | What it pins down |
 |---|---|
-| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
+| `lib/utils/roster/__tests__/` | reconciler classification, repeated-route matching, the spilled-duty match window, import decisions + retention, report tracking, pilot-role rules, sim dedup, tracked fields, the accepted-comparison stamp, that the single-pass acclimatisation equals its per-item definition, the rolling windows in six time zones (`rolling-windows.test.ts`), the duty timeline's blocks (duty vs FDP, the FDP's limit at the last on-blocks) and the state at its pointer, the rolling limits at an instant (equal to the day figure once duties end), the Legality Check on rosters from the real pipeline (`legality-check.test.ts` — days on in a row, hours going over days later, para 4, a call-out, a swap, a layover, documents, only what the change makes worse, an extra turn as one duty, asked while running late), what an import leaves alone — a signed or locked flight, today's flown sector, a currency the pilot keeps by hand (`import-keeps-yours.test.ts`) —, what a new roster withdraws, moves and says it changed (`roster-diff.test.ts`), simulator sessions paired together (`sim-dedup.test.ts`), and `fifth-schedule-scenarios.test.ts` — the Fifth and First Schedules clause by clause as worked scenarios through the real pipeline, days off (para 5) included; `fdp-pipeline.test.ts` — `runFDPPipeline` itself on the owner's part-flown day (7 Nov 26) and the dashboard on a late last leg |
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/roster/__tests__/duty-break.test.ts`, `lib/airports/__tests__/place-name.test.ts` | where one duty ends and the next begins (eight hours on the ground; a rest cut to 8:00 a finding, never a day-long duty); what a place is called, off the bundled airports |
 | `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
@@ -6373,6 +6373,15 @@ told to stay at the place of rest because the inbound is late. Precedence:
 2. `scheduledOut − 1h`,
 3. `actualOut − 1h` (a hand-entered flight with no schedule).
 
+A report moved PAST the schedule before anything has flown (told at home: 0850
+instead of 0550) is that day's, and the legs go an hour after it
+(`reportMinutesOf`, `outAfterReportMs` in `flight-day.ts`, read by `pushedOn`,
+`estimateDutyIn` and Share Roster). It was read as the evening before, a duty of
+over a day, and the Flight Deck lost the first leg, "before" its own duty. The
+schedule stays: the maximum is on the original report (10(a)). A report EARLIER
+than the usual minutes is the original one and enters the table; one on a later
+sector, after the duty's first OUT, is not the duty's (27 Dec 2026).
+
 Under 10(b) the FDP window opens BEFORE the crew member reports, so part of it
 is already spent when they walk in. `DutyPeriod.fdpElapsedAtReport` carries
 that, and `ActiveDuty` therefore has TWO clocks: `elapsedMinutes` (the crew duty
@@ -7402,6 +7411,8 @@ the FDP page (it was the Quick Check, `simulateScenario`).
 | clock | ONE for the form, SGT or UTC, kept on the device (`ooo:legality-clock`; first the display's); entries hold INSTANTS, and each time says what it is in the other clock, with its day where that differs |
 | start | where the duty before it ended, in that clock (a layover), else SGT |
 | after the first check | it answers every change at once ("and if I report at seven?") |
+| another turn when you're back | sectors less than eight hours on the ground from a rostered duty are ONE duty with it (`runOn`, the calculator's own `mergeAdjacentDutyPeriods`): its first report, all the sectors against their lower maximum, "One Duty With TR536–537 · Sectors 4". It was read as a duty of its own: always "Rest before it 0:00", legal or not, and the FDP never said (27 Dec 2026). Added, it equals the FDP page's: 3,060 random cases, the verdict the same in every one |
+| while a duty runs late | read off the duty as it is RUNNING (`dutiesAsRun`, the FDP page's `withRunningDuties` blocks), not its schedule; not where an IN is only missing |
 
 `analyseDaysOff` gives the length of the whole stretch ("9 days on in a row" —
 it said 8 of any), its `runs`, each finding's `excess`, and a second finding
@@ -8900,6 +8911,9 @@ When making changes, be aware of these high-impact files:
 - Do not put two figures side by side at a tile's foot without checking 360px with a 12-hour clock and five-character figures ("+10:25" ran under "58:30")
 - Do not count a ground duty with times as zero, or give it an FDP — it is duty in full (`groundDutyPeriods`); and do not leave one beside a flight it runs into as a duty of its own, or the gap reads as a rest too short (`joinGroundDuties`)
 - Do not delete a flight that was cancelled after the report to record it — the duty goes with it; `cancelFlights` keeps the hours as a `CNX` ground duty
+- Do not read sectors that run on from a duty as a duty of their own in the Legality Check, or ask it on the roster's schedule while a duty runs late (`runOn`, `dutiesAsRun`)
+- Do not place a stated report on the clock by hand (`> out ? − a day`) — `reportMinutesOf`; and do not write a report time on an extra sector (`sectorFields`' `runsOn`)
+- Do not read a rostered sector's length off its `blockTime`: it is "00:00" until flown, and para 14(2) then missed a long one
 - Do not answer "legal" from the changed day alone — read the whole roster the change leaves (`checkLegality`), days off and para 4 included; and do not report a problem the roster already had as the change's
 - Do not ask a pilot for a debrief, or for a time in a clock the form does not name — Report and Last In, SGT or UTC for the whole form, the other clock under each
 - Do not add a limit no paragraph contains (a "13-hour single duty"), and do not merge two standbys across the hours between them

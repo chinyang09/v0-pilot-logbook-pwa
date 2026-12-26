@@ -25,7 +25,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
-import { scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
+import { reportMinutesOf, scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
 import { discretionOf, mergeDiscretion } from "@/lib/utils/roster/discretion"
 import { regulationCheckTimes, type CheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import {
@@ -474,7 +474,7 @@ export function createDutyPeriodsFromFlights(
   return dutyPeriods.sort((a, b) => a.date.localeCompare(b.date))
 }
 
-/** Create a single DutyPeriod from a group of flights on the same date */
+/** A single DutyPeriod from a group of flights on the same date. */
 function createDutyPeriodFromFlightGroup(
   date: string,
   groupFlights: FlightLog[],
@@ -510,6 +510,8 @@ function createDutyPeriodFromFlightGroup(
       totalFlightMinutes += hhmmToMinutes(flight.blockTime)
     }
   }
+  const leftAt = (f: FlightLog) => (f.outTime || f.scheduledOut ? hhmmToMinutes(f.outTime || f.scheduledOut) : Infinity)
+  const first = flying.reduce((a, f) => (leftAt(f) < leftAt(a) ? f : a), flying[0])
   for (const flight of flying) {
     if (flight.outTime) {
       earliestOut = Math.min(earliestOut, hhmmToMinutes(flight.outTime))
@@ -522,15 +524,13 @@ function createDutyPeriodFromFlightGroup(
     if (schedOut !== null) {
       earliestScheduledOut = Math.min(earliestScheduledOut, schedOut)
     }
-    // An explicitly recorded report — only a duty's first sector normally
-    // carries one, but take the earliest so it does not matter which.
-    if (flight.reportTime) {
-      // A report is before the sector's OUT: one that reads later is the
-      // evening before (23:30Z for a 00:30Z departure).
-      let stated = hhmmToMinutes(flight.reportTime)
-      const out = flight.outTime || flight.scheduledOut
-      if (out && stated > hhmmToMinutes(out)) stated -= 1440
-      earliestStatedReport = Math.min(earliestStatedReport, stated)
+    // An explicitly recorded report, on whichever sector the pilot put it. One
+    // after the duty's first OUT (kept on an extra turn taken by phone) is not
+    // when the duty began: read as it, a duty reported for at 0600 "started"
+    // at noon (Dec 2026).
+    const stated = reportMinutesOf(flight)
+    if (stated !== null) {
+      if (flight === first || stated < leftAt(first)) earliestStatedReport = Math.min(earliestStatedReport, stated)
     }
     if (flight.inTime) {
       let inMin = hhmmToMinutes(flight.inTime)
@@ -641,7 +641,8 @@ function createDutyPeriodFromFlightGroup(
   // so part of it is already spent by the time they do.
   const reportDelayMinutes = Math.max(0, reportMinutes - originalReportMinutes)
   const rebasedOnActual = reportDelayMinutes >= DELAY_REBASE_MINUTES
-  const scheduledReportMinutes = rebasedOnActual ? reportMinutes : originalReportMinutes
+  // A report the company has EARLIER than its usual minutes is the original one.
+  const scheduledReportMinutes = rebasedOnActual ? reportMinutes : Math.min(reportMinutes, originalReportMinutes)
   const fdpElapsedAtReport = rebasedOnActual
     ? reportDelayMinutes - DELAY_REBASE_MINUTES
     : 0
@@ -663,10 +664,14 @@ function createDutyPeriodFromFlightGroup(
     flying[flying.length - 1]?.arrivalTimezone ?? depTzOffset
 
   // EVERY sector's block time — para 14(2) counts each long sector up, not
-  // only the longest.
-  const sectorMinutes = operated.map((f) =>
-    f.blockTime ? hhmmToMinutes(f.blockTime) : 0
-  )
+  // only the longest. One still to fly has no block ("00:00"): its OUT to its
+  // IN, or a rostered long sector is counted as a short one until it is flown.
+  const sectorMinutes = operated.map((f) => {
+    const block = f.blockTime ? hhmmToMinutes(f.blockTime) : 0
+    const [out, inn] = [f.outTime || f.scheduledOut, f.inTime || f.scheduledIn]
+    if (block > 0 || !out || !inn) return block
+    return (hhmmToMinutes(inn) - hhmmToMinutes(out) + 1440) % 1440
+  })
 
   // A session is not a departure, an arrival, a take-off or a landing.
   const circadianInstants = collectCircadianInstants(date, flying)
@@ -1035,7 +1040,7 @@ export function mergeDutyPeriods(
  * and more, its FDP far past any maximum, and where that came to over a day its
  * end wrapped onto the day before (Dec 2026). A rest too short is a finding.
  */
-const DUTY_BREAK_MINUTES = 480
+export const DUTY_BREAK_MINUTES = 480
 
 /**
  * Merge adjacent duty periods with less than `DUTY_BREAK_MINUTES` on the ground

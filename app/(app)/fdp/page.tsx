@@ -15,7 +15,7 @@ import {
 import { useFDPData } from "@/hooks/data/use-fdp-data"
 import { DEFAULT_FTL_LIMITS } from "@/types/entities/roster.types"
 import { DutyTimeline, type TimelineScenario } from "@/components/roster/duty-timeline"
-import { buildDutyTimeline, withRunningDuties, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
+import { buildDutyTimeline, dutiesAsRun, withRunningDuties, type DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useTick } from "@/components/dashboard/flight/instruments"
 import { useDeckFlights } from "@/hooks/data/use-flights"
@@ -94,7 +94,8 @@ export default function FDPPage() {
   const nowMinute = Math.floor(useTick(true) / 60_000)
   const landings = useLiveLandings()
   const dutyBlocks = useMemo(() => withRunningDuties(baseBlocks, nowMinute * 60_000, landings) as DutyBlock[], [baseBlocks, nowMinute, landings])
-
+  // What the Legality Check asks about follows the duty being flown as it is going, not as rostered.
+  const asRun = useMemo(() => dutiesAsRun(allDutyPeriods, dutyBlocks), [allDutyPeriods, dutyBlocks])
 
   const { selectedId, setDetailContent, setSelectedId } = useDetailPanel()
   const [scenarioResult, setScenarioResult] = useState<LegalityResult | null>(null)
@@ -113,11 +114,11 @@ export default function FDPPage() {
   const timelineScenario = useMemo<TimelineScenario | null>(() => {
     if (!scenarioResult) return null
     return {
-      blocks: scenarioResult.blocks,
+      blocks: withRunningDuties(scenarioResult.blocks, nowMinute * 60_000, landings) as DutyBlock[],
       removed: scenarioResult.removed,
       problems: scenarioResult.problems.filter((p) => p.severity === "violation").length,
     }
-  }, [scenarioResult])
+  }, [scenarioResult, nowMinute, landings])
   // The findings under the chart are the what-if's while it is on it.
   const shownForecast = useMemo(() => (scenarioResult ? forecastExceedances(scenarioResult.roster, DEFAULT_FTL_LIMITS) : forecast), [scenarioResult, forecast])
   /** What the check held, for coming back to it from the chart (on a phone it covers the chart). */
@@ -184,7 +185,7 @@ export default function FDPPage() {
       // Refresh panel content whenever relevant props change (the duty periods)
       setDetailContentRef.current(
         <LegalityCheckPanel
-          dutyPeriods={allDutyPeriods}
+          dutyPeriods={asRun}
           held={heldDates}
           flightsById={flightsById}
           currencies={currencies}
@@ -206,7 +207,7 @@ export default function FDPPage() {
       setDetailContentRef.current(null)
       setSelectedIdRef.current(null)
     }
-  }, [quickCheckOpen, isLoading, recording, allDutyPeriods, heldDates, flightsById, currencies, keepDraft, closeCheck, takeResult])
+  }, [quickCheckOpen, isLoading, recording, asRun, heldDates, flightsById, currencies, keepDraft, closeCheck, takeResult])
 
   // Sync quickCheckOpen when selectedId is cleared externally (e.g., mobile back button).
   // Only fires on non-null → null transitions to avoid interfering with initial panel open

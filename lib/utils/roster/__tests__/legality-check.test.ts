@@ -14,7 +14,9 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { Currency, DutyPeriod, ScheduleEntry } from "@/types/entities/roster.types"
 import { fdpMinutesOf, getDutyPeriodsFromSchedule, isDutyExceedingLimits } from "../fdp-calculator"
 import { runFDPPipeline } from "../fdp-pipeline"
-import { dutyName } from "../duty-timeline"
+import { buildDutyTimeline, dutiesAsRun, dutyName, withRunningDuties } from "../duty-timeline"
+import { askedOf, guessSectors, sectorFields } from "../accepted-duty"
+import { regulationCheckTimes } from "../duty-times"
 import { checkLegality, estimatedFlightMinutes, type AskedDuty } from "../legality-check"
 
 const NOW = Date.parse("2026-12-24T00:00:00Z")
@@ -224,4 +226,65 @@ describe("fdpMinutesOf", () => {
     const [sb] = getDutyPeriodsFromSchedule([{ id: "s", date: "2026-09-03", timeReference: "UTC", dutyType: "standby", dutyCode: "SBY", reportTime: "00:00", debriefTime: "12:00", sectors: [], crew: [] } as unknown as ScheduleEntry])
     expect(isDutyExceedingLimits(sb).exceedsFDP).toBe(false)
   })
+})
+
+describe("another turn when you're back", () => {
+  // TR700–701: report 01:00Z (09:00), home 07:30Z; then out again at 08:30Z.
+  const day = () => [leg("2026-12-28", 700, "WSSS", "WMKK", "02:00", "03:10"), leg("2026-12-28", 701, "WMKK", "WSSS", "04:00", "05:10")]
+  const more = (report: string, end: string) => ask("2026-12-28", report, end, { flightMinutes: 140 })
+
+  it("is the same duty: one FDP from the first report, four sectors, no rest between", () => {
+    const r = checkLegality({ ...rosterOf(day()), asked: [more("05:10", "09:30")] })
+    expect(r.legal).toBe(true)
+    expect(r.duties[0]).toMatchObject({ sectors: 4, block: { fdpMinutes: 8 * 60 + 30, maxFdpMinutes: 11 * 60 + 45 } })
+    expect(r.duties[0].runsOn.map(dutyName)).toEqual(["TR700–701"])
+    // What was there and what is asked for, on one bar.
+    expect(r.duties[0].block.sectors).toHaveLength(3)
+  })
+
+  it("is over the maximum for four sectors where it runs late, and says that", () => {
+    const r = checkLegality({ ...rosterOf(day()), asked: [more("09:00", "13:10")] })
+    expect(r.problems.map((p) => [p.rule, p.used, p.limit])).toEqual([["fdp", 12 * 60 + 10, 11 * 60 + 45]])
+  })
+
+  it("comes to what the FDP page has once it is on the roster, its report kept off the later sector", () => {
+    const flights = day()
+    const asked = more("05:10", "09:30")
+    const sectors = guessSectors(asked, "WSSS", "WSSS", regulationCheckTimes).map((s) => ({ ...s, to: s.to || "WMKP" }))
+    const fields = sectorFields(sectors, asked.reportMs - 30 * 60_000, regulationCheckTimes, true)
+    expect(fields[0]).not.toHaveProperty("reportTime")
+    const added = fields.map((f, i) => leg(f.date, 710 + i, sectors[i].from, sectors[i].to, f.scheduledOut, f.scheduledIn))
+    const after = rosterOf([...flights, ...added]).duties
+    expect(after).toHaveLength(1)
+    const [mine] = checkLegality({ ...rosterOf(flights), asked: [askedOf(asked, sectors)] }).duties
+    expect(mine.block).toMatchObject({ fdpMinutes: fdpMinutesOf(after[0]), maxFdpMinutes: after[0].maxFdpMinutes, dutyMinutes: after[0].dutyMinutes })
+  })
+
+  it("still has to be flown after the last one is in", () => {
+    const r = checkLegality({ ...rosterOf(day()), asked: [more("04:00", "08:20")] })
+    expect(rules(r)).toContain("overlap")
+  })
+})
+
+describe("asked while the duty is running late", () => {
+  it("rests from when it will now end, not from the roster", () => {
+    // Home at 11:00Z by the roster; TR701 left two and a half hours late.
+    const flights = turn("2026-12-28").map((f, i) => ({ ...f, outTime: i ? "09:30" : "02:00", inTime: i ? "" : "06:00" }) as FlightLog)
+    const now = at("2026-12-28T14:30")
+    const duties = runFDPPipeline(flights, [], new Map(), now).allDutyPeriods
+    const flightsById = new Map(flights.map((f) => [f.id, f]))
+    const running = withRunningDuties(buildDutyTimeline(duties, flightsById), now)
+    const asked = [ask("2026-12-29", "02:00", "09:00")]
+    const late = checkLegality({ duties: dutiesAsRun(duties, running), asked, flightsById })
+    expect(late.duties[0].rest!.minutes).toBeLessThan(checkLegality({ duties, asked, flightsById }).duties[0].rest!.minutes)
+    // Nothing late: the very same periods.
+    const onTime = rosterOf(turn("2026-12-28"))
+    expect(dutiesAsRun(onTime.duties, buildDutyTimeline(onTime.duties, onTime.flightsById))).toBe(onTime.duties)
+  })
+})
+
+it("a rostered long sector counts as one before it is flown (para 14(2))", () => {
+  const long = rosterOf([leg("2026-12-28", 9, "WSSS", "XXXX", "17:15", "02:50")]).duties[0]
+  expect(long.sectorMinutes).toEqual([9 * 60 + 35])
+  expect(long.effectiveSectors).toBeGreaterThan(1)
 })

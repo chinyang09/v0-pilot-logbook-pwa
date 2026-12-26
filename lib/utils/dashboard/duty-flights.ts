@@ -9,7 +9,7 @@
 
 import { expectedIn } from "@/lib/utils/flight-day"
 import { flightInstantMs } from "@/lib/airports/code-changes"
-import { inFlownOrder } from "@/lib/utils/leg-order"
+import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
 import { getEntryType } from "@/lib/utils/entry-type"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -25,6 +25,10 @@ const REST_GAP_MS = 8 * 3600_000
  */
 export function dutyFlights(flights: readonly FlightLog[], atMs: number): FlightLog[] {
   const timed: { f: FlightLog; departs: number; arrives: number }[] = []
+  // A leg goes when it now can: with the report moved from 0550 to 1000, both
+  // legs' schedules were before it and the deck lost them (Dec 2026).
+  const days = [-1, 1].map((n) => new Date(atMs + n * 24 * 3600_000).toISOString().slice(0, 10))
+  const pushed = pushedOn(flights.filter((f) => f.date >= days[0] && f.date <= days[1]))
   for (const f of flights) {
     // `== null`: a restored flight carries `deletedAt: null` (isLiveFlight).
     if (f.deletedAt != null || getEntryType(f) === "simulator" || !f.date) continue
@@ -32,9 +36,10 @@ export function dutyFlights(flights: readonly FlightLog[], atMs: number): Flight
     // No time at all is not noon (what `flightInstantMs` answers): a flight
     // just added and still blank became a leg of today's duty, and the deck
     // opened on it instead of the leg being flown.
-    const departs = out ? flightInstantMs(f.date, out) : null
+    const later = pushed.get(f.id)
+    const departs = later?.outMs ?? (out ? flightInstantMs(f.date, out) : null)
     if (departs === null || departs < atMs - BEFORE_MS || departs > atMs + DUTY_SPAN_MS) continue
-    const arrives = flightInstantMs(f.date, expectedIn(f), out) ?? departs
+    const arrives = later?.inMs ?? flightInstantMs(f.date, expectedIn(f), out) ?? departs
     timed.push({ f, departs, arrives: Math.max(arrives, departs) })
   }
   timed.sort((a, b) => a.departs - b.departs || a.f.id.localeCompare(b.f.id))

@@ -18,7 +18,7 @@
 import { inFlownOrder } from "@/lib/utils/leg-order"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, reportMinutesOf, scheduledOutMs } from "@/lib/utils/flight-day"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -63,8 +63,8 @@ interface Leg {
 }
 
 function reportOf(leg: Leg, timesOn: CheckTimesOn): number {
-  const stated = leg.f.reportTime ? flightInstantMs(leg.f.date, leg.f.reportTime) : null
-  if (stated !== null) return stated > leg.outMs ? stated - DAY : stated
+  const stated = reportMinutesOf(leg.f)
+  if (stated !== null) return Date.parse(`${leg.f.date}T00:00:00Z`) + stated * MIN
   return leg.outMs - timesOn(leg.f.date).report * MIN
 }
 

@@ -33,7 +33,7 @@ import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { UNLOGGED_AFTER_MIN, delayHandedOn } from "@/lib/utils/roster/running-duty"
-import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { outAfterReportMs, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 
 const isClock = (t?: string | null) => !!t && /^\d{1,2}:\d{2}$/.test(t)
 const MIN = 60_000
@@ -148,6 +148,12 @@ export function estimateDutyIn(
       }
       if (prevIn !== null && prevIn > outMs) {
         outMs = prevIn + MIN_TURN_MIN * MIN
+        outKind = "estimated"
+      }
+      // Crewing moved the report: nobody is there to go before it.
+      const reported = outAfterReportMs(f)
+      if (reported !== null && reported > outMs) {
+        outMs = reported
         outKind = "estimated"
       }
       const atGate = isoMs(t?.atGateAt)

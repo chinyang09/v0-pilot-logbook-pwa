@@ -548,7 +548,10 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // timeline draws a duty running late; the schedule stays the IN figure's.
   // Not where an IN is merely MISSING: a flight never logged drew a red breach
   // over "Log TR983's IN".
-  const est = brief.duty.current && !brief.duty.unlogged && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
+  // Ahead of it too once the report has been moved past the schedule: a leg is
+  // never before its own duty.
+  const reportMoved = (brief.duty.times[0]?.departMs ?? Infinity) < c.startMs
+  const est = (brief.duty.current || reportMoved) && !brief.duty.unlogged && brief.duty.estimate?.kind !== "actual" ? brief.duty.estimate : null
   const fdpEnd = est && est.ms > c.inMs ? est.ms : c.inMs
   const offDuty = fdpEnd + (brief.duty.period?.postFlightMin ?? POST_FLIGHT_CHECK_MIN) * 60_000
   const end = Math.max(max, offDuty)

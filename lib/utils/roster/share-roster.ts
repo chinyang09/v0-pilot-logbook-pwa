@@ -12,7 +12,7 @@ import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { formatDayAt } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, reportMinutesOf, scheduledOutMs } from "@/lib/utils/flight-day"
 import { withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 import { DEFAULT_HOME_BASE, isBackupDay, isOpenDay } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
@@ -69,11 +69,8 @@ function legsOf(flights: readonly FlightLog[]): Leg[] {
     const outMs = late ? late.outMs : f.outTime ? flightInstantMs(f.date, f.outTime) : scheduledOutMs(f)
     if (outMs === null) continue
     const inMs = late ? late.inMs : expectedInMs(f)
-    let reportMs: number | null = null
-    if (f.reportTime) {
-      const at = flightInstantMs(f.date, f.reportTime)
-      reportMs = at === null ? null : at > outMs ? at - DAY : at
-    }
+    const report = reportMinutesOf(f)
+    const reportMs = report === null ? null : Date.parse(`${f.date}T00:00:00Z`) + report * MIN
     out.push({ f, number: f.flightNumber || "", from: codeOf(f.departureIcao, f.departureIata), to: codeOf(f.arrivalIcao, f.arrivalIata), outMs, inMs: Math.max(inMs ?? outMs, outMs), reportMs })
   }
   return inFlownOrder(out.sort((a, b) => a.outMs - b.outMs), (l) => l.f)

@@ -213,6 +213,8 @@ export function AddToRosterPanel({
     () => checkLegality({ duties: dutyPeriods, asked: asIs, flightsById, currencies, timesOn, held }),
     [dutyPeriods, asIs, flightsById, currencies, timesOn, held],
   )
+  /** More sectors on a duty already reported for: its report stands. */
+  const runsOnAt = (a: AskedDuty) => (result.duties.find((d) => d.id === a.id)?.runsOn ?? []).some((b) => b.startMs < a.reportMs)
   const leaving = before.filter((b) => asked.some((a) => a.insteadOf === b.id))
   // A Backup or an Available Day it falls on: the free day is what became this.
   const openDays = scheduleEntries.filter((e) => isOpenDay(e) && asIs.some((a) => homeDayOf(a.reportMs) <= e.date && homeDayOf(a.endMs) >= e.date))
@@ -230,7 +232,7 @@ export function AddToRosterPanel({
       const done = await addToRoster({
         flights: asked
           .filter((a) => a.kind === "flight")
-          .map((a) => ({ reportMs: a.reportMs, sectors: sectors[a.id].map((s) => ({ ...s, flightNumber: withAirlinePrefix(s.flightNumber.trim().toUpperCase(), airline) })) })),
+          .map((a) => ({ reportMs: a.reportMs, runsOn: runsOnAt(a), sectors: sectors[a.id].map((s) => ({ ...s, flightNumber: withAirlinePrefix(s.flightNumber.trim().toUpperCase(), airline) })) })),
         entries: asked
           .filter((a) => a.kind !== "flight")
           .map((a) => {

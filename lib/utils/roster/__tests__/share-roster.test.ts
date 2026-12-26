@@ -50,6 +50,9 @@ describe("the roster for the people at home", () => {
       ].join("\n"),
     )
   })
+  it("a report moved three hours on, past midnight UTC, moves the day and not the date", () => {
+    expect(share([{ ...flights[0], reportTime: "00:00" }, flights[1]], [], 3)).toContain("Sat, 26 Dec · Penang and back\nTR424, TR425 · report 08:00, back 12:50")
+  })
   it("a flight that lands away after midnight leaves that whole day away", () => {
     // The owner's Xi'an: in at 00:45 on Tuesday, out at 01:55 on Wednesday.
     const xian = [

@@ -425,6 +425,9 @@ export interface DutyPeriod {
    */
   sectorMinutes?: number[]
 
+  /** A Legality Check what-if's own sectors: there are no flight rows for them. */
+  askedSectors?: { outMs: number; inMs: number }[]
+
   // Data origin
   source: DutyPeriodSource
   isFuture: boolean

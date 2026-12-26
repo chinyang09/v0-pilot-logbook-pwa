@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { createDutyPeriodsFromFlights } from "../fdp-calculator"
+import { buildPlannedDuties } from "@/lib/utils/dashboard/planned-duties"
+import { dutyFlights } from "@/lib/utils/dashboard/duty-flights"
+import { estimateDutyIn } from "@/lib/utils/dashboard/estimated-in"
+import { outAfterReportMs, reportMinutesOf } from "@/lib/utils/flight-day"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /**
@@ -154,8 +158,9 @@ describe("a stated report earlier than the roster", () => {
     ])
     expect(dp.reportTime).toBe("04:30")
     expect(dp.dutyMinutes).toBe(5 * 60)
-    // No delay, so the maximum stays on the rostered report.
-    expect(dp.fdpStartLocal).toBe("13:00")
+    // No delay: it IS the report the FDP starts at, and the table is entered
+    // there. An hour before the OUT, a 05:30 report was read in the 06:00 band.
+    expect(dp.fdpStartLocal).toBe("12:30")
     expect(dp.fdpElapsedAtReport).toBe(0)
   })
 })
@@ -211,5 +216,37 @@ describe("a report before midnight UTC", () => {
 
   it("enters Table A on the real local report", () => {
     expect(dp.fdpStartLocal).toBe("07:30")
+  })
+})
+
+describe("a report moved past the schedule, before anything has flown", () => {
+  // 06:00Z out, told at home to report at 08:30 instead of 05:00: the schedule stays (para 10).
+  const legs = (over: Partial<FlightLog> = {}) => [
+    f({ id: "m1", date: "2026-08-14", flightNumber: "TR1", departureIcao: "WSSS", arrivalIcao: "WMKK", scheduledOut: "06:00", scheduledIn: "07:00", outTime: "", inTime: "", blockTime: "00:00", reportTime: "08:30", ...over }),
+    f({ id: "m2", date: "2026-08-14", flightNumber: "TR2", departureIcao: "WMKK", arrivalIcao: "WSSS", scheduledOut: "07:45", scheduledIn: "08:45", outTime: "", inTime: "", blockTime: "00:00" }),
+  ]
+
+  it("is that morning's, with both legs after it", () => {
+    const [dp] = buildPlannedDuties(legs())
+    expect(dp).toMatchObject({ date: "2026-08-14", reportTime: "08:30", sectorCount: 2 })
+    // Out 09:30, in 10:30; back 11:15 to 12:15.
+    expect(dp.fdpEndTime).toBe("12:15")
+    expect(dp.fdpStartLocal).toBe("13:00") // the original report, para 10(a)
+    expect(dutyFlights(legs(), Date.parse("2026-08-14T08:30:00Z")).map((x) => x.flightNumber)).toEqual(["TR1", "TR2"])
+    const est = estimateDutyIn(legs(), {})!
+    expect(est.legs.map((l) => new Date(l.outMs!).toISOString().slice(11, 16))).toEqual(["09:30", "11:15"])
+  })
+
+  it("the evening before stays the evening before, and past midnight is the next day", () => {
+    expect(reportMinutesOf({ scheduledOut: "00:30", reportTime: "23:30" })).toBe(-30)
+    expect(reportMinutesOf({ scheduledOut: "22:50", reportTime: "00:30" })).toBe(1470)
+    expect(reportMinutesOf({ scheduledOut: "22:50", outTime: "01:30", reportTime: "00:30" })).toBe(30)
+    // The usual hour, and a company that reports 45 minutes before, is no delay.
+    expect(outAfterReportMs({ date: "2026-08-14", scheduledOut: "06:00", reportTime: "05:15" })).toBeNull()
+  })
+
+  it("one kept on a later sector, after the duty began, is not the duty's", () => {
+    const [dp] = buildPlannedDuties([legs({ reportTime: "" })[0], { ...legs()[1], reportTime: "06:45" }])
+    expect(dp.reportTime).toBe("05:00")
   })
 })
