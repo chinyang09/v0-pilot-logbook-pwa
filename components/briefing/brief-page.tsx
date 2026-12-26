@@ -1,0 +1,359 @@
+"use client"
+
+/**
+ * THE BRIEF — what is said to the other seat before anything is keyed, in the
+ * order it is said: the flight, the aeroplane, the weather, the NOTAMs, the
+ * fuel (the owner, 26 Dec 2026: "imagine you're a user, can you use it as a
+ * briefing tool. To brief about the aircraft, weather, notams and fuel
+ * requirements"). Each card leads with its answer, and what it was read from
+ * is a tap under it.
+ */
+
+import * as React from "react"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { StationWeather, weatherStatus } from "@/components/dashboard/flight/weather"
+import { RecheckButton } from "@/components/ui/recheck-button"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
+import { useAirportCode } from "@/hooks/use-airport-code"
+import { refreshBriefingCaches, useBriefingNote } from "@/hooks/data/use-briefings"
+import { placeName } from "@/lib/airports/place-name"
+import { concernText, type StationVerdict } from "@/lib/briefing/flight-wx"
+import { spanText } from "@/lib/briefing/fuel"
+import { notamCounts } from "@/lib/briefing/notams"
+import type { FlightProgress } from "@/lib/briefing/progress"
+import { warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
+import { saveBriefingNote } from "@/lib/db"
+import { formatDayAt } from "@/lib/utils/date"
+import { formatInstant } from "@/lib/utils/tz-format"
+import { cn } from "@/lib/utils"
+import { inOrAgo, IntamRows, useAircraftAnswer, whereLine, type AircraftQuestion } from "./answers"
+import type { BriefModel } from "./brief-model"
+import { BriefCard, LookUp, OpenRow } from "./brief-parts"
+import { FlightPicture } from "./flight-picture"
+import { FuelCard } from "./fuel-card"
+import { NotamRow } from "./notam-row"
+import { useNotamViews } from "./notam-views"
+import { NoteText } from "./note-text"
+import { Fold, FoldButton, kg } from "./parts"
+
+/* ── the flight ──────────────────────────────────────────────────────────── */
+
+export interface FlightHead {
+  number: string
+  registration: string
+  type: string
+  dep: string
+  arr: string
+  depMs: number | null
+  arrMs: number | null
+  ofp?: string
+}
+
+/** The logbook's own flight card, for the flight this page is about. */
+export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: FlightProgress; total?: number }) {
+  const { display } = usePreferences().preferences
+  const { code } = useAirportCode()
+  const airports = useAirportsByIcao(React.useMemo(() => [f.dep, f.arr], [f.dep, f.arr]))
+  const city = (icao: string) => {
+    const a = airports.get(icao)
+    return a ? placeName(icao, a.city, a.name) : ""
+  }
+  const zone = (display?.useZuluTime ?? true) ? "UTC" : undefined
+  const [day, month, year] = f.depMs === null ? ["—", "", ""] : formatDayAt(f.depMs, zone, { weekday: false }).split(" ")
+  const clock = (ms: number | null) => (ms === null ? "" : formatInstant(ms, display))
+  const lands = progress?.offMs != null && total ? progress.offMs + total * 60_000 : null
+  return (
+    <section aria-label={`${f.number}, ${f.dep} to ${f.arr}`} className="rounded-xl border border-border bg-card px-4 py-3">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
+        <div className="text-center" suppressHydrationWarning>
+          <p className="text-[3.25rem] font-bold leading-[0.95] tracking-[-0.04em] tabular-nums text-foreground max-[350px]:text-[2.6rem]">{day.padStart(2, "0")}</p>
+          <p className="mt-0.5 text-[13px] uppercase tracking-wide text-muted-foreground">
+            {month} {year}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 whitespace-nowrap text-[14px] tabular-nums max-[350px]:gap-1.5 max-[350px]:text-[13px]" suppressHydrationWarning>
+            <span className="font-semibold text-foreground">{clock(f.depMs)}</span>
+            <span aria-hidden className="h-px min-w-2 flex-1 bg-muted-foreground/40" />
+            {f.depMs !== null && f.arrMs !== null && (
+              <span className="whitespace-nowrap text-foreground">
+                {spanText(Math.round((f.arrMs - f.depMs) / 60_000))} <span className="text-muted-foreground max-[350px]:hidden">sch</span>
+              </span>
+            )}
+            <span aria-hidden className="h-px min-w-2 flex-1 bg-muted-foreground/40" />
+            <span className="font-semibold text-foreground">{clock(f.arrMs)}</span>
+          </div>
+          <div className="flex justify-between gap-3 text-[1.6rem] font-semibold leading-tight tracking-tight text-foreground max-[350px]:text-[1.35rem]">
+            <span>{code(f.dep)}</span>
+            <span>{code(f.arr)}</span>
+          </div>
+          <div className="flex min-h-[18px] justify-between gap-3 text-[13px] leading-[18px] text-muted-foreground">
+            <span className="truncate">{city(f.dep)}</span>
+            <span className="truncate text-right">{city(f.arr)}</span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-[13px] tabular-nums">
+            <span className="whitespace-nowrap">
+              <span className="font-semibold text-foreground">{f.registration || "Aircraft TBA"}</span> <span className="text-muted-foreground">{f.type}</span>
+            </span>
+            <span className="whitespace-nowrap text-muted-foreground">
+              {f.number}
+              {f.ofp ? ` · OFP ${f.ofp}` : ""}
+            </span>
+          </div>
+        </div>
+      </div>
+      {progress?.elapsedMin != null && lands !== null && (
+        <p className="mt-2 border-t border-border/70 pt-2 text-[13px] tabular-nums text-foreground" suppressHydrationWarning>
+          Airborne {progress.about ? "about " : ""}
+          {spanText(progress.elapsedMin)} <span className="text-muted-foreground">· by the plan it lands {progress.about ? "about " : ""}</span>
+          {clock(lands)}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/* ── the aeroplane ───────────────────────────────────────────────────────── */
+
+export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestion; mel?: { kg: number; note?: string }; ofp?: string }) {
+  const a = useAircraftAnswer(question)
+  const { preferences } = usePreferences()
+  const clock = (ms: number) => formatInstant(ms, preferences.display)
+  const w = a.answer
+  const done = a.status === "done"
+  const idle = done ? warmUpAnswer(w.offMin, warmUpRuleOf(preferences.dutyTimeDefaults)) : null
+  const warmUp = useBriefingNote("aircraft", a.type || null)
+  const defects = useBriefingNote("aircraft", a.registration || null)
+  const save = (ref: string, notes: string) => void saveBriefingNote("aircraft", ref, { notes }).then(refreshBriefingCaches)
+  const asked = done || a.status === "failed" || (a.status === "none" && !!a.registration)
+  return (
+    <BriefCard
+      title="Aircraft"
+      aside={
+        a.registration && asked && w.state !== "ours" ? (
+          <span className="-my-2 flex items-center gap-2 text-[12px] text-muted-foreground" suppressHydrationWarning>
+            {a.checkedAt ? `Checked ${clock(a.checkedAt)}` : "Not checked"}
+            <RecheckButton onClick={a.refresh} spinning={a.refreshing} label="Check where the aircraft is again" />
+          </span>
+        ) : undefined
+      }
+    >
+      <p className="text-[20px] font-semibold leading-tight text-foreground">
+        {a.registration || "Not assigned yet"} <span className="font-normal text-muted-foreground">{a.type}</span>
+      </p>
+      {a.other && (
+        <p className="mt-1 text-[14px] font-medium text-status-warning" role="status">
+          OFP {ofp} is planned on {a.other}
+        </p>
+      )}
+      {a.registration && (
+        <div className="mt-1 text-[14px] leading-snug tabular-nums text-foreground" suppressHydrationWarning>
+          {a.status !== "gone" && (
+            <p className={cn(done && w.late && "font-medium text-status-warning")}>
+              {done && w.state !== "ours" && w.arrivalMs !== null ? (
+                <>
+                  {w.headline} <span className="text-muted-foreground">{[w.flight, w.gate ? `Gate ${w.gate}` : ""].filter(Boolean).join(" · ")}</span>
+                </>
+              ) : (
+                whereLine(a, clock)
+              )}
+            </p>
+          )}
+          {done && w.state !== "ours" && w.arrivalMs !== null && (
+            <p className="text-muted-foreground">
+              {w.state === "ground" ? "Landed" : w.state === "air" ? "Lands" : "Due"} {clock(w.arrivalMs)}, {w.arrivalMs < a.now && w.state !== "ground" ? "now" : inOrAgo(w.arrivalMs, a.now)}
+              {w.late ? " · under 30 min to turn round" : ""}
+            </p>
+          )}
+          {done && w.offMin !== null && (
+            <p>
+              Engines off {w.state === "ours" ? "" : "about "}
+              <span className="font-semibold">{spanText(w.offMin)}</span> at STD{idle ? <span className="text-muted-foreground"> · {idle.text}</span> : null}
+            </p>
+          )}
+        </div>
+      )}
+      {mel && (
+        <p className="mt-1 text-[14px] tabular-nums text-foreground">
+          MEL fuel {kg(mel.kg)}kg <span className="text-muted-foreground">{mel.note}</span>
+        </p>
+      )}
+      {a.registration && (
+        <div className="mt-3 space-y-2">
+          <NoteText key={a.registration} label={`${a.registration} defects`} value={defects?.notes ?? ""} placeholder="Defects" onCommit={(t) => save(a.registration, t)} />
+          {defects?.notes?.trim() && (
+            <p className="text-[12px] text-muted-foreground">Noted {formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })} · verify against the tech log</p>
+          )}
+          {a.type && (idle || warmUp?.notes?.trim()) && <NoteText key={a.type} label={`${a.type} warm-up`} value={warmUp?.notes ?? ""} placeholder={`${a.type} warm-up`} onCommit={(t) => save(a.type, t)} />}
+        </div>
+      )}
+    </BriefCard>
+  )
+}
+
+/* ── the weather ─────────────────────────────────────────────────────────── */
+
+const ROLE = { departure: "Departure", destination: "Destination", alternate: "Alternate", enroute: "" } as const
+
+/** What is forecast at an airport over the flight's time there; its reports a tap under it. */
+export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict; clock: (ms: number) => string; loading: boolean; times?: boolean }) {
+  return (
+    <>
+      {v.concerns.map((c, i) => (
+        <span key={i} className={cn("block text-[14px] font-medium leading-snug tabular-nums", c.severity === "unsuitable" ? "text-destructive" : "text-status-warning")}>
+          {concernText(c)}
+          <span className="font-normal text-muted-foreground">
+            {times ? ` · ${clock(c.fromMs)}–${clock(c.toMs)}` : ""}
+            {c.severity === "unsuitable" ? " · below minima" : ""}
+          </span>
+        </span>
+      ))}
+      {(v.concerns.length === 0 || v.taf === "outside") && (
+        <span className="block text-[14px] leading-snug tabular-nums text-muted-foreground">
+          {v.taf === "none" ? (loading ? "Getting the TAF…" : "No TAF") : v.taf === "outside" ? `TAF does not cover ${clock(v.fromMs)}–${clock(v.toMs)}` : "Nothing significant"}
+        </span>
+      )}
+    </>
+  )
+}
+
+function WxRow({ m, v }: { m: BriefModel; v: StationVerdict }) {
+  const { a, clock, now } = m
+  const brief = a.wx.briefs.find((s) => s.station === v.icao)
+  return (
+    <OpenRow
+      className="border-t border-border/70 first-of-type:border-t-0"
+      more={() => (brief ? <StationWeather b={brief} clock={clock} now={now} /> : <p className="text-[13px] text-muted-foreground">No weather</p>)}
+    >
+      <span className="flex items-baseline gap-2">
+        <span className="text-[17px] font-semibold leading-tight text-foreground">{a.codes.code(v.icao)}</span>
+        <span className="text-[13px] text-muted-foreground">{ROLE[v.role]}</span>
+      </span>
+      <WxLines v={v} clock={clock} loading={a.wx.loading} />
+    </OpenRow>
+  )
+}
+
+function WeatherCard({ m }: { m: BriefModel }) {
+  const { a, b, clock, from } = m
+  const { wx, verdicts, sigmets } = a
+  const [quiet, setQuiet] = React.useState(false)
+  const of = (role: StationVerdict["role"]) => verdicts.filter((v) => v.role === role)
+  const enroute = of("enroute")
+  const loud = enroute.filter((v) => v.tone)
+  const rest = enroute.filter((v) => !v.tone)
+  const unread = rest.filter((v) => v.taf !== "covers").length
+  const row = (v: StationVerdict) => <WxRow key={`${v.role}:${v.icao}`} m={m} v={v} />
+  const none = from
+    ? "SIGMETs come with your own brief"
+    : b.sigmets === undefined
+      ? a.over
+        ? null
+        : "Import this PDF again to read its SIGMETs"
+      : sigmets.length
+        ? null
+        : "No SIGMET on your route when the brief was issued"
+  return (
+    <BriefCard
+      title="Weather"
+      className="pb-1.5"
+      aside={
+        <span className="-my-2 flex items-center gap-2 text-[12px] text-muted-foreground" suppressHydrationWarning>
+          {weatherStatus({ ...wx, asked: true, checkedAt: wx.weather?.checkedAt ?? null, sourceAt: null, stale: !!wx.weather?.stale }, clock)}
+          <RecheckButton onClick={wx.refresh} spinning={wx.refreshing} label="Check the weather again" />
+        </span>
+      }
+    >
+      {of("departure").map(row)}
+      {of("destination").map(row)}
+      {of("alternate").map(row)}
+      {sigmets.map((s, i) => (
+        <OpenRow key={i} className="border-t border-border/70" more={() => <p data-selectable className="break-words text-[13px] leading-snug text-muted-foreground">{s.text}</p>}>
+          <span className={cn("block text-[15px] font-semibold leading-snug tabular-nums", s.onRoute ? "text-status-warning" : "text-foreground")}>{[`${s.phenomenon} ${s.where}`, s.top].filter(Boolean).join(" · ")}</span>
+          <span className="block text-[13px] tabular-nums text-muted-foreground">
+            SIGMET {s.fir} · {clock(s.fromMs)}–{clock(s.toMs)}
+          </span>
+        </OpenRow>
+      ))}
+      {none && <p className="border-t border-border/70 py-2.5 text-[13px] text-muted-foreground">{none}</p>}
+      {loud.map(row)}
+      {rest.length > 0 && (
+        <div className="-mx-4 border-t border-border/70">
+          <FoldButton open={quiet} onClick={() => setQuiet((o) => !o)}>
+            {rest.length} {loud.length ? "more " : ""}en route
+            {unread === rest.length ? " · no forecast for your times" : unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
+          </FoldButton>
+          <Fold open={quiet}>{quiet && <div className="px-4">{rest.map(row)}</div>}</Fold>
+        </div>
+      )}
+    </BriefCard>
+  )
+}
+
+/* ── NOTAMs ──────────────────────────────────────────────────────────────── */
+
+function NotamsCard({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "intams") => void }) {
+  const { a, b, record, from } = m
+  const { groups, of } = useNotamViews(record)
+  const counts = notamCounts(groups)
+  // One NOTAM once, where the departure is an alternate as well.
+  const picked = a.notams.filter((n, i, all) => all.findIndex((x) => x.notam.key === n.notam.key && x.headline === n.headline) === i)
+  return (
+    <>
+      <BriefCard title={from ? `NOTAMs · ${from}'s Bulletin` : "NOTAMs"} className="pb-1.5">
+        {a.notams.length === 0 && (
+          <p className="pb-2 text-[15px] leading-snug text-foreground">
+            {from ? `Nothing in ${from}'s that bears on this plan. Yours is not in yet.` : "None affects this plan"}
+          </p>
+        )}
+        {picked.length > 0 && (
+          <div className="-mx-4">
+            {picked.map((n) => (
+              <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+            ))}
+          </div>
+        )}
+        {a.intams.length > 0 && (
+          <div className="-mx-4 border-t border-border/70">
+            <IntamRows bare list={a.intams.map((i) => ({ ...i, why: `INTAM · ${i.why}` }))} />
+          </div>
+        )}
+      </BriefCard>
+      <LookUp
+        items={[
+          {
+            title: "All NOTAMs",
+            line: (
+              <>
+                {counts.flagged > 0 && <span className="font-medium text-status-warning">{counts.flagged} flagged</span>}
+                {counts.flagged > 0 && !from && counts.new > 0 && " · "}
+                {/* New against a bulletin that is itself old says nothing. */}
+                {!from && counts.new > 0 && <span className="font-medium text-primary">{counts.new} new</span>}
+                {!counts.flagged && (from || !counts.new) && `${b.notams.items.length}`}
+              </>
+            ),
+            onClick: () => onOpen("notams"),
+          },
+          { title: "All INTAMs", line: `${b.intams.length}`, onClick: () => onOpen("intams") },
+        ]}
+      />
+    </>
+  )
+}
+
+/* ── the page ────────────────────────────────────────────────────────────── */
+
+export function BriefPage({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "intams") => void }) {
+  const { b, a, from } = m
+  const mel = from ? undefined : b.fuel.additionalReasons.find((r) => r.reason.toUpperCase() === "MEL" && r.kg > 0)
+  return (
+    <>
+      <FlightPicture m={m} />
+      <AircraftCard question={m.aircraft} mel={mel} ofp={b.flight.ofpVersion} />
+      {!a.over && <WeatherCard m={m} />}
+      <NotamsCard m={m} onOpen={onOpen} />
+      {!from && <FuelCard m={m} />}
+    </>
+  )
+}
+

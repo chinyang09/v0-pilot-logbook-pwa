@@ -172,7 +172,7 @@ export function hasCoordinates(airport: Pick<Airport, "latitude" | "longitude"> 
  * after an OUT at 23:52) belongs to the NEXT day — read on `date` it was a
  * whole day early, and the sun a day early is a different sun at twilight.
  */
-function instantOnFlight(date: string, time: string, outTime?: string): Date {
+export function instantOnFlight(date: string, time: string, outTime?: string): Date {
   const [hours, mins] = time.split(":").map(Number)
   const [y, m, d] = date.split("-").map(Number)
   const at = new Date(Date.UTC(y, m - 1, d, hours, mins, 0, 0))

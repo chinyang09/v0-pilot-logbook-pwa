@@ -76,7 +76,8 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
-| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: a list that goes on and ends, a runway's label on its own line, what is offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
+| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
+| `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, taxi routes and the taxiways closed, OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
@@ -1305,13 +1306,11 @@ same, it continues to be checked"; the rest "stowed away"; new ones
 | flag | `setNotamFlag(notam, flagged, briefingId)` WRITES the record, held or not (`upsertDerived` from `registerRecordOf`) and brings a binned one back — it was an update only, and a NOTAM on a briefing with no register record could not be flagged (the owner, Dec 2026: "some new notams cannot be flagged, while some can") |
 | status | per briefing (`statusOf`): flagged, else NEW (not in the register, or first seen with THIS briefing), else seen. The page shows flagged and new in full (new with an accent stripe), folds "N seen before" per location, and a Flagged tab |
 
-**The page LEADS WITH FOUR ANSWERS** (`components/briefing/answers.tsx`, Dec
+**The brief ANSWERS FOUR QUESTIONS** (`components/briefing/answers.tsx`, Dec
 2026; the owner: "I still find brief hard to digest. I do not just want a
-parser only. I want the brief to answer important questions"). THE BRIEF is the
-first list — Aircraft, Weather, NOTAMs, Fuel, in the order they are asked —,
-each row its ANSWER (up to three lines, toned only where something asks for
-attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
-(INTAMs, Airports). `useFlightAnswers` works them out once:
+parser only. I want the brief to answer important questions"): Aircraft,
+Weather, NOTAMs, Fuel. `useFlightAnswers` works them out once, and the BRIEF
+page says them (below):
 
 | | Answers | Rule |
 |---|---|---|
@@ -1319,20 +1318,6 @@ attention), each opening its panel; then what is keyed (DIFSRIP), then Look Up
 | Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force that the TRACK meets (`routeSigmets`, below), or over a FIR of the route where it draws no area | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
-
-**An answer is a HEADLINE and its parts, each in its own tone** (`Answer`,
-`AnswerList`; the owner, 24 Dec 2026: "Make brief a 10/10"). The question is
-small, its answer 15px and semibold, what is under it muted with only the parts
-that matter coloured; the whole line used to take the worst part's red. Then
-**Departure and Arrival** (`end-section.tsx`, `END_KEYS`), each end of the
-flight on ONE page as it is briefed to the other seat: the time there, the OFP's
-runway with its SID or STAR, TOW or LW against its limit; the pilot's notes for
-that end, for the runway planned or picked (`RouteEnd`); the forecast over the
-flight's time; the NOTAMs that take something away there, and flagged ones; the
-airport's notes; and on arrival the alternates with their weather ("If Not
-ZGHA"). They were on four pages. A flight with no brief has both pages from its
-notes alone (`EndNotes`). F-PLN keeps the route, a row to each end, the levels,
-the nav log and the frequencies; Airports folds the en-route ones with no notes.
 
 **"DCT" is no procedure** (`lib/briefing/procedure.ts`): where no STAR is filed
 the OFP prints it for the name (TR308 into Jakarta, TR699 into Changi). Shown as
@@ -1343,43 +1328,57 @@ available · planned" in red.
 what the CAPTAIN adds (dots until then), so the dispatcher's additional fuel and
 the 60-minute top-up were shown as nothing.
 
-**Frequencies sit at the PLAN's waypoints** (`frequencies.ts`,
-`PlanFrequencies`; the owner, Dec 2026: "we already have the waypoint from
-flight plan"): the first waypoint past each FIR boundary (a change expected) and
-every one with a frequency, in the order flown with its time; "All Waypoints"
-opens the rest. Kept per ROUTE; one whose waypoint is not on today's plan is
-listed under it, never dropped. The free, draggable FIR · WP · Freq rows remain
-only for a flight with no brief to lay them along.
+**Frequencies sit at the PLAN's waypoints** (`frequencies.ts`; the owner, Dec
+2026: "we already have the waypoint from flight plan"): the first waypoint past
+each FIR boundary (a change expected) and every one with a frequency, in the
+order flown with its time; "All Waypoints" opens the rest. Kept per ROUTE; one
+whose waypoint is not on today's plan is listed under it, never dropped. The
+free, draggable FIR · WP · Freq rows (`frequencies.tsx`) remain only for a flight
+with no brief to lay them along, and on the Notes page.
+
+**MAX FUEL AVAIL is without what the OFP has added itself** (26 Dec 2026):
+tankering or company-policy fuel is in the block and not in that figure (on all 21
+packages kept, EXCESS is that much more). Read bare, five tankering flights
+were thousands of kilograms "over tanks", in red (`fuelPlan`).
 
 **A NOTAM row says from AND to** (`validity`, `parts.tsx`): "23 Dec 26
 1730–2130Z", "22 Nov 26 1600 – 27 Nov 26 1559Z" (the owner, Dec 2026). INIT A's
 CRZ FL stays the FIRST level of a stepped flight (the owner).
 
-**The page** (`/briefing?id=`) is MAIN / DETAIL, as Settings (the owner:
-"scrolling of the briefing should be like the other pages" — it was one page
-scrolled to the bottom). The main panel lists the sections as SETTINGS ROWS
-(a muted glyph — the DIFSRIP letter, else an icon —, the section, one line of
-what it holds, its parts set apart by " • "; the line takes a tone only for a
-flagged / new NOTAM or an alternate whose TAF brings weather); a section opens
-in the detail panel (`BriefingSectionPanel` on `ReadingPanel`), the overlay on
-a phone. No file name or captain under the lists (the owner). The order is the
-MCDU's preparation order, **DIFSRIP** (DATA, INIT A, F-PLN, SEC F-PLN, RAD
-NAV, INIT B, PERF — the OFP has nothing for DATA or RAD NAV), then the brief:
+**The brief is FIVE PAGES** (the owner, 26 Dec 2026: "functionality it is good
+for now … the UI requires work", then on the drawing "build it as drawn", with
+no Next buttons at the foot, and "imagine you're a user, can you use it as a
+briefing tool … and then subsequently use it in the air for a quick reference").
+It was a list of twelve sections in DIFSRIP order, each a panel.
 
-| section | line on the page | holds |
+| | Page (`brief-pages.tsx`) | Holds |
 |---|---|---|
-| Init A | flight • FL290/-26° • TROPO • GND (live) | the MCDU's own page, slot for slot (`mcdu.ts`, `McduScreen`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"): six rows of label over value beside the line select keys, cyan what is keyed, green a reference (distance, GND TEMP from the live METAR), dashes what the OFP cannot give (the alternate's CO RTE). No time zone, no helper line under it (the owner). Always the dark screen — a picture of the instrument — capped at 26rem |
-| F-PLN | distance • trip time | the ROUTE card: route, distance, trip time, and the NAV LOG folded under it; and the frequencies at the plan's waypoints, both per ROUTE. With no brief, the free rows: one is MOVED by its grip (the owner, Dec 2026: a missed one in the middle meant deleting every row under it): framer's `Reorder` dragged by the grip only (`dragListener={false}`, `touch-action: none` on the grip — a touch on a field still types and the panel still scrolls), ↑ / ↓ on the focused grip a place; each row is keyed so what is typed moves with it, and the order is saved when the row is let go |
-| Alternates (SEC F-PLN) | the alternates • | each: runway, approach, minima; distance • time • fuel; route; and what its TAF brings over the time the flight could need it (`alternateConcerns`, `lib/briefing/alternate-wx.ts`: the arrival plus the diversion ± 1h; TS, RA but not -RA, SN, FG, FZ, SQ, CB, visibility under 5km, a ceiling under 1,000ft as a CAUTION in amber; below the alternate's OWN minima — the OFP's "200FT/550M" — UNSUITABLE in red; the owner: "highlight inclement weather … that makes it unsuitable"). No winds or FL (the owner: part of the primary plan) |
-| Init B | Block • Trip • MDF | the INIT FUEL PREDICTION page: TRIP / TIME, TOW / LW and EXTRA / TIME in GREEN — the FMS computes them, they are not keyed (the owner's photo of the page) —; under it the fuel TABLE, FOLDED by default, kilograms in one column and time in the next, its adjustments under it |
-| Perf | the OptiClimb steps | Weights · kg — Max ZFW / Max TOW / Max LW with the plan under each — and OptiClimb. No RTOW card, no cruise table (the owner) |
-| NOTAMs | "2 flagged • 5 new", else "Nothing flagged or new" | by the bulletin's `====` SECTION (a block each, open when it holds flagged or new), then airport, then `++++` CATEGORY; each NOTAM an ACCORDION row — number, NEW, validity, schedule and its marked title collapsed, the reflowed text open; the BOOKMARK (not a flag — the owner) a target of its own beside the row. Seen ones fold under "N seen before"; Review / Flagged |
-| INTAMs | count • first title | an accordion row each, the text reflowed and marked |
-| Airports | the airports • | THREE GROUPS, one card of rows each (the owner, Nov 2026: "ground alternates together, group en route together"): FLIGHT (the outstation first and open — the end away from home base, `outstationOf`: the destination out, the departure back, so WSSS–VVTS–WSSS opens VVTS on both legs; the destination when both or neither end is home — then home base), ALTERNATES (each with the OFP's runway, approach and distance), EN ROUTE (what the WX list adds). A row (`AirportRow`) is the code and name, its role on the right in the Flight group, and a line of its runways with their lengths in the pilot's unit (`formatRunwayLength`, Settings › Display › Runway Length); a tap unfolds its Company and Community notes in place, a folded one saying "Notes" when it holds any. Every group's runways are asked in one go (`useAirportInfo` asks 12 at a time) |
-| Weather | see THE BRIEF above | each airport's verdict, its LIVE METAR and TAF (`StationWeather`) a tap under it, the flight's times there lit; over them the Flight Deck's status words ("Checked 16:52Z", `weatherStatus`) beside a re-check ICON — no "Refresh" button (Dec 2026) |
+| Brief | `brief-page.tsx` | the flight's card as the logbook draws it; what is new (Revised, Since TR308, the OFP's number); the flight as a PICTURE (`flight-picture.tsx`, `profile.ts`: climb, levels, descent over its FIRs, an FIR amber where something there asks for attention; a finger along it gives the point, time, level, contact and fuel); then a card each for **Aircraft**, **Weather** (a row an airport, its reports a tap under), **NOTAMs** (the picked ones, the bulletin a tile under) and **Fuel** (`fuel-card.tsx`: the verdict in a sentence — is it enough —, block and extra, the block as its pieces, the pilot's own block and ZFW, ZFW / TOW / LW against their limits) |
+| Dep, Arr | `end-page.tsx` | the runway huge with its SID or STAR, where it is from said (OFP, your pick, "TR552 had"), the airport's ends as chips, the wind on it now; then each STEP as it is flown: Taxi (the pilot's route as chips, the taxiways closed at that hour, `taxi.ts`), Take-Off, **Climb · OptiFlight** (VERT REV, what is selected at each level, the TOW past which FMS speeds are used — `opti-climb.ts`; "standard procedure" where the package gives none), SID, First Contact / Top of Descent, STAR, Approach, Taxi In; the NOTAMs there; the airport's notes; on arrival **If Not**, the alternates by time, fuel and weather |
+| Route | `route-page.tsx` | who to call where and when: FIR by FIR, the pilot's frequencies large, level changes, a slot or a SIGMET on its FIR |
+| MCDU | `mcdu-page.tsx` | INIT A and INIT B slot for slot (`mcdu.ts`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"; cyan keyed, green computed, dashes what the OFP cannot give), Perf, the VERT REV entry, the OFP's fuel table folded |
 
-The fuel HISTORY section is gone for now (the owner); `fuelHistory` stays in
-`journal.ts`.
+- **On a phone** they are tabs that stay at the top (`PageTabs`, `[data-page-tabs]`)
+  and turn under a sideways finger (`SwipePages`; not from `data-no-swipe` — the
+  picture, the chips —, nor in a note being typed). Each page keeps its place.
+  **On a tablet** the brief keeps the main panel, the others stand beside it.
+- **It opens on the page wanted now** (`progress.ts`): the brief on the ground, the
+  departure off blocks, the route in the air, the arrival from 45 minutes out.
+  Decided once as the flight is opened, never turned under the pilot's eyes; a
+  page chosen is kept for that stretch of the flight (`useBriefPage`). Off blocks
+  the route's times are the clock's (OFF, else OUT and a taxi, "about"), the
+  contact in use says Now and the next point Next, and it opens scrolled there.
+- **Looked up** (`reference-panel.tsx`, by `?selected=`): the bulletin (by `====`
+  section, airport, category; the bookmark beside each row; seen ones folded),
+  INTAMs, Airports (flight, alternates, en route; the outstation first), Nav Log
+  with the route as filed, What Changed, Changes. A detail over the page on a
+  phone; beside the brief on a tablet, the tabs still over it.
+- **`note-well`** (globals.css) is a tint of the accent under everything the PILOT
+  wrote, and nothing else: what is in one is theirs, and a tap changes it.
+- An alternate's weather is judged over ITS window and against ITS minima
+  (`alternateConcerns`): amber a caution, red below minima.
+- Free-row frequencies are moved by their grip (framer's `Reorder`,
+  `dragListener={false}`, `touch-action: none` on the grip) or ↑ / ↓.
 
 **Preparing before the brief** (`prep.ts`, Dec 2026; the owner: "there are
 many areas where corporate knowledge is required for preparation before the
@@ -1390,20 +1389,18 @@ latest is uploaded"):
 
 | | Rule |
 |---|---|
-| starting point | a flight with no brief shows **Start From**: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
-| what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. Listed as "Prepare · from TR438 · 22 Nov" with F-PLN and Alternates only (`PREP_KEYS`), then the Brief list; Init A, Init B and Perf wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
-| said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `EndSection`, `RouteEnd`, `notamAnswerLine`, `endAnswerLine`) |
-| nothing to start from | the Brief list holds F-PLN as the route's own notes (`RouteNotesPanel`: Procedures with Sector Info, FIR · WP · Freq — no OFP prompts) and Airports, so the community input needs no PDF |
-| top up | once the flight's brief is in, a **Top Up** row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
+| starting point | a flight with no brief shows **Prepare from** as one row, open for the rest: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
+| what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. The same pages, less the MCDU's and the fuel, take-off and climb, which wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
+| said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `BriefInput`) |
+| nothing to start from | the same pages from the pilot's notes alone (`NotesPage`), the weather at each end live |
+| top up | once the flight's brief is in, a row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
 Every note is `NoteText` — a draft while focused, committed on blur and after
 a pause. **A flight with NO briefing still has its Airports** (the owner, Nov 2026:
 "to be made available even without briefing upload. since it is user
 entered"): the page finds the logbook flight its id names
-(`flightOfBriefingId`) and lists the import as a row over a Brief list
-holding Airports alone — its two ends, named by the airport data, with the
-same per-AIRPORT notes (`FlightAirportsPanel`, `AirportsSection` over
-`FlightAirports`), so a note written before the PDF is there once it is. Reached by SWIPING THE FLIGHT CARD RIGHT in the logbook
+(`flightOfBriefingId`) and its pages hold the route's and the airports' own
+notes, so a note written before the PDF is there once it is. Reached by SWIPING THE FLIGHT CARD RIGHT in the logbook
 (`SwipeableCard`'s `leadingActions` — every operated flight with a number; a
 flight with no briefing opens the page that imports one), from the FLIGHT
 DECK — the flights card's title bar and the Briefing tile (the deck has no header since Dec 2026), each for
@@ -1418,21 +1415,11 @@ was: "TR438 OFP 4, TR439 OFP 2 saved" (or "· aircraft changed"). One failure us
 
 **The duty's other sectors** (the owner, Dec 2026: "flights are usually
 turnaround, so it'll be ideal and useful to be able to access two flight
-brief" — the return leg's meant Back to the Flight Deck, swipe the card, tap
-Briefing): `SectorSwitch`, a `SegmentedTabs` of the sectors of the duty the
-page's flight is in (`dutySectorsOf`, `duty-flights.ts`: out from the flight
-both ways while no rest-length gap comes between legs; a positioning sector
-holds the chain but is not listed), each by its briefing id, so a sector with
-no brief opens to be prepared. "TR438 WSSS–WADD" on a turnaround, "TR438
-WADD" for three or more. Over the section list, and on a phone over the open
-section too (on a tablet the list beside it carries it). A switch REPLACES
-`id` with the History API (no server round trip, no history entry — Back to
-the deck still pops one entry) and keeps the open section; a section the
-other sector cannot show (Init A on a leg not yet briefed) becomes the
-nearest it can (`nearestSection`: an MCDU page its F-PLN, a read one its
-Airports), still open. While the sector switched to is read, the switch and
-the open section hold still. Nothing when the flight is the duty's only
-sector, or the page's brief has no logbook flight.
+brief") are in the HEADER: two as joined toggles named by their numbers, more as
+a menu, by `dutySectorsOf` (a positioning sector holds the chain but is not
+listed), each by its briefing id, so one with no brief opens to be prepared, on
+the page wanted for IT. A switch REPLACES `id` with the History API (no server
+round trip, no history entry — Back to the deck still pops one entry).
 
 ### The Pilot's Seat (`lib/utils/roster/pilot-role.ts`)
 
@@ -7407,7 +7394,7 @@ The app knew the runway and never put the two together
 | | Rule |
 |---|---|
 | read | `noteParts`: a runway's part starts at its label ("25R:", "07L: 2A / 25R: 2D" on one line, "02" for any of 02L / C / R) and holds the indented lines under it; every other line is every runway's. The parts joined ARE the note: nothing is rewritten, a frequency or a time is no label |
-| in the brief (F-PLN, `ProcedureEnd`) | Departure and Arrival each name their runway: the OFP's, or the one the pilot picks (ATIS changed, no brief yet; `useRunwayPick`, per flight, per device). That runway's lines are washed, the other runways' quiet (`NoteText`'s `paint`: the mirror under the field draws the text while nobody types in it — colour only, or the field's own words would no longer sit on it). A brief it was only PREPARED from says nothing of the runway |
+| in the brief | Departure and Arrival are each read for ONE runway: the OFP's, or the one the pilot picks (ATIS changed, no brief yet; `useRunwayPick`, per flight, per device). Only that runway's lines, and those that are every runway's, are shown (the owner approved it on the drawing, 26 Dec 2026); a note that does not name it is shown whole, and all of a note is there to edit. A brief it was only PREPARED from says nothing of the runway |
 | against the OFP | "OFP has VMR6A" in amber where the note names the same fix with another designator for the planned runway (`staleProcedure`): designators move with each AIRAC cycle, notes do not. Silent where the note is about another fix or another runway |
 | a runway the note lacks | "Add 32L: 1E" (`addForRunway`): the OFP's own designator for the runway it plans, written as the pilot writes that airport's runways ("02", not "02C"); offered, one tap. Checked with the rest of these rules on the 17 routes of the owner's 21 packages: every note that covers the planned runway agrees |
 | from another route | a blank SID or STAR offers the note kept for the same fix on another route of that airport ("Use WSSS–VVTS's", `noteFromAnotherRoute`); one tap copies it, nothing is copied unasked |
@@ -7420,10 +7407,10 @@ edit, easy to use, easy to read and use"): a note is READ until it is tapped
 
 | | |
 |---|---|
-| read | a list hangs on its number, each runway stands in the margin with its words beside it (the flight's washed, the others muted), a line's subject and its frequencies are bold. The words are the text's own slices, each knowing its place in it (`data-at`); nothing stored changes |
-| tapped | the field opens with the caret at the word tapped (`caretAt`), at 16px, in a well of its own: the airport's runways as chips (a list's marks where there are none) and Done. Focus is taken INSIDE the tap (`flushSync`, then `focus()`): iOS raises its keyboard only then |
+| read | a list hangs on its number, each runway stands in the margin with its words beside it (read for one runway, its label is dropped and a short fix joined to its designator: "VMR 6A"), a taxi route is chips, a line's subject and its frequencies are bold. The words are the text's own slices, each knowing its place in it (`data-at`); nothing stored changes |
+| tapped | it opens as LINES (`note-lines.ts`, every one of the owner's 25 notes back to the character): the runway, number or bullet in the margin, the words beside it at 16px with the caret at the word tapped (`caretAt`), × to take a line off (Undo), "+ 36R" and "+ Line" under them, and Done. The line stays over the keyboard (`reveal`). Focus is taken INSIDE the tap (`flushSync`, then `focus()`): iOS raises its keyboard only then |
 | left | it closes 200ms after the blur (`CLOSE_AFTER_MS`) — closed on the press, everything under it moved up and the tap on the next note landed on nothing — and stays open while the app is in the background (`document.activeElement`), to copy something from another |
-| browsed | **Notes** (`/notes`, sidebar › Database, a tab choice; `note-places.ts`): by the place away from home, where the roster goes next first, noted or not; out, back and airport in the panel; the header's search over places, runways and frequencies, and an airport's four letters start new ones |
+| browsed | **Notes** (`/notes`, sidebar › Database, a tab choice; `note-places.ts`): by the place away from home, where the roster goes next first, noted or not; out, back and airport in the panel, a route on the brief's own Dep / Route / Arr pages; the header's search over places, runways and frequencies, and an airport's four letters start new ones |
 
 **Typing them** (24 Dec 2026; the owner: "if you were to type notes in as a
 pilot, how would you rate the current setup"). Read off the 25 notes kept:
@@ -7431,8 +7418,8 @@ pilot, how would you rate the current setup"). Read off the 25 notes kept:
 | Was | Is |
 |---|---|
 | an OFP column to type in, used in none of them, and the notes in the other half of a phone's width | the note has the row; the OFP's SID or STAR is a line over it ("OFP VMR6A", amber "OFP has VMR6A" where the note differs). What an older note typed in that column still shows |
-| "07L: " typed by hand on every other line | the airport's runways as chips under the field while it is typed in (`runwayLabels`: "02" first, then each end, less those written); a tap starts that runway's line and keeps the keyboard (`onMouseDown` prevented) |
-| lists numbered by hand | a line break continues "1)", "1." or "-", moves the numbers after it up, and ends the list on an empty item (`continueList`, off the text change, never a key code: a phone's keyboard sends none) |
+| "07L: " typed by hand on every other line | the airport's runways as chips under the field while it is typed in (`runwayLabels`: "02" first, then each end, less those written); a tap starts that runway's line under the last runway and keeps the keyboard (`onMouseDown` prevented) |
+| lists numbered by hand | Enter goes on with "1)", "1." or "-", moves the numbers after it up, and ends the list on an empty item (`breakLine`, off the text change, never a key code: a phone's keyboard sends none) |
 | text pasted from a chat with zero-width characters and padded columns | taken off as it is pasted (`cleanPaste`); a stored note is never rewritten |
 | WSSS–VTCC's VMR kept the wrong way round, beside two routes that had it right | "WSSS–ZGHA has 02: 6A, 20: 9B" under it (`differsElsewhere`), until the OFP settles it (`againstPlan`) |
 | HOSBA's 134.4 on one route and blank on two others over it | "Use 134.4", the same waypoint into the same FIR (`frequencyElsewhere`) |
@@ -8520,7 +8507,7 @@ When making changes, be aware of these high-impact files:
 - Do not fix the tab bar at four tabs, or edit it as a list — it carries TWO to FOUR (`normaliseNavTabs`, `MIN_NAV_TABS`/`MAX_NAV_TABS`; a stored Roster tab still hands its slot on so an old bar keeps its size), chosen from the sidebar's destinations (`NAV_TAB_CHOICES` — FDP and Bin included) in `components/nav-tab-config.ts`, the one table the nav and Settings both read. Settings › Navigation (`NavBarEditor`) is a COPY of the bar the device shows — the bottom bar on a phone, the top pill where the nav sits at the top (`useDesktopPill`) — whose tabs are dragged sideways to reorder, with a × each (down to two) and the rest as chips to add (up to four)
 - Do not size the phone's bottom bar to its tabs, or let it run the full width of a tablet — it is `MOBILE_PILL_WIDTH`, the screen less the panel gutter and 12px more each side (the same proportion of every phone), capped at 25rem so an iPad in portrait keeps a bar rather than a slab. The tabs are EQUAL columns (`grid-flow-col`: `minmax(0, 1fr)` in the fixed-width bar, `1fr` — the widest label — in the desktop pill, whose width is its content), so every tab and the highlight that slides between them is one width and the labels are evenly spaced; sized to their labels, "Dashboard" carried a wider highlight than "Crew". A label too long for its column truncates (an iPad Split View window of 320). The bar's HEIGHT is not scaled: an iPad window at "iPhone size" draws CSS px at ~132 px/inch against a phone's ~150–160, so everything there is physically ~20% larger — that is the device, and sizing per platform would break the one-look rule
 - Do not put per-row `measureElement` on ANY virtualised list of same-height rows (airports, aircraft, crew, logbook) — calibrate once with `useCalibratedRowHeight`, and keep the card one height by construction (truncate, reserve empty lines). And never pass `useVirtualizer` an inline `getItemKey`: its measurements are memoised on that function's identity, so a new arrow per render rebuilds every row's position on every scroll-driven render (29k rows on the airports list)
-- Do not rewrite, shorten or hide any of a pilot's note in the brief because of its runway — light it (`RunwayLit`); only the Flight Deck's card reads it for one runway, and it says which and why, and shows the whole note where that runway is not in it
+- Do not rewrite or shorten any of a pilot's note because of its runway, or hide a line where it cannot be told whose it is — read for one runway a note shows that runway's lines and every runway's, WHOLE where the runway is not in it, and all of it opens to edit
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
 - Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
@@ -8528,13 +8515,12 @@ When making changes, be aware of these high-impact files:
 - Do not write a date beside times on another clock: the Flight Deck's leg takes its day from its OUT on the display clock (`displayDayKey`) — "26 DEC" over "06:50 AM" was the 27th at Changi
 - Do not narrow `ASSET_RE` in sw.js, or store a page or shell but through `storePage`; and do not call `import("unpdf")` anywhere but `loadPdfReader`
 - Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
-- Do not colour a whole answer by its worst part: the headline and each part have a tone of their own (`Answer`)
+- Do not colour a whole answer by its worst part: the headline and each part have a tone of their own
 - Do not show a note as a text box until it is tapped, focus it outside the tap, or close it on the press that leaves it; and do not draw a note's words from anything but slices of its text
 - Do not take an emptied note's Undo off the record alone — the field shows it again too
 - Do not empty a note (or take a frequency off) without an Undo, and do not fill a frequency or a designator from another route unasked — offer it, and name the route
 - Do not rewrite a stored note to tidy it; `cleanPaste` is for what is being pasted
 - Do not let a drag inside the note being typed turn the Flight Deck card's page (`pager.tsx`), or an Escape there close the card
-- Do not style a `NoteText`'s `paint` with anything that changes a character's width (weight, size, padding) — it is drawn under the field it stands in for
 - Do not hand SWR a `Map` or a `Set` as a fetcher's answer — its default compare (`dequal/lite`) sees no keys on one and calls any two equal, so a re-read after a write is dropped as "unchanged" (a flagged NOTAM stayed unflagged until a reload). Fetch an array or a plain object and index it in a `useMemo` (`useNotamRegister`)
 - Do not take a briefing's section by the first title found — the PDF can hold two plans; `latestOf` (and never an older plan's OptiClimb)
 - Do not import a briefing over one already held without saying what changed (`reviseBriefing`) and which OFP is now held, or let an older plan replace a newer one — silence reads as "nothing changed", an aircraft change included. 
@@ -8564,7 +8550,12 @@ When making changes, be aware of these high-impact files:
 - Do not print a terminal on the Flight Deck, an "On blocks", a Block row or Est. OUT / Est. IN rows in the leg card — the gate number, the schedule, and the recorded time with "(+0:33)" are what the owner reads
 - Do not read a briefing figure by column or line position — every one is labelled with `\s+` between its words; the spacing moves between prints
 - Do not keep a briefing's printed METAR / TAF or show them — its airports' weather is asked live; and do not give the MCDU pages any order or format but the MCDU's (tonnes to one decimal, HHMM, HD/TL)
-- Do not put the briefing back on one long page, or a way to it back in the flight form — it is main / detail by section in DIFSRIP order, reached from the flight card's right swipe
+- Do not put the briefing back on one long page or in a list of sections, add a Next button at a page's foot (the owner: "unnecessary"), or put a way to it back in the flight form — it is five pages, reached from the flight card's right swipe
+- Do not turn the brief's page by itself while it is open, or let the picture's scrub or a chip row turn it (`data-no-swipe`)
+- Do not tint anything the pilot did not write with `note-well`, or anything they did without it
+- Do not build a `RegExp` out of a word of the OFP without splitting off what is not a letter or digit: "CAT1DME+VOR" broke TR698's whole brief
+- Do not read the OFP's MAX FUEL AVAIL without adding its additional fuel
+- Do not size a textarea by itself in a row: its own width is twenty letters (`NoteField`: absolute, over the words that size it)
 - Do not show a NOTAM's or INTAM's text with the printer's line breaks — `reflowLines` / `notamBody` join them; and do not mark keywords by hand: `highlightSpans` is the one list (facilities bold, what closes them in the caution colour)
 - Do not draw a computed MCDU field (INIT B's TRIP, TOW / LW, EXTRA) in the keyed cyan — it is green (`ref`); and keep an alternate's weather judged over ITS window and against ITS minima (`alternateConcerns`), never the destination's
 - Do not put an import button back in a page header — imports (and exports) are the Import & Export page (`/import`, `useImportPicker`); a page that needs one links there

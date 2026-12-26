@@ -34,7 +34,7 @@ export function ShareIconButton({ label, onClick }: { label: string; onClick: ()
   )
 }
 
-export function OwnNote({ label, value, placeholder, onCommit, foot }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void; foot?: string }) {
+function OwnNote({ label, value, placeholder, onCommit, foot }: { label: string; value: string; placeholder: string; onCommit: (t: string) => void; foot?: string }) {
   return (
     <div className="row-divider px-4 py-3">
       <p className="mb-1 text-[12px] font-semibold text-muted-foreground">{label}</p>

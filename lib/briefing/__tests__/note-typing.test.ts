@@ -1,64 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { cleanPaste, continueList, passingLines, runwayLabels, withListMark, withRunway } from "@/lib/briefing/note-typing"
+import { cleanPaste, passingLines, runwayLabels } from "@/lib/briefing/note-typing"
 import { differsElsewhere } from "@/lib/briefing/runway-notes"
 import { frequencyElsewhere } from "@/lib/briefing/frequencies"
 
-/** Type a line break at the caret marked "|" and say what comes of it, caret marked. */
-const enter = (marked: string) => {
-  const at = marked.indexOf("|")
-  const before = marked.replace("|", "")
-  const typed = continueList(before, `${before.slice(0, at)}\n${before.slice(at)}`, at + 1)
-  return typed && `${typed.text.slice(0, typed.caret)}|${typed.text.slice(typed.caret)}`
-}
-
-describe("a list goes on by itself", () => {
-  it("numbers and bullets as the line above has them", () => {
-    expect(enter("1) DCL via PDC available.|")).toBe("1) DCL via PDC available.\n2) |")
-    expect(enter("1. May - Nov (Typhoon)|")).toBe("1. May - Nov (Typhoon)\n2. |")
-    expect(enter("- High Terrain 18NM S|")).toBe("- High Terrain 18NM S\n- |")
-    expect(enter("9)Bay 7|")).toBe("9)Bay 7\n10) |")
-  })
-  it("the items under it move up, for as long as they count on", () => {
-    expect(enter("1) A|\n2) B\n3) C\nRWY 25")).toBe("1) A\n2) |\n3) B\n4) C\nRWY 25")
-    expect(enter("1) A|\n5) B")).toBe("1) A\n2) |\n5) B")
-  })
-  it("ends on an empty item", () => {
-    expect(enter("1) A\n2) |")).toBe("1) A\n|")
-    expect(enter("- A\n- |\nB")).toBe("- A\n|\nB")
-  })
-  it("leaves an ordinary line alone", () => {
-    for (const n of ["VMR|", "02: 6A|", "3.5 deg|", "1200m|", "-5C|", "TR 24. A|"]) expect(enter(n), n).toBeNull()
-  })
-  it("only for a line break that was typed", () => {
-    expect(continueList("1) A", "1) A\nB", 6)).toBeNull()
-    expect(continueList("1) A", "1) Ab", 5)).toBeNull()
-  })
-})
-
-describe("a list begun by a tap", () => {
-  const tap = (marked: string, kind: "number" | "bullet") => {
-    const at = marked.indexOf("|")
-    const t = withListMark(marked.replace("|", ""), at, kind)
-    return `${t.text.slice(0, t.caret)}|${t.text.slice(t.caret)}`
-  }
-  it("marks the line the caret is in, counting on from the one above", () => {
-    expect(tap("|", "number")).toBe("1. |")
-    expect(tap("NADP 1|", "bullet")).toBe("- NADP 1|")
-    expect(tap("1) DCL\nNADP| 1", "number")).toBe("1) DCL\n2) NADP| 1")
-  })
-  it("takes the mark off a line that has one", () => {
-    expect(tap("- NADP 1|", "bullet")).toBe("NADP 1|")
-    expect(tap("1. A\n2. |B", "number")).toBe("1. A\n|B")
-  })
-})
-
 describe("a runway's label", () => {
-  it("goes on a line of its own, with what was after the caret under it", () => {
-    expect(withRunway("", 0, "02")).toEqual({ text: "02: ", caret: 4 })
-    expect(withRunway("VMR", 3, "02")).toEqual({ text: "VMR\n02: ", caret: 8 })
-    expect(withRunway("VMR\n02: 6A ", 11, "20")).toEqual({ text: "VMR\n02: 6A\n20: ", caret: 15 })
-    expect(withRunway("VMR\nFL280", 3, "02")).toEqual({ text: "VMR\n02: \nFL280", caret: 8 })
-  })
   it("offers the numbers, then the ends, less those written", () => {
     const wsss = ["02C", "02L", "02R", "20C", "20L", "20R"]
     expect(runwayLabels(wsss, "")).toEqual(["02", "20", ...wsss])

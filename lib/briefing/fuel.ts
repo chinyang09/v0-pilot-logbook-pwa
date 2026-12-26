@@ -84,7 +84,11 @@ export function fuelPlan(b: Briefing, choice: FuelChoice = { blockKg: null, zfwK
   under("Max TOW", b.weights.tow.max, towKg)
   under("RTOW", b.rtow?.rtowKg, towKg)
   under("Max LW", b.weights.lw.max, lwKg)
-  under("Tanks", b.rtow?.maxFuelAvailKg, blockKg)
+  // The OFP's MAX FUEL AVAIL is without what it has added itself (tankering,
+  // company policy): on every package its EXCESS is that much more. Read bare, a
+  // tankering flight was thousands of kilograms "over tanks".
+  const avail = b.rtow?.maxFuelAvailKg ?? null
+  under("Tanks", avail === null ? null : avail + (f.additional.kg ?? 0), blockKg)
   limits.sort((x, y) => x.kg - y.kg)
   return {
     blockKg,
