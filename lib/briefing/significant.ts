@@ -352,8 +352,9 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
           add(n, p.why, `${proc} not available · planned`, "stop", check)
           continue
         }
+        // ("CAT1DME+VOR", "CIRC NDB@36": the OFP writes one aid against another.)
         // Named by its runway, or — naming none — by the aid the OFP plans the alternate on.
-        const planned = p.approach.replace(/^CAT\d?/, "ILS ").replace(/DME/, " DME ").split(/\s+/).filter((w) => w && w !== "DME" && w !== "GPS")
+        const planned = p.approach.replace(/^CAT\d?/, "ILS ").replace(/DME/, " DME ").split(/[^A-Z0-9]+/).filter((w) => /[A-Z]/.test(w) && w !== "DME" && w !== "GPS")
         const mineNamed = namesRunway(text, p.runway) || (!runwaysIn(text).size && planned.some((w) => new RegExp(`\\b${w}\\b`).test(upperTitle)))
         if (arrival && APPROACH_AID.test(upperTitle) && OUT.test(upperTitle) && mineNamed && !/HUD/.test(upperTitle)) {
           add(n, p.why, title, "caution", check, p.role === "destination")

@@ -38,26 +38,6 @@ export function FoldButton({ open, onClick, children, className }: { open: boole
   )
 }
 
-/** Label over value, a hairline row of them. */
-export function Fig({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
-  return (
-    <div className="min-w-0 px-4 py-2">
-      <p className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
-      <p className="truncate text-[15px] font-semibold leading-tight tabular-nums text-foreground">{value}</p>
-      {sub ? <p className="truncate text-[11px] leading-tight tabular-nums text-muted-foreground">{sub}</p> : null}
-    </div>
-  )
-}
-
-export function Line({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="row-divider flex min-h-11 items-baseline justify-between gap-3 px-4 py-2.5">
-      <span className="shrink-0 text-[14px] text-muted-foreground">{label}</span>
-      <span className="min-w-0 text-right text-[14px] tabular-nums text-foreground">{children}</span>
-    </div>
-  )
-}
-
 const stamp = (ms: number) => {
   const d = new Date(ms)
   return { day: formatDay(d.toISOString().slice(0, 10), { weekday: false }), time: `${String(d.getUTCHours()).padStart(2, "0")}${String(d.getUTCMinutes()).padStart(2, "0")}` }

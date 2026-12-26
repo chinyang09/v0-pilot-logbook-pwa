@@ -150,6 +150,15 @@ describe("what matters to the flight", () => {
   })
 })
 
+describe("an alternate planned on two aids", () => {
+  it("is read like any other: TR698's CAT1DME+VOR broke the whole brief", () => {
+    for (const approach of ["CAT1DME+VOR", "CIRC NDB@36", "(LOC)"]) {
+      const b = { ...tr438, alternates: tr438.alternates.map((a) => ({ ...a, approach })) }
+      expect(() => significantNotams(b)).not.toThrow()
+    }
+  })
+})
+
 describe("SIGMETs of the package", () => {
   it("reads the message, its FIR, its times and its area", () => {
     const s = tr124.sigmets![0]
@@ -345,5 +354,19 @@ describe("a plan with no STAR filed", () => {
     expect(procedureText(direct.star, "STAR")).toBe("No STAR")
     expect(procedureText(direct.star, "STAR", true)).toBe(`No STAR, from ${tr125.star!.waypoints[0].name}`)
     expect(procedureText(tr125.sid, "SID")).toBe("UBM9X")
+  })
+})
+
+describe("the most fuel it can take", () => {
+  it("counts what the OFP has added itself: its MAX FUEL AVAIL is without it", () => {
+    // TR308, 22 Dec 26: tankering 3,694 on a block of 10,199, MAX FUEL AVAIL 7,150, EXCESS 645.
+    // Read bare it was 3,049 "over tanks", in red.
+    const b = {
+      ...tr438,
+      fuel: { ...tr438.fuel, inTanks: { ...tr438.fuel.inTanks, kg: 10199 }, additional: { ...tr438.fuel.additional, kg: 3694 } },
+      weights: { ...tr438.weights, zfw: { ...tr438.weights.zfw, planned: 40000 } },
+      rtow: { ...tr438.rtow!, maxFuelAvailKg: 7150 },
+    }
+    expect(fuelPlan(b)).toMatchObject({ spareLimit: "Tanks", spareKg: 645 })
   })
 })

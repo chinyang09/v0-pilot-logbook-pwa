@@ -14,9 +14,10 @@ import { useBriefingNote } from "@/hooks/data/use-briefings"
 import type { NotePlace } from "@/lib/briefing/note-places"
 import { formatDay } from "@/lib/utils/date"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
+import { PageTabs, SwipePages, useBriefPage, type PageKey } from "./brief-pages"
 import { Frequencies } from "./frequencies"
 import { AirportNotesSection } from "./own-notes"
-import { RouteEnd } from "./route-end"
+import { EndPage } from "./end-page"
 import { useAirportCode } from "@/hooks/use-airport-code"
 
 export function PlaceNotesPanel({ place }: { place: NotePlace }) {
@@ -41,15 +42,22 @@ export function PlaceNotesPanel({ place }: { place: NotePlace }) {
   )
 }
 
+const PAGES: PageKey[] = ["departure", "route", "arrival"]
+
+/** A route's notes on the brief's own pages, so what is written here is where it is read on the day. */
 function RouteNotes({ route }: { route: string }) {
   const note = useBriefingNote("route", route)
-  const [dep, arr] = route.split("-")
-  const { short } = useAirportCode()
+  const [page, setPage] = useBriefPage(`notes:${route}`, "departure", PAGES)
   return (
-    <div className="space-y-4">
-      <RouteEnd end="dep" route={route} title={`Departure · ${short(dep)}`} />
-      <RouteEnd end="arr" route={route} title={`Arrival · ${short(arr)}`} />
-      {note !== undefined && <Frequencies note={note} route={route} />}
+    <div className="space-y-3">
+      <PageTabs pages={PAGES} value={page} onChange={setPage} />
+      <SwipePages pages={PAGES} value={page} onChange={setPage}>
+        {page !== "route" ? (
+          <EndPage key={page} end={page === "arrival" ? "arr" : "dep"} route={route} live={false} airport={false} />
+        ) : (
+          note !== undefined && <Frequencies note={note} route={route} />
+        )}
+      </SwipePages>
     </div>
   )
 }

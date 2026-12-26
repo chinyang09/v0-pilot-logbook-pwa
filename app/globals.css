@@ -898,12 +898,20 @@ textarea:focus-within {
 .page-tab-out.page-tab-l.page-tab-box { animation-name: nav-fade-out, tab-to-right; }
 .page-tab-out.page-tab-sheet [data-tab-slide] { animation: tab-to-left var(--nav-tab-leave-ms) linear forwards; }
 .page-tab-out.page-tab-l.page-tab-sheet [data-tab-slide] { animation-name: tab-to-right; }
+/* A page of the brief, from the side its tab is on (brief-pages.tsx). */
+.brief-in-r, .brief-in-l {
+  animation:
+    nav-fade-in var(--nav-tab-in-ms) linear backwards,
+    tab-from-right var(--nav-tab-slide-ms) var(--nav-tab-ease) backwards;
+}
+.brief-in-l { animation-name: nav-fade-in, tab-from-left; }
 /* A tab's old header, held whole for half the crossfade, then gone. */
 .header-swap-out { animation: nav-fade-out calc(var(--nav-tab-out-ms) / 2) step-end forwards; }
 @media (prefers-reduced-motion: reduce) {
   .detail-push, .page-push-in, .behind-pop, .page-pop-in { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
   .detail-pop, .page-pop-out, .behind-push, .page-push-out { animation: nav-fade-out var(--nav-cross-ms) linear forwards; }
   .behind-push { animation-fill-mode: none; }
+  .brief-in-r, .brief-in-l { animation: nav-fade-in var(--nav-cross-ms) linear backwards; }
 }
 
 /* Sidebar width variable */
@@ -1113,6 +1121,12 @@ textarea:focus-within {
     background-color: var(--popover);
     box-shadow: 0 0 0 0.5px var(--border), var(--menu-shadow);
     border-radius: 18px;
+  }
+  /* What is the PILOT'S OWN, wherever it is written: their notes, frequencies
+     and fuel stand in a tint of the accent, and a tap changes them. Nothing
+     else on a page is ever tinted so. */
+  .note-well {
+    background-color: color-mix(in oklab, var(--card), var(--primary) 9%);
   }
   .control-surface.control-surface-primary {
     background-color: var(--on-surface-active);
@@ -1486,7 +1500,8 @@ textarea:focus-within {
    under the bar, where it rests, and the gap over it is covered too — or a
    slice of the tiles showed between the bar and the timeline. The deck has
    no large title (Dec 2026), so it is always where a docked title left it. */
-[data-deck-head]::before {
+[data-deck-head]::before,
+[data-page-tabs]::before {
   content: "";
   position: absolute;
   inset-inline: 0;
