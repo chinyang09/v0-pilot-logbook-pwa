@@ -25,7 +25,8 @@
 import { callFr24Worker } from "@/lib/fr24/worker-client"
 import type { Fr24Flight, Fr24Result } from "@/lib/fr24/types"
 import { normalizeRegistration } from "@/lib/utils/string"
-import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestFlight, type FlightGates, type FlightTimesLive } from "./flight-suggest"
+import { liveTimes, saysCancelled, type TrackerTimes } from "./live-times"
+import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestFlight, type FlightGates } from "./flight-suggest"
 import {
   fetchFlightView,
   flightViewPath,
@@ -160,20 +161,16 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
   // The flight-status page sometimes names a gate the record, the trackers and
   // the boards do not (the owner, Nov 2026) — asked only then.
   let statusPagePending: Promise<FlightTimesRecord | null> | null = null
-  const statusPage = () =>
-    (statusPagePending ??= (async () => {
-      const at = row.scheduledDeparture ? Date.parse(row.scheduledDeparture) : NaN
-      if (!Number.isFinite(at) || Math.abs(Date.now() - at) > STATUS_PAGE_REACH_MS) return null
-      const tz = offsetMinutesOf(row.origin?.timezone, at)
-      const pages = await Promise.allSettled(candidateLocalDates(at, tz).map((d) => fetchFlightTimes(list.number, d, STEP_TIMEOUT_MS)))
-      const records = pages.flatMap((p) => (p.status === "fulfilled" && p.value.kind === "found" ? [p.value.record] : []))
-      return pickFlightTimes(records, at, code(row.origin))
-    })().catch(() => null))
+  const statusPage = () => (statusPagePending ??= statusPageOf(list.number, departureMs, offsetMinutesOf(row.origin?.timezone, departureMs), code(row.origin)))
   const answer = async (dep: Fr24Flight | null, arr: Fr24Flight | null, source: FlightGates["source"], from: string) => {
     const [rec, onward] = await Promise.all([recordPending, onwardPending])
     const depGate = rec?.departure.gate || (dep?.origin?.gate ?? "")
     const arrGate = rec?.arrival.gate || (arr?.destination?.gate ?? "")
-    const fromStatus = !depGate || !arrGate ? await statusPage() : null
+    // Asked too once it is due out, for its OUT and IN: the others give the
+    // take-off and the landing (`live-times.ts`).
+    const dueOut = departureMs <= Date.now()
+    const trackerStatus = `${row.status} ${dep?.status ?? ""}`
+    const fromStatus = !depGate || !arrGate || dueOut || rec?.status === "cancelled" || /cancel/i.test(trackerStatus) ? await statusPage() : null
     const departure = {
       airport: code(row.origin),
       gate: depGate || fromStatus?.departureGate || "",
@@ -186,24 +183,18 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
       baggage: rec?.arrival.baggage || (arr?.destination?.baggage ?? "") || fromStatus?.baggage || "",
     }
     const fromRecord = !!(rec?.departure.gate || rec?.arrival.gate)
-    // The live times: the flight's own record first (its recorded OUT / IN,
-    // else OFF / ON), the tracked flight (or the board's row, or the list's)
-    // otherwise.
-    const tracked = (k: "estimatedDeparture" | "actualDeparture" | "estimatedArrival" | "actualArrival") =>
-      (k.endsWith("Departure") ? dep : arr)?.[k] ?? row[k] ?? null
-    const recTimes = {
-      estimatedDeparture: rec?.departure.estimated ?? null,
-      actualDeparture: rec?.departure.gateTime ?? rec?.departure.runwayTime ?? null,
-      estimatedArrival: rec?.arrival.estimated ?? null,
-      actualArrival: rec?.arrival.gateTime ?? rec?.arrival.runwayTime ?? null,
-    }
-    const times: FlightTimesLive = {
-      estimatedDeparture: recTimes.estimatedDeparture ?? tracked("estimatedDeparture"),
-      actualDeparture: recTimes.actualDeparture ?? tracked("actualDeparture"),
-      estimatedArrival: recTimes.estimatedArrival ?? tracked("estimatedArrival"),
-      actualArrival: recTimes.actualArrival ?? tracked("actualArrival"),
-      source: Object.values(recTimes).some(Boolean) ? "airport" : "tracker",
-    }
+    const tracked = (k: keyof TrackerTimes) => (k.endsWith("Departure") ? dep : arr)?.[k] ?? row[k] ?? null
+    const times = liveTimes(
+      {
+        estimatedDeparture: tracked("estimatedDeparture"),
+        actualDeparture: tracked("actualDeparture"),
+        estimatedArrival: tracked("estimatedArrival"),
+        actualArrival: tracked("actualArrival"),
+      },
+      rec,
+      fromStatus,
+      Date.now(),
+    )
     return {
       ok: true as const,
       status: 200,
@@ -222,6 +213,7 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
         onwardFlight: onward?.flightNumber ?? "",
         onwardDeparture: onward?.scheduledDeparture ?? null,
         times,
+        ...(saysCancelled(trackerStatus, rec, fromStatus) ? { cancelled: true } : {}),
       },
     }
   }
@@ -327,6 +319,17 @@ async function askFlightRecord(number: string, localDate: string, departure: str
     }
   }
   return answer.kind === "found" ? answer.flight : null
+}
+
+/**
+ * The flight-status page's record of the flight scheduled out at `departureMs`,
+ * within its reach; null where it has none or could not be asked.
+ */
+async function statusPageOf(number: string, departureMs: number, offsetMinutes: number | null, from: string): Promise<FlightTimesRecord | null> {
+  if (!Number.isFinite(departureMs) || Math.abs(Date.now() - departureMs) > STATUS_PAGE_REACH_MS) return null
+  const pages = await Promise.allSettled(candidateLocalDates(departureMs, offsetMinutes).map((d) => fetchFlightTimes(number, d, STEP_TIMEOUT_MS)))
+  const records = pages.flatMap((p) => (p.status === "fulfilled" && p.value.kind === "found" ? [p.value.record] : []))
+  return pickFlightTimes(records, departureMs, from)
 }
 
 /** The record for a list row: keyed on the LOCAL date of its departure at its origin. */
@@ -448,6 +451,10 @@ async function recordOnlyGates(query: Query): Promise<Fr24Result<LookupRoutes["f
     query.onward === "1",
   ).catch(() => null)
   const airport = (iata: string) => (iata ? { icao: "", iata, name: "" } : null)
+  const page =
+    departureMs <= Date.now() || rec.status === "cancelled"
+      ? await statusPageOf(number, departureMs, rec.departure.offsetMinutes, rec.departure.airport)
+      : null
   return {
     ok: true,
     status: 200,
@@ -472,13 +479,8 @@ async function recordOnlyGates(query: Query): Promise<Fr24Result<LookupRoutes["f
       inboundFlight: rec.previousFlight?.flightNumber ?? "",
       onwardFlight: onward?.flightNumber ?? "",
       onwardDeparture: onward?.scheduledDeparture ?? null,
-      times: {
-        estimatedDeparture: rec.departure.estimated,
-        actualDeparture: rec.departure.gateTime ?? rec.departure.runwayTime,
-        estimatedArrival: rec.arrival.estimated,
-        actualArrival: rec.arrival.gateTime ?? rec.arrival.runwayTime,
-        source: "airport",
-      },
+      times: liveTimes(null, rec, page, Date.now()),
+      ...(saysCancelled("", rec, page) ? { cancelled: true } : {}),
     },
   }
 }

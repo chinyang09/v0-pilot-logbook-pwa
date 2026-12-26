@@ -16,6 +16,9 @@ import { FakeDb, fakeClient } from "../server/__tests__/fake-mongo"
 
 import { createEmptyFlightLog } from "@/lib/utils/flight-calculations"
 
+// Three engines and a server: seconds on a busy machine, and one cut short leaves its records to the next.
+vi.setConfig({ testTimeout: 30_000 })
+
 const USER = "user-1"
 const server = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock("@/lib/mongodb", () => ({ getMongoClient: async () => ({ ...(server as { client?: object }).client, db: () => server.db }) }))

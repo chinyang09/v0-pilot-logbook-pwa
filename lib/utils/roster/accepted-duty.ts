@@ -141,13 +141,14 @@ export function askedOf(asked: AskedDuty, sectors: readonly AcceptedSector[]): A
   if (asked.kind !== "flight" || sectors.length === 0) return asked
   return {
     ...asked,
+    legs: sectors.map(({ outMs, inMs }) => ({ outMs, inMs })),
     endMs: sectors[sectors.length - 1].inMs,
     flightMinutes: Math.round(sectors.reduce((n, s) => n + Math.max(0, s.inMs - s.outMs), 0) / MIN),
   }
 }
 
-/** What each sector writes on a new flight. The report is kept where it is not the one the first OUT implies. */
-export function sectorFields(sectors: readonly AcceptedSector[], reportMs: number, timesOn: CheckTimesOn) {
+/** What each sector writes on a new flight. The report is kept where it is not the one the first OUT implies — and is the duty's (`runsOn`: it was reported for already). */
+export function sectorFields(sectors: readonly AcceptedSector[], reportMs: number, timesOn: CheckTimesOn, runsOn = false) {
   return sectors.map((s, i) => {
     const implied = s.outMs - timesOn(dayOf(s.outMs)).report * MIN
     return {
@@ -155,7 +156,7 @@ export function sectorFields(sectors: readonly AcceptedSector[], reportMs: numbe
       flightNumber: s.flightNumber.trim().toUpperCase().replace(/\s/g, ""),
       scheduledOut: hhmm(s.outMs),
       scheduledIn: hhmm(s.inMs),
-      ...(i === 0 && implied !== reportMs ? { reportTime: hhmm(reportMs) } : {}),
+      ...(i === 0 && !runsOn && implied !== reportMs ? { reportTime: hhmm(reportMs) } : {}),
     }
   })
 }

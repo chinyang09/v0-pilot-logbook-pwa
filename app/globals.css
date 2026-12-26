@@ -1197,6 +1197,9 @@ textarea:focus-within {
   position: relative;
   z-index: 20;
   width: 1px;
+  /* Between the two sheets' corners it is the band's, as the corners' cut-outs
+     are: the ground showed through as a tick beside the title. */
+  background: linear-gradient(var(--chrome) calc(var(--chrome-top) + var(--sheet-radius)), transparent 0);
   align-items: center;
   justify-content: center;
   cursor: col-resize;
@@ -1509,6 +1512,16 @@ textarea:focus-within {
   height: 1rem;
   background-color: var(--background);
 }
+/* The brief's page tabs start a page gap under the sheet's own top. Until the
+   title is in the bar nothing passes under them, and their cover, square and
+   the panel's width, lay over the sheet's rounded corners and hairline (the
+   owner's iPad, 27 Dec 2026). Docked, the mouth's fillets round it. */
+.chrome-ground:not([data-sheet-docked]) [data-page-tabs] {
+  background-color: transparent;
+}
+.chrome-ground:not([data-sheet-docked]) [data-page-tabs]::before {
+  content: none;
+}
 [data-sheet-docked] .page-sheet {
   box-shadow: none;
 }
@@ -1570,8 +1583,9 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
    area holds every kept-alive page — flipping `data-pill-top` with the
    sidebar restyled all ~1,370 elements of the app, twice per toggle. */
 .header-regions > :is([data-shell-header], [data-header-copy]) {
-  /* The main region ends 12px short of the divider (the detail region starts
-     12px past it), so neither side's buttons sit on the line. */
+  /* The main region ends 12px short of the divider; the detail region makes
+     that up and starts 16px past it (`pl-7`), as the main one starts 16px in
+     from its own edge — so neither side's buttons or title sit on the line. */
   --header-main-w: calc(var(--main-panel-w, 360px) - 28px);
   --detail-pill-clear: 0px;
 }

@@ -39,6 +39,29 @@ describe("estimateDutyIn", () => {
     expect(e).toMatchObject({ ms: at("11:00"), kind: "scheduled" })
   })
 
+  it("a take-off is not an OUT, nor a landing an IN", () => {
+    // Off blocks about on time, airborne 05:47: no delay, and none for the return.
+    const flying = estimateDutyIn(legs, { TR552: live({ takeOff: "2026-11-25T05:47:00Z" }) })!
+    expect(flying.legs[0]).toMatchObject({ outMs: at("05:32"), outKind: "estimated", inMs: at("07:47"), delayMin: 2 })
+    expect(flying.ms).toBe(at("11:02"))
+    // The status page's OUT wins, and once seen gone the source's arrival is believed.
+    const seen = estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T05:33:00Z", takeOff: "2026-11-25T05:50:00Z", estimatedArrival: "2026-11-25T07:40:00Z" }) })!
+    expect(seen.legs[0]).toMatchObject({ outMs: at("05:33"), outKind: "actual", inMs: at("07:40") })
+    // Down at 07:41: on blocks a taxi later, never held at now or read as not logged.
+    const down = estimateDutyIn(legs, { TR552: live({ takeOff: "2026-11-25T05:47:00Z", landing: "2026-11-25T07:41:00Z" }) }, null, at("10:00"))!
+    expect(down.legs[0]).toMatchObject({ inMs: at("07:47"), onMs: at("07:41"), inKind: "estimated" })
+    expect(down.legs[0].overdue).toBeUndefined()
+    expect(unloggedLegIndex(legs, down, at("10:00"))).toBe(-1)
+  })
+
+  it("a flight still at the gate past its time is that late, whatever is 'estimated' for it", () => {
+    const e = estimateDutyIn(legs, { TR552: live({ estimatedDeparture: "2026-11-25T05:30:00Z", atGateAt: "2026-11-25T06:20:00Z" }) })!
+    expect(e.legs[0]).toMatchObject({ outMs: at("06:20"), outKind: "estimated", delayMin: 50 })
+    // Gone by the pilot's own OUT: that is the answer.
+    const gone = [{ ...legs[0], outTime: "05:40" }, legs[1]]
+    expect(estimateDutyIn(gone, { TR552: live({ atGateAt: "2026-11-25T06:20:00Z" }) })!.legs[0]).toMatchObject({ outMs: at("05:40") })
+  })
+
   it("prefers the logbook, then the source's actual, then its estimate", () => {
     const flown = [
       leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "05:35", inTime: "07:50" }),

@@ -155,14 +155,14 @@ describe("as tracked times", () => {
       flightNumber: "TR288",
       departure: "SIN",
       arrival: "DPS",
-      out: null,
+      out: "2026-12-15T02:32:00.000Z",
       off: "2026-12-15T02:47:00.000Z",
       in: "2026-12-15T05:08:00.000Z",
       status: "landed",
       departureGate: "C19",
       baggage: "4",
       registration: "",
-      derived: ["in"],
+      derived: ["out", "in"],
     })
   })
 

@@ -76,6 +76,37 @@ export function scheduledInMs(f: Timed & { date: string }): number | null {
 }
 
 /**
+ * A stated report in minutes from the flight DATE's midnight, −30 for 23:30 on
+ * a 00:30 departure. Null without one. Off blocks it is before the OUT. Still
+ * to go it may be AFTER the scheduled OUT: crewing moves the report when a
+ * delay is known before leaving home, and the schedule stays (para 10). That
+ * was read as the evening before: a duty of a day and more (Dec 2026).
+ */
+export function reportMinutesOf(f: Timed & { reportTime?: string | null }): number | null {
+  if (!isClock(f.reportTime)) return null
+  let m = minutesOf(f.reportTime)
+  if (isClock(f.outTime)) return m > minutesOf(f.outTime) ? m - DAY_MIN : m
+  if (!isClock(f.scheduledOut)) return m
+  const out = minutesOf(f.scheduledOut)
+  if (m > out + DAY_MIN / 2) m -= DAY_MIN
+  else if (m <= out - DAY_MIN / 2) m += DAY_MIN
+  return m
+}
+
+/** Para 7(2)'s hour from the report to the OUT, and what is no delay: a company reporting later than it. */
+const REPORT_TO_OUT_MIN = 60
+const REPORT_MOVED_MIN = 15
+
+/** When a flight still to go can leave, its report moved past its schedule; null where it was not. */
+export function outAfterReportMs(f: Timed & { date: string; reportTime?: string | null }): number | null {
+  if (isClock(f.outTime) || !isClock(f.scheduledOut)) return null
+  const report = reportMinutesOf(f)
+  const d = midnightMs(f.date)
+  if (report === null || d === null || report + REPORT_TO_OUT_MIN - minutesOf(f.scheduledOut) <= REPORT_MOVED_MIN) return null
+  return d + (report + REPORT_TO_OUT_MIN) * 60_000
+}
+
+/**
  * The clock time a flight is, or will be, on blocks: its IN; off blocks and
  * not down yet, its OUT and the planned block; before that, the schedule.
  * "" when nothing says. The scheduled IN alone was read against the actual
@@ -131,13 +162,20 @@ const retimed = (was?: string | null, now?: string | null) => {
  * and the next day — 0650 to 0810 of one morning in Singapore. Left on the old
  * date it read as nearly a day EARLIER, and the duty with it. The date
  * unchanged off blocks (it is the OUT's), and where no schedule was there.
+ *
+ * `aheadInMs`: when the leg ahead of it was on blocks, if it has gone. A way
+ * back cannot be retimed to before the way out: TR537's 0205 to 2100, after an
+ * outbound in at 0745, is that evening and not the one before.
  */
 export function dateForRetime(
   row: { date: string; outTime?: string | null; scheduledOut?: string | null },
   scheduledOut: string | null | undefined,
+  aheadInMs: number | null = null,
 ): string {
   if (!row.date || isClock(row.outTime) || !isClock(row.scheduledOut) || !isClock(scheduledOut)) return row.date
-  return shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
+  const date = shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
+  const at = scheduledOutMs({ date, scheduledOut })
+  return at !== null && aheadInMs !== null && at < aheadInMs && at + DAY_MIN * 60_000 > aheadInMs ? shiftDate(date, 1) : date
 }
 
 /**

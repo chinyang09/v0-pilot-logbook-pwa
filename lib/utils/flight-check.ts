@@ -22,6 +22,7 @@
  * PURE. One pass over the list to index it, then each flight on its own.
  */
 
+import { inFlownOrder } from "@/lib/utils/leg-order"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { getEntryType } from "./entry-type"
 import { expectedInMs, scheduledOutMs } from "./flight-day"
@@ -109,11 +110,12 @@ function quickTurn(a: FlightLog | undefined, b: FlightLog | undefined): b is Fli
 }
 
 export function indexFlights(flights: readonly FlightLog[]): Index {
-  const order = flights
+  const inTime = flights
     .filter((f) => f.deletedAt == null && getEntryType(f) !== "simulator")
     .map((f) => ({ f, ms: offBlocks(f) ?? Date.parse(`${f.date}T12:00:00Z`) }))
     .sort((a, b) => a.ms - b.ms)
     .map((x) => x.f)
+  const order = inFlownOrder(inTime, (f) => f)
   const ix: Index = { order, at: new Map(order.map((f, i) => [f.id, i])), routesOfNumber: new Map(), numbersOfRoute: new Map(), typesOfReg: new Map(), regs: new Map(), blocks: new Map(), paired: false, chained: false, sameAeroplane: false }
   let pairs = 0
   let plusOne = 0

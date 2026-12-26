@@ -1,0 +1,56 @@
+{
+  "flights": [],
+  "flight": {
+    "arrival": {
+      "timeRemaining": null,
+      "onGroundTime": null,
+      "inGateTime": null,
+      "gate": "B66",
+      "baggage": null,
+      "arrivalDateTime": "2026-12-26T17:30:00-00:00",
+      "airport": "Kansas City Intl",
+      "airportCity": "Kansas City",
+      "airportCode": "MCI",
+      "airportCountryCode": "US",
+      "airportSlug": "MCI-Kansas_City-MO",
+      "scheduledTime": "17:30, Dec 26",
+      "estimatedTime": "17:30, Dec 26",
+      "terminal": null
+    },
+    "departure": {
+      "offGroundTime": null,
+      "outGateTime": null,
+      "gate": "109",
+      "departureDateTime": "2026-12-26T15:25:00.000-00:00",
+      "duration": "3 hr 5 min",
+      "airport": "Orlando Intl",
+      "airportCity": "Orlando",
+      "airportCode": "MCO",
+      "airportCountryCode": "US",
+      "airportSlug": "MCO-Orlando-FL",
+      "scheduledTime": "15:25, Dec 26",
+      "estimatedTime": "15:25, Dec 26",
+      "terminal": "A"
+    },
+    "titles": {
+      "main": "Southwest Airlines (WN) 1741",
+      "sub": null
+    },
+    "aircraft": {
+      "id": 171,
+      "code": "7M8",
+      "name": "Boeing 737MAX 8 Passenger"
+    },
+    "flightStatus": "Canceled",
+    "showMap": false,
+    "scheduleInstanceKey": "c02eb236c7c0463d2e52ae515e032635b02d41a213ae73b19a1bad72a91d2739",
+    "previousFlight": {
+      "airlineCode": "WN",
+      "airlineName": "Southwest Airlines",
+      "flightNumber": 2820,
+      "departureDate": "2026-12-26",
+      "departureAirport": "MCO"
+    }
+  },
+  "emptyResults": false
+}

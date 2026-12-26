@@ -12,8 +12,8 @@
  * (`sector-picks.ts`). Nothing is stored.
  */
 import type { FlightLog } from "@/types/entities/flight.types"
+import { expectedInMs } from "@/lib/utils/flight-day"
 import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
-import { dateForRetime } from "@/lib/utils/flight-day"
 
 export type WasTimed = Pick<FlightLog, "date" | "scheduledOut" | "scheduledIn" | "reportTime"> & {
   /** The later sectors' schedules when this was first offered: one moved since is not moved again. */
@@ -27,6 +27,9 @@ const clockOf = (m: number) => {
   const at = ((m % DAY_MIN) + DAY_MIN) % DAY_MIN
   return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`
 }
+const DAY_MS = 86_400_000
+const daysApart = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS)
+const dayAfter = (ymd: string, n: number) => (n === 0 ? ymd : new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10))
 const moved = (t: string, by: number) => clockOf(minutesOf(t) + by)
 
 const replaced = new Map<string, WasTimed>()
@@ -45,8 +48,15 @@ export function forgetTimes(flightId: string): void {
   replaced.delete(flightId)
 }
 
+/** When the leg ahead of `flight` in its duty is, or will be, on blocks — null unless it has gone. */
+export function aheadInMs(flights: readonly FlightLog[], flight: FlightLog): number | null {
+  const sectors = dutySectorsOf(flights, flight)
+  const gone = sectors.slice(0, sectors.indexOf(flight)).filter((f) => f.outTime)
+  return gone.length ? expectedInMs(gone[gone.length - 1]) : null
+}
+
 export interface RetimeOffer {
-  /** Minutes the departure moved, the short way round the clock. */
+  /** Minutes the departure moved, by its date and time. */
   by: number
   /** This flight's own times still where they were. */
   own: Pick<Partial<FlightLog>, "reportTime" | "scheduledIn">
@@ -57,9 +67,9 @@ export interface RetimeOffer {
 /** Null once nothing is left on the old times, or the flight is off blocks. */
 export function retimeOffer(flights: readonly FlightLog[], flight: FlightLog, was: WasTimed): RetimeOffer | null {
   if (flight.outTime || !isClock(flight.scheduledOut) || !isClock(was.scheduledOut)) return null
-  const raw = minutesOf(flight.scheduledOut) - minutesOf(was.scheduledOut)
-  const by = raw > DAY_MIN / 2 ? raw - DAY_MIN : raw < -DAY_MIN / 2 ? raw + DAY_MIN : raw
-  if (by === 0) return null
+  const by = daysApart(was.date, flight.date) * DAY_MIN + minutesOf(flight.scheduledOut) - minutesOf(was.scheduledOut)
+  // A day or more is another flight's date, not a retime.
+  if (by === 0 || Math.abs(by) >= DAY_MIN) return null
 
   const own: RetimeOffer["own"] = {}
   if (isClock(was.reportTime) && flight.reportTime === was.reportTime) own.reportTime = moved(was.reportTime, by)
@@ -73,7 +83,7 @@ export function retimeOffer(flights: readonly FlightLog[], flight: FlightLog, wa
     .filter((f) => !f.outTime && !f.inTime && !f.signature && !f.isLocked && isClock(f.scheduledOut) && (!was.later || was.later[f.id] === f.scheduledOut))
     .map((f) => {
       const scheduledOut = moved(f.scheduledOut, by)
-      return { flight: f, patch: { date: dateForRetime(f, scheduledOut), scheduledOut, scheduledIn: isClock(f.scheduledIn) ? moved(f.scheduledIn, by) : f.scheduledIn } }
+      return { flight: f, patch: { date: dayAfter(f.date, Math.floor((minutesOf(f.scheduledOut) + by) / DAY_MIN)), scheduledOut, scheduledIn: isClock(f.scheduledIn) ? moved(f.scheduledIn, by) : f.scheduledIn } }
     })
 
   return Object.keys(own).length || later.length ? { by, own, later } : null

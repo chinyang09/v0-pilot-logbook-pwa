@@ -24,21 +24,22 @@ interface FlyGeometry {
    *  box's top (centred on the bar). */
   toX: number
   y1: number
-  toWidth: number
   lineHeight: number
   /** The bar row's height — the line the header area ends at. */
   rowH: number
   /** Scale at the bar, and the scroll at which the title has reached it. */
   scale: number
   distance: number
-  /** The large title's type, to set the copy back at in flight. */
-  fontPx: number
-  letterSpacingPx: number | null
 }
 
-/** How far the title has gone ACROSS (and shrunk) at progress `p`: quick at
- *  first, easing in — while it goes UP with the scroll, evenly. */
+/** The dock this much further than the title's own rise: there is a line of text under it. */
+const LINE_UNDER_PX = 12
+
+/** How far the title has gone ACROSS at progress `p`: quick at first, easing
+ *  in — while it goes UP with the scroll, evenly. */
 const across = (p: number) => 1 - (1 - p) ** 3
+/** How far it has SHRUNK: behind the move across. */
+const shrunk = (p: number) => 1 - (1 - p) ** 2
 
 /**
  * The title's top-left corner, and its scale, at progress `p` (0 the page,
@@ -46,9 +47,12 @@ const across = (p: number) => 1 - (1 - p) ** 3
  *
  * - UP: evenly with the scroll. The title stays with the page it heads, and
  *   reaches the bar as the sheet under it reaches the band.
- * - ACROSS and SMALLER: on an ease-out cubic of the same progress, so most of
- *   the move to the right and the shrink happen early (a fifth of the way
- *   across by 7% of the scroll, nine tenths by half of it).
+ * - ACROSS: on an ease-out cubic of the same progress, so most of the move to
+ *   the right happens early (a fifth of the way across by 7% of the scroll,
+ *   nine tenths by half of it).
+ * - SMALLER: on an ease-out square, later than the move (a quarter by 12%,
+ *   three quarters by half) — read off 770 frames of the owner's recording
+ *   at 120 a second (27 Dec 2026). On the cubic it shrank before it moved.
  *
  * The two together draw the curve: out to the right first, then up into the
  * bar beside the leading button. It replaced an arc round the button's
@@ -56,11 +60,44 @@ const across = (p: number) => 1 - (1 - p) ** 3
  * reference does.
  */
 function pathAt(g: FlyGeometry, p: number): { x: number; y: number; s: number } {
-  const e = across(p)
+  // A line under the title ("Last flown …") makes the dock further than the
+  // title has to rise: spread over all of it, the title lagged its page and
+  // that line ran up into it. It keeps to the page and is in the bar first.
+  const rise = g.y0 - g.y1
+  const up = g.distance - rise > LINE_UNDER_PX && rise > 0 ? Math.min(1, (p * g.distance) / rise) : p
   return {
-    x: g.x0 + (g.toX - g.x0) * e,
-    y: g.y0 + (g.y1 - g.y0) * p,
-    s: 1 + (g.scale - 1) * e,
+    x: g.x0 + (g.toX - g.x0) * across(p),
+    y: g.y0 + (g.y1 - g.y0) * up,
+    s: 1 + (g.scale - 1) * shrunk(p),
+  }
+}
+
+/** The copy's transform at `p`, from where it is laid out (`toX`, `y1`). */
+function transformAt(g: FlyGeometry, p: number): string {
+  const at = pathAt(g, p)
+  return `translate(${(at.x - g.toX).toFixed(3)}px, ${(at.y - g.y1).toFixed(3)}px) scale(${at.s.toFixed(5)})`
+}
+
+/** The path as keyframes: straight between them, this many is a curve. */
+const PATH_STEPS = 32
+
+/**
+ * The flight tied to the SCROLL itself (a scroll timeline: iOS 26, Chrome
+ * 115), so the browser moves the title in the frame it moves the page. Written
+ * from scroll events it was a frame or more behind the sheet under it, on a
+ * screen drawing 120 a second (the owner, 27 Dec 2026: the Claude app is "a
+ * lot smoother"). Null where it cannot be: the scroll listener draws it then.
+ */
+function flyOnScroll(el: HTMLElement, scroller: HTMLElement, g: FlyGeometry): Animation | null {
+  const Timeline = (window as unknown as { ScrollTimeline?: new (o: { source: Element; axis: "block" }) => AnimationTimeline }).ScrollTimeline
+  if (!Timeline || g.distance <= 0) return null
+  try {
+    return el.animate(
+      Array.from({ length: PATH_STEPS + 1 }, (_, i) => ({ transform: transformAt(g, i / PATH_STEPS) })),
+      { timeline: new Timeline({ source: scroller, axis: "block" }), rangeStart: "0px", rangeEnd: `${g.distance}px`, fill: "both", easing: "linear" } as KeyframeAnimationOptions,
+    )
+  } catch {
+    return null
   }
 }
 
@@ -87,8 +124,9 @@ function overHalfIn(g: FlyGeometry, p: number): boolean {
  * header's layer, so it passes OVER the bar rather than under it — and under
  * the search field, which grows over it.
  *
- * Per scroll event: one transform written, from a passive listener on the
- * panel's scroller. Nothing re-renders. The geometry is read from LAYOUT
+ * The flight runs on the scroll (`flyOnScroll`); the panel's passive scroll
+ * listener only changes what is SHOWN at its two ends — the heading, the copy
+ * in flight, the title set in the bar. Nothing re-renders. The geometry is read from LAYOUT
  * offsets (`offsetTop`/`offsetLeft`, which ignore transforms), in a
  * ResizeObserver callback and when a route transition starts — so a page
  * sliding in under a transition is measured where it will rest. While the
@@ -129,7 +167,8 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
           className="pointer-events-none absolute left-0 top-0 z-[2]"
           style={{ opacity: 0 }}
         >
-          <span className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
+          <span data-title-fly className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
+          <span data-title-bar className="absolute left-0 top-0 block truncate whitespace-nowrap">{fly.title}</span>
         </span>
       ) : (
         <span
@@ -174,8 +213,9 @@ function useFlyingTitle(
   useLayoutEffect(() => {
     const outer = flyRef.current
     const inner = outer?.firstElementChild as HTMLElement | null
+    const bar = outer?.lastElementChild as HTMLElement | null
     const cell = cellRef.current
-    if (!titleEl || !scroller || !outer || !inner || !cell) return
+    if (!titleEl || !scroller || !outer || !inner || !bar || !cell) return
 
     let geo: FlyGeometry | null = null
     /** The last progress drawn (-1: nothing yet). */
@@ -209,27 +249,23 @@ function useFlyingTitle(
       scroller.toggleAttribute("data-sheet-docked", next)
     }
 
-    // At REST in the bar the copy is SET at the bar's size — its own 17px
-    // type, no transform. Scaled down from the large title's 28.8px it was a
-    // bitmap of the big text shrunk, which WebKit leaves soft: on the iPad
-    // the docked title read as blurred, as if doubled (the owner's video,
-    // Dec 2026). In flight it is the large type, scaled (one transform per
-    // frame); the type changes only as it lands or lifts off.
-    let crisp: boolean | null = null
-    const setCrisp = (g: FlyGeometry, next: boolean) => {
-      if (next === crisp) return
-      crisp = next
-      const k = next ? g.scale : 1
-      inner.style.fontSize = `${g.fontPx * k}px`
-      inner.style.lineHeight = `${g.lineHeight * k}px`
-      inner.style.letterSpacing = g.letterSpacingPx === null ? "" : `${g.letterSpacingPx * k}px`
-      inner.style.maxWidth = `${next ? g.toWidth : g.toWidth / g.scale}px`
+    // At REST in the bar the title is a line of its own SET at 17px (`bar`),
+    // nothing scaled. Scaled down from the large title's 28.8px it was a
+    // bitmap of the big text shrunk, which WebKit leaves soft: on the iPad the
+    // docked title read as blurred, as if doubled (the owner's video, Dec
+    // 2026). In flight it is the large type, scaled (`inner`).
+    let landed: boolean | null = null
+    const setLanded = (next: boolean) => {
+      if (next === landed) return
+      landed = next
+      inner.style.visibility = next ? "hidden" : ""
+      bar.style.visibility = next ? "" : "hidden"
     }
+    let flight: Animation | null = null
 
     const showInPage = () => {
       setDocked(false)
       drawn = 0
-      inner.style.willChange = ""
       outer.style.opacity = "0"
       titleEl.style.opacity = ""
       if (geo) setOpen(true)
@@ -250,19 +286,8 @@ function useFlyingTitle(
       drawn = p
       setOpen(p < 0.999)
       setDocked(p >= 0.999)
-      if (p >= 0.999) {
-        // Landed: the bar's own type where it lands, nothing scaled.
-        setCrisp(g, true)
-        inner.style.transform = ""
-        inner.style.willChange = ""
-      } else {
-        setCrisp(g, false)
-        const at = pathAt(g, p)
-        // Laid out at the landing place (toX, y1), scaled about its top-left.
-        inner.style.transform = `translate(${at.x - g.toX}px, ${at.y - g.y1}px) scale(${at.s})`
-        // A layer of its own only while it is between the page and the bar.
-        inner.style.willChange = "transform"
-      }
+      setLanded(p >= 0.999)
+      if (!flight) inner.style.transform = transformAt(g, p)
       outer.style.opacity = "1"
       titleEl.style.opacity = "0"
     }
@@ -273,6 +298,9 @@ function useFlyingTitle(
       const g = geo
       if (!g || touching || titleDockHeld()) return
       const p = progress(g)
+      // A copy taken of the header (a route's transition) carries styles, not
+      // animations: at rest they say the same.
+      if (flight) inner.style.transform = transformAt(g, p)
       if (p <= 0.002 || p >= 0.998) return
       stopScroll()
       stopScroll = animateScrollTop(scroller, overHalfIn(g, p) ? g.distance : 0, SETTLE_MS)
@@ -317,7 +345,6 @@ function useFlyingTitle(
       const pt = parseFloat(cs.paddingTop) || 0
       const fontSize = parseFloat(cs.fontSize) || BAR_TITLE_PX
       const lineHeight = parseFloat(cs.lineHeight) || fontSize * 1.25
-      inner.style.fontWeight = cs.fontWeight
       const spacing = parseFloat(cs.letterSpacing)
       const t = offsetIn(titleEl, row)
       const c = offsetIn(cell, row)
@@ -344,17 +371,22 @@ function useFlyingTitle(
         y0,
         toX,
         y1,
-        toWidth,
         lineHeight,
         rowH,
         scale,
         distance: Math.max(0, distance),
-        fontPx: fontSize,
-        letterSpacingPx: Number.isFinite(spacing) ? spacing : null,
       }
-      // The type is set again for the new geometry (in flight or landed).
-      crisp = null
-      setCrisp(geo, progress(geo) >= 0.999)
+      // The same title in both types: the page's, and the bar's.
+      for (const [el, k] of [[inner, 1], [bar, scale]] as const) {
+        el.style.fontWeight = cs.fontWeight
+        el.style.fontSize = `${fontSize * k}px`
+        el.style.lineHeight = `${lineHeight * k}px`
+        el.style.letterSpacing = Number.isFinite(spacing) ? `${spacing * k}px` : ""
+        el.style.maxWidth = `${(toWidth / scale) * k}px`
+      }
+      flight?.cancel()
+      inner.style.transform = transformAt(geo, progress(geo))
+      flight = flyOnScroll(inner, scroller, geo)
       outer.style.left = `${toX}px`
       outer.style.top = `${y1}px`
       outer.style.transform = "none"
@@ -427,6 +459,7 @@ function useFlyingTitle(
       cancelAnimationFrame(retry)
       clearTimeout(idle)
       stopScroll()
+      flight?.cancel()
       scroller.removeEventListener("scroll", onScroll)
       scroller.removeEventListener("touchstart", onTouchStart)
       scroller.removeEventListener("touchend", onTouchEnd)

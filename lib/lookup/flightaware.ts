@@ -19,6 +19,7 @@
  * the UI.
  */
 
+import { TAXI_OUT_MIN } from "./taxi"
 import type { FlightTimesRecord, FlightTimesStatus } from "./flightstats"
 
 export const FLIGHT_TRACK_HOST = "https://www.flightaware.com"
@@ -75,8 +76,10 @@ function recordOf(f: Record<string, unknown>, ident: string): TrackedFlightRecor
   const estimatedIn = iso(inT.estimated)
   const status = statusOf(f)
   const derived: ("out" | "in")[] = []
-  // Once it has flown, the estimated gate times are what there is.
-  const outGiven = out ?? (off ? estimatedOut : null)
+  // Once it has flown, the estimated gate times are what there is — its OUT
+  // the take-off less a TAXI, not the page's half hour (TR561: airborne 2243,
+  // off blocks 2230, the page 2213).
+  const outGiven = out ?? (off ? new Date(Date.parse(off) - TAXI_OUT_MIN * 60_000).toISOString() : null)
   const inGiven = inn ?? (on && status === "landed" ? estimatedIn : null)
   if (!out && outGiven) derived.push("out")
   if (!inn && inGiven) derived.push("in")

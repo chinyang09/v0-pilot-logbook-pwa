@@ -26,7 +26,8 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry, ScheduleEntryCreate } from "@/types/entities/roster.types"
 
 export interface AcceptedDuties {
-  flights: { sectors: AcceptedSector[]; reportMs: number }[]
+  /** `runsOn`: more sectors on a duty already reported for. */
+  flights: { sectors: AcceptedSector[]; reportMs: number; runsOn?: boolean }[]
   entries: ScheduleEntryCreate[]
   replaced: { flightIds: string[]; entryIds: string[] }
   timesOn: CheckTimesOn
@@ -56,7 +57,7 @@ export async function addToRoster({ flights, entries, replaced, timesOn }: Accep
   }
   try {
     for (const duty of flights) {
-      const fields = sectorFields(duty.sectors, duty.reportMs, timesOn)
+      const fields = sectorFields(duty.sectors, duty.reportMs, timesOn, duty.runsOn)
       for (let i = 0; i < duty.sectors.length; i++) {
         const s = duty.sectors[i]
         const [from, to] = [await place(s.from, s.outMs), await place(s.to, s.inMs)]

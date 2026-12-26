@@ -15,9 +15,10 @@
  * | never | a sector off blocks, signed or locked, and the duty it is in |
  */
 
+import { inFlownOrder } from "@/lib/utils/leg-order"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, reportMinutesOf, scheduledOutMs } from "@/lib/utils/flight-day"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -62,8 +63,8 @@ interface Leg {
 }
 
 function reportOf(leg: Leg, timesOn: CheckTimesOn): number {
-  const stated = leg.f.reportTime ? flightInstantMs(leg.f.date, leg.f.reportTime) : null
-  if (stated !== null) return stated > leg.outMs ? stated - DAY : stated
+  const stated = reportMinutesOf(leg.f)
+  if (stated !== null) return Date.parse(`${leg.f.date}T00:00:00Z`) + stated * MIN
   return leg.outMs - timesOn(leg.f.date).report * MIN
 }
 
@@ -87,9 +88,10 @@ export function dutiesOnDays(flights: readonly FlightLog[], entries: readonly Sc
     legs.push({ f, outMs, inMs: Math.max(inMs, outMs) })
   }
   legs.sort((a, b) => a.outMs - b.outMs || a.f.id.localeCompare(b.f.id))
+  const flown = inFlownOrder(legs, (l) => l.f)
 
   const duties: Leg[][] = []
-  for (const l of legs) {
+  for (const l of flown) {
     const open = duties[duties.length - 1]
     if (open && l.outMs - open[open.length - 1].inMs < REST_GAP_MS) open.push(l)
     else duties.push([l])

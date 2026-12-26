@@ -15,6 +15,11 @@
  * What it reports is what the change makes WORSE: a problem the roster already
  * had is not the change's doing (`before`), and a call-out from a standby cuts
  * the standby short as the pipeline does (para 6(6)).
+ *
+ * "Another turn when you're back" is the SAME duty, as the pipeline has it once
+ * it is on the roster (`runOn`): more sectors on one FDP from the first report,
+ * against a lower maximum. Read as a duty of its own it was always "Rest before
+ * it 0:00/10:00", legal or not, and the FDP was never said (Dec 2026).
  */
 
 import type { Currency, DutyPeriod, FTLLimits, ScheduleEntry } from "@/types/entities/roster.types"
@@ -32,8 +37,10 @@ import {
   calculateAllRestPeriods,
   calculateRollingStats,
   deriveMaxFDP,
+  DUTY_BREAK_MINUTES,
   getDutyPeriodsFromSchedule,
   MAX_STANDBY_HOURS_FLIGHT_CREW,
+  mergeAdjacentDutyPeriods,
   SCENARIO_DUTY_PREFIX,
   truncateActivatedStandby,
 } from "@/lib/utils/roster/fdp-calculator"
@@ -60,6 +67,8 @@ export interface AskedDuty {
   flightMinutes: number
   /** The rostered duty it takes the place of. */
   insteadOf?: string
+  /** A flight duty's sectors, once they are known. */
+  legs?: { outMs: number; inMs: number }[]
 }
 
 export type LegalityRule = "fdp" | "standby" | "rest" | "overlap" | "limit" | "daysOff" | "document"
@@ -89,6 +98,10 @@ export interface AskedResult {
   next: DutyBlock | null
   /** Days on in a row, this one's stretch. */
   daysOn: number
+  /** The rostered duties it is one duty with: no rest between them. */
+  runsOn: DutyBlock[]
+  /** Sectors operated in all. */
+  sectors: number
 }
 
 export interface TightestLimit {
@@ -153,14 +166,14 @@ function askedPeriod(asked: AskedDuty, startOffsetHours: number, timesOn: CheckT
 
   const times = timesOn(date)
   const sectors = Math.max(1, asked.sectors)
-  const outMs = asked.reportMs + times.report * MIN
+  const outMs = asked.legs?.[0]?.outMs ?? asked.reportMs + times.report * MIN
   const debriefMs = asked.endMs + times.debrief * MIN
   const base = {
     reportTime,
     // Nothing is late yet: the report asked for is the one the table is entered on.
     fdpStartLocal: clockOf(asked.reportMs + startOffsetHours * 60 * MIN),
     sectorCount: sectors,
-    sectorMinutes: Array.from({ length: sectors }, () => Math.round(asked.flightMinutes / sectors)),
+    sectorMinutes: asked.legs?.map((l) => Math.round((l.inMs - l.outMs) / MIN)) ?? Array.from({ length: sectors }, () => Math.round(asked.flightMinutes / sectors)),
     departureTimezoneOffset: startOffsetHours,
   }
   const max = deriveMaxFDP(base)
@@ -179,14 +192,42 @@ function askedPeriod(asked: AskedDuty, startOffsetHours: number, timesOn: CheckT
     fdpExtensionUsed: false,
     fdpEndTime: clockOf(asked.endMs),
     // The three instants para 4 is read from: an early start, a late finish and
-    // the window of circadian low — only the first and last are known here.
+    // the window of circadian low — only the first and last until its sectors are known.
     departureMs: outMs,
     arrivalMs: asked.endMs,
-    takeoffLandingMs: [outMs, asked.endMs],
+    takeoffLandingMs: asked.legs?.flatMap((l) => [l.outMs, l.inMs]) ?? [outMs, asked.endMs],
+    askedSectors: asked.legs ?? (asked.flightMinutes > 0 ? [{ outMs, inMs: outMs + asked.flightMinutes * MIN }] : []),
     source: "schedule",
     isFuture: true,
     scheduleEntryIds: [],
     flightIds: [],
+  }
+}
+
+/**
+ * The sectors asked for run on into a duty already there, less than a rest
+ * between them: one duty, by the calculator's own rule. It takes the what-if's
+ * id, and `into` says which duties are in it.
+ */
+function runOn(duties: DutyPeriod[], asked: DutyPeriod, into: Map<string, string[]>): DutyPeriod[] {
+  const mayJoin = (dp: DutyPeriod) => dp.dutyKind !== "standby" && dp.dutyKind !== "ground"
+  // On blocks to off blocks: the checks either side are not flying.
+  const firstOut = (dp: DutyPeriod) => dp.departureMs ?? startOf(dp) + (dp.preFlightMin ?? 0) * MIN
+  const lastIn = (dp: DutyPeriod) => startOf(dp) + (dp.dutyMinutes - (dp.postFlightMin ?? 0)) * MIN
+  let mine = asked
+  let rest = duties
+  for (;;) {
+    const near = rest.find((dp) => {
+      if (!mayJoin(dp)) return false
+      const [a, b] = startOf(dp) < startOf(mine) ? [dp, mine] : [mine, dp]
+      const ground = firstOut(b) - lastIn(a)
+      return ground >= 0 && ground < DUTY_BREAK_MINUTES * MIN && mergeAdjacentDutyPeriods([a, b]).length === 1
+    })
+    if (!near) return inOrder([...rest, mine])
+    const [one] = mergeAdjacentDutyPeriods([near, mine])
+    into.set(asked.id, [...(into.get(asked.id) ?? []), near.id, ...(into.get(near.id) ?? [])])
+    mine = { ...one, id: asked.id, isFuture: true, askedSectors: [...(near.askedSectors ?? []), ...(mine.askedSectors ?? [])] }
+    rest = rest.filter((dp) => dp !== near)
   }
 }
 
@@ -233,24 +274,31 @@ export function checkLegality({
   const kept = duties.filter((dp) => !removedIds.has(dp.id))
 
   const added: DutyPeriod[] = []
+  let withAdded = kept
+  const into = new Map<string, string[]>()
   for (const a of asked) {
     // On a layover the duty starts where the last one ended, in that clock.
     const last = inOrder(kept.filter((dp) => startOf(dp) < a.reportMs)).at(-1)
     const dp = askedPeriod(a, last?.arrivalTimezoneOffset ?? BASE_OFFSET_HOURS, timesOn)
-    if (dp) added.push(dp)
+    if (!dp) continue
+    added.push(dp)
+    withAdded = a.kind === "flight" ? runOn(withAdded, dp, into) : [...withAdded, dp]
   }
 
   const roster = calculateAllRestPeriods(
-    applyAcclimatisation(truncateActivatedStandby(inOrder(joinGroundDuties(inOrder([...kept, ...added]))))),
+    applyAcclimatisation(truncateActivatedStandby(inOrder(joinGroundDuties(inOrder(withAdded))))),
   )
   const before = buildDutyTimeline(duties, flightsById)
   const blocks = buildDutyTimeline(roster, flightsById)
   const beforeById = new Map(before.map((b) => [b.id, b]))
   const problems: LegalityProblem[] = []
 
+  /** The rostered duties inside a block of the roster as changed. */
+  const heldIn = (id: string) => (into.get(id) ?? []).flatMap((x) => beforeById.get(x) ?? [])
   const mine = asked.flatMap((a) => {
     const id = `${SCENARIO_DUTY_PREFIX}${a.id}__`
-    // A ground duty run into a flight is that flight's duty now.
+    // A ground duty run into a flight is that flight's duty now; so is one of
+    // two duties asked for that run into each other.
     const block = blocks.find((b) => b.id === id) ?? blocks.find((b) => b.startMs <= a.reportMs && b.endMs >= a.endMs)
     return block ? [{ asked: a, block }] : []
   })
@@ -278,7 +326,7 @@ export function checkLegality({
     const rest = b.restBefore
     if (!rest || rest.compliant !== false) continue
     if (overlapped.has(b.id) && overlapped.has(rest.previousId)) continue
-    const was = beforeById.get(b.id)?.restBefore
+    const was = (beforeById.get(b.id) ?? heldIn(b.id)[0])?.restBefore
     if (was?.compliant === false && was.minutes <= rest.minutes && (was.requiredMinutes ?? 0) >= (rest.requiredMinutes ?? 0)) continue
     problems.push({
       key: `rest-${b.id}`,
@@ -357,8 +405,10 @@ export function checkLegality({
   return {
     legal: !problems.some((p) => p.severity === "violation"),
     problems: problems.sort((a, b) => (a.severity === b.severity ? a.atMs - b.atMs : a.severity === "violation" ? -1 : 1)),
-    duties: mine.map(({ asked: a, block }) => ({
+    duties: mine.filter((m, i) => mine.findIndex((x) => x.block === m.block) === i).map(({ asked: a, block }) => ({
       id: a.id,
+      runsOn: heldIn(block.id),
+      sectors: roster.find((dp) => dp.id === block.id)?.sectorCount ?? a.sectors,
       block,
       rest: block.restBefore,
       next: working.find((b) => b.restBefore?.previousId === block.id) ?? null,

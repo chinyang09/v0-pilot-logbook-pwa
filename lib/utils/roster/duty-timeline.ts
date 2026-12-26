@@ -18,7 +18,8 @@
  * duty, and a pilot reading the week needs to see them.
  */
 
-import { expectedIn } from "@/lib/utils/flight-day"
+import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
+import { expectedIn, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
 import { isCovered } from "@/lib/utils/roster/discretion"
@@ -258,16 +259,10 @@ function sectorOf(f: FlightLog): TimelineSector | null {
   let inMs = after(outMs, f.date, inn)
   if (inMs === outMs) inMs += DAY
 
-  let scheduled: Span | null = null
-  if (f.scheduledOut && f.scheduledIn) {
-    // A scheduled OUT before an early actual (a pushback before midnight UTC
-    // on a flight keyed to the next day) is the same day; past a 12-hour
-    // separation from the drawn OUT it is the neighbouring day.
-    let s = instant(f.date, f.scheduledOut)
-    if (s - outMs > DAY / 2) s -= DAY
-    else if (outMs - s > DAY / 2) s += DAY
-    scheduled = { startMs: s, endMs: after(s + 1, f.date, f.scheduledIn) }
-  }
+  // Read against the OUT the flight is dated by (`flight-day.ts`): one gone
+  // past midnight UTC was scheduled, both ends of it, the evening before.
+  const [schedOut, schedIn] = [scheduledOutMs(f), scheduledInMs(f)]
+  const scheduled: Span | null = schedOut !== null && schedIn !== null ? { startMs: schedOut, endMs: schedIn } : null
 
   return {
     id: f.id,
@@ -308,27 +303,25 @@ function plannedDuty(sectors: TimelineSector[], preMin: number, postMin: number)
 }
 
 /**
- * A what-if duty carries its flight time but no rows: drawn as one span from
- * the end of the pre-flight checks, so the bar still shows flying inside duty.
+ * A what-if duty's sectors have no rows: its own (`askedSectors`), else its
+ * flight time as one span from the end of the pre-flight checks, so the bar
+ * still shows flying inside duty.
  */
-function syntheticSector(dp: DutyPeriod, startMs: number): TimelineSector[] {
-  if (!(dp.flightMinutes > 0)) return []
+function askedSectors(dp: DutyPeriod, startMs: number): TimelineSector[] {
   const outMs = startMs + (dp.preFlightMin ?? PRE_FLIGHT_CHECK_MIN) * MIN
-  return [
-    {
-      id: `${dp.id}:flight`,
-      flightNumber: "",
-      from: "",
-      to: "",
-      outMs,
-      inMs: outMs + dp.flightMinutes * MIN,
-      scheduled: null,
-      registration: "",
-      type: "",
-      planned: true,
-      positioning: false,
-    },
-  ]
+  const spans = dp.askedSectors ?? (dp.flightMinutes > 0 ? [{ outMs, inMs: outMs + dp.flightMinutes * MIN }] : [])
+  return spans.map((s, i) => ({
+    id: `${dp.id}:flight${i || ""}`,
+    flightNumber: "",
+    from: "",
+    to: "",
+    ...s,
+    scheduled: null,
+    registration: "",
+    type: "",
+    planned: true,
+    positioning: false,
+  }))
 }
 
 /**
@@ -346,13 +339,19 @@ export function buildDutyTimeline(
     const startMs = instant(dp.date, dp.reportTime)
     const endMs = startMs + dp.dutyMinutes * MIN
     const scenario = dp.id.startsWith(SCENARIO_DUTY_PREFIX)
-    const fromRows = dp.flightIds
-      .map((id) => flightsById.get(id))
-      .filter((f): f is FlightLog => !!f)
-      .map(sectorOf)
-      .filter((s): s is TimelineSector => !!s)
-      .sort((a, b) => a.outMs - b.outMs)
-    const sectors = scenario && fromRows.length === 0 ? syntheticSector(dp, startMs) : fromRows
+    const rows = dp.flightIds.map((id) => flightsById.get(id)).filter((f): f is FlightLog => !!f)
+    // One that cannot go on its schedule any more is drawn when it can, inside its duty.
+    const pushed = pushedOn(rows)
+    const fromRows = inFlownOrder(
+      rows
+        .map((f) => ({ f, s: sectorOf(f) }))
+        .filter((x): x is { f: FlightLog; s: TimelineSector } => !!x.s)
+        .map(({ f, s }) => ({ f, s: { ...s, ...pushed.get(f.id) } }))
+        .sort((a, b) => a.s.outMs - b.s.outMs),
+      (x) => x.f,
+    ).map((x) => x.s)
+    // A what-if run on from a rostered duty has that one's rows as well.
+    const sectors = scenario && (fromRows.length === 0 || dp.askedSectors) ? [...fromRows, ...askedSectors(dp, startMs)].sort((a, b) => a.outMs - b.outMs) : fromRows
     const types: string[] = []
     for (const s of sectors) if (s.type && !s.positioning && !s.simulator && !types.includes(s.type)) types.push(s.type)
     const standby = dp.dutyKind === "standby"
@@ -684,6 +683,28 @@ export function withRunningDuties(
     }
   }
   return out ?? blocks
+}
+
+/**
+ * The duty periods with the one still being flown ending where it now will
+ * (`running`: `withRunningDuties`' blocks), for a question about what follows
+ * it: read off the roster, a duty three hours late still left tomorrow's rest
+ * whole. One whose IN is only missing stays as rostered — nobody knows.
+ */
+export function dutiesAsRun(duties: readonly DutyPeriod[], running: readonly DutyBlock[]): DutyPeriod[] {
+  const byId = new Map(running.map((b) => [b.id, b]))
+  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+  let moved = false
+  const out = duties.map((dp) => {
+    const b = byId.get(dp.id)
+    if (!b || b.kind !== "flight" || b.unlogged) return dp
+    const dutyMinutes = Math.round((b.endMs - b.startMs) / MIN)
+    if (dutyMinutes === dp.dutyMinutes) return dp
+    moved = true
+    return { ...dp, dutyMinutes, debriefTime: clock(b.endMs), fdpEndTime: clock(b.fdpEndMs) }
+  })
+  // The same array while nothing runs late: what reads it is asked again by the minute.
+  return moved ? out : (duties as DutyPeriod[])
 }
 
 /** Block time a duty's sectors had flown by `t`. */

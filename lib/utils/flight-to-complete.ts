@@ -22,6 +22,7 @@
  * the times are read as LOGGED here.
  */
 
+import { inFlownOrder } from "@/lib/utils/leg-order"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { getEntryType } from "./entry-type"
 import { scheduledInMs, scheduledOutMs } from "./flight-day"
@@ -77,15 +78,16 @@ function recordedInMs(f: Candidate, startMs: number): number | null {
 }
 
 export function flightToComplete<F extends Candidate>(flights: readonly F[], nowMs: number): F | null {
-  const sectors = flights
+  const inTime = flights
     .filter((f) => getEntryType(f) !== "simulator")
     .map((f) => ({ f, start: sectorStartMs(f) }))
     .filter((s): s is { f: F; start: number } => s.start !== null && s.start <= nowMs + COMPLETE_EARLY_MS && s.start >= nowMs - COMPLETE_WINDOW_MS)
     .sort((a, b) => a.start - b.start)
+  const sectors = inFlownOrder(inTime, (s) => s.f)
 
   let landed: F | null = null
   let begun: F | null = null
-  // The latest any sector so far is known to have been on blocks: the next
+  // The latest any sector so far was, or is due, on blocks: the next
   // one left after it, whatever its schedule says.
   let lastIn = -Infinity
   for (const { f, start } of sectors) {
@@ -95,9 +97,12 @@ export function flightToComplete<F extends Candidate>(flights: readonly F[], now
     const sIn = scheduledInMs(f)
     // Due in: its planned block after it left. Without a schedule, its start.
     const due = inAt ?? out + (sOut !== null && sIn !== null ? sIn - sOut : 0)
-    if (inAt !== null) lastIn = Math.max(lastIn, inAt)
+    // Not known in: as it is due, so nothing is taken to have left before it.
+    lastIn = Math.max(lastIn, inAt ?? due)
     if (getEntryType(f) !== "flight" || f.signature || f.isLocked) continue
     if (OOOI.every((k) => logged(f, k))) continue
+    // Not to leave for an hour, or not yet while one before it is flying.
+    if (out > nowMs + (begun ? 0 : COMPLETE_EARLY_MS)) continue
     begun = f
     if (due <= nowMs + (inAt === null && sIn !== null ? LANDED_EARLY_MS : 0)) landed = f
   }

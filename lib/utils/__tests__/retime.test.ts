@@ -1,7 +1,8 @@
 /** A flight retimed by hand: what is still on the old times, and where a move puts it. */
 import { describe, expect, it } from "vitest"
+import { dateForRetime } from "../flight-day"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { byText, offerNames, retimeOffer, type WasTimed } from "../retime"
+import { aheadInMs, byText, offerNames, retimeOffer, type WasTimed } from "../retime"
 
 const leg = (id: string, date: string, scheduledOut: string, scheduledIn: string, over: Partial<FlightLog> = {}) =>
   ({ id, date, flightNumber: id, departureIcao: "WSSS", arrivalIcao: "VVTS", scheduledOut, scheduledIn, outTime: "", inTime: "", entryType: "flight", ...over }) as FlightLog
@@ -34,6 +35,19 @@ describe("retimeOffer", () => {
     expect(retimeOffer([out, { ...back, isLocked: true }], out, WAS)!.later).toEqual([])
     // Moved by hand after the offer first stood.
     expect(retimeOffer([out, { ...back, scheduledOut: "04:00" }], out, { ...WAS, later: { TR537: "02:05" } })!.later).toEqual([])
+  })
+
+  it("a rest down route: the way back to that evening, not the one before the way out", () => {
+    const gone = { ...out, date: "2026-12-27", scheduledOut: "22:50", outTime: "05:30", inTime: "07:45" }
+    const ahead = aheadInMs([back, gone], back)
+    expect(ahead).toBe(Date.parse("2026-12-27T07:45:00Z"))
+    expect(dateForRetime(back, "21:00", ahead)).toBe("2026-12-27")
+    expect(dateForRetime(back, "21:00")).toBe("2026-12-26")
+    // Half an hour later is still today; and with nothing ahead of it, nothing to be after.
+    expect(dateForRetime(back, "08:30", ahead)).toBe("2026-12-27")
+    expect(aheadInMs([back, out], back)).toBeNull()
+    const moved = { ...back, scheduledOut: "21:00" }
+    expect(retimeOffer([gone, moved], moved, { date: "2026-12-27", scheduledOut: "02:05", scheduledIn: "04:10", reportTime: "" })).toMatchObject({ by: 1135, own: { scheduledIn: "23:05" } })
   })
 
   it("nothing once off blocks, or put back", () => {

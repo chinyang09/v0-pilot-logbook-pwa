@@ -21,12 +21,16 @@
  *    a final tiebreak two otherwise-identical rows are ordered by whatever the
  *    source happened to return, which is the unpredictability being fixed.
  *
+ * One exception, applied after the sort (`leg-order.ts`): a leg not flown yet
+ * stays after the leg ahead of it, however late that one went.
+ *
  * A flight with no time at all sorts to the end of its day: it has no
  * departure time yet, and the end is where "unknown" belongs in a descending
  * list. It moves into place as soon as a time is entered.
  */
 
 import type { FlightLog } from "@/types/entities/flight.types";
+import { inFlownOrderNewestFirst } from "@/lib/utils/leg-order"
 import { deepEqual } from "@/lib/utils/structural-share"
 
 /**
@@ -72,7 +76,7 @@ export function compareFlights(a: SortableFlight, b: SortableFlight): number {
 
 /** A new array in list order — the input is not mutated. */
 export function sortFlights<T extends SortableFlight>(flights: T[]): T[] {
-  return [...flights].sort(compareFlights);
+  return inFlownOrderNewestFirst([...flights].sort(compareFlights));
 }
 
 /**
@@ -88,7 +92,7 @@ export function insertFlightSorted<T extends SortableFlight>(flights: T[], fligh
   const at = next.findIndex((f) => compareFlights(flight, f) < 0);
   if (at === -1) next.push(flight);
   else next.splice(at, 0, flight);
-  return next;
+  return inFlownOrderNewestFirst(next);
 }
 
 /**

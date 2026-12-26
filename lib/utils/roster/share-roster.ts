@@ -8,10 +8,11 @@
  * day nothing is known about says so rather than reading as free.
  */
 
+import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { formatDayAt } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, reportMinutesOf, scheduledOutMs } from "@/lib/utils/flight-day"
 import { withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 import { DEFAULT_HOME_BASE, isBackupDay, isOpenDay } from "@/lib/utils/roster/days-off"
 import type { CheckTimesOn } from "@/lib/utils/roster/duty-times"
@@ -59,20 +60,20 @@ const home = new Set(DEFAULT_HOME_BASE)
 const codeOf = (icao: string | undefined, iata: string | undefined) => (icao || iata || "").toUpperCase()
 
 function legsOf(flights: readonly FlightLog[]): Leg[] {
-  const out: Leg[] = []
+  const out: (Leg & { f: FlightLog })[] = []
+  const pushed = pushedOn(flights)
   for (const f of flights) {
     if (f.deletedAt != null || !f.date || getEntryType(f) === "simulator") continue
-    const outMs = f.outTime ? flightInstantMs(f.date, f.outTime) : scheduledOutMs(f)
+    // One a late leg has already made later says when it can go, not when it was to.
+    const late = pushed.get(f.id)
+    const outMs = late ? late.outMs : f.outTime ? flightInstantMs(f.date, f.outTime) : scheduledOutMs(f)
     if (outMs === null) continue
-    const inMs = expectedInMs(f)
-    let reportMs: number | null = null
-    if (f.reportTime) {
-      const at = flightInstantMs(f.date, f.reportTime)
-      reportMs = at === null ? null : at > outMs ? at - DAY : at
-    }
-    out.push({ number: f.flightNumber || "", from: codeOf(f.departureIcao, f.departureIata), to: codeOf(f.arrivalIcao, f.arrivalIata), outMs, inMs: Math.max(inMs ?? outMs, outMs), reportMs })
+    const inMs = late ? late.inMs : expectedInMs(f)
+    const report = reportMinutesOf(f)
+    const reportMs = report === null ? null : Date.parse(`${f.date}T00:00:00Z`) + report * MIN
+    out.push({ f, number: f.flightNumber || "", from: codeOf(f.departureIcao, f.departureIata), to: codeOf(f.arrivalIcao, f.arrivalIata), outMs, inMs: Math.max(inMs ?? outMs, outMs), reportMs })
   }
-  return out.sort((a, b) => a.outMs - b.outMs)
+  return inFlownOrder(out.sort((a, b) => a.outMs - b.outMs), (l) => l.f)
 }
 
 /** "Penang and back", "To Jakarta", "Home from Jakarta", "Penang, Medan and back". */

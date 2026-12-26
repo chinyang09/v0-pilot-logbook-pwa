@@ -48,7 +48,7 @@ export function LegalityAnswer({ result, scrollTo = false, ...words }: AnswerWor
       </div>
 
       {result.duties.map((d, i) => (
-        <DutyFigures key={d.id} title={result.duties.length > 1 ? `Duty ${i + 1}` : "This Duty"} duty={d} {...words} />
+        <DutyFigures key={d.id} title={d.runsOn.length > 0 ? `One Duty With ${d.runsOn.map(dutyName).join(", ")}` : result.duties.length > 1 ? `Duty ${i + 1}` : "This Duty"} duty={d} {...words} />
       ))}
 
       {result.tightest && (
@@ -91,11 +91,12 @@ function ProblemRow({ problem: p, clock, day, span }: AnswerWords & { problem: L
 }
 
 /** What a pilot reads back to crewing. */
-function DutyFigures({ title, duty: { block, rest, next, daysOn }, clock, day, sameDay, span }: AnswerWords & { title: string; duty: AskedResult }) {
+function DutyFigures({ title, duty: { block, rest, next, daysOn, runsOn, sectors }, clock, day, sameDay, span }: AnswerWords & { title: string; duty: AskedResult }) {
   const restText = (r: NonNullable<AskedResult["rest"]>) =>
     `${span(Math.max(0, r.minutes))} · Min ${r.requiredMinutes !== null ? restMinimumText({ requiredMinutes: r.requiredMinutes, minimumMinutes: r.minimumMinutes, withNight: r.withNight ?? false }, span) : "—"}`
   return (
     <FormSection title={title}>
+      {runsOn.length > 0 && <ReadOnlyRow label="Sectors" value={String(sectors)} />}
       {block.maxFdpMinutes > 0 && (
         <>
           <ReadOnlyRow label="FDP" value={`${span(block.fdpMinutes)}/${span(block.maxFdpMinutes)}`} over={block.fdpMinutes > block.maxFdpMinutes} />

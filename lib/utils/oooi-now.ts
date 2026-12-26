@@ -35,9 +35,9 @@ export function oooiFieldsFor(f: Stampable): readonly OooiField[] {
   return isPositioningEntry(f) ? (["outTime", "inTime"] as const) : OOOI_FIELDS
 }
 
-/** The time a tap would most likely mean: the first blank one, in order. */
-export function nextOooi(f: Stampable): OooiField | null {
-  return oooiFieldsFor(f).find((k) => blank(f[k])) ?? null
+/** The time a tap would most likely mean: the first blank one, in order, that a source does not have already (`past`). */
+export function nextOooi(f: Stampable, past: (k: OooiField) => boolean = () => false): OooiField | null {
+  return oooiFieldsFor(f).find((k) => blank(f[k]) && !past(k)) ?? null
 }
 
 /** What a tap on `field` at `nowMs` writes, or null where it may write nothing. */
