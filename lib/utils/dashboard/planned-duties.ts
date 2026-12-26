@@ -25,6 +25,7 @@
  */
 
 import { expectedIn } from "@/lib/utils/flight-day"
+import { pushedOn } from "@/lib/utils/leg-order"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import {
@@ -46,9 +47,14 @@ import { runningUntilMs } from "@/lib/utils/roster/running-duty"
  * simulator session is kept: the duty builder makes it a duty that is not an
  * FDP, or — ahead of flying in the same duty — the start of that FDP and not a
  * sector (para 9).
+ *
+ * A leg the one before it has already made late cannot leave on its schedule:
+ * it is planned after that one is in (`pushedOn`), or the duty "ended" at the
+ * late leg's arrival with a leg still to fly.
  */
 export function buildPlannedDuties(flights: FlightLog[], timesOn: CheckTimesOn = regulationCheckTimes): DutyPeriod[] {
   const projected: FlightLog[] = []
+  const pushed = pushedOn(flights)
 
   for (const flight of flights) {
     if (!flight.date || !isLiveFlight(flight)) continue
@@ -56,6 +62,13 @@ export function buildPlannedDuties(flights: FlightLog[], timesOn: CheckTimesOn =
     const out = flight.outTime || flight.scheduledOut || ""
     const inn = expectedIn(flight)
     if (!out || !inn) continue
+
+    const late = pushed.get(flight.id)
+    if (late) {
+      const [o, n] = [late.outMs, late.inMs].map((ms) => new Date(ms).toISOString())
+      projected.push({ ...flight, date: o.slice(0, 10), outTime: o.slice(11, 16), inTime: n.slice(11, 16) })
+      continue
+    }
 
     // A projection, not a mutation: the real flight rows are what every other
     // consumer reads, and an unflown sector must keep looking unflown to them.

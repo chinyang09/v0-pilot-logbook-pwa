@@ -130,7 +130,7 @@ import { ClashNote } from "@/components/clash-note";
 import { FlightCheckBar } from "@/components/flight-checks";
 import { AlsoSectorsNote } from "@/components/also-sectors-note";
 import { RetimeNote } from "@/components/retime-note";
-import { rememberTimes } from "@/lib/utils/retime";
+import { aheadInMs, rememberTimes } from "@/lib/utils/retime";
 import { CancelledNote } from "@/components/cancelled-note";
 import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
@@ -2496,12 +2496,23 @@ function FlightFormImpl({
         // the flight's date with it — said, as NOW says it.
         const row = formDataRef.current as FlightLog;
         if (activeTimePicker === "scheduledOut" && time !== row.scheduledOut) rememberTimes(row);
-        const day =
-          activeTimePicker === "outTime" ? dateForOut(row, time) : activeTimePicker === "scheduledOut" ? dateForRetime(row, time) : row.date;
-        if (day && day !== row.date) {
+        const onDay = (day: string) => {
+          if (!day || day === row.date) return;
           updateField("date", day);
           showToast(`Flight date is now ${formatDay(day)}`);
-        }
+        };
+        if (activeTimePicker === "outTime") onDay(dateForOut(row, time));
+        // A way back is never retimed to before its way out was in.
+        else if (activeTimePicker === "scheduledOut")
+          void userDb.flights
+            .where("date")
+            .between(utcDay(row.date, -1), utcDay(row.date, 1), true, true)
+            .toArray()
+            .then((near) => aheadInMs([row, ...near.filter((f) => f.id !== row.id && isLiveFlight(f))], row))
+            .catch(() => null)
+            .then((ahead) => {
+              if (formDataRef.current.id === row.id) onDay(dateForRetime(row, time, ahead));
+            });
         // An hour category entered by hand is the pilot's. Equal to the block
         // it simply follows the block (as USE does); any other figure is a
         // pin no recalculation touches (`categoryState`).

@@ -15,6 +15,7 @@
  * | never | a sector off blocks, signed or locked, and the duty it is in |
  */
 
+import { inFlownOrder } from "@/lib/utils/leg-order"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { expectedInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -87,9 +88,10 @@ export function dutiesOnDays(flights: readonly FlightLog[], entries: readonly Sc
     legs.push({ f, outMs, inMs: Math.max(inMs, outMs) })
   }
   legs.sort((a, b) => a.outMs - b.outMs || a.f.id.localeCompare(b.f.id))
+  const flown = inFlownOrder(legs, (l) => l.f)
 
   const duties: Leg[][] = []
-  for (const l of legs) {
+  for (const l of flown) {
     const open = duties[duties.length - 1]
     if (open && l.outMs - open[open.length - 1].inMs < REST_GAP_MS) open.push(l)
     else duties.push([l])

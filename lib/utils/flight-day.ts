@@ -131,13 +131,20 @@ const retimed = (was?: string | null, now?: string | null) => {
  * and the next day — 0650 to 0810 of one morning in Singapore. Left on the old
  * date it read as nearly a day EARLIER, and the duty with it. The date
  * unchanged off blocks (it is the OUT's), and where no schedule was there.
+ *
+ * `aheadInMs`: when the leg ahead of it was on blocks, if it has gone. A way
+ * back cannot be retimed to before the way out: TR537's 0205 to 2100, after an
+ * outbound in at 0745, is that evening and not the one before.
  */
 export function dateForRetime(
   row: { date: string; outTime?: string | null; scheduledOut?: string | null },
   scheduledOut: string | null | undefined,
+  aheadInMs: number | null = null,
 ): string {
   if (!row.date || isClock(row.outTime) || !isClock(row.scheduledOut) || !isClock(scheduledOut)) return row.date
-  return shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
+  const date = shiftDate(row.date, Math.floor((minutesOf(row.scheduledOut) + retimed(row.scheduledOut, scheduledOut)) / DAY_MIN))
+  const at = scheduledOutMs({ date, scheduledOut })
+  return at !== null && aheadInMs !== null && at < aheadInMs && at + DAY_MIN * 60_000 > aheadInMs ? shiftDate(date, 1) : date
 }
 
 /**

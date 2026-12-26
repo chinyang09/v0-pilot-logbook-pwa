@@ -18,6 +18,7 @@
  * duty, and a pilot reading the week needs to see them.
  */
 
+import { inFlownOrder } from "@/lib/utils/leg-order"
 import { expectedIn } from "@/lib/utils/flight-day"
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
@@ -346,12 +347,15 @@ export function buildDutyTimeline(
     const startMs = instant(dp.date, dp.reportTime)
     const endMs = startMs + dp.dutyMinutes * MIN
     const scenario = dp.id.startsWith(SCENARIO_DUTY_PREFIX)
-    const fromRows = dp.flightIds
-      .map((id) => flightsById.get(id))
-      .filter((f): f is FlightLog => !!f)
-      .map(sectorOf)
-      .filter((s): s is TimelineSector => !!s)
-      .sort((a, b) => a.outMs - b.outMs)
+    const fromRows = inFlownOrder(
+      dp.flightIds
+        .map((id) => flightsById.get(id))
+        .filter((f): f is FlightLog => !!f)
+        .map((f) => ({ f, s: sectorOf(f) }))
+        .filter((x): x is { f: FlightLog; s: TimelineSector } => !!x.s)
+        .sort((a, b) => a.s.outMs - b.s.outMs),
+      (x) => x.f,
+    ).map((x) => x.s)
     const sectors = scenario && fromRows.length === 0 ? syntheticSector(dp, startMs) : fromRows
     const types: string[] = []
     for (const s of sectors) if (s.type && !s.positioning && !s.simulator && !types.includes(s.type)) types.push(s.type)

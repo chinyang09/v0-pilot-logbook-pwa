@@ -80,6 +80,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, taxi routes and the taxiways closed, OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
+| `lib/utils/__tests__/leg-order.test.ts` | a leg late past the next one's schedule: first on the deck, in the duty, on the timeline and in the list, and the leg still to come in the FDP (13:00, not 9:55 of 10:15) |
 | `lib/lookup/__tests__/live-times.test.ts` | each source read for what it records — the OUT off the status page, a take-off never one, an IN told from a landing over again; a flight still at the gate past its time; a REAL cancelled flight, and one source against another; an airport's delay at the stand |
 | `lib/utils/dashboard/__tests__/estimated-in.test.ts`, `live-schedule.test.ts` | when each leg is expected: a guess is no delay (TR536 / TR537), a real one is never hidden, what a turn hands on; a flight retimed since the roster |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
@@ -1668,6 +1669,19 @@ Nov 2026). Two things got that wrong:
 |---|---|---|
 | reading | the schedule read on the flight's date: the FDP's report came out 01:35 the next morning (Table A entered on 09:35 local), the Flight Deck's delay −23:27 | `scheduledOutMinutes` / `scheduledInMinutes` / `scheduledOutMs` / `scheduledInMs`: the schedule moved by whole days so the actual OUT lies between 6h BEFORE it and 18h after (`EARLY_OUT_MIN`; it was 2h and 22h until 23 Dec 2026, when an 11:09 OUT on a 16:05 schedule read as 19 hours late and moved the flight a day on — five hours early is a changed schedule or the wrong leg, on this day). The FDP calculator (report, the FDP's planned end, the circadian schedule), `estimateDutyIn` and the leg card's "(+0:33)" read through them |
 | writing | an OUT typed by hand onto a row dated by its schedule left the date alone, so the red-eye read a day early everywhere — on the Flight Deck it joined the morning's duty, the "bar not updated" | `updateFlight` moves the date with the OUT (`dateForOut`, from the schedule when the row had no OUT, from the old OUT when it had one, back to the schedule's day when the OUT is cleared; against the schedule the SAME edit writes, where it writes one) unless the edit sets the date itself — what an import writes, for a hand entry |
+
+**A leg late past the next one's schedule still comes first**
+(`lib/utils/leg-order.ts`, 26 Dec 2026). A flown leg is placed by its OUT and an
+unflown one by its schedule, so TR536 off blocks at 0530, six hours late, stood
+AFTER TR537 (scheduled 0205): "Log TR537's IN", a turn at Changi, "TR125 landed
+at WSSS" on the checks, and an FDP of "9:55 of 10:15" with a leg still to fly
+that takes it to 13:00. Two hours' delay does it on a short sector.
+
+| | |
+|---|---|
+| order | `inFlownOrder` (earliest first) / `inFlownOrderNewestFirst` (the logbook's list): a leg not flown yet, scheduled after one that has gone, comes after it. Run AFTER the sort by every reader of a duty's legs — `dutyFlights`, `dutySectorsOf`, the timeline, the list, `flightToComplete`, the flight checks, Share Roster, leave over a trip. Flown legs keep the order they were flown in |
+| the plan | `pushedOn`: such a leg goes when the one before is in, moved by what it hands on (`delayHandedOn`) — `buildPlannedDuties` (the FDP, para 14) and Share Roster read it so |
+| a rest down route | the way back retimed to that evening: `dateForRetime` takes when the leg ahead was in (`aheadInMs`), or 0205 to 2100 went to the evening BEFORE the way out; `retimeOffer` moves the rest by the dates as well as the clock (+18:55) |
 
 Readers of a RECORDED time keep reading it on the flight's date; only a
 schedule is read against it. `flight-day.test.ts`, `fdp-pipeline.test.ts` and
@@ -8309,6 +8323,7 @@ When making changes, be aware of these high-impact files:
 - Do not title a card with the tile's eyebrow ("Off Duty", "Next · …") — the bar is the section's name (`WIDGET_TITLE`), the eyebrow sits under it
 - Do not wrap a face in a plain block in Arrange (or anywhere a face is drawn) — the face expects the tile's flex column; the airport station's corners collapsed to nothing in a block ("blank" while sorting)
 - Do not print a runway's length by hand — `formatRunwayLength` with the pilot's `display.runwayLength` (feet by default)
+- Do not sort a duty's legs by OUT-else-schedule and stop there — `inFlownOrder` after it, or a late first leg follows the way back and its FDP ends a sector early
 - Do not read a source's "actual" departure as an OUT, or its landing as an IN — `liveTimes` says which each is; and do not offer NOW, "not going?" or a delay on a flight a source has seen go
 - Do not say a flight is cancelled on one source where another has it going (`saysCancelled`), and never record it unasked
 - Do not take a source's estimated ARRIVAL as a delay before the flight has left, or its estimated departure as news where it repeats the schedule (`estimateDutyIn`); and do not read a forecast, a NOTAM or the sun at the schedule of a flight known to be late (`brief.duty.expected`, `useExpectedTimes`)
