@@ -215,3 +215,30 @@ export function useDesktopDetailCloseHandler(): (() => void) | null {
     () => null
   )
 }
+
+/**
+ * The detail has been given the WHOLE width (the Expand button at the start of
+ * its header, 27 Dec 2026): the main panel stays laid out under it, untouched
+ * and out of reach. Published for what is drawn over the main panel from the
+ * body (the Flight Deck's open card), which would otherwise stand on top of
+ * the record.
+ */
+let detailWide = false
+const detailWideListeners = new Set<() => void>()
+
+export function setDetailWide(next: boolean): void {
+  if (next === detailWide) return
+  detailWide = next
+  detailWideListeners.forEach((l) => l())
+}
+
+export function useIsDetailWide(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      detailWideListeners.add(listener)
+      return () => detailWideListeners.delete(listener)
+    },
+    () => detailWide,
+    () => false
+  )
+}

@@ -12,6 +12,7 @@ import { formatDay } from "@/lib/utils/date"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { changesOf, checkTimesOf, underRegulation, type CheckTimes } from "@/lib/utils/roster/duty-times"
 import { warmUpRuleOf } from "@/lib/briefing/warm-up"
+import { NoteText } from "@/components/briefing/note-text"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import type { DutyTimeChange } from "@/types/db/stores.types"
 
@@ -34,10 +35,10 @@ function TimesRows({ times, onChange }: { times: CheckTimes; onChange: (t: Check
   )
 }
 
-const IDLE = ["none", "0", "1", "2", "3", "4", "5", "6", "7", "8", "10"] as const
-type Idle = (typeof IDLE)[number]
-const idleValue = (m: number | null): Idle => (m !== null && (IDLE as readonly string[]).includes(String(m)) ? (String(m) as Idle) : "none")
-const idleOptions = IDLE.map((value) => ({ value, label: value === "none" ? "Not Set" : value === "0" ? "None" : `${value} min` }))
+const WARM_UP_FOR = [
+  { value: "all", label: "All A320 Family" },
+  { value: "neo", label: "neo Only" },
+] as const
 
 /**
  * What the pilot's COMPANY sets — when they report, how long the debrief runs,
@@ -109,8 +110,14 @@ export function CompanyRulesSection() {
           shown={minutesToHHMM(warm.afterMin).replace(/^0/, "")}
           onChange={(v) => void updateDutyTimes({ warmUpAfterMin: hhmmToMinutes(v) || warm.afterMin })}
         />
-        <SelectRow<Idle> label="Longer Idle" value={idleValue(warm.longMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpLongMin: v === "none" ? null : Number(v) })} />
-        <SelectRow<Idle> label="Shorter Idle" value={idleValue(warm.shortMin)} options={idleOptions} onValueChange={(v) => void updateDutyTimes({ warmUpShortMin: v === "none" ? null : Number(v) })} />
+        <SelectRow label="For" value={warm.appliesTo} options={[...WARM_UP_FOR]} onValueChange={(v) => void updateDutyTimes({ warmUpFor: v })} />
+        <div className="row-divider px-4 py-3">
+          <NoteText label="Engine warm-up" value={warm.remark} onCommit={(t) => void updateDutyTimes({ warmUpRemark: t.trim() || null })} />
+        </div>
+        <div className="px-4 py-3">
+          <p className="mb-2 text-sm text-foreground">A320ceo, Always</p>
+          <NoteText label="A320ceo engine run" value={warm.ceoRemark} onCommit={(t) => void updateDutyTimes({ warmUpCeoRemark: t.trim() || null })} />
+        </div>
       </FormSection>
       <FormSection title="Regulation">
         <ReadOnlyRow label="FDP and Rest" value="CAAS · ANR-121" />

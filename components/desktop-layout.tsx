@@ -7,17 +7,18 @@ import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { DUAL_MONTH_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
-import { setDetailOverlayCovers, setPanelDualMonth, setPanelSideCalendar, useDesktopDetailCloseHandler, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
+import { setDetailOverlayCovers, setDetailWide, setPanelDualMonth, setPanelSideCalendar, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
 import { DetailSlot, useDetailHost } from "@/components/detail-host"
+import { DetailLeading, useExpandSlide } from "@/components/detail-expand"
 import { FlightDetail } from "@/components/flight-detail"
 import { FlightForm } from "@/components/flight-form"
 import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
 import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { ChevronLeft, X } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { NavPill } from "@/components/nav-pill"
@@ -189,20 +190,10 @@ function AppShellContent({ children }: AppShellProps) {
   // 2026): the detail steps aside (`data-main-full`) until it closes.
   const splitBesideSidebar = useSplitBesideSidebar()
   const { isOpen: sidebarOpen, close: closeSidebar } = useSidebar()
-  const oneBesideSidebar = isDesktop && !canPushSidebar && sidebarOpen && !splitBesideSidebar
   const overlaySidebarOpen = useIsOverlaySidebarOpen()
   const mainFullWidth = useIsMainPanelFullWidth()
   const searchParams = useSearchParams()
   const { mainActions, detailActions } = usePageActions()
-  const closeDetail = useDesktopDetailCloseHandler()
-
-  // A record opened while the open sidebar leaves room for one panel: the
-  // sidebar closes, so the detail has its panel back (its page asked for it).
-  useEffect(() => {
-    if (oneBesideSidebar && selectedId && selectionExplicit) closeSidebar()
-    // Only as a record is opened, not as the sidebar opens over one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId])
 
   // The panels are FREE to resize (the owner, Dec 2026: "have a more
   // flexible one … instead of restricting it for the user"), each at least a
@@ -212,6 +203,35 @@ function AppShellContent({ children }: AppShellProps) {
   // below) and its rows are a fixed height, so a resize never changes its
   // height.
   const [detailStowed, setDetailStowed] = useState(false)
+  // EXPANDED: the detail given the whole width (`DetailLeading`), on the page
+  // it was asked for and while a record is open there. The main panel keeps
+  // its layout under it, so the list comes back exactly as it was. A picker
+  // opened from an expanded flight has both panels, and Back finds the flight
+  // expanded still.
+  const [wideAt, setWideAt] = useState<string | null>(null)
+  const [detailFilled, setDetailFilled] = useState(false)
+  const detailWide = isDesktop && wideAt === shellPathname && detailFilled && !detailStowed && !mainFullWidth
+  useLayoutEffect(() => setDetailWide(detailWide), [detailWide])
+  // The record it was expanded for has closed: the next one opens beside its
+  // list again. (A record gone because the PAGE changed says nothing.)
+  const filledAtRef = useRef<string | null>(null)
+  const onDetailFilled = useCallback(
+    (filled: boolean) => {
+      if (!filled && filledAtRef.current === shellPathname) setWideAt(null)
+      filledAtRef.current = filled ? shellPathname : null
+      setDetailFilled(filled)
+    },
+    [shellPathname],
+  )
+  const oneBesideSidebar = isDesktop && !canPushSidebar && sidebarOpen && !splitBesideSidebar && !detailWide
+
+  // A record opened while the open sidebar leaves room for one panel: the
+  // sidebar closes, so the detail has its panel back (its page asked for it).
+  useEffect(() => {
+    if (oneBesideSidebar && selectedId && selectionExplicit) closeSidebar()
+    // Only as a record is opened, not as the sidebar opens over one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
 
   // Refs for scroll-to-top tap zones
   const mainPanelRef = useRef<HTMLDivElement>(null)
@@ -255,6 +275,7 @@ function AppShellContent({ children }: AppShellProps) {
   // spacer beside it takes its width once (`usePushShift`).
   const pushedBy = usePushedBy()
   const pushLayout = usePushShift(contentAreaRef, isDesktop ? pushedBy : 0, { reveal: true })
+  const expandByTapRef = useExpandSlide(contentAreaRef, detailWide)
   useEffect(() => {
     const panel = mainPanelRef.current
     const area = contentAreaRef.current
@@ -477,7 +498,10 @@ function AppShellContent({ children }: AppShellProps) {
                 On a phone it is the whole row. Tapping any bare part scrolls
                 the main panel to the top. */}
             <div
+              // Under an expanded detail it keeps its place, covered, as the
+              // panel below it is.
               className="header-bar-grid header-bar-grid-main h-full min-w-0 cursor-pointer"
+              inert={detailWide}
               // Beside the detail, the main panel's width; with the detail
               // stowed (or on a phone), the whole row.
               style={isDesktop && !detailStowed ? { width: "var(--header-main-w)", flex: "none" } : { flex: "1 1 0%" }}
@@ -510,18 +534,22 @@ function AppShellContent({ children }: AppShellProps) {
                 // panel's own large title stands, which then goes straight up.
                 // At 12 it began ON the divider, and the title landed flush
                 // against it (the owner's iPad, 27 Dec 2026).
-                className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer pl-7"
+                // Expanded, it is the whole bar.
+                className={cn("header-bar-grid header-bar-grid-detail h-full min-w-0 cursor-pointer", detailWide ? "absolute inset-0 z-[3] bg-[var(--chrome)] px-4" : "flex-1 pl-7")}
+                data-detail-region
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >
-                {/* The detail's Close, where the page has no list beside it
-                    to choose another from (the Flight Deck's flight, the
-                    Quick Check) — `useDesktopDetailClose`. */}
+                {/* Its Close, where the page has no list to choose another
+                    from, and Expand (`DetailLeading`). */}
                 <div className="flex h-full items-center" onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}>
-                  {closeDetail && (
-                    <HeaderIconButton ariaLabel="Close" onClick={closeDetail}>
-                      <X className="h-5 w-5" />
-                    </HeaderIconButton>
-                  )}
+                  <DetailLeading
+                    wide={detailWide}
+                    onToggle={() => {
+                      expandByTapRef.current = true
+                      setWideAt(detailWide ? null : shellPathname)
+                    }}
+                    onFilledChange={onDetailFilled}
+                  />
                 </div>
                 <div aria-hidden className="h-full" onClick={scrollDetailToTop} />
                 <HeaderTitle slot="detail" onClick={scrollDetailToTop} />
@@ -552,7 +580,9 @@ function AppShellContent({ children }: AppShellProps) {
             onStowedChange={setDetailStowed}
             // 720 = SPLIT_MIN_PX (two phone-width panels); see lib/layout/panel-widths.
             // Not while the open sidebar leaves room for one panel only.
-            className={cn(!oneBesideSidebar && "md:min-w-[720px]")}
+            className={cn(!oneBesideSidebar && !detailWide && "md:min-w-[720px]")}
+            wide={detailWide}
+            pushedBy={pushLayout}
             main={
               <div ref={mainPanelRef} className="h-full flex flex-col overflow-hidden relative">
                 {children}

@@ -124,6 +124,21 @@ describe("what matters to the flight", () => {
     expect(shut("CLOSURE OF RWY 34 AT MACAU INTL AP")).toEqual(["16/34:check"])
     expect(shut("TWY A BTN RWY 02L AND TWY B CLSD")).toEqual([])
     expect(shut("RWY 02C/20C RAPID EXIT TWY A CLSD")).toEqual([])
+    // TR536's two alternates, each down to one runway in words that were not read.
+    expect(shut("SX0070/26 AIP SUPPLEMENT\nRWY 10R/28L, TWYS S1, S2, S4, S5, S6, S8, S9 WILL BE UNAVAILABLE\nDUE TO LONG TERM REHABILITATION MAINTENANCE WORKS AND\nILS/LOC, ILS/GP-DME SYSTEMS RWY 10R/28L.")).toEqual(["10R/28L:yes"])
+    expect(shut("CONSTRUCTION OF RWY 17L/35R\n2.3 TEMPO CLSD AREAS:\n- RWY 17L/35R FOR ACFT TAKING OFF/LDG AND TAX")).toEqual(["17L/35R:yes"])
+    expect(shut("RWY 02L NOT AVBL FOR TKOF")).toEqual([])
+    expect(shut("ILS RWY 02L NOT AVBL")).toEqual([])
+    expect(shut("RWY 10R/28L SHALL BE USED FOR TAKE-OFF OPERATIONS ONLY WHEN\nRWY 10L/28R IS UNAVAILABLE FOR TAKE-OFF AND LANDING OPERATIONS")).toEqual([])
+    expect(shut("EXPECT DELAYS WHEN RWY 07L CLSD")).toEqual(["07L/25R:check"])
+    expect(shut("PAPI RWY 33 UNAVAILABLE")).toEqual([])
+  })
+
+  it("says works that affect the runway planned, asking for nothing", () => {
+    const crane = { ...tr125.notams.items[0], key: "c", id: "SX25/26", location: "WSSS", text: "SX0025/26 AIP SUPPLEMENT\nWSSS/SINGAPORE CHANGI\nVALIDITY: 01APR26 1701UTC - 15JAN27 1659UTC\nCRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR", schedule: "", fromMs: 0, toMs: null }
+    const one = (rwy: string) => significantNotams({ ...tr125, route: { ...tr125.route, arrRunway: rwy }, notams: { ...tr125.notams, items: [crane] } })
+    expect(one("02C")).toMatchObject([{ severity: "note", why: "Destination", headline: "CRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR" }])
+    expect(one("20R")).toEqual([])
   })
 
   it("calls the planned runway closed a stop", () => {

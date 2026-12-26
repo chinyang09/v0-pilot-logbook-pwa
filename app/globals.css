@@ -1237,6 +1237,44 @@ textarea:focus-within {
   display: none !important;
 }
 
+/* The detail EXPANDED (its header's Expand button): over the main panel, which
+   keeps its layout under it. The divider is under it too. While it slides
+   (`useExpandSlide`) it is over both either way, and going back its far edge
+   stands short of the screen's by what is still to travel: its sheet is
+   carried on (`::after`). */
+.split-group:is([data-detail-wide], [data-detail-sliding]) {
+  position: relative;
+  overflow: clip;
+}
+/* What rises above it in the list's panel (its sheet's corners) stays in it. */
+.split-group:is([data-detail-wide], [data-detail-sliding]) .split-main {
+  isolation: isolate;
+}
+.split-group[data-detail-wide] .split-detail {
+  position: absolute;
+  inset: 0;
+}
+.split-group:is([data-detail-wide], [data-detail-sliding]) .split-detail {
+  z-index: 21;
+}
+/* ...and its share of the header over the list's. */
+[data-detail-region][data-sliding] {
+  z-index: 3;
+  background: var(--chrome);
+}
+.split-group[data-detail-sliding]:not([data-detail-wide]) .split-detail {
+  overflow: visible;
+}
+.split-group[data-detail-sliding]:not([data-detail-wide]) .split-detail::after {
+  content: "";
+  position: absolute;
+  top: var(--chrome-top);
+  bottom: 0;
+  left: 100%;
+  width: var(--detail-slide, 0px);
+  background: var(--background);
+}
+
 /* The sidebar opening lays the panels out at their NEW place at once and
    slides them there from the old one (`usePushShift`), so for the slide the
    content area's far edge stands short of the screen's. Its sheet is carried

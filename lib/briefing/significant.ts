@@ -184,7 +184,7 @@ const WEEKLY = new RegExp(
 export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayClosure[] {
   const inForce = applies(n, fromMs, toMs)
   const text = reflowText(n.text).toUpperCase()
-  if (!/CLSD|CLOSED|CLOSURE/.test(text) || inForce === "no") return []
+  if (!/CLSD|CLOSED|CLOSURE|UNAVAILABLE|NOT AV/.test(text) || inForce === "no") return []
   const out = new Map<string, RunwayClosure["applies"]>()
   const put = (id: string, a: RunwayClosure["applies"]) => {
     const name = runwayName(id)
@@ -219,7 +219,17 @@ export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayCl
   // Closed outright: "RWY 04/22 CLSD", "RWY 07L/R AND 08 CLSD", "RUNWAY 02R/20L IS
   // CLOSED FOR ALL", "FULL CLOSURE OF RWY 02R/20L" — the runway itself, not
   // its lights, its shoulder or a taxiway beside it.
-  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*(?:\/|,|&|AND(?:\s+R(?:WY|UNWAY))?)\s*(?:\d{2}[LCR]?|[LCR]\b))*)\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:CLSD|CLOSED)(?!\s+(?:BTN|MARKING))/g)) for (const id of identsOf(m[1])) put(id, inForce)
+  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS|WHEN|IF|WHILE)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*(?:\/|,|&|AND(?:\s+R(?:WY|UNWAY))?)\s*(?:\d{2}[LCR]?|[LCR]\b))*)\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:CLSD|CLOSED)(?!\s+(?:BTN|MARKING))/g)) for (const id of identsOf(m[1])) put(id, inForce)
+  // "RWY 10R/28L, TWYS S1, S2 … WILL BE UNAVAILABLE", "TEMPO CLSD AREAS: - RWY
+  // 17L/35R FOR ACFT TAKING OFF/LDG": Phu Quoc and Danang, each down to one
+  // runway as TR536's alternates, and neither said (27 Dec 2026). Not "NOT AVBL
+  // FOR TKOF", which leaves the landing.
+  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*\/\s*(?:\d{2}[LCR]?|[LCR]\b))?)(?:\s*(?:,|AND)\s*(?:TWYS?|TAXIWAYS?)\s[A-Z0-9 ,&/]{1,80}?)?\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:UNAVAILABLE|NOT AVAILABLE|NOT AVBL)(?!\s+FOR\b(?!\s+(?:ALL|(?:TKOF|LDG|TAKE-?OFF|LANDING)\s*(?:AND|\/|&)))|\s+AS\b)/g)) {
+    // "ILS RWY 02L NOT AVBL" is the ILS; "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" a condition, not a closure.
+    if (/\b(?:WHEN|IF|WHILE|UNLESS|SHOULD|CASE|ILS|LOC|GP|GS|DME|VOR|RNP|RNAV|IAP|APCH|PAPI|LGTS?|LIGHTS?|LIGHTING|HUD|RVR|EXIT)\b[^.;:]*$/.test(text.slice(Math.max(0, m.index - 60), m.index))) continue
+    for (const id of identsOf(m[1])) put(id, inForce)
+  }
+  for (const m of text.matchAll(/\b(?:CLSD|CLOSED) AREAS?\s*:?\s*-?\s*R(?:WY|UNWAY)S?\s*(\d{2}[LCR]?)/g)) put(m[1], inForce)
   for (const m of text.matchAll(/FULL CLOSURE OF R(?:WY|UNWAY)S?\s*(\d{2}[LCR]?)/g)) put(m[1], inForce)
   // A closure whose runway or times this does not read ("CLOSURE OF RWY AT
   // MACAU"): said, with "check its times" — never passed over.
@@ -373,6 +383,11 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         // Its length or its surface: in a NOTAM about that, not a supplement that mentions it.
         if (namesRunway(text, p.runway) && text.length < 700 && /\b(TORA|LDA|TODA|ASDA)\b|DISPLACED|DECLARED DIST|PAVEMENT DISTRESS|LIMITED DUE/.test(text) && !/OBST|TREES|CRANE|^(?:TWY|TAXIWAY)/.test(upperTitle)) {
           add(n, p.why, title, "caution", check)
+          continue
+        }
+        // Works that say they affect the very runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"): worth a line, asking for nothing.
+        if (/AFFECT(?:ING|S)?\b[^.]{0,30}\bR(?:WY|UNWAY)\b/.test(upperTitle) && namesRunway(upperTitle, p.runway)) {
+          add(n, p.why, title, "note", check)
           continue
         }
         if (/\bRFF\b|FIRE ?FIGHTING CAT|\bFUEL(?:L?ING)?\b[^.]{0,30}(?:NOT AV|UNAV|SHORT|LTD|LIMITED)|\bCURFEW\b|\bCTOT\b|\bFLOW CONTROL\b/.test(text) || /OPR HR|OPERATI?(?:ONS?|NG) HOURS|HOURS OF OPERATION/.test(upperTitle)) {

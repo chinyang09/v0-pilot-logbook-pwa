@@ -122,11 +122,11 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
 
 export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestion; mel?: { kg: number; note?: string }; ofp?: string }) {
   const a = useAircraftAnswer(question)
-  const { preferences } = usePreferences()
+  const { preferences, updateDutyTimes } = usePreferences()
   const clock = (ms: number) => formatInstant(ms, preferences.display)
   const w = a.answer
   const done = a.status === "done"
-  const idle = done ? warmUpAnswer(w.offMin, warmUpRuleOf(preferences.dutyTimeDefaults)) : null
+  const idle = warmUpAnswer(a.type, done ? w.offMin : null, warmUpRuleOf(preferences.dutyTimeDefaults))
   const warmUp = useBriefingNote("aircraft", a.type || null)
   const defects = useBriefingNote("aircraft", a.registration || null)
   const save = (ref: string, notes: string) => void saveBriefingNote("aircraft", ref, { notes }).then(refreshBriefingCaches)
@@ -174,7 +174,7 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
             <p>
               Engines off {w.state === "ours" ? "" : "about "}
               <span className="font-semibold">{spanText(w.offMin)}</span> at {question.leavesMs !== null && question.offMs !== null && question.leavesMs - question.offMs >= DELAY_SAID_MIN * 60_000 ? clock(question.leavesMs) : "STD"}
-              {idle ? <span className="text-muted-foreground"> · {idle.text}</span> : null}
+              {idle.verdict && <span className="text-muted-foreground"> · {idle.why}</span>}
             </p>
           )}
         </div>
@@ -186,11 +186,14 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
       )}
       {a.registration && (
         <div className="mt-3 space-y-2">
+          {/* The manual's remarks, the pilot's to change (Settings › Company Rules holds the same two). */}
+          {idle.remark && <NoteText label="Engine warm-up" value={idle.remark} onCommit={(t) => void updateDutyTimes({ warmUpRemark: t.trim() || null })} />}
+          {idle.ceoRemark && <NoteText label="A320ceo engine run" value={idle.ceoRemark} onCommit={(t) => void updateDutyTimes({ warmUpCeoRemark: t.trim() || null })} />}
           <NoteText key={a.registration} label={`${a.registration} defects`} value={defects?.notes ?? ""} placeholder="Defects" onCommit={(t) => save(a.registration, t)} />
           {defects?.notes?.trim() && (
             <p className="text-[12px] text-muted-foreground">Noted {formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })} · verify against the tech log</p>
           )}
-          {a.type && (idle || warmUp?.notes?.trim()) && <NoteText key={a.type} label={`${a.type} warm-up`} value={warmUp?.notes ?? ""} placeholder={`${a.type} warm-up`} onCommit={(t) => save(a.type, t)} />}
+          {a.type && warmUp?.notes?.trim() && <NoteText key={a.type} label={`${a.type} warm-up`} value={warmUp?.notes ?? ""} placeholder={`${a.type} warm-up`} onCommit={(t) => save(a.type, t)} />}
         </div>
       )}
     </BriefCard>

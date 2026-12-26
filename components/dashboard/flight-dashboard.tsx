@@ -75,7 +75,7 @@ import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { onPushShift } from "@/hooks/use-push-shift"
-import { useDetailOverlayCovers } from "@/lib/layout/panel-mode"
+import { useDetailOverlayCovers, useIsDetailWide } from "@/lib/layout/panel-mode"
 import { procedureNamed } from "@/lib/briefing/procedure"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { briefAtDay, useBriefAtPointerDay, utcDayOf } from "./flight/at-day"
@@ -1048,7 +1048,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // panel the flight sits NEXT to the deck, so the card stays where it is,
   // in reach (the owner, Dec 2026, on an iPad: set aside, the card was
   // nowhere to be seen and a tap on another tile opened an invisible one).
-  const cardAside = !isDesktop && behind?.seen === true && coveredId === behind.flightId
+  // Expanded over the deck, that flight covers it there too.
+  const detailWide = useIsDetailWide()
+  const cardAside = detailWide || (!isDesktop && behind?.seen === true && coveredId === behind.flightId)
   const tileUnderCard = !cardAside && !away
 
   // Each tile's face, built once per model: opening a card sets this page's

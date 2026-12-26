@@ -11,32 +11,69 @@ import { applies } from "./significant"
 import type { Briefing, Notam } from "./types"
 
 export interface TaxiStep {
-  /** "note": what is written after the route in brackets, the stands it is for "(9-15)". */
-  kind: "way" | "cross" | "note"
+  /**
+   * "words": what is said between the taxiways ("std taxi route"). "note": what
+   * is written in brackets that is no route, the stands it is for "(9-15)".
+   */
+  kind: "way" | "cross" | "words" | "note"
   text: string
 }
 
-const WAY = /^(?:EXIT |VIA )?[A-Z]{1,2}\d{0,2}[A-Z]?(?:\/[A-Z]{1,2}\d{0,2}[A-Z]?)*$/
+const TWY = "[A-Z]{1,2}\\d{0,2}[A-Z]?"
+const WAY = new RegExp(`^(?:EXIT |VIA )?${TWY}(?:/${TWY})*$`)
+/** One of several: "Q or P", "B/H/(G,C)". */
+const EITHER = new RegExp(`^(?:EXIT |VIA )?(?:${TWY}(?: OR ${TWY})+|(?:${TWY}|\\(${TWY}(?:, ?${TWY})*\\))(?:/(?:${TWY}|\\(${TWY}(?:, ?${TWY})*\\)))+)$`)
+/** A taxiway, then words about it: "A1 intersection T/O". In capitals as typed, or any short word would be one. */
+const WAY_THEN = new RegExp(`^((?:(?:[Ee]xit|EXIT|[Vv]ia|VIA) )?${TWY}(?:/${TWY})*)\\s+(.+)$`)
 const CROSS = /^((?:CROSS(?:ING)?|X)\s+(?:RWY|R\/W|RUNWAY)?\s*\d{2}[LRC]?)[\s,]*(.*)$/i
+/** Lines of a taxi note that are about something else, their letters stands and headings ("Pushback face E/W", "Stand: P1, P3"). */
+const NO_ROUTE = /^(?:STANDS?|BAYS?|GATES?|PUSH ?-?BACK|P\/B|BACKTRACK)\b/i
 
-/** "C11/C13, C, CROSS R/W 36L B9, B" as its steps; null for anything that is not one route of two taxiways or more. */
-export function taxiSteps(text: string): TaxiStep[] | null {
-  const out: TaxiStep[] = []
-  const tail = /^([^()]*)(\([^()]*\))\s*$/.exec(text)
-  for (const raw of (tail ? tail[1] : text).split(/[,\n]+/)) {
-    let t = raw.replace(/[\u200b\u2060]/g, "").trim()
-    if (!t) continue
-    const x = CROSS.exec(t)
-    if (x) {
-      out.push({ kind: "cross", text: `cross ${x[1].match(/\d{2}[LRC]?/i)![0].toUpperCase()}` })
-      t = x[2].trim()
-      if (!t) continue
-    }
-    if (!WAY.test(t.toUpperCase())) return null
-    out.push({ kind: "way", text: t })
+/** Cut at its commas and lines, but not at one inside brackets. */
+function commaParts(text: string): string[] {
+  const out = [""]
+  let depth = 0
+  for (const c of text) {
+    if (c === "(") depth += 1
+    else if (c === ")") depth = Math.max(0, depth - 1)
+    if (c === "\n" || (c === "," && depth === 0)) out.push("")
+    else out[out.length - 1] += c
   }
-  if (out.filter((s) => s.kind === "way").length < 2) return null
-  return tail ? [...out, { kind: "note", text: tail[2] }] : out
+  return out.map((x) => x.trim()).filter(Boolean)
+}
+
+function stepsOf(part: string): TaxiStep[] {
+  const t = part.trim()
+  if (!t) return []
+  const x = CROSS.exec(t)
+  if (x) return [{ kind: "cross", text: `cross ${x[1].match(/\d{2}[LRC]?/i)![0].toUpperCase()}` }, ...stepsOf(x[2])]
+  const tight = t.replace(/\s*\/\s*/g, "/")
+  if (WAY.test(tight.toUpperCase()) || EITHER.test(tight.toUpperCase())) return [{ kind: "way", text: tight }]
+  const tail = /^([^()]*)\(([^()]*)\)$/.exec(t)
+  if (tail) {
+    // "std taxi route (S8, S, S6, V)": the brackets hold the route itself.
+    const inner = commaParts(tail[2])
+    const route = inner.length > 1 && inner.every((w) => WAY.test(w.toUpperCase()))
+    return [...stepsOf(tail[1]), ...(route ? inner.map((text): TaxiStep => ({ kind: "way", text })) : [{ kind: "note" as const, text: `(${tail[2]})` }])]
+  }
+  const then = WAY_THEN.exec(t)
+  return then ? [{ kind: "way", text: then[1] }, { kind: "words", text: then[2] }] : [{ kind: "words", text: t }]
+}
+
+/**
+ * "C11/C13, C, CROSS R/W 36L B9, B" as its steps; null for a line that is no
+ * route. A route begins with a taxiway or a runway to cross and has `least`
+ * taxiways; words among them stay words and the rest is still read — one
+ * "std taxi route" in 25R's put the whole of it back to plain text beside
+ * 07L's (the owner's video, 27 Dec 2026).
+ */
+export function taxiSteps(text: string, least = 2): TaxiStep[] | null {
+  const clean = text.replace(/[\u200b\u2060]/g, "").trim()
+  if (NO_ROUTE.test(clean)) return null
+  const out = commaParts(clean).flatMap(stepsOf)
+  const ways = out.filter((s) => s.kind === "way").length
+  if (ways < least || out.filter((s) => s.kind === "words").length > ways) return null
+  return out[0].kind === "way" || out[0].kind === "cross" ? out : null
 }
 
 export interface TaxiwayClosure {
@@ -81,7 +118,7 @@ export function waysClosed(n: Pick<Notam, "text">): string[] {
 export function stepClosed(step: TaxiStep, ways: readonly string[]): boolean {
   if (step.kind !== "way" || ways.length === 0) return false
   const shut = new Set(ways.map((w) => w.split(" ")[0]))
-  return step.text.toUpperCase().replace(/^(?:EXIT|VIA) /, "").split("/").some((x) => shut.has(x))
+  return step.text.toUpperCase().replace(/^(?:EXIT|VIA) /, "").replace(/\bOR\b/g, " ").split(/[^A-Z0-9]+/).some((x) => shut.has(x))
 }
 
 /** "A1, A2 … A12" as "A1–A12". */

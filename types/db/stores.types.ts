@@ -72,9 +72,10 @@ export interface DutyTimeDefaults {
   changes: DutyTimeChange[]
   /** Engine warm-up (`lib/briefing/warm-up.ts`): off longer than this, minutes… */
   warmUpAfterMin: number
-  /** …and the idle minutes past it and short of it; null until the pilot says. */
-  warmUpLongMin: number | null
-  warmUpShortMin: number | null
+  /** …what to do, and for which aircraft; the A320ceo's own remark. null = the manual's words. */
+  warmUpRemark: string | null
+  warmUpFor: "all" | "neo"
+  warmUpCeoRemark: string | null
   /** Not read: every duty is worked out by CAAS's Fifth Schedule. Kept because accounts store it. */
   regulationType?: "CAAS" | "FAA" | "EASA"
 }
@@ -174,8 +175,9 @@ export const DEFAULT_DUTY_TIME_DEFAULTS: DutyTimeDefaults = {
   minutesAfterIn: 30,
   changes: [],
   warmUpAfterMin: 120,
-  warmUpLongMin: null,
-  warmUpShortMin: null,
+  warmUpRemark: null,
+  warmUpFor: "all",
+  warmUpCeoRemark: null,
   regulationType: "CAAS",
 }
 
