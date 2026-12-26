@@ -4,6 +4,7 @@ import { warmFlightsCache } from "@/hooks/data/use-flights"
 import { warmScheduleCache } from "@/hooks/data/use-schedule"
 import { warmCurrenciesCache } from "@/hooks/data/use-currencies"
 import { warmDiscrepanciesCache } from "@/hooks/data/use-discrepancies"
+import { useDiscrepanciesAsking } from "@/hooks/data/use-flight-checks"
 import type React from "react"
 import { useState, useEffect, useImperativeHandle, useLayoutEffect, useRef, useCallback, memo, useMemo } from "react"
 import { usePathname, useRouter } from "next/navigation"
@@ -1439,7 +1440,20 @@ const SidebarNavItem = memo(function SidebarNavItem({
           row was selected ("Recently deleted"), so the row grew under the
           gravity blob as it landed. */}
       <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
+      {href === "/discrepancies" && <DiscrepanciesCount />}
     </Link>
+  )
+})
+
+/** What waits on the Discrepancies page, on its row: nothing where nothing does. */
+const DiscrepanciesCount = memo(function DiscrepanciesCount() {
+  const n = useDiscrepanciesAsking()
+  if (n === 0) return null
+  return (
+    <span className="-ml-1.5 -mr-1.5 flex-1 shrink-0 text-right text-xs font-medium tabular-nums text-status-warning">
+      {n}
+      <span className="sr-only"> to check</span>
+    </span>
   )
 })
 

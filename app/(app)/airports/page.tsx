@@ -29,7 +29,7 @@ import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-
 import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
-import { useDetailPanel } from "@/hooks/use-detail-panel";
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
@@ -631,7 +631,8 @@ export default function AirportsPage() {
     }
     // Create from state on both viewports — instant, no route mount.
     openCreatePanel();
-    if (!isDesktop) setSelectedAirportIcao(NEW_SENTINEL);
+    if (isDesktop) showDetailPanel();
+    else setSelectedAirportIcao(NEW_SENTINEL);
   }, [isDesktop, fieldType, router, addAirportUrl, openCreatePanel, setSelectedAirportIcao]);
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
@@ -646,7 +647,10 @@ export default function AirportsPage() {
   useEffect(() => {
     if (!wantsNew) return;
     router.replace("/airports", { scroll: false });
-    if (isDesktop) openCreatePanel();
+    if (isDesktop) {
+      showDetailPanel();
+      openCreatePanel();
+    }
   }, [wantsNew, isDesktop, router, openCreatePanel]);
 
   const showFastScroll = fastScrollItems.length > 1 && !debouncedSearchQuery.trim();

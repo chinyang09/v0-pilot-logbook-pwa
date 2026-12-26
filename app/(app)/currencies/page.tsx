@@ -12,7 +12,7 @@ import { Shield, Plus } from "lucide-react"
 import { useCurrencies } from "@/hooks/data"
 import { CurrencyCard, CurrencyDetailPanel } from "@/components/roster"
 import { PanelLoading } from "@/components/ui/page-loading"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import type { Currency, CurrencyWithStatus } from "@/types/entities/roster.types"
@@ -101,7 +101,8 @@ export default function CurrenciesPage() {
       />
     )
     // A phone has no panel beside the list: the sentinel opens the overlay.
-    if (!isDesktop) setSelectedId(NEW_SENTINEL)
+    if (isDesktop) showDetailPanel()
+    else setSelectedId(NEW_SENTINEL)
   }, [selectedId, isDesktop, setDetailContent, setSelectedId, showSaved, syncDetailPanel])
 
   const handleDelete = useCallback(

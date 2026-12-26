@@ -10,13 +10,14 @@
 
 import * as React from "react"
 import { Button } from "@/components/ui/button"
+import { RunwayChoice } from "@/components/runway-choice"
 import { FormSection } from "@/components/ui/form-section"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { useFlights } from "@/hooks/data/use-flights"
 import { useFlightChecks } from "@/hooks/data/use-flight-checks"
 import type { AirportCodes } from "@/lib/airports/airport-codes"
 import type { FlightCheck } from "@/lib/utils/flight-check"
-import { settleCheck, takeFix } from "@/lib/utils/settle-check"
+import { addMissingApproach, settleCheck, takeFix } from "@/lib/utils/settle-check"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /** A check's words in the pilot's own airport codes. */
@@ -39,7 +40,8 @@ export function FlightCheckBar({ flightId }: { flightId: string | undefined }) {
       {checks.map((c) => {
         const text = checkText(c, codes)
         return (
-          <div key={c.id} className="row-divider flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5" role="status">
+          <React.Fragment key={c.id}>
+          <div className="row-divider flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5" role="status">
             <span className="min-w-[60%] flex-1 text-sm text-status-warning">{text}</span>
             <span className="ml-auto flex shrink-0 gap-2">
               <Button size="sm" variant="outline" disabled={busy} onClick={() => run((f) => settleCheck(f, c, text))}>
@@ -52,6 +54,11 @@ export function FlightCheckBar({ flightId }: { flightId: string | undefined }) {
               )}
             </span>
           </div>
+          {/* Put right where it is said: the approaches are two screens down. */}
+          {c.kind === "approach" && !flight.approaches?.length && !flight.isLocked && (
+            <RunwayChoice icao={flight.arrivalIcao} label="ILS" onPick={(runway) => run((f) => addMissingApproach(f, runway))} />
+          )}
+          </React.Fragment>
         )
       })}
     </FormSection>

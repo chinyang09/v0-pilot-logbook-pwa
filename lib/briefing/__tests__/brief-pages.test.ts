@@ -171,6 +171,11 @@ describe("where the flight is", () => {
   it("a time worked out from OUT is only about right", () => {
     expect(flightProgress(f({ outTime: "11:09" }), plan, clock, at("12:24"))).toMatchObject({ about: true, elapsedMin: 60, page: "route" })
   })
+  it("seen off blocks by a source, nothing logged: the logbook's own time still leads", () => {
+    expect(flightProgress(f({}), plan, clock, at("11:15"), at("11:09")).page).toBe("departure")
+    expect(flightProgress(f({}), plan, clock, at("12:24"), at("11:09"))).toMatchObject({ about: true, elapsedMin: 60, page: "route" })
+    expect(flightProgress(f({ outTime: "11:09", offTime: "11:28" }), plan, clock, at("12:28"), at("10:00")).elapsedMin).toBe(60)
+  })
   it("a take-off after midnight UTC is the next day's", () => {
     expect(flightProgress(f({ outTime: "23:52", offTime: "00:07" }), plan, null, at("01:07", 24)).elapsedMin).toBe(60)
   })

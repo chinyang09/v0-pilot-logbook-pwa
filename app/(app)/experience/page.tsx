@@ -17,7 +17,7 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useExperience } from "@/hooks/data/use-experience"
 import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
@@ -145,7 +145,8 @@ export default function ExperiencePage() {
       />,
     )
     // A phone has no panel beside the list: the sentinel opens the overlay.
-    if (!isDesktop) setSelectedId(NEW_SENTINEL)
+    if (isDesktop) showDetailPanel()
+    else setSelectedId(NEW_SENTINEL)
   }, [selectedId, overlap, saveEntry, isDesktop, syncDetailPanel, setDetailContent, setSelectedId])
 
   const { authority } = preferences.logging

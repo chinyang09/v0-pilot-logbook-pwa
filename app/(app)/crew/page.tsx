@@ -32,7 +32,7 @@ import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-
 import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
-import { useDetailPanel } from "@/hooks/use-detail-panel";
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
@@ -488,7 +488,8 @@ export default function CrewPage() {
     // renders into the detail panel; mobile selects the sentinel so the
     // ?selected overlay opens with the same form.
     openCreatePanel();
-    if (!isDesktop) setSelectedCrewId(NEW_SENTINEL);
+    if (isDesktop) showDetailPanel();
+    else setSelectedCrewId(NEW_SENTINEL);
   }, [isDesktop, fieldType, returnUrl, flightId, searchQuery, router, openCreatePanel, setSelectedCrewId]);
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
@@ -508,7 +509,8 @@ export default function CrewPage() {
     // leave `?new=1` under it.
     window.history.replaceState(window.history.state, "", "/crew");
     openCreatePanel();
-    if (!isDesktop) setSelectedCrewId(NEW_SENTINEL);
+    if (isDesktop) showDetailPanel();
+    else setSelectedCrewId(NEW_SENTINEL);
   }, [wantsNew, isDesktop, openCreatePanel, setSelectedCrewId]);
 
   const handleToggleFavorite = useCallback(async (crewId: string) => {
