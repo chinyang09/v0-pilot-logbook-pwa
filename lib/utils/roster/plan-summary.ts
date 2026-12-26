@@ -22,12 +22,12 @@ export type AcceptedOperation<T extends ReconcilerOperation = ReconcilerOperatio
 
 /**
  * An op that would apply by itself but must be ASKED about: its times could
- * not be converted with confidence, or it is a flight the pilot deleted and
- * the report still carries. The review lists these under "Check", unticked,
+ * not be converted with confidence, it is a flight the pilot deleted and the
+ * report still carries, or an older roster's on a day a newer one has changed. The review lists these under "Check", unticked,
  * and an import that has any always opens the review.
  */
 export function needsAnswer(op: ReconcilerOperation): boolean {
-  if (op.kind === "create") return !!op.binned || !!op.sector.timesUncertain;
+  if (op.kind === "create") return !!op.binned || !!op.sector.timesUncertain || !!op.sector.superseded;
   return op.kind === "update_safe" && !!op.sector.timesUncertain;
 }
 

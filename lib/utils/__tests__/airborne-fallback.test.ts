@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { airborneTimes, flightTimeRepairPatch, isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations"
+import { airborneTimes, flightTimeRepairPatch, isReturnToRamp, recalculateFlightFields, wheelsTimes } from "@/lib/utils/flight-calculations"
 import type { Airport } from "@/types/entities/airport.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -106,5 +106,28 @@ describe("a return to ramp", () => {
     expect(out.dayLandings ?? 0).toBe(0)
     expect(out.nightTakeoffs ?? 0).toBe(0)
     expect(out.nightLandings ?? 0).toBe(0)
+  })
+})
+
+describe("the wheels, for the sun", () => {
+  it("a usual taxi off the gate times, across midnight too", () => {
+    expect(wheelsTimes({ outTime: "11:33", inTime: "13:34" })).toEqual({ off: "11:48", on: "13:28" })
+    expect(wheelsTimes({ outTime: "23:52", inTime: "00:03" })).toEqual({ off: "23:52", on: "00:03" })
+    expect(wheelsTimes({ outTime: "23:52", inTime: "02:03" })).toEqual({ off: "00:07", on: "01:57" })
+  })
+  it("whatever is logged first", () => {
+    expect(wheelsTimes({ outTime: "11:33", offTime: "11:40", inTime: "13:34" })).toEqual({ off: "11:40", on: "13:28" })
+    expect(wheelsTimes({ outTime: "11:33", offTime: "11:40", onTime: "13:20", inTime: "13:34" })).toMatchObject({ off: "11:40", on: "13:20" })
+  })
+})
+
+describe("a return to ramp off a report with no flight numbers", () => {
+  const row = { departureIata: "BKK", arrivalIata: "BKK", outTime: "13:39", inTime: "14:02", blockTime: "00:23", importSource: "logbook" as const }
+  it("is one too short to have flown, and only off that report", () => {
+    expect(isReturnToRamp(row)).toBe(true)
+    // Base training: an hour's circuits.
+    expect(isReturnToRamp({ ...row, blockTime: "03:11" })).toBe(false)
+    // A circuit logged by hand has no number either.
+    expect(isReturnToRamp({ ...row, importSource: undefined })).toBe(false)
   })
 })

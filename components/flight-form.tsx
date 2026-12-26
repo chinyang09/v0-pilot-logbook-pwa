@@ -64,6 +64,7 @@ import {
   calculateBlockTime,
   calculateFlightTime,
   airborneTimes,
+  wheelsTimes,
   calculateDayTime,
   calculateTakeoffsLandings,
   calculateRoleTimes,
@@ -1453,7 +1454,7 @@ function FlightFormImpl({
         : "00:00";
 
     // Off→on, or out→in when OFF/ON were not recorded (`airborneTimes`).
-    const airborne = airborneTimes({
+    const moved = {
       outTime: formData.outTime,
       offTime: formData.offTime,
       onTime: formData.onTime,
@@ -1463,7 +1464,12 @@ function FlightFormImpl({
       departureIata: formData.departureIata,
       arrivalIcao: formData.arrivalIcao,
       arrivalIata: formData.arrivalIata,
-    });
+      blockTime,
+      importSource: formData.importSource,
+    };
+    const airborne = airborneTimes(moved);
+    // The sun's question is asked of the wheels, not the gate.
+    const wheels = wheelsTimes(moved);
     const flightTime = airborne ? calculateFlightTime(airborne.off, airborne.on) : "00:00";
 
     let nightTime = "00:00";
@@ -1529,11 +1535,11 @@ function FlightFormImpl({
           nightTakeoffs: formData.nightTakeoffs ?? 0,
           nightLandings: formData.nightLandings ?? 0,
         }
-      : formData.date && airborne
+      : formData.date && wheels
         ? calculateTakeoffsLandings(
             formData.date,
-            airborne.off,
-            airborne.on,
+            wheels.off,
+            wheels.on,
             depAirport,
             arrAirport,
             formPilotFlying,
@@ -1617,6 +1623,7 @@ function FlightFormImpl({
     formData.flightNumber,
     formData.departureIata,
     formData.arrivalIata,
+    formData.importSource,
     formData.aircraftType,
     formData.picName,
     formData.sicName,

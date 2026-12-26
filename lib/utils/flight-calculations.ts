@@ -3,7 +3,8 @@
  * Handles automatic calculation of derived fields
  */
 
-import { calculateDuration, subtractHHMM, isValidHHMM, hhmmToMinutes } from "./time"
+import { calculateDuration, subtractHHMM, isValidHHMM, hhmmToMinutes, minutesToHHMM } from "./time"
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { isNight, calculateNightTimeComplete } from "./night-time"
 import type { Airport } from "@/types/entities/airport.types"
 import type { FlightLog, Approach, PilotRole, ManualOverrides } from "@/types/entities/flight.types"
@@ -53,6 +54,8 @@ export function airborneTimes(f: {
   departureIata?: string | null
   arrivalIcao?: string | null
   arrivalIata?: string | null
+  blockTime?: string | null
+  importSource?: FlightLog["importSource"] | null
 }): { off: string; on: string; fromGate: boolean } | null {
   const ok = (t: string | null | undefined): t is string => !!t && isValidHHMM(t)
   if (ok(f.offTime) && ok(f.onTime)) return { off: f.offTime, on: f.onTime, fromGate: false }
@@ -64,12 +67,38 @@ export function airborneTimes(f: {
 }
 
 /**
+ * When the wheels left and met the ground, for the SUN alone: OFF and ON where
+ * they are logged, else the gate time and a usual taxi. Off blocks at dusk and
+ * airborne a quarter of an hour later is a night takeoff; read at the gate, 5 of
+ * the owner's 7 flights at dawn or dusk came out wrong, two of them over a
+ * company figure that was right (27 Dec 2026). Never a time shown or stored.
+ */
+export function wheelsTimes(f: Parameters<typeof airborneTimes>[0]): { off: string; on: string } | null {
+  const airborne = airborneTimes(f)
+  if (!airborne?.fromGate) return airborne
+  const out = hhmmToMinutes(airborne.off)
+  const block = (hhmmToMinutes(airborne.on) - out + 1440) % 1440
+  const taxis = block > TAXI_OUT_MIN + TAXI_IN_MIN
+  const at = (min: number) => minutesToHHMM(((min % 1440) + 1440) % 1440)
+  const logged = (t: string | null | undefined) => (t && isValidHHMM(t) ? t : null)
+  return {
+    off: logged(f.offTime) ?? (taxis ? at(out + TAXI_OUT_MIN) : airborne.off),
+    on: logged(f.onTime) ?? (taxis ? at(out + block - TAXI_IN_MIN) : airborne.on),
+  }
+}
+
+/** Longest block a row of the crew logbook report is read as one for: no airliner takes off, comes round and taxis in inside it. */
+const RETURN_TO_RAMP_MAX_MIN = 30
+
+/**
  * A RETURN TO RAMP — the company's "627R": the aeroplane pushed back and came
  * back to the stand before take-off. It is the flight number with an R, from
  * and to the same airport, with no OFF/ON. The company counts its block time
  * (the schedule report's Block Hours include it) but no landing, so it is
  * logged with its block and no flight time, takeoff or landing. The R is
  * required: a circuit flight also starts and ends at one airport, and does fly.
+ * The crew logbook report prints no numbers: a row of ITS is told by a block too
+ * short to have flown in (never a flight entered by hand, which may be a circuit).
  */
 export function isReturnToRamp(f: {
   flightNumber?: string | null
@@ -79,8 +108,12 @@ export function isReturnToRamp(f: {
   departureIata?: string | null
   arrivalIcao?: string | null
   arrivalIata?: string | null
+  blockTime?: string | null
+  importSource?: FlightLog["importSource"] | null
 }): boolean {
-  if (!/\dR$/i.test((f.flightNumber || "").trim())) return false
+  const number = (f.flightNumber || "").trim()
+  const block = hhmmToMinutes(f.blockTime || "00:00")
+  if (number ? !/\dR$/i.test(number) : f.importSource !== "logbook" || block <= 0 || block > RETURN_TO_RAMP_MAX_MIN) return false
   if (f.offTime || f.onTime) return false
   const dep = (f.departureIcao || f.departureIata || "").toUpperCase()
   const arr = (f.arrivalIcao || f.arrivalIata || "").toUpperCase()
@@ -485,11 +518,12 @@ export function recalculateFlightFields(
   const shouldCalcTO = !overrides.dayTakeoffs && !overrides.nightTakeoffs
   const shouldCalcLdg = !overrides.dayLandings && !overrides.nightLandings
 
-  if ((shouldCalcTO || shouldCalcLdg) && flight.date && airborne) {
+  const wheels = wheelsTimes(flight)
+  if ((shouldCalcTO || shouldCalcLdg) && flight.date && wheels) {
     const toLdg = calculateTakeoffsLandings(
       flight.date,
-      airborne.off,
-      airborne.on,
+      wheels.off,
+      wheels.on,
       depAirport,
       arrAirport,
       flight.pilotFlying ?? inferPilotFlying(flight),

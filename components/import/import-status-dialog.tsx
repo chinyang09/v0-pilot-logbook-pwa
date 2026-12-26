@@ -58,6 +58,7 @@ export function ImportStatusDialog({
   totals,
   changes,
   documents,
+  notes,
   question,
   onDone,
 }: {
@@ -72,6 +73,8 @@ export function ImportStatusDialog({
   changes?: RosterChange[];
   /** What it did about the pilot's documents. */
   documents?: DocumentChange[];
+  /** What it could not settle by itself, a sentence each. */
+  notes?: string[];
   question?: ImportQuestion | null;
   onDone: () => void;
 }) {
@@ -177,6 +180,14 @@ export function ImportStatusDialog({
 
         {summary && !errorMsg && !progress && !asking && (
           <p className="mt-4 text-sm text-foreground">{summary}</p>
+        )}
+
+        {notes && notes.length > 0 && summary && !errorMsg && !progress && !asking && (
+          <ul className="mt-3 max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain text-sm text-muted-foreground" aria-label="Notes">
+            {notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
         )}
 
         {changes && changes.length > 0 && summary && !errorMsg && !progress && !asking && (

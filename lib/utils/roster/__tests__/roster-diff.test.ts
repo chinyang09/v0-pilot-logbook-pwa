@@ -13,8 +13,7 @@ import {
   rosterByDay,
   rosterChanges,
   speaksFor,
-  type ReportDays,
-} from "../roster-diff"
+  type ReportDays, markSuperseded, newestScheduleReport } from "../roster-diff"
 
 const REPORT: ReportDays = {
   range: { start: "2026-12-01", end: "2026-12-31" },
@@ -176,5 +175,29 @@ describe("rosterChanges", () => {
   it("a new month is a new roster, not a list of changes", () => {
     expect(rosterChanges(by([], []), by([flight({})], [entry("2026-12-20", "LOFF")]))).toEqual([])
     expect(rosterChanges(by([], [entry("2026-12-20", "LOFF")]), by([flight({})], [entry("2026-12-20", "LOFF")]))).toEqual([])
+  })
+})
+
+describe("an older roster read again", () => {
+  const OCT7 = Date.parse("2026-10-07T00:00:00Z")
+  const OCT16 = Date.parse("2026-10-16T09:00:00Z")
+  const swapped = { id: "f", date: "2026-10-16", scheduledOut: "07:25", scheduleReportAt: OCT16 } as unknown as FlightLog
+  const sector = { date: "2026-10-16", scheduledOut: "10:10", scheduledIn: "15:05" }
+  const held = { entries: [], flights: [swapped], report: { offsetMin: 480 }, generatedAt: OCT7 }
+
+  it("marks a flight still ahead on a day a newer one has changed, never one it says was flown", () => {
+    expect(markSuperseded([sector], held)[0].superseded).toBe(true)
+    expect(markSuperseded([{ ...sector, actualOut: "10:12" }], held)[0]).not.toHaveProperty("superseded")
+    expect(markSuperseded([{ ...sector, date: "2026-10-20" }], held)[0]).not.toHaveProperty("superseded")
+    expect(markSuperseded([sector], { ...held, generatedAt: OCT16 + 1 })[0]).not.toHaveProperty("superseded")
+  })
+  it("the way back goes with the way out, past midnight at home", () => {
+    const back = { date: "2026-10-16", scheduledOut: "16:05", scheduledIn: "20:40" }
+    const next = { date: "2026-10-17", scheduledOut: "22:00", scheduledIn: "23:30" }
+    expect(markSuperseded([sector, back, next], held).map((s) => !!s.superseded)).toEqual([true, true, false])
+  })
+  it("knows the newest report from what every device synced, not from this one's memory", () => {
+    expect(newestScheduleReport([], [swapped])).toBe(OCT16)
+    expect(newestScheduleReport([], [])).toBe(0)
   })
 })

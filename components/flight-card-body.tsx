@@ -57,12 +57,15 @@ function Slot({
   format = (v: string) => v,
   placeholder = "",
   className,
+  wraps = false,
 }: {
   diff?: FieldDiff;
   current?: string;
   format?: (v: string) => string;
   placeholder?: string;
   className?: string;
+  /** Words that may run onto a second line, not a figure. */
+  wraps?: boolean;
 }) {
   if (!diff) {
     const v = (current || "").trim();
@@ -71,12 +74,13 @@ function Slot({
   // No block yet is a blank, not a figure struck out.
   const from = diff.field === "blockTime" && diff.from === "00:00" ? "" : (diff.from || "").trim();
   return (
-    <span className={cn("inline-flex items-baseline gap-1", className)}>
+    <span className={cn(!wraps && "inline-flex items-baseline gap-1", className)}>
       {from && (
         <span className="font-normal text-muted-foreground line-through decoration-muted-foreground/60">
           {format(from)}
         </span>
       )}
+      {wraps && from && " "}
       <span className="text-primary">{format(diff.to)}</span>
     </span>
   );
@@ -239,6 +243,12 @@ export function FlightCardBody({
 
   const blockDiff = d("blockTime");
   const pfDiff = d("pilotFlying");
+  // A new captain is two names on one line: the review's card grows for them
+  // (a plain list; the logbook's, where every card is one height, has no diffs).
+  const crewDiff = Boolean(d("picName") || d("sicName"));
+  // An OUT or IN and the block that follows it, each struck out beside the new
+  // one, are five figures where three fit.
+  const crowded = Boolean(blockDiff && (outDiff || inDiff));
 
   // `reg, type` on the left of the meta row. The flight number used to sit in
   // this same list; it now has the right-hand side to itself, directly above
@@ -291,7 +301,7 @@ export function FlightCardBody({
               must therefore never depend on its content: empty Slots collapse
               to 0, and an icon or a span without its own `leading` inherits a
               taller line box than its neighbours. */}
-          <div className={cn("flex h-6 items-center justify-between gap-1 text-base leading-tight", diffs && "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]")}>
+          <div className={cn("flex h-6 items-center justify-between gap-1 text-base leading-tight", diffs && "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]", crowded && "[&>div>span]:text-[13px] [&>span]:text-[13px]")}>
             <span
               className={cn(
                 "text-base font-semibold leading-tight",
@@ -410,7 +420,7 @@ export function FlightCardBody({
             beside it used to inherit the page's taller line height, so a card
             with a ☾ 1N chip came out ~3px taller than one without, and the
             logbook showed two different gaps between cards. */}
-        <div className="flex h-[1.25em] items-center justify-between mt-0.5 text-[13px] leading-tight">
+        <div className={cn("mt-0.5 flex justify-between text-[13px] leading-tight", crewDiff ? "min-h-[1.25em] items-start" : "h-[1.25em] items-center")}>
           <div
             className={cn(
               "flex flex-1 min-w-0 overflow-hidden text-[13px] leading-tight",
@@ -422,11 +432,11 @@ export function FlightCardBody({
             {/* Diff variant uses inline flow (not a gapped flex row) so the
                 comma sits tight against the preceding name, rather than
                 reading "Bennet , Self". */}
-            {diffs && (d("picName") || d("sicName")) ? (
+            {crewDiff ? (
               <span className="min-w-0">
-                {d("picName") ? <Slot diff={d("picName")} /> : crewNames[0]}
+                {d("picName") ? <Slot diff={d("picName")} wraps /> : crewNames[0]}
                 {(d("sicName") || crewNames[1]) && <span>, </span>}
-                {d("sicName") ? <Slot diff={d("sicName")} /> : crewNames[1]}
+                {d("sicName") ? <Slot diff={d("sicName")} wraps /> : crewNames[1]}
               </span>
             ) : (
               // Each name keeps its natural width and only SHRINKS (truncating)

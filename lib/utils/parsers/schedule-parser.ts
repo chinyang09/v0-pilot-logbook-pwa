@@ -19,6 +19,7 @@
  * and always proceed — only flight operations go through the review modal.
  */
 
+import { notYours, reportSubjects } from "./shared/report-subject";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 import { isBackupCode, isDateOnlyDuty } from "@/lib/utils/roster/duty-runs";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
@@ -65,7 +66,7 @@ import {
 import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import { codeConflictMessage, enrichAirportBatch } from "./shared/airport-enricher";
 import { icaoForIataAt, isReassignedIata } from "@/lib/airports/code-changes";
-import { isWithdrawnFlight, type ReportDays } from "@/lib/utils/roster/roster-diff";
+import { isWithdrawnFlight, type ReportDays, markSuperseded } from "@/lib/utils/roster/roster-diff";
 import { warningDaysFor } from "@/lib/utils/roster/currency-import";
 import { readReportTotals, type ReportTotals } from "@/lib/utils/roster/report-totals";
 import {
@@ -232,19 +233,7 @@ interface ParsedHeader {
 
 /** The header's crew line — e.g. "9766 Lim Chin Yang SIN-FO-32N". */
 function readCrewLine(rows: NormalizedRow[]): PlannedImport["crewMember"] {
-  for (const { raw: line } of rows.slice(0, 10)) {
-    const match = line.match(/^(\d+)\s+(.+?)\s+([A-Z]{3})-(\w+)-(\w+)/);
-    if (match) {
-      return {
-        crewId: match[1],
-        name: match[2].trim(),
-        base: match[3],
-        role: match[4],
-        aircraftType: match[5],
-      };
-    }
-  }
-  return { crewId: "", name: "", base: "", role: "", aircraftType: "" };
+  return reportSubjects(rows.slice(0, 10))[0] ?? { crewId: "", name: "", base: "", role: "", aircraftType: "" };
 }
 
 /**
@@ -1124,16 +1113,9 @@ export async function parseScheduleCSV(
     // Only refused when BOTH ids are present and disagree. A missing id on
     // either side is an unknown, not a mismatch, and blocking on an unknown
     // would break a legitimate import for a pilot who never set their crew id.
-    const reportCrewId = (header.crewInfo.crewId || "").trim();
-    const myCrewId = (currentUser.crewId || "").trim();
-    if (reportCrewId && myCrewId && reportCrewId !== myCrewId) {
-      plan.errors.push({
-        line: 0,
-        message:
-          `This report belongs to crew ${reportCrewId}${
-            header.crewInfo.name ? ` (${header.crewInfo.name})` : ""
-          }, but you are ${myCrewId}. Nothing was imported.`,
-      });
+    const refused = notYours(header.crewInfo, currentUser.crewId);
+    if (refused) {
+      plan.errors.push({ line: 0, message: refused });
       return plan;
     }
 
@@ -1389,7 +1371,12 @@ export async function parseScheduleCSV(
     );
 
     const operations = reconcileRoster({
-      sectors: parsedSectors,
+      sectors: markSuperseded(parsedSectors, {
+        entries: (await userDb.scheduleEntries?.toArray()) ?? [],
+        flights: allFlights,
+        report: plan.rosterDays,
+        generatedAt: plan.generatedAt,
+      }),
       existingFlights: flightsInRange,
       binnedFlights: allFlights.filter((f) => !isLiveFlight(f) && inWindow(f.date, matchWindow)),
       csvDateRange: { start: rangeStart, end: rangeEnd },

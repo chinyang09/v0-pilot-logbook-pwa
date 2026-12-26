@@ -11,7 +11,8 @@
  * what is missing: the server's plan keeps no backups.
  * Where a report and the logbook differ is a page of its own, a row under the
  * import that found it. Between them, the months ahead as a pilot reads a new roster, what the last
- * report changed, and the next days as a message for home.
+ * report changed, the company's crew logbook beside the pilot's own, and the
+ * next days as a message for home.
  * Briefings are reached from the flight they belong to (the logbook card's
  * right swipe, the Flight Deck's flights card), not listed here.
  */
@@ -27,6 +28,7 @@ import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
 import { MonthAhead } from "@/components/import/month-ahead"
 import { ShareRoster } from "@/components/import/share-roster"
+import { CompanyLogbook } from "@/components/import/company-logbook"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { useDiscrepancies, useFlightChecks, usePersonnel } from "@/hooks/data"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
@@ -285,6 +287,7 @@ export default function ImportPage() {
                 {roster.documents && roster.documents.length > 0 && <DocumentChangesList documents={roster.documents} rowClassName="row-divider px-4 py-3" />}
               </FormSection>
             )}
+            <CompanyLogbook flights={flights} />
           </div>
         </div>
       </div>
