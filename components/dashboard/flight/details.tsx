@@ -799,7 +799,7 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
             `doc-${l.id}`,
             l.name,
             // With its year: a licence valid to 2030 is not "1 Jun".
-            l.lapsesBeforeDuty ? "before duty" : formatDay(l.expiryDate, { weekday: false }),
+            l.lapsesBeforeDuty ? "before duty" : l.lapsesInDuty ? "in duty" : formatDay(l.expiryDate, { weekday: false }),
             l.figure,
             l.state,
           )}

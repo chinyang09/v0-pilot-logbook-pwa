@@ -1956,7 +1956,7 @@ export function currencyRows(brief: FlightBrief): CurrencyRow[] {
     name: l.name,
     short: l.code && l.code.length < l.name.length ? l.code : undefined,
     state: l.state,
-    figure: l.lapsesBeforeDuty ? `${l.figure} · before duty` : l.figure,
+    figure: l.lapsesBeforeDuty ? `${l.figure} · before duty` : l.lapsesInDuty ? `${l.figure} · in duty` : l.figure,
     ymd: l.expiryDate || null,
   }))
   // Recency first whatever its state; then the documents, most pressing first.

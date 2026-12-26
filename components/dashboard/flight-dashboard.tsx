@@ -653,10 +653,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const zulu = display?.useZuluTime !== false
   const dayKeyOf = React.useCallback((ms: number) => displayDayKey(ms, zulu), [zulu])
   const todayKey = dayKeyOf(now)
+  const dutyInMs = expected[expected.length - 1]?.arriveMs ?? null
   const currencyAsOfMs = index !== 0 && dutyAtMs !== null ? dutyAtMs : null
   const currency = React.useMemo(
-    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now),
-    [currencies, dutyAtMs, currencyAsOfMs, now],
+    () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now, dutyInMs),
+    [currencies, dutyAtMs, currencyAsOfMs, now, dutyInMs],
   )
   // A standby is kept at home base: its airport is the one a call-out flies
   // from (the owner, round 52: a standby left the airport tile's cells empty).
@@ -825,6 +826,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       authority,
       duty: {
         atMs: dutyAtMs,
+        inMs: dutyInMs,
         current,
         choices,
         index,
@@ -871,7 +873,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

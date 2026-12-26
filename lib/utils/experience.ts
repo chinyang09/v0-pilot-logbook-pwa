@@ -108,13 +108,14 @@ export const landingsOf = (c: Partial<Counts>): number => (c.dayLandings ?? 0) +
 
 /**
  * Signed by someone who can certify it: the captain, or the instructor or
- * examiner on the flight. The co-pilot's own signature certifies nothing.
+ * examiner on the flight. The co-pilot's own signature certifies nothing, nor
+ * a relief pilot's.
  */
 export function isCertified(f: Pick<FlightLog, "signature">): boolean {
   const s = f.signature
   if (!s) return false
   const role = (s.signerRole ?? "").toLowerCase()
-  return role !== "sic" && role !== "student"
+  return role !== "sic" && role !== "student" && role !== "relief"
 }
 
 /**

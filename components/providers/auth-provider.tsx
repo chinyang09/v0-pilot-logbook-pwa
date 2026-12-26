@@ -130,11 +130,9 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
  * Keep the IndexedDB session mirror's expiry in step with the server's.
  *
  * The server slides a session's expiry forward on access; the mirror was only
- * written at login, so on a device in daily use it aged out at exactly 30 days
- * while the server session was still perfectly good. `getUserSession()` DELETES
- * an expired mirror, so the next cold start found nothing and sent the user to
- * the login screen — and the sync engine lost its bearer token at the same
- * moment. Only ever extends; it never shortens a live mirror.
+ * written at login, so on a device in daily use it read as run out at exactly
+ * 30 days while the server session was still perfectly good, and every sync
+ * asked for a sign-in first. Only ever extends; it never shortens it.
  */
 async function refreshLocalSessionExpiry(expiresAt: number | undefined): Promise<void> {
   if (!expiresAt) return

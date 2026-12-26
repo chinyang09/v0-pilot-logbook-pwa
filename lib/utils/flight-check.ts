@@ -17,7 +17,7 @@
  * | times | hours from its schedule, or longer on the ground between Off and Out, On and In, than anyone taxies |
  * | landing | pilot flying with no takeoff and no landing, or monitoring with one |
  * | crew | one name in both seats, or the pilot's seat and role at odds |
- * | approach | flown at an airport this flight did not land at |
+ * | approach | at an airport this flight did not land at; none on a leg flown, where the legs flown round it have one; one on a leg monitored, where the others have none |
  *
  * PURE. One pass over the list to index it, then each flight on its own.
  */
@@ -87,6 +87,8 @@ interface Index {
   chained: boolean
   /** An aeroplane taken out is the one brought back. */
   sameAeroplane: boolean
+  /** Legs flown and not logged with the approach nearly every one round them has; legs monitored and logged with one. */
+  approachOdd: Set<string>
 }
 
 const bump = (m: Map<string, Map<string, number>>, k: string, v: string) => {
@@ -109,6 +111,31 @@ function quickTurn(a: FlightLog | undefined, b: FlightLog | undefined): b is Fli
   return turnaround(a, b) && offBlocks(b!)! - expectedInMs(a!)! < 4 * 3_600_000
 }
 
+/** How many legs round one say what this logbook does, half before and half after where there are. */
+const HABIT_LEGS = 20
+const HABIT = 0.85
+
+/**
+ * A habit changes: the owner logs an approach on every leg flown since March
+ * 2026 and on none before. So it is read off the legs round each one. The last
+ * leg flown is still being finished.
+ */
+function approachesOutOfHabit(order: readonly FlightLog[]): Set<string> {
+  const odd = new Set<string>()
+  const flown = order.filter((f) => getEntryType(f) === "flight" && f.outTime && f.inTime && f.departureIcao !== f.arrivalIcao)
+  const last = flown[flown.length - 1]?.id
+  for (const pf of [true, false]) {
+    const legs = flown.filter((f) => !!f.pilotFlying === pf)
+    legs.forEach((f, i) => {
+      if (((f.approaches?.length ?? 0) > 0) === pf || f.id === last) return
+      const from = Math.max(0, Math.min(i - HABIT_LEGS / 2, legs.length - 1 - HABIT_LEGS))
+      const round = legs.slice(from, from + HABIT_LEGS + 1).filter((x) => x !== f)
+      if (round.length >= HABIT_LEGS / 2 && round.filter((x) => ((x.approaches?.length ?? 0) > 0) === pf).length / round.length >= HABIT) odd.add(f.id)
+    })
+  }
+  return odd
+}
+
 export function indexFlights(flights: readonly FlightLog[]): Index {
   const inTime = flights
     .filter((f) => f.deletedAt == null && getEntryType(f) !== "simulator")
@@ -116,7 +143,7 @@ export function indexFlights(flights: readonly FlightLog[]): Index {
     .sort((a, b) => a.ms - b.ms)
     .map((x) => x.f)
   const order = inFlownOrder(inTime, (f) => f)
-  const ix: Index = { order, at: new Map(order.map((f, i) => [f.id, i])), routesOfNumber: new Map(), numbersOfRoute: new Map(), typesOfReg: new Map(), regs: new Map(), blocks: new Map(), paired: false, chained: false, sameAeroplane: false }
+  const ix: Index = { order, at: new Map(order.map((f, i) => [f.id, i])), routesOfNumber: new Map(), numbersOfRoute: new Map(), typesOfReg: new Map(), regs: new Map(), blocks: new Map(), paired: false, chained: false, sameAeroplane: false, approachOdd: approachesOutOfHabit(order) }
   let pairs = 0
   let plusOne = 0
   let links = 0
@@ -259,6 +286,7 @@ export function checkFlight(f: FlightLog, ix: Index): FlightCheck[] {
     else if (sic === "self" && f.pilotRole === "PIC") add("crew", "sic/PIC", "You are in the co-pilot's seat, and logged as PIC")
 
     const astray = f.approaches?.find((a) => a.airport && f.arrivalIcao && a.airport.toUpperCase() !== f.arrivalIcao.toUpperCase())
+    if (ix.approachOdd.has(f.id)) add("approach", f.pilotFlying ? "PF/none" : `PM/${f.approaches.length}`, f.pilotFlying ? "Pilot flying, with no approach logged" : "Pilot monitoring, with an approach logged")
     if (astray) add("approach", astray.airport!, `The ${astray.type} is at ${astray.airport}`, { label: `Use ${f.arrivalIcao}`, patch: { approaches: f.approaches.map((a) => (a === astray ? { ...a, airport: f.arrivalIcao } : a)) } })
   }
   return out

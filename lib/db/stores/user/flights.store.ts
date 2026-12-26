@@ -33,6 +33,7 @@ import {
   isAirportTableSeeded,
 } from "../reference/airports.store"
 import { formatDay } from "@/lib/utils/date"
+import { figuresToSign } from "@/lib/utils/signed-figures"
 import { ensureDiscrepancy, resolveDiscrepancy } from "./discrepancies.store"
 import {
   IATA_REASSIGNMENTS,
@@ -351,7 +352,7 @@ export async function signFlights(ids: readonly string[], signature: FlightSigna
   for (const id of ids) {
     const f = await userDb.flights.get(id)
     if (!f || !isLiveFlight(f) || f.signature || f.isLocked) continue
-    if (await updateFlight(id, { signature })) signed.push(id)
+    if (await updateFlight(id, { signature: { ...signature, certified: figuresToSign(f) } })) signed.push(id)
   }
   return signed
 }

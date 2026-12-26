@@ -75,10 +75,9 @@ export async function GET() {
         // The server SLIDES this expiry forward on every access past a day, but
         // the client's IndexedDB mirror was only ever written at login. On a
         // device in daily use the server session lives indefinitely while the
-        // mirror silently aged out at exactly 30 days — and `getUserSession()`
-        // deletes an expired mirror, so the next cold start found no session
-        // and demanded a fresh login for no reason the user could see. Reporting
-        // the real expiry lets the client keep its mirror in step.
+        // mirror aged out at exactly 30 days, and each sync asked for a sign-in
+        // for no reason the user could see. Reporting the real expiry lets the
+        // client keep its mirror in step.
         expiresAt: expiresAt.getTime(),
         recoveryLogin: session.recoveryLogin || false,
       },

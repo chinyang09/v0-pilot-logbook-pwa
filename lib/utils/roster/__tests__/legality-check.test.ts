@@ -195,6 +195,9 @@ describe("the duty itself", () => {
     expect(r.problems).toMatchObject([{ rule: "document", text: "Medical expired by then" }])
     const lastDay = checkLegality({ duties: [], flightsById: new Map(), currencies: [medical], asked: [ask("2026-12-26", "00:00", "08:00")] })
     expect(lastDay.legal).toBe(true)
+    // Lands at 0100 at home the day after its last one.
+    const over = checkLegality({ duties: [], flightsById: new Map(), currencies: [medical], asked: [ask("2026-12-26", "08:00", "17:00")] })
+    expect(over.problems).toMatchObject([{ rule: "document", text: "Medical expires before you land" }])
   })
 
   it("guesses the flight time from the times", () => {

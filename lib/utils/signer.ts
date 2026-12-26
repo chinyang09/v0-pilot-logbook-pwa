@@ -8,7 +8,8 @@ import type { SignerRole } from "@/types/entities/flight.types"
  * it is while somebody else is aboard, whose own signature certifies nothing.
  */
 export function likelySigner<T extends { role: SignerRole; self?: boolean }>(crew: readonly T[]): T | null {
-  const others = crew.filter((c) => !c.self)
+  // A relief pilot certifies nothing either.
+  const others = crew.filter((c) => !c.self && c.role !== "relief")
   return (
     others.find((c) => c.role === "pic") ??
     others.find((c) => c.role === "instructor") ??

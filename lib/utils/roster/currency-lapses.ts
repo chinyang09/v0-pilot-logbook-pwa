@@ -10,7 +10,7 @@
  *
  * | | finding |
  * |---|---|
- * | a duty that FLIES on or after the lapse | a violation, on that duty — the first one only |
+ * | a duty with a sector still in the air at the lapse, or after it | a violation, on that duty — the first one only |
  * | otherwise, a lapse within its own warning window, ahead | a caution, on the lapse |
  *
  * Only a duty with an operated or positioning sector counts: a simulator
@@ -74,7 +74,16 @@ export function currencyLapses(currencies: readonly Currency[]): CurrencyLapse[]
 /** The last valid day, short. The row's text already names the document. */
 const dayOf = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
 
-const flies = (b: DutyBlock) => b.kind === "flight" && b.sectors.some((s) => !s.simulator)
+/**
+ * The first sector of a duty flown past a document's last instant, or null: one
+ * that lands after midnight at home on the last valid day is flown on an
+ * expired document from midnight on, though its duty began on a valid one (it
+ * was judged by the duty's report, and only "expires" was said — Dec 2026).
+ */
+export function sectorPast(b: Pick<DutyBlock, "kind" | "startMs" | "sectors">, lapseMs: number): DutyBlock["sectors"][number] | null {
+  if (b.kind !== "flight") return null
+  return b.sectors.find((s) => !s.simulator && (b.startMs >= lapseMs || s.inMs > lapseMs)) ?? null
+}
 
 /**
  * What the documents mean for the duties drawn: a duty flown on an expired
@@ -86,17 +95,19 @@ export function currencyFindings(
   blocks: readonly DutyBlock[],
   nowMs: number,
 ): CurrencyFinding[] {
-  const ahead = blocks.filter((b) => flies(b) && b.endMs >= nowMs).sort((a, b) => a.startMs - b.startMs)
+  const ahead = blocks.filter((b) => b.endMs >= nowMs).sort((a, b) => a.startMs - b.startMs)
   const out: CurrencyFinding[] = []
   for (const c of currencies) {
     if (c.deletedAt != null) continue
     const lapseMs = lapseOf(c.expiryDate)
     if (lapseMs === null) continue
     const name = (c.description || c.code || "Currency").trim()
-    const hit = ahead.find((b) => b.startMs >= lapseMs)
+    const hit = ahead.find((b) => sectorPast(b, lapseMs))
     if (hit) {
-      const what = hit.sectors.find((s) => !s.simulator)?.flightNumber || hit.route || "Duty"
-      out.push({ key: `cur-${c.id}`, atMs: hit.startMs, severity: "violation", text: `${what} after ${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
+      const sector = sectorPast(hit, lapseMs)!
+      const what = sector.flightNumber || hit.route || "Duty"
+      const lands = sector.outMs < lapseMs ? "lands after" : "after"
+      out.push({ key: `cur-${c.id}`, atMs: hit.startMs, severity: "violation", text: `${what} ${lands} ${name} expires`, source: `Valid to ${dayOf(c.expiryDate)}` })
     } else if (lapseMs >= nowMs && lapseMs - nowMs <= Math.max(1, c.warningDays || 30) * DAY) {
       // Dated by the MIDDLE of its last valid day at home: at the lapse, 00:00
       // the day after, it read "1 Feb" over a Currencies page saying 31 Jan,

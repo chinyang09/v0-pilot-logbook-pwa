@@ -31,7 +31,7 @@ import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty
 import { analyseDaysOff, MAX_CONSECUTIVE_WORK_DAYS, type DaysOffFinding } from "@/lib/utils/roster/days-off"
 import { buildDutyTimeline, dutyName, type DutyBlock, type RestBefore } from "@/lib/utils/roster/duty-timeline"
 import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
-import { lapseOf } from "@/lib/utils/roster/currency-lapses"
+import { lapseOf, sectorPast } from "@/lib/utils/roster/currency-lapses"
 import {
   applyAcclimatisation,
   calculateAllRestPeriods,
@@ -396,8 +396,9 @@ export function checkLegality({
     for (const c of currencies) {
       if (c.deletedAt != null) continue
       const lapse = lapseOf(c.expiryDate)
-      if (lapse === null || block.startMs < lapse) continue
-      problems.push({ key: `doc-${block.id}-${c.id}`, rule: "document", severity: "violation", atMs: block.startMs, text: `${(c.description || c.code || "A document").trim()} expired by then` })
+      const during = lapse !== null && block.startMs < lapse && !!sectorPast(block, lapse)
+      if (lapse === null || (block.startMs < lapse && !during)) continue
+      problems.push({ key: `doc-${block.id}-${c.id}`, rule: "document", severity: "violation", atMs: block.startMs, text: `${(c.description || c.code || "A document").trim()} ${during ? "expires before you land" : "expired by then"}` })
     }
   }
 

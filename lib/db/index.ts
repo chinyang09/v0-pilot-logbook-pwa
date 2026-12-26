@@ -101,7 +101,6 @@ export {
 export {
   saveUserSession,
   getUserSession,
-  clearUserSession,
 } from "./stores/user/sessions.store";
 
 export {
