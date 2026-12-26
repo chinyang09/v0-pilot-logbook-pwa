@@ -16,7 +16,7 @@
  * | times | "13:08, Dec 15", LOCAL at that end, no year — the end's `…DateTime` carries the offset and the year |
  * | offset | "-00:00" on a flight it holds only the SCHEDULE of (a return leg, any flight days ahead), its times still local; or no `…DateTime` at all. That is "not known", never UTC: the caller's offset, else worked out from the other end and the `duration` |
  * | gives | status; gate, terminal at each end, the baggage belt; scheduled, estimated; ONE actual time per end, the latest event (OUT, then OFF in its place; ON, then "IN"); the type ("32N", "Airbus A320neo"); and `previousFlight` — the flight this aeroplane flies in on, at ANY airport |
- * | its times | checked against the status page's four recorded times (14–15 Dec 2026): OFF and ON to the minute; its arrival "at gate" time is the IN at CGK and the LANDING at DPS (05:03Z where the IN was 05:07Z) — so OUT and IN from it are ESTIMATES (`flightViewTimes`) |
+ * | its times | checked against the status page's four recorded times (14–15 Dec 2026): OFF and ON to the minute; its arrival "at gate" time is the IN at CGK, BKK and HKG and the LANDING at DPS, DAD and MNL (26 Dec 2026) — so OUT and IN from it are ESTIMATES (`flightViewTimes`) |
  * | lacks | the registration, the stand, the onward flight (worked out: `isOnwardOf`) |
  *
  * Read by NAME, never by position; an answer that is not that JSON REJECTS,
@@ -26,6 +26,7 @@
  */
 
 import type { FlightTimesRecord, FlightTimesStatus } from "./flightstats"
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "./taxi"
 
 export const FLIGHTVIEW_API = "https://app-api.flightview.com/api"
 const SITE = "https://www.flightview.com"
@@ -48,7 +49,7 @@ export interface FlightViewEnd {
   /** ISO UTC, null where not given. */
   scheduled: string | null
   estimated: string | null
-  /** OUT at the departure, IN at the arrival — recorded. */
+  /** The OUT at the departure, until take-off; the IN at the arrival, or at some airports the landing. */
   gateTime: string | null
   /** OFF at the departure, ON at the arrival — recorded. */
   runwayTime: string | null
@@ -288,12 +289,19 @@ export function isOnwardOf(candidate: FlightViewFlight, ours: { flightNumber: st
 
 /**
  * The record as the logbook's tracked-times record (`FlightTimesRecord`): OFF
- * and ON RECORDED; OUT and IN only ESTIMATES (`derived`) — its arrival "at
- * gate" time is the landing at an airport without gate times, and a recorded
- * time from the status page always beats it (`mergeFlightTimes`). No
+ * and ON RECORDED, OUT and IN always ESTIMATES (`derived`), a taxi either side
+ * of them. Its arrival "gate" time is the landing at some airports (TR282 at
+ * DPS, 26 Dec 2026: 1056, on blocks 1107) and nothing in it says which, and
+ * once airborne its departure has no OUT. A recorded time
+ * from the status page always beats them (`mergeFlightTimes`). No
  * registration — the service gives none.
  */
 export function flightViewTimes(f: FlightViewFlight): FlightTimesRecord {
+  const off = f.departure.runwayTime
+  const on = f.arrival.runwayTime
+  const moved = (iso: string | null, min: number) => (iso ? new Date(Date.parse(iso) + min * 60_000).toISOString() : null)
+  const out = f.departure.gateTime ?? moved(off, -TAXI_OUT_MIN)
+  const inn = f.arrival.gateTime ?? moved(on, TAXI_IN_MIN)
   return {
     flightNumber: f.flightNumber,
     departure: f.departure.airport,
@@ -302,10 +310,10 @@ export function flightViewTimes(f: FlightViewFlight): FlightTimesRecord {
     arrivalIcao: "",
     scheduledOut: f.departure.scheduled,
     scheduledIn: f.arrival.scheduled,
-    out: f.departure.gateTime,
-    off: f.departure.runwayTime,
-    on: f.arrival.runwayTime,
-    in: f.arrival.gateTime,
+    out,
+    off,
+    on,
+    in: inn,
     estimatedOut: f.departure.estimated,
     estimatedIn: f.arrival.estimated,
     status: f.status,
@@ -313,6 +321,6 @@ export function flightViewTimes(f: FlightViewFlight): FlightTimesRecord {
     departureGate: f.departure.gate,
     arrivalGate: f.arrival.gate,
     baggage: f.arrival.baggage,
-    derived: [...(f.departure.gateTime ? (["out"] as const) : []), ...(f.arrival.gateTime ? (["in"] as const) : [])],
+    derived: [...(out ? (["out"] as const) : []), ...(inn ? (["in"] as const) : [])],
   }
 }

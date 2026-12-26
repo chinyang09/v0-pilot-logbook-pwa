@@ -36,8 +36,8 @@ describe("the flight-tracking page", () => {
       arrivalIcao: "WSSS",
       off: "2026-11-27T22:43:00.000Z",
       on: "2026-11-28T01:50:00.000Z",
-      // OFF less 30 minutes — an estimate, not the 22:30 the aeroplane left the gate.
-      out: "2026-11-27T22:13:00.000Z",
+      // OFF less a taxi — an estimate, near the 22:30 the aeroplane left the gate.
+      out: "2026-11-27T22:28:00.000Z",
       in: "2026-11-28T01:59:00.000Z",
       status: "landed",
       derived: ["out", "in"],

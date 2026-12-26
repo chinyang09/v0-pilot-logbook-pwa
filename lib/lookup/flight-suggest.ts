@@ -77,13 +77,24 @@ export interface FlightGates {
    * estimated IN (`estimateDutyIn`).
    */
   times?: FlightTimesLive
+  /** The sources have it cancelled (`saysCancelled`). */
+  cancelled?: boolean
 }
 
+/** Put together by `liveTimes` (`live-times.ts`), each source read for what it records. */
 export interface FlightTimesLive {
   estimatedDeparture: string | null
+  /** OUT — off blocks. Never a take-off. */
   actualDeparture: string | null
+  /** OFF. The trackers' "actual departure" is this one. */
+  takeOff?: string | null
   estimatedArrival: string | null
+  /** ON. */
+  landing?: string | null
+  /** IN — on blocks. Never a landing. */
   actualArrival: string | null
+  /** Due out and still at the gate, as of this instant. */
+  atGateAt?: string | null
   /** Who said it: the flight's own record, or the tracker. */
   source: "airport" | "tracker"
 }

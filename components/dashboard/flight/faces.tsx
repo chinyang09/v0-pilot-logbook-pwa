@@ -60,7 +60,7 @@ import { TimeTap } from "./time-tap"
 import { useStampNow } from "@/hooks/use-stamp-now"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useCardWidth } from "./card-width"
-import { OOOI_LABEL, canStampNow, nextOooi, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
+import { nextOooi, OOOI_LABEL, canStampNow, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
 export const shortDay = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
@@ -240,13 +240,20 @@ export function inboundLate(brief: FlightBrief, i: number): boolean {
 export function legDelay(brief: FlightBrief, i: number): number | null {
   const f = brief.duty.legs[i]
   const e = brief.duty.estimate?.legs[i]
-  if (!f || !e || f.outTime || e.outKind === "scheduled" || e.outMs === null) return null
+  if (!f || !e || f.outTime || e.outKind === "scheduled" || e.outMs === null || legCancelled(brief, i)) return null
   const sched = scheduledOutMs(f)
   if (sched === null) return null
   const late = Math.round((e.outMs - sched) / 60_000)
   return late >= DELAY_SAID_MIN ? late : null
 }
 
+
+/** Leg `i` is cancelled, by the live sources (`saysCancelled`), and has not been logged as flown. */
+export function legCancelled(brief: FlightBrief, i: number): boolean {
+  const f = brief.duty.legs[i]
+  const g = f ? brief.duty.lookups?.gates[f.id] : null
+  return !!f && !f.outTime && g?.status === "done" && g.gates.cancelled === true
+}
 
 /** The live schedule of leg `i` where it is not the logbook's (`retimedTo`), else null. */
 export function legRetimed(brief: FlightBrief, i: number): OtherSchedule | null {
@@ -363,9 +370,9 @@ function OtherAircraft({ other }: { other?: { reg: string; source: string } }) {
   return <span className="font-semibold text-status-warning">{` · ${other.source} ${other.reg}`}</span>
 }
 
-/** Why the flights tile's edge is amber, per leg: it leaves late, its inbound lands too late to turn round, or its aeroplane is in question. */
+/** Why the flights tile's edge is amber, per leg: it is cancelled, it leaves late, its inbound lands too late to turn round, or its aeroplane is in question. */
 export function legConcern(brief: FlightBrief, i: number): boolean {
-  return legDelay(brief, i) !== null || !!legRetimed(brief, i) || inboundLate(brief, i) || !!legAircraft(brief, i).other
+  return legCancelled(brief, i) || legDelay(brief, i) !== null || !!legRetimed(brief, i) || inboundLate(brief, i) || !!legAircraft(brief, i).other
 }
 
 /**
@@ -413,7 +420,7 @@ function GateChip({
   return gate ? (
     <span
       className={cn(
-        "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-normal",
+        "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-normal @max-[13rem]/route:px-1",
         from ? "border border-dashed border-muted-foreground/60 text-muted-foreground" : "bg-muted text-foreground",
       )}
       aria-label={from ? `${side} gate ${gate}, expected — ${from}'s gate` : `${side} gate ${gate}`}
@@ -439,6 +446,9 @@ export interface LegEndTime {
   ms?: number | null
 }
 
+/** A time a source gave rather than the logbook or the schedule: its label is shown. */
+const isTold = (e: LegEndTime) => e.label === "Live" || e.label === "Trk" || e.label === "On"
+
 export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): LegEndTime | null {
   const f = brief.duty.legs[i]
   if (!f) return null
@@ -463,6 +473,8 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   }
   const liveMs = end === "dep" ? (e?.outKind === "actual" ? e.outMs : null) : e?.inKind === "actual" ? e.inMs : null
   if (liveMs != null) return { label: "Live", time: brief.clock(liveMs), ms: liveMs, ...lateOf(offSchedule(f, which, liveMs)) }
+  // Down and not on blocks yet, by the source: the landing, said as one.
+  if (end === "arr" && e?.onMs !== undefined) return { label: "On", time: brief.clock(e.onMs), ms: e.onMs }
   const ms = end === "dep" ? t?.departMs : t?.arriveMs
   const at = (end === "dep" ? scheduledOutMs(f) : scheduledInMs(f)) ?? ms ?? null
   if (at === null) return null
@@ -577,13 +589,14 @@ export function reportOf(brief: FlightBrief, i: number): { ms: number; text: str
 }
 
 /**
- * The line at the foot of a leg's page: the inbound's landing or the flight
+ * The line at the foot of a leg's page: that it is cancelled; the inbound's landing or the flight
  * after ours where a source has one — except on the first leg before its
  * report, where the REPORT is what the pilot needs first — else the turn
  * before a later leg, else the first leg's report. Its morph key names what
  * it is, so it flies to the card's row that says the same.
  */
 export function legFootLine(brief: FlightBrief, i: number, compact = false, roomy = true): { text: string; warn: boolean; morph: string } | null {
+  if (legCancelled(brief, i)) return { text: compact ? "Cancelled" : "Live: cancelled", warn: true, morph: `fl-cnx-${i}` }
   const line = legLine(brief, i)
   const report = reportOf(brief, i)
   if (line?.text && !(report && brief.now < report.ms))
@@ -800,7 +813,7 @@ export function LegCardBody({
     e ? (
       <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
         {/* On the narrowest row the label goes last of all, after the figures late. */}
-        {(e.label === "Live" || e.label === "Trk") && (
+        {isTold(e) && (
           <span className="hidden text-[11px] font-semibold uppercase tracking-wide text-muted-foreground @[13rem]/times:inline" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
             {e.label}
           </span>
@@ -826,12 +839,12 @@ export function LegCardBody({
     )
   // How much the two ends carry beyond their clocks: each "Live" and each
   // figure late or early takes the room the block between them would use.
-  const said = (e: LegEndTime | null) => (e ? (e.label === "Live" || e.label === "Trk" ? 1 : 0) + (e.late && e.late !== "Not logged" ? 1 : 0) : 0)
+  const said = (e: LegEndTime | null) => (e ? (isTold(e) ? 1 : 0) + (e.late && e.late !== "Not logged" ? 1 : 0) : 0)
   const crowd = said(dep) + said(arr)
   // Under 17rem a figure that is no caution has given way (above), so with no
   // "Live" at either end the block has its room back — without this a leg
   // that ran six minutes early lost its "1:48 hrs" to nothing at all.
-  const labelled = [dep, arr].some((e) => e?.label === "Live" || e?.label === "Trk")
+  const labelled = [dep, arr].some((e) => !!e && isTold(e))
   return (
     <div className={cn("flex min-w-0 items-start gap-2", planned && "text-primary dark:text-primary/85")}>
       {/* The day, large — the leg's own (a red-eye's second leg is the next
@@ -882,7 +895,7 @@ export function LegCardBody({
         </div>
         {/* The route, each gate beside its airport and each CITY under it
             (the owner, Dec 2026: "Singapore" below WSSS, "Penang" below WMKP). */}
-        <div className="-mt-0.5 flex min-w-0 items-start justify-between gap-1.5">
+        <div className="@container/route -mt-0.5 flex min-w-0 items-start justify-between gap-1.5">
           {(["dep", "arr"] as const).map((end) => {
             const isDep = end === "dep"
             const icao = isDep ? f.departureIcao : f.arrivalIcao
@@ -899,7 +912,7 @@ export function LegCardBody({
             return (
               <span key={end} className={cn("flex min-w-0 flex-col", isDep ? "items-start" : "items-end")}>
                 {!isDep && <span className="sr-only">to</span>}
-                <span className={cn("flex min-w-0 items-center gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : narrow ? "h-[calc(1.3rem*1.25)] text-[1.3rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem]")}>
+                <span className={cn("flex min-w-0 items-center gap-1.5 font-bold leading-tight tracking-tight", long ? "h-7 text-[1.1rem]" : narrow ? "h-[calc(1.3rem*1.25)] text-[1.3rem]" : "h-[calc(1.65rem*1.25)] text-[1.65rem] @max-[13rem]/route:text-[1.3rem]")}>
                   {!isDep && gate}
                   <span className="min-w-0 truncate" data-morph={`fl-${end}-${i}`}>
                     {isDep ? depCode : arrCode}
@@ -1533,11 +1546,11 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       {/* The leg as the tile draws it — the logbook's card — with the cities and Open under it. */}
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
-      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} i={i} />}
       <RetimedLeg brief={brief} i={i} />
       {brief.duty.legs[i] && <WhoFlies f={brief.duty.legs[i]} />}
-      {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
-      {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <CancelledLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
+      {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} i={i} openFlight={openFlight} />}
+      <CancelledLeg brief={brief} i={i} openFlight={openFlight} />
       {rows.length > 0 && (
         <div className="mt-1.5">
           <CardTable rows={rows} />
@@ -1556,14 +1569,23 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
  * written time comes with an Undo (`useStampNow`). A signed or locked flight
  * or a simulator shows no strip, nor a leg an hour past its landing with no
  * IN (`unloggedAt`): NOW is not when any of it happened, and the card led with
- * "OUT Now" twelve hours after the aeroplane had left. A positioning sector has OUT and IN only.
+ * "OUT Now" twelve hours after the aeroplane had left. A time a source already
+ * has is shown muted in its place and takes no tap: it is not now, and it is
+ * held for the pilot to confirm once the flight is in. A positioning sector
+ * has OUT and IN only.
  */
-function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
+function OooiNow({ brief, i }: { brief: FlightBrief; i: number }) {
+  const f = brief.duty.legs[i]
   const stamp = useStampNow()
   const [busy, setBusy] = React.useState<OooiField | null>(null)
   if (!canStampNow(f)) return null
   const fields = oooiFieldsFor(f)
-  const next = nextOooi(f)
+  const g = brief.duty.lookups?.gates[f.id]
+  const live = g?.status === "done" ? g.gates.times : undefined
+  const told: Record<OooiField, string | null | undefined> = { outTime: live?.actualDeparture, offTime: live?.takeOff, onTime: live?.landing, inTime: live?.actualArrival }
+  // Gone by a source that has not its OUT: still not now.
+  const past = (k: OooiField) => !!told[k] || (k === "outTime" && !!live?.takeOff) || (k === "onTime" && !!live?.actualArrival)
+  const next = nextOooi(f, past)
   return (
     <div role="group" aria-label="Log times now, UTC" className={cn("mt-2 grid gap-1.5", fields.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
       {fields.map((k) => {
@@ -1577,6 +1599,15 @@ function OooiNow({ brief, f }: { brief: FlightBrief; f: FlightLog }) {
               <span className="text-[13px] font-semibold leading-none tabular-nums text-foreground">
                 <ClockText text={at !== null ? brief.clock(at) : v} />
               </span>
+            </div>
+          )
+        }
+        if (past(k)) {
+          const at = told[k] ? Date.parse(told[k] as string) : NaN
+          return (
+            <div key={k} className="flex h-11 flex-col items-center justify-center gap-1 rounded-xl bg-muted/50">
+              {label}
+              <span className="text-[13px] leading-none tabular-nums text-muted-foreground">{Number.isFinite(at) ? <ClockText text={brief.clock(at)} /> : "–"}</span>
             </div>
           )
         }
@@ -1658,8 +1689,12 @@ function WhoFlies({ f }: { f: FlightLog }) {
  * A leg in the air on the duty in progress may be going somewhere else
  * (`lib/utils/diversion.ts`): said on the leg itself, and only while it is.
  */
-function DivertLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
-  if (!isAirborneLeg(f) || !canDivert(f) || f.diversion) return null
+function DivertLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
+  const f = brief.duty.legs[i]
+  const e = brief.duty.estimate?.legs[i]
+  // In the air by its OUT, or by a source for a pilot who logs after landing.
+  const flying = isAirborneLeg(f) || (!!e?.gone && !f.inTime && e.inKind !== "actual" && e.onMs === undefined)
+  if (!flying || unloggedAt(brief, i) || !canDivert(f) || f.diversion) return null
   return (
     <LegQuestion
       ask={`Not landing at ${brief.code(f.arrivalIcao, f.arrivalIata)}?`}
@@ -1674,14 +1709,22 @@ function DivertLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog;
  * A leg past its STD and still on blocks may not be going at all: the crew have
  * reported, so it is recorded as cancelled and the duty kept
  * (`lib/utils/cancelled-duty.ts`). Before the STD the flight itself offers it.
+ * One the live sources have cancelled says so whenever it is; it is recorded
+ * here once the duty has begun — before that it is the next roster's to say.
  */
-function CancelledLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightLog; openFlight: (id: string) => void }) {
-  const out = scheduledOutMs(f)
-  if (out === null || brief.now < out || !canCancel(f)) return null
+function CancelledLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; openFlight: (id: string) => void }) {
+  const f = brief.duty.legs[i]
+  const out = f ? scheduledOutMs(f) : null
+  if (!f || out === null) return null
+  const said = legCancelled(brief, i)
+  const mayRecord = brief.duty.current && canCancel(f) && (said || (i === legNow(brief) && brief.now >= out && !brief.duty.estimate?.legs[i]?.gone))
+  const ask = said ? "Live: cancelled" : `${f.flightNumber || "Flight"} not going?`
+  if (!mayRecord) return said ? <p className="mt-2 text-[13px] text-status-warning">{ask}</p> : null
   return (
     <LegQuestion
-      ask={`${f.flightNumber || "Flight"} not going?`}
-      action="Cancelled"
+      ask={ask}
+      warn={said}
+      action={said ? "Record" : "Cancelled"}
       label={`Record ${f.flightNumber || "this flight"} as cancelled`}
       onClick={() => openFlight(cancelKey(f.id))}
     />
@@ -1689,10 +1732,10 @@ function CancelledLeg({ brief, f, openFlight }: { brief: FlightBrief; f: FlightL
 }
 
 /** What may have happened to a leg, and the capsule that records it. */
-export function LegQuestion({ ask, action, label, onClick }: { ask: string; action: string; label: string; onClick: () => void }) {
+export function LegQuestion({ ask, action, label, onClick, warn }: { ask: string; action: string; label: string; onClick: () => void; warn?: boolean }) {
   return (
     <div className="mt-2 flex items-center justify-between gap-4">
-      <span className="min-w-0 truncate text-[13px] text-muted-foreground">{ask}</span>
+      <span className={cn("min-w-0 truncate text-[13px]", warn ? "text-status-warning" : "text-muted-foreground")}>{ask}</span>
       <button
         type="button"
         onClick={onClick}

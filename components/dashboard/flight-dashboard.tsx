@@ -568,7 +568,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
     let landed = false
     legs.forEach((f, i) => {
       const e = estimate.legs[i]
-      if (!f.inTime && e?.inKind === "actual" && e.inMs !== null && e.inMs <= Date.now()) landed = recordLiveLanding(f.id, e.inMs) || landed
+      if (!f.inTime && e && (e.inKind === "actual" || e.onMs !== undefined) && e.inMs !== null && e.inMs <= Date.now()) landed = recordLiveLanding(f.id, e.inMs) || landed
     })
     if (landed) requestTrackedTimes()
   }, [estimate, legs])

@@ -254,7 +254,8 @@ describe("flight/suggest and flight/gates", () => {
         departure: { airport: "SIN", gate: "C19", terminal: "1" },
         arrival: { baggage: "4" },
         inboundFlight: "TR135",
-        times: { actualDeparture: "2026-12-15T02:47:00.000Z", actualArrival: "2026-12-15T05:08:00.000Z", source: "airport" },
+        // Its departure is the take-off: no OUT.
+        times: { actualDeparture: null, takeOff: "2026-12-15T02:47:00.000Z", actualArrival: "2026-12-15T05:08:00.000Z", source: "airport" },
       },
     })
     // Asked by the departure's local date at its origin.
@@ -324,7 +325,7 @@ describe("flight/suggest and flight/gates", () => {
       answers["api/v2/flight/TR/288"] = recordJson("tr288-arrived.json")
       const answer = await runCompositeRoute("flight/times", { number: "TR288", date: "2026-12-15", out: "02:25", dep: "SIN", tz: "480" })
       // OFF recorded; the arrival time only an estimate of the IN.
-      expect(answer).toMatchObject({ ok: true, data: { off: "2026-12-15T02:47:00.000Z", in: "2026-12-15T05:08:00.000Z", derived: ["in"] } })
+      expect(answer).toMatchObject({ ok: true, data: { off: "2026-12-15T02:47:00.000Z", in: "2026-12-15T05:08:00.000Z", derived: ["out", "in"] } })
       expect(answer.ok && answer.source).toContain("flight-record")
     } finally {
       vi.useRealTimers()
@@ -337,7 +338,7 @@ describe("flight/suggest and flight/gates", () => {
     answers.flight = () => page([flight({ live: true })])
     expect(await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-10-30" })).toMatchObject({
       ok: true,
-      data: { times: { actualDeparture: "2026-10-30T02:50:00.000Z", estimatedArrival: "2026-10-30T09:20:00.000Z", source: "tracker" } },
+      data: { times: { actualDeparture: null, takeOff: "2026-10-30T02:50:00.000Z", estimatedArrival: "2026-10-30T09:20:00.000Z", source: "tracker" } },
     })
     answers["api/v2/flight/TR/288"] = () => new Response(record("tr288-arrived.json"), { status: 200 })
     answers.flight = () => page([flight()])
