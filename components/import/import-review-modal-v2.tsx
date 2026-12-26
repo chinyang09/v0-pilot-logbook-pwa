@@ -36,6 +36,7 @@ import type {
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { ImportFlightCard, type CardTone } from "./import-flight-card";
 import { isAutoApplied, needsAnswer } from "@/lib/utils/roster/plan-summary";
+import { takenAnyway } from "@/lib/utils/roster/classification";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
 import type { PilotRole } from "@/types/entities/flight.types";
 
@@ -329,9 +330,12 @@ export function ImportReviewModalV2({
   const deleteAccepted = countAccepted("deletions");
   const revertAccepted = countAccepted("decided");
 
+  const updated =
+    partitioned.safe.length + partitioned.consult.filter((e) => !getAccept(e.index) && takenAnyway(e.op).length > 0).length;
+
   const totalActions =
     partitioned.creates.length +
-    partitioned.safe.length +
+    updated +
     checkAccepted +
     consultAccepted +
     revertAccepted +
@@ -339,7 +343,7 @@ export function ImportReviewModalV2({
 
   const breakdown = [
     partitioned.creates.length && `${partitioned.creates.length} new`,
-    partitioned.safe.length && `${partitioned.safe.length} updated`,
+    updated && `${updated} updated`,
     checkAccepted && `${checkAccepted} checked`,
     consultAccepted && `${consultAccepted} overwritten`,
     revertAccepted && `${revertAccepted} reversed`,

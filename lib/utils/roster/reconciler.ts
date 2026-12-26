@@ -30,7 +30,9 @@ import { normalizeFlightNumber, sameFlightNumber } from "@/lib/utils/roster/flig
 import { pilotRemarks } from "@/lib/utils/remarks";
 import type { AdditionalCrew, CabinCrewMember, FlightLog } from "../../../types/entities/flight.types";
 import type { ScheduledCrewMember } from "@/types/entities/roster.types";
-import { classifyChanges } from "./classification";
+import { saysNoMore } from "@/lib/utils/parsers/shared/aircraft-type-map";
+import { normalizeRegistration } from "@/lib/utils/string";
+import { classifyChanges, fillsBlank, isSafeChange } from "./classification";
 import { newestStamp, type ReportSource } from "./report-tracking";
 import { pfRoleOn, reconcilePilotRole, settledRole } from "./pilot-role";
 import { liveDecisions } from "./import-decisions";
@@ -575,8 +577,8 @@ function matchTier(sector: ParsedSector, flight: FlightLog): number | null {
     return 1;
   }
 
-  const reg = (sector.aircraftReg || "").toUpperCase();
-  if (reg && (flight.aircraftReg || "").toUpperCase() === reg) {
+  const reg = normalizeRegistration(sector.aircraftReg || "");
+  if (reg && normalizeRegistration(flight.aircraftReg || "") === reg) {
     if (sector.arrivalIata && flight.arrivalIata === sector.arrivalIata) return 2;
     if (sector.departureIata && flight.departureIata === sector.departureIata) {
       return 3;
@@ -928,7 +930,8 @@ function diffSectorVsFlight(
   if (
     sector.aircraftType &&
     sector.aircraftType !== flight.aircraftType &&
-    flight.aircraftType
+    flight.aircraftType &&
+    !(saysNoMore(sector.aircraftType, flight.aircraftType) && (!sector.aircraftReg || normalizeRegistration(sector.aircraftReg) === normalizeRegistration(flight.aircraftReg || "")))
   ) {
     changes.push({
       field: "aircraftType",
@@ -939,7 +942,8 @@ function diffSectorVsFlight(
 
   if (
     sector.aircraftReg &&
-    sector.aircraftReg.toUpperCase() !== (flight.aircraftReg || "").toUpperCase()
+    // As an aeroplane, not as spelled: "9VNCM" is no change to 9V-NCM.
+    normalizeRegistration(sector.aircraftReg) !== normalizeRegistration(flight.aircraftReg || "")
   ) {
     changes.push({
       field: "aircraftReg",
@@ -1209,8 +1213,16 @@ function diffSectorVsFlight(
   const suppressed: FieldDiff[] = [];
   const visible: FieldDiff[] = [];
   for (const change of changes) {
-    if (decisions[change.field]?.declined === change.to) suppressed.push(change);
+    // The company's own figure for a blank is no question (`takenAnyway`), so
+    // one an earlier build remembered as turned down is offered again.
+    const owed = !flight.signature && !flight.isLocked && fillsBlank(change, changes) && isSafeChange(change, flight);
+    if (!owed && decisions[change.field]?.declined === change.to) suppressed.push(change);
     else visible.push(change);
+  }
+  // The pilot's own OUT or IN kept: the report's block is not theirs either.
+  if (suppressed.some((c) => c.field === "outTime" || c.field === "inTime")) {
+    const block = visible.findIndex((c) => c.field === "blockTime");
+    if (block !== -1) suppressed.push(...visible.splice(block, 1));
   }
   // The role a PF/PM change carries is HALF of that change. With the PF half
   // withheld, the role half on its own is the role for a flight that is not
@@ -1220,6 +1232,10 @@ function diffSectorVsFlight(
   if (suppressed.some((c) => c.field === "pilotFlying")) {
     const role = visible.findIndex((c) => c.field === "pilotRole");
     if (role !== -1) suppressed.push(...visible.splice(role, 1));
+    // The takeoff and landing go with whoever flew: "not yours" was answered too.
+    for (let i = visible.length - 1; i >= 0; i--) {
+      if (numericPairs.some(([field]) => field === visible[i].field)) suppressed.push(...visible.splice(i, 1));
+    }
     const kept = settledRole({
       currentRole: flight.pilotRole,
       pilotFlying: flight.pilotFlying ?? inferPilotFlying(flight),

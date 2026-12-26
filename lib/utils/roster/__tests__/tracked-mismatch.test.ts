@@ -48,7 +48,7 @@ import type { FlightLog } from "@/types/entities/flight.types";
 import type { FieldDiff } from "../reconciler";
 import { isWithinRetention, RETENTION_MS } from "@/lib/utils/retention";
 
-const flight = { id: "flt-1", date: "2026-07-12" } as FlightLog;
+const flight = { id: "flt-1", date: "2026-07-12", outTime: "07:16", inTime: "08:39" } as FlightLog;
 
 /** Company says PM, pilot logged PF. */
 const pilotFlyingDiff: FieldDiff = {

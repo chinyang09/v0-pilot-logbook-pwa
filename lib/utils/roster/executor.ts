@@ -83,7 +83,7 @@ import {
   mergeDecisions,
   type ImportDecisions,
 } from "@/lib/utils/roster/import-decisions";
-import { TRACKED_FIELDS } from "@/lib/utils/roster/classification";
+import { isBlankCount, takenAnyway, TRACKED_FIELDS } from "@/lib/utils/roster/classification";
 import { importedFlightNumber } from "@/lib/utils/flight-seed";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 import { entryTypePatch, isSimulatorEntry } from "@/lib/utils/entry-type";
@@ -324,7 +324,7 @@ export function trackedMismatches(
   const out: Discrepancy[] = [];
 
   for (const change of changes) {
-    if (!TRACKED_FIELDS.has(change.field)) continue;
+    if (!TRACKED_FIELDS.has(change.field) || isBlankCount(change, flight)) continue;
     // For day/night the applied value is OUR sun calculation; `companyValue`
     // carries what the company logged. Everywhere else `to` is the company's.
     const companyValue = change.companyValue ?? change.to;
@@ -372,7 +372,7 @@ function recordDecisions(
     // there — and filling a blank field leaves nothing to restore either.
     ...applied
       .filter(
-        (d) => TRACKED_FIELDS.has(d.field) && d.from !== "" && d.from !== d.to
+        (d) => TRACKED_FIELDS.has(d.field) && d.from !== "" && d.from !== d.to && !isBlankCount(d, flight)
       )
       .map((d) => ({ field: d.field, replaced: d.from })),
   ];
@@ -883,7 +883,13 @@ export async function executeRosterImport(
   /** Touched only to remember that the pilot turned the report's values down. */
   const keptAsIs = new Set<string>();
 
-  for (const op of plan.operations) {
+  for (const asked of plan.operations) {
+    // Turned down: what was a question is, the company's own times and crew are not.
+    const anyway = asked.accepted ? [] : takenAnyway(asked);
+    const op: AcceptableOperation =
+      anyway.length > 0 && "changes" in asked
+        ? { ...asked, accepted: true, changes: anyway, declinedChanges: asked.changes.filter((c) => !anyway.includes(c)) }
+        : asked;
     // For any update op, work out whether the user was shown a TO/LDG diff
     // (regardless of accept/reject). If so we must persist the decision in
     // remarks so the next import doesn't ask the same question.
@@ -892,7 +898,7 @@ export async function executeRosterImport(
       op.kind === "edited_conflict" ||
       op.kind === "update_safe" ||
       op.kind === "update_consult"
-        ? op.changes
+        ? [...op.changes, ...(op.declinedChanges ?? [])]
         : [];
     const hasToLdgDiff = opChanges.some((c) => TOLDG_FIELDS.has(c.field));
 

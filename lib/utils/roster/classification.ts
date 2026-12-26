@@ -5,7 +5,7 @@
  */
 
 import type { FlightLog } from "../../../types/entities/flight.types";
-import type { FieldDiff, EditReason } from "./reconciler";
+import type { FieldDiff, EditReason, ReconcilerOperation } from "./reconciler";
 import { normalize } from "../parsers/shared/name-normalize";
 
 export type UpdateClassification =
@@ -81,6 +81,13 @@ export const TRACKED_FIELDS = new Set<string>([
   "nightLandings",
 ]);
 
+const COUNT_FIELDS = new Set<string>(["dayTakeoffs", "nightTakeoffs", "dayLandings", "nightLandings"]);
+
+/** No landings on a flight nobody has logged is a blank, not the pilot's account of it. */
+export function isBlankCount(change: FieldDiff, flight: Pick<FlightLog, "outTime" | "inTime">): boolean {
+  return COUNT_FIELDS.has(change.field) && change.from === "0" && !flight.outTime && !flight.inTime;
+}
+
 const TODAY_UTC_FN = () => {
   const d = new Date();
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
@@ -100,6 +107,8 @@ export function isSafeChange(
   const field = change.field as keyof FlightLog;
 
   if (SAFE_FIELDS.has(field)) return true;
+
+  if (isBlankCount(change, flight)) return true;
 
   // Critical field but the existing slot is empty — this is enrichment, not
   // a conflict.
@@ -126,10 +135,28 @@ export function isSafeChange(
   return false;
 }
 
-/** A blank taking a value; and the date, where it follows an OUT that was blank. */
-function fillsBlank(change: FieldDiff, all: readonly FieldDiff[]): boolean {
-  if (change.field === "date") return all.some((c) => c.field === "outTime" && !c.from);
+/** A blank taking a value; and what follows an OUT that was blank: the date, the counts, the block. */
+export function fillsBlank(change: FieldDiff, all: readonly FieldDiff[]): boolean {
+  const outWasBlank = all.some((c) => c.field === "outTime" && !c.from);
+  if (change.field === "date") return outWasBlank;
+  if (COUNT_FIELDS.has(change.field)) return change.from === "0" && outWasBlank;
+  // The block of times that are themselves in question goes with them.
+  if (change.field === "blockTime" && all.some((c) => (c.field === "outTime" || c.field === "inTime") && !!c.from)) return false;
   return !change.from || change.from === "00:00";
+}
+
+/**
+ * What an update writes whether or not the pilot takes the rest of it: the tick
+ * answers for what is theirs (who flew, the landings, the aeroplane), never for
+ * the company's times and crew beside it. Left as one, keeping your PF threw
+ * away the OUT and IN with it, and remembered them as turned down.
+ * On a flight the pilot has worked on, only its blanks. Signed or locked, nothing.
+ */
+export function takenAnyway(op: ReconcilerOperation): FieldDiff[] {
+  if (op.kind === "update_consult") return op.changes.filter((c) => isSafeChange(c, op.flight));
+  if (op.kind !== "edited_conflict") return [];
+  if (op.editReasons.includes("has_signature") || op.editReasons.includes("is_locked")) return [];
+  return op.changes.filter((c) => fillsBlank(c, op.changes) && isSafeChange(c, op.flight));
 }
 
 export function classifyChanges(

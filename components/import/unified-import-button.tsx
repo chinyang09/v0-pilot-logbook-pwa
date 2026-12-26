@@ -23,8 +23,6 @@ const loadFlow = () => import("./import-flow");
 const ImportFlow = React.lazy(() => loadFlow().then((m) => ({ default: m.ImportFlow })));
 
 interface Options {
-  /** Where the picker is mounted — affects success-message wording. */
-  context?: "logbook" | "roster" | "shared";
   /** Triggered after a successful execution so the page can refresh. */
   onComplete?: () => void;
 }
@@ -33,7 +31,7 @@ interface Options {
  * The picker and the flow behind it. `element` is mounted once by the page;
  * `open` is called from any control's tap (it must be, for iOS).
  */
-export function useImportPicker({ context = "shared", onComplete }: Options = {}) {
+export function useImportPicker({ onComplete }: Options = {}) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [request, setRequest] = React.useState<{ key: number; files: File[] } | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -78,7 +76,7 @@ export function useImportPicker({ context = "shared", onComplete }: Options = {}
       <input type="file" ref={inputRef} className="hidden" accept=".csv,.pdf,.txt,.tsv,.json" multiple onChange={onChange} />
       {request && (
         <React.Suspense fallback={null}>
-          <ImportFlow context={context} onComplete={onComplete} request={request} onBusyChange={setBusy} onResetPicker={resetPicker} />
+          <ImportFlow onComplete={onComplete} request={request} onBusyChange={setBusy} onResetPicker={resetPicker} />
         </React.Suspense>
       )}
     </>

@@ -108,10 +108,53 @@ describe("currencies in a report", () => {
 describe("flights in a report", () => {
   const op = (f: FlightLog, accepted: boolean) =>
     ({ kind: "update_consult", flight: f, sector: {}, accepted, changes: [{ field: "flightNumber", from: "TR456", to: "TR458" }] }) as never;
+  const sector = (over = {}) =>
+    ({ date: "2026-12-10", flightNumber: "", aircraftType: "", departureIata: "SIN", arrivalIata: "PEN", departureIcao: "WSSS", arrivalIcao: "WMKP", actualOut: "13:05", actualIn: "14:28", blockTime: "01:23", isPilotFlying: false, dayTakeoffs: 0, nightTakeoffs: 0, dayLandings: 0, nightLandings: 0, sourceLine: 1, ...over }) as never;
+  const read = (f: FlightLog, over = {}) =>
+    reconcileRoster({ sectors: [sector(over)], existingFlights: [f], csvDateRange: { start: "2026-12-01", end: "2026-12-31" }, currentUser: { id: "me", name: "Me" }, todayUtc: "2026-12-20", useLegacyUpdateConflict: false } as never);
+
+  it("keeping your PF does not cost the OUT and IN, and nothing is asked twice", async () => {
+    const f = await flight({ outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00", flightTime: "00:00", sicTime: "00:00", nightTime: "00:00", dayTime: "00:00", dayTakeoffs: 0, dayLandings: 0, scheduledOut: "13:00", scheduledIn: "14:25" });
+    const [asked] = read(f);
+    expect(asked.kind).toBe("update_consult");
+    await executeRosterImport(plan({ operations: [{ ...asked, accepted: false } as never] }));
+    const kept = (await userDb.flights.get(f.id))!;
+    expect(kept).toMatchObject({ outTime: "13:05", inTime: "14:28", blockTime: "01:23", pilotFlying: true });
+    expect(Object.keys(kept.importDecisions ?? {})).toEqual(["pilotFlying"]);
+    expect(read(kept)[0].kind).toBe("skip_decided");
+  });
+
+  it("landings on a flight nobody logged are filled in, not filed as a difference", async () => {
+    const f = await flight({ outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00", dayTakeoffs: 0, dayLandings: 0 });
+    const [op1] = read(f, { isPilotFlying: true, dayTakeoffs: 1, dayLandings: 1 });
+    expect(op1.kind).toBe("update_safe");
+    const done = await executeRosterImport(plan({ operations: [{ ...op1, accepted: true } as never] }));
+    expect(done.discrepancies).toEqual([]);
+    const now = (await userDb.flights.get(f.id))!;
+    expect([now.dayTakeoffs + now.nightTakeoffs, now.dayLandings + now.nightLandings, now.importDecisions ?? null]).toEqual([1, 1, null]);
+  });
+
+  it("the report's family code is no correction to the type on the same aeroplane", async () => {
+    const f = await flight({ aircraftReg: "9V-NCM", aircraftType: "A21N", outTime: "13:05", inTime: "14:28", blockTime: "01:23", pilotFlying: false, dayTakeoffs: 0, dayLandings: 0, pilotRole: "SIC" });
+    expect(read(f, { aircraftReg: "9VNCM", aircraftType: "A320" })[0].kind).not.toBe("update_consult");
+    expect(read(f, { aircraftReg: "9V-TRV", aircraftType: "A320" })[0]).toMatchObject({ changes: expect.arrayContaining([{ field: "aircraftType", from: "A21N", to: "A320" }]) });
+  });
+
+  it("on a flight with your own remark only its blanks are filled; signed, nothing is", async () => {
+    const f = await flight({ remarks: "Windshear on final", scheduledOut: "" });
+    for (const [signed, scheduledOut] of [[false, "13:00"], [true, ""]] as const) {
+      const now = { ...f, ...(signed ? { signature: { strokes: [] } } : {}) } as unknown as FlightLog;
+      await userDb.flights.put(now);
+      const [asked] = read(now, { scheduledOut: "13:00" });
+      expect(asked.kind).toBe("edited_conflict");
+      await executeRosterImport(plan({ operations: [{ ...asked, accepted: false } as never] }));
+      expect(await userDb.flights.get(f.id)).toMatchObject({ outTime: "13:00", scheduledOut, pilotFlying: true });
+    }
+  });
 
   it("turning a change down works nothing out again", async () => {
     const f = await flight();
-    await executeRosterImport(plan({ operations: [op(f, false)] }));
+    await executeRosterImport(plan({ operations: [{ ...(op(f, false) as object), changes: [{ field: "aircraftReg", from: "9V-TNA", to: "9V-TNB" }] } as never] }));
     const kept = await userDb.flights.get(f.id);
     expect(kept).toMatchObject({ flightNumber: "TR456", nightTime: "00:10", dayTime: "01:18", dayTakeoffs: 1, dayLandings: 1, nightLandings: 0 });
     expect(kept?.importDecisions).toBeTruthy();

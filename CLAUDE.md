@@ -64,6 +64,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/roster/__tests__/duty-break.test.ts`, `lib/airports/__tests__/place-name.test.ts` | where one duty ends and the next begins (eight hours on the ground; a rest cut to 8:00 a finding, never a day-long duty); what a place is called, off the bundled airports |
 | `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
+| `lib/utils/parsers/__tests__/crew-resolver.test.ts` | a name the crew logbook cuts at 20 letters: the one card it can be, two it could be, the pilot's own |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
 | `lib/lookup/__tests__/flightview.test.ts` | a flight's own record read off REAL answers (`fixtures/flightview/`) — arrived (OFF, the belt, the inbound), in the air (its OUT, the arrival gate at SIN, the estimate), scheduled, a number flying two legs, no such flight, an answer that is not the record rejected; local times to UTC by each end's offset (the year across New Year); the onward check (number, origin and day); OFF recorded and OUT / IN only estimates. `composite.test.ts` runs `flight/gates` on them: the record over the boards at any airport, the gateway on a refusal, the onward by the paired return and by the board scan, the record alone when the trackers' list fails, and `flight/times` |
@@ -1006,6 +1007,18 @@ keeps the precedence flight number → full route → arrival+reg → departure+
 the time distance compares actual-vs-actual AND scheduled-vs-scheduled and
 takes whichever agrees better, so an unflown leg still pairs on its schedule.
 
+**A time not logged is `""`, not a missing field** (26 Dec 2026): read with `??`
+it was compared with nothing, so a repeated route nobody had logged was paired by
+list order off the crew logbook report. And after claiming cheapest-first, two
+pairs are exchanged wherever that agrees better overall (squared, never one
+already within ten minutes at both ends): on a day running more than half a
+turnaround late the first row is nearer the SECOND leg's schedule.
+
+**The crew logbook report cuts a name at 20 letters** (`crew-resolver.ts`): the
+pilot's own as well, or a captain with a long one is a stranger in their own
+logbook and every sector goes in P2; and where two cards could be meant it names
+neither, where it took the longer and changed a flight's captain for the other.
+
 **A flight number matches on its digits, leading zeros dropped, unless two
 IATA designators disagree** (`sameFlightNumber`): `TR0288` is `TR288`, and a
 logged `SQ288` (positioned on another carrier) is not the report's `TR288`
@@ -1045,6 +1058,25 @@ date, unsaid (Dec 2026). What it did about each document is SAID
 "Yours kept · report has 31 Jan 27", in the finished import's dialog and under
 Last Roster (`RosterRead.documents`); a first import, which adds them all,
 lists none.
+
+**The tick answers only for what is the pilot's** (`takenAnyway`,
+`classification.ts`, 26 Dec 2026). A flight with a question on it (who flew, the
+landings, the aeroplane) was one tick for everything, so keeping your PF threw
+away the report's OUT, IN, block and crew too, and remembered them as turned
+down: the owner's TR302 of 27 Jun 2025 lost its report time and relief pilot.
+
+| The flight | Unticked, the report still writes |
+|---|---|
+| untouched since its import | every SAFE field; no landings yet on a flight nobody logged is a blank |
+| the pilot's own remark, pins or edits on it | its BLANKS only (a block only with the times it is the block of) |
+| signed or locked | nothing |
+
+The card says which ("Taken either way: OUT, IN, Block Time"), and they count as
+updated. A blank an earlier build remembered as turned down is offered again.
+Your PF kept keeps the landings with it, your OUT or IN kept the block. The
+report's "A320" is its family code, no correction to an A21N on the same
+aeroplane (`saysNoMore`), and a registration is compared as an aeroplane, not as
+spelled.
 
 `detectEditReasons` runs **before** classification, so anything the user
 authored (signature, remarks, manual overrides, edited-after-sync) routes to
@@ -8893,3 +8925,6 @@ When making changes, be aware of these high-impact files:
 - Do not read where a level changes off the nav log's level column — a point is printed at the level it is reached at (`cruise[].at`); and do not convert an FL to metres: they are said as filed
 - Do not show the first frequency on the plan as the first contact, or the Route page without its After take-off row
 - Do not give the brief page an import of its own — `importBriefingFiles`; and do not open the last PDF read
+- Do not let one tick (or its absence) decide the company's times and the pilot's PF together, or remember as turned down what was no question — `takenAnyway`
+- Do not read a stored time, registration or code with `??`: a blank is `""` (`||`)
+- Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report

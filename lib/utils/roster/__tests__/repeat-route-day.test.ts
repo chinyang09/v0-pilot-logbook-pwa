@@ -183,6 +183,22 @@ describe("repeated route on one day", () => {
     expect(changed[0].flight.id).toBe("tr498");
   });
 
+  it("pairs a day not logged yet by its schedule, however late it ran and whichever way the lists come", () => {
+    const later = (t: string | undefined, by: number) => {
+      const m = Number(t!.slice(0, 2)) * 60 + Number(t!.slice(3)) + by;
+      return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    };
+    // A blank time is "" in a stored flight; 170 minutes is past half a turnaround.
+    const unlogged = FLIGHTS.map((f) => ({ ...f, outTime: "", inTime: "" }));
+    for (const late of [0, 170, 400]) {
+      const rows = SECTORS.map((s) => ({ ...s, actualOut: later(s.actualOut, late), actualIn: later(s.actualIn, late) }));
+      for (const flights of [unlogged, [...unlogged].reverse()]) {
+        const ops = reconcileRoster({ sectors: rows, existingFlights: flights, csvDateRange: RANGE });
+        expect(ops.map((op) => ("flight" in op ? op.flight.id : null))).toEqual(["tr424", "tr425", "tr498", "tr499"]);
+      }
+    }
+  });
+
   it("pairs on scheduled times when the legs have not flown yet", () => {
     // A future roster day: stored flights carry scheduled times only, and the
     // report rows are planned (scheduled, no actuals).

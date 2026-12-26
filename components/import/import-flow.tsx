@@ -89,10 +89,9 @@ import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 import { useAirportCode } from "@/hooks/use-airport-code";
+import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 
 interface Props {
-  /** Where the button is mounted — affects success-message wording. */
-  context?: "logbook" | "roster" | "shared";
   /** Triggered after a successful execution so the page can refresh. */
   onComplete?: () => void;
   /** The files the button's picker handed over; a new `key` starts an import. */
@@ -122,7 +121,7 @@ function seatFromRank(rank: string): Pick<Personnel, "roles" | "defaultPIC" | "d
  * (`UnifiedImportButton` holds the picker), so ~120KB of code that runs after
  * one tap in a hundred is no longer part of the logbook's first load.
  */
-export function ImportFlow({ context = "shared", onComplete, request, onBusyChange, onResetPicker }: Props) {
+export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }: Props) {
   const router = useRouter();
   const codes = useAirportCode();
   const [progress, setProgress] = useState<ImportStage | null>(null);
@@ -371,9 +370,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
         files = files.filter((f) => !briefingFiles.includes(f));
         if (failed.length) {
           setIsOpen(true);
-          setErrorMsg(
-            (saved.length ? `${saved.length} briefing${saved.length > 1 ? "s" : ""} saved. ` : "") + failed.join(" "),
-          );
+          setSummary(saved.length ? `${count(saved.length, "briefing")} saved` : null);
+          setErrorMsg(failed.join(" "));
           setBusy(false);
           onResetPicker();
           return;
@@ -486,6 +484,9 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           storedPrefs?.importDefaults?.nonPicPfRole ??
             DEFAULT_IMPORT_DEFAULTS.nonPicPfRole
         );
+
+        // A bare report number takes the pilot's own designator, as the schedule alone does.
+        const airline = (await resolvePilotAirline(storedPrefs?.logging?.airline, currentUserForRecon?.organization)) ?? REPORT_FORMAT_AIRLINE;
 
         const logbooks = docs.filter((d) => d.reportType === "logbook");
         const schedules = docs.filter((d) => d.reportType === "schedule");
@@ -617,6 +618,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             logbookGeneratedAt,
             useLegacyUpdateConflict: false,
             currentUser: reconCurrentUser,
+            airline,
             nonPicPfRole,
             pfRoleFrom: currentUserForRecon?.pfRoleFrom ?? null,
           });
@@ -666,6 +668,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
             logbookGeneratedAt: logbookPlan.generatedAt,
             useLegacyUpdateConflict: false,
             currentUser: reconCurrentUser,
+            airline,
             nonPicPfRole,
             pfRoleFrom: currentUserForRecon?.pfRoleFrom ?? null,
           });
@@ -811,7 +814,6 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
               }
             : null
         }
-        context={context}
         onDone={() => {
           setIsOpen(false);
           setSummary(null);
