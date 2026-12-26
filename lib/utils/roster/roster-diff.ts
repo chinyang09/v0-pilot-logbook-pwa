@@ -22,6 +22,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
 import { getEntryType, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { DUTY_BREAK_MINUTES } from "@/lib/utils/roster/fdp-calculator"
 import { shiftIsoDate } from "@/lib/utils/roster/sim-sessions"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 
@@ -80,6 +81,55 @@ export function isReportsOwn(e: Pick<ScheduleEntry, "id" | "reportAt" | "importe
   return (e.updatedAt ?? 0) - (e.importedAt ?? 0) < MIN
 }
 
+/** The newest schedule report each day has heard from. */
+function heardByDay(entries: readonly ScheduleEntry[], flights: readonly FlightLog[], offsetMin: number): Map<string, number> {
+  const heard = new Map<string, number>()
+  const hear = (day: string, at: number | undefined | null) => {
+    if (at && at > (heard.get(day) ?? 0)) heard.set(day, at)
+  }
+  // An entry from before the stamp was kept says only WHEN it was imported: the
+  // report that brought it is no newer than that, and one generated before it
+  // must not undo it (the sick leave of 24 Nov, taken off by November's report
+  // read again).
+  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt ?? (e.id.startsWith("duty:") ? e.importedAt : null))
+  for (const f of flights) if (f.deletedAt == null) hear(flightDay(f, offsetMin), f.scheduleReportAt)
+  return heard
+}
+
+/**
+ * Marks the sectors an OLDER report has still ahead on a day a newer one has
+ * spoken for: swapped or dropped since (October's, read again in December, put
+ * TR124 and TR125 back on the 16th). One it lists as flown is a fact, however old.
+ */
+export function markSuperseded<T extends { date: string; scheduledOut?: string; scheduledIn?: string; actualOut?: string }>(
+  sectors: readonly T[],
+  held: { entries: readonly ScheduleEntry[]; flights: readonly FlightLog[]; report: Pick<ReportDays, "offsetMin">; generatedAt: number | null | undefined },
+): (T & { superseded?: true })[] {
+  const { entries, flights, report, generatedAt } = held
+  if (!generatedAt) return [...sectors]
+  const heard = heardByDay(entries, flights, report.offsetMin)
+  const legs = sectors
+    .map((s, i) => ({ i, s, like: { date: s.date, scheduledOut: s.scheduledOut ?? "", scheduledIn: s.scheduledIn ?? "", outTime: "", inTime: "" } }))
+    .map((l) => ({ ...l, at: scheduledOutMs(l.like) ?? instant(l.s.date, "12:00") ?? 0 }))
+    .sort((a, b) => a.at - b.at)
+  const gone = new Set<number>()
+  // The way back goes with the way out: TR125 left on the 17th at home, a day the newer one had nothing to say of.
+  let released = 0
+  for (const { i, s, like, at } of legs) {
+    if (s.actualOut) continue
+    if ((heard.get(flightDay(like, report.offsetMin)) ?? 0) > generatedAt || at < released) {
+      gone.add(i)
+      released = (scheduledInMs(like) ?? at) + DUTY_BREAK_MINUTES * MIN
+    }
+  }
+  return sectors.map((s, i) => (gone.has(i) ? { ...s, superseded: true as const } : s))
+}
+
+/** When the newest schedule report anything held came from was generated: synced, where the device's own watermark is not. */
+export function newestScheduleReport(entries: readonly ScheduleEntry[], flights: readonly FlightLog[]): number {
+  return [...entries.map((e) => e.reportAt), ...flights.map((f) => f.scheduleReportAt)].reduce<number>((n, at) => Math.max(n, at ?? 0), 0)
+}
+
 export interface RosterDutyPlan<T> {
   /** The report's duties to write. */
   write: T[]
@@ -99,17 +149,7 @@ export function planRosterDuties<T extends { date: string; dutyCode: string; dut
   if (!report || !generatedAt) return { write: [...duties], withdraw: [] }
   const { offsetMin } = report
 
-  // The newest report each day has heard from.
-  const heard = new Map<string, number>()
-  const hear = (day: string, at: number | undefined | null) => {
-    if (at && at > (heard.get(day) ?? 0)) heard.set(day, at)
-  }
-  // An entry from before the stamp was kept says only WHEN it was imported: the
-  // report that brought it is no newer than that, and one generated before it
-  // must not undo it (the sick leave of 24 Nov, taken off by November's report
-  // read again).
-  for (const e of entries) hear(dutyDay(e, offsetMin), e.reportAt ?? (e.id.startsWith("duty:") ? e.importedAt : null))
-  for (const f of flights) if (f.deletedAt == null) hear(flightDay(f, offsetMin), f.scheduleReportAt)
+  const heard = heardByDay(entries, flights, offsetMin)
   const older = (day: string) => (heard.get(day) ?? 0) > generatedAt
 
   const carried = new Set(duties.map((d) => `${d.date}|${d.dutyCode}`))

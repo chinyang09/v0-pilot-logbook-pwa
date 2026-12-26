@@ -68,6 +68,7 @@ describe("a flight's details, judged by the rest of the logbook", () => {
 
   it("who flew, who sat where, and where the approach was", () => {
     expect(said(edit(9, { dayTakeoffs: 0, dayLandings: 0 }))[0][2]).toBe("Pilot flying, with no takeoff or landing")
+    expect(said(edit(9, { dayTakeoffs: 0 }))[0][2]).toBe("Pilot flying, with a landing and no takeoff")
     expect(said(edit(9, { pilotFlying: false }))[0][2]).toBe("Pilot monitoring, with a landing logged")
     expect(said(edit(9, { picName: "Self" }))[0][2]).toBe("You are in both seats")
     expect(said(edit(9, { pilotRole: "PIC" }))[0][2]).toBe("You are in the co-pilot's seat, and logged as PIC")

@@ -241,13 +241,20 @@ function DayNightFlag({
   const disagreements = TOLDG_FIELDS.filter(
     (f) => diffs.get(f)?.companyValue !== undefined
   );
-  if (disagreements.length === 0) return null;
+  // The company and the sun agree, and the logbook has the other: nothing to
+  // choose between, but a card that asks has to say what it would change.
+  const moved = (side: "Takeoffs" | "Landings") => {
+    const [day, night] = [diffs.get(`day${side}`), diffs.get(`night${side}`)];
+    return !!day && !!night && !diffs.has("pilotFlying") && Number(day.from) + Number(night.from) > 0 && Number(day.to) + Number(night.to) > 0;
+  };
+  if (disagreements.length === 0 && !moved("Takeoffs") && !moved("Landings")) return null;
 
   const sector = "sector" in op ? op.sector : undefined;
   const ctx = sector?.toLdgContext;
   const sides: Array<"Takeoffs" | "Landings"> = [];
-  if (disagreements.some((f) => f.endsWith("Takeoffs"))) sides.push("Takeoffs");
-  if (disagreements.some((f) => f.endsWith("Landings"))) sides.push("Landings");
+  for (const side of ["Takeoffs", "Landings"] as const) {
+    if (moved(side) || disagreements.some((f) => f.endsWith(side))) sides.push(side);
+  }
 
   const airportPref = displayPrefs?.airportIdentifier ?? "icao";
 
@@ -255,6 +262,7 @@ function DayNightFlag({
     <div className="mt-1.5 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5">
       {sides.map((side) => {
         const isTakeoff = side === "Takeoffs";
+        const agreed = !disagreements.some((f) => f.endsWith(side));
         return (
           <div key={side} className={cn(sides.length > 1 && "mb-1.5 last:mb-0")}>
             <SunTimeline
@@ -264,7 +272,7 @@ function DayNightFlag({
                 isTakeoff ? sector?.departureIata : sector?.arrivalIata,
                 airportPref
               )}
-              eventUtc={isTakeoff ? ctx?.outUtc : ctx?.inUtc}
+              eventUtc={isTakeoff ? (ctx?.offUtc ?? ctx?.outUtc) : (ctx?.onUtc ?? ctx?.inUtc)}
               sunriseUtc={isTakeoff ? ctx?.depSunriseUtc : ctx?.arrSunriseUtc}
               sunsetUtc={isTakeoff ? ctx?.depSunsetUtc : ctx?.arrSunsetUtc}
               zulu={displayPrefs?.useZuluTime ?? true}
@@ -274,14 +282,19 @@ function DayNightFlag({
               }
               // Sits on the header row, so the control is reachable without
               // scrolling past the graphic on a phone.
-              action={
+              action={agreed ? (
+                <span className="flex items-baseline gap-1.5 text-xs">
+                  <span className="text-muted-foreground line-through decoration-muted-foreground/60">{verdictFrom(diffs, side, (d) => d?.from)}</span>
+                  <span className="font-semibold text-primary">{verdictFrom(diffs, side, (d) => d?.to)}</span>
+                </span>
+              ) : (
                 <DayNightChoice
                   ours={verdictFrom(diffs, side, (d) => d?.to)}
                   company={verdictFrom(diffs, side, (d) => d?.companyValue)}
                   useCompany={useCompany}
                   onChange={onUseCompanyChange}
                 />
-              }
+              )}
             />
           </div>
         );
@@ -480,6 +493,11 @@ export function ImportFlightCard({
         <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
           <Trash2 className="size-3" aria-hidden />
           You deleted this {decidedAgo(op.binned.deletedAt)}
+        </p>
+      )}
+      {op.kind === "create" && op.sector.superseded && (
+        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+          A newer roster has changed this day
         </p>
       )}
       {"sector" in op && op.sector?.timesUncertain && (

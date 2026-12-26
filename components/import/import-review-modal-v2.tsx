@@ -66,7 +66,6 @@ const BUCKET_META: Record<
     label: "Check",
     tone: "consult",
     selectable: true,
-    hint: "You deleted these, or their times are uncertain.",
   },
   creates: {
     label: "New",

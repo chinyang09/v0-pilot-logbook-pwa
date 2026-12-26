@@ -13,6 +13,7 @@
  * Pure, so each is tested (`deck-widgets.test.ts`).
  */
 
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { interpolateGreatCircle, isNight } from "@/lib/utils/night-time"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
@@ -60,6 +61,7 @@ const dayOrNight = (ms: number | null, p: GeoPoint | null): "day" | "night" | nu
 /** Each leg by day or night: its ends, and the night along it, a sample a minute. */
 export function legSun(l: LegSunInput): LegSun {
   const block = l.departMs !== null && l.arriveMs !== null && l.arriveMs > l.departMs ? Math.round((l.arriveMs - l.departMs) / MIN) : null
+  const taxis = block !== null && block > TAXI_OUT_MIN + TAXI_IN_MIN
   let night: number | null = null
   if (block !== null && l.from && l.to) {
     night = 0
@@ -72,8 +74,9 @@ export function legSun(l: LegSunInput): LegSun {
   return {
     id: l.id,
     flight: l.flight,
-    takeoff: dayOrNight(l.departMs, l.from),
-    landing: dayOrNight(l.arriveMs, l.to),
+    // At the wheels, as the logbook counts them, not the gate (`wheelsTimes`).
+    takeoff: dayOrNight(taxis ? l.departMs! + TAXI_OUT_MIN * MIN : l.departMs, l.from),
+    landing: dayOrNight(taxis ? l.arriveMs! - TAXI_IN_MIN * MIN : l.arriveMs, l.to),
     nightMinutes: night,
     blockMinutes: block,
   }

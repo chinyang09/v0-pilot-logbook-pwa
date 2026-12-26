@@ -64,6 +64,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/roster/__tests__/duty-break.test.ts`, `lib/airports/__tests__/place-name.test.ts` | where one duty ends and the next begins (eight hours on the ground; a rest cut to 8:00 a finding, never a day-long duty); what a place is called, off the bundled airports |
 | `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
+| `lib/utils/parsers/__tests__/logbook-report.test.ts`, `lib/utils/roster/__tests__/logbook-compare.test.ts` | the crew logbook report: whose it is, its totals, the sun at the wheels, a return to ramp, an aeroplane nobody can look up; the company's logbook against the pilot's, and the message for crew records |
 | `lib/utils/parsers/__tests__/crew-resolver.test.ts` | a name the crew logbook cuts at 20 letters: the one card it can be, two it could be, the pilot's own |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
@@ -87,6 +88,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
+| `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
@@ -1011,6 +1013,31 @@ keeps the precedence flight number → full route → arrival+reg → departure+
 the time distance compares actual-vs-actual AND scheduled-vs-scheduled and
 takes whichever agrees better, so an unflown leg still pairs on its schedule.
 
+**The crew logbook report, read afresh** (27 Dec 2026, the owner's own of nineteen
+months, every cell checked: 379 rows, nothing misread; "Not all is true,
+specifically day night landings"). What went wrong was round the reading:
+
+| | Rule |
+|---|---|
+| day or night | the company's columns are filled in by hand: 48 of 148 takeoffs and 41 of 147 landings are on the wrong side of night by the recorded OFF and ON. The sun is asked at the WHEELS (`wheelsTimes`, `flight-calculations.ts`): OFF / ON where logged, else the gate time and a usual taxi (`TAXI_OUT_MIN` 15, `TAXI_IN_MIN` 6). At the gate, SGN's 1133 pushback was a day takeoff ten minutes after dusk, over a company figure that was right. Every recalculation, the flight form, the parser and the deck's Sun tile ask it so; flight time still falls back to OUT and IN. A flight's own OFF / ON beats the taxi in the reconciler (`judgedAtTheWheels`). An answer given before stands (`toLdgDecidedAt`) unless the company and the sun now AGREE against the logbook: that is another question |
+| whose it is | it NAMES its subject over each page's rows, "9766 Lim Chin Yang (SIN-318-FO)" (`report-subject.ts`, both reports): a colleague's is refused, a new pilot's asked "Is this you?". It was thought to name nobody, and both went the other way |
+| its totals | the last line ("Totals :") is what every row in it comes to; rows that do not add up to it are said (`printedTotals`) |
+| a return to ramp | listed as a flight from BKK to BKK with no number: numbered off the flight that then went ("TR627R", `nameReturnsToRamp`), so it is block and nothing else. With none to go by, a row of THIS report of 30 minutes or less is one (`isReturnToRamp`); three hours at JHB is base training, and a circuit logged by hand is a flight |
+| an aeroplane | "9VTNL" is the 9V-TNL the logbook has (`known-fleet.ts`) where nothing can be looked up, and the fleet is matched as aeroplanes, not as spelled: offline it added a second of each |
+| what the parsers warn of | is SHOWN, in the finished import's dialog: times converted from another clock, a code that moved, rows missing. None ever was |
+
+**Company Logbook** (Import & Export, `logbook-compare.ts`,
+`components/import/company-logbook.tsx`): what the last report said is kept
+(`recordLogbookRead`, per device) and read against the logbook AS IT STANDS:
+block, takeoffs and landings by day and night side by side, then the flights
+where day or night, who flew, or a time differs, each opening its flight, and
+those only one of the two has. **Share for Crew Records** sends the day and night
+corrections as text. A licence office compares the two books; the import had put
+the company's right and said nothing (2 of 89 were on record).
+
+A card in the review says what it would change, a day or night the company and the
+sun agree on included, and a new captain's two names run onto a second line.
+
 **A time not logged is `""`, not a missing field** (26 Dec 2026): read with `??`
 it was compared with nothing, so a repeated route nobody had logged was paired by
 list order off the crew logbook report. And after claiming cheapest-first, two
@@ -1108,6 +1135,7 @@ an OLDER report put back what a newer one had withdrawn.
 | the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
 | a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
 | an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal |
+| a flight ahead only an OLDER report has | on a day a newer one has spoken for it was swapped or dropped since: under Check, unticked, "A newer roster has changed this day" (`markSuperseded`, 27 Dec 2026: October's report, read again beside a new crew logbook, put TR124 and TR125 back on the 16th, and OPC 320 back to its old date). One it lists as FLOWN is a fact, however old. Whether a report is the older one is read off the synced stamps as well as this device's watermark (`newestScheduleReport`): a new phone or the iPad has none |
 | a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
 | a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
 | said | `rosterChanges`: each changed day, what stood there struck through beside what does now, in the finished import's dialog and kept on the Import page as **Last Roster** with when the report was generated (`recordRosterRead`). Only days inside what was held: a new month is a new roster, not a list of changes |
@@ -1626,6 +1654,20 @@ An hour category is in one of three states, read off the record itself:
 | `auto` | no override | its Auto-fill rule |
 | `block` | override + a figure EQUAL to the block — what USE writes | follows the block when OUT/IN move |
 | `pinned` | override + any other figure (typed into the row's duration picker) | left alone; a pinned ROLE time freezes the whole split |
+
+**A pin is a figure of the pilot's, never an empty one put there early** (27 Dec
+2026, the owner's TR536: + then − on Day Takeoffs the night before left it "set
+by hand" at 0, and the morning's takeoff would never have counted). A count
+tapped back to what the app works out is the app's again (`pinsAfterCount`), and
+the flight's first OUT or IN lets go of every pin on an empty figure
+(`pinsOnceBegun`, in `updateFlight` and in the form). A pilot flying with a
+landing and no takeoff, or the other way round, is a flight check now.
+
+**A time taken off again takes what it made** (`unflownPatch`, in
+`updateFlight`). A recalculation only ever works figures OUT, so Undo after IN
+on the Flight Deck left the block, night and role time in the logbook with no
+IN, and after ON the flight time and the landing. `undo.test.ts` runs each Undo
+through the stores and compares the whole record.
 
 No extra field: equality is what makes a reopened flight still read as "USE".
 Every writer carries `block` categories along — the form's apply effect,
@@ -8562,8 +8604,8 @@ When making changes, be aware of these high-impact files:
 - Do not close the import status dialog when an execution finishes — it is the ONLY surface that renders the summary and the error message, and closing it in the `finally` meant every eCrew import ended in silence with the work done and nothing said. `onDone` closes it; a cancel closes it without setting a summary nobody will see
 - Do not fan a per-item enrichment leg out with `Promise.allSettled(remaining.map(…))` — that is every unresolved registration or airport at once, each holding an 8s timeout through one proxy route. Go through `pooledForEach` (`shared/pooled-map.ts`); a roster's handful behaves identically and a career's logbook gets a queue instead of a stampede
 - Do not let a schedule report be read without it STATING its time reference — `timeReference` defaults to UTC, and eCrew issues the same report in three frames that differ only by the "All times in …" header line, so a Local Base report read as UTC puts every time in the file eight hours out as an auto-applied `update_safe`. Missing line = refuse the import
-- Do not refuse a new account's first import for want of a "This is me" card — the schedule report names its subject (`readReportSubject`), so the import ASKS "Is this you?" as soon as the files are read (before the airport seed) and creates the card from the header on yes: name, crew id, and the seat its rank states (FO → SIC, CPT → PIC). A crew logbook report names nobody, so on its own it still refuses, saying what to do
-- Do not import a report without checking WHOSE it is. The header names its subject; nothing was comparing it, so a colleague's PDF wrote their flights into this pilot's logbook as ordinary creates. Refuse only when BOTH crew ids are present and differ — a missing id is an unknown, not a mismatch
+- Do not refuse a new account's first import for want of a "This is me" card — both reports name their subject (`reportSubjects`), so the import ASKS "Is this you?" as soon as the files are read (before the airport seed) and creates the card from the header on yes: name, crew id, and the seat its rank states (FO → SIC, CPT → PIC).
+- Do not import a report without checking WHOSE it is. Both name their subject (`notYours`); nothing was comparing it, so a colleague's PDF wrote their flights into this pilot's logbook as ordinary creates. Refuse only when BOTH crew ids are present and differ — a missing id is an unknown, not a mismatch
 - Do not auto-accept an operation whose sector carries `timesUncertain`. It means a LOCAL_STATION row named an airport nothing could resolve, so the offset fell back to zero and the times may be a whole timezone out. `applyDefaultAcceptance` withholds acceptance regardless of kind — a silently wrong time is exactly the change nobody reviews
 - Do not feed the reconciler sectors without deduping them (`dedupeSectors`) — a PDF page break that repeats a row pairs the first copy with the stored flight, leaves the second nothing to claim, and turns it into an auto-accepted `create` duplicating the flight matched a line earlier. The key is date + flight number + route + out time, so a genuine repeated-route day keeps all its legs
 - Do not scope an import's MATCH pool to the date range the report's header states — eCrew includes the trailing leg of a duty that starts on the last day, so a `01/01 - 31/01` report carries a `01/02` row. Filtering candidates to the stated range left that flight out of the pool, the sector had nothing to pair with, and `create` fired — auto-accepted, so every re-upload added another copy of the same flight. Widen with `flightMatchWindow` (`roster/flight-window.ts`) and keep handing the reconciler the STATED range: its delete pass re-checks `csvDateRange`, which is what stops a spilled sector turning unrelated flights outside the window into deletion proposals
@@ -8834,6 +8876,9 @@ When making changes, be aware of these high-impact files:
 - Do not compute night time against an airport without `hasCoordinates` — a blank custom airport is 0°N 0°E — and do not write 00:00 over a stored night when the position is missing
 - Do not write a setting's DEFAULT into the synced `settings` record, and do not write a group as one field — a device states only what the user changed (`settingsPatch`), one field per preference, or a new device's untouched defaults overwrite the account and two devices' changes to one group revert each other. Theme, palette and custom palette are the only device settings; everything else goes through `saveUserPreferences`
 - Do not hardcode PICUS for a first officer's flown leg — it is the pilot's own setting (Settings › Logging), dated by the check-out, with SIC when unset. Read the role convention through `getLoggingProfile()` / `withLoggingPreferences`, never the bare crew card
+- Do not ask the sun at a gate time — `wheelsTimes`; and do not show or store what it estimates
+- Do not take a report's warning no further than the plan — the finished import says it (`notes`)
+- Do not call an unnumbered flight back to its own airport a return to ramp unless it came off the crew logbook report and is 30 minutes or less
 - Do not leave a flight with no OFF/ON at a flight time of 00:00 or without takeoffs and landings — `airborneTimes` falls back to OUT/IN for both (the owner's rule: OUT/IN are the next best evidence of when it flew), in `recalculateFlightFields` and the form alike
 - Do not recompute any role time once one of the five (PIC, SIC, PICUS, Dual, Instructor) is pinned
 - Do not treat an hour category set with USE as a pin — an override whose figure equals the block FOLLOWS the block (`categoryState` "block"); only a different figure is the pilot's. And do not write a new block time except through `updateFlight`, or the categories following it are left behind and read as pins
@@ -9000,6 +9045,9 @@ When making changes, be aware of these high-impact files:
 - Do not read where a level changes off the nav log's level column — a point is printed at the level it is reached at (`cruise[].at`); and do not convert an FL to metres: they are said as filed
 - Do not show the first frequency on the plan as the first contact, or the Route page without its After take-off row
 - Do not give the brief page an import of its own — `importBriefingFiles`; and do not open the last PDF read
+- Do not write an Undo that puts back only the field that was tapped, or puts it on whichever flight is open: the figures it made go with it, on the flight it was tapped on (a photo's Undo on the iPad wrote the old times onto the next flight)
+- Do not pin a figure for having been touched — only for differing from what the app works out
+- Do not leave a flight worked out while an airport was still being written to a new phone: `recalculateStoredFlight` works it out again once the table is in
 - Do not let one tick (or its absence) decide the company's times and the pilot's PF together, or remember as turned down what was no question — `takenAnyway`
 - Do not read a stored time, registration or code with `??`: a blank is `""` (`||`)
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report

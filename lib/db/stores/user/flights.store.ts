@@ -23,7 +23,7 @@ import { DELETED_RETENTION_MS, isWithinRetention } from "@/lib/utils/retention"
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { isSimulatorEntry, simulatorRepairPatch } from "@/lib/utils/entry-type"
 import { timezoneRepairPatch } from "@/lib/utils/flight-timezone"
-import { blockFollowersPatch, flightTimeRepairPatch, recalculateFlightFields } from "@/lib/utils/flight-calculations"
+import { blockFollowersPatch, flightTimeRepairPatch, pinsOnceBegun, recalculateFlightFields, unflownPatch } from "@/lib/utils/flight-calculations"
 import { inferMultiPilotTime, inferPilotFlying, inferPilotRole } from "@/lib/utils/flight-evidence"
 import { parseAdditionalCrewField, withAdditionalCrew } from "@/lib/utils/crew-complement"
 import {
@@ -68,9 +68,18 @@ export async function updateFlight(id: string, updates: Partial<FlightLog>): Pro
   // every writer — an import replaces OOOI and the block as company-owned
   // fields, and a category left at the OLD block would then read as a pin.
   return updateEntity<FlightLog>(userDb.flights, "flights", id, updates, (existing, u) => ({
+    ...unflownPatch(existing, u),
     ...blockFollowersPatch(existing, u),
     ...outDatePatch(existing, u),
+    ...begunPinsPatch(existing, u),
   }))
+}
+
+/** A pin put on an empty figure before the flight began goes as it does (`pinsOnceBegun`). */
+function begunPinsPatch(existing: FlightLog, updates: Partial<FlightLog>): Partial<FlightLog> {
+  if (!updates.outTime && !updates.inTime) return {}
+  const pins = pinsOnceBegun(existing)
+  return pins !== (existing.manualOverrides ?? pins) ? { manualOverrides: pins } : {}
 }
 
 /**

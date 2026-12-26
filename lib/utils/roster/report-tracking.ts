@@ -15,6 +15,7 @@
  *     detected up front instead of silently re-tallying against stale data.
  */
 
+import type { LogbookRead } from "./logbook-compare";
 import { getMetaValue, setMetaValue } from "@/lib/db/stores/user/sync-queue.store";
 import type { FlightLog } from "@/types/entities/flight.types";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
@@ -92,6 +93,20 @@ export async function recordRosterRead(read: RosterRead): Promise<void> {
   const changed = read.changes.length > 0 || (read.documents ?? []).some((d) => !d.kept);
   if (held && (newer < 0 || (newer === 0 && !changed))) return;
   await setMetaValue(ROSTER_READ_KEY, read);
+}
+
+const LOGBOOK_READ_KEY = "lastLogbookRead";
+
+/** The newest crew logbook report this device read, as the company printed it (`logbook-compare.ts`). */
+export async function getLastLogbookRead(): Promise<LogbookRead | null> {
+  return (await getMetaValue<LogbookRead>(LOGBOOK_READ_KEY)) ?? null;
+}
+
+/** Kept for the Import page, unless one made later is already there. */
+export async function recordLogbookRead(read: LogbookRead): Promise<void> {
+  const held = await getLastLogbookRead();
+  if (held && (held.generatedAt ?? 0) > (read.generatedAt ?? 0)) return;
+  await setMetaValue(LOGBOOK_READ_KEY, read);
 }
 
 /**

@@ -87,6 +87,9 @@ import type { Personnel } from "@/types/entities/crew.types";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
+import { compareWithCompany, logbookRead, type LogbookRead } from "@/lib/utils/roster/logbook-compare";
+import { recordLogbookRead } from "@/lib/utils/roster/report-tracking";
+import { reportSubjects } from "@/lib/utils/parsers/shared/report-subject";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 import { useAirportCode } from "@/hooks/use-airport-code";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
@@ -133,6 +136,8 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
   const [totals, setTotals] = useState<ReportTotalsCheck | null>(null);
   const [changes, setChanges] = useState<RosterChange[]>([]);
   const [documents, setDocuments] = useState<DocumentChange[]>([]);
+  // What the parsers could not settle, and what the company's logbook tells differently.
+  const [notes, setNotes] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An account with no "This is me" card, importing a report that names its
@@ -151,6 +156,9 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
     scheduleGeneratedAt: number | null;
     logbookGeneratedAt: number | null;
   }>({ scheduleGeneratedAt: null, logbookGeneratedAt: null });
+
+  // What the crew logbook report said, kept once the import is written.
+  const logbookReadRef = useRef<LogbookRead | null>(null);
 
   // ---- LogTen migration state ----
   const [logtenPlan, setLogtenPlan] = useState<LogtenImportPlan | null>(null);
@@ -291,6 +299,14 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
             .then(setTotals)
             .catch(() => setTotals(null));
         }
+        const said = [...new Set(plan.warnings.map((w) => w.message))];
+        if (logbookReadRef.current) {
+          const read = { ...logbookReadRef.current, importedAt: Date.now() };
+          await recordLogbookRead(read).catch(() => {});
+          const { dayNight } = compareWithCompany(read, await userDb.flights.toArray());
+          if (dayNight.length) said.push(`Day or night differs from the company's on ${count(dayNight.length, "flight")}. See Company Logbook.`);
+        }
+        setNotes(said);
         setChanges(result.rosterChanges);
         setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
@@ -318,6 +334,8 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       setTotals(null);
       setChanges([]);
       setDocuments([]);
+      setNotes([]);
+      logbookReadRef.current = null;
       setErrorMsg(null);
       setBusy(true);
 
@@ -400,7 +418,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         // Every sector is logged FROM someone's seat, so the import needs the
         // pilot's own crew card. A new account has none — and importing is the
         // first thing a new pilot does — so it used to refuse outright. The
-        // schedule report names its subject; ask whether that is them.
+        // report names its subject; ask whether that is them.
         // Asked as soon as the files are read — before the airport seed, which
         // takes a fresh device seconds and is not needed to answer it.
         const ecrewDocs = docs.filter(
@@ -412,10 +430,10 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
           !(await getCurrentUserPersonnel())
         ) {
           const schedule = ecrewDocs.find((d) => d.reportType === "schedule");
-          const named = schedule ? readReportSubject(schedule) : null;
+          const named = schedule ? readReportSubject(schedule) : (reportSubjects(ecrewDocs[0].rows)[0] ?? null);
           if (!named) {
             throw new Error(
-              "This report doesn't say whose it is. Import your schedule report — it names you — or add yourself under Crew with “This is me” on."
+              "This report doesn't say whose it is. Add yourself under Crew with “This is me” on."
             );
           }
           pendingFilesRef.current = files;
@@ -541,6 +559,10 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
           });
           simSessions = logbookPlan.simSessions;
 
+          // Refused on its own account, whatever the schedule beside it says.
+          if (!logbookPlan.success && logbookPlan.errors.length > 0) throw new Error(logbookPlan.errors[0].message);
+          logbookReadRef.current = logbookRead(logbookPlan, 0);
+
           const schedulePlan = await parseScheduleCSV(schedules[0], {
             onProgress: (p, s, d) =>
               onParseProgress(50 + Math.floor(p * 0.4), s, d),
@@ -645,6 +667,8 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
           });
           simSessions = logbookPlan.simSessions;
 
+          logbookReadRef.current = logbookRead(logbookPlan, 0);
+
           // Promote logbook sectors to ParsedSector via the shared mapper,
           // which routes planned (future) sectors to scheduled times.
           const sectors = logbookPlan.sectors.map(logbookSectorToParsedSector);
@@ -679,7 +703,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
             timeReference: "UTC",
             dateRange: logbookPlan.dateRange,
             generatedAt: logbookPlan.generatedAt,
-            // The crew logbook report prints no totals block.
+            // Its totals are its own rows' (`printedTotals`, checked as it is read); the schedule's are the month's.
             reportTotals: null,
             crewMember: { crewId: "", name: "", base: "", role: "", aircraftType: "" },
             operations: acceptedOps,
@@ -789,6 +813,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         totals={totals}
         changes={changes}
         documents={documents}
+        notes={notes}
         question={
           subject
             ? {

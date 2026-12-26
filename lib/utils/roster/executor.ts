@@ -59,6 +59,7 @@ import {
 } from "@/lib/utils/roster/report-tracking";
 import {
   flightDay,
+  newestScheduleReport,
   planRosterDuties,
   rosterByDay,
   rosterChanges,
@@ -68,6 +69,7 @@ import {
 } from "@/lib/utils/roster/roster-diff";
 import type { AutoFillPreferences, ImportDefaults } from "@/types/db/stores.types";
 import { currencyFromReport, currencyOfCode, documentChange, type DocumentChange } from "@/lib/utils/roster/currency-import";
+import { normalizeRegistration } from "@/lib/utils/string";
 import { isReturnToRamp, recalculateFlightFields } from "@/lib/utils/flight-calculations";
 import { simulatorDeviceType } from "@/lib/utils/parsers/shared/aircraft-type-map";
 import { hhmmToMinutes } from "@/lib/utils/time";
@@ -221,7 +223,7 @@ async function hydrateFlightFromSector(
   const remarks = sector.remarks ?? "";
 
   // A return to ramp never left the ground: block time, nothing else.
-  const rtr = isReturnToRamp(sector);
+  const rtr = isReturnToRamp({ ...sector, importSource });
 
   const create: FlightLogCreate = {
     date: sector.date,
@@ -486,8 +488,10 @@ async function ensureAircraftForFlights(
 ): Promise<void> {
   const wanted = new Map<string, string>(); // REG → type designator
   for (const { reg, type } of pairs) {
-    const R = (reg || "").toUpperCase().trim();
-    if (!R) continue;
+    const spelledAs = (reg || "").toUpperCase().trim();
+    if (!spelledAs) continue;
+    // As an aeroplane, not as spelled: "9VTNL" is the 9V-TNL already there.
+    const R = [...wanted.keys()].find((k) => normalizeRegistration(k) === normalizeRegistration(spelledAs)) ?? spelledAs;
     if (!wanted.has(R) || (!wanted.get(R) && type)) wanted.set(R, type || "");
   }
   if (wanted.size === 0) return;
@@ -501,16 +505,17 @@ async function ensureAircraftForFlights(
   const byReg = new Map(
     existing
       .filter((a) => a.deletedAt == null)
-      .map((a) => [a.registration.toUpperCase(), a])
+      .map((a) => [normalizeRegistration(a.registration), a])
   );
   const binned = new Set(
     existing
       .filter((a) => a.deletedAt != null)
-      .map((a) => a.registration.toUpperCase())
+      .map((a) => normalizeRegistration(a.registration))
   );
 
   for (const [reg, type] of wanted) {
-    if (!byReg.has(reg) && binned.has(reg)) continue;
+    const key = normalizeRegistration(reg);
+    if (!byReg.has(key) && binned.has(key)) continue;
     try {
       const doc = type ? await getAircraftType(type).catch(() => null) : null;
       const engineType = doc
@@ -519,7 +524,7 @@ async function ensureAircraftForFlights(
       const category = doc ? toDashboardCategory(doc.category) : undefined;
       const model = doc ? `${doc.manufacturer} ${doc.designator}`.trim() : "";
 
-      const ex = byReg.get(reg);
+      const ex = byReg.get(key);
       if (!ex) {
         await addAircraft({
           registration: reg,
@@ -1151,7 +1156,8 @@ export async function executeRosterImport(
   // Batched through the sync queue for the same reason as personnel above.
   try {
     const toWrite: Currency[] = [];
-    const newest = (await getReportWatermarks()).schedule;
+    // The watermark is this device's; what the flights and duties came from is every device's.
+    const newest = Math.max((await getReportWatermarks()).schedule ?? 0, newestScheduleReport(await userDb.scheduleEntries.toArray(), await userDb.flights.toArray()));
     const older = !!newest && !!scheduleGeneratedAt && scheduleGeneratedAt < newest;
     const held = plan.currencies.length ? await userDb.currencies.toArray() : [];
     for (const currency of plan.currencies) {

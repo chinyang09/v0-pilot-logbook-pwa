@@ -46,8 +46,10 @@ import { isSamePersonName } from "@/lib/utils/parsers/shared/name-normalize";
 import { inferPilotFlying } from "@/lib/utils/flight-evidence";
 import { isPositioningEntry } from "@/lib/utils/entry-type";
 import { importedFlightNumber } from "@/lib/utils/flight-seed";
-import { categoryState, isBlockFollowingField } from "@/lib/utils/flight-calculations";
+import { categoryState, isBlockFollowingField, isLandingAtNight, isReturnToRamp, isTakeoffAtNight, wheelsTimes } from "@/lib/utils/flight-calculations";
+import { suggestToLdg } from "@/lib/utils/parsers/shared/to-ldg-suggestion";
 import { scheduledOutMs } from "@/lib/utils/flight-day";
+import { flightInstantMs } from "@/lib/airports/code-changes";
 
 // ============================================================
 // Public types
@@ -97,6 +99,8 @@ export interface ParsedSector {
    * would think to review.
    */
   timesUncertain?: boolean;
+  /** Still ahead on an older roster, on a day a newer one has spoken for (`markSuperseded`): never added unasked. */
+  superseded?: boolean;
   /** Crew from the CSV row — CPT/PIC and FO. */
   crew?: ScheduledCrewMember[];
   /** The cabin crew the same row lists — onto the flight's `cabinCrew`, never a seat. */
@@ -138,6 +142,11 @@ export interface ParsedSector {
   toLdgContext?: {
     outUtc: string;
     inUtc: string;
+    /** When the wheels left and met the ground, as the sun was asked (`wheelsTimes`): what the review marks. */
+    offUtc?: string;
+    onUtc?: string;
+    dep?: { latitude: number; longitude: number };
+    arr?: { latitude: number; longitude: number };
     depLocal?: string;       // e.g. "15:24"
     depTzOffset?: number;    // e.g. 7  (UTC+7)
     depSunStatus?: "day" | "night";
@@ -855,6 +864,59 @@ const NOT_FOR_POSITIONING = new Set<string>([
   "flightTime",
 ]);
 
+/**
+ * The crew logbook report has the gate times alone, so its sector was judged by
+ * a usual taxi. A flight that holds its own OFF or ON is judged by those.
+ */
+function judgedAtTheWheels(sector: ParsedSector, flight: FlightLog): ParsedSector {
+  const ctx = sector.toLdgContext;
+  if (!ctx?.dep || !ctx.arr || !(flight.offTime || flight.onTime) || !sector.actualOut || !sector.actualIn) return sector;
+  const wheels = wheelsTimes({ outTime: sector.actualOut, inTime: sector.actualIn, offTime: flight.offTime, onTime: flight.onTime });
+  if (!wheels) return sector;
+  const night = {
+    off: isTakeoffAtNight(sector.date, wheels.off, ctx.dep as never, sector.actualOut),
+    on: isLandingAtNight(sector.date, wheels.off, wheels.on, ctx.arr as never, sector.actualOut),
+  };
+  const reported = {
+    dayTakeoffs: sector.dayTakeoffs ?? 0,
+    nightTakeoffs: sector.nightTakeoffs ?? 0,
+    dayLandings: sector.dayLandings ?? 0,
+    nightLandings: sector.nightLandings ?? 0,
+  };
+  return {
+    ...sector,
+    suggestedDayTakeoffs: undefined,
+    suggestedNightTakeoffs: undefined,
+    suggestedDayLandings: undefined,
+    suggestedNightLandings: undefined,
+    ...suggestToLdg(reported, sector.isPilotFlying === true, night.off, night.on),
+    toLdgContext: { ...ctx, offUtc: wheels.off, onUtc: wheels.on, depSunStatus: night.off ? "night" : "day", arrSunStatus: night.on ? "night" : "day" },
+  };
+}
+
+/** A push-back and return is numbered off the flight that then went ("627R"), hours at most after it. */
+const WENT_AFTER_MS = 6 * 3_600_000;
+
+/**
+ * The crew logbook report lists a return to ramp as a flight with no number
+ * from an airport to itself. Numbered as the company does, it is told from a
+ * flight everywhere, and is the schedule report's own row for it.
+ */
+function nameReturnsToRamp(sectors: readonly ParsedSector[], flights: readonly FlightLog[]): ParsedSector[] {
+  return sectors.map((s) => {
+    if (s.flightNumber || !isReturnToRamp({ ...s, importSource: "logbook" })) return s;
+    const back = flightInstantMs(s.date, s.actualIn, s.actualOut);
+    if (back === null) return s;
+    const went = [
+      ...flights.map((f) => ({ number: f.flightNumber, from: f.departureIata, at: flightInstantMs(f.date, f.outTime || f.scheduledOut) })),
+      ...sectors.map((o) => ({ number: o.flightNumber, from: o.departureIata, at: flightInstantMs(o.date, o.actualOut || o.scheduledOut) })),
+    ]
+      .filter((f) => f.from === s.departureIata && /\d$/.test(f.number || "") && f.at !== null && f.at >= back && f.at - back <= WENT_AFTER_MS)
+      .sort((a, b) => a.at! - b.at!)[0];
+    return went ? { ...s, flightNumber: `${went.number}R` } : s;
+  });
+}
+
 function diffSectorVsFlight(
   sector: ParsedSector,
   flight: FlightLog,
@@ -1078,7 +1140,7 @@ function diffSectorVsFlight(
     ["dayLandings", "dayLandings", "suggestedDayLandings"],
     ["nightLandings", "nightLandings", "suggestedNightLandings"],
   ];
-  if (!skipToLdg) {
+  {
     // Day/night classification: OUR sun-position calculator is authoritative.
     //
     // The company's day/night columns are hand-filled in eCrew and are the
@@ -1095,6 +1157,12 @@ function diffSectorVsFlight(
         suggestedField !== undefined
           ? (sector[suggestedField] as number | undefined)
           : undefined;
+
+      // Answered before, or the pilot's own figure. What was answered was the
+      // sun against the company, though: where the two now AGREE (judged at the
+      // wheels since) it is another question, and is asked.
+      const agree = !!sector.toLdgContext && (calculated === undefined || calculated === reported);
+      if (skipToLdg && (!agree || flight.manualOverrides?.[flightField as "dayTakeoffs"])) continue;
 
       // Trust our calculator when it ran; otherwise fall back to the report.
       const applied = calculated ?? reported;
@@ -1311,7 +1379,7 @@ export function reconcileRoster(
   // report that lists the same duty twice, would otherwise pair the first copy
   // with the stored flight and turn every other copy into a `create` — an
   // auto-accepted duplicate of a flight that was matched a moment earlier.
-  const sectors = dedupeSectors(rawSectors);
+  const sectors = dedupeSectors(nameReturnsToRamp(rawSectors, existingFlights));
 
   // Decide every pairing up front, cheapest-first across the whole import, so
   // two same-route legs on one day bind by their times instead of by whichever
@@ -1320,8 +1388,8 @@ export function reconcileRoster(
   const matchedFlightIds = new Set<string>();
 
   for (let index = 0; index < sectors.length; index++) {
-    const sector = sectors[index];
     const match = matches.get(index);
+    const sector = match ? judgedAtTheWheels(sectors[index], match) : sectors[index];
 
     if (!match) {
       const gone = binnedCopyOf(sector, input.binnedFlights ?? []);

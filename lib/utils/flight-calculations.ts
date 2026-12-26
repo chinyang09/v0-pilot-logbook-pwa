@@ -3,7 +3,8 @@
  * Handles automatic calculation of derived fields
  */
 
-import { calculateDuration, subtractHHMM, isValidHHMM, hhmmToMinutes } from "./time"
+import { calculateDuration, subtractHHMM, isValidHHMM, hhmmToMinutes, minutesToHHMM } from "./time"
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { isNight, calculateNightTimeComplete } from "./night-time"
 import type { Airport } from "@/types/entities/airport.types"
 import type { FlightLog, Approach, PilotRole, ManualOverrides } from "@/types/entities/flight.types"
@@ -53,6 +54,8 @@ export function airborneTimes(f: {
   departureIata?: string | null
   arrivalIcao?: string | null
   arrivalIata?: string | null
+  blockTime?: string | null
+  importSource?: FlightLog["importSource"] | null
 }): { off: string; on: string; fromGate: boolean } | null {
   const ok = (t: string | null | undefined): t is string => !!t && isValidHHMM(t)
   if (ok(f.offTime) && ok(f.onTime)) return { off: f.offTime, on: f.onTime, fromGate: false }
@@ -64,12 +67,38 @@ export function airborneTimes(f: {
 }
 
 /**
+ * When the wheels left and met the ground, for the SUN alone: OFF and ON where
+ * they are logged, else the gate time and a usual taxi. Off blocks at dusk and
+ * airborne a quarter of an hour later is a night takeoff; read at the gate, 5 of
+ * the owner's 7 flights at dawn or dusk came out wrong, two of them over a
+ * company figure that was right (27 Dec 2026). Never a time shown or stored.
+ */
+export function wheelsTimes(f: Parameters<typeof airborneTimes>[0]): { off: string; on: string } | null {
+  const airborne = airborneTimes(f)
+  if (!airborne?.fromGate) return airborne
+  const out = hhmmToMinutes(airborne.off)
+  const block = (hhmmToMinutes(airborne.on) - out + 1440) % 1440
+  const taxis = block > TAXI_OUT_MIN + TAXI_IN_MIN
+  const at = (min: number) => minutesToHHMM(((min % 1440) + 1440) % 1440)
+  const logged = (t: string | null | undefined) => (t && isValidHHMM(t) ? t : null)
+  return {
+    off: logged(f.offTime) ?? (taxis ? at(out + TAXI_OUT_MIN) : airborne.off),
+    on: logged(f.onTime) ?? (taxis ? at(out + block - TAXI_IN_MIN) : airborne.on),
+  }
+}
+
+/** Longest block a row of the crew logbook report is read as one for: no airliner takes off, comes round and taxis in inside it. */
+const RETURN_TO_RAMP_MAX_MIN = 30
+
+/**
  * A RETURN TO RAMP — the company's "627R": the aeroplane pushed back and came
  * back to the stand before take-off. It is the flight number with an R, from
  * and to the same airport, with no OFF/ON. The company counts its block time
  * (the schedule report's Block Hours include it) but no landing, so it is
  * logged with its block and no flight time, takeoff or landing. The R is
  * required: a circuit flight also starts and ends at one airport, and does fly.
+ * The crew logbook report prints no numbers: a row of ITS is told by a block too
+ * short to have flown in (never a flight entered by hand, which may be a circuit).
  */
 export function isReturnToRamp(f: {
   flightNumber?: string | null
@@ -79,8 +108,12 @@ export function isReturnToRamp(f: {
   departureIata?: string | null
   arrivalIcao?: string | null
   arrivalIata?: string | null
+  blockTime?: string | null
+  importSource?: FlightLog["importSource"] | null
 }): boolean {
-  if (!/\dR$/i.test((f.flightNumber || "").trim())) return false
+  const number = (f.flightNumber || "").trim()
+  const block = hhmmToMinutes(f.blockTime || "00:00")
+  if (number ? !/\dR$/i.test(number) : f.importSource !== "logbook" || block <= 0 || block > RETURN_TO_RAMP_MAX_MIN) return false
   if (f.offTime || f.onTime) return false
   const dep = (f.departureIcao || f.departureIata || "").toUpperCase()
   const arr = (f.arrivalIcao || f.arrivalIata || "").toUpperCase()
@@ -142,6 +175,44 @@ export function categoryState(
   if (!overrides[field]) return "auto"
   const value = hhmmToMinutes((flight[field] as string | undefined) || "00:00")
   return value === hhmmToMinutes(flight.blockTime || "00:00") ? "block" : "pinned"
+}
+
+const isEmptyFigure = (v: unknown) => !v || v === "00:00"
+
+/**
+ * The pins a flight keeps as it BEGINS (its first OUT or IN): one put on an
+ * empty figure before then is no figure of the pilot's. A + and a − tapped on
+ * Day Takeoffs the night before left it "set by hand" at 0, and the takeoff
+ * flown the next morning was never counted (TR536, 27 Dec 2026). The same
+ * object when there is nothing to let go.
+ */
+export function pinsOnceBegun(
+  before: Partial<FlightLog>,
+  pins: ManualOverrides = before.manualOverrides ?? {},
+): ManualOverrides {
+  if (before.outTime || before.inTime) return pins
+  if (!isOperatedFlight({ entryType: before.entryType, isSimulator: before.isSimulator })) return pins
+  const idle = (Object.keys(pins) as (keyof ManualOverrides)[]).filter((k) => pins[k] && isEmptyFigure(before[k as keyof FlightLog]))
+  return idle.length === 0 ? pins : { ...pins, ...Object.fromEntries(idle.map((k) => [k, false])) }
+}
+
+const COUNT_PAIRS = [["dayTakeoffs", "nightTakeoffs"], ["dayLandings", "nightLandings"]] as const
+type CountField = (typeof COUNT_PAIRS)[number][number]
+
+/**
+ * The pins after a count is changed by hand: the pilot's, unless that puts its
+ * pair (day and night) back to what the app works out by itself (`worked`,
+ * null while it cannot).
+ */
+export function pinsAfterCount(
+  pins: ManualOverrides,
+  field: CountField,
+  counts: Partial<Pick<FlightLog, CountField>>,
+  worked: Partial<Pick<FlightLog, CountField>> | null,
+): ManualOverrides {
+  const pair = COUNT_PAIRS.find((p) => (p as readonly string[]).includes(field))!
+  const asWorked = !!worked && pair.every((k) => (counts[k] ?? 0) === (worked[k] ?? 0))
+  return asWorked ? { ...pins, [pair[0]]: false, [pair[1]]: false } : { ...pins, [field]: true }
 }
 
 /**
@@ -417,6 +488,38 @@ export function blockFollowersPatch(existing: Partial<FlightLog>, updates: Parti
 }
 
 /**
+ * What an edit that takes a time off a flight takes with it. A recalculation
+ * only ever works figures OUT, so an IN stamped and undone on the Flight Deck
+ * left its block, night and role time in the logbook with no IN, and an ON its
+ * flight time and landing. With no OUT and IN any more the block goes, and
+ * with nothing left to say when it was airborne the flight time and the counts
+ * — none of it where pinned, and not a block or flight time that was never
+ * those times' (typed, or migrated).
+ */
+export function unflownPatch(existing: Partial<FlightLog>, updates: Partial<FlightLog>): Partial<FlightLog> {
+  const off = (["outTime", "offTime", "onTime", "inTime"] as const).some((k) => k in updates && !updates[k] && !!existing[k])
+  if (!off || !isOperatedFlight({ entryType: existing.entryType, isSimulator: existing.isSimulator })) return {}
+  const after = { ...existing, ...updates }
+  const pins = after.manualOverrides ?? {}
+  const same = (a: string | undefined, b: string) => hhmmToMinutes(a || "00:00") === hhmmToMinutes(b)
+  const patch: Partial<FlightLog> = {}
+
+  const had = existing.outTime && existing.inTime ? calculateBlockTime(existing.outTime, existing.inTime) : null
+  if (had !== null && same(existing.blockTime, had) && !(after.outTime && after.inTime) && same(updates.blockTime, "00:00")) {
+    patch.blockTime = "00:00"
+    patch.dayTime = "00:00"
+    if (!pins.nightTime) patch.nightTime = "00:00"
+    for (const f of BLOCK_FOLLOWING_FIELDS) if (categoryState(existing, f, pins) !== "pinned") patch[f] = "00:00"
+  }
+  const flew = airborneTimes(existing)
+  if (flew && !airborneTimes(after) && same(existing.flightTime, calculateFlightTime(flew.off, flew.on)) && same(updates.flightTime, "00:00")) {
+    patch.flightTime = "00:00"
+    for (const pair of COUNT_PAIRS) if (!pair.some((k) => pins[k])) for (const k of pair) patch[k] = 0
+  }
+  return patch
+}
+
+/**
  * Recalculate all derived fields for a flight
  * Respects manual overrides and auto-fill preferences
  */
@@ -485,11 +588,12 @@ export function recalculateFlightFields(
   const shouldCalcTO = !overrides.dayTakeoffs && !overrides.nightTakeoffs
   const shouldCalcLdg = !overrides.dayLandings && !overrides.nightLandings
 
-  if ((shouldCalcTO || shouldCalcLdg) && flight.date && airborne) {
+  const wheels = wheelsTimes(flight)
+  if ((shouldCalcTO || shouldCalcLdg) && flight.date && wheels) {
     const toLdg = calculateTakeoffsLandings(
       flight.date,
-      airborne.off,
-      airborne.on,
+      wheels.off,
+      wheels.on,
       depAirport,
       arrAirport,
       flight.pilotFlying ?? inferPilotFlying(flight),

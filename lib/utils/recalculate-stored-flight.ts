@@ -8,7 +8,9 @@
  * writer's to store. The pilot's pins are respected (`recalculateFlightFields`).
  */
 
+import { refreshAllData } from "@/hooks/data/use-db"
 import { getAirportByIata, getAirportByIcao, getUserPreferences, updateFlight, userDb } from "@/lib/db"
+import { ensureAirportDatabase, isAirportTableSeeded } from "@/lib/db/stores/reference/airports.store"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { recalculateFlightFields } from "@/lib/utils/flight-calculations"
 
@@ -29,4 +31,14 @@ export async function recalculateStoredFlight(id: string): Promise<void> {
   const autoFill = (await getUserPreferences().catch(() => null))?.autoFill
   const updates = recalculateFlightFields(flight, dep ?? null, arr ?? null, autoFill)
   if (Object.keys(updates).length > 0) await updateFlight(id, updates)
+  // A new phone's first seconds: the airports are still being written, and an
+  // end nobody can place has no night, takeoff or landing. Worked out again
+  // once they are in, not waited for.
+  const unplaced = (!dep && !!flight.departureIcao) || (!arr && !!flight.arrivalIcao)
+  if (unplaced && !isAirportTableSeeded()) {
+    void ensureAirportDatabase()
+      .then(() => (isAirportTableSeeded() ? recalculateStoredFlight(id) : undefined))
+      .then(() => refreshAllData())
+      .catch((err) => console.error("[App] Working the flight out again failed:", err))
+  }
 }

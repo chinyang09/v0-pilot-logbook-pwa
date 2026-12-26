@@ -64,6 +64,7 @@ import {
   calculateBlockTime,
   calculateFlightTime,
   airborneTimes,
+  wheelsTimes,
   calculateDayTime,
   calculateTakeoffsLandings,
   calculateRoleTimes,
@@ -74,6 +75,8 @@ import {
   isBlockFollowingField,
   ROLE_TIME_FIELDS,
   type BlockFollowingField,
+  pinsAfterCount,
+  pinsOnceBegun,
 } from "@/lib/utils/flight-calculations";
 import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, soloConflict } from "@/lib/utils/flight-evidence";
 import { useCheckTimes } from "@/hooks/use-check-times";
@@ -1185,6 +1188,15 @@ function FlightFormImpl({
   const [manualOverrides, setManualOverrides] = useState<
     FlightLog["manualOverrides"]
   >(resolvedFlight?.manualOverrides || cachedFlight?.manualOverrides || {});
+  // The flight's first OUT or IN lets go of a pin put on an empty figure before it.
+  const begun = !!(formData.outTime || formData.inTime);
+  const [begunWas, setBegunWas] = useState({ id: formData.id, begun });
+  if (begunWas.id !== formData.id || begunWas.begun !== begun) {
+    setBegunWas({ id: formData.id, begun });
+    if (begun && begunWas.id === formData.id) {
+      setManualOverrides((pins) => pinsOnceBegun({ ...formData, outTime: "", inTime: "" }, pins ?? {}));
+    }
+  }
   const manualOverridesRef = useRef(manualOverrides);
   useLayoutEffect(() => {
     manualOverridesRef.current = manualOverrides;
@@ -1453,7 +1465,7 @@ function FlightFormImpl({
         : "00:00";
 
     // Off→on, or out→in when OFF/ON were not recorded (`airborneTimes`).
-    const airborne = airborneTimes({
+    const moved = {
       outTime: formData.outTime,
       offTime: formData.offTime,
       onTime: formData.onTime,
@@ -1463,7 +1475,12 @@ function FlightFormImpl({
       departureIata: formData.departureIata,
       arrivalIcao: formData.arrivalIcao,
       arrivalIata: formData.arrivalIata,
-    });
+      blockTime,
+      importSource: formData.importSource,
+    };
+    const airborne = airborneTimes(moved);
+    // The sun's question is asked of the wheels, not the gate.
+    const wheels = wheelsTimes(moved);
     const flightTime = airborne ? calculateFlightTime(airborne.off, airborne.on) : "00:00";
 
     let nightTime = "00:00";
@@ -1529,11 +1546,11 @@ function FlightFormImpl({
           nightTakeoffs: formData.nightTakeoffs ?? 0,
           nightLandings: formData.nightLandings ?? 0,
         }
-      : formData.date && airborne
+      : formData.date && wheels
         ? calculateTakeoffsLandings(
             formData.date,
-            airborne.off,
-            airborne.on,
+            wheels.off,
+            wheels.on,
             depAirport,
             arrAirport,
             formPilotFlying,
@@ -1617,6 +1634,7 @@ function FlightFormImpl({
     formData.flightNumber,
     formData.departureIata,
     formData.arrivalIata,
+    formData.importSource,
     formData.aircraftType,
     formData.picName,
     formData.sicName,
@@ -1901,6 +1919,15 @@ function FlightFormImpl({
     return conflictLabels(lookupPatch(formData, lookupState.suggestion, owned).conflicts);
   }, [lookupState, lookupOwned, formData]);
 
+  /** False once the form is gone: an Undo then writes the stored flight. */
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
   // Handle OCR data extraction and populate form
   // What the last photo read wrote, and the times it was unsure of — marked
   // "From photo · check" until the pilot changes them (Muse audit, Dec 2026).
@@ -1936,9 +1963,16 @@ function FlightFormImpl({
     });
     showUndoToast(
       `${timesCount} ${timesCount === 1 ? "time" : "times"} read from the photo${notes.unsure.length ? ` · ${notes.unsure.length} to check` : ""}`,
-      () => {
-        setFormData((cur) => ({ ...cur, ...before }));
-        setPhotoRead(null);
+      async () => {
+        if (aliveRef.current && formDataRef.current.id === prev.id) {
+          setFormData((cur) => ({ ...cur, ...before }));
+          setPhotoRead(null);
+        } else if (prev.id) {
+          // Another flight, or none, is on screen: not that one's times.
+          await updateFlight(prev.id, before);
+          await recalculateStoredFlight(prev.id);
+          await mutate(CACHE_KEYS.flights);
+        }
       },
     );
     // Update form fields with extracted data
@@ -2057,14 +2091,6 @@ function FlightFormImpl({
     return () => window.clearTimeout(id);
   }, [photoRowLit]);
 
-  /** False once the form is gone: an Undo then writes the stored flight. */
-  const aliveRef = useRef(true);
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-    };
-  }, []);
 
   /**
    * Switch this record between flight, simulator and positioning.
@@ -3717,7 +3743,10 @@ function FlightFormImpl({
               onChange={(val) => {
                 setTouchedCounts((t) => ({ key: timeDisclosureKey, fields: t.key === timeDisclosureKey ? [...t.fields, field] : [field] }));
                 updateField(field, val);
-                if (pins) markManualOverride(field, true);
+                if (pins) {
+                  const worked = airportsPending ? null : calculatedFields;
+                  setManualOverrides((prev) => pinsAfterCount(prev ?? {}, field, { ...formData, [field]: val }, worked));
+                }
               }}
             />
           ))}

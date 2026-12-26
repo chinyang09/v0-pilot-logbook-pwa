@@ -28,6 +28,7 @@ import {
 import {
   isTakeoffAtNight,
   isLandingAtNight,
+  wheelsTimes,
 } from "@/lib/utils/flight-calculations";
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time";
 import type { ParsedSector } from "@/lib/utils/roster/reconciler";
@@ -47,7 +48,10 @@ function shiftHHMM(hhmm: string, offsetHours: number): string {
 import { parseDDMMYY } from "./shared/csv-split";
 import type { NormalizedDocument } from "./types";
 import { normalize } from "./shared/name-normalize";
+import { normalizeRegistration } from "@/lib/utils/string";
 import { parseGeneratedAt, isPlannedRow } from "./shared/generated-at";
+import { notYours, reportSubjects } from "./shared/report-subject";
+import { knownFleet, spelled } from "./shared/known-fleet";
 import { logbookFrame, rowToUtc, type FrameRow, type FrameWitness } from "./shared/report-clock";
 import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import {
@@ -150,6 +154,16 @@ export interface ParsedSimSession {
   instructorName?: string;
 }
 
+/** The last line of the report, over every row in it, still-to-fly ones included. */
+export interface LogbookPrintedTotals {
+  blockMinutes: number;
+  dayTakeoffs: number;
+  nightTakeoffs: number;
+  dayLandings: number;
+  nightLandings: number;
+  simMinutes: number;
+}
+
 export interface PlannedLogbookImport {
   success: boolean;
   /** Range from the CSV header line. */
@@ -164,6 +178,8 @@ export interface PlannedLogbookImport {
   unmatchedRegistrations: string[];
   /** Aircraft enrichment stats — surfaced in import summary. */
   aircraftStats: EnrichResult["stats"];
+  /** The report's own "Totals" line; null when it carries none that reads cleanly. */
+  printedTotals: LogbookPrintedTotals | null;
   /** New Personnel rows discovered while resolving truncated PIC names. */
   personnelToCreate: Personnel[];
   errors: Array<{ line: number; message: string; raw?: string }>;
@@ -284,6 +300,38 @@ function parseRawRow(cols: string[], lineNumber: number): RawRow | null {
   };
 }
 
+/** The "Totals :" line, by the same columns as the rows over it. */
+function readPrintedTotals(cells: string[]): LogbookPrintedTotals | null {
+  const time = (c: string | undefined) => {
+    const m = /^(\d{1,5}):(\d{2})$/.exec((c ?? "").trim());
+    return m ? Number(m[1]) * 60 + Number(m[2]) : (c ?? "").trim() === "" ? 0 : NaN;
+  };
+  const count = (c: string | undefined) => ((c ?? "").trim() === "" ? 0 : Number(c));
+  const t: LogbookPrintedTotals = {
+    blockMinutes: time(cells[7]),
+    dayTakeoffs: count(cells[9]),
+    nightTakeoffs: count(cells[10]),
+    dayLandings: count(cells[11]),
+    nightLandings: count(cells[12]),
+    simMinutes: time(cells[16]),
+  };
+  return Object.values(t).every(Number.isFinite) && t.blockMinutes + t.simMinutes > 0 ? t : null;
+}
+
+const hoursText = (min: number) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`;
+
+/** What to say when the rows read do not come to the report's own totals; null when they do. */
+function unlikePrinted(printed: LogbookPrintedTotals, rows: readonly RawRow[]): string | null {
+  const sum = (of: (r: RawRow) => number) => rows.reduce((n, r) => n + of(r), 0);
+  const read = {
+    block: sum((r) => hhmmToMinutes(r.blockT || "00:00")),
+    sim: sum((r) => hhmmToMinutes(r.synthTime || "00:00")),
+  };
+  if (read.block !== printed.blockMinutes) return `The report totals ${hoursText(printed.blockMinutes)} block and the rows read come to ${hoursText(read.block)}. Some may be missing.`;
+  if (read.sim !== printed.simMinutes) return `The report totals ${hoursText(printed.simMinutes)} simulator and the rows read come to ${hoursText(read.sim)}. Some may be missing.`;
+  return null;
+}
+
 function isSimRow(row: RawRow): boolean {
   // No aircraft registration AND either an explicit synth-time value or a
   // device-type column matching a known sim code (e.g., "318").
@@ -320,6 +368,7 @@ export async function parseLogbookV2(
     uniqueRegistrations: [],
     unmatchedRegistrations: [],
     aircraftStats: { localHits: 0, serverBatchHits: 0, fr24Hits: 0, failed: 0 },
+    printedTotals: null,
     personnelToCreate: [],
     errors: [],
     warnings: [],
@@ -359,6 +408,13 @@ export async function parseLogbookV2(
       return plan;
     }
 
+    // A colleague's report would go in as this pilot's own hours.
+    const refused = reportSubjects(doc.rows).map((s) => notYours(s, currentUser.crewId)).find(Boolean);
+    if (refused) {
+      plan.errors.push({ line: 0, message: refused });
+      return plan;
+    }
+
     const dataStart = headerIdx + 1;
     const rawRows: RawRow[] = [];
     const uniqueIatas = new Set<string>();
@@ -366,9 +422,12 @@ export async function parseLogbookV2(
 
     for (let i = dataStart; i < doc.rows.length; i++) {
       const line = lines[i].trim();
+      if (/^"?Totals/.test(line)) {
+        plan.printedTotals = readPrintedTotals(doc.rows[i].cells);
+        continue;
+      }
       if (
         !line ||
-        line.startsWith("Totals") ||
         line.startsWith(",") ||
         line.startsWith("\"Generated on")
       ) {
@@ -386,6 +445,13 @@ export async function parseLogbookV2(
     }
 
     plan.uniqueRegistrations = Array.from(uniqueRegs);
+
+    // The report's own last line says what its rows come to, so a page that was
+    // not read cannot pass for a report that had no such flights.
+    if (plan.printedTotals) {
+      const missing = unlikePrinted(plan.printedTotals, rawRows);
+      if (missing) plan.warnings.push({ line: 0, message: missing });
+    }
 
     if (rawRows.length === 0) {
       plan.errors.push({
@@ -452,7 +518,9 @@ export async function parseLogbookV2(
       if (depOffset === null || arrOffset === null) return [];
       return [{ date: r.flightDate, outT: r.outT, inT: r.inT, blockT: r.blockT, dep: r.depIata, arr: r.arrIata, depOffset, arrOffset }];
     });
-    const held: FrameWitness[] = (await getAllFlights()).map((f) => ({
+    const logged = await getAllFlights();
+    const fleet = knownFleet(logged);
+    const held: FrameWitness[] = logged.map((f) => ({
       date: f.date,
       outTime: f.outTime,
       departureIata: f.departureIata,
@@ -518,12 +586,15 @@ export async function parseLogbookV2(
           });
         }
 
+        // Not on this device and no network: the logbook's own flights know it,
+        // or "9VTNL" goes in beside the 9V-TNL already in the fleet.
         const matchedAc = enrichResult.enriched.get(row.rawReg);
         // Prefer the ICAO designator from the local/FR24 enrichment (already
         // canonical). Fall back to the carrier-specific code from the CSV
         // and normalize "32Q"/"32N"/"320" → "A21N"/"A20N"/"A320".
+        const own = fleet.get(normalizeRegistration(row.rawReg));
         const aircraftType = normalizeAircraftType(
-          matchedAc?.typecode || row.aircraftType
+          matchedAc?.typecode || own?.type || row.aircraftType
         );
 
         const crew = resolveCrewByName(row.picRawName, {
@@ -590,17 +661,9 @@ export async function parseLogbookV2(
           // keeps summer time answers differently in July and January.
           const depOffset = getAirportTimeInfo(depAp.tz, new Date(depAt ?? Date.now())).offset;
           const arrOffset = getAirportTimeInfo(arrAp.tz, new Date(arrAt ?? Date.now())).offset;
-          const takeoffAtNight = isTakeoffAtNight(
-            row.flightDate,
-            row.outT,
-            depAp
-          );
-          const landingAtNight = isLandingAtNight(
-            row.flightDate,
-            row.outT,
-            row.inT,
-            arrAp
-          );
+          const wheels = wheelsTimes({ outTime: row.outT, inTime: row.inT }) ?? { off: row.outT, on: row.inT };
+          const takeoffAtNight = isTakeoffAtNight(row.flightDate, wheels.off, depAp, row.outT);
+          const landingAtNight = isLandingAtNight(row.flightDate, wheels.off, wheels.on, arrAp, row.outT);
 
           suggestion = suggestToLdg(row, isPilotFlying, takeoffAtNight, landingAtNight);
 
@@ -618,6 +681,10 @@ export async function parseLogbookV2(
           toLdgContext = {
             outUtc: row.outT,
             inUtc: row.inT,
+            offUtc: wheels.off,
+            onUtc: wheels.on,
+            dep: { latitude: depAp.latitude, longitude: depAp.longitude },
+            arr: { latitude: arrAp.latitude, longitude: arrAp.longitude },
             depLocal: shiftHHMM(row.outT, depOffset),
             depTzOffset: depOffset,
             depSunStatus: takeoffAtNight ? "night" : "day",
@@ -633,7 +700,7 @@ export async function parseLogbookV2(
 
         plan.sectors.push({
           date: row.flightDate,
-          aircraftReg: matchedAc?.registration || row.rawReg,
+          aircraftReg: matchedAc?.registration || own?.registration || spelled(row.rawReg),
           aircraftType,
           departureIata: row.depIata,
           arrivalIata: row.arrIata,
