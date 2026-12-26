@@ -505,9 +505,12 @@ function AppShellContent({ children }: AppShellProps) {
                 pill when the pill sits in this row (`--detail-pill-clear`). */}
             {isDesktop && !detailStowed && (
               <div
-                // Clear of the divider: the main region ends 12px short of it
-                // (`--header-main-w`) and this starts 12px past it.
-                className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer pl-3"
+                // The main region ends 12px short of the divider
+                // (`--header-main-w`), so 28px is 16px past it: where the
+                // panel's own large title stands, which then goes straight up.
+                // At 12 it began ON the divider, and the title landed flush
+                // against it (the owner's iPad, 27 Dec 2026).
+                className="header-bar-grid header-bar-grid-detail flex-1 h-full min-w-0 cursor-pointer pl-7"
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >
                 {/* The detail's Close, where the page has no list beside it
