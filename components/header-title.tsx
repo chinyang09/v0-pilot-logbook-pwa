@@ -168,7 +168,7 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
           style={{ opacity: 0 }}
         >
           <span data-title-fly className="block origin-top-left truncate whitespace-nowrap">{fly.title}</span>
-          <span data-title-bar className="absolute left-0 top-0 block truncate whitespace-nowrap" />
+          <span data-title-bar className="absolute left-0 top-0 block truncate whitespace-nowrap">{fly.title}</span>
         </span>
       ) : (
         <span
@@ -216,7 +216,6 @@ function useFlyingTitle(
     const bar = outer?.lastElementChild as HTMLElement | null
     const cell = cellRef.current
     if (!titleEl || !scroller || !outer || !inner || !bar || !cell) return
-    bar.textContent = title
 
     let geo: FlyGeometry | null = null
     /** The last progress drawn (-1: nothing yet). */
