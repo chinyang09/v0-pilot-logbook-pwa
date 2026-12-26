@@ -88,6 +88,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
+| `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
@@ -1653,6 +1654,20 @@ An hour category is in one of three states, read off the record itself:
 | `auto` | no override | its Auto-fill rule |
 | `block` | override + a figure EQUAL to the block — what USE writes | follows the block when OUT/IN move |
 | `pinned` | override + any other figure (typed into the row's duration picker) | left alone; a pinned ROLE time freezes the whole split |
+
+**A pin is a figure of the pilot's, never an empty one put there early** (27 Dec
+2026, the owner's TR536: + then − on Day Takeoffs the night before left it "set
+by hand" at 0, and the morning's takeoff would never have counted). A count
+tapped back to what the app works out is the app's again (`pinsAfterCount`), and
+the flight's first OUT or IN lets go of every pin on an empty figure
+(`pinsOnceBegun`, in `updateFlight` and in the form). A pilot flying with a
+landing and no takeoff, or the other way round, is a flight check now.
+
+**A time taken off again takes what it made** (`unflownPatch`, in
+`updateFlight`). A recalculation only ever works figures OUT, so Undo after IN
+on the Flight Deck left the block, night and role time in the logbook with no
+IN, and after ON the flight time and the landing. `undo.test.ts` runs each Undo
+through the stores and compares the whole record.
 
 No extra field: equality is what makes a reopened flight still read as "USE".
 Every writer carries `block` categories along — the form's apply effect,
@@ -9030,6 +9045,9 @@ When making changes, be aware of these high-impact files:
 - Do not read where a level changes off the nav log's level column — a point is printed at the level it is reached at (`cruise[].at`); and do not convert an FL to metres: they are said as filed
 - Do not show the first frequency on the plan as the first contact, or the Route page without its After take-off row
 - Do not give the brief page an import of its own — `importBriefingFiles`; and do not open the last PDF read
+- Do not write an Undo that puts back only the field that was tapped, or puts it on whichever flight is open: the figures it made go with it, on the flight it was tapped on (a photo's Undo on the iPad wrote the old times onto the next flight)
+- Do not pin a figure for having been touched — only for differing from what the app works out
+- Do not leave a flight worked out while an airport was still being written to a new phone: `recalculateStoredFlight` works it out again once the table is in
 - Do not let one tick (or its absence) decide the company's times and the pilot's PF together, or remember as turned down what was no question — `takenAnyway`
 - Do not read a stored time, registration or code with `??`: a blank is `""` (`||`)
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report

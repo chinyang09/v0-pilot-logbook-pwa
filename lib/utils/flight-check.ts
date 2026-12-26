@@ -250,6 +250,7 @@ export function checkFlight(f: FlightLog, ix: Index): FlightCheck[] {
     const ups = (f.dayTakeoffs ?? 0) + (f.nightTakeoffs ?? 0)
     const downs = (f.dayLandings ?? 0) + (f.nightLandings ?? 0)
     if (f.pilotFlying && ups + downs === 0) add("landing", "PF/0", "Pilot flying, with no takeoff or landing")
+    else if (f.pilotFlying && (ups === 0 || downs === 0)) add("landing", `PF/${ups}/${downs}`, `Pilot flying, with ${ups === 0 ? "a landing and no takeoff" : "a takeoff and no landing"}`)
     else if (!f.pilotFlying && ups + downs > 0) add("landing", `PM/${ups}/${downs}`, `Pilot monitoring, with ${downs ? "a landing" : "a takeoff"} logged`)
 
     const [pic, sic] = [f.picName?.trim().toLowerCase(), f.sicName?.trim().toLowerCase()]

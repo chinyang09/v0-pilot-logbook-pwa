@@ -177,6 +177,44 @@ export function categoryState(
   return value === hhmmToMinutes(flight.blockTime || "00:00") ? "block" : "pinned"
 }
 
+const isEmptyFigure = (v: unknown) => !v || v === "00:00"
+
+/**
+ * The pins a flight keeps as it BEGINS (its first OUT or IN): one put on an
+ * empty figure before then is no figure of the pilot's. A + and a − tapped on
+ * Day Takeoffs the night before left it "set by hand" at 0, and the takeoff
+ * flown the next morning was never counted (TR536, 27 Dec 2026). The same
+ * object when there is nothing to let go.
+ */
+export function pinsOnceBegun(
+  before: Partial<FlightLog>,
+  pins: ManualOverrides = before.manualOverrides ?? {},
+): ManualOverrides {
+  if (before.outTime || before.inTime) return pins
+  if (!isOperatedFlight({ entryType: before.entryType, isSimulator: before.isSimulator })) return pins
+  const idle = (Object.keys(pins) as (keyof ManualOverrides)[]).filter((k) => pins[k] && isEmptyFigure(before[k as keyof FlightLog]))
+  return idle.length === 0 ? pins : { ...pins, ...Object.fromEntries(idle.map((k) => [k, false])) }
+}
+
+const COUNT_PAIRS = [["dayTakeoffs", "nightTakeoffs"], ["dayLandings", "nightLandings"]] as const
+type CountField = (typeof COUNT_PAIRS)[number][number]
+
+/**
+ * The pins after a count is changed by hand: the pilot's, unless that puts its
+ * pair (day and night) back to what the app works out by itself (`worked`,
+ * null while it cannot).
+ */
+export function pinsAfterCount(
+  pins: ManualOverrides,
+  field: CountField,
+  counts: Partial<Pick<FlightLog, CountField>>,
+  worked: Partial<Pick<FlightLog, CountField>> | null,
+): ManualOverrides {
+  const pair = COUNT_PAIRS.find((p) => (p as readonly string[]).includes(field))!
+  const asWorked = !!worked && pair.every((k) => (counts[k] ?? 0) === (worked[k] ?? 0))
+  return asWorked ? { ...pins, [pair[0]]: false, [pair[1]]: false } : { ...pins, [field]: true }
+}
+
 /**
  * Calculate day time (Total block time minus night time)
  */
@@ -445,6 +483,38 @@ export function blockFollowersPatch(existing: Partial<FlightLog>, updates: Parti
     // IFR on a 01:15 flight, in the owner's logbook).
     const wasBlock = state === "auto" && WHOLE_FLIGHT_FIELDS.has(field) && hhmmToMinutes(existing[field] || "00:00") > 0 && hhmmToMinutes(existing[field] || "00:00") === hhmmToMinutes(existing.blockTime || "00:00")
     if (state === "block" || wasBlock) patch[field] = next
+  }
+  return patch
+}
+
+/**
+ * What an edit that takes a time off a flight takes with it. A recalculation
+ * only ever works figures OUT, so an IN stamped and undone on the Flight Deck
+ * left its block, night and role time in the logbook with no IN, and an ON its
+ * flight time and landing. With no OUT and IN any more the block goes, and
+ * with nothing left to say when it was airborne the flight time and the counts
+ * — none of it where pinned, and not a block or flight time that was never
+ * those times' (typed, or migrated).
+ */
+export function unflownPatch(existing: Partial<FlightLog>, updates: Partial<FlightLog>): Partial<FlightLog> {
+  const off = (["outTime", "offTime", "onTime", "inTime"] as const).some((k) => k in updates && !updates[k] && !!existing[k])
+  if (!off || !isOperatedFlight({ entryType: existing.entryType, isSimulator: existing.isSimulator })) return {}
+  const after = { ...existing, ...updates }
+  const pins = after.manualOverrides ?? {}
+  const same = (a: string | undefined, b: string) => hhmmToMinutes(a || "00:00") === hhmmToMinutes(b)
+  const patch: Partial<FlightLog> = {}
+
+  const had = existing.outTime && existing.inTime ? calculateBlockTime(existing.outTime, existing.inTime) : null
+  if (had !== null && same(existing.blockTime, had) && !(after.outTime && after.inTime) && same(updates.blockTime, "00:00")) {
+    patch.blockTime = "00:00"
+    patch.dayTime = "00:00"
+    if (!pins.nightTime) patch.nightTime = "00:00"
+    for (const f of BLOCK_FOLLOWING_FIELDS) if (categoryState(existing, f, pins) !== "pinned") patch[f] = "00:00"
+  }
+  const flew = airborneTimes(existing)
+  if (flew && !airborneTimes(after) && same(existing.flightTime, calculateFlightTime(flew.off, flew.on)) && same(updates.flightTime, "00:00")) {
+    patch.flightTime = "00:00"
+    for (const pair of COUNT_PAIRS) if (!pair.some((k) => pins[k])) for (const k of pair) patch[k] = 0
   }
   return patch
 }

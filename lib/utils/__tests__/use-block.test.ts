@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from "vitest"
-import { blockFollowersPatch, categoryState, recalculateFlightFields } from "../flight-calculations"
+import { blockFollowersPatch, categoryState, pinsAfterCount, pinsOnceBegun, recalculateFlightFields, unflownPatch } from "../flight-calculations"
 import { DEFAULT_AUTO_FILL_PREFERENCES } from "@/types/db/stores.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -88,5 +88,65 @@ describe("a figure an Auto-fill rule wrote, with its switch off since", () => {
   })
   it("leaves a blank, and a figure that was never the block, alone", () => {
     expect(blockFollowersPatch({ ...f, ifrTime: "00:00", crossCountryTime: "00:40" }, { blockTime: "01:15" })).toEqual({})
+  })
+})
+
+describe("a pin put on an empty figure (TR536, 27 Dec 2026)", () => {
+  const ahead = flight({ outTime: "", inTime: "", blockTime: "00:00", dayTakeoffs: 0, nightTakeoffs: 0, dayLandings: 0, nightLandings: 0, entryType: "flight" })
+
+  it("is let go as the flight begins, a figure of the pilot's kept", () => {
+    expect(pinsOnceBegun({ ...ahead, manualOverrides: { dayTakeoffs: true } })).toEqual({ dayTakeoffs: false })
+    expect(pinsOnceBegun({ ...ahead, dualTime: "00:00", nightLandings: 1, manualOverrides: { dualTime: true, nightLandings: true } })).toEqual({ dualTime: false, nightLandings: true })
+  })
+
+  it("is the pilot's on a flight already flown, and on a simulator", () => {
+    const pins = { dayTakeoffs: true, nightTime: true }
+    expect(pinsOnceBegun(flight({ dayTakeoffs: 0, manualOverrides: pins }))).toBe(pins)
+    expect(pinsOnceBegun({ ...ahead, entryType: "simulator", isSimulator: true, manualOverrides: pins })).toBe(pins)
+  })
+
+  it("+ then − leaves the count the app's again, and only what differs is pinned", () => {
+    const none = { dayTakeoffs: 0, nightTakeoffs: 0 }
+    const up = pinsAfterCount({}, "dayTakeoffs", { dayTakeoffs: 1 }, none)
+    expect(up).toEqual({ dayTakeoffs: true })
+    expect(pinsAfterCount(up, "dayTakeoffs", { dayTakeoffs: 0 }, none)).toMatchObject({ dayTakeoffs: false, nightTakeoffs: false })
+    // Day to night by hand on a day takeoff: two taps, both the pilot's.
+    const day = { dayTakeoffs: 1, nightTakeoffs: 0 }
+    const one = pinsAfterCount({}, "dayTakeoffs", { dayTakeoffs: 0, nightTakeoffs: 0 }, day)
+    expect(pinsAfterCount(one, "nightTakeoffs", { dayTakeoffs: 0, nightTakeoffs: 1 }, day)).toEqual({ dayTakeoffs: true, nightTakeoffs: true })
+    // Not known what the app would say: the pilot's.
+    expect(pinsAfterCount({}, "dayLandings", { dayLandings: 0 }, null)).toEqual({ dayLandings: true })
+  })
+})
+
+describe("a time taken off again takes what it made with it", () => {
+  const flown = flight({ entryType: "flight", offTime: "02:12", onTime: "04:02", nightTime: "00:40", dayTime: "01:30", flightTime: "01:50", sicTime: "02:10", ifrTime: "02:10", dayTakeoffs: 1, nightLandings: 1 })
+  const gateOnly = { ...flown, offTime: "", onTime: "", flightTime: "02:10" }
+
+  it("IN: the block, night and role time; the landing stays while OFF and ON say it flew", () => {
+    const left = unflownPatch(flown, { inTime: "", date: "2026-10-01" })
+    expect(left).toMatchObject({ blockTime: "00:00", nightTime: "00:00", dayTime: "00:00", sicTime: "00:00", ifrTime: "00:00" })
+    expect(left).not.toHaveProperty("flightTime")
+    expect(unflownPatch(gateOnly, { inTime: "" })).toMatchObject({ blockTime: "00:00", flightTime: "00:00", dayTakeoffs: 0, nightLandings: 0 })
+  })
+
+  it("ON before there is an IN: the flight time and the counts", () => {
+    expect(unflownPatch({ ...flown, inTime: "", blockTime: "00:00" }, { onTime: "" })).toEqual({ flightTime: "00:00", dayTakeoffs: 0, nightTakeoffs: 0, dayLandings: 0, nightLandings: 0 })
+    // With OUT and IN there it still flew, by the gate.
+    expect(unflownPatch(flown, { onTime: "" })).toEqual({})
+  })
+
+  it("not what the pilot pinned, nor a block that was never those times'", () => {
+    const kept = unflownPatch({ ...gateOnly, picTime: "01:00", manualOverrides: { picTime: true, nightTime: true, dayTakeoffs: true } }, { inTime: "" })
+    for (const k of ["picTime", "nightTime", "dayTakeoffs"]) expect(kept).not.toHaveProperty(k)
+    expect(kept.nightLandings).toBe(0)
+    expect(unflownPatch({ ...flown, blockTime: "02:30" }, { inTime: "" })).toEqual({})
+  })
+
+  it("nothing while both are there, or the edit says the block itself", () => {
+    expect(unflownPatch(flown, { inTime: "04:20" })).toEqual({})
+    expect(unflownPatch(flown, { remarks: "x" })).toEqual({})
+    expect(unflownPatch(flown, { inTime: "", blockTime: "02:10" })).toEqual({})
+    expect(unflownPatch(flown, { inTime: "", blockTime: "00:00" })).toMatchObject({ sicTime: "00:00" })
   })
 })
