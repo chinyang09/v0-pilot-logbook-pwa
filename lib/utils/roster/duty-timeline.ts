@@ -19,7 +19,7 @@
  */
 
 import { inFlownOrder } from "@/lib/utils/leg-order"
-import { expectedIn } from "@/lib/utils/flight-day"
+import { expectedIn, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
 import { isCovered } from "@/lib/utils/roster/discretion"
@@ -259,16 +259,10 @@ function sectorOf(f: FlightLog): TimelineSector | null {
   let inMs = after(outMs, f.date, inn)
   if (inMs === outMs) inMs += DAY
 
-  let scheduled: Span | null = null
-  if (f.scheduledOut && f.scheduledIn) {
-    // A scheduled OUT before an early actual (a pushback before midnight UTC
-    // on a flight keyed to the next day) is the same day; past a 12-hour
-    // separation from the drawn OUT it is the neighbouring day.
-    let s = instant(f.date, f.scheduledOut)
-    if (s - outMs > DAY / 2) s -= DAY
-    else if (outMs - s > DAY / 2) s += DAY
-    scheduled = { startMs: s, endMs: after(s + 1, f.date, f.scheduledIn) }
-  }
+  // Read against the OUT the flight is dated by (`flight-day.ts`): one gone
+  // past midnight UTC was scheduled, both ends of it, the evening before.
+  const [schedOut, schedIn] = [scheduledOutMs(f), scheduledInMs(f)]
+  const scheduled: Span | null = schedOut !== null && schedIn !== null ? { startMs: schedOut, endMs: schedIn } : null
 
   return {
     id: f.id,

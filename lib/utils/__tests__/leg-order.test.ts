@@ -4,6 +4,7 @@ import { insertFlightSorted, sortFlights } from "../flight-sort"
 import { dutyFlights, dutySectorsOf } from "../dashboard/duty-flights"
 import { runFDPPipeline } from "../roster/fdp-pipeline"
 import { buildDutyTimeline, withRunningDuties } from "../roster/duty-timeline"
+import { flightToComplete } from "../flight-to-complete"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const f = (flightNumber: string, date: string, from: string, to: string, scheduledOut: string, scheduledIn: string, over: Partial<FlightLog> = {}): FlightLog =>
@@ -49,5 +50,20 @@ describe("a leg late past the next one's schedule", () => {
     expect(b.fdpEndMs).toBe(at("27T10:50:00"))
     expect(b.fdpMinutes).toBe(13 * 60)
     expect(b.unlogged).toBeUndefined()
+  })
+
+  it("gives a photo to the leg in the air, not the way back whose schedule has gone by", () => {
+    const flying = { ...tr536, inTime: "", blockTime: "00:00" }
+    expect(flightToComplete([tr537, flying], at("27T06:30:00"))?.id).toBe("TR536")
+    // Forty minutes out on a short sector, the return an hour off: still the one flying.
+    const [a, b] = [f("TR450", "2026-12-26", "WSSS", "WMKK", "12:40", "13:35", { outTime: "13:12" }), f("TR451", "2026-12-26", "WMKK", "WSSS", "14:30", "15:30")]
+    expect(flightToComplete([a, b], at("26T13:31:00"))?.id).toBe("TR450")
+  })
+
+  it("draws a flight gone past midnight UTC against its own evening's schedule", () => {
+    const late = f("TR200", "2026-12-27", "WSSS", "WARR", "17:25", "18:30", { outTime: "00:24", inTime: "01:34", blockTime: "01:10" })
+    const r = runFDPPipeline([late], [], new Map(), at("27T03:00:00"))
+    const [b] = buildDutyTimeline(r.allDutyPeriods, new Map([[late.id, late]]))
+    expect(b.sectors[0].scheduled).toEqual({ startMs: at("26T17:25:00"), endMs: at("26T18:30:00") })
   })
 })

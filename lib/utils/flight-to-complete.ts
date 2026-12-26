@@ -87,7 +87,7 @@ export function flightToComplete<F extends Candidate>(flights: readonly F[], now
 
   let landed: F | null = null
   let begun: F | null = null
-  // The latest any sector so far is known to have been on blocks: the next
+  // The latest any sector so far was, or is due, on blocks: the next
   // one left after it, whatever its schedule says.
   let lastIn = -Infinity
   for (const { f, start } of sectors) {
@@ -97,9 +97,12 @@ export function flightToComplete<F extends Candidate>(flights: readonly F[], now
     const sIn = scheduledInMs(f)
     // Due in: its planned block after it left. Without a schedule, its start.
     const due = inAt ?? out + (sOut !== null && sIn !== null ? sIn - sOut : 0)
-    if (inAt !== null) lastIn = Math.max(lastIn, inAt)
+    // Not known in: as it is due, so nothing is taken to have left before it.
+    lastIn = Math.max(lastIn, inAt ?? due)
     if (getEntryType(f) !== "flight" || f.signature || f.isLocked) continue
     if (OOOI.every((k) => logged(f, k))) continue
+    // Not to leave for an hour, or not yet while one before it is flying.
+    if (out > nowMs + (begun ? 0 : COMPLETE_EARLY_MS)) continue
     begun = f
     if (due <= nowMs + (inAt === null && sIn !== null ? LANDED_EARLY_MS : 0)) landed = f
   }
