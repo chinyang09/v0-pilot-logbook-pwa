@@ -36,6 +36,7 @@ interface Device {
   userDb: typeof import("@/lib/db/user-db").userDb
   flights: typeof import("@/lib/db/stores/user/flights.store")
   briefings: typeof import("@/lib/db/stores/user/briefings.store")
+  backup: typeof import("@/lib/backup/store")
   sync: () => Promise<unknown>
 }
 
@@ -59,10 +60,11 @@ async function boot(name: string): Promise<Device> {
   const { syncService } = await import("@/lib/sync/sync-service")
   const flights = await import("@/lib/db/stores/user/flights.store")
   const briefings = await import("@/lib/db/stores/user/briefings.store")
+  const backup = await import("@/lib/backup/store")
   await userDb.open()
   await userDb.userSession.put({ id: "current", userId: USER, callsign: "T", expiresAt: Date.now() + 1e9 } as never)
   const d: Device = {
-    name, online: true, fault: "", skew: 0, userDb, flights, briefings,
+    name, online: true, fault: "", skew: 0, userDb, flights, briefings, backup,
     sync: async () => {
       current = d
       skew = d.skew
@@ -241,6 +243,90 @@ describe("what the phone was not told", () => {
       expect(await d.userDb.flights.toArray()).toHaveLength(1)
       expect(await d.userDb.flights.get(kept.id)).toMatchObject({ remarks: "Written offline", flightNumber: "TR288" })
     }
+  })
+})
+
+describe("one route's notes, written on two devices with no signal", () => {
+  it("keeps both: the SID off the phone, the STAR off the iPad, a frequency and a line each", async () => {
+    const [phone, ipad] = [await boot("phone"), await boot("ipad")]
+    await phone.briefings.saveProcedureNote("WSSS-VVTS", "sid", "sector", "02: 6A")
+    await phone.briefings.saveBriefingNote("airport", "VVTS", { community: "Vacate left" })
+    await phone.sync()
+    await ipad.sync()
+    phone.online = ipad.online = false
+    await phone.briefings.saveProcedureNote("WSSS-VVTS", "sid", "sector", "02: 6A\n20: 9B")
+    await phone.briefings.saveBriefingNote("route", "WSSS-VVTS", { frequencies: [{ fir: "WSJC", wp: "DOLOX", freq: "134.9" }] })
+    await phone.briefings.saveBriefingNote("airport", "VVTS", { community: "Vacate left\nGND 121.9" })
+    await ipad.briefings.saveProcedureNote("WSSS-VVTS", "star", "sector", "25R: 2D")
+    await ipad.briefings.saveBriefingNote("route", "WSSS-VVTS", { frequencies: [{ fir: "VVTS", wp: "ESPOB", freq: "120.1" }] })
+    await ipad.briefings.saveBriefingNote("airport", "VVTS", { community: "Vacate left\nAPU on stand" })
+    phone.online = ipad.online = true
+    await phone.sync()
+    await ipad.sync()
+    await phone.sync()
+    for (const d of [phone, ipad]) {
+      const route = (await d.briefings.getBriefingNote("route", "WSSS-VVTS"))!
+      expect(route.procedures).toMatchObject({ sid: { sector: "02: 6A\n20: 9B" }, star: { sector: "25R: 2D" } })
+      expect(route.frequencies.map((r) => r.freq).sort()).toEqual(["120.1", "134.9"])
+      const field = (await d.briefings.getBriefingNote("airport", "VVTS"))!.community.split("\n")
+      expect(field).toHaveLength(3)
+      expect(field).toEqual(expect.arrayContaining(["Vacate left", "GND 121.9", "APU on stand"]))
+    }
+    // A line taken off with nobody else writing stays off.
+    await phone.briefings.saveBriefingNote("airport", "VVTS", { community: "GND 121.9" })
+    await phone.sync()
+    await ipad.sync()
+    expect((await ipad.briefings.getBriefingNote("airport", "VVTS"))!.community).toBe("GND 121.9")
+  })
+})
+
+describe("a backup put back", () => {
+  it("brings back a flight destroyed on every device, and a second restore adds nothing", async () => {
+    const [phone, ipad] = [await boot("phone"), await boot("ipad")]
+    const f = await phone.flights.addFlight(flight())
+    const other = await phone.flights.addFlight(flight({ date: "2026-12-24" }))
+    await phone.sync()
+    await ipad.sync()
+    const file = JSON.parse(JSON.stringify(await phone.backup.takeBackup()))
+    await phone.flights.updateFlight(other.id, { remarks: "Since the backup" })
+    await phone.flights.permanentlyDeleteFlight(f.id)
+    await phone.sync()
+    await ipad.sync()
+    expect(await ipad.userDb.flights.toArray()).toHaveLength(1)
+    const plan = await ipad.backup.readyRestore(file)
+    expect(plan.add.flights).toHaveLength(1)
+    expect(plan.differ).toBe(1)
+    await ipad.backup.applyRestore(plan)
+    await ipad.flights.updateFlight(f.id, { remarks: "Back" })
+    await ipad.sync()
+    await phone.sync()
+    await ipad.sync()
+    for (const d of [phone, ipad]) {
+      expect(await d.userDb.flights.get(f.id)).toMatchObject({ remarks: "Back" })
+      expect(await d.userDb.flights.get(other.id)).toMatchObject({ remarks: "Since the backup" })
+      expect(await d.userDb.syncQueue.count()).toBe(0)
+    }
+    expect((await phone.backup.readyRestore(file)).add).toEqual({})
+  })
+
+  it("goes onto a new, empty account", async () => {
+    const old = await boot("old")
+    const f = await old.flights.addFlight(flight())
+    await old.briefings.saveProcedureNote("WSSS-VVTS", "sid", "sector", "02: 6A")
+    const file = JSON.parse(JSON.stringify(await old.backup.takeBackup()))
+    const phone = await boot("new phone")
+    await phone.sync()
+    await phone.backup.applyRestore(await phone.backup.readyRestore(file))
+    await phone.sync()
+    const ipad = await boot("ipad")
+    await ipad.sync()
+    expect(await ipad.userDb.flights.get(f.id)).toMatchObject({ flightNumber: f.flightNumber })
+    expect((await ipad.briefings.getBriefingNote("route", "WSSS-VVTS"))!.procedures!.sid!.sector).toBe("02: 6A")
+  })
+
+  it("waits until this device has heard the account", async () => {
+    const phone = await boot("phone")
+    await expect(phone.backup.readyRestore(await phone.backup.takeBackup())).rejects.toThrow(/sync once/)
   })
 })
 

@@ -10,11 +10,12 @@
 import * as React from "react"
 import { hhmm, initA, initB, tonnes, type McduPage as Screen } from "@/lib/briefing/mcdu"
 import { optiClimbPlan } from "@/lib/briefing/opti-climb"
+import { metresText } from "@/lib/briefing/profile"
 import type { Briefing } from "@/lib/briefing/types"
 import { metarReadings } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
 import type { BriefModel } from "./brief-model"
-import { BriefCard, LimitBar } from "./brief-parts"
+import { BriefCard, LimitBar, plus } from "./brief-parts"
 import { Fold, FoldButton, kg } from "./parts"
 
 /**
@@ -128,6 +129,7 @@ export function McduPage({ m }: { m: BriefModel }) {
   const own = [a.choice.blockKg !== null ? "block" : "", a.choice.zfwKg !== null ? "ZFW" : ""].filter(Boolean).join(" and ")
   const opti = optiClimbPlan(b, a.plan.towKg)
   const r = b.rtow
+  const steps = m.profile?.cruise.filter((c) => c.at) ?? []
   const cell = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
       <p className="text-[12px] text-muted-foreground">{label}</p>
@@ -157,6 +159,16 @@ export function McduPage({ m }: { m: BriefModel }) {
         </div>
         {r?.rtowKg != null && <p className="mt-2 text-[13px] tabular-nums text-muted-foreground">RTOW {kg(r.rtowKg)} · structural {kg(b.weights.tow.max)}{r.condition ? ` · ${r.condition.toLowerCase()}` : ""}</p>}
       </BriefCard>
+      {steps.length > 0 && (
+        <BriefCard title="Step Alts" className="pb-2.5">
+          {steps.map((c) => (
+            <p key={c.at} className="flex min-h-9 items-baseline gap-3 tabular-nums">
+              <span data-selectable className="text-[17px] font-semibold text-foreground">FL{c.fl} / {c.at}</span>
+              <span className="ml-auto text-[14px] text-muted-foreground">{[c.metres !== null ? metresText(c.metres) : "", plus(c.from)].filter(Boolean).join(" · ")}</span>
+            </p>
+          ))}
+        </BriefCard>
+      )}
       <BriefCard title="OptiFlight · VERT REV">
         {opti ? (
           <>

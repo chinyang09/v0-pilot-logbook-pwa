@@ -97,7 +97,7 @@ import { ImageImportButton } from "@/components/image-import-button";
 import { PhotoTimesRow, usePhotoReader, type PhotoReadNotes } from "@/components/photo-reader";
 import { askPhotoFor, onPhotoIntent, takePhotoIntent, type ReadPhoto } from "@/lib/ocr/photo-intent";
 import type { PhotoAbout } from "@/components/photo-review";
-import { photoFlight } from "@/lib/utils/photo-flight";
+import { photoFlight, photoSchedule } from "@/lib/utils/photo-flight";
 import { dateForOut, dateForRetime } from "@/lib/utils/flight-day";
 import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
 import { formatScheduledDuration } from "@/components/flight-card-body";
@@ -1919,16 +1919,13 @@ function FlightFormImpl({
     }
     // The fields the read is about to write, as they stood — the toast's Undo
     // puts them back.
-    const READ_FIELDS = [
-      "date", "flightNumber", "aircraftReg", "aircraftType", "departureIcao", "departureIata",
-      "arrivalIcao", "arrivalIata", "scheduledOut", "scheduledIn", "outTime", "offTime",
-      "onTime", "inTime", "blockTime", "flightTime",
-    ] as const;
     const prev = formDataRef.current;
+    const schedule = photoSchedule(data, prev);
     const before: Partial<FlightLog> = {};
-    for (const k of READ_FIELDS) {
-      if (data[k]) (before as Record<string, unknown>)[k] = prev[k];
+    for (const k of ["outTime", "offTime", "onTime", "inTime", "blockTime", "flightTime"] as const) {
+      if (data[k]) before[k] = prev[k];
     }
+    for (const k of Object.keys(schedule) as (keyof typeof schedule)[]) before[k] = prev[k];
     before.trackedTimes = prev.trackedTimes;
     // The day with them: an OUT past midnight moves it as it is saved.
     before.date = prev.date;
@@ -1945,35 +1942,11 @@ function FlightFormImpl({
       },
     );
     // Update form fields with extracted data
-    if (data.date) {
-      updateField("date", data.date);
+    if (schedule.scheduledOut) {
+      updateField("scheduledOut", schedule.scheduledOut);
     }
-    if (data.flightNumber) {
-      updateField("flightNumber", data.flightNumber);
-    }
-    if (data.aircraftReg) {
-      updateField("aircraftReg", data.aircraftReg);
-    }
-    if (data.aircraftType) {
-      updateField("aircraftType", data.aircraftType);
-    }
-    if (data.departureIcao) {
-      updateField("departureIcao", data.departureIcao);
-    }
-    if (data.departureIata) {
-      updateField("departureIata", data.departureIata);
-    }
-    if (data.arrivalIcao) {
-      updateField("arrivalIcao", data.arrivalIcao);
-    }
-    if (data.arrivalIata) {
-      updateField("arrivalIata", data.arrivalIata);
-    }
-    if (data.scheduledOut) {
-      updateField("scheduledOut", data.scheduledOut);
-    }
-    if (data.scheduledIn) {
-      updateField("scheduledIn", data.scheduledIn);
+    if (schedule.scheduledIn) {
+      updateField("scheduledIn", schedule.scheduledIn);
     }
     if (data.outTime) {
       updateField("outTime", data.outTime);

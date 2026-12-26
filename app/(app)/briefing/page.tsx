@@ -58,13 +58,15 @@ import { flightProfile } from "@/lib/briefing/profile"
 import { flightProgress } from "@/lib/briefing/progress"
 import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useBriefingNote, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
-import { briefingNumberChanges, confirmAircraftChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
-import { flightsOfBrief, otherNumber } from "@/lib/briefing/leg-brief"
-import { OfpNumberNote } from "@/components/ofp-number-note"
-import { importBriefingFile } from "@/lib/briefing/import"
-import { aircraftChange, importMessage, revisionSummary } from "@/lib/briefing/revision"
+import { briefingNumberChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
+import { flightsOfBrief, otherNumber, otherSchedule, type OtherSchedule } from "@/lib/briefing/leg-brief"
+import { OfpNote, OfpNumberNote } from "@/components/ofp-note"
+import { importBriefingFiles } from "@/lib/briefing/import-files"
+import { aircraftChange, importsMessage, nextToFly, revisionSummary } from "@/lib/briefing/revision"
 import { warmPdfReader } from "@/lib/utils/pdf-reader"
-import { showToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
+import { forgetTimes, rememberTimes } from "@/lib/utils/retime"
+import { updateFlight, userDb } from "@/lib/db"
 import { appAlert } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -80,6 +82,8 @@ import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
 import { cn } from "@/lib/utils"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { useAirportCode } from "@/hooks/use-airport-code"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { formatInstant } from "@/lib/utils/tz-format"
 import type { AirportCodes } from "@/lib/airports/airport-codes"
 
 /**
@@ -198,32 +202,30 @@ function BriefingPage() {
   // Its PDF may be read where there is no signal.
   useEffect(warmPdfReader, [])
 
-  const onFile = async (file: File | undefined, asStart = false) => {
-    if (!file) return
+  const onFiles = async (files: File[], asStart = false) => {
+    if (files.length === 0) return
     setBusy(true)
     try {
-      const result = await importBriefingFile(file)
-      const { record, aircraft, aircraftChanges } = result
+      const { saved, failed, numbers, renumbered, logbook } = await importBriefingFiles(files, { onSaved: refreshBriefingCaches, asStart })
+      if (logbook) void refreshAllData()
       await refreshBriefingCaches()
-      // A flight logged on another aeroplane than its OFP: asked, never written unasked.
-      const changed = await confirmAircraftChanges(aircraftChanges)
-      const numbers = asStart ? [] : await briefingNumberChanges(record)
-      const renumbered = await confirmNumberChanges(numbers)
-      if (changed || aircraft || renumbered) void refreshAllData()
-      await refreshBriefingCaches()
-      // The leg on this page, under another number: it is this flight's brief.
-      const here = record.id === id || (!!self && !renumbered && numbers.some((n) => n.flightId === self.id))
+      if (failed.length) void appAlert({ title: "Briefing Not Imported", message: `${saved.length ? `${importsMessage(saved)}. ` : ""}${failed.join(" ")}` })
+      if (saved.length === 0) return
+      // The leg on this page, under its own number or another: it is this flight's brief.
+      const mine = saved.find((s) => s.record.id === id) ?? (!!self && !renumbered && numbers.some((n) => n.flightId === self.id) ? saved[0] : undefined)
       // Another flight's brief, to prepare this one from: kept as that
       // flight's, and this page stays on this flight.
-      if (asStart && record.id !== id) {
+      if (asStart && !mine) {
+        const { record } = saved[0]
         setPick(record.id)
         showToast(`${record.flightNumber} ${codes.route(routeRef(record.dep, record.arr))} · ${formatDay(record.date, { weekday: false })} saved · preparing from it`)
         return
       }
-      showToast(codes.text(importMessage(result)))
+      if (!failed.length) showToast(codes.text(importsMessage(saved)))
       // A new plan over this one: beside the list, straight to what it changed.
-      if (result.kind === "revised" && isDesktop && here) setSelectedId("revision", { explicit: false })
-      if (!here) router.replace(`/briefing?id=${encodeURIComponent(record.id)}`, { scroll: false })
+      if (mine?.kind === "revised" && isDesktop) setSelectedId("revision", { explicit: false })
+      const next = mine ? null : nextToFly(saved, Date.now())
+      if (next) router.replace(`/briefing?id=${encodeURIComponent(next.record.id)}`, { scroll: false })
     } catch (e) {
       void appAlert({ title: "Briefing Not Imported", message: e instanceof Error ? e.message : "This PDF could not be read as a briefing package." })
     } finally {
@@ -232,14 +234,15 @@ function BriefingPage() {
   }
 
   const asStart = useRef(false)
-  const pickFile = useCallback(() => {
-    asStart.current = false
-    input.current?.click()
+  const choose = useCallback((start: boolean) => {
+    if (!input.current) return
+    asStart.current = start
+    // A turnaround's packages come together; one alone is prepared from.
+    input.current.multiple = !start
+    input.current.click()
   }, [])
-  const pickStart = useCallback(() => {
-    asStart.current = true
-    input.current?.click()
-  }, [])
+  const pickFile = useCallback(() => choose(false), [choose])
+  const pickStart = useCallback(() => choose(true), [choose])
   // The page's own Back is the ONLY one (the shell's stands down here,
   // `OWN_BACK_PATHS`); sent from the Flight Deck it goes back to the deck.
   const fromDeck = useDeckReturn() === "/briefing"
@@ -356,6 +359,9 @@ function BriefingPage() {
   // With the duty's sectors in the header each is named there.
   const title = sectors.length > 1 || !head ? "Briefing" : `${head.number} ${codes.route(routeRef(head.dep, head.arr))}`
 
+  const { display } = usePreferences().preferences
+  const retimed = b && self && briefing ? otherSchedule(self, briefing) : null
+
   const notes = (
     <>
       {b && briefing && self && otherNumber(self, briefing) && (
@@ -370,6 +376,13 @@ function BriefingPage() {
               return refreshAllData()
             })}
           />
+        </FormSection>
+      )}
+      {self && retimed && (
+        <FormSection>
+          <OfpNote action="Use OFP's" locked={self.isLocked} onUse={() => takeSchedule(self.id, retimed.patch)}>
+            {scheduleWords(retimed, (ms) => formatInstant(ms, display))}
+          </OfpNote>
         </FormSection>
       )}
       {b && (b.revision || (changes && startingPoint)) && (
@@ -422,10 +435,11 @@ function BriefingPage() {
       <input
         ref={input}
         type="file"
+        multiple
         accept="application/pdf,.pdf"
         className="hidden"
         onChange={(e) => {
-          void onFile(e.target.files?.[0], asStart.current)
+          void onFiles([...(e.target.files ?? [])], asStart.current)
           e.target.value = ""
         }}
       />
@@ -462,6 +476,37 @@ function BriefingPage() {
       )}
     </PageContainer>
   )
+}
+
+/** "The OFP lands 1505Z, not 1446Z". */
+function scheduleWords({ dep, arr }: OtherSchedule, clock: (ms: number) => string): ReactNode {
+  const time = (ms: number) => <span className="whitespace-nowrap font-semibold">{clock(ms)}</span>
+  if (dep && arr)
+    return (
+      <>
+        The OFP is {time(dep.ofp)}–{time(arr.ofp)}, your logbook {clock(dep.logged)}–{clock(arr.logged)}
+      </>
+    )
+  const one = (dep ?? arr)!
+  return (
+    <>
+      The OFP {dep ? "leaves" : "lands"} {time(one.ofp)}, your logbook {clock(one.logged)}
+    </>
+  )
+}
+
+/** The flight on its OFP's schedule. Its report and the duty's other sectors are the form's to offer (`RetimeNote`). */
+async function takeSchedule(flightId: string, patch: OtherSchedule["patch"]) {
+  const was = await userDb.flights.get(flightId)
+  if (!was || was.isLocked) return
+  if (was.scheduledOut !== patch.scheduledOut) rememberTimes(was)
+  if (!(await updateFlight(flightId, patch))) return
+  await refreshAllData()
+  showUndoToast(`${was.flightNumber} on the OFP's schedule`, async () => {
+    forgetTimes(flightId)
+    await updateFlight(flightId, { date: was.date, scheduledOut: was.scheduledOut, scheduledIn: was.scheduledIn })
+    await refreshAllData()
+  })
 }
 
 const ALL_PAGES: PageKey[] = ["brief", "departure", "route", "arrival", "mcdu"]

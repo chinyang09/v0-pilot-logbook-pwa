@@ -11,7 +11,8 @@ import { applies } from "./significant"
 import type { Briefing, Notam } from "./types"
 
 export interface TaxiStep {
-  kind: "way" | "cross"
+  /** "note": what is written after the route in brackets, the stands it is for "(9-15)". */
+  kind: "way" | "cross" | "note"
   text: string
 }
 
@@ -21,7 +22,8 @@ const CROSS = /^((?:CROSS(?:ING)?|X)\s+(?:RWY|R\/W|RUNWAY)?\s*\d{2}[LRC]?)[\s,]*
 /** "C11/C13, C, CROSS R/W 36L B9, B" as its steps; null for anything that is not one route of two taxiways or more. */
 export function taxiSteps(text: string): TaxiStep[] | null {
   const out: TaxiStep[] = []
-  for (const raw of text.split(/[,\n]+/)) {
+  const tail = /^([^()]*)(\([^()]*\))\s*$/.exec(text)
+  for (const raw of (tail ? tail[1] : text).split(/[,\n]+/)) {
     let t = raw.replace(/[\u200b\u2060]/g, "").trim()
     if (!t) continue
     const x = CROSS.exec(t)
@@ -33,7 +35,8 @@ export function taxiSteps(text: string): TaxiStep[] | null {
     if (!WAY.test(t.toUpperCase())) return null
     out.push({ kind: "way", text: t })
   }
-  return out.filter((s) => s.kind === "way").length >= 2 ? out : null
+  if (out.filter((s) => s.kind === "way").length < 2) return null
+  return tail ? [...out, { kind: "note", text: tail[2] }] : out
 }
 
 export interface TaxiwayClosure {
@@ -72,6 +75,13 @@ export function waysClosed(n: Pick<Notam, "text">): string[] {
     }
   }
   return [...new Set(out)]
+}
+
+/** Whether a step of the pilot's route is on a taxiway closed then — a stretch of it closed ("W (W5–P)") counts: it is theirs to look at. */
+export function stepClosed(step: TaxiStep, ways: readonly string[]): boolean {
+  if (step.kind !== "way" || ways.length === 0) return false
+  const shut = new Set(ways.map((w) => w.split(" ")[0]))
+  return step.text.toUpperCase().replace(/^(?:EXIT|VIA) /, "").split("/").some((x) => shut.has(x))
 }
 
 /** "A1, A2 … A12" as "A1–A12". */

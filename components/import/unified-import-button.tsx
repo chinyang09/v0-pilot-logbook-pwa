@@ -2,7 +2,7 @@
 
 /**
  * The import picker — ONE entry point for every report and export the app
- * reads (eCrew schedule + crew logbook, LogTen Pro, a briefing package), see
+ * reads (eCrew schedule + crew logbook, LogTen Pro, a briefing package, the app's own backup), see
  * `import-flow.tsx`. It lives on the Import page (`/import`, a nav
  * destination — the owner, Nov 2026: imports and exports in a tab of their
  * own, not an action button).
@@ -75,7 +75,7 @@ export function useImportPicker({ context = "shared", onComplete }: Options = {}
 
   const element = (
     <>
-      <input type="file" ref={inputRef} className="hidden" accept=".csv,.pdf,.txt,.tsv" multiple onChange={onChange} />
+      <input type="file" ref={inputRef} className="hidden" accept=".csv,.pdf,.txt,.tsv,.json" multiple onChange={onChange} />
       {request && (
         <React.Suspense fallback={null}>
           <ImportFlow context={context} onComplete={onComplete} request={request} onBusyChange={setBusy} onResetPicker={resetPicker} />

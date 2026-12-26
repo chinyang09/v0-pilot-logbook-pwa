@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { parseBriefing, plansOf } from "../parse"
 import { prepBriefing } from "../prep"
-import { aircraftChange, importMessage, importsMessage, reviseBriefing, revisionChanges, revisionSummary, type ImportOutcome } from "../revision"
+import { aircraftChange, importMessage, importsMessage, nextToFly, reviseBriefing, revisionChanges, revisionSummary, type ImportOutcome } from "../revision"
 import type { Briefing } from "../types"
 
 const read = (name: string): string[][] => JSON.parse(readFileSync(path.join(__dirname, "fixtures", `${name}.pages.json`), "utf8"))
@@ -103,5 +103,16 @@ describe("what the import says", () => {
     const back = { ...of("first"), record: { ...of("first").record, flightNumber: "TR125", ofpVersion: "3" } }
     expect(importsMessage([of("revised"), back])).toBe("TR124 OFP 4, TR125 OFP 3 · aircraft changed")
     expect(importsMessage([of("first"), back])).toBe("TR124 OFP 4, TR125 OFP 3 saved")
+  })
+
+  it("a turnaround read together opens on the sector flown next, whichever file came last", () => {
+    const out = { record: { data: latest } }
+    const back = { record: { data: parseBriefing(read("tr125-zgha-wsss")) } }
+    expect(nextToFly([out, back], Date.UTC(2026, 11, 23, 8))).toBe(out)
+    expect(nextToFly([back, out], Date.UTC(2026, 11, 23, 8))).toBe(out)
+    // On the ground at Changsha it is the way home.
+    expect(nextToFly([out, back], Date.UTC(2026, 11, 23, 15))).toBe(back)
+    expect(nextToFly([out, back], Date.UTC(2026, 11, 30))).toBe(back)
+    expect(nextToFly([], 0)).toBeNull()
   })
 })

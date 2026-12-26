@@ -94,3 +94,16 @@ export function photoFlight<F extends Row>(read: PhotoTimes, current: Row, fligh
   return best?.f ?? null
 }
 
+
+/**
+ * What a photo may say of the SCHEDULE: a blank, never the company's own. The
+ * planned ON BLOCK on a flight record is worked out from the plan's trip time;
+ * it is no published arrival (TR124's 1505 became 1446, TR308's 0630 0617,
+ * each with its times and nothing said).
+ */
+export function photoSchedule(read: { scheduledOut?: string; scheduledIn?: string }, flight: { scheduledOut?: string | null; scheduledIn?: string | null }): { scheduledOut?: string; scheduledIn?: string } {
+  return {
+    ...(isClock(read.scheduledOut) && !flight.scheduledOut ? { scheduledOut: read.scheduledOut } : {}),
+    ...(isClock(read.scheduledIn) && !flight.scheduledIn ? { scheduledIn: read.scheduledIn } : {}),
+  }
+}

@@ -23,7 +23,7 @@ import { X } from "lucide-react"
 import { atFrequencies, lineFor, noteLayout, type NoteLine } from "@/lib/briefing/note-layout"
 import { addLine, addRunwayLine, breakLine, dropLine, joinUp, linesOf, markOf, numbered, pasteLines, runwaysLeft, settledText, textOf, type EditLine, type Edited } from "@/lib/briefing/note-lines"
 import { cleanPaste, runwayLabels } from "@/lib/briefing/note-typing"
-import { taxiSteps } from "@/lib/briefing/taxi"
+import { stepClosed, taxiSteps } from "@/lib/briefing/taxi"
 import { haptic } from "@/lib/utils/haptics"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import { cn } from "@/lib/utils"
@@ -142,6 +142,8 @@ export function NoteField({ value, onCommit, placeholder, label, className, inpu
   )
 }
 
+const NONE: readonly string[] = []
+
 export function NoteText({
   value,
   onCommit,
@@ -151,6 +153,7 @@ export function NoteText({
   runway,
   runways,
   taxi = false,
+  closed = NONE,
 }: {
   value: string
   onCommit: (next: string) => void
@@ -163,6 +166,8 @@ export function NoteText({
   runways?: { ends: readonly string[]; others?: readonly (string | undefined)[] }
   /** A taxi route: its taxiways each stand apart. */
   taxi?: boolean
+  /** The taxiways closed while the flight is there. */
+  closed?: readonly string[]
 }) {
   // The words as they stand here, ahead of the record they are on their way to.
   const [draft, setDraft] = React.useState(value)
@@ -241,7 +246,7 @@ export function NoteText({
     })
   }
 
-  if (!lines) return <NoteRead text={draft} label={label} placeholder={placeholder} runway={runway} taxi={taxi} className={className} onEdit={edit} />
+  if (!lines) return <NoteRead text={draft} label={label} placeholder={placeholder} runway={runway} taxi={taxi} closed={closed} className={className} onEdit={edit} />
 
   const offered = runways ? runwaysLeft(lines, runway && !runways.ends.includes(runway) ? [runway, ...runwayLabels(runways.ends, "", runways.others)] : runwayLabels(runways.ends, "", runways.others)) : []
   // The one it is read for is the one most likely wanted.
@@ -403,15 +408,19 @@ function Run({ text, at, className }: { text: string; at: number; className?: st
   )
 }
 
-/** A taxi route, each taxiway on its own; the runway crossed the thing to look out for. */
-function Steps({ l }: { l: NoteLine }) {
+/** A taxi route, each taxiway on its own; the runway crossed, and a taxiway closed at the flight's time, the things to look out for. */
+function Steps({ l, closed }: { l: NoteLine; closed: readonly string[] }) {
   return (
     <span className="flex flex-wrap items-center gap-1 py-0.5">
-      {taxiSteps(l.text)!.map((s, i) => (
-        <span key={i} className={cn("text-[15px] font-semibold tabular-nums", s.kind === "cross" ? "px-0.5 text-status-warning" : "rounded-[7px] bg-card px-2 py-0.5 text-foreground")}>
-          {s.text}
-        </span>
-      ))}
+      {taxiSteps(l.text)!.map((s, i) => {
+        const shut = stepClosed(s, closed)
+        return (
+          <span key={i} className={cn("text-[15px] font-semibold tabular-nums", s.kind === "cross" ? "px-0.5 text-status-warning" : s.kind === "note" ? "px-0.5 font-normal text-muted-foreground" : cn("rounded-[7px] bg-card px-2 py-0.5", shut ? "text-status-warning ring-1 ring-inset ring-status-warning" : "text-foreground"))}>
+            {s.text}
+            {shut && " closed"}
+          </span>
+        )
+      })}
     </span>
   )
 }
@@ -420,7 +429,7 @@ function Steps({ l }: { l: NoteLine }) {
 const heads = (l: NoteLine, next: NoteLine | undefined) => l.kind === "text" && next?.kind === "runway" && !next.gap && l.text.length <= 8 && !/[,:;]$/.test(l.text)
 
 /** The note to read, and to tap into. */
-function NoteRead({ text, label, placeholder, runway, taxi, className, onEdit }: { text: string; label: string; placeholder?: string; runway?: string | null; taxi: boolean; className?: string; onEdit: (caret: number) => void }) {
+function NoteRead({ text, label, placeholder, runway, taxi, closed, className, onEdit }: { text: string; label: string; placeholder?: string; runway?: string | null; taxi: boolean; closed: readonly string[]; className?: string; onEdit: (caret: number) => void }) {
   const { lines, forOne } = React.useMemo(() => {
     const all = noteLayout(text)
     const mine = all.filter((l) => lineFor(l, text, runway) !== "other")
@@ -456,7 +465,7 @@ function NoteRead({ text, label, placeholder, runway, taxi, className, onEdit }:
           if (forOne && before && heads(before, l)) return null
           const steps = taxi && taxiSteps(l.text)
           const words = steps ? (
-            <Steps l={l} />
+            <Steps l={l} closed={closed} />
           ) : (
             <>
               {l.subject > 0 && <Run text={l.text.slice(0, l.subject)} at={l.at} className="font-semibold" />}
