@@ -1372,9 +1372,9 @@ page says them (below):
 
 | | Answers | Rule |
 |---|---|---|
-| Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. Whether that wants the longer idle after start is the pilot's own rule (`warm-up.ts`, Settings › Company Rules; the minutes unset until they say); a note per TYPE (`note:aircraft:A21N`) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
+| Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. What the manual asks for then is said under it and edited there (`warm-up.ts`, Settings › Company Rules); a note per TYPE (`note:aircraft:A21N`, shown where one was written) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
 | Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force that the TRACK meets (`routeSigmets`, below), or over a FIR of the route where it draws no area | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
-| NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
+| NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed, or works that say they affect the runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"). A closure is also "RWY 10R/28L, TWYS … WILL BE UNAVAILABLE" and "CLSD AREAS: - RWY 17L/35R" (TR536's two alternates, 27 Dec 2026: unsaid), never "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" nor an aid's ("ILS RWY 02L NOT AVBL"). Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
 
 **The OFP's schedule against the logbook's** (`otherSchedule`, `OfpNote`): a
@@ -1437,6 +1437,14 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
   (`firs.ts`, by ICAO region, checked on every leg held). Its **After
   take-off** row is always there to write in, on Route (`withFirstContact`: no
   waypoint, written first); First Contact on Dep is one within 15 minutes.
+- **A taxi route is read with the words in it** (`taxiSteps`, 27 Dec 2026, the
+  owner's video: 07L as chips beside 25R in plain text, for one "std taxi
+  route"). The words stay words between the chips; brackets that hold a route are
+  read ("(S8, S, S6, V)"), "Q or P" and "B/H/(G,C)" are one chip, one taxiway under
+  its runway is a chip; "Pushback face E/W" and "Stand: P1, P3" are no routes. Run
+  over all 17 of the owner's taxi notes.
+- **A step climb is drawn as the few minutes it takes** (`FlightProfile.line`):
+  sloped to the next point, TR537's thousand feet at ESPOB was a climb of 39.
 - **A taxiway of the pilot's own route that is closed at the flight's time** is
   amber on its chip ("B1 closed", `stepClosed`); the stands a route is for stay
   beside it ("(9-15)").
@@ -7001,12 +7009,6 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
     then never finish — it reads as "two animations running forever" and is
     an artefact of measuring that way, not of the app.
 
-### TODO — the owner's to supply
-
-- **The FCOM's idle minutes for the engine warm-up** (the owner, 24 Dec 2026:
-  "can wait. Put it as Todo"). `duty_warmUpLongMin` / `duty_warmUpShortMin`
-  stay unset, and the brief says to cater time (`lib/briefing/warm-up.ts`).
-
 ### Lower-priority items (not yet actioned)
 
 - **Multi-device gaps from the Oct 2026 audit.** Closed since: an IMPORTED
@@ -7285,6 +7287,17 @@ off" beside the Pixel. What changed, and the rules it leaves:
   720px floor off), and a record opened then closes the sidebar so its panel
   comes back. With no bar, `--chrome-bottom` / `--deck-bottom` owe only the
   home indicator from 720px (globals.css).
+- **EXPAND** (27 Dec 2026, the owner's yes): the first button of the detail's
+  header while a record is open (`DetailLeading`, `components/detail-expand.tsx`;
+  after its Close, where it has one). The record takes the whole width OVER the
+  main panel, which keeps its layout under it (`data-detail-wide`,
+  `split-panels.tsx`), so the list comes back untouched; "Show Both Panels"
+  brings it back. It slides on a transform both ways (`useExpandSlide`). Kept
+  for the page it was asked on (`wideAt`): a picker opened from an expanded
+  flight has both panels, its Back finds the flight expanded; closing the record
+  ends it. Content stops at `WIDE_CONTENT_PX` (900), centred by
+  `--panel-gutter`. The Flight Deck's open card is set aside under it
+  (`useIsDetailWide`).
 - **The desktop detail has a Close where nothing else replaces it.** A page
   whose detail is not one of a list's rows gives its close with
   `useDesktopDetailClose` (`lib/layout/panel-mode.ts`), and the shell draws
@@ -7512,7 +7525,7 @@ anytime or between companies" (`components/settings/company-rules-section.tsx`).
 | Report / Debrief | `lib/utils/roster/duty-times.ts`: minutes before the scheduled OUT and after the last IN, `duty_minutesBeforeOut` / `duty_minutesAfterIn`, then DATED changes (`duty_changes`: `{from, report, debrief}`, one field). `checkTimesOf(settings)` → `(date) => {report, debrief}`, by the flights' date: a new company's times never work last month's duties out again. "Add a Change" starts from today with the times in force |
 | read by | `runFDPPipeline(…, timesOn)` → `createDutyPeriodsFromFlights` / `buildPlannedDuties`: report, debrief, FDP start, Table A entry, rest. Each `DutyPeriod` carries what it was built with (`preFlightMin` / `postFlightMin`) and every later reader takes it from there (the timeline, a duty running late, the FDP bar, a live landing's debrief). Also the standby activation, the Legality Check, the report-totals check and the flight form's muted Report. Components use `useCheckTimes()` — ONE function per settings object, which the FDP cache is keyed on |
 | the regulation | under para 7(2)'s 60, or 90 for both, it is SAID in amber (`underRegulation`), never refused. A stated `FlightLog.reportTime` still comes first |
-| Engine warm-up | `lib/briefing/warm-up.ts`: engines off longer than `duty_warmUpAfterMin` (2:00, the owner's) want the longer idle, `duty_warmUpLongMin` / `duty_warmUpShortMin`. The minutes start UNSET: Airbus's public text (Getting to Grips with Fuel Economy, issue 4) says only "from 2 to 5 minutes depending on the engine", and the 2-hour line was found only second-hand (the engine maker's instructions, an operator manual quoted on a forum), which disagree on the shorter side. With the longer minutes unset it says "Cater time for warm-up (off over 2:00)" (the owner, 24 Dec 2026: "for now just state cater time"; the figure is a TODO, see Known Issues); within 15 minutes of the line the same, "(close to 2:00)": a landing time cannot settle it. Shown in the brief's Aircraft answer; a note per type stays for what the rule cannot say |
+| Engine warm-up (27 Dec 2026) | `lib/briefing/warm-up.ts`, off the company manual's After Start page the owner sent ("make it editable, in case anything changes"): off over `duty_warmUpAfterMin` (2:00), "Idle or near idle at least 5 min before high power. Taxi at idle counts."; an A320ceo, always, "Last engine started at least 2 min before take-off (centre tank pumps test)." Both are REMARKS (`duty_warmUpRemark`, `duty_warmUpCeoRemark`, schema 14), edited where they are read — the brief's Aircraft card — or here; cleared, the manual's words again. The page puts no type on the five minutes, the owner takes it to be the neo's: **For** (`duty_warmUpFor`) is All A320 Family until they say neo Only. Another type has its own manual: only its time off is said. Within 15 minutes of the line it is "close to 2:00" with the remark |
 
 ### The pilot's notes, read by RUNWAY (25 Dec 2026)
 
@@ -8649,6 +8662,8 @@ When making changes, be aware of these high-impact files:
 - Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
 - Do not read an OFP's SID or STAR name raw — `procedureNamed` to match by, `procedureText` to show ("DCT" is none filed)
 - Do not write a date beside times on another clock: the Flight Deck's leg takes its day from its OUT on the display clock (`displayDayKey`) — "26 DEC" over "06:50 AM" was the 27th at Changi
+- Do not lay the main panel out again while the detail is expanded over it, or draw anything portalled over the main panel then (`useIsDetailWide`)
+- Do not take a new way of writing a runway's closure without reading, in the real packages, every line it adds: a condition ("WHEN RWY … UNAVAILABLE") reads like one
 - Do not narrow `ASSET_RE` in sw.js, or store a page or shell but through `storePage`; and do not call `import("unpdf")` anywhere but `loadPdfReader`
 - Do not put a flight's end back on several pages, or its procedures back under F-PLN — Departure and Arrival hold them
 - Do not colour a whole answer by its worst part: the headline and each part have a tone of their own
@@ -8664,7 +8679,7 @@ When making changes, be aware of these high-impact files:
 - Do not strip "RWY04/22" out of a NOTAM's key as if it were a NOTAM number — two runways' closures became one
 - Do not ship a setting, a menu item or a choice nothing reads — grep for its reader before adding or keeping one; what the app does not let the pilot choose is SAID (Company Rules › Regulation), not offered
 - Do not write 60 or 30 minutes (or `PRE_FLIGHT_CHECK_MIN` / `POST_FLIGHT_CHECK_MIN`) into a duty calculation — `checkTimesOf` by the duty's date, or the `DutyPeriod`'s own `preFlightMin` / `postFlightMin`; the constants are the regulation's minimum and the default. And do not apply a company change to duties before its date
-- Do not fill in the engine warm-up minutes for the pilot, or quote a figure as Airbus's that was not read in an Airbus document
+- Do not change the engine warm-up remarks' standard words but from the manual's page, or narrow them to the neo unasked (the page does not)
 - Do not offer a regulation the FDP calculator does not apply whole — its tables, rest and definitions are CAAS's; a set of hour limits is not a regulation
 - Do not resolve an import note as "schedule" without writing its value to the flight (`applyNoteValue`), and never onto a signed or locked one
 - Do not show, print, search or judge a flight's `remarks` raw — `pilotRemarks`; and never strip the bookkeeping from the stored record (some of them are signed)
@@ -8677,7 +8692,7 @@ When making changes, be aware of these high-impact files:
 - Do not write a clock on the Flight Deck with a `clockSeparator` and a "Z" — pass `brief.clock`; and do not print a raw `pilotRole`: `roleLabel`
 - Do not take INIT B's EXTRA from the OFP's "EXTRA FUEL" line (the captain's, blank until ordered) — `fuelPlan` works it out as the FMS does
 - Do not say an airport's weather is clear when its TAF does not cover the flight's time there, a NOTAM clear when its schedule was not read, or the fuel weighed against a forecast that is not in — each says which it is
-- Do not tell the pilot how many minutes to idle beyond what they set themselves, or that the fuel is legal — the app gives how long the engines have been off, which side of the pilot's line that is, and what the block reaches; the numbers that decide are the FCOM's and the company's
+- Do not tell the pilot how long to idle beyond their manual's remark as it stands in Settings, or that the fuel is legal — the app gives how long the engines have been off, which side of the pilot's line that is, and what the block reaches; the numbers that decide are the FCOM's and the company's
 - Do not let the picked NOTAMs stand in for the bulletin — it is under them, whole; and do not add a kind to the pick without running it over the real packages (taxiways and cranes made it another bulletin)
 - Do not put the pilot's own block or ZFW on INIT B without saying so beside the OFP's
 - Do not key a NOTAM by its number or its dates, or let an import write its flag — the register is keyed on what it SAYS where (`notamKey`), so a re-issue keeps its flag, and `registerChanges` never touches `flagged`

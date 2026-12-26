@@ -26,7 +26,19 @@ describe("a taxi route in its steps", () => {
     // The stands a route is for, after it.
     expect(say(" V, S3, S, S1 (9-15)")).toBe("V S3 S S1 (9-15)")
     expect(say("S5,S,S1 (17-32)")).toBe("S5 S S1 (17-32)")
-    for (const t of ["Exit P5, x RWY25L, S, std taxi route (S8, S, S6, V)", "Pushback face S", "Stand: 234 - 238", " E, Q or P, P5", "B9", " V, S3, S, S1 (9-15)\n     S5,S,S1 (17-32)", ""]) expect(say(t)).toBeNull()
+    for (const t of ["Pushback face S", "Pushback face E/W,", "P/B face W/E", "Stand: 234 - 238", "Stand: P1, P3, P5, P7, P9", "STAND: 6-16 (7, 8 likely)", "BACKTRACK RWY VIA", "(Follow Me Car to park)", "Expect A or B, then hold short", "B9", ""]) expect(say(t)).toBeNull()
+    // Under its runway one taxiway is the route.
+    expect(taxiSteps("B9", 1)).toEqual([{ kind: "way", text: "B9" }])
+  })
+  it("words among the taxiways do not undo the route (the owner's 25R beside 07L)", () => {
+    expect(say("Exit P3, P2, x RWY07R, S5, V")).toBe("Exit P3 P2 [cross 07R] S5 V")
+    expect(say("Exit P5, x RWY25L, S, std taxi route (S8, S, S6, V)")).toBe("Exit P5 [cross 25L] S std taxi route S8 S S6 V")
+    expect(say(" E, Q or P, P5")).toBe("E Q or P P5")
+    expect(say(" P5, P, H /G/ F")).toBe("P5 P H/G/F")
+    expect(say("  B/H/(G,C), A, A1 intersection T/O")).toBe("B/H/(G,C) A A1 intersection T/O")
+    expect(say("via A3, A")).toBe("via A3 A")
+    const q = taxiSteps(" E, Q or P, P5")!
+    expect(q.map((s) => stepClosed(s, ["P (P1–P4)"]))).toEqual([false, true, false])
   })
 })
 
@@ -88,6 +100,14 @@ describe("the flight as a picture", () => {
     // The nav log prints 331 at IDUMA and 351 at BUBDA; the clearances are for BEKOL and YIN.
     expect(steps(tr124)).toEqual(["/350@34", "DUMOL/340@168", "BEKOL/331/10100@197", "YIN/351/10700@212"])
     expect(steps(tr125)).toEqual(["/246/7500@16", "IDAXI/311/9500@21", "NNX/321/9800@34", "NLG/331/10100@55", "TAMOT/320@57", "EXOTO/350@119", "ESPOB/360@196"])
+    // Drawn as the few minutes a step takes, not sloped over the leg to the next point.
+    for (const b of [tr124, tr125]) {
+      const { line, cruise } = flightProfile(b)!
+      const inCruise = line.filter((k) => k.min >= cruise[0].from && k.min <= cruise[cruise.length - 1].to)
+      const climbs = inCruise.slice(1).map((k, i) => ({ min: k.min - inCruise[i].min, up: (k.fl - inCruise[i].fl) / 10 })).filter((x) => x.up !== 0)
+      expect(climbs.length).toBeGreaterThanOrEqual(cruise.length - 1)
+      for (const c of climbs) expect(c.min).toBeLessThanOrEqual(Math.abs(c.up) * 2 + 0.01)
+    }
     for (const b of [tr124, tr125]) expect(flightProfile(b)!.cruise.map(({ at, fl }) => ({ at, fl }))).toEqual(b.route.levels)
     const p = flightProfile(tr125)!
     // Reaching NNX it is still at 9,500 m; past it, 9,800.

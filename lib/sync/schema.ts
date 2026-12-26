@@ -70,8 +70,11 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   settings' `experienceBefore` (hours flown before this logbook).
  * 12 adds a roster day's `reportAt` (the report it was last read from).
  * 13 adds a flight's `discretion` (the commander's, for its duty; null = none).
+ * 14 words the settings' engine warm-up as remarks (`duty_warmUpRemark`,
+ *   `duty_warmUpFor`, `duty_warmUpCeoRemark`), in place of two figures nobody
+ *   had set.
  */
-export const SYNC_SCHEMA_VERSION = 13
+export const SYNC_SCHEMA_VERSION = 14
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never
@@ -442,6 +445,7 @@ const NORMALIZE: Partial<Record<SyncCollection, (doc: Doc) => void>> = {
  */
 const RETIRED_KEYS: Partial<Record<SyncCollection, ReadonlySet<string>>> = {
   flights: new Set(["isDraft"]),
+  settings: new Set(["duty_warmUpLongMin", "duty_warmUpShortMin"]),
 }
 
 export const SYNC_FIELDS: Record<SyncCollection, Record<string, FieldDefault>> = {

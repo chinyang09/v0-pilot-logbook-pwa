@@ -32,6 +32,9 @@ export const SINGLE_MONTH_PX = 360
 export const DUAL_MONTH_PX = 600
 /** The detail pane never goes below a phone width either. */
 export const DETAIL_MIN_PX = 360
+/** An EXPANDED detail's content is this wide at most, centred: past it a row's
+ *  label and its value stand too far apart to be read as one line. */
+export const WIDE_CONTENT_PX = 900
 /** Below this the split makes no sense — one panel, mobile layout. */
 export const SPLIT_MIN_PX = SINGLE_MONTH_PX + DETAIL_MIN_PX
 

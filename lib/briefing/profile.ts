@@ -29,6 +29,8 @@ export interface ProfileFir {
 
 export interface FlightProfile {
   points: ProfilePoint[]
+  /** What is drawn: every height known, a step its own few minutes. */
+  line: { min: number; fl: number }[]
   firs: ProfileFir[]
   /** Every cruise level, the stretch it is held for, and the waypoint it is taken up AT ("" for the first, reached at the top of climb). */
   cruise: { fl: number; at: string; from: number; to: number; /** Where the plan files metres (China): the level as it is cleared. */ metres: number | null }[]
@@ -36,6 +38,9 @@ export interface FlightProfile {
   total: number
   topFl: number
 }
+
+/** Minutes a step climb takes, a thousand feet. */
+const STEP_MIN_PER_1000 = 2
 
 export function flightProfile(b: Briefing): FlightProfile | null {
   const log = b.navlog
@@ -55,7 +60,15 @@ export function flightProfile(b: Briefing): FlightProfile | null {
     isLevel(p) ? Number(p.level) : p.name === "TOC" ? Number(named[first].level) : p.name === "TOD" ? Number(named[lastCruise].level) : i === named.length - 1 ? 0 : null
   named.forEach((p, i) => {
     const fl = heightOf(p, i)
-    if (fl !== null && p.elapsedMin > 0) known.push({ min: p.elapsedMin, fl })
+    if (fl === null || p.elapsedMin <= 0) return
+    // A step in the cruise is taken up at the point before and is a few minutes' climb, not the
+    // whole leg: TR537's thousand feet at ESPOB was drawn as thirty-nine minutes of climbing.
+    const prev = known[known.length - 1]
+    if (i > first && isLevel(p) && fl !== prev.fl) {
+      const done = prev.min + (Math.abs(fl - prev.fl) / 10) * STEP_MIN_PER_1000
+      if (done < p.elapsedMin) known.push({ min: done, fl })
+    }
+    known.push({ min: p.elapsedMin, fl })
   })
   const at = (min: number): number => {
     const k = known.findIndex((x) => x.min >= min)
@@ -104,7 +117,7 @@ export function flightProfile(b: Briefing): FlightProfile | null {
     }
     held = p
   }
-  return { points, firs, cruise, total, topFl: Math.max(...known.map((k) => k.fl)) }
+  return { points, line: known, firs, cruise, total, topFl: Math.max(...known.map((k) => k.fl)) }
 }
 
 /**

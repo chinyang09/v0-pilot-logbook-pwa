@@ -55,7 +55,7 @@ export function FlightPicture({ m }: { m: BriefModel }) {
   const x = (min: number) => (min / p.total) * width
   const knee = p.topFl * STRETCH
   const y = (fl: number) => TOP + (fl <= knee ? HIGH - (fl / knee) * HIGH * 0.6 : HIGH * 0.4 - ((fl - knee) / Math.max(1, p.topFl - knee)) * HIGH * 0.4)
-  const line = p.points.map((q) => `${x(q.min).toFixed(1)},${y(q.fl).toFixed(1)}`).join("L")
+  const line = p.line.map((q) => `${x(q.min).toFixed(1)},${y(q.fl).toFixed(1)}`).join("L")
   // A level is written over its stretch, once there is room beside the last one written.
   const levels: { fl: number; at: number }[] = []
   for (const c of p.cruise) {

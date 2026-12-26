@@ -4,7 +4,7 @@ import type React from "react"
 import { useCallback, useLayoutEffect, useRef } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { DETAIL_MIN_PX, SINGLE_MONTH_PX } from "@/lib/layout/panel-widths"
+import { DETAIL_MIN_PX, SINGLE_MONTH_PX, WIDE_CONTENT_PX } from "@/lib/layout/panel-widths"
 
 /**
  * The split view's two panels — main and detail — as ONE CSS grid (the
@@ -85,6 +85,10 @@ interface SplitPanelsProps {
   detail: React.ReactNode
   /** The detail is stowed (the shell owns it: a record opened brings it back). */
   stowed: boolean
+  /** The detail covers the main panel, which keeps its layout under it. */
+  wide?: boolean
+  /** The width beside the panels the open sidebar has. */
+  pushedBy?: number
   /** A drag stowed or brought back the detail. */
   onStowedChange: (stowed: boolean) => void
   className?: string
@@ -96,6 +100,8 @@ export function SplitPanels({
   main,
   detail,
   stowed,
+  wide = false,
+  pushedBy = 0,
   onStowedChange,
   className,
   mainClassName,
@@ -239,8 +245,8 @@ export function SplitPanels({
   }, [onStowedChange])
 
   return (
-    <div ref={groupRef} className={cn("split-group", className)}>
-      <div ref={mainRef} className={cn("split-main", mainClassName)}>
+    <div ref={groupRef} className={cn("split-group", className)} data-detail-wide={wide ? "" : undefined}>
+      <div ref={mainRef} className={cn("split-main", mainClassName)} inert={wide}>
         {main}
       </div>
       {/* The divider — dragged to resize (past the detail's floor it stows
@@ -281,7 +287,18 @@ export function SplitPanels({
           {stowed ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
         </button>
       </div>
-      <div className={cn("split-detail hidden md:block", detailClassName)}>{detail}</div>
+      <div
+        className={cn("split-detail hidden md:block", detailClassName)}
+        // Expanded across a wide screen its rows keep to a width the eye can
+        // carry a label across: the gutter takes the rest.
+        style={
+          wide
+            ? ({ "--panel-gutter": `max(0.75rem, calc((100vw - ${pushedBy + WIDE_CONTENT_PX}px) / 2))` } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {detail}
+      </div>
     </div>
   )
 }

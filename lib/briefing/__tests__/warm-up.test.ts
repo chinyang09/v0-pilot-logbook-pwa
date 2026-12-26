@@ -1,26 +1,34 @@
 import { describe, expect, it } from "vitest"
-import { warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
+import { DEFAULT_WARM_UP_CEO_REMARK, DEFAULT_WARM_UP_REMARK, warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { DEFAULT_DUTY_TIME_DEFAULTS } from "@/types/db/stores.types"
 
 const rule = (p = {}) => warmUpRuleOf({ ...DEFAULT_DUTY_TIME_DEFAULTS, ...p })
 
-describe("engine warm-up", () => {
-  it("draws the line at two hours and never makes the minutes up", () => {
-    expect(rule()).toEqual({ afterMin: 120, longMin: null, shortMin: null })
-    expect(warmUpAnswer(580, rule())).toEqual({ verdict: "long", text: "Cater time for warm-up (off over 2:00)" })
-    expect(warmUpAnswer(55, rule())).toEqual({ verdict: "short", text: "Shorter idle (off under 2:00)" })
+describe("engine warm-up, off the manual's After Start page", () => {
+  it("over two hours off: the remark; under, nothing", () => {
+    expect(warmUpAnswer("A21N", 580, rule())).toEqual({ verdict: "long", why: "over 2:00", remark: DEFAULT_WARM_UP_REMARK, ceoRemark: "" })
+    expect(warmUpAnswer("A21N", 60, rule())).toEqual({ verdict: "short", why: "under 2:00", remark: "", ceoRemark: "" })
+    expect(DEFAULT_WARM_UP_REMARK).toMatch(/at least 5 min/)
   })
-  it("says the pilot's own minutes either side", () => {
-    const r = rule({ warmUpLongMin: 5, warmUpShortMin: 3 })
-    expect(warmUpAnswer(580, r)?.text).toBe("Idle 5 min (off over 2:00)")
-    expect(warmUpAnswer(55, r)?.text).toBe("Idle 3 min (off under 2:00)")
-    expect(warmUpAnswer(55, rule({ warmUpShortMin: 0 }))?.text).toBe("No idle needed (off under 2:00)")
+  it("the ceo's two minutes, however long they were off, known or not", () => {
+    expect(DEFAULT_WARM_UP_CEO_REMARK).toMatch(/at least 2 min/)
+    for (const off of [30, 580, null]) expect(warmUpAnswer("A320", off, rule()).ceoRemark).toBe(DEFAULT_WARM_UP_CEO_REMARK)
+    expect(warmUpAnswer("A20N", 580, rule()).ceoRemark).toBe("")
   })
-  it("does not settle a time that is within a quarter hour of the line", () => {
-    for (const off of [105, 120, 135]) expect(warmUpAnswer(off, rule({ warmUpLongMin: 5 }))).toEqual({ verdict: "close", text: "Allow 5 min idle (close to 2:00)" })
-    expect(warmUpAnswer(120, rule())?.text).toBe("Cater time for warm-up (close to 2:00)")
-    expect(warmUpAnswer(104, rule())?.verdict).toBe("short")
-    expect(warmUpAnswer(136, rule())?.verdict).toBe("long")
+  it("the page puts no type on the five minutes; the pilot may keep it to the neo", () => {
+    expect(warmUpAnswer("A320", 580, rule()).verdict).toBe("long")
+    expect(warmUpAnswer("A320", 580, rule({ warmUpFor: "neo" }))).toEqual({ verdict: null, why: "", remark: "", ceoRemark: DEFAULT_WARM_UP_CEO_REMARK })
+    expect(warmUpAnswer("A20N", 580, rule({ warmUpFor: "neo" })).verdict).toBe("long")
+    // Another type's manual is another manual.
+    expect(warmUpAnswer("B788", 580, rule())).toEqual({ verdict: null, why: "", remark: "", ceoRemark: "" })
   })
-  it("says nothing when the time is not known", () => expect(warmUpAnswer(null, rule())).toBeNull())
+  it("the pilot's own words and time; cleared, the manual's again", () => {
+    expect(warmUpAnswer("A21N", 100, rule({ warmUpAfterMin: 60, warmUpRemark: "3 min" }))).toMatchObject({ why: "over 1:00", remark: "3 min" })
+    expect(rule({ warmUpRemark: "  " }).remark).toBe(DEFAULT_WARM_UP_REMARK)
+  })
+  it("does not settle a time within a quarter hour of the line", () => {
+    for (const off of [105, 120, 135]) expect(warmUpAnswer("A21N", off, rule())).toMatchObject({ verdict: "close", why: "close to 2:00", remark: DEFAULT_WARM_UP_REMARK })
+    expect(warmUpAnswer("A21N", 104, rule()).verdict).toBe("short")
+    expect(warmUpAnswer("A21N", 136, rule()).verdict).toBe("long")
+  })
 })
