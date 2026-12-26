@@ -88,6 +88,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
+| `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
@@ -110,6 +111,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
+| `lib/db/stores/user/__tests__/session-mirror.test.ts` | who is signed in on this device, long after the server was last reached |
 | `lib/sync/server/__tests__/` | the server engine end to end — two devices pushing and pulling, deletions, stale pushes, paging, the migration — against an in-memory Mongo stand-in (`fake-mongo.ts`; it implements only the operators the engine sends) |
 
 Tests that touch a parser must mock `@/lib/db` and
@@ -616,6 +618,13 @@ the second account and pull the second one from the first one's cursors. A
 silent reauth answered by another account's passkey is ignored.
 
 Sessions are stored in MongoDB (TTL on `expiresAt`, a BSON Date — `ensureIndexes` creates it; until it did, expired rows were never removed) and mirrored to IndexedDB. Cookies are HttpOnly + Secure + SameSite=Lax. Each session row also stores the request **`userAgent`** (set in `issueSession`) so the account page can label active sessions by device.
+
+**The copy on the device never expires** (`getUserSession`, 27 Dec 2026). It
+answered nothing, and deleted itself, 30 days after the server was last reached:
+an iPad opened first in the air after a long leave got a sign-in page that needs
+the network, with the whole logbook behind it; so did a phone whose clock jumped.
+It says WHO; whether the session stands is the server's to say, asked as soon as
+it can be reached (`checkSession`, `executeFullSync`).
 
 **Session reactivity & resync interception** (`auth-provider.tsx`):
 - A global **session monitor** revalidates `/api/auth/session` on focus, visibility, network-online, an `auth:unauthorized` event, and a slow interval, flipping a reactive **`sessionExpired`** flag so a session revoked elsewhere is reflected without a manual refresh. The route guard sends a logged-in-but-expired user through the custom login flow (keeping local data).
@@ -1841,7 +1850,13 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
   own ends, off the geometry the device keeps. On a leg this pilot flew with no
   approach yet a tap writes the ILS and its runway; on one added with its
   runway blank, the runway. An airport it does not know: typed, as before.
-- **The signature is a row**, not a section to open first.
+- **The signature is a row**, not a section to open first. It keeps the figures
+  it was put to (`FlightSignature.certified`, `lib/utils/signed-figures.ts`, 27
+  Dec 2026: of the owner's 33 signed sectors eight had their number, times or PF
+  changed afterwards, with nothing said), and the row says what is no longer them,
+  "Changed since: Flight Number TR553 → TR533" (`SignedSince`; amber unless it is
+  the few minutes two records of a time differ by). One signed before says
+  nothing. A relief pilot signs as one, and certifies nothing: it was "EXAMINER".
 - **PF / PM is on the Flight Deck's leg** (`WhoFlies`, `useSetPilotFlying`),
   where it is agreed; the role and the counts follow as in the form.
 - **The captain is asked while they are there** (`UnsignedAsk`): under the crew
@@ -6902,7 +6917,9 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   the owner, Nov 2026). A currency's `expiryDate` is its LAST VALID DAY, so it
   lapses at 00:00 SGT the day after (`lapseOf`), drawn as an amber marker
   ("MEDICAL EXP"; a name over 12 letters by its code, "DG EXP") — RED once it has gone (before now). In the findings list, the first duty that FLIES on or after
-  a lapse is a violation ("TR438 after Medical expires"); otherwise a lapse
+  a lapse is a violation ("TR438 after Medical expires"), and so is one that lands
+  after it ("TR125 lands after …", `sectorPast`; the Legality Check and the Flight
+  Deck's "in duty" the same); otherwise a lapse
   inside its own warning window is a caution. A simulator session or a ground
   duty never counts — it may be the renewal itself — and a standby only flies
   once called out.
@@ -7723,7 +7740,8 @@ logbook, and nothing is changed but by a tap.
 |---|---|
 | looks at | the number (a return is the outbound plus one; the number every other flight on this route has), the route (leaves from where the last landed), the aeroplane (a registration one slip from the one flown either side; a type every other flight disagrees with), the block against the route's others, the times against the schedule and each other, PF without a takeoff or landing, one name in both seats, an approach at another airport |
 | conventions | LEARNED before used: "plus one" only where this logbook's turnarounds are so numbered, "leaves from where it landed" across rests only where it always has |
-| tuned on | the owner's 363 flights: ONE hit, the true one. A new kind or a looser threshold is run over them before it is kept: a check that cries wolf is switched off in the head |
+| approaches | a leg flown with none logged where the legs flown round it have one (17 of the 20 nearest), or one logged as monitoring where the others have none (`approachesOutOfHabit`, 27 Dec 2026). Read off the legs AROUND it, a habit having a beginning: the owner logs them since March 2026. Never the last leg, still being finished. Nine real gaps in the owner's logbook |
+| tuned on | the owner's 363 flights: ONE hit beside those, the true one. A new kind or a looser threshold is run over them before it is kept: a check that cries wolf is switched off in the head |
 | says | at the top of the flight form, over the sealed rows (`FlightCheckBar`): the words, **It's Right**, and the correction where the evidence names one ("Use TR553", Undo; a signed flight asks first, a locked one is only told); Discrepancies › Notes › Check; Import & Export; the Summary's bell |
 | settled | "It's Right" is a resolved `detail_check` note under the check's own id (`check:<flight>:<kind>:<value>`), kept for good and on every device; the same flight is asked about again only for ANOTHER value |
 
@@ -9022,6 +9040,9 @@ When making changes, be aware of these high-impact files:
 - Do not render the open record in the panel and the overlay as two copies, or anywhere but the one portal (`detailHost`); a turn of the phone loses whatever is half done on it. Its slots come before it in the tree
 - Do not give a sheet or full-screen surface a height the phone has only upright — look at it at 844 × 390 too (`sideways:`)
 - Do not take a flight's figures off with a change of type and say nothing
+- Do not judge a document by the duty's REPORT alone: a duty that lands after midnight at home on its last valid day is flown on an expired one (`sectorPast`)
+- Do not let the device's own record of who is signed in run out, or delete itself: offline it is all there is
+- Do not put a signature on a flight without the figures it was put to (`figuresToSign`)
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
 - Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
 - Do not date a day off by an instant of it, or in UTC — `DayOff.date`; and do not call `analyseDaysOff` without the pipeline's `heldDates`, or a Backup day is a day off again

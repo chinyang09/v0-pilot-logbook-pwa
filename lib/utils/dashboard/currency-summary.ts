@@ -44,6 +44,8 @@ export interface CurrencyLine {
   daysRemaining: number
   /** Valid now, gone by the time the chosen duty reports. */
   lapsesBeforeDuty: boolean
+  /** Valid at the report, gone before its last landing: from midnight at home it is flown on an expired one. */
+  lapsesInDuty: boolean
 }
 
 export interface CurrencySummary {
@@ -90,6 +92,8 @@ export function currencySummary(
    * "it should be updating day to day").
    */
   todayMs: number | null = null,
+  /** The duty's last landing, as now expected. */
+  dutyInMs: number | null = null,
 ): CurrencySummary {
   const lines = [...currencies]
     .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate) || a.code.localeCompare(b.code))
@@ -99,6 +103,9 @@ export function currencySummary(
       const now: RequirementState =
         today === null ? stateOf(c) : today < 0 ? "fail" : today <= c.warningDays ? "caution" : "ok"
       const lapsesBeforeDuty = now !== "fail" && dutyAtMs !== null && lapse !== null && lapse <= dutyAtMs
+      const lapsesInDuty =
+        now !== "fail" && !lapsesBeforeDuty && dutyAtMs !== null && dutyInMs !== null && lapse !== null && lapse > dutyAtMs && lapse < dutyInMs
+      const stops = lapsesBeforeDuty || lapsesInDuty
       const ahead = asOfMs === null ? null : daysLeftAt(c.expiryDate, asOfMs)
       const days = ahead ?? today ?? c.daysRemaining
       // Forecast, a document that has GONE by that day reads "Expired", and
@@ -107,10 +114,10 @@ export function currencySummary(
       // inside its warning window, or lapsing before the duty, is amber.
       const state: RequirementState =
         ahead === null
-          ? lapsesBeforeDuty && now === "ok" ? "caution" : now
+          ? stops && now === "ok" ? "caution" : now
           : now === "fail" || ahead < 0
             ? "fail"
-            : lapsesBeforeDuty || ahead <= c.warningDays
+            : stops || ahead <= c.warningDays
               ? "caution"
               : "ok"
       return {
@@ -122,6 +129,7 @@ export function currencySummary(
         expiryDate: c.expiryDate,
         daysRemaining: days,
         lapsesBeforeDuty,
+        lapsesInDuty,
       }
     })
   return {

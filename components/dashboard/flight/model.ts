@@ -43,6 +43,8 @@ export interface FlightBrief {
   duty: {
     /** Report (or start), ms; null when nothing is rostered. */
     atMs: number | null
+    /** Its last landing, as now expected. */
+    inMs: number | null
     /** On it now. */
     current: boolean
     /** The duties the timeline can choose, in time order, past ones included. */

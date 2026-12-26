@@ -45,6 +45,8 @@ import { DatePicker } from "@/components/date-picker";
 import type { FlightLog, AdditionalCrew, Approach, FlightSignature } from "@/lib/db";
 import { type SignatureCrewMember } from "@/components/signature-canvas";
 import { SignatureDialog } from "@/components/signature-dialog";
+import { SignedSince } from "@/components/signed-since";
+import { figuresToSign } from "@/lib/utils/signed-figures";
 import { RunwayChoice } from "@/components/runway-choice";
 import {
   updateFlight,
@@ -2760,12 +2762,8 @@ function FlightFormImpl({
         if (ac.id && ac.name) {
           const acPersonnel = personnel.find((p) => p.id === ac.id);
           // Map additional crew role to signer role
-          let signerRole: SignatureCrewMember["role"] = "examiner";
-          if (ac.role === "Instructor") {
-            signerRole = "instructor";
-          } else if (ac.role === "Examiner") {
-            signerRole = "examiner";
-          }
+          const signerRole: SignatureCrewMember["role"] =
+            ac.role === "Instructor" ? "instructor" : ac.role === "Examiner" ? "examiner" : "relief";
           crew.push({
             id: ac.id,
             name: ac.name,
@@ -2784,7 +2782,7 @@ function FlightFormImpl({
     setOpenedSigned(formDataRef.current.id ?? null);
     setFormData((prev) => ({
       ...prev,
-      signature,
+      signature: { ...signature, certified: figuresToSign(prev) },
     }));
   }, []);
 
@@ -3459,6 +3457,7 @@ function FlightFormImpl({
                 Signed{" "}
                 {formatDayAt(formData.signature.capturedAt)}
               </span>
+              <SignedSince flight={formData} />
             </span>
           ) : (
             <span className="text-muted-foreground">

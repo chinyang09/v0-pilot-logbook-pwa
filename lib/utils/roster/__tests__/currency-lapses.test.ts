@@ -37,6 +37,14 @@ describe("currencies on the FDP page", () => {
     ])
   })
 
+  it("flags a duty begun on the last valid day that lands after midnight at home, and one down before it not", () => {
+    const ms = Date.parse
+    const red = block("125", "2026-11-21T09:15:00Z", { outMs: ms("2026-11-21T15:05:00Z"), inMs: ms("2026-11-21T20:50:00Z") })
+    expect(currencyFindings([cur({})], [red], now)[0]).toMatchObject({ severity: "violation", text: "TR125 lands after Medical expires" })
+    const down = block("279", "2026-11-21T09:15:00Z", { outMs: ms("2026-11-21T13:10:00Z"), inMs: ms("2026-11-21T15:10:00Z") })
+    expect(currencyFindings([cur({})], [down], now)[0]).toMatchObject({ severity: "caution", text: "Medical expires" })
+  })
+
   it("says nothing of a document outside its warning window, or binned", () => {
     expect(currencyFindings([cur({ expiryDate: "2027-06-01" }), cur({ id: "x", deletedAt: 1 })], [], now)).toEqual([])
   })

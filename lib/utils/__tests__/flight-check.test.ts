@@ -76,6 +76,20 @@ describe("a flight's details, judged by the rest of the logbook", () => {
     expect(astray[0]).toMatchObject({ text: "The ILS is at WADD", fix: { patch: { approaches: [{ airport: "WSSS" }] } } })
   })
 
+  it("no approach on a leg flown, where the legs round it have one; one on a leg monitored", () => {
+    const ils = [{ id: "a", type: "ILS", category: "precision", runway: "02L", airport: "" }] as unknown as FlightLog["approaches"]
+    const logged = (fs: FlightLog[]) => fs.map((f) => ({ ...f, approaches: ils }))
+    const gap = logged(book()).map((f, i) => (i === 9 ? { ...f, approaches: [] } : f))
+    expect(said(gap)).toEqual([["f9", "approach", "Pilot flying, with no approach logged", null]])
+    // The last one is still being finished, and a logbook that never logs one has no gap.
+    expect(said(logged(book()).map((f, i) => (i === 23 ? { ...f, approaches: [] } : f)))).toEqual([])
+    expect(said(book())).toEqual([])
+    // The months before the habit began are not gaps.
+    expect(said(book().map((f, i) => (i >= 12 ? { ...f, approaches: ils } : f)))).toEqual([])
+    const watching = book().map((f, i) => ({ ...f, pilotFlying: false, pilotRole: "SIC" as const, dayTakeoffs: 0, dayLandings: 0, approaches: i === 9 ? ils : [] }))
+    expect(said(watching)).toEqual([["f9", "approach", "Pilot monitoring, with an approach logged", null]])
+  })
+
   it("asks again only of another value", () => {
     const slip = edit(9, { flightNumber: "TR533" })
     const [c] = checkLogbook(slip, new Set())

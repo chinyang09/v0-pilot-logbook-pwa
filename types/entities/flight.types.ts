@@ -35,7 +35,10 @@ export interface SignatureBounds {
   maxY: number
 }
 
-export type SignerRole = "pic" | "sic" | "instructor" | "examiner" | "student"
+export type SignerRole = "pic" | "sic" | "instructor" | "examiner" | "student" | "relief"
+
+/** The flight's figures as they stood when it was signed (`lib/utils/signed-figures.ts`), by field. */
+export type SignedFigures = Partial<Record<string, string | number | boolean | null>>
 
 export interface FlightSignature {
   strokes: SignatureStroke[]
@@ -57,6 +60,8 @@ export interface FlightSignature {
   signerRole?: SignerRole
   signerName?: string
   signerLicenseNumber?: string  // License number of the signer
+  /** What was signed. Absent on a signature from before Dec 2026. */
+  certified?: SignedFigures
 }
 
 export interface Approach {

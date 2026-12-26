@@ -36,7 +36,7 @@ export function briefAtDay(brief: FlightBrief, day: string | null, utcDay: strin
     const asOf = day === today ? null : dayNoon(day, src.zulu)
     out = {
       ...out,
-      currency: currencySummary(src.currencies, brief.duty.atMs, asOf, brief.now),
+      currency: currencySummary(src.currencies, brief.duty.atMs, asOf, brief.now, brief.duty.inMs),
       currencyAsOfMs: asOf ?? brief.now,
       currencyDay: asOf === null ? today : day,
     }

@@ -58,6 +58,14 @@ describe("currencySummary", () => {
     expect(after.attention[0]).toMatchObject({ state: "caution", lapsesBeforeDuty: true })
   })
 
+  it("flags one that goes before the duty's last landing", () => {
+    const crm = doc({ id: "crm", code: "CRM", description: "CRM", expiryDate: "2026-11-30", daysRemaining: 0 })
+    const report = Date.UTC(2026, 10, 30, 9, 0)
+    const at = (inMs: number) => currencySummary([{ ...crm, warningDays: -1 }], report, null, null, inMs)
+    expect(at(Date.UTC(2026, 10, 30, 15, 10)).attention).toEqual([])
+    expect(at(Date.UTC(2026, 10, 30, 20, 50)).attention[0]).toMatchObject({ state: "caution", lapsesBeforeDuty: false, lapsesInDuty: true })
+  })
+
   it("does not call an expired document one that lapses before the duty", () => {
     const s = currencySummary(
       [doc({ code: "OLD", expiryDate: "2026-01-01", status: "expired", daysRemaining: -300 })],

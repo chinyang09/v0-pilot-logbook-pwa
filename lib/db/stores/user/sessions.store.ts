@@ -30,32 +30,27 @@ export async function saveUserSession(session: Omit<UserSession, "id" | "created
 }
 
 /**
- * Get current user session
+ * Who is signed in on this device, whatever the date.
+ *
+ * The expiry is the SERVER's to judge. This mirror used to answer nothing, and
+ * delete itself, 30 days after the server was last reached: an iPad left in a
+ * drawer over a long leave and opened first in the air was sent to a sign-in
+ * page that needs the network, with the whole logbook on the device behind it
+ * (Dec 2026). A phone whose clock was wrong for a moment, the same. So it says
+ * who, and the session monitor asks the server as soon as there is one to ask:
+ * an ended session goes to sign-in then (`checkSession`), and a sync on one is
+ * refused before it sends anything (`executeFullSync`).
  */
 export async function getUserSession(): Promise<UserSession | undefined> {
   const session = await userDb.userSession.get("current")
-  if (session && session.expiresAt > Date.now()) {
-    // Scrub a token written by a build from before the cookie migration. It is
-    // a live credential sitting in IndexedDB, so it is removed on first read
-    // rather than left until the user happens to log in again.
-    if (session.sessionToken) {
-      const { sessionToken: _stale, ...safe } = session
-      await userDb.userSession.put(safe)
-      console.log("[Auth] scrubbed legacy session token from local storage")
-      return safe
-    }
-    return session
+  // Scrub a token written by a build from before the cookie migration. It is a
+  // live credential sitting in IndexedDB, so it is removed on first read rather
+  // than left until the user happens to log in again.
+  if (session?.sessionToken) {
+    const { sessionToken: _stale, ...safe } = session
+    await userDb.userSession.put(safe)
+    console.log("[Auth] scrubbed legacy session token from local storage")
+    return safe
   }
-  // Session expired, clear it
-  if (session) {
-    await clearUserSession()
-  }
-  return undefined
-}
-
-/**
- * Clear user session
- */
-export async function clearUserSession(): Promise<void> {
-  await userDb.userSession.delete("current")
+  return session
 }
