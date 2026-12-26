@@ -15,6 +15,7 @@
  * the new plan says what it changed. Pure.
  */
 
+import { flightClock } from "./significant"
 import { formatDayAt } from "@/lib/utils/date"
 import { parseBriefing, plansOf } from "./parse"
 import { briefingChanges } from "./prep"
@@ -178,4 +179,11 @@ export function importsMessage(all: readonly ImportOutcome[]): string {
   if (all.length === 1) return importMessage(all[0])
   const moved = all.some((r) => r.kind === "revised" && !!r.record.data?.revision && !!aircraftChange(r.record.data.revision))
   return `${all.map((r) => `${r.record.flightNumber} OFP ${r.record.ofpVersion}`).join(", ")}${moved ? " · aircraft changed" : " saved"}`
+}
+
+/** Which of several to open: the sector flown next, not the last one read (a turnaround opened on its return) — else the latest. */
+export function nextToFly<T extends { record: { data: Briefing | null } }>(all: readonly T[], nowMs: number): T | null {
+  const depOf = (r: T) => (r.record.data ? (flightClock(r.record.data)?.depMs ?? 0) : 0)
+  const order = [...all].sort((a, b) => depOf(a) - depOf(b))
+  return order.find((r) => depOf(r) > nowMs) ?? order[order.length - 1] ?? null
 }

@@ -14,8 +14,8 @@
 import * as React from "react"
 import { X } from "lucide-react"
 import { refreshBriefingCaches, useRouteNotes } from "@/hooks/data/use-briefings"
-import { frequencyElsewhere, type FrequencyPoint } from "@/lib/briefing/frequencies"
-import { firName } from "@/lib/briefing/profile"
+import { frequencyElsewhere, withFirstContact, type FrequencyPoint } from "@/lib/briefing/frequencies"
+import { firName, metresText } from "@/lib/briefing/profile"
 import { saveBriefingNote, saveFrequencyNote } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { showUndoToast } from "@/lib/utils/undo-toast"
@@ -29,8 +29,8 @@ interface Row {
   p: FrequencyPoint
   /** The FIR it is in, the one departed from named where the package leaves no doubt of it. */
   fir: string
-  /** The cruise level the plan takes up here. */
-  fl: number | null
+  /** The cruise level the plan takes up here: the first, or the step asked for at this waypoint. */
+  level: string
 }
 
 export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog" | "airports") => void }) {
@@ -42,16 +42,22 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
   const rows = React.useMemo<Row[]>(() => {
     const first = profile?.firs[0]?.fir ?? ""
     const out: Row[] = []
+    // The call after take-off has a place to be written before there is one: it is on no line of the plan.
+    if (first && note !== undefined && !(points[0]?.note && !points[0].wp)) out.push({ p: { wp: "", elapsedMin: null, fir: first, boundary: true, freq: "" }, fir: first, level: "" })
     let step = 0
     for (const p of points) {
-      const c = profile?.cruise[step]
-      const takes = !!c && p.elapsedMin !== null && p.elapsedMin >= c.from
-      if (takes) step += 1
-      out.push({ p, fir: p.fir || out[out.length - 1]?.fir || first, fl: takes ? c.fl : null })
+      let level = ""
+      // The top of climb and a step can fall at one waypoint: the step is the one to ask for.
+      for (let c = profile?.cruise[step]; c && p.elapsedMin !== null && (c.at ? p.wp === c.at || p.elapsedMin > c.from : p.elapsedMin >= c.from); c = profile?.cruise[step]) {
+        const was = profile?.cruise[step - 1]
+        level = [`${!was ? "" : c.fl > was.fl ? "Climb " : "Descend "}FL${c.fl}`, c.metres !== null ? metresText(c.metres) : ""].filter(Boolean).join(" · ")
+        step += 1
+      }
+      out.push({ p, fir: p.fir || out[out.length - 1]?.fir || first, level })
     }
     return out
-  }, [points, profile])
-  const wanted = (r: Row) => r.p.boundary || !!r.p.freq || r.fl !== null
+  }, [points, profile, note])
+  const wanted = (r: Row) => r.p.boundary || !!r.p.freq || !!r.level
   const flying = progress.elapsedMin
   const next = flying === null ? null : rows.find((r) => r.p.elapsedMin !== null && r.p.elapsedMin > flying)?.p
   // Who the flight is talking to: the last change it has passed, or the first call off the ground.
@@ -82,7 +88,9 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
     // A row that is no waypoint of the plan is the note itself, edited where it stands.
     const own = point.note
     const kept = note?.frequencies ?? []
-    const saved = own
+    const saved = !point.wp && !own
+      ? saveBriefingNote("route", route, { frequencies: withFirstContact(kept, point.fir, freq) })
+      : own
       ? saveBriefingNote("route", route, { frequencies: kept.flatMap((n) => (n !== own ? [n] : freq.trim() ? [{ ...n, freq: freq.trim().toUpperCase() }] : [])) })
       : saveFrequencyNote(route, point, freq, order)
     void saved.then(refreshBriefingCaches)
@@ -125,25 +133,27 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
             ))}
             {g.rows.map((r, i) => {
               const { p } = r
-              const found = p.freq || p.note ? null : frequencyElsewhere(elsewhere, route, p)
+              const offer = p.freq || !p.wp ? null : frequencyElsewhere(elsewhere, route, p)
+              // Not one the flight is on already.
+              const found = offer && rows.findLast((x, k) => k < rows.indexOf(r) && !!x.p.freq)?.p.freq !== offer.freq ? offer : null
               const past = rows.indexOf(r) <= passed
               const isNext = p === next
               const isNow = p === nowOn
-              const label = p.wp ? `Frequency at ${p.wp}` : `Frequency in ${g.fir || "this route"}, no waypoint`
+              const label = p.wp ? `Frequency at ${p.wp}` : gi === 0 && i === 0 ? "Frequency after take-off" : `Frequency in ${g.fir || "this route"}, no waypoint`
               return (
-                <div key={p.note ? `note-${i}` : p.wp} data-next={isNext || undefined} data-now={isNow || undefined} className={cn("flex min-h-14 items-center gap-3 py-1.5", past && !isNow && "opacity-60")}>
+                <div key={p.wp || `note-${i}`} data-next={isNext || undefined} data-now={isNow || undefined} className={cn("flex min-h-14 items-center gap-3 py-1.5", past && !isNow && "opacity-60")}>
                   <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", isNow ? "bg-foreground" : isNext ? "bg-primary" : "border-2 border-muted-foreground/70")} />
                   <span className="min-w-0 flex-1 tabular-nums" suppressHydrationWarning>
                     <span className="block text-[17px] leading-tight">
                       <span className={p.wp || (gi === 0 && i === 0) ? "font-semibold text-foreground" : "text-[15px] text-muted-foreground"}>{p.wp || (gi === 0 && i === 0 ? "After take-off" : "No waypoint")}</span>{" "}
                       {p.elapsedMin !== null && <span className="whitespace-nowrap text-[14px] text-muted-foreground">{when(p.elapsedMin)}</span>}
                     </span>
-                    {(isNext || isNow || r.fl !== null) && (
+                    {(isNext || isNow || !!r.level) && (
                       <span className="block text-[13px] leading-snug text-muted-foreground">
                         {isNow && <span className="font-medium text-foreground">Now</span>}
                         {isNext && <span className="font-medium text-primary">Next</span>}
-                        {(isNext || isNow) && r.fl !== null && " · "}
-                        {r.fl !== null && `FL${r.fl}`}
+                        {(isNext || isNow) && r.level && " · "}
+                        {r.level}
                       </span>
                     )}
                   </span>

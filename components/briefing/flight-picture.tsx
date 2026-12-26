@@ -11,7 +11,7 @@
  */
 
 import * as React from "react"
-import { contactsOf } from "@/lib/briefing/profile"
+import { contactsOf, metresAt, metresText } from "@/lib/briefing/profile"
 import { cn } from "@/lib/utils"
 import type { BriefModel } from "./brief-model"
 import { BriefCard, plus } from "./brief-parts"
@@ -62,6 +62,9 @@ export function FlightPicture({ m }: { m: BriefModel }) {
     const at = Math.min(width - 12, Math.max(12, x((c.from + c.to) / 2)))
     if (at - (levels[levels.length - 1]?.at ?? -99) >= 34) levels.push({ fl: c.fl, at })
   }
+  // One under the finger's line steps to the side of it.
+  const cursor = x(here.min)
+  const clear = (at: number) => (Math.abs(at - cursor) >= 15 ? at : at < cursor && cursor > 40 ? cursor - 15 : cursor + 15)
   const step = p.total > 300 ? 120 : p.total > 90 ? 60 : 15
   const hours = Array.from({ length: Math.floor(p.total / step) + 1 }, (_, i) => i * step).filter((t) => x(t) < width - 18)
   const find = (clientX: number) => {
@@ -73,10 +76,11 @@ export function FlightPicture({ m }: { m: BriefModel }) {
     })
     setPicked(best)
   }
+  const metres = metresAt(p, here.min)
   const when = progress.offMs !== null ? clock(progress.offMs + here.min * 60_000) : here.min === 0 ? "Take-off" : plus(here.min)
   const say = [
     { label: when, value: m.a.codes.short(here.name) },
-    { label: "Level", value: typeof here.level === "number" ? `FL${here.level}` : here.level },
+    { label: typeof here.level === "number" && metres !== null ? metresText(metres) : "Level", value: typeof here.level === "number" ? `FL${here.level}` : here.level },
     { label: "Contact", value: contact ?? "—" },
     { label: "Fuel", value: fuel === null ? "—" : `${(fuel / 1000).toFixed(1)}t` },
   ]
@@ -145,7 +149,7 @@ export function FlightPicture({ m }: { m: BriefModel }) {
             <path d={`M${line}L${width},${TOP + HIGH}L0,${TOP + HIGH}Z`} style={{ fill: "var(--foreground)" }} opacity={0.07} />
             <path d={`M${line}`} fill="none" strokeWidth={2.5} strokeLinejoin="round" style={{ stroke: "var(--foreground)" }} />
             {levels.map((l) => (
-              <text key={`${l.fl}:${l.at}`} x={l.at} y={y(l.fl) - 7} textAnchor="middle" className="fill-muted-foreground">
+              <text key={`${l.fl}:${l.at}`} x={clear(l.at)} y={y(l.fl) - 7} textAnchor="middle" className="fill-muted-foreground">
                 {l.fl}
               </text>
             ))}

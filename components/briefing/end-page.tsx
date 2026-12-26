@@ -22,6 +22,7 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
 import { useRunways } from "@/hooks/use-runways"
+import { firstContact } from "@/lib/briefing/frequencies"
 import { optiClimbPlan } from "@/lib/briefing/opti-climb"
 import { procedureNamed, procedureText } from "@/lib/briefing/procedure"
 import { addForRunway, againstPlan, differsElsewhere, isRunway, noteForRunway, noteFromAnotherRoute, noteRunways, saysRunway } from "@/lib/briefing/runway-notes"
@@ -184,7 +185,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
 
 /* ── the pilot's note at a step ──────────────────────────────────────────── */
 
-function OwnNoteFor({ e, row, label }: { e: End; row: ProcedureRow; label: string }) {
+function OwnNoteFor({ e, row, label, closed }: { e: End; row: ProcedureRow; label: string; /** The taxiways shut at the flight's time. */ closed?: readonly string[] }) {
   const { note, runway, planned, named, elsewhere, route, codes, plannedName } = e
   const text = e.noteOf(row)
   const typedPlan = note?.procedures?.[row]?.plan ?? ""
@@ -196,7 +197,7 @@ function OwnNoteFor({ e, row, label }: { e: End; row: ProcedureRow; label: strin
   const add = row === named && planned && !other ? addForRunway(text, planned, plannedName, e.sameEnd) : null
   return (
     <div className="mt-1.5 space-y-1.5">
-      <NoteText label={`${label} note`} value={text} placeholder={`Add ${label === "STAR" || label === "SID" ? `your ${label}` : label.toLowerCase()} note`} onCommit={(t) => e.save(row, "sector", t)} runway={runway} runways={{ ends: e.ends, others: END_ROWS[e.end].map(e.noteOf) }} taxi={row === "taxiOut" || row === "taxiIn"} />
+      <NoteText label={`${label} note`} value={text} placeholder={`Add ${label === "STAR" || label === "SID" ? `your ${label}` : label.toLowerCase()} note`} onCommit={(t) => e.save(row, "sector", t)} runway={runway} runways={{ ends: e.ends, others: END_ROWS[e.end].map(e.noteOf) }} taxi={row === "taxiOut" || row === "taxiIn"} closed={closed} />
       {plan === "differs" && (
         <p className="text-[13px] font-medium text-status-warning">
           OFP has {plannedName} for {planned}
@@ -223,10 +224,20 @@ function OwnNoteFor({ e, row, label }: { e: End; row: ProcedureRow; label: strin
   )
 }
 
-/** The taxiways the NOTAMs close while the flight is on them; the NOTAMs themselves a tap under. */
-function Closures({ e, m, atMs }: { e: End; m: BriefModel; atMs: number }) {
+/** The pilot's taxi route, and the taxiways the NOTAMs close while the flight is on them; the NOTAMs themselves a tap under. */
+function Taxi({ e, m, row, atMs }: { e: End; m?: BriefModel; row: ProcedureRow; atMs: number | undefined }) {
+  const shut = React.useMemo(() => (e.b && atMs !== undefined ? taxiwayClosures(e.b, e.icao, atMs - 3_600_000, atMs + 3_600_000) : null), [e.b, e.icao, atMs])
+  const closed = React.useMemo(() => shut?.now.flatMap((c) => c.ways), [shut])
+  return (
+    <>
+      <OwnNoteFor e={e} row={row} label="Taxi" closed={closed} />
+      {m && shut && <Closures m={m} {...shut} />}
+    </>
+  )
+}
+
+function Closures({ m, now, later }: { m: BriefModel } & ReturnType<typeof taxiwayClosures>) {
   const [open, setOpen] = React.useState(false)
-  const { now, later } = React.useMemo(() => taxiwayClosures(e.b!, e.icao, atMs - 3_600_000, atMs + 3_600_000), [e.b, e.icao, atMs])
   const views = useNotamViews(m.record)
   if (now.length === 0 && later.length === 0) return null
   const ways = [...new Set(now.filter((c) => !c.check).flatMap((c) => c.ways))]
@@ -369,12 +380,11 @@ function TakeOffAndClimb({ m }: { m: BriefModel }) {
 }
 
 function DepartureSteps({ e, m }: { e: End; m?: BriefModel }) {
-  const first = m?.points.find((p) => p.freq)
+  const first = m && firstContact(m.points)
   return (
     <>
       <Step title="Taxi">
-        <OwnNoteFor e={e} row="taxiOut" label="Taxi" />
-        {m?.times && <Closures e={e} m={m} atMs={m.times.depMs} />}
+        <Taxi e={e} m={m} row="taxiOut" atMs={m?.times?.depMs} />
       </Step>
       {m && !m.from && <TakeOffAndClimb m={m} />}
       <Step title={m?.from ? `SID · ${m.from} had` : "SID"} last={!first}>
@@ -414,8 +424,7 @@ function ArrivalSteps({ e, m }: { e: End; m?: BriefModel }) {
         {m && !m.from && <LimitBar label="LW" value={m.a.plan.lwKg} max={m.b.weights.lw.max} />}
       </Step>
       <Step title="Taxi In" last>
-        <OwnNoteFor e={e} row="taxiIn" label="Taxi" />
-        {m?.times && <Closures e={e} m={m} atMs={m.times.arrMs} />}
+        <Taxi e={e} m={m} row="taxiIn" atMs={m?.times?.arrMs} />
       </Step>
     </>
   )

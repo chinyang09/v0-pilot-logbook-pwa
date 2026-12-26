@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseBriefing } from "../parse"
-import { taxiSteps, taxiwayClosures, waysClosed, waysText } from "../taxi"
-import { contactsOf, flightProfile } from "../profile"
+import { stepClosed, taxiSteps, taxiwayClosures, waysClosed, waysText } from "../taxi"
+import { contactsOf, flightProfile, metresAt } from "../profile"
 import { flightProgress } from "../progress"
 import { optiClimbPlan } from "../opti-climb"
-import { frequencyPlan } from "../frequencies"
+import { firstContact, frequencyPlan, withFirstContact } from "../frequencies"
 import { flightClock } from "../significant"
 
 const load = (f: string) => parseBriefing(JSON.parse(readFileSync(join(__dirname, "fixtures", `${f}.pages.json`), "utf8")))
@@ -23,7 +23,10 @@ describe("a taxi route in its steps", () => {
     expect(say(" M7, N7M, N7, NP2, NC4   \n")).toBe("M7 N7M N7 NP2 NC4")
   })
   it("leaves words as words", () => {
-    for (const t of ["Pushback face S", "Stand: 234 - 238", " E, Q or P, P5", "B9", " V, S3, S, S1 (9-15)\n     S5,S,S1 (17-32)", ""]) expect(say(t)).toBeNull()
+    // The stands a route is for, after it.
+    expect(say(" V, S3, S, S1 (9-15)")).toBe("V S3 S S1 (9-15)")
+    expect(say("S5,S,S1 (17-32)")).toBe("S5 S S1 (17-32)")
+    for (const t of ["Exit P5, x RWY25L, S, std taxi route (S8, S, S6, V)", "Pushback face S", "Stand: 234 - 238", " E, Q or P, P5", "B9", " V, S3, S, S1 (9-15)\n     S5,S,S1 (17-32)", ""]) expect(say(t)).toBeNull()
   })
 })
 
@@ -55,6 +58,16 @@ describe("the taxiways closed while the flight is there", () => {
   })
 })
 
+describe("the pilot's taxi route against what is closed", () => {
+  const shut = (route: string, ways: string[]) => taxiSteps(route)!.filter((s) => stepClosed(s, ways)).map((s) => s.text)
+  it("a taxiway shut, or a stretch of it, and never one that only begins like it", () => {
+    expect(shut("C11/C13, C, C2, CROSS RWY 18R, B1, B, A1", ["B1", "C (C2–C4)"])).toEqual(["C", "B1"])
+    expect(shut("C11/C13, C, B", ["C13"])).toEqual(["C11/C13"])
+    expect(shut("Exit P3, P2, S5, V", ["P3"])).toEqual(["Exit P3"])
+    expect(shut("A, A1, B", [])).toEqual([])
+  })
+})
+
 describe("the flight as a picture", () => {
   it("TR124: its FIRs, its levels, its fuel", () => {
     const p = flightProfile(tr124)!
@@ -70,9 +83,30 @@ describe("the flight as a picture", () => {
     expect(p.points[0]).toMatchObject({ name: "WSSS", fl: 0, fuelKg: 14162 })
     expect(p.points.at(-1)).toMatchObject({ name: "ZGHA", fl: 0, level: "Ground" })
   })
+  it("a step is taken up where the plan files it, in metres where it is filed so", () => {
+    const steps = (b: typeof tr124) => flightProfile(b)!.cruise.map((c) => `${c.at}/${c.fl}${c.metres ? `/${c.metres}` : ""}@${c.from}`)
+    // The nav log prints 331 at IDUMA and 351 at BUBDA; the clearances are for BEKOL and YIN.
+    expect(steps(tr124)).toEqual(["/350@34", "DUMOL/340@168", "BEKOL/331/10100@197", "YIN/351/10700@212"])
+    expect(steps(tr125)).toEqual(["/246/7500@16", "IDAXI/311/9500@21", "NNX/321/9800@34", "NLG/331/10100@55", "TAMOT/320@57", "EXOTO/350@119", "ESPOB/360@196"])
+    for (const b of [tr124, tr125]) expect(flightProfile(b)!.cruise.map(({ at, fl }) => ({ at, fl }))).toEqual(b.route.levels)
+    const p = flightProfile(tr125)!
+    // Reaching NNX it is still at 9,500 m; past it, 9,800.
+    expect([metresAt(p, 34), metresAt(p, 40), metresAt(p, 67)]).toEqual([9500, 9800, null])
+    expect(p.firs[0]).toEqual({ fir: "ZGZU", from: 0, to: 57 })
+  })
   it("knows who the flight is talking to", () => {
     const { points } = frequencyPlan(tr124, [{ fir: "WSJC", wp: "", freq: "133.8" }, { fir: "WSJC", wp: "DUBSA", freq: "123.7" }, { fir: "VVHM", wp: "DUDIS", freq: "133.05" }])
     expect(contactsOf(points)).toEqual([{ min: 0, freq: "133.8" }, { min: 26, freq: "123.7" }, { min: 56, freq: "133.05" }])
+  })
+  it("the first call has a place of its own, and is not the first frequency on the plan", () => {
+    const kept = [{ fir: "VHHK", wp: "TAMOT", freq: "135.6" }]
+    expect(firstContact(frequencyPlan(tr125, kept).points)).toBeUndefined()
+    const next = withFirstContact(kept, "ZGZU", " 119.65 ")
+    expect(next).toEqual([{ fir: "ZGZU", wp: "", freq: "119.65" }, ...kept])
+    const { points } = frequencyPlan(tr125, next)
+    expect(points[0]).toMatchObject({ wp: "", fir: "ZGZU", elapsedMin: null, freq: "119.65" })
+    expect(firstContact(points)?.freq).toBe("119.65")
+    expect(withFirstContact(kept, "ZGZU", " ")).toEqual(kept)
   })
   it("the cruise begins at the top of climb, whatever the climb is held to", () => {
     for (const b of [tr125, tr438, load("tr439-wbgg-wsss"), load("tr552-wsss-vvts")]) {

@@ -76,9 +76,9 @@ import { ImportReviewModalV2 } from "./import-review-modal-v2";
 import { ImportStatusDialog, type ImportStage } from "./import-status-dialog";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/lib/utils/undo-toast";
-import { importBriefingFile, isBriefingFile } from "@/lib/briefing/import";
-import { importsMessage } from "@/lib/briefing/revision";
-import { briefingNumberChanges, confirmAircraftChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft";
+import { isBriefingFile } from "@/lib/briefing/import";
+import { importBriefingFiles } from "@/lib/briefing/import-files";
+import { importsMessage, nextToFly } from "@/lib/briefing/revision";
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
@@ -334,24 +334,8 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
       const briefingFiles: File[] = [];
       for (const f of files) if (await isBriefingFile(f)) briefingFiles.push(f);
       if (briefingFiles.length > 0) {
-        const saved: Awaited<ReturnType<typeof importBriefingFile>>[] = [];
-        const failed: string[] = [];
-        for (const f of briefingFiles) {
-          try {
-            saved.push(await importBriefingFile(f));
-          } catch (error) {
-            failed.push(error instanceof Error ? error.message : `${f.name} could not be read`);
-          }
-        }
-        if (saved.length) {
-          await refreshBriefingCaches();
-          // A flight logged on another aeroplane than its OFP: asked, never written unasked.
-          const changed = await confirmAircraftChanges(saved.flatMap((s) => s.aircraftChanges));
-          // The same leg under another number: asked too, or its brief is on a flight nobody has.
-          let renumbered = false;
-          for (const s of saved) renumbered = (await confirmNumberChanges(await briefingNumberChanges(s.record))) || renumbered;
-          if (changed || renumbered || saved.some((s) => s.aircraft)) void refreshAllData();
-        }
+        const { saved, failed, logbook } = await importBriefingFiles(briefingFiles, { onSaved: refreshBriefingCaches });
+        if (logbook) void refreshAllData();
         files = files.filter((f) => !briefingFiles.includes(f));
         if (failed.length) {
           setIsOpen(true);
@@ -362,8 +346,7 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
           onResetPicker();
           return;
         }
-        const last = saved[saved.length - 1];
-        const r = last.record;
+        const r = nextToFly(saved, Date.now())!.record;
         showToast(codes.text(importsMessage(saved)));
         if (files.length === 0) {
           setBusy(false);

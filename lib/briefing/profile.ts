@@ -6,7 +6,7 @@
  * on them says "Climb" or "Descent", never a level it was not given. Pure.
  */
 
-import { firsOf } from "./firs"
+import { firOfAirport, firsOf } from "./firs"
 import type { FrequencyPoint } from "./frequencies"
 import type { Briefing } from "./types"
 
@@ -30,8 +30,8 @@ export interface ProfileFir {
 export interface FlightProfile {
   points: ProfilePoint[]
   firs: ProfileFir[]
-  /** Every cruise level and the stretch it is held for. */
-  cruise: { fl: number; from: number; to: number }[]
+  /** Every cruise level, the stretch it is held for, and the waypoint it is taken up AT ("" for the first, reached at the top of climb). */
+  cruise: { fl: number; at: string; from: number; to: number; /** Where the plan files metres (China): the level as it is cleared. */ metres: number | null }[]
   /** Take-off to landing, minutes. */
   total: number
   topFl: number
@@ -75,9 +75,8 @@ export function flightProfile(b: Briefing): FlightProfile | null {
   const crossings = log.filter((p) => !!p.fir)
   const own = firsOf(b)
   for (const c of crossings) own.delete(c.fir!)
-  // The FIR it leaves from is on no line of the plan: named only where the package leaves no doubt.
-  // Singapore's own fields are in Singapore's.
-  const leaving = b.flight.dep.startsWith("WS") ? "WSJC" : own.size === 1 ? [...own][0] : ""
+  // The FIR it leaves from is on no line of the plan.
+  const leaving = firOfAirport(b.flight.dep) || (own.size === 1 ? [...own][0] : "")
   const firs: ProfileFir[] = []
   const put = (fir: string, from: number, to: number) => {
     if (to <= from) return
@@ -90,14 +89,41 @@ export function flightProfile(b: Briefing): FlightProfile | null {
 
   const cruise: FlightProfile["cruise"] = []
   const from = toc >= 0 ? named[toc].elapsedMin : named[first].elapsedMin
+  const metres = filedMetres(b.route.atc)
+  // The nav log gives the level a point is REACHED at, so a new one was taken up at the point before
+  // it: TR125 files NNX/S0980 and prints 311 at NNX, 321 at WYN. Read off the point it is first
+  // printed at, every step was one waypoint late, thirteen minutes of it on TR124.
+  let held: ProfilePoint | null = null
   for (const p of points) {
     if (typeof p.level !== "number" || p.min < from) continue
     const prev = cruise[cruise.length - 1]
     if (prev?.fl === p.level) prev.to = p.min
-    else cruise.push({ fl: p.level, from: p.min, to: p.min })
+    else {
+      const at = prev && held ? held.name : ""
+      cruise.push({ fl: p.level, at, from: prev && held ? held.min : p.min, to: p.min, metres: metres.get(at) ?? null })
+    }
+    held = p
   }
   return { points, firs, cruise, total, topFl: Math.max(...known.map((k) => k.fl)) }
 }
+
+/**
+ * The levels the plan files in METRES, by the waypoint each is taken up at (""
+ * for the first): "K0828S0750 … NNX/K0848S0980" is 7,500 m, then 9,800 m at
+ * NNX. As filed, never converted.
+ */
+export function filedMetres(atc: string): Map<string, number> {
+  const out = new Map<string, number>()
+  const first = atc.match(/^\s*[KNM]\d{3,4}S(\d{4})\b/)
+  if (first) out.set("", Number(first[1]) * 10)
+  for (const m of atc.matchAll(/\b([A-Z0-9]{2,7})\/[KNM]\d{3,4}S(\d{4})\b/g)) out.set(m[1], Number(m[2]) * 10)
+  return out
+}
+
+/** The level held at a minute of the flight, in metres where it is filed so. */
+export const metresAt = (p: FlightProfile, min: number): number | null => p.cruise.findLast((c) => c.from < min || (c.at === "" && c.from <= min))?.metres ?? null
+
+export const metresText = (m: number): string => `${m.toLocaleString("en-US")} m`
 
 /** Who the flight is talking to by the pilot's own notes, from which minute. */
 export function contactsOf(points: readonly FrequencyPoint[]): { min: number; freq: string }[] {

@@ -1,6 +1,6 @@
 /** The logbook's TR533 and the package's TR553, one leg (the owner, 26 Dec 2026: "nothing was saved and i cant access the brief"). */
 import { describe, expect, it } from "vitest"
-import { flightsOfBrief, legBrief, otherNumber } from "../leg-brief"
+import { flightsOfBrief, legBrief, otherNumber, otherSchedule } from "../leg-brief"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const flight = (flightNumber: string, dep: string, arr: string, scheduledOut: string, x: Partial<FlightLog> = {}) => ({ id: flightNumber, flightNumber, date: "2026-11-25", departureIcao: dep, arrivalIcao: arr, scheduledOut, outTime: "", entryType: "flight" as const, isSimulator: false, ...x }) as unknown as FlightLog
@@ -27,5 +27,26 @@ describe("a brief under another number than the logbook's", () => {
   it("is a diverted flight's by where it was going", () => {
     const diverted = flight("TR533", "VVTS", "WMKK", "08:45", { diversion: { icao: "WSSS" } as FlightLog["diversion"] })
     expect(flightsOfBrief(briefs[1], [diverted])).toEqual([diverted])
+  })
+})
+
+describe("a schedule the OFP has otherwise", () => {
+  const ofp = (date: string, schedDep: string, schedArr: string) => ({ data: { flight: { date }, route: { schedDep, schedArr } } }) as unknown as Parameters<typeof otherSchedule>[1]
+  it("the arrival a photo had put in place of the company's", () => {
+    const f = flight("TR124", "WSSS", "ZGHA", "10:15", { date: "2026-12-23", scheduledIn: "14:46", outTime: "11:09" })
+    expect(otherSchedule(f, ofp("2026-12-23", "10:15", "15:05"))).toEqual({ dep: null, arr: { logged: Date.UTC(2026, 11, 23, 14, 46), ofp: Date.UTC(2026, 11, 23, 15, 5) }, patch: { scheduledOut: "10:15", scheduledIn: "15:05" } })
+    expect(otherSchedule({ ...f, scheduledIn: "15:05" }, ofp("2026-12-23", "10:15", "15:05"))).toBeNull()
+  })
+  it("a retime across midnight UTC dates the flight again, until it is off blocks", () => {
+    const f = flight("TR536", "WSSS", "VVTS", "23:30", { date: "2026-12-26", scheduledIn: "01:45" })
+    expect(otherSchedule(f, ofp("2026-12-27", "00:20", "02:35"))?.patch).toEqual({ date: "2026-12-27", scheduledOut: "00:20", scheduledIn: "02:35" })
+  })
+  it("a red-eye off blocks after midnight, on its schedule, is no difference", () => {
+    const f = flight("TR274", "WSSS", "WIII", "23:55", { date: "2026-11-19", outTime: "00:28", scheduledIn: "01:50" })
+    expect(otherSchedule(f, ofp("2026-11-18", "23:55", "01:50"))).toBeNull()
+  })
+  it("nothing to say where the logbook has no schedule, or there is no brief", () => {
+    expect(otherSchedule(flight("TR1", "WSSS", "VVTS", ""), ofp("2026-11-25", "05:30", "07:45"))).toBeNull()
+    expect(otherSchedule(out, null)).toBeNull()
   })
 })

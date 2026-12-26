@@ -10,7 +10,7 @@
  */
 
 import { getEntryType } from "@/lib/utils/entry-type"
-import { scheduledOutMs } from "@/lib/utils/flight-day"
+import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { flightBriefingId, flightDigits } from "./ids"
@@ -45,4 +45,24 @@ export function legBrief<T extends LegBrief>(f: LegFlight, briefs: readonly T[],
 /** The OFP's flight number where the logbook has another for the same leg, else null. */
 export function otherNumber(f: Pick<LegFlight, "flightNumber">, r: Pick<BriefingRecord, "flightNumber"> | null | undefined): string | null {
   return r?.flightNumber && f.flightNumber && flightDigits(r.flightNumber.toUpperCase()) !== flightDigits(f.flightNumber.toUpperCase()) ? r.flightNumber : null
+}
+
+export interface OtherSchedule {
+  /** The logbook's, then the OFP's, each end only where they differ. */
+  dep: { logged: number; ofp: number } | null
+  arr: { logged: number; ofp: number } | null
+  /** What takes the OFP's; a flight not yet off blocks is dated by its schedule. */
+  patch: Pick<FlightLog, "scheduledOut" | "scheduledIn"> & { date?: string }
+}
+
+/** The OFP's scheduled times where the logbook has others (a retime the plan has first), else null. A time the logbook lacks is no difference. */
+export function otherSchedule(f: Pick<LegFlight, "date" | "scheduledOut" | "outTime"> & { scheduledIn?: string | null }, r: Pick<BriefingRecord, "data"> | null | undefined): OtherSchedule | null {
+  const c = r?.data ? flightClock(r.data) : null
+  const [out, arr] = [scheduledOutMs(f), scheduledInMs(f)]
+  if (!c || out === null || arr === null || !f.scheduledOut || !f.scheduledIn) return null
+  const dep = c.depMs !== out ? { logged: out, ofp: c.depMs } : null
+  const land = c.arrMs !== arr ? { logged: arr, ofp: c.arrMs } : null
+  if (!dep && !land) return null
+  const iso = (ms: number) => new Date(ms).toISOString()
+  return { dep, arr: land, patch: { scheduledOut: iso(c.depMs).slice(11, 16), scheduledIn: iso(c.arrMs).slice(11, 16), ...(f.outTime ? {} : { date: iso(c.depMs).slice(0, 10) }) } }
 }

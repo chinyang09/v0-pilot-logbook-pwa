@@ -29,6 +29,7 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { cn } from "@/lib/utils"
+import { filedMetres, metresText } from "@/lib/briefing/profile"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { IntamRows } from "./answers"
 import { NotamRow } from "./notam-row"
@@ -447,6 +448,8 @@ function ChangeGroups({ changes, b }: { changes: readonly BriefingChange[]; b: B
 function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
   const grid = "grid grid-cols-[minmax(0,1fr)_3rem_3rem_3.5rem_3.5rem] gap-x-2 px-4"
   const levels = b.route.levels ?? []
+  const metres = filedMetres(b.route.atc)
+  const inMetres = (at: string) => (metres.has(at) ? ` (${metresText(metres.get(at)!)})` : "")
   return (
     <div className="space-y-4">
       <FormSection title={from ? `Route · as ${from}` : "Route"}>
@@ -458,7 +461,7 @@ function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
         </p>
         {levels.length > 1 && (
           <p data-selectable className="border-t border-border/70 px-4 py-2.5 text-[14px] leading-snug tabular-nums text-foreground">
-            {levels.map((l) => (l.at ? `${l.at}/FL${l.fl}` : `FL${l.fl}`)).join(" · ")}
+            {levels.map((l) => `${l.at ? `${l.at}/` : ""}FL${l.fl}${inMetres(l.at)}`).join(" · ")}
           </p>
         )}
       </FormSection>

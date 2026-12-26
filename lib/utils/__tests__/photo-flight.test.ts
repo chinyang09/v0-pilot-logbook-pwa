@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { dateForOut } from "../flight-day"
 import { flightToComplete } from "../flight-to-complete"
-import { photoFlight } from "../photo-flight"
+import { photoFlight, photoSchedule } from "../photo-flight"
 import { withProvisionalTimes } from "../tracked-times"
 
 /**
@@ -102,5 +102,17 @@ describe("the day, whatever leg the times go on", () => {
     expect(dateForOut({ date: "2026-12-23", outTime: "09:20", scheduledOut: "08:30" }, "", "16:05")).toBe("2026-12-23")
     // A schedule moved past midnight.
     expect(dateForOut({ date: "2026-11-18", scheduledOut: "23:55", outTime: "" }, "00:28", "00:10")).toBe("2026-11-19")
+  })
+})
+
+describe("a photo's planned times", () => {
+  const read = { scheduledOut: "10:15", scheduledIn: "14:46" }
+  it("never replace the company's schedule: TR124 of 23 Dec keeps its 1505", () => {
+    expect(photoSchedule(read, { scheduledOut: "10:15", scheduledIn: "15:05" })).toEqual({})
+  })
+  it("fill what is blank, and only with a time", () => {
+    expect(photoSchedule(read, { scheduledOut: "10:15", scheduledIn: "" })).toEqual({ scheduledIn: "14:46" })
+    expect(photoSchedule(read, {})).toEqual(read)
+    expect(photoSchedule({ scheduledIn: "" }, {})).toEqual({})
   })
 })

@@ -14,6 +14,7 @@
  * waypoint goes by the ORDER the pilot wrote it in. Pure.
  */
 
+import { firOfAirport } from "./firs"
 import type { Briefing } from "./types"
 import type { BriefingNoteRecord, FrequencyNote } from "@/types/entities/briefing.types"
 
@@ -78,7 +79,7 @@ export function frequencyPlan(b: Briefing, notes: readonly FrequencyNote[]): { p
     const enters = points.findIndex((p, k) => p.boundary && own !== "" && p.fir === own && k >= before && k < until)
     // Written first, in the FIR it leaves from: the one after take-off, whether
     // or not the route comes back into that FIR (Singapore's, by way of WMFC).
-    const leaving = before < 0 && own.slice(0, 2) === b.flight.dep.slice(0, 2)
+    const leaving = before < 0 && own !== "" && (own === firOfAirport(b.flight.dep) || own.slice(0, 2) === b.flight.dep.slice(0, 2))
     if (!n.wp.trim() && !leaving && enters >= 0 && !points[enters].freq) {
       points[enters].freq = freq
       return
@@ -111,6 +112,16 @@ export function withFrequency(notes: readonly FrequencyNote[], point: Pick<Frequ
   }
   return [...rest.slice(0, i), { fir: point.fir, wp, freq: value }, ...rest.slice(i)]
 }
+
+/** The one after take-off, in the FIR it leaves from: no waypoint, and written FIRST, which is what places it there. */
+export function withFirstContact(notes: readonly FrequencyNote[], fir: string, freq: string): FrequencyNote[] {
+  const value = freq.trim().toUpperCase()
+  return value ? [{ fir, wp: "", freq: value }, ...notes] : [...notes]
+}
+
+/** Who is called first: on the way up, not the first frequency on the plan (out of VVTS that was ESPOB's, 39 minutes on). */
+export const firstContact = (points: readonly FrequencyPoint[]): FrequencyPoint | undefined => points.find((p) => p.freq && (p.elapsedMin ?? 0) <= FIRST_CONTACT_MIN)
+const FIRST_CONTACT_MIN = 15
 
 /**
  * A frequency kept at this waypoint for ANOTHER route that crosses it into the

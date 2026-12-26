@@ -1302,7 +1302,7 @@ same, it continues to be checked"; the rest "stowed away"; new ones
 | import | `registerChanges` creates what was never seen and patches only number, dates, schedule, limits and (daily) last-seen on what was; it NEVER writes the flag; a record a week past its validity is purged (`purge`) — judged by the dates the import LEAVES it with, and never one the bulletin carries (Dec 2026: a NOTAM re-issued in the same words after its last issue had lapsed a week was patched, then purged in the same import, and read NEW with a bookmark that did nothing). An OLDER bulletin (issued more than a day before the NOTAM was last seen — an old PDF read again) changes no number, date or schedule (`issued`) |
 | read already | on a brief another flight is only PREPARED from, a NOTAM that brief itself brought is not NEW: it was read for the flight it was for (`readByMs`) |
 | flown | three hours after blocks a brief has no Weather answer (`FlightAnswers.over`): the live reports are not that flight's |
-| another number | a brief is dated and keyed by the OFP's number, so a logbook leg under another (TR533 for TR553, the owner's video, 26 Dec 2026: saved, and nowhere to be seen) found none. `getFlightBriefing` falls back to the LEG (`leg-brief.ts`: same ends, STD within 3 hours, and only where no flight answers to it by number); the import asks "TR533 or TR553?" (`confirmNumberChanges`; a signature named, a locked flight never asked), and until settled the page says "The OFP is TR553, not TR533 · Use TR553" (`OfpNumberNote`). Every reader goes through it: `useBriefing`, `useBriefingsByIds` (a map by the id ASKED for) |
+| another number | a brief is dated and keyed by the OFP's number, so a logbook leg under another (TR533 for TR553, the owner's video, 26 Dec 2026: saved, and nowhere to be seen) found none. `getFlightBriefing` falls back to the LEG (`leg-brief.ts`: same ends, STD within 3 hours, and only where no flight answers to it by number); the import asks "TR533 or TR553?" (`confirmNumberChanges`; a signature named, a locked flight never asked), and until settled the page says "The OFP is TR553, not TR533 · Use TR553" (`OfpNumberNote`, `components/ofp-note.tsx`). Every reader goes through it: `useBriefing`, `useBriefingsByIds` (a map by the id ASKED for) |
 | flag | `setNotamFlag(notam, flagged, briefingId)` WRITES the record, held or not (`upsertDerived` from `registerRecordOf`) and brings a binned one back — it was an update only, and a NOTAM on a briefing with no register record could not be flagged (the owner, Dec 2026: "some new notams cannot be flagged, while some can") |
 | status | per briefing (`statusOf`): flagged, else NEW (not in the register, or first seen with THIS briefing), else seen. The page shows flagged and new in full (new with an accent stripe), folds "N seen before" per location, and a Flagged tab |
 
@@ -1318,6 +1318,16 @@ page says them (below):
 | Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force that the TRACK meets (`routeSigmets`, below), or over a FIR of the route where it draws no area | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useAirportInfo`'s runways), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed. Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
+
+**The OFP's schedule against the logbook's** (`otherSchedule`, `OfpNote`): a
+retime the plan has first is SAID over the brief ("The OFP lands 1505Z, your
+logbook 1446Z · Use OFP's", Undo), as its aeroplane and number are; the report
+and the later sectors are then the form's `RetimeNote`'s.
+
+**Any number of briefing PDFs at once**, from the brief page and the Import page
+alike (`importBriefingFiles`, `import-files.ts`: a turnaround's two arrive
+together, and the brief page took one). It opens the sector flown NEXT
+(`nextToFly`), not the last file read.
 
 **"DCT" is no procedure** (`lib/briefing/procedure.ts`): where no STAR is filed
 the OFP prints it for the name (TR308 into Jakarta, TR699 into Changi). Shown as
@@ -1358,6 +1368,20 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
 | Route | `route-page.tsx` | who to call where and when: FIR by FIR, the pilot's frequencies large, level changes, a slot or a SIGMET on its FIR |
 | MCDU | `mcdu-page.tsx` | INIT A and INIT B slot for slot (`mcdu.ts`; the owner: "mimic the layout so it is easy to compare and key into the MCDU"; cyan keyed, green computed, dashes what the OFP cannot give), Perf, the VERT REV entry, the OFP's fuel table folded |
 
+- **A step is taken up where the plan FILES it** (26 Dec 2026): the nav log
+  prints the level a point is REACHED at, so the new one was read a waypoint
+  late (TR124's climb at YIN shown at BUBDA, 13 minutes on). `flightProfile`'s
+  `cruise` carries `at`, `from` that waypoint, checked against the filed route
+  on 21 packages; said "Climb FL321 · 9,800 m", the metres AS FILED in China
+  (`filedMetres`, S0980), never converted. On Route, the picture, the nav log,
+  and **Step Alts** on MCDU.
+- **The FIR it departs in** is on no line of the plan: `firOfAirport`
+  (`firs.ts`, by ICAO region, checked on every leg held). Its **After
+  take-off** row is always there to write in, on Route (`withFirstContact`: no
+  waypoint, written first); First Contact on Dep is one within 15 minutes.
+- **A taxiway of the pilot's own route that is closed at the flight's time** is
+  amber on its chip ("B1 closed", `stepClosed`); the stands a route is for stay
+  beside it ("(9-15)").
 - **On a phone** they are tabs that stay at the top (`PageTabs`, `[data-page-tabs]`)
   and turn under a sideways finger (`SwipePages`; not from `data-no-swipe` — the
   picture, the chips —, nor in a note being typed). Each page keeps its place.
@@ -4392,6 +4416,10 @@ way in calls its `read(file)`:
   said on its row. Only **Use Times** writes them (and stamps the tracking
   confirmed); a time changed there drops the screen's own block and flight
   time so the form works them out. Inputs are 17px — under 16 an iPhone zooms.
+- **The schedule is the company's** (`photoSchedule`, 26 Dec 2026): a photo's
+  PLANNED column fills a blank and nothing else. Its planned on-block is worked
+  out from the plan's trip time, no published arrival, and it had replaced four
+  of them unsaid (TR124's 1505 became 1446). The extractors read times alone.
 - **Which flight** a photo from outside is for: `flightToComplete`
   (`lib/utils/flight-to-complete.ts`) — the latest sector that has LANDED
   (its IN logged or held from tracking, else due in by its schedule, and never
@@ -8837,3 +8865,7 @@ When making changes, be aware of these high-impact files:
 - Do not read the source's page MARKUP — `pageData`; and do not let a page that lost its data answer 404
 - Do not list a route's flights by the timetable's day key — by the instant beside it: 0650 at Changi is the UTC day before
 - Do not show an average delay without saying which way, or where nothing has moved — "0m" there is not on time
+- Do not write a photo's planned times over a flight's schedule, or anything of a photo's but its times — `photoSchedule`
+- Do not read where a level changes off the nav log's level column — a point is printed at the level it is reached at (`cruise[].at`); and do not convert an FL to metres: they are said as filed
+- Do not show the first frequency on the plan as the first contact, or the Route page without its After take-off row
+- Do not give the brief page an import of its own — `importBriefingFiles`; and do not open the last PDF read
