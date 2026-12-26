@@ -30,6 +30,8 @@ export interface BriefInput {
   from?: string
   /** The flight's own briefing id — what its runway is kept under. */
   flightId: string | null
+  /** When it is now expected out and in, where that is not the plan's (`useExpectedTimes`). */
+  expected: FlightClock | null
   aircraft: AircraftQuestion
 }
 
@@ -50,14 +52,15 @@ export interface BriefModel extends BriefInput {
 }
 
 export function useBriefModel(input: BriefInput): BriefModel {
-  const { record, flight, from } = input
+  const { record, flight, from, expected } = input
   const b = record.data!
   const { preferences } = usePreferences()
   const display = preferences.display
   const clock = React.useCallback((ms: number) => formatInstant(ms, display), [display])
   const now = useMinute()
-  const a = useFlightAnswers(b, from ? null : record.id)
-  const times = React.useMemo(() => flightClock(b), [b])
+  const a = useFlightAnswers(b, from ? null : record.id, expected)
+  // Late, everything there is read at the time it will be there.
+  const times = React.useMemo(() => expected ?? flightClock(b), [b, expected])
   const profile = React.useMemo(() => flightProfile(b), [b])
   const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now), [flight, profile, times, now])
   const route = routeRef(b.flight.dep, b.flight.arr)

@@ -24,7 +24,7 @@ import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
 import { isCovered } from "@/lib/utils/roster/discretion"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
-import { UNLOGGED_AFTER_MIN, runningUntilMs } from "@/lib/utils/roster/running-duty"
+import { UNLOGGED_AFTER_MIN, delayHandedOn, runningUntilMs } from "@/lib/utils/roster/running-duty"
 import { earliestLegalRestEnd, fdpMinutesOf, isDutyExceedingLimits, LOCAL_NIGHT_ZONE_MINUTES, SCENARIO_DUTY_PREFIX } from "@/lib/utils/roster/fdp-calculator"
 import {
   containsLocalNight,
@@ -616,10 +616,12 @@ export function withRunningDuties(
     // past a leg whose IN is only missing: that delay would be the clock's.
     if (unloggedFromMs === undefined) {
       let carried = 0
+      let before: number | null = null
       const moved = sectors.map((s) => {
         if (s.simulator || !s.scheduled) return s
-        const held = s.planned && !s.airborne && carried > 0
-        const at = held ? { ...s, outMs: s.scheduled.startMs + carried, inMs: s.scheduled.endMs + carried } : s
+        const late = delayHandedOn(carried, before === null ? null : s.scheduled.startMs - before)
+        const at = s.planned && !s.airborne && late > 0 ? { ...s, outMs: s.scheduled.startMs + late, inMs: s.scheduled.endMs + late } : s
+        before = s.diverted ? null : s.scheduled.endMs
         carried = s.diverted ? 0 : Math.max(0, at.inMs - s.scheduled.endMs)
         return at
       })

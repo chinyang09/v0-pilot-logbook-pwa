@@ -50,7 +50,9 @@ export function endpointDelta(
   const options = [
     minutesApart(sectorActual, flightActual),
     minutesApart(sectorScheduled, flightScheduled),
-    minutesApart(sectorActual ?? sectorScheduled, flightActual ?? flightScheduled),
+    // `||`: a flight not logged yet holds "", which is no time. Kept, it was no
+    // comparison at all, and a repeated route was paired by list order.
+    minutesApart(sectorActual || sectorScheduled, flightActual || flightScheduled),
   ].filter((n): n is number => n !== null);
   return options.length > 0 ? Math.min(...options) : null;
 }
@@ -64,8 +66,14 @@ export interface ScoredPair {
   cost: number;
 }
 
+/** Both ends within ten minutes: the same leg, whatever the others would gain. */
+const SURE = 20;
+
 /**
- * Claim pairs cheapest-first, each index used at most once.
+ * Claim pairs cheapest-first, each index used at most once — then exchange two
+ * pairs wherever that agrees better OVERALL. On a repeated route running more
+ * than half a turnaround late, the first row is nearer the SECOND leg's
+ * schedule: cheapest-first took it, and left the other pair hours apart.
  *
  * Ties break on the indices so the result is deterministic regardless of the
  * order pairs were generated in — the whole point of the exercise.
@@ -83,6 +91,24 @@ export function assignByCost(pairs: ScoredPair[]): Map<number, number> {
     usedLeft.add(pair.left);
     usedRight.add(pair.right);
     assignment.set(pair.left, pair.right);
+  }
+
+  const costs = new Map(pairs.map((p) => [`${p.left}|${p.right}`, p.cost]));
+  // Squared: two legs each six hours late, not one an hour out and one twelve.
+  const cost = (left: number, right: number) => (costs.get(`${left}|${right}`) ?? Infinity) ** 2;
+  const owner = new Map([...assignment].map(([left, right]) => [right, left]));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const { left, right } of sorted) {
+      const mine = assignment.get(left);
+      const other = owner.get(right);
+      if (mine === undefined || other === undefined || other === left) continue;
+      const now = [cost(left, mine), cost(other, right)];
+      if (Math.min(...now) <= SURE ** 2 || cost(left, right) + cost(other, mine) >= now[0] + now[1]) continue;
+      assignment.set(left, right).set(other, mine);
+      owner.set(right, left).set(mine, other);
+      changed = true;
+    }
   }
 
   return assignment;

@@ -364,9 +364,14 @@ describe("withRunningDuties — a duty flown past its planned end stays the duty
     const bs = buildDutyTimeline([duty({ id: "d1", flightIds: ["a", "b"] })], new Map([firstLate, backLater].map((f) => [f.id, f])))
     const [d1] = withRunningDuties(bs, now)
     expect(d1.sectors[0].inMs).toBe(now)
-    // The way back waits for it: forty minutes late in, forty late out — and in.
-    expect(d1.sectors[1].outMs).toBe(bs[0].sectors[1].outMs + 40 * 60_000)
-    expect(d1.sectors[1].inMs).toBe(bs[0].sectors[1].inMs + 40 * 60_000)
+    // Forty minutes late in with two hours on the ground: the way back is on time.
+    expect(d1.sectors[1].outMs).toBe(bs[0].sectors[1].outMs)
+    // On a turnaround it waits: forty late out, and in.
+    const turn = flight({ id: "b", flightNumber: "TR311", outTime: "", inTime: "", scheduledOut: "05:30", scheduledIn: "08:00" })
+    const quick = buildDutyTimeline([duty({ id: "d1", flightIds: ["a", "b"] })], new Map([firstLate, turn].map((f) => [f.id, f])))
+    const [d2] = withRunningDuties(quick, now)
+    expect(d2.sectors[1].outMs).toBe(quick[0].sectors[1].outMs + 40 * 60_000)
+    expect(d2.sectors[1].inMs).toBe(quick[0].sectors[1].inMs + 40 * 60_000)
   })
 
   it("never runs a duty whose sectors are all on blocks", () => {

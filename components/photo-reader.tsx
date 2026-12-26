@@ -156,7 +156,6 @@ export function usePhotoReader(
       progress={progress}
       errorMsg={errorMsg}
       summary={null}
-      context="Photo"
       onDone={() => {
         setShowDialog(false)
         setErrorMsg(null)

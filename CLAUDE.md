@@ -64,6 +64,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/parsers/__tests__/` | PDF row merge, crew-column wrapping, Flt-time/PIC bleed, logbook→sector mapping, aircraft type map, time-reference normalisation, and a REAL schedule PDF (`fixtures/schedule-oct-2026-local-base.pdf`) run through the actual extractor — and `schedule-report-totals.test.ts`, that report's own Total Hours and Statistics equal to the figures the app works out from its flights through the REAL FDP pipeline (block, duty, time away, off / flight / training days, landings) |
 | `lib/utils/roster/__tests__/duty-break.test.ts`, `lib/airports/__tests__/place-name.test.ts` | where one duty ends and the next begins (eight hours on the ground; a rest cut to 8:00 a finding, never a day-long duty); what a place is called, off the bundled airports |
 | `lib/utils/parsers/__tests__/utc-storage.test.ts`, `report-clock.test.ts`, `lib/utils/roster/__tests__/month-ahead.test.ts` | the same days printed in all three clocks stored as one UTC, through both real parsers; which clock a crew logbook report is in; a month ahead at home's month edges, and what is wrong with it |
+| `lib/utils/parsers/__tests__/crew-resolver.test.ts` | a name the crew logbook cuts at 20 letters: the one card it can be, two it could be, the pilot's own |
 | `lib/utils/parsers/shared/__tests__/pooled-map.test.ts` | the bounded fan-out both enrichment chains end in |
 | `lib/lookup/__tests__/flightstats.test.ts`, `lib/lookup/__tests__/flightaware.test.ts`, `lib/utils/__tests__/tracked-times.test.ts` | the flight-status page read off REAL pages (`fixtures/flightstats/`) — arrived (all four times, the tail), airborne, scheduled, out of reach, no such flight, a page that is not it rejected; the flight-tracking page off REAL pages (`fixtures/flightaware/`) — twelve days of log, OFF / ON tracked, OUT / IN estimates, a take-off copied as a gate time never an OUT, an unknown ident; the two merged (recorded beats estimate); `flight/times` asking the local date the offset names, and only the tracking page past the status page's reach; what a tracked flight may be written: only arrived, only its own leg, only blanks, the date of its OUT, estimates marked |
 | `lib/lookup/__tests__/flightview.test.ts` | a flight's own record read off REAL answers (`fixtures/flightview/`) — arrived (OFF, the belt, the inbound), in the air (its OUT, the arrival gate at SIN, the estimate), scheduled, a number flying two legs, no such flight, an answer that is not the record rejected; local times to UTC by each end's offset (the year across New Year); the onward check (number, origin and day); OFF recorded and OUT / IN only estimates. `composite.test.ts` runs `flight/gates` on them: the record over the boards at any airport, the gateway on a refusal, the onward by the paired return and by the board scan, the record alone when the trackers' list fails, and `flight/times` |
@@ -79,6 +80,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
 | `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, taxi routes and the taxiways closed, OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
+| `lib/utils/dashboard/__tests__/estimated-in.test.ts`, `live-schedule.test.ts` | when each leg is expected: a guess is no delay (TR536 / TR537), a real one is never hidden, what a turn hands on; a flight retimed since the roster |
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
@@ -809,6 +811,7 @@ request is 403), which the owner cleared in Dec 2026.
 |---|---|
 | reach | ten days back (measured), weeks ahead on the schedule; gates appear on the day |
 | gives | status; gate, terminal at EACH end and the belt; scheduled and estimated; ONE actual per end, the latest (OUT, then OFF in its place; ON, then "IN"); the type ("32N" → A20N, `normalizeAircraftType`); and `previousFlight` — the aeroplane's INBOUND, at any airport (TR288's TR135 from XIY; TR289's TR288) |
+| its offset | "-00:00" (or no date-time at an end) on a flight it holds only the schedule of — a return leg, any flight days ahead — with LOCAL digits: "not known", never UTC (TR537's 0905 at Ho Chi Minh City was 0905Z, seven hours out). The caller's offset (`KnownOffsets`: the list's zone, the logbook's `tz=`), else worked out from the other end and the block |
 | its times | against the status page's four recorded times (14–15 Dec 2026): OFF and ON to the minute; its arrival "at gate" time is the IN at CGK and the LANDING at DPS — so `flightViewTimes` writes OUT / IN as ESTIMATES (`derived`), OFF / ON as recorded |
 | lacks | the registration, the stand, the onward flight |
 | the onward | WORKED OUT (`onwardFlight` in `composite.ts`): the departure from our arrival airport whose record names OURS — number, origin and local date — as its inbound (`isOnwardOf`). Asked of the return an outbound pairs with (TR288 → TR289, on the day it lands and the next); with `onward=1` (the client sends it for the duty's LAST leg only) also of the airline's departures there 20 min – 6 h after we arrive, off the departures board, at most 6 |
@@ -866,7 +869,7 @@ minute and sends heavy users to those files:
 | read | only the asked stations, by PROJECTION (`stations.WSSS`) — a few hundred bytes, never the document |
 | route | `GET /api/lookup/weather?ids=WSSS,VTCC[&fresh=1]` — NODE (MongoDB, zlib), a static segment beside the pool, behind a sign-in; up to 24 ids; `no-store` (SWR dedupes). `fresh=1` is the pilot's Refresh: a snapshot over `FRESH_MS` (2 min) is pulled again — it used to revalidate into the browser's 2-minute cache, so Refresh did nothing and said nothing (the owner's report). Callers use `lookup.weather` |
 | shown | the Flight Deck's Airport tile and its card (`flight/airport-tile.tsx`, `flight/weather.tsx`): each airport the duty touches, asked while the page is up WHATEVER the duty's distance (the owner: real-time weather, not only near the duty — the periods are lit only where the TAF reaches), again every 10 minutes; the card's title bar carries a re-check ICON with the status beside it ("Updating…", then "Checked 16:52Z", or that it failed) — no "Refresh" button (the owner, Dec 2026: not apt) |
-| read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else the schedule; arrival the actual IN, else OUT + the PLANNED block once off blocks (the owner's rule), else the schedule (`legTimes`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
+| read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else when it is now EXPECTED; arrival the actual IN, else OUT + the PLANNED block (the owner's rule) or a source's estimate once off blocks (`brief.duty.expected`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
 
 **Airports and alternates from the same source** (Nov 2026 — the owner sent
 its OpenAPI file: "there is an airport one that we can use"):
@@ -1006,6 +1009,18 @@ keeps the precedence flight number → full route → arrival+reg → departure+
 the time distance compares actual-vs-actual AND scheduled-vs-scheduled and
 takes whichever agrees better, so an unflown leg still pairs on its schedule.
 
+**A time not logged is `""`, not a missing field** (26 Dec 2026): read with `??`
+it was compared with nothing, so a repeated route nobody had logged was paired by
+list order off the crew logbook report. And after claiming cheapest-first, two
+pairs are exchanged wherever that agrees better overall (squared, never one
+already within ten minutes at both ends): on a day running more than half a
+turnaround late the first row is nearer the SECOND leg's schedule.
+
+**The crew logbook report cuts a name at 20 letters** (`crew-resolver.ts`): the
+pilot's own as well, or a captain with a long one is a stranger in their own
+logbook and every sector goes in P2; and where two cards could be meant it names
+neither, where it took the longer and changed a flight's captain for the other.
+
 **A flight number matches on its digits, leading zeros dropped, unless two
 IATA designators disagree** (`sameFlightNumber`): `TR0288` is `TR288`, and a
 logged `SQ288` (positioned on another carrier) is not the report's `TR288`
@@ -1045,6 +1060,25 @@ date, unsaid (Dec 2026). What it did about each document is SAID
 "Yours kept · report has 31 Jan 27", in the finished import's dialog and under
 Last Roster (`RosterRead.documents`); a first import, which adds them all,
 lists none.
+
+**The tick answers only for what is the pilot's** (`takenAnyway`,
+`classification.ts`, 26 Dec 2026). A flight with a question on it (who flew, the
+landings, the aeroplane) was one tick for everything, so keeping your PF threw
+away the report's OUT, IN, block and crew too, and remembered them as turned
+down: the owner's TR302 of 27 Jun 2025 lost its report time and relief pilot.
+
+| The flight | Unticked, the report still writes |
+|---|---|
+| untouched since its import | every SAFE field; no landings yet on a flight nobody logged is a blank |
+| the pilot's own remark, pins or edits on it | its BLANKS only (a block only with the times it is the block of) |
+| signed or locked | nothing |
+
+The card says which ("Taken either way: OUT, IN, Block Time"), and they count as
+updated. A blank an earlier build remembered as turned down is offered again.
+Your PF kept keeps the landings with it, your OUT or IN kept the block. The
+report's "A320" is its family code, no correction to an A21N on the same
+aeroplane (`saysNoMore`), and a registration is compared as an aeroplane, not as
+spelled.
 
 `detectEditReasons` runs **before** classification, so anything the user
 authored (signature, remarks, manual overrides, edited-after-sync) routes to
@@ -2398,9 +2432,20 @@ the flight's LIVE times (`FlightGates.times`: the flight's own record's
 estimated and actual times at any airport, else the tracker's), and `estimateDutyIn`
 (`lib/utils/dashboard/estimated-in.ts`, tested) walks the legs in order — the
 logbook's OUT / IN, else the source's actual, else its estimate, else the
-schedule moved by the delay the leg before hands on (a turnaround is not
-shortened) or by the INBOUND aeroplane's arrival plus `MIN_TURN_MIN` (30) —
-to the duty's ESTIMATED IN. It is said in four places, each only when it
+schedule moved by the delay the leg before hands on or by the INBOUND
+aeroplane's arrival plus `MIN_TURN_MIN` (30) — to the duty's ESTIMATED IN.
+What an estimate is worth (26 Dec 2026, the owner's TR537: "flight yet to be
+flown but showing +24mins and giving me an amber caution"):
+
+| | Rule |
+|---|---|
+| an ARRIVAL estimated before it has left | the source's guess at the flying time, not a delay: TR536 was estimated out ON TIME and "in" 24 late, eight hours before it left. Until off blocks the IN is the OUT and the planned block (the logbook's 225 flights run a median 7 minutes UNDER it). Off on the pilot's stamp alone, it may only put the IN later |
+| a DEPARTURE estimated at the schedule | says nothing: it hid TR537's 45 minutes with TR536 in the air. Any other is believed, never before the aeroplane is in |
+| what a late leg hands on (`delayHandedOn`, `running-duty.ts`, the timeline's too) | all of it across a turn of up to 75 minutes (51 of the owner's late arrivals left as late as they came in); ground time past that absorbs it |
+| read at (`dutyEstimate`, `brief.duty.expected`) | the TAF's lit lines, alternates and the sun, at the hours the legs are now EXPECTED; `times` stay what is shown. The brief the same (`useExpectedTimes` → `atTimes`): weather, NOTAMs, SIGMETs, taxiways closed, the time there, engines off, "+0:50" on its card |
+| RETIMED (`retimedTo`, `live-schedule.ts`) | the live schedule is not the logbook's: 18 of 18 of the owner's flights agreed at both ends, a week back to three weeks ahead, so a difference is a retime. "−0:30" on the tile, "Retimed 2220–0035Z · **Use**" on the card (`takeSchedule`, Undo); never taken by itself |
+
+ It is said in four places, each only when it
 matters: the flights tile's number line ("+0:35" in amber, `legDelay`, from 10
 minutes) and its inbound line (amber when the inbound lands too late to turn
 round, `inboundLate`), with the flights tile's EDGE amber; the duty tile's
@@ -8259,6 +8304,9 @@ When making changes, be aware of these high-impact files:
 - Do not title a card with the tile's eyebrow ("Off Duty", "Next · …") — the bar is the section's name (`WIDGET_TITLE`), the eyebrow sits under it
 - Do not wrap a face in a plain block in Arrange (or anywhere a face is drawn) — the face expects the tile's flex column; the airport station's corners collapsed to nothing in a block ("blank" while sorting)
 - Do not print a runway's length by hand — `formatRunwayLength` with the pilot's `display.runwayLength` (feet by default)
+- Do not take a source's estimated ARRIVAL as a delay before the flight has left, or its estimated departure as news where it repeats the schedule (`estimateDutyIn`); and do not read a forecast, a NOTAM or the sun at the schedule of a flight known to be late (`brief.duty.expected`, `useExpectedTimes`)
+- Do not read "-00:00" on the flight record as UTC, and do not take a live schedule over the logbook's unasked (`retimedTo` offers it)
+- Do not hide an amber figure on the leg's line for want of room: the block gives way to it, or the tile's edge has no reason
 - Do not say a delay from the schedule alone, or on every leg — `legDelay` speaks from 10 minutes and only for a live estimate; the duty tile's line only when the estimate is within the hour of the latest IN (`estimateConcern`)
 - Do not read a currency's days left off the stored `daysRemaining` on the Flight Deck — it is as of when the currencies were READ; pass today to `currencySummary` (`todayMs`), and read them as of the timeline pointer's day once it is away from today
 - Do not count the timeline's marks from one far-off midnight — `clockMarks` takes the `midnight` function and counts each day from its own (a zone's offset is not fixed for all time)
@@ -8893,3 +8941,6 @@ When making changes, be aware of these high-impact files:
 - Do not read where a level changes off the nav log's level column — a point is printed at the level it is reached at (`cruise[].at`); and do not convert an FL to metres: they are said as filed
 - Do not show the first frequency on the plan as the first contact, or the Route page without its After take-off row
 - Do not give the brief page an import of its own — `importBriefingFiles`; and do not open the last PDF read
+- Do not let one tick (or its absence) decide the company's times and the pilot's PF together, or remember as turned down what was no question — `takenAnyway`
+- Do not read a stored time, registration or code with `??`: a blank is `""` (`||`)
+- Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report

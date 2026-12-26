@@ -68,7 +68,8 @@ function Slot({
     const v = (current || "").trim();
     return <span className={className}>{v ? format(v) : placeholder}</span>;
   }
-  const from = (diff.from || "").trim();
+  // No block yet is a blank, not a figure struck out.
+  const from = diff.field === "blockTime" && diff.from === "00:00" ? "" : (diff.from || "").trim();
   return (
     <span className={cn("inline-flex items-baseline gap-1", className)}>
       {from && (
@@ -233,7 +234,8 @@ export function FlightCardBody({
   const longRoute =
     Math.max(departureText.length, arrivalText.length) > 4 ||
     Boolean(diffs && (d("departureIata") || d("arrivalIata")));
-  const routeText = longRoute ? "text-[1.1rem]" : "text-[1.65rem]";
+  // In the import review the card is narrower by its tick and its dialog.
+  const routeText = longRoute ? "text-[1.1rem]" : cn("text-[1.65rem]", diffs && "max-[350px]:text-[1.3rem]");
 
   const blockDiff = d("blockTime");
   const pfDiff = d("pilotFlying");
@@ -265,11 +267,12 @@ export function FlightCardBody({
         planned && "text-primary dark:text-primary/85"
       )}
     >
-      <div className="flex flex-col items-center justify-start shrink-0 w-[4.25rem]">
-        <div className={cn("text-6xl font-bold leading-none tracking-tight", unlogged && "text-status-warning")}>{day}</div>
+      <div className={cn("flex flex-col items-center justify-start shrink-0 w-[4.25rem]", diffs && "max-[350px]:w-12")}>
+        <div className={cn("text-6xl font-bold leading-none tracking-tight", diffs && "max-[350px]:text-4xl", unlogged && "text-status-warning")}>{day}</div>
         <div
           className={cn(
             "text-base mt-0.5 tracking-wide",
+            diffs && "max-[350px]:text-xs",
             planned
               ? "text-primary-muted"
               : "text-muted-foreground"
@@ -288,7 +291,7 @@ export function FlightCardBody({
               must therefore never depend on its content: empty Slots collapse
               to 0, and an icon or a span without its own `leading` inherits a
               taller line box than its neighbours. */}
-          <div className="flex h-6 items-center justify-between gap-1 text-base leading-tight">
+          <div className={cn("flex h-6 items-center justify-between gap-1 text-base leading-tight", diffs && "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]")}>
             <span
               className={cn(
                 "text-base font-semibold leading-tight",

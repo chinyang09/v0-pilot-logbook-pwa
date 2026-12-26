@@ -24,6 +24,7 @@ import { SunTimeline, DayNightChoice } from "./sun-timeline";
 import { allowedRolesFor } from "@/lib/utils/roster/pilot-role";
 import type { PilotRole } from "@/types/entities/flight.types";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
+import { takenAnyway } from "@/lib/utils/roster/classification";
 import type { AcceptableOperation } from "@/lib/utils/parsers/schedule-parser";
 import type { FlightLog } from "@/types/entities/flight.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
@@ -326,7 +327,7 @@ function PilotFlyingChoice({
 
   return (
     <div className="mt-1.5 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           Pilot Flying
         </span>
@@ -456,6 +457,8 @@ export function ImportFlightCard({
 
   const selectable = typeof onCheckedChange === "function";
   const authority = usePreferences().preferences.logging.authority;
+  // The tick is for the rest: the company's times and crew are written unticked too.
+  const anyway = selectable && !checked ? [...new Set(takenAnyway(op).filter((c) => !HIDDEN_FIELDS.has(c.field)).map((c) => fieldLabel(c.field, authority)))] : [];
 
   const inner = (
     <>
@@ -530,6 +533,8 @@ export function ImportFlightCard({
           ))}
         </div>
       )}
+
+      {anyway.length > 0 && <p className="mt-1.5 text-xs text-muted-foreground">Taken either way: {anyway.join(", ")}</p>}
     </>
   );
 

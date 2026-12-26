@@ -24,9 +24,11 @@ import useSWR from "swr"
 import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { lookup } from "@/lib/lookup/client"
-import { normalizeFlightNumber, type FlightGates } from "@/lib/lookup/flight-suggest"
+import { normalizeFlightNumber, type FlightGates, type FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
 import { dutyFlights, inboundLeg, legArrivalIso, legDepartureIso, outboundOf } from "@/lib/utils/dashboard/duty-flights"
+import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
+import { estimateDutyIn, type DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
 import { normalizeRegistration } from "@/lib/utils/string"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -64,7 +66,14 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
     legs.map(async (f, i): Promise<[string, GateState] | null> => {
       if (normalizeFlightNumber(f.flightNumber || "").length < 3 || !f.date) return null
       // The last leg's onward flight is looked for among the departures after it.
-      const answer = await lookup.flightGates(f.flightNumber, f.date, f.scheduledOut || undefined, undefined, i === legs.length - 1)
+      const answer = await lookup.flightGates({
+        number: f.flightNumber,
+        date: f.date,
+        out: f.scheduledOut || undefined,
+        dep: f.departureIata || undefined,
+        tz: Number.isFinite(f.departureTimezone) ? Math.round(f.departureTimezone * 60) : undefined,
+        onward: i === legs.length - 1,
+      })
       return [f.id, answer.ok ? { status: "done", gates: answer.data } : { status: answer.status === 404 ? "missing" : "failed" }]
     }),
   )
@@ -126,6 +135,26 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
     onward,
     viaConnection,
   }
+}
+
+/**
+ * When each leg is now expected, and the duty's last IN: the logbook's times,
+ * the sources' live ones, and the aeroplane coming in for the next leg to fly
+ * (`estimateDutyIn`). `nowMs` only for the duty in progress.
+ */
+export function dutyEstimate(legs: readonly FlightLog[], lookups: DutyLookups | null, nowMs: number | null): DutyInEstimate | null {
+  const live: Record<string, FlightTimesLive | null> = {}
+  for (const f of legs) {
+    const g = lookups?.gates[f.id]
+    if (g?.status !== "done" || !g.gates.times) continue
+    // Retimed since the roster: the live schedule is when it leaves.
+    const retimed = g.gates.times.estimatedDeparture ? null : retimedTo(f, g.gates)?.dep
+    live[f.id] = retimed ? { ...g.gates.times, estimatedDeparture: new Date(retimed.ofp).toISOString() } : g.gates.times
+  }
+  const w = lookups?.inbound?.status === "done" ? lookups.inbound.whereabouts : null
+  const arrivalMs = w?.inbound?.arrival ? Date.parse(w.inbound.arrival) : NaN
+  const inbound = lookups?.inboundFlightId && Number.isFinite(arrivalMs) ? { legId: lookups.inboundFlightId, arrivalMs } : null
+  return estimateDutyIn(legs, live, inbound, nowMs)
 }
 
 const shiftDay = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)

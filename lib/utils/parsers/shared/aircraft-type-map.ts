@@ -48,3 +48,11 @@ export function familyOfNormalizedType(typeCode: string): string {
   if (t.startsWith("B78") || t === "B787") return "B787";
   return t;
 }
+
+/**
+ * The crew logbook prints a narrowbody as "320" whichever one it was, so its
+ * A320 is no correction to an A21N or an A20N already on the flight.
+ */
+export function saysNoMore(reported: string, held: string): boolean {
+  return reported === "A320" && held !== "A320" && familyOfNormalizedType(held) === "A320FAMILY";
+}

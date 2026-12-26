@@ -29,7 +29,7 @@ export interface AircraftMovement {
   estimatedArrival: string | null
   /** Landed (an actual arrival), airborne (an actual departure), or not yet left. */
   status: "landed" | "airborne" | "scheduled"
-  /** The arrival time that matters: actual once landed, else estimated, else scheduled. */
+  /** The arrival time that matters: actual once landed, the estimate once airborne, else the schedule moved by its estimated departure. */
   arrival: string | null
 }
 
@@ -48,6 +48,18 @@ export function departureMs(f: Fr24Flight): number | null {
   return iso ? Date.parse(iso) : null
 }
 
+/**
+ * When a flight arrives. Not yet left, a source's arrival is its guess at the
+ * flying time (`estimated-in.ts`): what says it is late is its DEPARTURE, so
+ * the schedule is moved by that.
+ */
+function arrivalOf(f: Fr24Flight): string | null {
+  if (f.actualArrival) return f.actualArrival
+  if (f.actualDeparture || f.live || !f.scheduledArrival) return f.estimatedArrival ?? f.scheduledArrival
+  const late = f.estimatedDeparture && f.scheduledDeparture ? Date.parse(f.estimatedDeparture) - Date.parse(f.scheduledDeparture) : 0
+  return late > 0 ? new Date(Date.parse(f.scheduledArrival) + late).toISOString() : f.scheduledArrival
+}
+
 export function movementOf(f: Fr24Flight): AircraftMovement {
   const status = f.actualArrival ? "landed" : f.actualDeparture || f.live ? "airborne" : "scheduled"
   return {
@@ -60,7 +72,7 @@ export function movementOf(f: Fr24Flight): AircraftMovement {
     actualArrival: f.actualArrival,
     estimatedArrival: f.estimatedArrival,
     status,
-    arrival: f.actualArrival ?? f.estimatedArrival ?? f.scheduledArrival,
+    arrival: arrivalOf(f),
   }
 }
 

@@ -9,6 +9,9 @@
 import type { Personnel } from "@/types/entities/crew.types";
 import { normalize } from "./name-normalize";
 
+/** The report cuts a name at 20 letters; a space on the cut is trimmed off. */
+const CUT_AT = 19;
+
 export interface CrewResolveContext {
   /** Existing personnel — caller pre-loads `getAllPersonnel()`. */
   existingCrew: Personnel[];
@@ -45,10 +48,13 @@ export function resolveCrewByName(
     };
   }
 
+  // The pilot's own name is cut like anybody's: matched whole, a captain with a
+  // long one was a stranger in their own logbook, and every sector went in P2.
+  const own = normalize(ctx.currentUserName ?? "");
   if (
     ctx.currentUserName &&
     ctx.currentUserId &&
-    normalized === normalize(ctx.currentUserName)
+    (normalized === own || (trimmed.length >= CUT_AT && own.startsWith(normalized)))
   ) {
     return {
       personnelId: ctx.currentUserId,
@@ -91,6 +97,7 @@ export function resolveCrewByName(
   // by prefix, the longest-named one is most specific.
   let bestPrefix: Personnel | null = null;
   let bestPrefixLen = 0;
+  const fuller: string[] = [];
   for (const p of ctx.existingCrew) {
     const fullNorm = normalize(p.name);
     if (!fullNorm) continue;
@@ -104,11 +111,18 @@ export function resolveCrewByName(
     // avoids matching e.g. "Tan" against every name starting with "tan".
     const overlap = Math.min(fullNorm.length, normalized.length);
     if (overlap < 6) continue;
+    if (aStartsWithB) fuller.push(fullNorm);
 
     if (fullNorm.length > bestPrefixLen) {
       bestPrefix = p;
       bestPrefixLen = fullNorm.length;
     }
+  }
+  // Two people the cut name could be: the report does not say which. The longer
+  // name was taken, and a flight's captain was changed for the other one.
+  const longest = fuller.reduce((a, b) => (b.length > a.length ? b : a), "");
+  if (fuller.some((name) => !longest.startsWith(name))) {
+    return { personnelId: "", resolvedName: trimmed, isUser: false, upgradedFromTruncation: false };
   }
   if (bestPrefix) {
     ctx.crewCache.set(normalized, bestPrefix.id);

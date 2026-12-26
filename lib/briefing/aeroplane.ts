@@ -22,7 +22,7 @@ export interface AeroplaneAnswer {
   gate: string
   /** When it arrives or arrived, ms. */
   arrivalMs: number | null
-  /** Minutes from that arrival to our scheduled off; null when not known. */
+  /** Minutes from that arrival to our off as now expected; null when not known. */
   offMin: number | null
   /** It cannot be turned round by our scheduled off. */
   late: boolean
@@ -36,10 +36,13 @@ export function aeroplaneAnswer(q: {
   /** Our own sector on this aeroplane into the departure airport, just before. */
   own: { flightNumber: string; inMs: number; landed: boolean } | null
   offMs: number | null
+  /** When we are now expected to leave, where that is not the schedule: the engines stay off until then. */
+  leavesMs?: number | null
   code?: AirportCodes["short"]
 }): AeroplaneAnswer {
   const { whereabouts: w, own, offMs } = q
-  const off = (at: number | null) => (at !== null && offMs !== null ? Math.max(0, minutes(offMs - at)) : null)
+  const start = q.leavesMs ?? offMs
+  const off = (at: number | null) => (at !== null && start !== null ? Math.max(0, minutes(start - at)) : null)
   const late = (at: number | null) => at !== null && offMs !== null && at + TURN_MIN * 60_000 > offMs
   if (own)
     return {

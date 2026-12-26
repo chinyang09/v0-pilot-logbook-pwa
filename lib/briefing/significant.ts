@@ -253,6 +253,12 @@ export function flightClock(b: Briefing): FlightClock | null {
   return { depMs, arrMs }
 }
 
+/** The same plan flown at other times (a delay): only its date and its schedule change, to the minute. */
+export function atTimes(b: Briefing, at: FlightClock): Briefing {
+  const [dep, arr] = [at.depMs, at.arrMs].map((ms) => new Date(ms).toISOString())
+  return { ...b, flight: { ...b.flight, date: dep.slice(0, 10) }, route: { ...b.route, schedDep: dep.slice(11, 16), schedArr: arr.slice(11, 16) } }
+}
+
 interface Place {
   role: "departure" | "destination" | "alternate" | "enroute"
   why: string

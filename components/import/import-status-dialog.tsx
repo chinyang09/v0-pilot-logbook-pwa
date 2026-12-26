@@ -59,7 +59,6 @@ export function ImportStatusDialog({
   changes,
   documents,
   question,
-  context,
   onDone,
 }: {
   open: boolean;
@@ -74,7 +73,6 @@ export function ImportStatusDialog({
   /** What it did about the pilot's documents. */
   documents?: DocumentChange[];
   question?: ImportQuestion | null;
-  context?: string;
   onDone: () => void;
 }) {
   const asking = !!question && !progress && !errorMsg;
@@ -119,7 +117,7 @@ export function ImportStatusDialog({
                 : asking
                   ? question.title
                   : errorMsg
-                  ? "Import failed"
+                  ? summary ? "Not all imported" : "Import failed"
                   : summary
                     ? "Import complete"
                     : "Import"}
@@ -130,7 +128,7 @@ export function ImportStatusDialog({
                 : asking
                   ? question.description
                   : errorMsg
-                  ? "Nothing was changed"
+                  ? summary ?? "Nothing was changed"
                   : summary
                     ? "Your logbook is up to date"
                     : "Select a report file"}
@@ -153,16 +151,7 @@ export function ImportStatusDialog({
                 style={{ transform: `scaleX(${Math.max(2, progress.percent) / 100})` }}
               />
             </div>
-            <div className="mt-2.5 flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate text-xs text-muted-foreground">
-                {progress.detail}
-              </p>
-              {context && (
-                <span className="shrink-0 rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  {context}
-                </span>
-              )}
-            </div>
+            <p className="mt-2.5 truncate text-xs text-muted-foreground">{progress.detail}</p>
           </div>
         )}
 

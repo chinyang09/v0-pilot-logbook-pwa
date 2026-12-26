@@ -55,6 +55,13 @@ describe("aircraft whereabouts", () => {
     expect(next?.scheduledDeparture).toBe("2026-10-30T06:25:00.000Z")
   })
 
+  it("is due by its departure's delay until it has left, not by the arrival guessed for it", () => {
+    const f = (over: Partial<Fr24Flight>) => movementOf(row("TR289", "DPS", "SIN", "2026-10-30T00:10:00.000Z", over)).arrival
+    expect(f({ estimatedArrival: "2026-10-30T03:40:00.000Z" })).toBe("2026-10-30T03:10:00.000Z")
+    expect(f({ estimatedDeparture: "2026-10-30T01:00:00.000Z" })).toBe("2026-10-30T04:00:00.000Z")
+    expect(f({ actualDeparture: "2026-10-30T00:20:00.000Z", estimatedArrival: "2026-10-30T03:40:00.000Z" })).toBe("2026-10-30T03:40:00.000Z")
+  })
+
   it("does not take our own flight, pushing back a few minutes early, as the inbound", () => {
     const early = [row("TR288", "SIN", "DPS", "2026-10-30T06:25:00.000Z", { actualDeparture: "2026-10-30T06:15:00.000Z" }), ...DAY.slice(1)]
     expect(pickWhereabouts(early, Date.parse("2026-10-30T06:25:00Z")).inbound?.flightNumber).toBe("TR289")

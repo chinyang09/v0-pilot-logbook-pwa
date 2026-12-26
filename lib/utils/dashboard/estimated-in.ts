@@ -9,8 +9,16 @@
  * |---|---|---|
  * | 1 | the logbook's OUT (the pilot stamped it) | the logbook's IN |
  * | 2 | the source's actual departure | the source's actual arrival |
- * | 3 | the source's estimated departure | the source's estimated arrival (after the OUT) |
+ * | 3 | the source's estimated departure, where it says anything but the schedule and the aeroplane can make it | the source's estimated arrival — only once it is OFF BLOCKS; until the source itself has seen it go, only if LATER than the OUT + the planned block |
  * | 4 | the schedule, moved by the delay the leg before brings (a turnaround is not shortened) — or by the INBOUND aeroplane's arrival plus a turnaround (`MIN_TURN_MIN`), whichever is later | the OUT + the planned block |
+ *
+ * Before a flight has left, a source's arrival is its own guess at the flying
+ * time, not a delay: on 26 Dec 26 TR536, eight hours from pushing back and
+ * estimated out ON TIME, was "in" 24 minutes late, and TR537 read +0:24 in
+ * amber (TR121 the same night, 24 minutes early). The logbook's own flights
+ * run 7 minutes UNDER the planned block (225 of them), so until then the IN is
+ * the OUT and the planned block. What a leg really brings in late is handed on
+ * whole: on 51 late arrivals into a turn the next OUT was as late as the IN.
  *
  * The source is the airport's own record for a Singapore end, the tracker
  * elsewhere (`FlightGates.times`). Pure, so it is tested (`estimated-in.test.ts`).
@@ -19,7 +27,7 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { flightInstantMs } from "@/lib/airports/code-changes"
-import { UNLOGGED_AFTER_MIN } from "@/lib/utils/roster/running-duty"
+import { UNLOGGED_AFTER_MIN, delayHandedOn } from "@/lib/utils/roster/running-duty"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 
 const isClock = (t?: string | null) => !!t && /^\d{1,2}:\d{2}$/.test(t)
@@ -35,6 +43,9 @@ const isoMs = (iso: string | null | undefined) => {
  * before this", never to plan by.
  */
 export const MIN_TURN_MIN = 30
+
+/** A delay under this is not said: a few minutes either way is the schedule. */
+export const DELAY_SAID_MIN = 10
 
 export type EstimateKind = "actual" | "estimated" | "scheduled"
 
@@ -89,6 +100,7 @@ export function estimateDutyIn(
   // (after a diversion the leg on to the destination lands past the next
   // sector's STD) leaves a turnaround after it, not on its schedule.
   let prevIn: number | null = null
+  let prevSchedIn: number | null = null
   for (const f of legs) {
     const t = live[f.id] ?? null
     // The schedule against the OUT the flight is dated by: a red-eye off
@@ -97,6 +109,7 @@ export function estimateDutyIn(
     const schedIn = scheduledInMs(f)
     const planned = schedOut !== null && schedIn !== null ? schedIn - schedOut : null
 
+    const estOut = isoMs(t?.estimatedDeparture)
     let outMs: number | null = null
     let outKind: EstimateKind = "scheduled"
     if (isClock(f.outTime)) {
@@ -105,14 +118,15 @@ export function estimateDutyIn(
     } else if (isoMs(t?.actualDeparture) !== null) {
       outMs = isoMs(t?.actualDeparture)
       outKind = "actual"
-    } else if (isoMs(t?.estimatedDeparture) !== null) {
-      outMs = isoMs(t?.estimatedDeparture)
-      outKind = "estimated"
-    } else if (schedOut !== null) {
+    } else if (schedOut !== null || estOut !== null) {
+      // A source's estimate that is the schedule over again says nothing: with
+      // TR536 in the air 45 minutes late, TR537's "estimated 0205" hid it.
+      const handed = delayHandedOn(carried, schedOut !== null && prevSchedIn !== null ? schedOut - prevSchedIn : null)
+      const said = estOut !== null && estOut !== schedOut
+      outMs = said || schedOut === null ? (estOut as number) : schedOut + handed
+      outKind = said || schedOut === null ? "estimated" : handed > 0 ? carriedKind : "scheduled"
       // A late aeroplane cannot leave before it has turned round — whether it
       // is ours from the leg before, or the inbound landing from elsewhere.
-      outMs = schedOut + Math.max(0, carried)
-      outKind = carried > 0 ? carriedKind : "scheduled"
       const turned = inbound?.legId === f.id ? inbound.arrivalMs + MIN_TURN_MIN * MIN : null
       if (turned !== null && turned > outMs) {
         outMs = turned
@@ -127,17 +141,24 @@ export function estimateDutyIn(
     let inMs: number | null = null
     let inKind: EstimateKind = "scheduled"
     const estIn = isoMs(t?.estimatedArrival)
+    const byBlock: number | null = outMs !== null && planned !== null ? outMs + planned : null
+    // Not off blocks: a guess. Off on the pilot's word alone: the source still
+    // reckons from its schedule, so it may only put the IN later.
+    const believed =
+      estIn !== null &&
+      (outMs === null || estIn > outMs) &&
+      (byBlock === null || (outKind === "actual" && (isoMs(t?.actualDeparture) !== null || estIn > byBlock)))
     if (isClock(f.inTime)) {
       inMs = flightInstantMs(f.date, f.inTime, f.outTime || f.scheduledOut || null)
       inKind = "actual"
     } else if (isoMs(t?.actualArrival) !== null) {
       inMs = isoMs(t?.actualArrival)
       inKind = "actual"
-    } else if (estIn !== null && (outMs === null || estIn > outMs)) {
+    } else if (believed) {
       inMs = estIn
       inKind = "estimated"
-    } else if (outMs !== null && planned !== null) {
-      inMs = outMs + planned
+    } else if (byBlock !== null) {
+      inMs = byBlock
       inKind = outKind === "actual" ? "estimated" : outKind
     } else if (schedIn !== null) {
       inMs = schedIn
@@ -157,6 +178,7 @@ export function estimateDutyIn(
     const delayMin = inMs !== null && schedIn !== null && !f.diversion ? Math.round((inMs - schedIn) / MIN) : null
     out.push(overdue ? { outMs, outKind, inMs, inKind, delayMin, overdue, dueMs } : { outMs, outKind, inMs, inKind, delayMin })
     prevIn = inMs
+    prevSchedIn = f.diversion ? null : schedIn
     if (delayMin !== null) {
       carried = delayMin * MIN
       carriedKind = inKind === "scheduled" ? "scheduled" : "estimated"

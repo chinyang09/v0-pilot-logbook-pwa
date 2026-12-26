@@ -85,6 +85,8 @@ export function formatInstant(
   /** Where "local" means, when not showing Zulu. Defaults to the device. */
   localZone?: string,
 ): string {
+  // One unreadable time in an answer is dashes, never a page that will not draw.
+  if (!Number.isFinite(atMs)) return "--:--"
   const zulu = display?.useZuluTime ?? true
   const twelve = display?.timeFormat === "12h"
   const zone = zulu ? "UTC" : localZone || Intl.DateTimeFormat().resolvedOptions().timeZone

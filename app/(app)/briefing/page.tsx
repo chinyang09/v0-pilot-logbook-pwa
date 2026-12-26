@@ -64,9 +64,8 @@ import { OfpNote, OfpNumberNote } from "@/components/ofp-note"
 import { importBriefingFiles } from "@/lib/briefing/import-files"
 import { aircraftChange, importsMessage, nextToFly, revisionSummary } from "@/lib/briefing/revision"
 import { warmPdfReader } from "@/lib/utils/pdf-reader"
-import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
-import { forgetTimes, rememberTimes } from "@/lib/utils/retime"
-import { updateFlight, userDb } from "@/lib/db"
+import { showToast } from "@/lib/utils/undo-toast"
+import { takeSchedule } from "@/lib/utils/take-schedule"
 import { appAlert } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -76,6 +75,7 @@ import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { useExpectedTimes } from "@/hooks/use-expected-times"
 import { useMinute } from "@/hooks/use-minute"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
@@ -285,6 +285,7 @@ function BriefingPage() {
   useRegisterMainActions(actions, true)
 
   const b = briefing?.data
+  const expected = useExpectedTimes(self)
   // Which aeroplane, off the logbook and the OFP, and the sector flown before
   // it: on a turnaround the aeroplane is the one the pilot brings in.
   const aircraft = useMemo<AircraftQuestion>(() => {
@@ -297,8 +298,9 @@ function BriefingPage() {
       ofpType: b?.flight.aircraftType ?? "",
       dep: b?.flight.dep ?? self?.departureIcao ?? "",
       offMs: b ? (flightClock(b)?.depMs ?? null) : self ? scheduledOutMs(self) : null,
+      leavesMs: expected?.depMs ?? null,
     }
-  }, [self, flights, b])
+  }, [self, flights, b, expected])
   // The top up: what this flight's brief says differently from the one before it.
   const changes = useMemo(() => (b && startingPoint?.data ? briefingChanges(startingPoint.data, b) : null), [b, startingPoint])
 
@@ -309,7 +311,7 @@ function BriefingPage() {
   // prepared from dressed as it, or — neither — the pilot's notes alone.
   const record = briefing?.data ? briefing : (prepRecord ?? null)
   const from = !briefing && prepRecord ? fromLabel.split(" · ")[0] : undefined
-  const model = useMemo<BriefInput | null>(() => (record ? { record, flight: self, from, flightId: id, aircraft } : null), [record, self, from, id, aircraft])
+  const model = useMemo<BriefInput | null>(() => (record ? { record, flight: self, from, flightId: id, expected, aircraft } : null), [record, self, from, id, expected, aircraft])
   const ends = useMemo(() => (dep && arr ? { dep, arr } : null), [dep, arr])
   const pages = useMemo<PageKey[]>(() => (b ? ALL_PAGES : ALL_PAGES.filter((p) => p !== "mcdu")), [b])
   // The page wanted now, as the flight stood when it was opened: it does not
@@ -356,6 +358,7 @@ function BriefingPage() {
     : flight && ends
       ? { number: flight.flightNumber, ...ends, depMs: scheduledOutMs(flight), arrMs: scheduledInMs(flight), registration: plane.registration, type: plane.type }
       : null
+  if (head?.depMs != null && expected) head.lateMin = Math.round((expected.depMs - head.depMs) / 60_000)
   // With the duty's sectors in the header each is named there.
   const title = sectors.length > 1 || !head ? "Briefing" : `${head.number} ${codes.route(routeRef(head.dep, head.arr))}`
 
@@ -380,7 +383,7 @@ function BriefingPage() {
       )}
       {self && retimed && (
         <FormSection>
-          <OfpNote action="Use OFP's" locked={self.isLocked} onUse={() => takeSchedule(self.id, retimed.patch)}>
+          <OfpNote action="Use OFP's" locked={self.isLocked} onUse={() => takeSchedule(self.id, retimed.patch, "on the OFP's times")}>
             {scheduleWords(retimed, (ms) => formatInstant(ms, display))}
           </OfpNote>
         </FormSection>
@@ -493,20 +496,6 @@ function scheduleWords({ dep, arr }: OtherSchedule, clock: (ms: number) => strin
       The OFP {dep ? "leaves" : "lands"} {time(one.ofp)}, your logbook {clock(one.logged)}
     </>
   )
-}
-
-/** The flight on its OFP's schedule. Its report and the duty's other sectors are the form's to offer (`RetimeNote`). */
-async function takeSchedule(flightId: string, patch: OtherSchedule["patch"]) {
-  const was = await userDb.flights.get(flightId)
-  if (!was || was.isLocked) return
-  if (was.scheduledOut !== patch.scheduledOut) rememberTimes(was)
-  if (!(await updateFlight(flightId, patch))) return
-  await refreshAllData()
-  showUndoToast(`${was.flightNumber} on the OFP's schedule`, async () => {
-    forgetTimes(flightId)
-    await updateFlight(flightId, { date: was.date, scheduledOut: was.scheduledOut, scheduledIn: was.scheduledIn })
-    await refreshAllData()
-  })
 }
 
 const ALL_PAGES: PageKey[] = ["brief", "departure", "route", "arrival", "mcdu"]

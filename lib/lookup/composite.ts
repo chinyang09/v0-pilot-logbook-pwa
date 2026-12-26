@@ -7,7 +7,7 @@
  *   aircraft/candidates?q=9V-TNL&exact=1   that registration, or 404
  *   airport/candidates?q=VOV         every airport a partial code could be
  *   flight/suggest?number=TR288&date=2026-10-30[&out=02:25]   that flight that day
- *   flight/gates?number=TR288&date=2026-10-30[&out=02:25]     its gates, when published
+ *   flight/gates?number=TR288&date=2026-10-30[&out=02:25][&dep=SIN][&tz=480]     its gates, when published
  *   aircraft/whereabouts?reg=9V-NCA[&at=ISO]   where the aeroplane is before `at`
  *   flight/times?number=TR561&date=2026-11-27&out=21:55[&dep=DVO][&tz=480][&icao=TGW]   its OUT / OFF / ON / IN
  *
@@ -30,6 +30,7 @@ import {
   fetchFlightView,
   flightViewPath,
   flightViewTimes,
+  type KnownOffsets,
   isOnwardOf,
   localDateAt,
   parseFlightViewAnswer,
@@ -150,7 +151,7 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
   // alongside the trackers rather than before them, so it costs no time. It
   // replaced Changi's enquiry, which answered for a Singapore end only.
   const departureMs = row.scheduledDeparture ? Date.parse(row.scheduledDeparture) : NaN
-  const recordPending = flightRecord(list.number, departureMs, row.origin)
+  const recordPending = flightRecord(list.number, departureMs, row.origin, row.destination)
   // The flight our aeroplane goes on to: the record names only the inbound,
   // so the onward is the departure that names US as its inbound.
   const onwardPending = recordPending.then((rec) =>
@@ -210,6 +211,8 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
       data: {
         flight: {
           ...flight,
+          scheduledDeparture: rec?.departure.scheduled ?? flight.scheduledDeparture,
+          scheduledArrival: rec?.arrival.scheduled ?? flight.scheduledArrival,
           typecode: flight.typecode || (rec?.aircraftType ? normalizeAircraftType(rec.aircraftType) : ""),
         },
         departure,
@@ -309,16 +312,16 @@ async function aircraftWhereaboutsRoute(query: Query): Promise<Fr24Result<Lookup
  * could not be asked: asked directly, and through the gateway Worker's
  * `/flight/view` when refused (as the tracking page is, by Vercel's servers).
  */
-async function askFlightRecord(number: string, localDate: string, departure: string): Promise<FlightViewFlight | null> {
+async function askFlightRecord(number: string, localDate: string, departure: string, known: KnownOffsets = {}): Promise<FlightViewFlight | null> {
   let answer: FlightViewAnswer
   try {
-    answer = await fetchFlightView(number, localDate, departure, STEP_TIMEOUT_MS)
+    answer = await fetchFlightView(number, localDate, departure, STEP_TIMEOUT_MS, undefined, known)
   } catch {
     if (!flightViewPath(number, localDate, departure)) return null
     const via = await callFr24Worker("flight/view", { number, date: localDate, ...(departure ? { dep: departure } : {}) }, STEP_TIMEOUT_MS)
     if (!via.ok) return null
     try {
-      answer = parseFlightViewAnswer(JSON.parse(via.data.json))
+      answer = parseFlightViewAnswer(JSON.parse(via.data.json), known)
     } catch {
       return null
     }
@@ -327,10 +330,10 @@ async function askFlightRecord(number: string, localDate: string, departure: str
 }
 
 /** The record for a list row: keyed on the LOCAL date of its departure at its origin. */
-function flightRecord(number: string, departureMs: number, origin: Fr24Flight["origin"]): Promise<FlightViewFlight | null> {
+function flightRecord(number: string, departureMs: number, origin: Fr24Flight["origin"], destination: Fr24Flight["destination"]): Promise<FlightViewFlight | null> {
   if (!Number.isFinite(departureMs)) return Promise.resolve(null)
-  const date = localDateAt(departureMs, offsetMinutesOf(origin?.timezone, departureMs))
-  return askFlightRecord(number, date, /^[A-Z]{3}$/.test(origin?.iata ?? "") ? origin!.iata : "").catch(() => null)
+  const known = { departure: offsetMinutesOf(origin?.timezone, departureMs), arrival: offsetMinutesOf(destination?.timezone, departureMs) }
+  return askFlightRecord(number, localDateAt(departureMs, known.departure), /^[A-Z]{3}$/.test(origin?.iata ?? "") ? origin!.iata : "", known).catch(() => null)
 }
 
 /** An onward flight leaves 20 minutes to 6 hours after we arrive — a turn, not a night stop. */
@@ -379,7 +382,7 @@ async function onwardFlight(
   if (!Number.isFinite(arrivalMs)) return null
   const offsetThere = rec?.arrival.offsetMinutes ?? offsetMinutesOf(row.destination?.timezone, arrivalMs)
   const confirm = async (candidate: string, atMs: number) => {
-    const found = await askFlightRecord(candidate, localDateAt(atMs, offsetThere), there)
+    const found = await askFlightRecord(candidate, localDateAt(atMs, offsetThere), there, { departure: offsetThere })
     return found && isOnwardOf(found, ours) ? { flightNumber: normalizeFlightNumber(candidate), scheduledDeparture: found.departure.scheduled } : null
   }
 
@@ -423,7 +426,9 @@ async function recordOnlyGates(query: Query): Promise<Fr24Result<LookupRoutes["f
   const out = (query.out || "").trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(out)) return null
   const scheduledOutMs = Date.parse(`${date}T${out}:00Z`)
-  const found = await Promise.all(candidateLocalDates(scheduledOutMs, null).map((d) => askFlightRecord(number, d, "")))
+  const tz = offsetAsked(query)
+  const dep = departureAsked(query)
+  const found = await Promise.all(candidateLocalDates(scheduledOutMs, tz).map((d) => askFlightRecord(number, d, dep, { departure: tz })))
   let rec: FlightViewFlight | null = null
   let gap = 12 * 3600_000
   for (const f of found) {
@@ -476,6 +481,15 @@ async function recordOnlyGates(query: Query): Promise<Fr24Result<LookupRoutes["f
       },
     },
   }
+}
+
+/** `dep=`: the departure's IATA code; "" when not given. */
+const departureAsked = (query: Query): string => (/^[A-Z]{3}$/i.test(query.dep || "") ? query.dep!.toUpperCase() : "")
+
+/** `tz=`: the departure's UTC offset in minutes, as the logbook has it; null when not given. */
+function offsetAsked(query: Query): number | null {
+  const tz = query.tz ? Number(query.tz) : NaN
+  return Number.isFinite(tz) ? tz : null
 }
 
 /** A zone's offset in minutes at an instant; null when the zone is unknown. */
@@ -538,7 +552,7 @@ async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
     return { ok: false, status: 400, error: "number=, date=YYYY-MM-DD and out=HH:MM are required" }
   }
   const scheduledOutMs = Date.parse(`${date}T${out}:00Z`)
-  const tz = query.tz !== undefined && query.tz !== "" ? Number(query.tz) : null
+  const tz = offsetAsked(query)
   let failure: string | null = null
   const sources: string[] = []
 
@@ -559,8 +573,8 @@ async function flightTimesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
 
   // The flight's own record: every time RECORDED, about ten days back.
   if (Date.now() - scheduledOutMs <= RECORD_REACH_MS) {
-    const dep = /^[A-Z]{3}$/i.test(query.dep || "") ? query.dep!.toUpperCase() : ""
-    const found = await Promise.all(candidateLocalDates(scheduledOutMs, tz).map((d) => askFlightRecord(number, d, dep)))
+    const dep = departureAsked(query)
+    const found = await Promise.all(candidateLocalDates(scheduledOutMs, tz).map((d) => askFlightRecord(number, d, dep, { departure: tz })))
     const record = pickFlightTimes(found.flatMap((f) => (f ? [flightViewTimes(f)] : [])), scheduledOutMs, query.dep)
     if (record) {
       sources.push("flight-record")

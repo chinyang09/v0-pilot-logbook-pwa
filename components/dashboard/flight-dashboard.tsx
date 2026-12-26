@@ -35,7 +35,8 @@ import { usePageHiddenRef } from "@/hooks/use-page-active"
 import { layoutRectOf } from "@/lib/utils/layout-rect"
 import { useDayKey } from "@/hooks/use-day-key"
 import { flushSync } from "react-dom"
-import { useDutyLookups } from "@/hooks/use-duty-lookups"
+import { dutyEstimate, useDutyLookups } from "@/hooks/use-duty-lookups"
+import { LOOKUP_WINDOW_MS } from "@/hooks/use-expected-times"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunways } from "@/hooks/use-runways"
 import { useAirportDelays } from "@/hooks/use-airport-delays"
@@ -49,7 +50,6 @@ import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import { fdpMinutesOf } from "@/lib/utils/roster/fdp-calculator"
 import { estimateDutyIn, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import { limitDetails } from "@/lib/utils/dashboard/limit-detail"
-import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { crewOnDuty, destinationVisits, dutyStations, legTimes } from "@/lib/utils/dashboard/flight-brief"
 import { WINDOW_MS, briefStations, stationWindows, type StationWindow } from "@/lib/weather/brief"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
@@ -59,7 +59,7 @@ import { readAirportsByIcao } from "@/lib/db/stores/reference/airports.store"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { cn } from "@/lib/utils"
 import { usePageTick } from "./flight/instruments"
-import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, inboundLate, legAircraft, legDelay } from "./flight/faces"
+import { CurrencyFace, DutyFace, FlightFace, LimitsEach, LimitsFace, currencyRows, destinationsOf, favouredAt, legAircraft, legConcern } from "./flight/faces"
 import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty } from "@/hooks/use-dashboard-duty"
@@ -102,8 +102,6 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 /** The tiles a standby or a simulator day has nothing for: no legs, no OFP, no sunrise to fly through. */
 const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
 
-/** How far either side of now a duty's gates and aeroplane are worth asking about. */
-const LOOKUP_WINDOW_MS = 18 * 3600_000
 /** A duty with flying in it — what the flight card can be about. */
 const hasFlying = (dp: DutyPeriod) => !dp.dutyKind || dp.dutyKind === "flight" || dp.dutyKind === "positioning"
 
@@ -124,13 +122,12 @@ function tileTones(brief: FlightBrief): Partial<Record<WidgetId, RequirementStat
   const airportPoor =
     airportsOf(brief).some(stationPoor) || destinationsOf(brief).some((d) => (favouredAt(brief, d.icao)?.headKt ?? 0) < 0)
   // The flights tile: a leg still to fly that the sources now expect late,
-  // or whose inbound aeroplane lands too late to turn round in time.
-  const flightLate = brief.duty.legs.some((_, i) => legDelay(brief, i) !== null || inboundLate(brief, i))
-  // …or that its OFP or a live source has on another aeroplane than the logbook.
-  const flightSwapped = brief.duty.legs.some((_, i) => !!legAircraft(brief, i).other)
+  // whose inbound aeroplane lands too late to turn round in time, which has
+  // been retimed, or that the OFP or a live source has on another aeroplane.
+  const flightLate = brief.duty.legs.some((_, i) => legConcern(brief, i))
   return {
     duty: dutyTone(brief),
-    flight: flightLate || flightSwapped ? "caution" : null,
+    flight: flightLate ? "caution" : null,
     airport: airportPoor ? "caution" : null,
     currency: worstOf(currencyRows(brief).map((r) => r.state)),
     // The limits as the timeline's pointer reads them (`limitsAt`), once it has come to rest.
@@ -546,18 +543,16 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const lookups = useDutyLookups(lookupsClose ? dutyAtMs : null, { fast: lookupsFast })
   // The duty's estimated IN: the logbook's times, then the sources' live ones.
   const estimateNow = current ? nowMinute * 60_000 : null
-  const estimate = React.useMemo(() => {
-    const live: Record<string, FlightTimesLive | null> = {}
-    const gates = lookupsClose ? lookups.lookups?.gates : undefined
-    for (const [id, g] of Object.entries(gates ?? {})) live[id] = g.status === "done" ? (g.gates.times ?? null) : null
-    // The aeroplane coming in for the next leg to fly: its arrival holds that leg back.
-    const w = lookupsClose && lookups.lookups?.inbound?.status === "done" ? lookups.lookups.inbound.whereabouts : null
-    const arrivalMs = w?.inbound?.arrival ? Date.parse(w.inbound.arrival) : NaN
-    const inbound = lookups.lookups?.inboundFlightId && Number.isFinite(arrivalMs) ? { legId: lookups.lookups.inboundFlightId, arrivalMs } : null
-    // On the duty in progress a leg off blocks and not down cannot land in the
-    // past: the estimate is held at now (re-read each minute, `estimateNow`).
-    return estimateDutyIn(legs, live, inbound, estimateNow)
-  }, [legs, lookupsClose, lookups.lookups, estimateNow])
+  // On the duty in progress a leg off blocks and not down cannot land in the
+  // past: the estimate is held at now (re-read each minute, `estimateNow`).
+  const estimate = React.useMemo(() => dutyEstimate(legs, lookupsClose ? lookups.lookups : null, estimateNow), [legs, lookupsClose, lookups.lookups, estimateNow])
+  // When each leg is now EXPECTED: what a forecast, an alternate and the sun
+  // are read at. Read at the schedule, a flight three hours late was shown the
+  // wrong lines of the TAF.
+  const expected = React.useMemo(
+    () => times.map((t, i) => ({ ...t, departMs: estimate?.legs[i]?.outMs ?? t.departMs, arriveMs: estimate?.legs[i]?.inMs ?? t.arriveMs })),
+    [times, estimate],
+  )
   // A leg that should be down with no IN: what is missing is the IN, so the
   // duty says THAT, in amber, never an FDP exceeded that nothing shows.
   const unlogged = React.useMemo(() => (estimateNow === null ? null : (legs[unloggedLegIndex(legs, estimate, estimateNow)] ?? null)), [legs, estimate, estimateNow])
@@ -697,8 +692,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         ? []
         : standby
         ? [{ station: stations[0], role: "dep", label: "SBY", atMs: standby.startMs, fromMs: standby.startMs, toMs: standby.endMs + WINDOW_MS }]
-        : stationWindows(times),
-    [standby, stations, times],
+        : stationWindows(expected),
+    [standby, stations, expected],
   )
   const stationBriefs = React.useMemo(() => briefStations(stations, windows, wx.weather), [stations, windows, wx.weather])
   const weather: WeatherState = React.useMemo(
@@ -770,7 +765,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       return a && hasCoordinates(a) ? { lat: a.latitude, lon: a.longitude } : null
     }
     const sunLegs = legs.map((l, i) =>
-      legSun({ id: l.id, flight: l.flightNumber || "", departMs: times[i]?.departMs ?? null, arriveMs: times[i]?.arriveMs ?? null, from: at(l.departureIcao), to: at(l.arrivalIcao) }),
+      legSun({ id: l.id, flight: l.flightNumber || "", departMs: expected[i]?.departMs ?? null, arriveMs: expected[i]?.arriveMs ?? null, from: at(l.departureIcao), to: at(l.arrivalIcao) }),
     )
     // The sun at each airport of the duty, from the duty's start (else now).
     const from = times[0]?.departMs ?? dutyAtMs ?? 0
@@ -779,7 +774,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       .filter((x): x is { icao: string; p: { lat: number; lon: number } } => x.p !== null)
       .map(({ icao, p }) => ({ icao, events: from ? sunEvents(p, from) : [] }))
     return { legs: sunLegs, places }
-  }, [sunOn, legs, times, airports, stations, dutyAtMs])
+  }, [sunOn, legs, expected, times, airports, stations, dutyAtMs])
   const daysOffOn = enabled.has("daysOff")
   const daysOffResult = React.useMemo(() => (daysOffOn ? analyseDaysOff(blocks, { held: heldDates }) : null), [daysOffOn, blocks, heldDates])
   // By the home day being read, so it is worked out again when that changes.
@@ -838,6 +833,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         restAfter,
         legs,
         times,
+        expected,
         lookups: lookupsClose ? lookups.lookups : null,
         info,
         lookupsLoading: lookups.loading,
@@ -875,7 +871,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the
