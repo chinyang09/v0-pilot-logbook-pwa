@@ -59,6 +59,8 @@ export interface FlightBrief {
     legs: FlightLog[]
     /** Each leg's times at each end. */
     times: LegTimes[]
+    /** The same as they are now EXPECTED (`dutyEstimate`): what a forecast is read at. Never shown as a time. */
+    expected: LegTimes[]
     /** Gates and the inbound aeroplane, once the duty is close enough to ask. */
     lookups: DutyLookups | null
     info: DutyInfo | null

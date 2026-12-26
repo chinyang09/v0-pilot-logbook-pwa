@@ -8,6 +8,10 @@
  */
 
 import { placeName } from "@/lib/airports/place-name"
+import { OfpNote } from "@/components/ofp-note"
+import type { OtherSchedule } from "@/lib/briefing/leg-brief"
+import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
+import { takeSchedule } from "@/lib/utils/take-schedule"
 import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
 import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
@@ -42,7 +46,7 @@ import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
-import { MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
+import { DELAY_SAID_MIN, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "./clock-text"
@@ -243,8 +247,13 @@ export function legDelay(brief: FlightBrief, i: number): number | null {
   return late >= DELAY_SAID_MIN ? late : null
 }
 
-/** A delay under this is not said — a few minutes either way is the schedule. */
-const DELAY_SAID_MIN = 10
+
+/** The live schedule of leg `i` where it is not the logbook's (`retimedTo`), else null. */
+export function legRetimed(brief: FlightBrief, i: number): OtherSchedule | null {
+  const f = brief.duty.legs[i]
+  const g = f ? brief.duty.lookups?.gates[f.id] : null
+  return f && g?.status === "done" ? retimedTo(f, g.gates) : null
+}
 
 /**
  * " · 23:55–01:50Z" — the leg's SCHEDULE, always (the owner, Nov 2026: show
@@ -356,7 +365,7 @@ function OtherAircraft({ other }: { other?: { reg: string; source: string } }) {
 
 /** Why the flights tile's edge is amber, per leg: it leaves late, its inbound lands too late to turn round, or its aeroplane is in question. */
 export function legConcern(brief: FlightBrief, i: number): boolean {
-  return legDelay(brief, i) !== null || inboundLate(brief, i) || !!legAircraft(brief, i).other
+  return legDelay(brief, i) !== null || !!legRetimed(brief, i) || inboundLate(brief, i) || !!legAircraft(brief, i).other
 }
 
 /**
@@ -461,6 +470,9 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   const label = end === "dep" ? "STD" : "STA"
   if (end === "arr" && unloggedAt(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
   const delay = end === "dep" ? legDelay(brief, i) : null
+  // Gone earlier than the roster says: before the delay a pilot looks for.
+  const sooner = end === "dep" ? (legRetimed(brief, i)?.dep ?? null) : null
+  if (delay === null && sooner && sooner.ofp < sooner.logged) return { label, time, ms: at, late: `−${formatDutyClock(Math.round((sooner.logged - sooner.ofp) / 60_000))}`, tone: "caution" }
   return delay !== null ? { label, time, ms: at, late: `+${formatDutyClock(delay)}`, tone: "caution" } : { label, time, ms: at }
 }
 
@@ -799,10 +811,14 @@ export function LegCardBody({
             <ClockText text={e.time} />
           </span>
         </TimeTap>
-        {/* Too narrow for both ends with their figures, the figures give way
-            (the card's Inbound / turn rows still say a delay). */}
+        {/* Too narrow for both ends with their figures, a figure within the
+            schedule gives way; one in amber is why the tile's edge is, and
+            the block gives way to it. */}
         {e.late && e.late !== "Not logged" && (
-          <span className={cn("hidden text-[11px] @[17rem]/times:inline", e.tone === "caution" ? "font-semibold text-status-warning" : muted)}>{e.late}</span>
+          <span className={cn(
+              "hidden text-[11px]",
+              e.tone !== "caution" ? cn("@[17rem]/times:inline", muted) : cn("font-semibold text-status-warning", labelled ? "@[16rem]/times:inline" : crowd >= 2 ? "@[13.5rem]/times:inline" : "@[11rem]/times:inline"),
+            )}>{e.late}</span>
         )}
       </span>
     ) : (
@@ -812,7 +828,7 @@ export function LegCardBody({
   // figure late or early takes the room the block between them would use.
   const said = (e: LegEndTime | null) => (e ? (e.label === "Live" || e.label === "Trk" ? 1 : 0) + (e.late && e.late !== "Not logged" ? 1 : 0) : 0)
   const crowd = said(dep) + said(arr)
-  // Under 17rem the figures late have already given way (above), so with no
+  // Under 17rem a figure that is no caution has given way (above), so with no
   // "Live" at either end the block has its room back — without this a leg
   // that ran six minutes early lost its "1:48 hrs" to nothing at all.
   const labelled = [dep, arr].some((e) => e?.label === "Live" || e?.label === "Trk")
@@ -853,7 +869,7 @@ export function LegCardBody({
               className={cn(
                 "whitespace-nowrap px-1.5 text-[13px] font-medium",
                 crowd >= 3 ? "hidden @[23rem]/times:inline" : crowd === 2 ? "hidden @[20rem]/times:inline" : crowd === 1 ? "hidden @[16rem]/times:inline" : undefined,
-                crowd > 0 && !labelled && "@max-[17rem]/times:inline",
+                crowd > 0 && !labelled && dep?.tone !== "caution" && arr?.tone !== "caution" && "@max-[17rem]/times:inline",
               )}
               data-morph={`fl-blk-${i}`}
               suppressHydrationWarning
@@ -1518,6 +1534,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
       <LegCardBody brief={brief} i={i} variant="card" openFlight={openFlight} />
       {/* On the duty in progress, the leg being flown takes its times here. */}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && !unloggedAt(brief, i) && <OooiNow brief={brief} f={brief.duty.legs[i]} />}
+      <RetimedLeg brief={brief} i={i} />
       {brief.duty.legs[i] && <WhoFlies f={brief.duty.legs[i]} />}
       {brief.duty.current && brief.duty.legs[i] && <DivertLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
       {brief.duty.current && i === legNow(brief) && brief.duty.legs[i] && <CancelledLeg brief={brief} f={brief.duty.legs[i]} openFlight={openFlight} />}
@@ -1595,6 +1612,19 @@ const PF_PM: SegmentedTab<"pf" | "pm">[] = [
   { value: "pf", label: "PF" },
   { value: "pm", label: "PM" },
 ]
+
+/** The company has retimed the leg since the roster was read: said, and taken on the pilot's tap. */
+function RetimedLeg({ brief, i }: { brief: FlightBrief; i: number }) {
+  const f = brief.duty.legs[i]
+  const to = legRetimed(brief, i)
+  if (!f || !to) return null
+  const end = (e: "dep" | "arr") => brief.clock(to[e]?.ofp ?? (e === "dep" ? scheduledOutMs(f) : scheduledInMs(f)) ?? 0)
+  return (
+    <OfpNote className="mt-2 px-0 py-0" action="Use" locked={f.isLocked} onUse={() => takeSchedule(f.id, to.patch, "retimed")}>
+      Retimed <span className="whitespace-nowrap font-semibold">{end("dep").replace(/Z$/, "")}–{end("arr")}</span>
+    </OfpNote>
+  )
+}
 
 /**
  * This pilot flying or monitoring the leg, set where it is agreed

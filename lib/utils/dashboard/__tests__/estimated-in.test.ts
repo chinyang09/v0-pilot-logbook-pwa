@@ -34,7 +34,7 @@ describe("estimateDutyIn", () => {
   })
 
   it("does not move an early leg's successor earlier than its schedule", () => {
-    const e = estimateDutyIn(legs, { TR552: live({ estimatedArrival: "2026-11-25T07:30:00Z" }) })!
+    const e = estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T05:30:00Z", estimatedArrival: "2026-11-25T07:30:00Z" }) })!
     expect(e.legs[0].delayMin).toBe(-15)
     expect(e).toMatchObject({ ms: at("11:00"), kind: "scheduled" })
   })
@@ -46,8 +46,46 @@ describe("estimateDutyIn", () => {
     ]
     // Off blocks at 09:00: OUT + the planned block, unless a source says the arrival.
     expect(estimateDutyIn(flown, {})).toMatchObject({ ms: at("11:15"), kind: "estimated", delayMin: 15 })
-    expect(estimateDutyIn(flown, { TR553: live({ estimatedArrival: "2026-11-25T11:05:00Z" }) })).toMatchObject({ ms: at("11:05"), delayMin: 5 })
+    expect(estimateDutyIn(flown, { TR553: live({ actualDeparture: "2026-11-25T09:00:00Z", estimatedArrival: "2026-11-25T11:05:00Z" }) })).toMatchObject({ ms: at("11:05"), delayMin: 5 })
+    // The source has not seen it go: it may say later, never earlier.
+    expect(estimateDutyIn(flown, { TR553: live({ estimatedArrival: "2026-11-25T11:05:00Z" }) })).toMatchObject({ ms: at("11:15") })
+    expect(estimateDutyIn(flown, { TR553: live({ estimatedArrival: "2026-11-25T11:30:00Z" }) })).toMatchObject({ ms: at("11:30") })
     expect(estimateDutyIn(flown, { TR553: live({ actualArrival: "2026-11-25T11:02:00Z" }) })).toMatchObject({ ms: at("11:02"), kind: "actual" })
+  })
+
+  it("takes no delay from the arrival guessed for a flight that has not left (TR536 / TR537, 26 Dec 26)", () => {
+    const tonight = [
+      leg("TR536", { date: "2026-12-26", scheduledOut: "22:50", scheduledIn: "01:05" }),
+      leg("TR537", { date: "2026-12-27", scheduledOut: "02:05", scheduledIn: "04:10" }),
+    ]
+    // As the source had it at 1447Z: estimated out on time, "in" 24 minutes late.
+    const guess = { TR536: live({ estimatedDeparture: "2026-12-26T22:50:00Z", estimatedArrival: "2026-12-27T01:29:00Z" }) }
+    const e = estimateDutyIn(tonight, guess)!
+    expect(e.legs[0].delayMin).toBe(0)
+    expect(e.legs[1]).toMatchObject({ outMs: at("02:05", "2026-12-27"), delayMin: 0 })
+    // Airborne, the same estimate is a delay, and the return leaves late by it.
+    const flying = { TR536: live({ actualDeparture: "2026-12-26T22:55:00Z", estimatedArrival: "2026-12-27T01:29:00Z" }) }
+    expect(estimateDutyIn(tonight, flying)!.legs[1]).toMatchObject({ outMs: at("02:29", "2026-12-27"), delayMin: 24 })
+  })
+
+  it("does not let an 'estimate' that repeats the schedule hide a late leg or a late inbound", () => {
+    const back = live({ estimatedDeparture: "2026-11-25T08:45:00Z" })
+    const e = estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T06:26:00Z", estimatedArrival: "2026-11-25T08:30:00Z" }), TR553: back })!
+    expect(e.legs[1]).toMatchObject({ outMs: at("09:30"), delayMin: 45 })
+    const first = live({ estimatedDeparture: "2026-11-25T05:30:00Z" })
+    expect(estimateDutyIn(legs, { TR552: first }, { legId: "TR552", arrivalMs: at("06:00") })!.legs[0]).toMatchObject({ outMs: at("06:30"), outKind: "estimated" })
+    expect(estimateDutyIn(legs, { TR552: first, TR553: back })).toMatchObject({ kind: "scheduled", delayMin: 0 })
+    // One it does give is believed, a shortened turn included, but never before the aeroplane is in.
+    const said = (hhmm: string) => estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T06:26:00Z", estimatedArrival: "2026-11-25T08:30:00Z" }), TR553: live({ estimatedDeparture: `2026-11-25T${hhmm}:00Z` }) })!.legs[1].outMs
+    expect(said("09:10")).toBe(at("09:10"))
+    expect(said("08:20")).toBe(at("09:00"))
+  })
+
+  it("lets a long wait on the ground absorb a delay a turnaround would hand on", () => {
+    const day = [legs[0], leg("TR600", { scheduledOut: "10:15", scheduledIn: "12:15" })]
+    const late = (m: number) => ({ TR552: live({ actualDeparture: new Date(at("05:30") + m * 60_000).toISOString(), estimatedArrival: new Date(at("07:45") + m * 60_000).toISOString() }) })
+    expect(estimateDutyIn(day, late(60))!.legs[1]).toMatchObject({ outMs: at("10:15"), outKind: "scheduled" })
+    expect(estimateDutyIn(day, late(100))!.legs[1]).toMatchObject({ outMs: at("10:40"), delayMin: 25 })
   })
 
   it("reads an arrival past midnight on the next day, and ignores an estimate before the OUT", () => {
@@ -125,7 +163,7 @@ describe("unloggedLegIndex — an IN that is missing, not a crew still flying", 
     expect(ask(late, on("19:50"))).toBe(0)
   })
   it("believes a source that still has it flying, or has it down", () => {
-    expect(ask(xiy, on("18:30"), { TR134: live({ estimatedArrival: "2026-12-28T19:00:00Z" }) })).toBe(-1)
+    expect(ask(xiy, on("18:30"), { TR134: live({ actualDeparture: "2026-12-28T13:30:00Z", estimatedArrival: "2026-12-28T19:00:00Z" }) })).toBe(-1)
     expect(ask(xiy, on("23:00"), { TR134: live({ actualArrival: "2026-12-28T16:50:00Z" }) })).toBe(-1)
   })
   it("names the first leg missing on a turnaround, and nothing once both are in", () => {

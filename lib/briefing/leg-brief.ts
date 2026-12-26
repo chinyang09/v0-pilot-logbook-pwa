@@ -57,7 +57,11 @@ export interface OtherSchedule {
 
 /** The OFP's scheduled times where the logbook has others (a retime the plan has first), else null. A time the logbook lacks is no difference. */
 export function otherSchedule(f: Pick<LegFlight, "date" | "scheduledOut" | "outTime"> & { scheduledIn?: string | null }, r: Pick<BriefingRecord, "data"> | null | undefined): OtherSchedule | null {
-  const c = r?.data ? flightClock(r.data) : null
+  return scheduleAgainst(f, r?.data ? flightClock(r.data) : null)
+}
+
+/** The logbook's schedule against another's (`ofp`): the OFP's, or the live one of a flight since retimed. */
+export function scheduleAgainst(f: Pick<LegFlight, "date" | "scheduledOut" | "outTime"> & { scheduledIn?: string | null }, c: { depMs: number; arrMs: number } | null): OtherSchedule | null {
   const [out, arr] = [scheduledOutMs(f), scheduledInMs(f)]
   if (!c || out === null || arr === null || !f.scheduledOut || !f.scheduledIn) return null
   const dep = c.depMs !== out ? { logged: out, ofp: c.depMs } : null

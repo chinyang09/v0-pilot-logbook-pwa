@@ -45,7 +45,7 @@ const nearSeen = new Map<string, AlternateBrief[]>()
 
 /** The duty's alternates, briefed — near each destination (by ICAO) and along the way. */
 export function useDutyAlternates(brief: FlightBrief, enabled: boolean) {
-  const { legs, times } = brief.duty
+  const { legs, expected: times } = brief.duty
   const path = React.useMemo(() => {
     const out: { icao: string; lat: number; lon: number }[] = []
     const add = (icao: string) => {

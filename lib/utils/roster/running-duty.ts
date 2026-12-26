@@ -27,3 +27,16 @@ export function runningUntilMs(plannedEndMs: number, nextStartMs?: number | null
   const backstop = plannedEndMs + RUNNING_BACKSTOP_MIN * 60_000
   return nextStartMs != null && nextStartMs > plannedEndMs ? Math.min(backstop, nextStartMs) : backstop
 }
+
+/** Ground time past this absorbs a delay. */
+const FULL_TURN_MS = 75 * 60_000
+
+/**
+ * How late a leg leaves because the one before it came in `delayMs` late, with
+ * `groundMs` planned between them (null when unknown). The owner's 51 late
+ * arrivals into a turn of 45 to 90 minutes left as late as they came in; two
+ * hours at base makes it good.
+ */
+export function delayHandedOn(delayMs: number, groundMs: number | null): number {
+  return Math.max(0, delayMs - Math.max(0, (groundMs ?? 0) - FULL_TURN_MS))
+}

@@ -33,7 +33,7 @@ import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
-import { flightClock, relevantIntams, significantNotams, type SignificantNotam } from "@/lib/briefing/significant"
+import { atTimes, flightClock, relevantIntams, significantNotams, type FlightClock, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
 import { reflowLines } from "@/lib/briefing/notam-text"
 import type { Briefing, Intam } from "@/lib/briefing/types"
@@ -56,6 +56,8 @@ export interface AircraftQuestion {
   dep: string
   /** The scheduled off, ms. */
   offMs: number | null
+  /** When it is now expected to leave, where that is not the schedule. */
+  leavesMs: number | null
 }
 
 const HOUR = 3_600_000
@@ -106,7 +108,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
   const whereabouts = data?.status === "done" ? data.whereabouts : null
-  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, code: short }), [whereabouts, own, offMs, short])
+  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, leavesMs: q.leavesMs, code: short }), [whereabouts, own, offMs, q.leavesMs, short])
   const status: AircraftAnswer["status"] = !reg
     ? "none"
     : gone || past
@@ -176,7 +178,9 @@ function useFuelChoice(flightId: string | null): FuelChoice {
 }
 
 /** @param flightId the briefing's id, whose own block and ZFW are kept under it; null for one prepared from another flight's. */
-export function useFlightAnswers(b: Briefing, flightId: string | null): FlightAnswers {
+export function useFlightAnswers(plan0: Briefing, flightId: string | null, expected: FlightClock | null): FlightAnswers {
+  // The plan at the hours it will be flown: its forecasts, NOTAMs and SIGMETs are read there.
+  const b = React.useMemo(() => (expected ? atTimes(plan0, expected) : plan0), [plan0, expected])
   const wx = useBriefingWeather(b)
   const codes = useAirportCode()
   const choice = useFuelChoice(flightId)

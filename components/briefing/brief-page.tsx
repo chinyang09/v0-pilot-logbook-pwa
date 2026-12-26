@@ -30,6 +30,8 @@ import { inOrAgo, IntamRows, useAircraftAnswer, whereLine, type AircraftQuestion
 import type { BriefModel } from "./brief-model"
 import { BriefCard, LookUp, OpenRow } from "./brief-parts"
 import { FlightPicture } from "./flight-picture"
+import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
+import { DELAY_SAID_MIN } from "@/lib/utils/dashboard/estimated-in"
 import { FuelCard } from "./fuel-card"
 import { NotamRow } from "./notam-row"
 import { useNotamViews } from "./notam-views"
@@ -47,6 +49,8 @@ export interface FlightHead {
   depMs: number | null
   arrMs: number | null
   ofp?: string
+  /** Minutes late it is now expected to leave, or left: the hours this page is read over. */
+  lateMin?: number
 }
 
 /** The logbook's own flight card, for the flight this page is about. */
@@ -74,6 +78,7 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
         <div className="min-w-0">
           <div className="flex items-center gap-2 whitespace-nowrap text-[14px] tabular-nums max-[350px]:gap-1.5 max-[350px]:text-[13px]" suppressHydrationWarning>
             <span className="font-semibold text-foreground">{clock(f.depMs)}</span>
+            {(f.lateMin ?? 0) >= DELAY_SAID_MIN && <span className="-ml-0.5 font-semibold text-status-warning">+{formatDutyClock(f.lateMin!)}</span>}
             <span aria-hidden className="h-px min-w-2 flex-1 bg-muted-foreground/40" />
             {f.depMs !== null && f.arrMs !== null && (
               <span className="whitespace-nowrap text-foreground">
@@ -168,7 +173,8 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
           {done && w.offMin !== null && (
             <p>
               Engines off {w.state === "ours" ? "" : "about "}
-              <span className="font-semibold">{spanText(w.offMin)}</span> at STD{idle ? <span className="text-muted-foreground"> · {idle.text}</span> : null}
+              <span className="font-semibold">{spanText(w.offMin)}</span> at {question.leavesMs !== null && question.offMs !== null && question.leavesMs - question.offMs >= DELAY_SAID_MIN * 60_000 ? clock(question.leavesMs) : "STD"}
+              {idle ? <span className="text-muted-foreground"> · {idle.text}</span> : null}
             </p>
           )}
         </div>

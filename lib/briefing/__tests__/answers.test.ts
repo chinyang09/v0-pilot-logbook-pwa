@@ -5,7 +5,7 @@ import { parseBriefing } from "../parse"
 import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
-import { applies, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
+import { applies, atTimes, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
 import { firsOf } from "../firs"
 import type { Briefing } from "../types"
@@ -326,6 +326,8 @@ describe("the aeroplane", () => {
     expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs, code: airportCodes("iata").short }).flight).toBe("TR289 from DPS")
     expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from WADD", gate: "D41" })
     expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
+    // Late, they stay off until we go; it still cannot make the schedule.
+    expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs, leavesMs: z("2026-12-23T10:40") })).toMatchObject({ offMin: 40, late: true })
     expect(aeroplaneAnswer({ whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
     expect(aeroplaneAnswer({ whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })
   })
@@ -368,5 +370,14 @@ describe("the most fuel it can take", () => {
       rtow: { ...tr438.rtow!, maxFuelAvailKg: 7150 },
     }
     expect(fuelPlan(b)).toMatchObject({ spareLimit: "Tanks", spareKg: 645 })
+  })
+})
+
+describe("a plan flown late", () => {
+  it("is read at the hours it is flown, across midnight too", () => {
+    const planned = flightClock(tr124)!
+    const late = { depMs: planned.depMs + 15 * 3_600_000, arrMs: planned.arrMs + 15 * 3_600_000 }
+    expect(flightClock(atTimes(tr124, late))).toEqual(late)
+    expect(flightClock(tr124)).toEqual(planned)
   })
 })

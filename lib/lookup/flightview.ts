@@ -14,6 +14,7 @@
  * | two legs | a number flown twice that day answers `flights: [...]` and no `flight` — asked again with `departureAirport` |
  * | none | `{ flight: null, emptyResults: true }` |
  * | times | "13:08, Dec 15", LOCAL at that end, no year — the end's `…DateTime` carries the offset and the year |
+ * | offset | "-00:00" on a flight it holds only the SCHEDULE of (a return leg, any flight days ahead), its times still local; or no `…DateTime` at all. That is "not known", never UTC: the caller's offset, else worked out from the other end and the `duration` |
  * | gives | status; gate, terminal at each end, the baggage belt; scheduled, estimated; ONE actual time per end, the latest event (OUT, then OFF in its place; ON, then "IN"); the type ("32N", "Airbus A320neo"); and `previousFlight` — the flight this aeroplane flies in on, at ANY airport |
  * | its times | checked against the status page's four recorded times (14–15 Dec 2026): OFF and ON to the minute; its arrival "at gate" time is the IN at CGK and the LANDING at DPS (05:03Z where the IN was 05:07Z) — so OUT and IN from it are ESTIMATES (`flightViewTimes`) |
  * | lacks | the registration, the stand, the onward flight (worked out: `isOnwardOf`) |
@@ -80,8 +81,13 @@ const MONTHS: Record<string, number> = {
   Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
 }
 
-/** "+08:00" off "2026-12-15T13:08:00+08:00" → 480; null without one. */
+/**
+ * "+08:00" off "2026-12-15T13:08:00+08:00" → 480; null without one, and for
+ * "-00:00", which says the offset is NOT KNOWN (the digits are local): read as
+ * UTC it put TR537's 0905 at Ho Chi Minh City at 0905Z, seven hours out.
+ */
 function offsetOf(dateTime: unknown): number | null {
+  if (/-00:00$/.test(String(dateTime ?? ""))) return null
   const m = typeof dateTime === "string" ? /([+-])(\d{2}):(\d{2})$/.exec(dateTime) : null
   if (!m) return /Z$/.test(String(dateTime ?? "")) ? 0 : null
   return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
@@ -120,10 +126,43 @@ function statusOf(text: string): FlightTimesStatus {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "")
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
-function endOf(raw: Record<string, unknown>, side: "departure" | "arrival"): FlightViewEnd {
-  const dateTime = raw[side === "departure" ? "departureDateTime" : "arrivalDateTime"]
-  const offset = offsetOf(dateTime)
-  const near = typeof dateTime === "string" ? Date.parse(dateTime) : NaN
+/** Each end's UTC offset in minutes, where the caller knows it — for a record that does not say. */
+export interface KnownOffsets {
+  departure?: number | null
+  arrival?: number | null
+}
+
+const dateTimeKey = (side: "departure" | "arrival") => (side === "departure" ? "departureDateTime" : "arrivalDateTime")
+
+/** "2 hr 5 min" → 125; null for anything else. */
+function durationMinutes(text: unknown): number | null {
+  const m = /^(?:(\d+)\s*hr)?\s*(?:(\d+)\s*min)?$/.exec(str(text))
+  return m && (m[1] || m[2]) ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : null
+}
+
+/**
+ * Both ends' offsets: the record's own, else the caller's, else the one end's
+ * from the other's and the scheduled block (`duration`).
+ */
+function offsetsOf(dep: Record<string, unknown>, arr: Record<string, unknown>, known: KnownOffsets, nearMs: number) {
+  let departure = offsetOf(dep.departureDateTime) ?? known.departure ?? null
+  let arrival = offsetOf(arr.arrivalDateTime) ?? known.arrival ?? null
+  const block = durationMinutes(dep.duration)
+  // Each end's local clock, read as if UTC.
+  const out = Date.parse(flightViewTimeToIso(dep.scheduledTime, 0, nearMs) ?? "")
+  const inn = Date.parse(flightViewTimeToIso(arr.scheduledTime, 0, nearMs) ?? "")
+  if (block !== null && Number.isFinite(out) && Number.isFinite(inn) && (departure === null) !== (arrival === null)) {
+    const apart = Math.round((inn - out) / 60_000) - block // arrival's offset less the departure's
+    const worked = departure !== null ? departure + apart : (arrival as number) - apart
+    if (worked >= -720 && worked <= 840 && worked % 15 === 0) {
+      if (departure === null) departure = worked
+      else arrival = worked
+    }
+  }
+  return { departure, arrival }
+}
+
+function endOf(raw: Record<string, unknown>, side: "departure" | "arrival", offset: number | null, near: number): FlightViewEnd {
   const t = (k: string) => flightViewTimeToIso(raw[k], offset, near)
   return {
     airport: str(raw.airportCode).toUpperCase(),
@@ -148,7 +187,7 @@ function numberOf(raw: Record<string, unknown>): string {
  * The service's answer read. Throws on anything that is not its answer, so a
  * page or an error is never taken for "no such flight".
  */
-export function parseFlightViewAnswer(json: unknown): FlightViewAnswer {
+export function parseFlightViewAnswer(json: unknown, known: KnownOffsets = {}): FlightViewAnswer {
   const root = obj(json)
   if (!root || !("flight" in root) || !Array.isArray(root.flights)) throw new Error("Flight record answered something else")
   const raw = obj(root.flight)
@@ -156,8 +195,16 @@ export function parseFlightViewAnswer(json: unknown): FlightViewAnswer {
     const departures = [...new Set(root.flights.map((f) => str(obj(f)?.departureAirportCode).toUpperCase()).filter(Boolean))]
     return departures.length ? { kind: "legs", departures } : { kind: "none" }
   }
-  const dep = endOf(obj(raw.departure) ?? {}, "departure")
+  const depRaw = obj(raw.departure) ?? {}
   const arrRaw = obj(raw.arrival) ?? {}
+  const instant = (r: Record<string, unknown>, side: "departure" | "arrival") => {
+    const v = r[dateTimeKey(side)]
+    return typeof v === "string" ? Date.parse(v) : NaN
+  }
+  const near = [instant(depRaw, "departure"), instant(arrRaw, "arrival")]
+  const nearOf = (i: 0 | 1) => (Number.isFinite(near[i]) ? near[i] : near[1 - i])
+  const offsets = offsetsOf(depRaw, arrRaw, known, nearOf(0))
+  const dep = endOf(depRaw, "departure", offsets.departure, nearOf(0))
   const statusText = str(raw.flightStatus)
   const aircraft = obj(raw.aircraft)
   const prev = obj(raw.previousFlight)
@@ -169,7 +216,7 @@ export function parseFlightViewAnswer(json: unknown): FlightViewAnswer {
       status: statusOf(statusText),
       statusText,
       departure: dep,
-      arrival: { ...endOf(arrRaw, "arrival"), baggage: str(arrRaw.baggage) },
+      arrival: { ...endOf(arrRaw, "arrival", offsets.arrival, nearOf(1)), baggage: str(arrRaw.baggage) },
       aircraftType: str(aircraft?.code),
       aircraftName: str(aircraft?.name),
       previousFlight:
@@ -205,6 +252,7 @@ export async function fetchFlightView(
   departure?: string,
   timeoutMs = 7000,
   fetchImpl: typeof fetch = fetch,
+  known: KnownOffsets = {},
 ): Promise<FlightViewAnswer> {
   const path = flightViewPath(number, localDate, departure)
   if (!path) return { kind: "none" }
@@ -213,7 +261,7 @@ export async function fetchFlightView(
   const json = await res.json().catch(() => {
     throw new Error("Flight record answered something else")
   })
-  return parseFlightViewAnswer(json)
+  return parseFlightViewAnswer(json, known)
 }
 
 /**

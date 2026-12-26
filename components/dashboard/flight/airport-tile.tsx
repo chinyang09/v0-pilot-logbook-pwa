@@ -541,7 +541,7 @@ function CardPage({
         airport={brief.airports.get(icao)}
         info={brief.airportInfo[icao]}
         metar={b.metar}
-        arrivalMs={brief.duty.times.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
+        arrivalMs={brief.duty.expected.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
         weatherAsked={brief.weather.asked}
         nearby={near}
         nearPending={nearPending}

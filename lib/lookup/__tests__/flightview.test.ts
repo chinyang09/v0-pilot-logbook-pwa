@@ -92,6 +92,29 @@ describe("the flight-record service's answer", () => {
   })
 })
 
+describe("a record that does not say its offset (\"-00:00\", or no date-time at an end)", () => {
+  const flight = (name: string, known?: Parameters<typeof parseFlightViewAnswer>[1]) => {
+    const a = parseFlightViewAnswer(fixture(name), known)
+    if (a.kind !== "found") throw new Error(a.kind)
+    return a.flight
+  }
+  it("is never read as UTC: with nothing else known it gives no time", () => {
+    const f = flight("tr537-schedule-only.json")
+    expect([f.departure.scheduled, f.arrival.scheduled, f.departure.offsetMinutes]).toEqual([null, null, null])
+  })
+  it("takes the caller's offset, and works the other end out from the block", () => {
+    const f = flight("tr537-schedule-only.json", { departure: 420 })
+    expect([f.departure.scheduled, f.arrival.scheduled]).toEqual(["2026-12-27T02:05:00.000Z", "2026-12-27T04:10:00.000Z"])
+    // Singapore to London, fourteen hours on, back to Greenwich.
+    const lhr = flight("sq318-schedule-only.json", { departure: 480 })
+    expect([lhr.arrival.scheduled, lhr.arrival.offsetMinutes]).toEqual(["2026-12-28T19:10:00.000Z", 0])
+  })
+  it("works an end with no date-time out from the one that has it", () => {
+    const f = flight("tr288-one-end.json")
+    expect([f.departure.scheduled, f.arrival.scheduled]).toEqual(["2026-12-27T02:25:00.000Z", "2026-12-27T05:25:00.000Z"])
+  })
+})
+
 describe("asking it", () => {
   it("builds the path on the local date, the origin optional", () => {
     expect(flightViewPath("tr0288", "2026-12-15")).toBe("/v2/flight/TR/288?departureDate=2026-12-15")

@@ -182,8 +182,10 @@ export const lookup = {
    * aeroplane goes on to (the duty's last leg); without it only the return an
    * outbound pairs with is tried.
    */
-  flightGates: (number: string, date: string, out?: string, signal?: AbortSignal, onward?: boolean) =>
-    lookupGet("flight/gates", { number, date, out, ...(onward ? { onward: "1" } : {}) }, signal),
+  flightGates: (
+    q: { number: string; date: string; out?: string; dep?: string; tz?: number; onward?: boolean },
+    signal?: AbortSignal
+  ) => lookupGet("flight/gates", { ...q, tz: q.tz === undefined ? undefined : String(q.tz), onward: q.onward ? "1" : undefined }, signal),
   /**
    * Where an aeroplane is before `at` (ISO UTC; now when omitted): the flight
    * bringing it in — landed, airborne or not yet left, and its arrival gate —
