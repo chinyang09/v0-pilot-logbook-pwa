@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
-import { FreezeDetailPanel, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
+import { FreezeDetailPanel, onRecordOpened, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { DUAL_MONTH_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
@@ -65,7 +65,7 @@ const DETAIL_PLACEHOLDER: Record<string, string> = {
   "/airports": "Select an airport",
   "/crew": "Select a crew member",
   "/currencies": "Select a currency",
-  "/discrepancies": "Select a comparison or a note",
+  "/discrepancies": "Select a flight or a note",
   "/fdp": "Open the Legality Check",
   "/recently-deleted": "Select a deleted item",
   "/settings": "Select a section",
@@ -227,11 +227,25 @@ function AppShellContent({ children }: AppShellProps) {
 
   // A record opened while the open sidebar leaves room for one panel: the
   // sidebar closes, so the detail has its panel back (its page asked for it).
+  // On the TAP: a row the page had already lit (`useOpenBeside`), or one lit
+  // under a sidebar opened since, changes no selection, and an effect on the
+  // selection left an iPad held upright showing a lit row and no record.
+  // A stowed panel comes back the same way.
+  useEffect(
+    () =>
+      onRecordOpened(() => {
+        if (oneBesideSidebar) closeSidebar()
+        if (isDesktop) setDetailStowed(false)
+      }),
+    [oneBesideSidebar, closeSidebar, isDesktop],
+  )
+  // Arrived at by a link that names the record (the Summary's bell).
+  const linkedTo = searchParams.get("selected")
   useEffect(() => {
-    if (oneBesideSidebar && selectedId && selectionExplicit) closeSidebar()
-    // Only as a record is opened, not as the sidebar opens over one.
+    if (oneBesideSidebar && linkedTo) closeSidebar()
+    // Only as it is opened, not as the sidebar opens over it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId])
+  }, [linkedTo])
 
   // Refs for scroll-to-top tap zones
   const mainPanelRef = useRef<HTMLDivElement>(null)
@@ -534,8 +548,11 @@ function AppShellContent({ children }: AppShellProps) {
                 // panel's own large title stands, which then goes straight up.
                 // At 12 it began ON the divider, and the title landed flush
                 // against it (the owner's iPad, 27 Dec 2026).
-                // Expanded, it is the whole bar.
-                className={cn("header-bar-grid header-bar-grid-detail h-full min-w-0 cursor-pointer", detailWide ? "absolute inset-0 z-[3] bg-[var(--chrome)] px-4" : "flex-1 pl-7")}
+                // Expanded, it is the whole bar. With no panel under it (one
+                // panel beside the sidebar, a full-width page) its buttons
+                // stand past the screen's edge: hidden, or a keyboard's Tab
+                // reaches them and scrolls the whole shell across.
+                className={cn("header-bar-grid header-bar-grid-detail h-full min-w-0 cursor-pointer", detailWide ? "absolute inset-0 z-[3] bg-[var(--chrome)] px-4" : "flex-1 pl-7", !detailWide && (oneBesideSidebar || mainFullWidth) && "invisible")}
                 data-detail-region
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >

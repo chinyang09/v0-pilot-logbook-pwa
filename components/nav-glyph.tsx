@@ -59,6 +59,7 @@ const PIN = "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20
 const RIBBON = "m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"
 const GEAR =
   "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+const TRIANGLE = "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
 const BIN_BODY = "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6z"
 const BUBBLE = "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"
 const USERS_BACK = ["M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"] as const
@@ -115,6 +116,12 @@ const GLYPHS: Record<GlyphKey, Glyph> = {
     outline: [c("12", "12", "10"), ln("12", "12", "12", "6", "hour"), ln("12", "12", "16", "14", "minute")],
     body: [c("12", "12", "10")],
     cut: [ln("12", "12", "12", "6", "hour"), ln("12", "12", "16", "14", "minute")],
+  },
+  discrepancies: {
+    outline: [p(TRIANGLE), p("M12 9v4"), p("M12 17h.01")],
+    body: [p(TRIANGLE)],
+    cut: [p("M12 9v4"), p("M12 17h.01")],
+    root: "shake",
   },
   import: {
     outline: [p("m3 16 4 4 4-4", "down"), p("M7 20V4", "down"), p("m21 8-4-4-4 4", "up"), p("M17 4v16", "up")],
@@ -256,6 +263,8 @@ const ANIMS: Record<string, Motion> = {
   // Written the same way —
   // award: the medal swings on its ribbon.
   swing: { frames: [t("rotate(0deg)"), t("rotate(-10deg)"), t("rotate(8deg)"), t("rotate(-4deg)"), t("rotate(0deg)")], ms: 640, origin: "50% 0%", easing: IN_OUT },
+  // alert: a shake.
+  shake: { frames: [t("rotate(0deg)"), t("rotate(-9deg)"), t("rotate(8deg)"), t("rotate(-6deg)"), t("rotate(4deg)"), t("rotate(0deg)")], ms: 520, origin: "50% 85%", easing: IN_OUT },
   // import & export: one arrow down, the other up.
   down: { frames: [t("translateY(0)"), t("translateY(3px)"), t("translateY(0)")], ms: 520, easing: IN_OUT },
   up: { frames: [t("translateY(0)"), t("translateY(-3px)"), t("translateY(0)")], ms: 520, delay: 60, easing: IN_OUT },

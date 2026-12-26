@@ -32,7 +32,7 @@ import { FAST_SCROLL_TOP_KEY, FastScroll, generateAlphabetItemsFromList } from "
 import { PinnedSection } from "@/components/ui/pinned-section"
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail"
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import { flownByAircraft } from "@/lib/utils/flight-history"
@@ -638,7 +638,8 @@ export default function AircraftPage() {
     // renders into the detail panel; mobile additionally selects the sentinel
     // so the ?selected overlay opens with the same form.
     openCreatePanel()
-    if (!isDesktop) setSelectedAircraftReg(NEW_SENTINEL)
+    if (isDesktop) showDetailPanel()
+    else setSelectedAircraftReg(NEW_SENTINEL)
   }, [isDesktop, selectMode, router, addAircraftUrl, openCreatePanel, setSelectedAircraftReg])
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
@@ -654,7 +655,10 @@ export default function AircraftPage() {
   useEffect(() => {
     if (!wantsNew) return
     router.replace("/aircraft", { scroll: false })
-    if (isDesktop) openCreatePanel()
+    if (isDesktop) {
+      showDetailPanel()
+      openCreatePanel()
+    }
   }, [wantsNew, isDesktop, router, openCreatePanel])
 
   const showFavorites = !debouncedSearchQuery && favoriteAircraft.length > 0

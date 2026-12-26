@@ -55,6 +55,7 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Currencies", href: "/currencies", glyph: "currencies" },
       { label: "FDP", href: "/fdp", glyph: "fdp" },
+      { label: "Discrepancies", href: "/discrepancies", glyph: "discrepancies" },
     ],
   },
   {
@@ -79,14 +80,14 @@ export const navSections: NavSection[] = [
 
 /**
  * Pages reached FROM another, with no row of their own (the owner, 25 Dec
- * 2026): the account is a row at the top of Settings, and the discrepancies
- * are what an import leaves, a row on Import & Export. Their parent's row
- * stays lit while they are open, and their Back goes to where the pilot came
- * from, else to the parent (`useParentBack`).
+ * 2026): the account is a row at the top of Settings. The parent's row stays
+ * lit while it is open, and its Back goes to where the pilot came from, else
+ * to the parent (`useParentBack`). The discrepancies were one for two days,
+ * under Import & Export, and could not be found ("I don't see any
+ * discrepancies navigation anymore"): the logbook's own checks are there too.
  */
 export const PAGE_PARENT: Readonly<Record<string, string>> = {
   "/account": "/settings",
-  "/discrepancies": "/import",
 }
 
 /** Every page the nav leads to, in sidebar order, then the ones under them (warmed at idle alike). */

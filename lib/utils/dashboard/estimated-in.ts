@@ -170,8 +170,12 @@ export function estimateDutyIn(
     const seenGone = liveOut !== null || takeOff !== null
     // Not off blocks: a guess. Off on the pilot's word alone: the source still
     // reckons from its schedule, so it may only put the IN later.
+    // The schedule over again is no estimate, as for the departure: off blocks
+    // TR536 was "in at 0105" having left 11 late. Over the owner's flights 20
+    // to 40 minutes late it is 24 minutes out, the OUT and the block 10.
     const believed =
       estIn !== null &&
+      estIn !== schedIn &&
       (outMs === null || estIn > outMs) &&
       (byBlock === null || seenGone || (outKind === "actual" && estIn > byBlock))
     const landing = isoMs(t?.landing)

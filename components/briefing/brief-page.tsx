@@ -65,6 +65,12 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
   const zone = (display?.useZuluTime ?? true) ? "UTC" : undefined
   const [day, month, year] = f.depMs === null ? ["—", "", ""] : formatDayAt(f.depMs, zone, { weekday: false }).split(" ")
   const clock = (ms: number | null) => (ms === null ? "" : formatInstant(ms, display))
+  // The block gives way to the times and how late: on an iPad held upright the
+  // arrival ran off the card. A 12-hour clock takes half as much again.
+  const isLate = (f.lateMin ?? 0) >= DELAY_SAID_MIN
+  const long = clock(f.depMs).length > 6
+  const blockFrom = isLate ? (long ? "hidden @[18rem]/times:inline" : "hidden @[14rem]/times:inline") : long && "hidden @[13.5rem]/times:inline"
+  const schFrom = isLate ? (long ? "hidden @[20rem]/times:inline" : "hidden @[16.5rem]/times:inline") : long ? "hidden @[16.5rem]/times:inline" : "hidden @[13rem]/times:inline"
   const lands = progress?.offMs != null && total ? progress.offMs + total * 60_000 : null
   return (
     <section aria-label={`${f.number}, ${f.dep} to ${f.arr}`} className="rounded-xl border border-border bg-card px-4 py-3">
@@ -75,14 +81,14 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
             {month} {year}
           </p>
         </div>
-        <div className="min-w-0">
+        <div className="@container/times min-w-0">
           <div className="flex items-center gap-2 whitespace-nowrap text-[14px] tabular-nums max-[350px]:gap-1.5 max-[350px]:text-[13px]" suppressHydrationWarning>
             <span className="font-semibold text-foreground">{clock(f.depMs)}</span>
-            {(f.lateMin ?? 0) >= DELAY_SAID_MIN && <span className="-ml-0.5 font-semibold text-status-warning">+{formatDutyClock(f.lateMin!)}</span>}
+            {isLate && <span className="-ml-0.5 font-semibold text-status-warning">+{formatDutyClock(f.lateMin!)}</span>}
             <span aria-hidden className="h-px min-w-2 flex-1 bg-muted-foreground/40" />
             {f.depMs !== null && f.arrMs !== null && (
-              <span className="whitespace-nowrap text-foreground">
-                {spanText(Math.round((f.arrMs - f.depMs) / 60_000))} <span className="text-muted-foreground max-[350px]:hidden">sch</span>
+              <span className={cn("whitespace-nowrap text-foreground", blockFrom)}>
+                {spanText(Math.round((f.arrMs - f.depMs) / 60_000))} <span className={cn("text-muted-foreground", schFrom)}>sch</span>
               </span>
             )}
             <span aria-hidden className="h-px min-w-2 flex-1 bg-muted-foreground/40" />
