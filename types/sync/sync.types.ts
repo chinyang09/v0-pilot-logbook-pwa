@@ -53,12 +53,15 @@ export interface SyncQueueItem {
   changedFields?: string[];
   /** The record's `serverSeq` when the first collapsed edit was made. */
   baseSeq?: number;
+  /** Put back from the pilot's backup: made again even where the id was destroyed. */
+  restored?: boolean;
 }
 
 /** What an enqueue call knows about the edit, beyond the record itself. */
 export interface SyncChangeMeta {
   changedFields?: string[];
   baseSeq?: number;
+  restored?: boolean;
 }
 
 export interface SyncMeta {

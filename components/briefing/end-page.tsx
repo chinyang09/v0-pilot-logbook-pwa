@@ -16,6 +16,7 @@ import * as React from "react"
 import { ChevronDown, ChevronRight } from "lucide-react"
 import { RunwayDiagram, windWords } from "@/components/dashboard/flight/runway-diagram"
 import { skyOf, StationWeather } from "@/components/dashboard/flight/weather"
+import { usePreferences } from "@/components/providers/preferences-provider"
 import { Disclosure } from "@/components/ui/disclosure"
 import { refreshBriefingCaches, useBriefingNote, useRouteNotes } from "@/hooks/data/use-briefings"
 import { useAirportCode } from "@/hooks/use-airport-code"
@@ -35,6 +36,7 @@ import { runwayEnds } from "@/lib/runways/ends"
 import { cn } from "@/lib/utils"
 import { metarConditions, metarReadings } from "@/lib/weather/brief"
 import { runwayEndsFromGeo, windOn } from "@/lib/weather/runway-wind"
+import { stationLocal } from "@/lib/utils/station-local"
 import type { ProcedureRow } from "@/types/entities/briefing.types"
 import type { BriefModel } from "./brief-model"
 import { BriefCard, LimitBar, OpenRow, Step, StepValue } from "./brief-parts"
@@ -402,6 +404,35 @@ function DepartureSteps({ e, m }: { e: End; m?: BriefModel }) {
   )
 }
 
+/** When it lands, and what the clocks there say then: the PA's, and the pilot's own way home. */
+function Landing({ m }: { m: BriefModel }) {
+  const { display } = usePreferences().preferences
+  const { short } = useAirportCode()
+  const total = m.profile?.total
+  const { offMs, about, elapsedMin, page } = m.progress
+  const down = offMs !== null && elapsedMin === null && page === "arrival"
+  const lands = offMs !== null && total ? offMs + total * 60_000 : null
+  const f = m.b.flight
+  const at = down ? null : lands ?? m.times?.arrMs ?? null
+  const there = at === null || f.arrUtcOffsetMinutes == null ? null : stationLocal(at, { offsetHours: f.arrUtcOffsetMinutes / 60, code: short(f.arr), home: f.arr === "WSSS" }, display)
+  return (
+    <Step title="Landing">
+      {!down && (lands !== null || !!total) && (
+        <StepValue>
+          {lands !== null ? `${about ? "About " : ""}${m.clock(lands)}` : `${spanText(total!)} after take-off`}
+        </StepValue>
+      )}
+      {there && (
+        <p className={cn("mt-0.5", muted)}>
+          {lands === null ? `Due ${m.clock(at!)} · ` : ""}
+          {there}
+        </p>
+      )}
+      {!m.from && <LimitBar label="LW" value={m.a.plan.lwKg} max={m.b.weights.lw.max} />}
+    </Step>
+  )
+}
+
 function ArrivalSteps({ e, m }: { e: End; m?: BriefModel }) {
   const tod = e.b?.navlog.find((p) => p.name === "TOD")
   const offMs = m?.progress.offMs ?? null
@@ -421,8 +452,8 @@ function ArrivalSteps({ e, m }: { e: End; m?: BriefModel }) {
       </Step>
       <Step title="Approach">
         <OwnNoteFor e={e} row="app" label="Approach" />
-        {m && !m.from && <LimitBar label="LW" value={m.a.plan.lwKg} max={m.b.weights.lw.max} />}
       </Step>
+      {m && <Landing m={m} />}
       <Step title="Taxi In" last>
         <Taxi e={e} m={m} row="taxiIn" atMs={m?.times?.arrMs} />
       </Step>

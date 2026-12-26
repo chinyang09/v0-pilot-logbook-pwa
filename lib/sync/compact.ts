@@ -55,6 +55,7 @@ export function compactSyncQueue(queue: SyncQueueItem[]): SyncQueueItem[] {
       type: finalType,
       ...(changedFields !== undefined ? { changedFields } : {}),
       ...(baseSeq !== undefined ? { baseSeq } : {}),
+      ...(operations.some((op) => op.restored) ? { restored: true } : {}),
     })
   }
   return compacted

@@ -7,6 +7,7 @@ import type { SyncCollection } from "@/types/sync/sync.types"
 import { compareAuthorship, toTimestamp } from "../authorship"
 import { isSyncCollection } from "../schema"
 import { diffFields, sameValue } from "../changes"
+import { mergeParts } from "../merge-parts"
 
 export interface PushItem {
   id: string
@@ -19,6 +20,8 @@ export interface PushItem {
   changedFields?: string[]
   /** The server version the edit was made against. */
   baseSeq?: number
+  /** Put back from the pilot's own backup (`lib/backup/`). */
+  restored?: boolean
 }
 
 export interface PushItemResult {
@@ -159,7 +162,9 @@ export function decidePush(
     // its bookmark did nothing. A device that HAD the record (base > 0) and
     // missed its purge is still turned away.
     const created = item.type === "create" || (item.type === "update" && item.baseSeq === 0)
-    if (created && isRecreatable(item)) return "insert"
+    // Put back from the pilot's backup: asked for by name, so the tombstone is
+    // what is out of date. Refused, the restored record was deleted again here.
+    if (created && (isRecreatable(item) || item.restored === true)) return "insert"
     return "rejected"
   }
   if (!existing) return "insert"
@@ -210,7 +215,8 @@ export function readFieldVersions(doc: Record<string, unknown> | undefined): Fie
  * - nobody else changed it since the client's base → take the client's value
  * - ANOTHER device changed it since that base, to a different value → a
  *   genuine conflict: the later edit wins (device id breaks a tie), and the
- *   losing value is returned so it can be recorded
+ *   losing value is returned so it can be recorded. The pilot's NOTES keep
+ *   both sides instead (`mergeParts`)
  *
  * A change since the base made by the SAME device is its own history (an edit
  * whose push was confirmed before this one was queued), not a conflict.
@@ -226,6 +232,7 @@ export function applyFieldPatch(args: {
   deviceId: string
   editedAt: number
   seq: number
+  collection?: SyncCollection
 }): {
   doc: Record<string, unknown>
   fieldVersions: FieldVersions
@@ -244,7 +251,7 @@ export function applyFieldPatch(args: {
 
   for (const field of [...new Set(args.fields)]) {
     if (UNPATCHABLE.has(field)) continue
-    const next = incoming[field]
+    let next = incoming[field]
     if (sameValue(existing[field], next)) continue
 
     const version = fieldVersions[field]
@@ -263,6 +270,12 @@ export function applyFieldPatch(args: {
         incomingBy: deviceId,
         incomingAt: editedAt,
       })
+      const both = mergeParts(args.collection, field, incomingWins ? next : existing[field], incomingWins ? existing[field] : next)
+      if (both !== undefined) {
+        if (sameValue(existing[field], both)) continue
+        next = both
+        take = true
+      }
     }
     if (!take) continue
     if (next === undefined) delete doc[field]

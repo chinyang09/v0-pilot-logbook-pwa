@@ -75,6 +75,8 @@ import type { NormalizedDocument } from "@/lib/utils/parsers/types";
 import { ImportReviewModalV2 } from "./import-review-modal-v2";
 import { ImportStatusDialog, type ImportStage } from "./import-status-dialog";
 import { useRouter } from "next/navigation";
+import { appAlert, appConfirm } from "@/lib/utils/app-alert";
+import { formatDayAt } from "@/lib/utils/date";
 import { showToast } from "@/lib/utils/undo-toast";
 import { isBriefingFile } from "@/lib/briefing/import";
 import { importBriefingFiles } from "@/lib/briefing/import-files";
@@ -319,6 +321,36 @@ export function ImportFlow({ context = "shared", onComplete, request, onBusyChan
       setDocuments([]);
       setErrorMsg(null);
       setBusy(true);
+
+      // ---- The app's own backup (lib/backup/) ----
+      // Adds what is missing, once the pilot has read what that is.
+      const backup = files.find((f) => /\.json$/i.test(f.name));
+      if (backup) {
+        try {
+          if (files.length > 1) throw new Error("Restore a backup on its own.");
+          const [{ readBackup, restoreAdds }, { readyRestore, applyRestore }] = await Promise.all([import("@/lib/backup/backup"), import("@/lib/backup/store")]);
+          const file = readBackup(await backup.text());
+          const plan = await readyRestore(file);
+          const adds = restoreAdds(plan);
+          const made = `Backup of ${formatDayAt(file.madeAt)}${file.callsign ? ` · ${file.callsign}` : ""}`;
+          const kept = [
+            plan.differ ? `${plan.differ} changed since stay as they are.` : "",
+            plan.binned ? `${plan.binned} in the Bin stay there.` : "",
+          ].filter(Boolean).join(" ");
+          if (!adds) {
+            await appAlert({ title: "Nothing Is Missing", message: `${made}. ${kept || "Everything in it is already here."}` });
+          } else if (await appConfirm({ title: "Restore What Is Missing?", message: `${made}. Adds ${adds}. ${kept}`.trim(), confirmLabel: "Restore" })) {
+            await applyRestore(plan);
+            await Promise.all([refreshAllData(), refreshBriefingCaches()]);
+            showToast(`Restored ${adds}`);
+          }
+        } catch (error) {
+          await appAlert({ title: "Couldn't Restore", message: error instanceof Error ? error.message : "The backup could not be read." });
+        }
+        setBusy(false);
+        onResetPicker();
+        return;
+      }
 
       // ---- Briefing packages (lib/briefing/) ----
       // The company's OFP + NOTAM package for a flight: read, kept and

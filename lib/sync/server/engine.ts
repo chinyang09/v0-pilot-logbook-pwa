@@ -251,6 +251,7 @@ async function pushCollection(
               deviceId: typeof item.data.deviceId === "string" ? item.data.deviceId : "",
               editedAt: editTime(item, now),
               seq: 0, // stamped once the seq is reserved
+              collection,
             })
             if (patch.applied.length === 0) {
               return { kind: "unchanged", item, existing: existing!, conflicts: patch.conflicts }

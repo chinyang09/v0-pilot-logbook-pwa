@@ -161,6 +161,7 @@ export async function enqueueManyInTransaction(
     retryCount: 0,
     ...(it.type !== "delete" && it.changedFields !== undefined ? { changedFields: it.changedFields } : {}),
     ...(it.baseSeq !== undefined ? { baseSeq: it.baseSeq } : {}),
+    ...(it.restored ? { restored: true } : {}),
   }));
   await userDb.syncQueue.bulkPut(rows);
 }

@@ -143,7 +143,9 @@ export async function putManyWithSync<T extends SyncableEntity>(
   table: Table<T>,
   tableName: SyncableTableName,
   entities: T[],
-  type: "create" | "update" = "create"
+  type: "create" | "update" = "create",
+  /** Put back from a backup: made again even where the id was destroyed (`decidePush`). */
+  { restored }: { restored?: boolean } = {}
 ): Promise<T[]> {
   if (entities.length === 0) return []
 
@@ -186,7 +188,7 @@ export async function putManyWithSync<T extends SyncableEntity>(
               baseSeq: prior.serverSeq ?? 0,
             }
           : type === "create"
-            ? { type, collection: tableName, data, changedFields: [] }
+            ? { type, collection: tableName, data, changedFields: [], ...(restored ? { restored } : {}) }
             : // An UPDATE of a row this device does not hold (another device
               // created it). As a whole record it REPLACED the stored document,
               // clearing every key the import does not carry — a comparison's

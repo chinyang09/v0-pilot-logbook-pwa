@@ -7,6 +7,8 @@
  * from the file (`import-flow.tsx`). Export is a card of its own under it:
  * the logbook as pages to print and sign (`logbook-pdf.ts`) or a CSV file
  * (`logbook-csv.ts`), the hours named as the pilot's logbook rules name them.
+ * Everything as one file (`lib/backup/`), dropped on the same zone to put back
+ * what is missing: the server's plan keeps no backups.
  * Where a report and the logbook differ is a page of its own, a row under the
  * import that found it. Between them, the months ahead as a pilot reads a new roster, what the last
  * report changed, and the next days as a message for home.
@@ -16,7 +18,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ChevronRight, Download, FileText, FileUp, GitCompareArrows, Loader2 } from "lucide-react"
+import { Archive, ChevronRight, Download, FileText, FileUp, GitCompareArrows, Loader2 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { FormSection } from "@/components/ui/form-section"
 import { useImportPicker } from "@/components/import/unified-import-button"
@@ -33,6 +35,7 @@ import { useExperience } from "@/hooks/data/use-experience"
 import { resolveSpan } from "@/lib/utils/calendar-period"
 import { monthsBefore } from "@/lib/utils/experience"
 import { pickSelfCard } from "@/lib/utils/self-card"
+import { useAuth } from "@/components/providers/auth-provider"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
 import { DocumentChangesList, RosterChangesList } from "@/components/import/roster-changes"
@@ -56,11 +59,22 @@ function saveFile(name: string, data: string | Uint8Array, type: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+/** When this device last made a backup. */
+const BACKUP_AT = "ooo:backup-at"
+function lastBackup(): number | null {
+  try {
+    return Number(localStorage.getItem(BACKUP_AT)) || null
+  } catch {
+    return null
+  }
+}
+
 const READS = [
   ["Crew Schedule Report", "PDF or CSV"],
   ["Crew Logbook Report", "PDF or CSV"],
   ["Briefing Package", "PDF"],
   ["LogTen Pro Export", "TXT"],
+  ["Your Backup", "JSON"],
 ] as const
 
 /** The whole of it, the last twelve months, or a calendar year ("2026"). */
@@ -96,6 +110,21 @@ export default function ImportPage() {
     const hint = "Earlier hours brought forward"
     return [{ value: "all", label: "Whole Logbook" }, { value: "months", label: "Last 12 Months", hint }, ...years.map((y) => ({ value: y, label: y, hint: y === years[years.length - 1] ? undefined : hint }))]
   }, [flights])
+  const { user } = useAuth()
+  const [backedUp, setBackedUp] = useState(() => lastBackup())
+  const backUp = async () => {
+    try {
+      const [{ backupName }, { takeBackup }] = await Promise.all([import("@/lib/backup/backup"), import("@/lib/backup/store")])
+      const file = await takeBackup(user?.callsign)
+      saveFile(backupName(file.madeAt), JSON.stringify(file), "application/json")
+      localStorage.setItem(BACKUP_AT, String(file.madeAt))
+      setBackedUp(file.madeAt)
+      showToast(`Backup made · ${file.data.flights?.length ?? 0} flights`)
+    } catch (err) {
+      console.error("[Export] Backup failed:", err)
+      showToast("Couldn't make the backup")
+    }
+  }
   const [printing, setPrinting] = useState(false)
   const codes = useAirportCode()
   const printLogbook = async (part: Part) => {
@@ -214,13 +243,27 @@ export default function ImportPage() {
                   type="button"
                   onClick={exportLogbook}
                   disabled={entries === 0}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+                  className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
                 >
                   <Download className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">Logbook as CSV</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown not included` : ""}`}
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void backUp()}
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
+                >
+                  <Archive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium">Full Backup</span>
+                    <span className="block truncate text-xs text-muted-foreground" suppressHydrationWarning>
+                      {backedUp ? `Last made ${formatDayAt(backedUp)}` : "Crew, notes and signatures too"}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
