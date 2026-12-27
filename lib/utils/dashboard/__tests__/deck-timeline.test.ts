@@ -77,6 +77,13 @@ describe("choosableOf — a duty whose end is not known keeps the pointer (the o
     expect(c[0].endMs).toBe(h(4))
     expect(selectAt(c, h(5))).toBe("b")
   })
+  it("keeps a flight duty just flown until the rest from it commences, never into the next", () => {
+    const flown = { id: "a", startMs: h(0), endMs: h(4), kind: "flight" }
+    const c = choosableOf([flown, blocks[1]])
+    expect(selectAt(c, h(4.9))).toBe("a")
+    expect(selectAt(c, h(5))).toBe("b")
+    expect(choosableOf([flown, { id: "b", startMs: h(4.5), endMs: h(6), kind: "standby" }])[0].endMs).toBe(h(4.5))
+  })
   it("reaches the last open duty to no end", () => {
     expect(choosableOf([blocks[0]])[0].endMs).toBe(Infinity)
   })

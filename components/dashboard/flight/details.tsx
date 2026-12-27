@@ -327,7 +327,7 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
         ],
       },
       ...(est ? [est] : []),
-      ...(duty.index === 0 ? restAfterRow() : []),
+      ...restAfterRow(),
     ]
   }
   /**
@@ -341,7 +341,8 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
     const { rest: r, next: n } = a
     const live = duty.estimate?.kind !== "scheduled"
     const tight = live && r.status === "tight"
-    if (!duty.current && r.compliant !== false && !tight) return []
+    // Just flown (behind the default), it is what comes next.
+    if (duty.index === 0 && !duty.current && r.compliant !== false && !tight) return []
     const min = r.minimumMinutes === undefined ? formatDutyClock(r.requiredMinutes ?? 0) : restMinimumText({ requiredMinutes: r.requiredMinutes ?? 0, minimumMinutes: r.minimumMinutes, withNight: r.withNight ?? false })
     return [
       {

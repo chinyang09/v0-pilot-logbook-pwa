@@ -1,9 +1,4 @@
-/**
- * The duty band's one line under the chain says what is TRUE: the next leg's
- * aeroplane when it was found, and otherwise which of "checking", "not asked",
- * "failed" or "not published" it is — a failure never reads as a gate that is
- * merely late.
- */
+/** Each leg's gates: published, last seen, or taken across a short turn. */
 
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -21,56 +16,12 @@ const lookups = (over: Partial<DutyLookups>): DutyLookups => ({
   inbound: null,
   inboundRegistration: "9V-NCA",
   inboundFlightId: "a",
-  onward: null,
+  onward: {},
   ...over,
 })
-const line = (l: DutyLookups | null, loading = false) => describeDuty(legs, l, loading, () => {}).line
 
-describe("the duty band's line", () => {
-  it("names the aeroplane where it was found", () => {
-    const now = Date.parse("2026-10-30T03:30:00Z")
-    const l = lookups({
-      inbound: {
-        status: "done",
-        checkedAt: now,
-        whereabouts: {
-          registration: "9V-NCA",
-          inbound: {
-            flightNumber: "TR289",
-            status: "landed",
-            origin: { icao: "WADD", iata: "DPS" },
-            destination: { icao: "WSSS", iata: "SIN" },
-            departure: "2026-10-30T00:30:00Z",
-            scheduledDeparture: "2026-10-30T00:10:00Z",
-            arrival: "2026-10-30T03:00:00Z",
-            arrivalGate: "D41",
-            arrivalTerminal: "1",
-          },
-          next: null,
-        } as never,
-      },
-    })
-    expect(line(l)).toBe("9V-NCA · TR289 from WADD · Gate D41 · STD 00:10Z · Landed 03:00Z · 30m ago")
-    // Once the leg's own gate is drawn under its stop, it is not said twice.
-    expect(line({ ...l, gates: { a: gates("D41", "") } })).toBe("9V-NCA · TR289 from WADD · STD 00:10Z · Landed 03:00Z · 30m ago")
-  })
-
-  it("says checking while it asks, and not asked when it has not", () => {
-    expect(line(null, true)).toBe("Checking gates and aircraft…")
-    expect(line(null)).toBe("Gates and aircraft not checked yet")
-  })
-
-  it("never calls a failure late", () => {
-    expect(line(lookups({ inbound: { status: "failed" } }))).toMatch(/unavailable/)
-    expect(line(lookups({ inboundRegistration: "", inboundFlightId: null, gates: { a: { status: "failed" }, b: { status: "failed" } } }))).toMatch(
-      /unavailable/
-    )
-  })
-
-  it("tells published gates from none yet when there is no aeroplane to ask after", () => {
-    const noAircraft = { inboundRegistration: "", inboundFlightId: null }
-    expect(line(lookups({ ...noAircraft, gates: { a: gates("C11", ""), b: gates("", "") } }))).toBe("Gates on the route above")
-    expect(line(lookups({ ...noAircraft, gates: { a: gates("", ""), b: gates("", "") } }))).toBe("Gates not published yet")
+describe("each leg's gates", () => {
+  it("are the published ones, blank until then", () => {
     expect(describeDuty(legs, lookups({ gates: { a: gates("C11", "") } }), false, () => {}).legGates).toEqual([
       { dep: "C11", arr: "" },
       { dep: "", arr: "" },
@@ -80,20 +31,16 @@ describe("the duty band's line", () => {
   it("draws the gate last seen at an end the lookups leave blank — offline, or a flown leg", () => {
     const seen = { [`a:dep`]: { gate: "C11", at: 1 }, [`b:arr`]: { gate: "D41", at: 1 } }
     // Not asked at all (a flown duty), and asked but failed (offline in the air).
-    expect(describeDuty(legs, null, false, () => {}, undefined, seen).legGates).toEqual([
+    expect(describeDuty(legs, null, false, () => {}, seen).legGates).toEqual([
       { dep: "C11", arr: "" },
       { dep: "", arr: "D41" },
     ])
-    expect(describeDuty(legs, lookups({ gates: { a: { status: "failed" }, b: gates("E2", "") } }), false, () => {}, undefined, seen).legGates).toEqual([
+    expect(describeDuty(legs, lookups({ gates: { a: { status: "failed" }, b: gates("E2", "") } }), false, () => {}, seen).legGates).toEqual([
       { dep: "C11", arr: "" },
       { dep: "E2", arr: "D41" },
     ])
     // A gate published now wins over the one seen before.
-    expect(describeDuty(legs, lookups({ gates: { a: gates("C12", "") } }), false, () => {}, undefined, seen).legGates[0].dep).toBe("C12")
-  })
-
-  it("says so when the registration has no flights", () => {
-    expect(line(lookups({ inbound: { status: "missing" } }))).toBe("9V-NCA · no recent flights found")
+    expect(describeDuty(legs, lookups({ gates: { a: gates("C12", "") } }), false, () => {}, seen).legGates[0].dep).toBe("C12")
   })
 })
 

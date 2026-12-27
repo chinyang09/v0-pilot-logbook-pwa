@@ -191,8 +191,8 @@ export const lookup = {
    * bringing it in — landed, airborne or not yet left, and its arrival gate —
    * and the one it flies after that.
    */
-  aircraftWhereabouts: (reg: string, at?: string, signal?: AbortSignal) =>
-    lookupGet("aircraft/whereabouts", { reg, at }, signal),
+  aircraftWhereabouts: (reg: string, at?: string, own: { before?: string; after?: string } = {}, signal?: AbortSignal) =>
+    lookupGet("aircraft/whereabouts", { reg, at, before: own.before || undefined, after: own.after || undefined }, signal),
   /** Every airline the source keeps, for the ones the app's own list lacks (`lib/airlines/airlines.ts`). */
   airlines: (signal?: AbortSignal) => lookupGet("airlines", {}, signal),
   /** An airline's fleet by type (`airlineCodes` gives both its designators). */

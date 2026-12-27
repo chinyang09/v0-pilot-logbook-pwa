@@ -15,6 +15,7 @@
  */
 
 import { doneBetween, ROLLING_WINDOWS, rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import { REST_STARTS_AFTER_DUTY_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { DEFAULT_FTL_LIMITS, type FTLLimits } from "@/types/entities/roster.types"
 
@@ -27,6 +28,9 @@ export interface Selectable {
   endMs: number
 }
 
+/** How long after its sign-off a flight duty is still what the deck is about: until the rest from it commences. */
+export const FLOWN_LINGERS_MS = REST_STARTS_AFTER_DUTY_MIN * 60_000
+
 /**
  * What the pointer can select, from the timeline's blocks in time order. A
  * block whose end is not KNOWN (`open`: begun, a sector not on blocks, no
@@ -35,11 +39,15 @@ export interface Selectable {
  * pointer there still selects it rather than the duty after (the owner, Nov
  * 2026: "decouple rest from duty … we can only safely go to next flight with
  * in time logged or … landed and gate in").
+ *
+ * A FLIGHT duty keeps it an hour past its sign-off, until the rest from it
+ * commences: as the aeroplane parks the pilot asks who takes it on and puts the
+ * leg in order, and the deck was on tomorrow's flight by then (27 Dec 2026).
  */
-export function choosableOf(blocks: readonly (Selectable & { open?: boolean })[]): Selectable[] {
+export function choosableOf(blocks: readonly (Selectable & { open?: boolean; kind?: string })[]): Selectable[] {
   const out: Selectable[] = blocks.map((b) => ({ id: b.id, startMs: b.startMs, endMs: b.endMs }))
   for (let i = 0; i < out.length; i++) {
-    if (!blocks[i].open) continue
+    if (!blocks[i].open && blocks[i].kind !== "flight") continue
     let next = Infinity
     for (let j = i + 1; j < out.length; j++) {
       if (out[j].startMs > out[i].startMs) {
@@ -47,7 +55,7 @@ export function choosableOf(blocks: readonly (Selectable & { open?: boolean })[]
         break
       }
     }
-    out[i].endMs = Math.max(out[i].endMs, next)
+    out[i].endMs = blocks[i].open ? Math.max(out[i].endMs, next) : Math.max(out[i].endMs, Math.min(next, out[i].endMs + FLOWN_LINGERS_MS))
   }
   return out
 }

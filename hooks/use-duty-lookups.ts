@@ -1,8 +1,8 @@
 "use client"
 
 /**
- * The gates of every leg of one duty, and where the aeroplane for its FIRST
- * leg is — the two things a pilot wants on the way in — in ONE cached answer
+ * The gates of every leg of one duty, and where the aeroplane for its next
+ * new one is — the two things a pilot wants on the way in — in ONE cached answer
  * that the dashboard's duty band and the duty panel share.
  *
  * It asks only while `active` (the band: on screen, and the duty close
@@ -12,8 +12,9 @@
  * nothing, and coming back to it asks about the duty as it now stands rather
  * than showing a stale "nothing yet".
  *
- * The aeroplane asked after is the next leg still to fly (`inboundLeg`) — on
- * duty, a later leg can be another tail. Nothing is stored: a gate is published late
+ * The aeroplane asked after is the next one the pilot TAKES OVER
+ * (`inboundLeg`), and what each one flies after they leave it (`onward`).
+ * Nothing is stored: a gate is published late
  * and moves, and the aeroplane moves by the minute, so the answer lives in
  * SWR's memory only (`lookup:` keys, which a sync refresh does not touch) and
  * `refresh` reads it again.
@@ -26,7 +27,7 @@ import { useDeckFlights } from "@/hooks/data/use-flights"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber, type FlightGates, type FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
-import { dutyFlights, inboundLeg, legArrivalIso, legDepartureIso, outboundOf } from "@/lib/utils/dashboard/duty-flights"
+import { dutyFlights, handsOver, inboundLeg, legArrivalIso, legDepartureIso, outboundOf } from "@/lib/utils/dashboard/duty-flights"
 import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
 import { estimateDutyIn, type DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -41,12 +42,13 @@ export interface DutyLookups {
   inboundRegistration: string
   inboundFlightId: string | null
   /**
-   * Where the aeroplane goes after the duty's LAST leg — its `next` is the
-   * flight that takes it over (the owner: to init the MCDU for that crew and
-   * to know when they report at the aircraft, its STD less an hour, which
-   * decides whether to secure it).
+   * Where the aeroplane goes after the pilot leaves it, by the id of the leg
+   * they leave it after (`handsOver`: the duty's last, or the one before a
+   * change of aeroplane) — its `next` is the flight that takes it over (the
+   * owner: to init the MCDU for that crew and to know when they report at the
+   * aircraft, its STD less an hour, which decides whether to secure it).
    */
-  onward: WhereaboutsAnswer | null
+  onward: Record<string, WhereaboutsAnswer>
   /**
    * The aeroplane a leg the logbook has no registration for is flying, found
    * through a CONNECTING flight (the owner, Nov 2026: "we already know the
@@ -65,14 +67,14 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
   const gateAnswers = await Promise.all(
     legs.map(async (f, i): Promise<[string, GateState] | null> => {
       if (normalizeFlightNumber(f.flightNumber || "").length < 3 || !f.date) return null
-      // The last leg's onward flight is looked for among the departures after it.
+      // Where the pilot leaves the aeroplane, its onward flight is looked for among the departures after it.
       const answer = await lookup.flightGates({
         number: f.flightNumber,
         date: f.date,
         out: f.scheduledOut || undefined,
         dep: f.departureIata || undefined,
         tz: Number.isFinite(f.departureTimezone) ? Math.round(f.departureTimezone * 60) : undefined,
-        onward: i === legs.length - 1,
+        onward: handsOver(legs, i),
       })
       return [f.id, answer.ok ? { status: "done", gates: answer.data } : { status: answer.status === 404 ? "missing" : "failed" }]
     }),
@@ -116,23 +118,32 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
   )
   const regOf = (f: FlightLog | null | undefined) => (f ? known(f) || viaConnection[f.id]?.registration || "" : "")
 
-  // 3. Where the aeroplane is: before the next leg still to fly, and after the last.
-  const first = inboundLeg(legs, regOf)
-  const last = legs[legs.length - 1]
+  // 3. Where the next aeroplane to take over is, and what each one flies after us.
+  const first = inboundLeg(legs, regOf, (f) => {
+    const g = gates[f.id]
+    return g?.status === "done" && !!(g.gates.times?.actualDeparture || g.gates.times?.takeOff)
+  })
   const firstReg = regOf(first)
-  const lastReg = regOf(last) || firstReg
-  const lastArrives = last ? legArrivalIso(last) : null
+  const whereabouts = (reg: string, at: string | null, own: { before?: string; after?: string }) =>
+    lookup.aircraftWhereabouts(reg, at ?? undefined, own).then(whereaboutsAnswer)
+  // A leg with no aeroplane named yet is flown on the one before it.
+  const regAt = (i: number): string => (i < 0 ? "" : regOf(legs[i]) || regAt(i - 1))
   const [inbound, onward] = await Promise.all([
-    first && firstReg ? lookup.aircraftWhereabouts(firstReg, legDepartureIso(first) ?? undefined).then(whereaboutsAnswer) : null,
-    // At the last leg's arrival the flight it last departed on is ours; the one after is the onward.
-    lastReg && lastArrives ? lookup.aircraftWhereabouts(lastReg, lastArrives).then(whereaboutsAnswer) : null,
+    first ? whereabouts(firstReg, legDepartureIso(first), { before: first.flightNumber }) : null,
+    Promise.all(
+      legs.map(async (f, i): Promise<[string, WhereaboutsAnswer] | null> => {
+        const at = legArrivalIso(f)
+        const reg = regAt(i)
+        return handsOver(legs, i, regOf) && reg && at ? [f.id, await whereabouts(reg, at, { after: f.flightNumber })] : null
+      }),
+    ),
   ])
   return {
     gates,
     inbound,
     inboundRegistration: firstReg,
     inboundFlightId: first?.id ?? null,
-    onward,
+    onward: Object.fromEntries(onward.filter((e): e is [string, WhereaboutsAnswer] => !!e)),
     viaConnection,
   }
 }

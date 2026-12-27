@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { outboundOf, dutyFlights, dutySectorsOf, inboundLeg, legDepartureIso } from "../duty-flights"
+import { outboundOf, dutyFlights, dutySectorsOf, handsOver, inboundLeg, legDepartureIso, sameAeroplane } from "../duty-flights"
 
 const at = Date.parse("2026-10-30T01:25:00Z")
 const leg = (id: string, scheduledOut: string, over: Partial<FlightLog> = {}) =>
@@ -46,12 +46,36 @@ describe("a duty's legs", () => {
     expect(legs.map((l) => l.id)).toEqual(["out", "back"])
   })
 
-  it("ask after the next leg still to fly, else the first", () => {
-    const flown = leg("out", "02:25", { aircraftReg: "9V-NCA", outTime: "02:31" })
-    const next = leg("back", "06:20", { aircraftReg: "9V-NCB" })
-    expect(inboundLeg([flown, next])?.id).toBe("back")
-    expect(inboundLeg([flown])?.id).toBe("out")
-    expect(inboundLeg([leg("x", "02:25")])).toBeNull()
+  const turn = (id: string, scheduledOut: string, aircraftReg: string, from: string, to: string, over: Partial<FlightLog> = {}) =>
+    leg(id, scheduledOut, { aircraftReg, departureIcao: from, arrivalIcao: to, ...over })
+
+  it("ask after the aeroplane the pilot takes over, never the one they came in on", () => {
+    const out = turn("out", "02:25", "9V-NCE", "WSSS", "VVTS")
+    const back = turn("back", "06:20", "9VNCE", "VVTS", "WSSS")
+    expect(inboundLeg([out, back])?.id).toBe("out")
+    // TR537, the owner on the ground at VVTS: TR536 landing was their own.
+    expect(inboundLeg([{ ...out, outTime: "02:31" }, back])).toBeNull()
+    expect(inboundLeg([out, back], undefined, (f) => f.id === "out")).toBeNull()
+    expect(inboundLeg([turn("x", "02:25", "", "WSSS", "VVTS")])).toBeNull()
+    expect([handsOver([out, back], 0), handsOver([out, back], 1)]).toEqual([false, true])
+  })
+
+  it("on four sectors with a change of aeroplane, ask after the second one, and what the first flies next", () => {
+    const four = [
+      turn("1", "00:10", "9V-NCE", "WSSS", "WMKK", { outTime: "00:12" }),
+      turn("2", "02:00", "9V-NCE", "WMKK", "WSSS"),
+      turn("3", "04:30", "9V-TRA", "WSSS", "WBGG"),
+      turn("4", "07:00", "9V-TRA", "WBGG", "WSSS"),
+    ]
+    expect(inboundLeg(four)?.id).toBe("3")
+    expect(four.map((_, i) => handsOver(four, i))).toEqual([false, true, false, true])
+    // One not named yet is no change of aeroplane.
+    const unnamed = [four[0], four[1], { ...four[2], aircraftReg: "" }, four[3]]
+    expect(unnamed.map((_, i) => handsOver(unnamed, i))).toEqual([false, false, false, true])
+    // Riding home: the last one flown is handed over, the ride is not.
+    const home = [four[0], { ...four[1], aircraftReg: "", entryType: "positioning" as const }]
+    expect(home.map((_, i) => handsOver(home, i))).toEqual([true, false])
+    expect(sameAeroplane(four[1], { ...four[2], departureIcao: "WMKK" })).toBe(false)
   })
 
   it("departs at its scheduled OUT on its UTC date", () => {

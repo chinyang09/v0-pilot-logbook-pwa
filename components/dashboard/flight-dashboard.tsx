@@ -71,7 +71,8 @@ import { loggedTypeFor } from "@/lib/utils/dashboard/logged-type"
 import { gateKey } from "@/lib/utils/dashboard/gate-changes"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
-import { limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
+import { FLOWN_LINGERS_MS, limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
+import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { onPushShift } from "@/hooks/use-push-shift"
@@ -480,7 +481,15 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   }, [allDutyPeriods, selectable, defaultAt, defaultId])
   const defaultIndex = defaultAt === null ? choices.length : choices.findIndex((c) => (defaultId && c.period?.id === defaultId) || (!c.period && c.atMs === defaultAt))
   const pickedIndex = chosenId === null ? -1 : choices.findIndex((c) => c.period?.id === chosenId)
-  const at = pickedIndex >= 0 ? pickedIndex : defaultIndex
+  // Just flown, and the rest from it not begun: still what the page is about
+  // (`choosableOf` holds the timeline's pointer to it alike).
+  const flown = !onDuty && !sbyNow ? status.duty.justFinished : null
+  const flownIndex =
+    flown && now < Math.max(flown.debriefMs, flown.endMs + POST_FLIGHT_CHECK_MIN * 60_000) + FLOWN_LINGERS_MS
+      ? choices.findIndex((c) => c.period?.id === flown.id && hasFlying(c.period))
+      : -1
+  const at = pickedIndex >= 0 ? pickedIndex : flownIndex >= 0 ? flownIndex : defaultIndex
+  const justFlown = flownIndex >= 0 && at === flownIndex
   const choice = choices[at] ?? null
   // Steps from the default: 0 the duty in progress or next, above it a later
   // duty, below it one already flown.
@@ -580,8 +589,8 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // What that IN leaves of the rest before the NEXT duty: late tonight is
   // short tomorrow, and nothing said so until the duty was over.
   const restAfter = React.useMemo(
-    () => (index === 0 && !standby && !unlogged && estimate && choice?.period ? restToNext(blocks, choice.period.id, estimate.ms) : null),
-    [blocks, index, standby, unlogged, estimate, choice],
+    () => ((index === 0 || justFlown) && !standby && !unlogged && estimate && choice?.period ? restToNext(blocks, choice.period.id, estimate.ms) : null),
+    [blocks, index, justFlown, standby, unlogged, estimate, choice],
   )
   // A later duty read while one is being flown: its rest as the logbook's OUTs
   // now leave it, not as the roster had it.
@@ -604,11 +613,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const info = React.useMemo(
     () =>
       lookupsClose && lookups.legs.length > 0
-        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, codes.short)
+        ? describeDuty(lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, seenGates)
         : legs.length > 0
-          ? describeDuty(legs, null, false, lookups.refresh, display, seenGates, codes.short)
+          ? describeDuty(legs, null, false, lookups.refresh, seenGates)
           : null,
-    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, display, seenGates, legs, codes],
+    [lookupsClose, lookups.legs, lookups.lookups, lookups.loading, lookups.refresh, seenGates, legs],
   )
   // Every PUBLISHED gate seen is remembered by leg end, so a later answer
   // naming another gate shows as a change on the ticket ("B14, was B12" —
@@ -654,7 +663,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const dayKeyOf = React.useCallback((ms: number) => displayDayKey(ms, zulu), [zulu])
   const todayKey = dayKeyOf(now)
   const dutyInMs = expected[expected.length - 1]?.arriveMs ?? null
-  const currencyAsOfMs = index !== 0 && dutyAtMs !== null ? dutyAtMs : null
+  const currencyAsOfMs = index !== 0 && !justFlown && dutyAtMs !== null ? dutyAtMs : null
   const currency = React.useMemo(
     () => currencySummary(currencies, dutyAtMs, currencyAsOfMs, now, dutyInMs),
     [currencies, dutyAtMs, currencyAsOfMs, now, dutyInMs],

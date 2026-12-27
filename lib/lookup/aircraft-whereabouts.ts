@@ -9,13 +9,16 @@
  *   next     the flight after that one — normally ours; for a leg being
  *            planned (`at` = the previous leg's arrival) the one it flies next
  *
+ * Where our own flight is on the list it is what is counted from, not `at`: by
+ * the clock alone, a leg three hours late was the "next" flight after itself.
+ *
  * Pure, so the door (Edge) and the tests share it; the gate is added by the
  * composite route, which asks the live flight or the arrivals board.
  */
 
 import type { Fr24Flight } from "@/lib/fr24/types"
 import { formatZulu } from "@/lib/utils/tz-format"
-import { suggestedAirport, type SuggestedAirport } from "./flight-suggest"
+import { normalizeFlightNumber, suggestedAirport, type SuggestedAirport } from "./flight-suggest"
 import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export interface AircraftMovement {
@@ -24,6 +27,8 @@ export interface AircraftMovement {
   destination: SuggestedAirport | null
   scheduledDeparture: string | null
   scheduledArrival: string | null
+  /** When a source now has it leaving, where it says so. */
+  estimatedDeparture?: string | null
   actualDeparture: string | null
   actualArrival: string | null
   estimatedArrival: string | null
@@ -68,6 +73,7 @@ export function movementOf(f: Fr24Flight): AircraftMovement {
     destination: suggestedAirport(f.destination),
     scheduledDeparture: f.scheduledDeparture,
     scheduledArrival: f.scheduledArrival,
+    estimatedDeparture: f.estimatedDeparture,
     actualDeparture: f.actualDeparture,
     actualArrival: f.actualArrival,
     estimatedArrival: f.estimatedArrival,
@@ -82,12 +88,34 @@ export function movementOf(f: Fr24Flight): AircraftMovement {
  */
 const OWN_FLIGHT_MARGIN_MS = 20 * 60_000
 
-/** The inbound flight's row and the one after it, out of the registration's list. */
-export function pickWhereabouts(flights: Fr24Flight[], atMs: number): { inbound: Fr24Flight | null; next: Fr24Flight | null } {
+/** Our own flight: the aeroplane BEFORE it (what brings it to us), or AFTER it (what takes it on). */
+export interface OwnFlight {
+  number: string
+  side: "before" | "after"
+}
+
+/** Our flight's row is within this of the instant asked about, however late it runs. */
+const OWN_FLIGHT_REACH_MS = 12 * 3600_000
+
+/** The inbound flight's row and the one after it, out of the registration's list. A cancelled flight moves no aeroplane. */
+export function pickWhereabouts(flights: Fr24Flight[], atMs: number, own?: OwnFlight | null): { inbound: Fr24Flight | null; next: Fr24Flight | null } {
+  const ours = own ? normalizeFlightNumber(own.number) : ""
   const dated = flights
+    .filter((f) => !/cancel/i.test(f.status) || !!f.actualDeparture)
     .map((f) => ({ f, dep: departureMs(f) }))
     .filter((x): x is { f: Fr24Flight; dep: number } => x.dep !== null)
     .sort((a, b) => a.dep - b.dep)
+  if (own && ours) {
+    let at = -1
+    dated.forEach((x, k) => {
+      if (normalizeFlightNumber(x.f.flightNumber) !== ours || Math.abs(x.dep - atMs) > OWN_FLIGHT_REACH_MS) return
+      if (at < 0 || Math.abs(x.dep - atMs) < Math.abs(dated[at].dep - atMs)) at = k
+    })
+    if (at >= 0) {
+      const from = own.side === "before" ? at - 1 : at
+      return { inbound: dated[from]?.f ?? null, next: dated[from + 1]?.f ?? null }
+    }
+  }
   let i = -1
   for (let k = 0; k < dated.length; k++) if (dated[k].dep <= atMs - OWN_FLIGHT_MARGIN_MS) i = k
   return { inbound: i >= 0 ? dated[i].f : null, next: dated[i + 1]?.f ?? null }
@@ -144,7 +172,7 @@ export function whereaboutsLines(
 }
 
 /** The next crew reports at the aircraft an hour before its scheduled off (the owner's rule). */
-const NEXT_CREW_BEFORE_MS = 3600_000
+export const NEXT_CREW_BEFORE_MS = 3600_000
 
 /**
  * The flight that takes the aeroplane OVER after ours (the owner, Nov 2026:
@@ -152,6 +180,9 @@ const NEXT_CREW_BEFORE_MS = 3600_000
  * aircraft — its STD less an hour — which decides whether to secure it):
  *
  *   TR290 to DPS · STD 06:30Z · crew 05:30Z
+ *
+ * Running late itself (ours brought it in late), its crew comes by the time it
+ * now leaves: four hours down, "crew 1655Z" was four hours gone.
  *
  * Null when the list has no flight after ours.
  */
@@ -165,7 +196,10 @@ export function onwardLines(
   const to = next.destination ? ` to ${code(next.destination.icao, next.destination.iata)}` : ""
   const stdMs = next.scheduledDeparture ? Date.parse(next.scheduledDeparture) : NaN
   const flight = `${next.flightNumber}${to}`
-  const std = Number.isFinite(stdMs) ? `STD ${clock(stdMs)}` : ""
-  const crew = Number.isFinite(stdMs) ? `crew ${clock(stdMs - NEXT_CREW_BEFORE_MS)}` : ""
+  const estMs = next.estimatedDeparture ? Date.parse(next.estimatedDeparture) : NaN
+  const late = Number.isFinite(estMs) && !(estMs - stdMs < 10 * 60_000)
+  const leavesMs = late ? estMs : stdMs
+  const std = [Number.isFinite(stdMs) && `STD ${clock(stdMs)}`, late && `now ${clock(estMs)}`].filter(Boolean).join(" · ")
+  const crew = Number.isFinite(leavesMs) ? `crew ${clock(leavesMs - NEXT_CREW_BEFORE_MS)}` : ""
   return { flight, std, crew, line: [flight, std, crew].filter(Boolean).join(" · ") }
 }
