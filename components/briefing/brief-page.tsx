@@ -176,6 +176,7 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
               {w.late ? " · under 30 min to turn round" : ""}
             </p>
           )}
+          {done && w.mayFly && <p className="text-muted-foreground">May fly again before yours</p>}
           {done && w.offMin !== null && (
             <p>
               Engines off {w.state === "ours" ? "" : "about "}

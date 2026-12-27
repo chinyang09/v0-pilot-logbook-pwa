@@ -9,6 +9,10 @@
  *   next     the flight after that one — normally ours; for a leg being
  *            planned (`at` = the previous leg's arrival) the one it flies next
  *
+ * The list holds a flight only once it is GOING (27 Dec 2026): what comes
+ * between the last one on it and ours is not known, so "landed" may be at an
+ * outstation, or before two more sectors. `standingOf` says which.
+ *
  * Where our own flight is on the list it is what is counted from, not `at`: by
  * the clock alone, a leg three hours late was the "next" flight after itself.
  *
@@ -18,6 +22,7 @@
 
 import type { Fr24Flight } from "@/lib/fr24/types"
 import { formatZulu } from "@/lib/utils/tz-format"
+import { normalizeRegistration } from "@/lib/utils/string"
 import { normalizeFlightNumber, suggestedAirport, type SuggestedAirport } from "./flight-suggest"
 import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
@@ -121,6 +126,41 @@ export function pickWhereabouts(flights: Fr24Flight[], atMs: number, own?: OwnFl
   return { inbound: i >= 0 ? dated[i].f : null, next: dated[i + 1]?.f ?? null }
 }
 
+/** The least it takes to fly out of here and back: two hour-long sectors and their turns. */
+export const ROUND_TRIP_MS = 4 * 3600_000
+
+const sameAirport = (a: SuggestedAirport | null, b: { icao?: string; iata?: string }) => (!!a?.icao && a.icao === b.icao) || (!!a?.iata && a.iata === b.iata)
+
+/**
+ * Whether the last flight on the aeroplane's list is the one that brings it to
+ * US: `ours`; `away`, it goes to another airport and has to come from there; or
+ * `maybe`, it is here with time to fly out and back before we leave.
+ */
+export function standingOf(
+  m: AircraftMovement & { arrivalGate?: string },
+  q: { dep: { icao?: string; iata?: string }; depGate?: string; offMs: number | null; nowMs: number },
+): "ours" | "away" | "maybe" {
+  if (m.destination && !sameAirport(m.destination, q.dep)) return "away"
+  if (m.arrivalGate && q.depGate && m.arrivalGate === q.depGate) return "ours"
+  if (q.offMs === null) return "ours"
+  const free = Math.max(q.nowMs, m.arrival ? Date.parse(m.arrival) : 0)
+  return q.offMs - free >= ROUND_TRIP_MS ? "maybe" : "ours"
+}
+
+/**
+ * The flight coming onto OUR gate in place of the last on the list, where it is
+ * the same aeroplane: by its registration, or, not named yet, leaving from
+ * where the list last has ours.
+ */
+export function withGateInbound(w: AircraftWhereabouts, onto: { gate: string; registration: string; movement: AircraftMovement } | undefined): AircraftWhereabouts {
+  const m = onto?.movement
+  if (!onto || !m || (w.inbound && normalizeFlightNumber(w.inbound.flightNumber) === normalizeFlightNumber(m.flightNumber))) return w
+  const same = onto.registration
+    ? normalizeRegistration(onto.registration) === normalizeRegistration(w.registration)
+    : !!m.origin && !!w.inbound?.destination && sameAirport(w.inbound.destination, m.origin)
+  return same ? { ...w, inbound: { ...m, arrivalGate: onto.gate, arrivalTerminal: "" } } : w
+}
+
 /** "30m", "1h 05m". */
 function span(ms: number): string {
   const minutes = Math.round(Math.abs(ms) / 60_000)
@@ -149,14 +189,20 @@ export function whereaboutsLines(
   w: AircraftWhereabouts,
   nowMs: number,
   clock: ClockOf = formatZulu,
-  opts: { gate?: boolean; code?: AirportCodes["short"] } = {}
+  opts: { gate?: boolean; code?: AirportCodes["short"]; away?: boolean } = {}
 ): { primary: string; secondary: string; flight: string; std: string; gate: string } | null {
   const inbound = w.inbound
   if (!inbound) return null
   const at = inbound.arrival ? Date.parse(inbound.arrival) : null
   const arrives = at !== null ? clock(at) : "time unknown"
-  const primary =
-    inbound.status === "landed"
+  const there = opts.away && inbound.destination ? (opts.code ?? ICAO_CODES.short)(inbound.destination.icao, inbound.destination.iata) : ""
+  const primary = there
+    ? inbound.status === "landed"
+      ? `At ${there}, landed ${arrives}`
+      : inbound.status === "airborne"
+        ? `In the air to ${there}, lands ${arrives}`
+        : `Going to ${there}, not departed yet`
+    : inbound.status === "landed"
       ? `Landed ${arrives}${at !== null ? ` · ${span(nowMs - at)} ago` : ""}`
       : inbound.status === "airborne"
         ? at !== null && at < nowMs

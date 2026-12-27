@@ -261,7 +261,7 @@ function AircraftNowSection({ registration }: { registration: string }) {
     <FormSection title="Now">
       <CheckRow
         label="Last Flight"
-        value={whereaboutsValue(state, clock, { code: short })}
+        value={whereaboutsValue(state, clock, { code: short, away: true })}
         loading={state?.status === "loading"}
         onCheck={() => void check()}
       />

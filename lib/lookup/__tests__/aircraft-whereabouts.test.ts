@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest"
 import type { Fr24Flight } from "@/lib/fr24/types"
-import { movementOf, pickWhereabouts, whereaboutsLines, type AircraftWhereabouts } from "../aircraft-whereabouts"
+import { movementOf, pickWhereabouts, whereaboutsLines, type AircraftWhereabouts, standingOf, withGateInbound } from "../aircraft-whereabouts"
 
 const end = (iata: string, icao: string) => ({ iata, icao, name: iata, timezone: "", gate: "", terminal: "", baggage: "" })
 const row = (flightNumber: string, from: string, to: string, dep: string, over: Partial<Fr24Flight> = {}): Fr24Flight => ({
@@ -138,5 +138,39 @@ describe("onwardLines — the flight taking the aeroplane over after ours", () =
   it("says nothing when the list has no flight after ours", async () => {
     const { onwardLines } = await import("../aircraft-whereabouts")
     expect(onwardLines(null)).toBeNull()
+  })
+})
+
+describe("whether the last flight on the list is the one that brings it to us", () => {
+  const ap = (icao: string, iata: string) => ({ icao, iata, name: "" })
+  const move = (flightNumber: string, from: [string, string], to: [string, string], arrival: string, status: "landed" | "airborne" | "scheduled" = "landed") => ({
+    flightNumber, origin: ap(...from), destination: ap(...to), scheduledDeparture: null, scheduledArrival: null, actualDeparture: null,
+    actualArrival: status === "landed" ? arrival : null, estimatedArrival: null, status, arrival, arrivalGate: "", arrivalTerminal: "",
+  })
+  const sin: [string, string] = ["WSSS", "SIN"]
+  const z = (s: string) => Date.parse(`2026-12-${s}:00Z`)
+  const q = { dep: { icao: "WSSS", iata: "SIN" }, offMs: z("28T11:15"), nowMs: z("28T09:00") }
+  const tr249 = move("TR249", ["WAHI", "YIA"], sin, "2026-12-27T05:28:00Z")
+
+  it("here, with no time to fly out and back first, is ours; the day before it may still fly", () => {
+    expect(standingOf(tr249, q)).toBe("ours")
+    expect(standingOf(tr249, { ...q, nowMs: z("27T06:00") })).toBe("maybe")
+    // On our own gate, it is ours however long.
+    expect(standingOf({ ...tr249, arrivalGate: "B9" }, { ...q, depGate: "B9", nowMs: z("28T05:00") })).toBe("ours")
+  })
+
+  it("landed at an outstation, it has to come back", () => {
+    const w = { registration: "9V-TNC", typecode: "", at: "", inbound: move("TR474", sin, ["WMSA", "SZB"], "2026-12-28T05:06:00Z"), next: null }
+    expect(standingOf(w.inbound, q)).toBe("away")
+    const bare = (ms: number) => new Date(ms).toISOString().slice(11, 16).replace(":", "") + "Z"
+    expect(whereaboutsLines(w, q.nowMs, bare, { away: true })?.primary).toBe("At WMSA, landed 0506Z")
+    // The flight coming onto our gate from there is the one bringing it, named or not.
+    const home = { gate: "C11", registration: "", movement: move("TR475", ["WMSA", "SZB"], sin, "2026-12-28T07:25:00Z", "scheduled") }
+    expect(withGateInbound(w, home).inbound).toMatchObject({ flightNumber: "TR475", arrivalGate: "C11" })
+    expect(withGateInbound(w, { ...home, registration: "9VTNC" }).inbound?.flightNumber).toBe("TR475")
+    // Another aeroplane's is not.
+    expect(withGateInbound(w, { ...home, registration: "9V-TNK" })).toBe(w)
+    expect(withGateInbound(w, { ...home, movement: { ...home.movement, origin: ap("WADD", "DPS") } })).toBe(w)
+    expect(withGateInbound(w, undefined)).toBe(w)
   })
 })

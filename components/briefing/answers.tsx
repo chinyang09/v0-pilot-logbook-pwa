@@ -108,7 +108,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
   const whereabouts = data?.status === "done" ? data.whereabouts : null
-  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, leavesMs: q.leavesMs, code: short }), [whereabouts, own, offMs, q.leavesMs, short])
+  const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, leavesMs: q.leavesMs, dep: q.dep, nowMs: now, code: short }), [whereabouts, own, offMs, q.leavesMs, q.dep, now, short])
   const status: AircraftAnswer["status"] = !reg
     ? "none"
     : gone || past

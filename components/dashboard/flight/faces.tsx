@@ -45,7 +45,7 @@ import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
-import { NEXT_CREW_BEFORE_MS, onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
+import { NEXT_CREW_BEFORE_MS, onwardLines, standingOf, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { isPositioningEntry } from "@/lib/utils/entry-type"
 import { sameFlightNumber } from "@/lib/utils/roster/flight-number"
 import { DELAY_SAID_MIN, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
@@ -152,7 +152,18 @@ function inboundOf(brief: FlightBrief, i: number) {
   const { lookups, legs } = brief.duty
   const f = legs[i]
   if (!f || legGone(brief, i) || lookups?.inboundFlightId !== f.id || lookups.inbound?.status !== "done") return null
-  return whereaboutsLines(lookups.inbound.whereabouts, brief.now, brief.clock, { code: brief.short })
+  const m = lookups.inbound.whereabouts.inbound
+  const g = lookups.gates[f.id]
+  const standing = m
+    ? standingOf(m, {
+        dep: { icao: f.departureIcao, iata: f.departureIata },
+        depGate: g?.status === "done" ? g.gates.departure.gate : "",
+        offMs: brief.duty.expected[i]?.departMs ?? scheduledOutMs(f),
+        nowMs: brief.now,
+      })
+    : "ours"
+  const lines = whereaboutsLines(lookups.inbound.whereabouts, brief.now, brief.clock, { code: brief.short, away: standing === "away" })
+  return lines && { ...lines, standing }
 }
 
 /**
@@ -202,10 +213,11 @@ export function legLine(brief: FlightBrief, i: number): { kind: "inbound" | "onw
   // landed is what decides the engines' idle and the APU. Its arrival GATE is
   // where our aeroplane is (the owner, Nov 2026: "one glance info that I
   // need") — unless it is the departure gate the tile already says.
-  if (w) {
+  // Here with time to fly out and back first, it is not the one that brings ours: the card's.
+  if (w && w.standing !== "maybe") {
     const g = brief.duty.lookups?.gates[f.id]
     const dep = g?.status === "done" ? g.gates.departure.gate : ""
-    const arr = inboundGate(brief)
+    const arr = w.standing === "away" ? "" : inboundGate(brief)
     return {
       kind: "inbound",
       text: [w.flight.split(" ")[0], arr && arr !== dep && `Arr ${arr}`, w.primary].filter(Boolean).join(" · "),
@@ -1480,13 +1492,14 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
   const w = inboundOf(brief, i)
   const prev = duty.legs[i - 1]
-  if (w && line?.kind === "inbound") {
+  if (w) {
+    const maybe = w.standing === "maybe"
     rows.push({
-      label: "Inbound",
-      value: line.text,
-      sub: [w.flight.split(" ").slice(1).join(" "), w.std].filter(Boolean).join(" · ") || undefined,
-      tone: line.late ? "caution" : undefined,
-      morph: `fl-next-${i}`,
+      label: maybe ? "Last Flight" : "Inbound",
+      value: line?.kind === "inbound" ? line.text : `${w.flight.split(" ")[0]} · ${w.primary}`,
+      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours"].filter(Boolean).join(" · ") || undefined,
+      tone: line?.late ? "caution" : undefined,
+      morph: maybe ? undefined : `fl-next-${i}`,
     })
   } else if (gates?.inboundFlight && !flown && !legGone(brief, i) && !(prev?.flightNumber && sameFlightNumber(gates.inboundFlight, prev.flightNumber))) {
     rows.push({ label: "Inbound", value: gates.inboundFlight })

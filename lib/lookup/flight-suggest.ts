@@ -18,6 +18,7 @@
  * door (Edge) and the tests share it.
  */
 
+import type { AircraftMovement } from "./aircraft-whereabouts"
 import type { Fr24Flight } from "@/lib/fr24/types"
 
 export interface SuggestedAirport {
@@ -74,7 +75,7 @@ export interface FlightGates {
    * departure gate, and the flight next off our arrival gate (`gate-turn.ts`;
    * `gate` "" where it is the return ours pairs with).
    */
-  inboundByGate?: { gate: string; registration: string }
+  inboundByGate?: { gate: string; registration: string; movement: AircraftMovement }
   onwardExpected?: { gate: string; to: SuggestedAirport | null; estimatedDeparture: string | null }
   /**
    * The flight's movement as the sources see it NOW, ISO UTC or null: the

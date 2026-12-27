@@ -213,7 +213,7 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
         arrival,
         source: fromRecord ? ("airport" as const) : source,
         inboundFlight: rec?.previousFlight?.flightNumber || (into ? normalizeFlightNumber(into.flightNumber) : ""),
-        ...(into && !rec?.previousFlight ? { inboundByGate: { gate: departure.gate, registration: into.registration } } : {}),
+        ...(into && !rec?.previousFlight ? { inboundByGate: { gate: departure.gate, registration: into.registration, movement: movementOf(into) } } : {}),
         ...onwardFields(onward),
         times,
         ...(saysCancelled(trackerStatus, rec, fromStatus) ? { cancelled: true } : {}),
