@@ -74,6 +74,11 @@ describe("settling two lists", () => {
     expect(settleRunways([strip("02", "20"), strip("07", "25", false)], ends("02", "20"))!.map((r) => r.id)).toEqual(["02/20"])
   })
 
+  it("leaves out a runway being built before the list is in, unless none is placed", () => {
+    expect(settleRunways([strip("02", "20"), strip("07", "25", false)], undefined)!.map((r) => r.id)).toEqual(["02/20"])
+    expect(settleRunways([strip("07", "25", false)], undefined)!.map((r) => r.id)).toEqual(["07/25"])
+  })
+
   it("reads only runway ends off a list", () => {
     expect(listedEnds([{ name: "2" }, { name: "H1" }, null, { name: "20C", length: { ft: 13123.4 } }])).toEqual([
       { ident: "02", lengthFt: null },

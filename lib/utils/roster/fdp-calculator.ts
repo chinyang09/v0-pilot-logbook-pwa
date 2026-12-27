@@ -25,6 +25,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
 import { utcMidnightMs } from "@/lib/utils/date"
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { reportMinutesOf, scheduledInMinutes, scheduledOutMinutes } from "@/lib/utils/flight-day"
 import { discretionOf, mergeDiscretion } from "@/lib/utils/roster/discretion"
 import { regulationCheckTimes, type CheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
@@ -814,6 +815,20 @@ interface CircadianInstants {
 }
 
 /**
+ * The take-off and landing of a sector, for the window of circadian low, which
+ * is defined by them and not by the gate. One not recorded is read at the gate
+ * AND a usual taxi from it: TR135, off blocks at 0155 local, takes off about
+ * 0210 — inside the window, where the gate time alone said it never touched it.
+ */
+export function wheelsInstants(off: number | undefined, on: number | undefined, offLogged = false, onLogged = false): number[] {
+  const out: number[] = []
+  const taxis = off !== undefined && on !== undefined && on - off > (TAXI_OUT_MIN + TAXI_IN_MIN) * 60_000
+  if (off !== undefined) out.push(off, ...(offLogged || !taxis ? [] : [off + TAXI_OUT_MIN * 60_000]))
+  if (on !== undefined) out.push(...(onLogged || !taxis ? [] : [on - TAXI_IN_MIN * 60_000]), on)
+  return out
+}
+
+/**
  * Collect the instants the three circadian definitions are tested against.
  *
  * They are stored as absolute UTC instants rather than classified here, because
@@ -833,11 +848,8 @@ interface CircadianInstants {
  *   landing, actual where flown, scheduled where not.
  * - **Each sequence wraps on its own.** An actual time is never compared with
  *   a scheduled one, or a delay would read as the next day.
- * - **Gate times stand in for wheels times when a flight has none.** The window
- *   of circadian low is defined in relation to a TAKE-OFF or LANDING, so off/on
- *   are preferred; a duty that records neither (every planned duty, and older
- *   logbook rows) would otherwise be classified as never touching the window at
- *   all, which is the permissive way to be wrong.
+ * - **Where no wheels time is recorded, the gate time and a usual taxi from it
+ *   both count** (`wheelsInstants`) — every planned duty, and older logbook rows.
  */
 function collectCircadianInstants(
   date: string,
@@ -897,8 +909,7 @@ function collectCircadianInstants(
     const schedIn = stepSched(flight.scheduledIn || inT)
 
     if (schedOut !== undefined && departureMs === undefined) departureMs = schedOut
-    if (off !== undefined) takeoffLandingMs.push(off)
-    if (on !== undefined) takeoffLandingMs.push(on)
+    takeoffLandingMs.push(...wheelsInstants(off, on, Boolean(flown && flight.offTime), Boolean(flown && flight.onTime)))
     if (schedIn !== undefined) arrivalMs = schedIn
     else if (arrivedActual !== undefined) arrivalMs = arrivedActual
   }
@@ -935,10 +946,8 @@ function collectScheduleCircadianInstants(entry: ScheduleEntry): CircadianInstan
     const out = step(sector.actualOut || sector.scheduledOut)
     const arrived = step(sector.actualIn || sector.scheduledIn)
     if (out !== undefined && departureMs === undefined) departureMs = out
-    // A schedule carries gate times only — they stand in for the wheels times,
-    // as above.
-    if (out !== undefined) takeoffLandingMs.push(out)
-    if (arrived !== undefined) takeoffLandingMs.push(arrived)
+    // A schedule carries gate times only (`wheelsInstants`).
+    takeoffLandingMs.push(...wheelsInstants(out, arrived))
     if (arrived !== undefined) arrivalMs = arrived
   }
 

@@ -6682,10 +6682,13 @@ hours given past the ordinary duties. Both are pinned in
   (hand-entered) is judged on what it did. The window of circadian low reads
   the take-off and landing that HAPPENED. Each sequence wraps its own day, so
   an actual time is never read against a scheduled one.
-- **Gate times stand in for wheels times when a flight records none** — and a
-  BLANK one (`""`, the canonical default) counts as none (`||`, not `??`). Every
-  planned sector and older logbook rows carry out/in only; treating those as "no
-  take-off or landing" would classify all of them as never touching the window.
+- **Where a flight records no wheels time, the gate time and a usual taxi from
+  it BOTH count** (`wheelsInstants`: OUT and OUT + 15, IN − 6 and IN) — every
+  planned sector and older logbook rows carry out/in only, and a BLANK time
+  (`""`, the canonical default) counts as none (`||`, not `??`). By the gate alone
+  TR135, off blocks 0155 local, "never touched" the window it takes off in at
+  0210. On the owner's 193 flown duties the plan now misses 1 that did touch it,
+  where it missed 7, and no rest changed from legal to not (27 Dec 2026).
 
 #### Verified correct
 
@@ -8419,7 +8422,7 @@ When making changes, be aware of these high-impact files:
 - Do not read the window of circadian low against a duty period or a cruise — it is defined "in relation to a **take-off or landing**", 0200–0459. A sector airborne at 2310 and landing at 0650 is over the window for its whole middle and touches neither end of it
 - Do not track paragraph 4 inside `calculateRestPeriod` — 4(2) reacts to the two duties BEFORE the one whose rest is being measured, so neither duty in a pair can see it. `calculateAllRestPeriods` carries a `CircadianState` (`stepCircadian`): two consecutive disruptive FDPs make 24 hours OWED before every disruptive one until a DAY OFF (34h with a local night) ends the series; an ordinary FDP breaks the run but does NOT discharge it, and neither does a 24-hour rest. And do not ask 24 hours before a disruptive duty merely because the one before was ordinary — a series runs between days off (the owner's reading, tested against the owner's rosters), so that rest is paragraph 3's
 - Do not draw an FDP breach to the sign-off, or the FDP maximum round the whole duty — the FDP ends at the last on-blocks (`fdpEndMs`, `fdpLimitMs`), and the post-flight half hour after it is duty. And do not start the rest bar at the sign-off: rest commences an hour later (`RestBefore.startMs`)
-- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong.
+- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate time and a usual taxi from it both stand in for them (`wheelsInstants`). Silence there is the permissive way to be wrong.
 - Do not count only the LONGEST sector for the para 14(2) adjustment — the schedule says long sectorS. Two 8-hour sectors are 4 effective sectors under Table A, not 3, and under-counting raises the FDP maximum. Pass `sectorMinutes: number[]`, and carry `DutyPeriod.sectorMinutes` through `mergeAdjacentDutyPeriods` or a merged overnight silently loses the adjustment
 - Do not apply the para 14(2) long-sector adjustment to an augmented crew or to Table C — it applies where the crew "only consists of 2 pilots", and an augmented crew's ceiling comes from para 15 instead
 - Do not grant the augmented-crew extension without `inFlightRestFacilities === true` — para 15(3)(b) forbids any extension without rest facilities, and UNKNOWN must withhold it rather than assume in favour of a longer duty
@@ -9110,6 +9113,10 @@ When making changes, be aware of these high-impact files:
 - Do not judge a document by the duty's REPORT alone: a duty that lands after midnight at home on its last valid day is flown on an expired one (`sectorPast`)
 - Do not let the device's own record of who is signed in run out, or delete itself: offline it is all there is
 - Do not put a signature on a flight without the figures it was put to (`figuresToSign`)
+- Do not keep a name of our own for an airline airport: the script takes OurAirports' (Hong Kong was "Chek Lap Kok International"; 996 were old, 27 Dec 2026), less an air base it shares or a note in brackets; what a pilot still calls it goes in `otherNames`. And look at what it ADDS: the source holds a joke row (`XXXX`, North Pole Santa Airport)
+- Do not compare two flights' types as the lists spell them — `normalizeAircraftType`: a day ahead one says "32N", another "A20N"
+- Do not draw a runway with no thresholds while the live list is still out (`settleRunways` leaves it out where the airport has others)
+- Do not draw a row that opens without words in it: a brief's wind row after the flight, with no report held, was an arrow alone (`forecast`, `end-page.tsx`)
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
 - Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
 - Do not date a day off by an instant of it, or in UTC — `DayOff.date`; and do not call `analyseDaysOff` without the pipeline's `heldDates`, or a Backup day is a day off again
