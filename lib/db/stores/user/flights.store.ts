@@ -14,6 +14,7 @@
  * to avoid.
  */
 
+import type { AutoFillPreferences } from "@/types/db/stores.types"
 import { dateForOut } from "@/lib/utils/flight-day"
 import { userDb } from "../../user-db"
 import type { FlightLog, FlightLogCreate, FlightSignature } from "@/types/entities/flight.types"
@@ -276,7 +277,7 @@ function airportCodeNoteMessage(flight: FlightLog, c: AirportCodeCorrection): st
  * flight is right. Through `updateFlight`, so it is an ordinary field patch
  * every device pulls. Idempotent.
  */
-export async function repairReassignedAirports(): Promise<{ corrected: number; flagged: number }> {
+export async function repairReassignedAirports(autoFill: AutoFillPreferences | undefined): Promise<{ corrected: number; flagged: number }> {
   const result = { corrected: 0, flagged: 0 }
   await ensureAirportDatabase()
   if (!isAirportTableSeeded()) return result
@@ -336,7 +337,7 @@ export async function repairReassignedAirports(): Promise<{ corrected: number; f
     if (patch.arrivalIcao && arr?.tz && arrAt != null) {
       patch.arrivalTimezone = getAirportTimeInfo(arr.tz, new Date(arrAt)).offset
     }
-    const recalculated = recalculateFlightFields({ ...flight, ...patch }, dep ?? null, arr ?? null)
+    const recalculated = recalculateFlightFields({ ...flight, ...patch }, dep ?? null, arr ?? null, autoFill)
     if (await updateFlight(flight.id, { ...patch, ...recalculated })) result.corrected++
   }
   return result

@@ -10,6 +10,7 @@ import {
   repairMissingFlightTimes,
   repairReassignedAirports,
   repairSimulatorEntries,
+  getUserPreferences,
 } from "@/lib/db"
 import { letGoOfExpired } from "@/lib/db/housekeeping"
 import { applyRecentBriefingAircraft } from "@/lib/briefing/apply-aircraft"
@@ -70,7 +71,7 @@ async function closeTrackedFlights(force = false): Promise<void> {
  */
 async function repairAirportCodes(): Promise<void> {
   try {
-    const { corrected, flagged } = await repairReassignedAirports()
+    const { corrected, flagged } = await repairReassignedAirports((await getUserPreferences().catch(() => null))?.autoFill)
     if (corrected > 0) console.warn(`[Sync] moved ${corrected} flights to the airport their code meant on the day`)
     if (flagged > 0) console.warn(`[Sync] noted ${flagged} signed or locked flights at a moved airport code`)
     if (corrected + flagged > 0) await refreshAllData()

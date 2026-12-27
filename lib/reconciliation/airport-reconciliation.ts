@@ -13,6 +13,7 @@ import { getAirportByIcao } from "@/lib/db/stores/reference/airports.store"
 import { getAirportTimeInfo } from "@/lib/db/stores/reference/airports.store"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { recalculateFlightFields } from "@/lib/utils/flight-calculations"
+import { getUserPreferences } from "@/lib/db/stores/user/preferences.store"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Airport } from "@/types/entities/airport.types"
 
@@ -71,6 +72,7 @@ export async function reconcileFlightsForAirport(
   const offsetAt = (ms: number | null) =>
     enrichedData.timezone ? getAirportTimeInfo(enrichedData.timezone, new Date(ms ?? Date.now())).offset : 0
 
+  const autoFill = (await getUserPreferences().catch(() => null))?.autoFill
   let updatedCount = 0
   for (const flight of matchingFlights) {
     const updates: Partial<FlightLog> = {}
@@ -118,7 +120,7 @@ export async function reconcileFlightsForAirport(
         : await getAirportByIcao(flight.arrivalIcao) ?? null
 
       if (depAirport && arrAirport) {
-        const recalculated = recalculateFlightFields(flight, depAirport, arrAirport)
+        const recalculated = recalculateFlightFields(flight, depAirport, arrAirport, autoFill)
 
         // Merge recalculated values (respects manualOverrides)
         if (recalculated.nightTime !== undefined && recalculated.nightTime !== flight.nightTime) {

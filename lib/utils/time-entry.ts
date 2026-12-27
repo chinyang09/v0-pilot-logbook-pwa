@@ -7,15 +7,12 @@
  * one comes next, and what four typed digits mean.
  */
 import type { FlightLog } from "@/types/entities/flight.types"
+import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { expectedIn } from "./flight-day"
 import { OOOI_FIELDS, type OooiField } from "./oooi-now"
 import { isValidHHMM } from "./time"
 
 type Times = Partial<Pick<FlightLog, OooiField | "scheduledOut" | "scheduledIn">>
-
-/** Taxi out and in as they usually run: a start for the wheels, never a value written. */
-const TAXI_OUT_MIN = 15
-const TAXI_IN_MIN = 5
 
 const shift = (hhmm: string | undefined | null, by: number): string => {
   if (!hhmm || !isValidHHMM(hhmm)) return ""

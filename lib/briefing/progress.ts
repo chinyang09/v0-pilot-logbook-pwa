@@ -5,6 +5,7 @@
  */
 
 import { instantOnFlight } from "@/lib/utils/flight-calculations"
+import { TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 export type BriefPage = "brief" | "departure" | "route" | "arrival" | "mcdu"
@@ -21,18 +22,18 @@ export interface FlightProgress {
 }
 
 /** Off blocks to off the ground where OFF is not logged: a guess, and said as one. */
-const TAXI_MIN = 15
+const TAXI_MIN = TAXI_OUT_MIN
 /** The arrival is briefed again about here, before the descent. */
 const ARRIVAL_FROM_END_MIN = 45
 
 type Times = Pick<FlightLog, "date" | "outTime" | "offTime" | "onTime" | "inTime">
 
-export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number, goneMs?: number): FlightProgress {
+export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number, goneMs?: number, airborneMs?: number): FlightProgress {
   const none: FlightProgress = { page: "brief", offMs: null, about: false, elapsedMin: null }
   if (!flight || flight.inTime) return none
   // Not logged yet: a source has seen it go (most log the times after landing).
   const out = flight.outTime ? instantOnFlight(flight.date, flight.outTime).getTime() : (goneMs ?? null)
-  const off = flight.offTime ? instantOnFlight(flight.date, flight.offTime, flight.outTime).getTime() : null
+  const off = flight.offTime ? instantOnFlight(flight.date, flight.offTime, flight.outTime).getTime() : (airborneMs ?? null)
   if (out === null && off === null) {
     // Nothing logged, and by the schedule it should be flying: the page a pilot aloft wants, with no time made up for it.
     const aloft = !!schedule && nowMs > schedule.depMs + 30 * 60_000 && nowMs < schedule.arrMs

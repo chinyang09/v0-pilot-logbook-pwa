@@ -13,6 +13,7 @@ import { FoldRow, SelectRow } from "@/components/ui/settings-row"
 import { ActionRow } from "@/components/ui/action-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useScheduleEntries } from "@/hooks/data"
+import { useDeckFlights } from "@/hooks/data/use-flights"
 import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
@@ -21,7 +22,6 @@ import { rosterPlaces, rosterShareText } from "@/lib/utils/roster/share-roster"
 import { shareText } from "@/lib/utils/share-flight"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
-import type { FlightLog } from "@/types/entities/flight.types"
 
 const DAYS = [
   { value: "7", label: "7 Days" },
@@ -41,7 +41,9 @@ function savedDays(): Days {
   }
 }
 
-export function ShareRoster({ flights }: { flights: readonly FlightLog[] }) {
+export function ShareRoster() {
+  // As the Flight Deck has them: a leg still flying gets in when it says.
+  const { flights } = useDeckFlights()
   const { display } = usePreferences().preferences
   const { scheduleEntries } = useScheduleEntries()
   const timesOn = useCheckTimes()

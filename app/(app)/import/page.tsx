@@ -222,7 +222,7 @@ export default function ImportPage() {
               </FormSection>
             </div>
             <div className="order-3">
-              <ShareRoster flights={flights} />
+              <ShareRoster />
             </div>
             <div className="order-4">
               <FormSection title="Export">

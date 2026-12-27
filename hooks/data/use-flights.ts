@@ -7,6 +7,8 @@ import { getAllFlights, type FlightLog } from "@/lib/db"
 import { useDBReady, CACHE_KEYS, checkDBReady, keepUnchangedRows } from "./use-db"
 import { useHeldWhileHidden } from "@/hooks/use-page-active"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
+import { flyingFlights } from "@/lib/briefing/brief-trips"
+import { useBriefTrips } from "./use-briefings"
 
 /** One empty list, so "no data yet" is the same reference every render. */
 const NONE: never[] = []
@@ -75,11 +77,14 @@ export function useFlights() {
  * The flights as the Flight Deck and the FDP see them: a flight whose times
  * are blank but whose TRACKED times are held (`lib/utils/tracked-times.ts`)
  * has them laid in, so its duty closes and rest counts from its IN while the
- * logbook still waits for the pilot to confirm them. Every other surface reads
- * `useFlights` — the record as logged. The same array while the flights are.
+ * logbook still waits for the pilot to confirm them. One still to come in
+ * carries how long it takes (`flying-time.ts`). Every other surface reads
+ * `useFlights` — the record as logged. The same array while the flights and
+ * the briefs are.
  */
 export function useDeckFlights() {
   const r = useFlights()
-  const flights = useMemo(() => withProvisionalTimes(r.flights), [r.flights])
+  const trips = useBriefTrips()
+  const flights = useMemo(() => flyingFlights(withProvisionalTimes(r.flights), trips), [r.flights, trips])
   return { ...r, flights }
 }

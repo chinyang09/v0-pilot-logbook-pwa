@@ -71,13 +71,13 @@ describe("simulatorRepairPatch", () => {
 
 describe("recalculateFlightFields on a simulator", () => {
   it("does not compute a block time from its OUT/IN", () => {
-    const updates = recalculateFlightFields(sim(), null, null)
+    const updates = recalculateFlightFields(sim(), null, null, undefined)
     expect(updates.blockTime).toBeUndefined()
     expect(updates).toEqual({})
   })
 
   it("repairs one that already carries a block time", () => {
-    expect(recalculateFlightFields(sim({ blockTime: "06:00" }), null, null)).toEqual({ blockTime: "00:00" })
+    expect(recalculateFlightFields(sim({ blockTime: "06:00" }), null, null, undefined)).toEqual({ blockTime: "00:00" })
   })
 })
 

@@ -45,16 +45,16 @@ describe("airborneTimes", () => {
 
 describe("recalculateFlightFields without OFF/ON", () => {
   it("takes the flight time from OUT→IN", () => {
-    expect(recalculateFlightFields(flight({}), SIN, BKK).flightTime).toBe("02:10")
+    expect(recalculateFlightFields(flight({}), SIN, BKK, undefined).flightTime).toBe("02:10")
   })
 
   it("decides day/night takeoffs and landings from OUT and IN", () => {
-    const u = recalculateFlightFields(flight({}), SIN, BKK)
+    const u = recalculateFlightFields(flight({}), SIN, BKK, undefined)
     expect([u.dayTakeoffs, u.nightTakeoffs, u.dayLandings, u.nightLandings]).toEqual([0, 1, 0, 1])
   })
 
   it("still uses OFF/ON when the flight has them", () => {
-    const u = recalculateFlightFields(flight({ offTime: "14:15", onTime: "16:00" }), SIN, BKK)
+    const u = recalculateFlightFields(flight({ offTime: "14:15", onTime: "16:00" }), SIN, BKK, undefined)
     expect(u.flightTime).toBe("01:45")
   })
 })
@@ -99,7 +99,7 @@ describe("a return to ramp", () => {
   it("keeps its block and derives no flight time, takeoff or landing", () => {
     expect(airborneTimes(rtr)).toBeNull()
     expect(flightTimeRepairPatch(rtr)).toEqual({})
-    const out = recalculateFlightFields(rtr, BKK, BKK)
+    const out = recalculateFlightFields(rtr, BKK, BKK, undefined)
     expect(out.blockTime).toBe("00:23")
     expect(out.flightTime).toBeUndefined()
     expect(out.dayTakeoffs ?? 0).toBe(0)

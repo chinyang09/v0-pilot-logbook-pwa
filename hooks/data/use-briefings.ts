@@ -9,9 +9,10 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes } from "@/lib/db"
+import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
+import type { BriefTrip } from "@/lib/briefing/brief-trips"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
 
 const OPTS = { revalidateOnFocus: false, revalidateOnMount: true, dedupingInterval: 0 } as const
@@ -190,6 +191,19 @@ export function usePlaceNotes(): readonly BriefingNoteRecord[] | undefined {
   const { isReady } = useDBReady()
   const { data } = useSWR(isReady ? "idb:note:places" : null, async () => ((await checkDBReady()) ? await getPlaceNotes() : []), OPTS)
   return data
+}
+
+const NO_TRIPS: readonly BriefTrip[] = []
+
+/** The flight times the briefs of the last days and those ahead plan. One read for every reader. */
+export function useBriefTrips(): readonly BriefTrip[] {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(
+    isReady ? "idb:briefing:trips" : null,
+    async () => ((await checkDBReady()) ? await getBriefTrips(new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10)) : []),
+    { ...OPTS, dedupingInterval: 60_000 },
+  )
+  return data ?? NO_TRIPS
 }
 
 /** Re-read every briefing cache after a write. */

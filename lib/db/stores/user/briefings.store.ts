@@ -14,6 +14,8 @@ import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord
 import type { Briefing, Notam } from "@/lib/briefing/types"
 import { briefingId, flightBriefingId, noteId, notamRecordId } from "@/lib/briefing/ids"
 import { legBrief } from "@/lib/briefing/leg-brief"
+import type { BriefTrip } from "@/lib/briefing/brief-trips"
+import { flightClock } from "@/lib/briefing/significant"
 import { isLiveFlight } from "./flights.store"
 import { expiredBriefings, type KeptBriefing } from "@/lib/briefing/retention"
 import { withFrequency } from "@/lib/briefing/frequencies"
@@ -83,6 +85,15 @@ export async function getFlightBriefing(id: string): Promise<BriefingRecord | un
     .filter((r) => !r.deletedAt && r.date >= near(-1) && r.date <= near(1))
     .toArray()
   return legBrief(flight, briefs, flights) ?? undefined
+}
+
+/** The flight times planned on the briefs dated from `since` on (`flying-time.ts`). Off the `date` index: one is ~65KB. */
+export async function getBriefTrips(since: string): Promise<BriefTrip[]> {
+  const rows = await userDb.briefings.where("date").aboveOrEqual(since).toArray()
+  return rows.flatMap((r) => {
+    const m = r.deletedAt ? null : /^(\d{1,2}):(\d{2})$/.exec(r.data?.fuel?.trip?.time ?? "")
+    return m && r.data ? [{ id: r.id, date: r.date, dep: r.dep, arr: r.arr, depMs: flightClock(r.data)?.depMs ?? null, tripMin: Number(m[1]) * 60 + Number(m[2]) }] : []
+  })
 }
 
 /**
