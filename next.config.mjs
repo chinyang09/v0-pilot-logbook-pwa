@@ -79,12 +79,7 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  eslint: {
-    // Lint is run explicitly via `pnpm lint` (CI/local), not during the
-    // production build — mirrors typescript.ignoreBuildErrors so a lint warning
-    // never blocks a deploy.
-    ignoreDuringBuilds: true,
-  },
+  agentRules: false,
   images: {
     unoptimized: true,
   },
@@ -96,6 +91,9 @@ const nextConfig = {
   // had gone to sleep in the background. Kept for the life of the page; a new
   // build arrives with the reload the update banner asks for.
   experimental: {
+    // `next dev` writes an AGENTS.md of its own into the project; CLAUDE.md is
+    // the one guide here. (With `agentRules` below.)
+    agentUpgrade: false,
     staleTimes: { dynamic: 60 * 60 * 24, static: 60 * 60 * 24 * 30 },
   },
   // PROFILE_BUILD=1 only: ship source maps so a CPU profile names functions.

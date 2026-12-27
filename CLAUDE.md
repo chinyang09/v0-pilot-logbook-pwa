@@ -6259,7 +6259,9 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
 
 - **Webpack** is used explicitly (`--webpack` flag), not Turbopack
 - **TypeScript build errors are ignored** (`ignoreBuildErrors: true` in next.config.mjs)
-- **ESLint errors are ignored during build** (`eslint.ignoreDuringBuilds: true`) — lint runs only via `pnpm lint`, never blocking a Vercel deploy (mirrors the TS setting)
+- **Lint never runs in the build** — Next 16 dropped the `eslint` key and the build step with it; it runs only via `pnpm lint`, so a warning never blocks a deploy (mirrors the TS setting)
+- **Next 16.5.3** (27 Dec 2026, from 16.0.10: 103 known holes in the packages down to 19: a zip reader only an install script uses, an XML reader of a cloud sign-in never loaded, and the MongoDB driver, where a forged DNS answer could redirect a `mongodb+srv` connection until driver 7.8). `next dev` would write an `AGENTS.md` into the project: `agentRules` and `experimental.agentUpgrade` are off. The build says the EDGE runtime is deprecated: the lookup door stays on it, because the live flight source challenges calls made from Node (see the gateway)
+- **An upgrade of Next is tried on the live harness first** (`scripts/sync-live-test/`, a real MongoDB, signed in), and with the service worker both ways, old build to new and back: every page stored again, one reload in the first second and none on a tab, every page opened offline
 - **8GB heap** allocated for builds due to OCR model processing
 - **shadcn/ui** uses the New York style with CSS variables and RSC support
 - **Tailwind CSS v4** via `@tailwindcss/postcss` PostCSS plugin
@@ -8339,6 +8341,7 @@ When making changes, be aware of these high-impact files:
 - Do not mount the sync engine (`SyncProvider`) or the OCR preloader at the root again — they are the signed-in `(app)` layout's, so the sign-in page does not load them
 - Do not let `register/complete-totp` (an account with the authenticator app alone, for a device with no passkey — the owner, Dec 2026) read the user id, callsign or secret from the client, consume its challenge before the code is right, or skip storing the accepted time-step as `lastTotpCounter` — it is held to the same bar as the callsign-and-code sign-in, no lower
 - Do not let the Flight Deck's NOW buttons (`OooiNow` in `faces.tsx`, the rules in `lib/utils/oooi-now.ts`, the write in `hooks/use-stamp-now.ts`) write over a time already in, onto a signed or locked flight or a simulator, or without its Undo — a filled time is corrected in the form. They show on the CURRENT leg of the duty in progress only, write the UTC minute, re-read the flight at the tap, and work out its block and night again (`recalculateStoredFlight`) (the owner, Dec 2026)
+- Do not move the lookup door (`/api/lookup`, `/api/lookup-test`) off the Edge runtime because the build calls it deprecated — the live flight source refuses the same calls from Node. When Edge goes, the door needs another home first
 - Do not introduce Turbopack — the project explicitly uses Webpack due to OCR/ONNX compatibility
 - Do not add a second test framework — Vitest is the one in use (`pnpm test`), pure-function suites next to their subject; a browser/component runner is a separate discussion
 - Do not modify the Dexie schema without considering IndexedDB migration implications

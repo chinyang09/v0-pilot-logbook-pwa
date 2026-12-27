@@ -15,12 +15,17 @@ await h.sleep(2500)
 console.log("queue before:", (await h.local(B, "syncQueue")).length)
 await B.page.goto(`${h.BASE}/account`)
 await h.sleep(4000)
+// The app asks with its own dialog (`appConfirm`), twice: every device, then what is unsynced.
+await B.page.locator("button", { hasText: /sign out of all devices/i }).first().click()
 let dialogMsg = null
-B.page.on("dialog", async (d) => { dialogMsg = d.message(); await d.dismiss() })
-const btn = B.page.locator("button", { hasText: /log out of all devices/i }).first()
-console.log("button found:", await btn.count())
-await btn.click()
-await h.sleep(14000)
+for (let i = 0; i < 12; i++) {
+  const box = B.page.locator('[role="alertdialog"]').last()
+  const text = (await box.count()) ? await box.innerText().catch(() => "") : ""
+  if (/sync/i.test(text)) { dialogMsg = text; await box.locator("button", { hasText: "Cancel" }).click(); break }
+  if (/all devices/i.test(text)) await box.locator("button", { hasText: "Sign Out" }).click().catch(() => {})
+  await h.sleep(1500)
+}
+await h.sleep(1500)
 console.log("dialog:", dialogMsg)
 console.log("url:", B.page.url())
 const kept = (await f.getLocal(B, "flights", id))?.flightNumber
