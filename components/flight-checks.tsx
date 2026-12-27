@@ -17,7 +17,7 @@ import { useFlights } from "@/hooks/data/use-flights"
 import { useFlightChecks } from "@/hooks/data/use-flight-checks"
 import type { AirportCodes } from "@/lib/airports/airport-codes"
 import type { FlightCheck } from "@/lib/utils/flight-check"
-import { addMissingApproach, settleCheck, takeFix } from "@/lib/utils/settle-check"
+import { addMissingApproach, nameRunway, settleCheck, takeFix } from "@/lib/utils/settle-check"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /** A check's words in the pilot's own airport codes. */
@@ -57,6 +57,9 @@ export function FlightCheckBar({ flightId }: { flightId: string | undefined }) {
           {/* Put right where it is said: the approaches are two screens down. */}
           {c.kind === "approach" && !flight.approaches?.length && !flight.isLocked && (
             <RunwayChoice icao={flight.arrivalIcao} label="ILS" onPick={(runway) => run((f) => addMissingApproach(f, runway))} />
+          )}
+          {c.sides && !flight.isLocked && (
+            <RunwayChoice icao={flight.arrivalIcao} label="Runway" number={c.sides.number} onPick={(runway) => run((f) => nameRunway(f, c.sides!.approachId, runway))} />
           )}
           </React.Fragment>
         )

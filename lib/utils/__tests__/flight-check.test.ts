@@ -90,6 +90,16 @@ describe("a flight's details, judged by the rest of the logbook", () => {
     expect(said(watching)).toEqual([["f9", "approach", "Pilot monitoring, with an approach logged", null]])
   })
 
+  it("a runway with no side, where every other approach to that number has one", () => {
+    const on = (runway: string) => [{ id: "a", type: "ILS", category: "precision", runway, airport: "" }] as unknown as FlightLog["approaches"]
+    const at = (bare: number[]) => book().map((f, i) => ({ ...f, approaches: on(f.arrivalIcao !== "WSSS" ? "25" : bare.includes(i) ? "20" : i % 4 === 1 ? "20R" : "20L") }))
+    const [c] = checkLogbook(at([9]), new Set())
+    expect(c).toMatchObject({ flightId: "f9", kind: "approach", text: "Runway 20 at WSSS, with no L, C or R", fix: null, sides: { approachId: "a", number: 20 } })
+    // Two of them is how this pilot writes it; and 25 at an airport with one runway has no side to give.
+    expect(said(at([9, 11]))).toEqual([])
+    expect(said(at([]))).toEqual([])
+  })
+
   it("asks again only of another value", () => {
     const slip = edit(9, { flightNumber: "TR533" })
     const [c] = checkLogbook(slip, new Set())

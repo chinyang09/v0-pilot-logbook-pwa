@@ -10,7 +10,7 @@ import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
 import { firOfAirport, firsOf } from "../firs"
 import type { Briefing } from "../types"
 import { frequencyPlan, withFrequency } from "../frequencies"
-import { flightWeather } from "../flight-wx"
+import { endsWeather, flightWeather } from "../flight-wx"
 import { aeroplaneAnswer } from "../aeroplane"
 import { briefStations } from "@/lib/weather/brief"
 import { airportCodes } from "@/lib/airports/airport-codes"
@@ -311,6 +311,10 @@ describe("the weather and the fuel together", () => {
     const early = wx("WSSS", "TAF WSSS 230500Z 2306/2312 35008KT 9999 SCT020")
     expect(flightWeather(tr125, early).find((x) => x.role === "destination")!.taf).toBe("outside")
     expect(flightWeather(tr125, []).find((x) => x.role === "destination")!.taf).toBe("none")
+    // With no brief in yet, the two ends read the same.
+    const ends = flightWeather(tr125, storm).filter((x) => x.role === "departure" || x.role === "destination")
+    const at = (role: string) => ends.find((x) => x.role === role)!.fromMs + 3_600_000
+    expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm)).toEqual(ends)
   })
   it("prices the next alternate when the planned one cannot be used", () => {
     const r = fuelReasons(tr125, fuelPlan(tr125), {

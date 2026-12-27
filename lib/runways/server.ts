@@ -11,19 +11,29 @@
  * | refreshed | at most once a WEEK (`REFRESH_MS`): a conditional GET (`If-None-Match`), so an unchanged file costs a 304 and nothing else; a changed one is read (~200ms) and only the airports whose fingerprint moved are rewritten, the ones gone deleted. Started by the weekly cron (`/api/reference/runways`) and, failing that, by the first lookup that finds the state a week old and wins a lock (`~lock`) — run after its answer is sent |
  * | safety | a file that reads fewer than `MIN_AIRPORTS` airports (an error page) changes nothing; the state is written LAST, so an import cut short is simply done again next time |
  *
+ * | listed | beside each airport, `_id: "~listed:WSSS"`: the runways the live flight source lists there (`settle.ts` — which there are, and how long), asked after an answer that lacked it and again after `LISTED_MS`; the two are settled as they are read |
+ *
  * Pure apart from the store and the fetch, both handed in, so it is tested
  * against a map and the saved file.
  */
 
 import { createHash } from "node:crypto"
 import type { Db } from "mongodb"
-import { parseRunwaysCsv, RUNWAYS_SOURCE, type AirportRunways } from "./parse"
+import { AIRPORTS_SOURCE, parseCurrentCodes, parseRunwaysCsv, RUNWAYS_SOURCE, type AirportRunways } from "./parse"
+import { pooledForEach } from "@/lib/utils/parsers/shared/pooled-map"
+import { settleRunways, type ListedEnd } from "./settle"
 
 export const REFRESH_MS = 7 * 86_400_000
 const LOCK_MS = 10 * 60_000
 /** Fewer than this read off the file and it is not the file. */
 export const MIN_AIRPORTS = 5_000
 const WRITE_BATCH = 1_000
+/** What a stored airport was read BY: a change here reads the file again though the file has not changed. */
+const READ_BY = 2
+/** How long a list of an airport's runways stands. */
+export const LISTED_MS = 30 * 86_400_000
+/** Asked again this long after an ask that failed. */
+export const LISTED_RETRY_MS = 6 * 3_600_000
 
 export interface RunwayMeta {
   etag: string | null
@@ -34,6 +44,13 @@ export interface RunwayMeta {
   loadedAt: number
   airports: number
   hashes: Record<string, string>
+  readBy?: number
+}
+
+/** `ends: null` — the source could not be asked. */
+export interface Listed {
+  at: number
+  ends: ListedEnd[] | null
 }
 
 export interface RunwayStore {
@@ -45,12 +62,15 @@ export interface RunwayStore {
   /** Write these airports (each with its fingerprint), delete those, then the state. */
   apply(upserts: { ap: AirportRunways; h: string }[], removed: string[], meta: RunwayMeta): Promise<void>
   touch(checkedAt: number): Promise<void>
+  listed(ids: string[]): Promise<Map<string, Listed>>
+  keepListed(id: string, listed: Listed): Promise<void>
 }
 
 type Doc =
   | { _id: string; h: string; runways: AirportRunways["runways"] }
   | ({ _id: "~meta" } & RunwayMeta)
   | { _id: "~lock"; until: Date }
+  | ({ _id: `~listed:${string}` } & Listed)
 
 export function mongoRunwayStore(db: Db): RunwayStore {
   const col = db.collection<Doc>("runways")
@@ -97,6 +117,13 @@ export function mongoRunwayStore(db: Db): RunwayStore {
     async touch(checkedAt) {
       await col.updateOne({ _id: "~meta" }, { $set: { checkedAt } } as never)
     },
+    async listed(ids) {
+      const rows = (await col.find({ _id: { $in: ids.map((id) => `~listed:${id}`) } }).toArray()) as unknown as ({ _id: string } & Listed)[]
+      return new Map(rows.map((r) => [r._id.slice("~listed:".length), { at: r.at, ends: r.ends }]))
+    },
+    async keepListed(id, listed) {
+      await col.replaceOne({ _id: `~listed:${id}` }, listed as never, { upsert: true })
+    },
   }
 }
 
@@ -130,7 +157,7 @@ export async function refreshRunways({
 }): Promise<RefreshResult> {
   const meta = await store.meta(true)
   const headers: Record<string, string> = { "user-agent": "OOOI-Logbook/1.0 (runway geometry; weekly)" }
-  if (meta && !force && meta.airports > 0) {
+  if (meta && !force && meta.airports > 0 && meta.readBy === READ_BY) {
     if (meta.etag) headers["if-none-match"] = meta.etag
     if (meta.lastModified) headers["if-modified-since"] = meta.lastModified
   }
@@ -140,7 +167,9 @@ export async function refreshRunways({
     return { status: "unchanged", airports: meta.airports, changed: 0, removed: 0 }
   }
   if (!res.ok) throw new Error(`runways.csv answered ${res.status}`)
-  const parsed = parseRunwaysCsv(await res.text())
+  const codes = await fetchImpl(AIRPORTS_SOURCE, { headers: { "user-agent": headers["user-agent"] }, signal: AbortSignal.timeout(30_000), cache: "no-store" })
+  if (!codes.ok) throw new Error(`airports.csv answered ${codes.status}`)
+  const parsed = parseRunwaysCsv(await res.text(), parseCurrentCodes(await codes.text()))
   if (parsed.size < MIN_AIRPORTS) throw new Error(`runways.csv read only ${parsed.size} airports`)
   const before = meta?.hashes ?? {}
   const hashes: Record<string, string> = {}
@@ -158,25 +187,55 @@ export async function refreshRunways({
     loadedAt: now,
     airports: parsed.size,
     hashes,
+    readBy: READ_BY,
   })
   return { status: upserts.length || removed.length ? "updated" : "unchanged", airports: parsed.size, changed: upserts.length, removed: removed.length }
 }
 
+/** One airport's runways as the live source lists them; null when it could not be asked. */
+export type AskListed = (icao: string) => Promise<ListedEnd[] | null>
+
 /**
- * The airports' runways, as the store has them. `loaded` is false until a
- * file has been read in at all — the device must not keep "no runways" from
- * a store that is still empty. A store a week behind the source (or empty)
- * hands `refresh` to `schedule`, once, to the request that wins the lock.
+ * The airports' runways, settled from the two sources. `loaded` is false
+ * until a file has been read in at all — the device must not keep "no
+ * runways" from a store that is still empty. A store a week behind the source
+ * (or empty) hands `refresh` to `schedule`, once, to the request that wins the
+ * lock; an airport whose list is missing or old hands `schedule` that ask, and
+ * is named in `pending` until it is in.
  */
 export async function getRunways(
   ids: string[],
-  { store, now = Date.now(), schedule }: { store: RunwayStore; now?: number; schedule?: (refresh: () => Promise<unknown>) => void },
-): Promise<{ loaded: boolean; data: Record<string, AirportRunways["runways"] | null> }> {
-  const [rows, meta] = await Promise.all([store.read(ids), store.meta()])
-  if (schedule && (!meta || now - meta.checkedAt > REFRESH_MS) && (await store.lock(now))) {
+  {
+    store,
+    now = Date.now(),
+    schedule,
+    ask,
+  }: { store: RunwayStore; now?: number; schedule?: (refresh: () => Promise<unknown>) => void; ask?: AskListed },
+): Promise<{ loaded: boolean; data: Record<string, AirportRunways["runways"] | null>; pending: string[] }> {
+  const [rows, meta, listed] = await Promise.all([store.read(ids), store.meta(), store.listed(ids)])
+  const stale = !meta || now - meta.checkedAt > REFRESH_MS || meta.readBy !== READ_BY
+  if (schedule && stale && (await store.lock(now))) {
     schedule(() => refreshRunways({ store, now }))
   }
+  const old = ids.filter((id) => {
+    const l = listed.get(id)
+    return !l || now - l.at > (l.ends ? LISTED_MS : LISTED_RETRY_MS)
+  })
+  if (schedule && ask && old.length) {
+    schedule(() =>
+      pooledForEach(
+        old,
+        async (id) => {
+          const ends = await ask(id)
+          const held = listed.get(id)?.ends
+          // A list held already outlives an ask that failed.
+          await store.keepListed(id, ends || !held ? { at: now, ends } : { at: now - LISTED_MS + LISTED_RETRY_MS, ends: held })
+        },
+        3,
+      ),
+    )
+  }
   const data: Record<string, AirportRunways["runways"] | null> = {}
-  for (const id of ids) data[id] = rows.get(id)?.runways ?? null
-  return { loaded: !!meta && meta.airports > 0, data }
+  for (const id of ids) data[id] = settleRunways(rows.get(id)?.runways, listed.get(id)?.ends)
+  return { loaded: !!meta && meta.airports > 0, data, pending: ask ? old.filter((id) => !listed.has(id)) : [] }
 }

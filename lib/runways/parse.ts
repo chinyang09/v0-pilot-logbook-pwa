@@ -25,6 +25,8 @@
 import { initialCourse } from "@/lib/utils/geo"
 
 export const RUNWAYS_SOURCE = "https://davidmegginson.github.io/ourairports-data/runways.csv"
+/** The same data's airports: the ICAO code each one carries NOW (`parseCurrentCodes`). */
+export const AIRPORTS_SOURCE = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 
 export interface RunwayEndGeo {
   /** "02L". */
@@ -109,10 +111,35 @@ function designator(raw: string): { ident: string; magnetic: number } | null {
 const round = (n: number, dp: number) => Math.round(n * 10 ** dp) / 10 ** dp
 
 /**
- * Every airport's runways in the file. Lines that are not runways the app
+ * The airports whose ICAO code is not the one their runways are filed under:
+ * the runway file keeps the code (or a number) an airport had when it was
+ * added, so Semarang's are still WARS (now WAHS), Belitung's WIOD (now WIKT)
+ * and Western Sydney's "AU-0539" (YSWS). 850 of them, Dec 2026.
+ */
+export function parseCurrentCodes(text: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const lines = text.split(/\r?\n/)
+  const head = splitCsvLine(lines[0] ?? "")
+  const ident = head.indexOf("ident")
+  const icao = head.indexOf("icao_code")
+  if (ident < 0 || icao < 0) return out
+  for (let n = 1; n < lines.length; n++) {
+    if (!lines[n]) continue
+    const f = splitCsvLine(lines[n])
+    const from = (f[ident] ?? "").trim().toUpperCase()
+    const to = (f[icao] ?? "").trim().toUpperCase()
+    if (from && from !== to && ICAO.test(to)) out.set(from, to)
+  }
+  return out
+}
+
+/**
+ * Every airport's runways in the file, under the code it has now and, where
+ * that changed, the old one as well (a flight logged on WARS is still on
+ * WARS) — never over an airport that has the code as its own. Lines that are not runways the app
  * can use are skipped, never fatal — a file with a bad line still reads.
  */
-export function parseRunwaysCsv(text: string): Map<string, AirportRunways> {
+export function parseRunwaysCsv(text: string, current: ReadonlyMap<string, string> = new Map()): Map<string, AirportRunways> {
   const lines = text.split(/\r?\n/)
   const head = splitCsvLine(lines[0] ?? "")
   const col = (name: string) => head.indexOf(name)
@@ -133,7 +160,7 @@ export function parseRunwaysCsv(text: string): Map<string, AirportRunways> {
     if (!line) continue
     const f = splitCsvLine(line)
     const icao = (f[I.ident] ?? "").trim().toUpperCase()
-    if (!ICAO.test(icao)) continue
+    if (!ICAO.test(icao) && !current.has(icao)) continue
     if (f[I.closed] === "1") continue
     const raw = (idx: number[]) => ({
       d: designator(f[idx[0]] ?? ""),
@@ -180,6 +207,11 @@ export function parseRunwaysCsv(text: string): Map<string, AirportRunways> {
     const ap = out.get(icao) ?? { icao, runways: [] }
     ap.runways.push(rw)
     out.set(icao, ap)
+  }
+  for (const [from, to] of current) {
+    const ap = out.get(from)
+    if (ap && !out.has(to)) out.set(to, { icao: to, runways: ap.runways })
+    if (!ICAO.test(from)) out.delete(from)
   }
   for (const [icao, ap] of out) {
     // A strip too short for anything the app logs, with no placed end, is not kept.

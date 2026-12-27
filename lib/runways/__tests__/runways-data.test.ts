@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { isPlaced, parseRunwaysCsv, splitCsvLine } from "../parse"
-import { getRunways, hashOf, MIN_AIRPORTS, REFRESH_MS, refreshRunways, type RunwayMeta, type RunwayStore } from "../server"
+import { AIRPORTS_SOURCE, isPlaced, parseRunwaysCsv, splitCsvLine } from "../parse"
+import { getRunways, hashOf, LISTED_MS, LISTED_RETRY_MS, MIN_AIRPORTS, REFRESH_MS, refreshRunways, type Listed, type RunwayMeta, type RunwayStore } from "../server"
 import type { AirportRunways } from "../parse"
 
 // A real excerpt of OurAirports' runways.csv (public domain), Nov 2026.
@@ -55,6 +55,7 @@ describe("parseRunwaysCsv", () => {
 /** The store as a map, as MongoDB would hold it. */
 function memoryStore() {
   const docs = new Map<string, AirportRunways>()
+  const lists = new Map<string, Listed>()
   let meta: RunwayMeta | null = null
   let lockedUntil = 0
   const writes = { upserts: 0, removed: 0 }
@@ -80,8 +81,14 @@ function memoryStore() {
     async touch(at) {
       if (meta) meta = { ...meta, checkedAt: at }
     },
+    async listed(ids) {
+      return new Map(ids.filter((id) => lists.has(id)).map((id) => [id, lists.get(id)!]))
+    },
+    async keepListed(id, l) {
+      lists.set(id, l)
+    },
   }
-  return { store, docs, writes, getMeta: () => meta }
+  return { store, docs, lists, writes, getMeta: () => meta }
 }
 
 /** The sample, then each of its rows again under a made-up ident, so it reads as a whole file. */
@@ -97,7 +104,8 @@ function bigFile(drop: string[] = []) {
 }
 
 const fetchFrom = (body: string, etag = '"v1"', calls: RequestInit[] = []) =>
-  (async (_url: string, init: RequestInit) => {
+  (async (url: string, init: RequestInit) => {
+    if (url === AIRPORTS_SOURCE) return new Response('"ident","icao_code"\n"WARS","WAHS"\n')
     calls.push(init)
     const h = (init.headers ?? {}) as Record<string, string>
     if (h["if-none-match"] === etag) return new Response(null, { status: 304 })
@@ -142,7 +150,7 @@ describe("getRunways", () => {
     const { store } = memoryStore()
     const scheduled: unknown[] = []
     const r = await getRunways(["WSSS"], { store, now: 1, schedule: (f) => scheduled.push(f) })
-    expect(r).toEqual({ loaded: false, data: { WSSS: null } })
+    expect(r).toEqual({ loaded: false, data: { WSSS: null }, pending: [] })
     // An empty store is refreshed — once, by the request that wins the lock.
     expect(scheduled.length).toBe(1)
     await getRunways(["WSSS"], { store, now: 2, schedule: (f) => scheduled.push(f) })
@@ -160,5 +168,35 @@ describe("getRunways", () => {
     expect(scheduled.length).toBe(0)
     await getRunways(["WSSS"], { store, now: 2 + REFRESH_MS + 1, schedule: (f) => scheduled.push(f) })
     expect(scheduled.length).toBe(1)
+  })
+
+  it("asks what runways an airport has once, says so until it is in, and settles the two", async () => {
+    const { store, lists } = memoryStore()
+    await refreshRunways({ store, fetchImpl: fetchFrom(bigFile()), now: 1 })
+    let list: { ident: string; lengthFt: number }[] | null = null
+    const asked: string[] = []
+    const ask = async (id: string) => (asked.push(id), list)
+    const look = async (now: number) => {
+      const jobs: (() => Promise<unknown>)[] = []
+      const r = await getRunways(["WSSS"], { store, now, ask, schedule: (f) => jobs.push(f) })
+      for (const j of jobs) await j()
+      return r
+    }
+    // It could not be asked: the geometry stands, and it is tried again later.
+    expect((await look(2)).pending).toEqual(["WSSS"])
+    expect(await look(3)).toMatchObject({ pending: [], data: { WSSS: { length: 3 } } })
+    expect(asked.length).toBe(1)
+    list = [{ ident: "02C", lengthFt: 13200 }, { ident: "20C", lengthFt: 13200 }]
+    await look(4 + LISTED_RETRY_MS)
+    const later = await look(5 + LISTED_RETRY_MS)
+    expect(later.data.WSSS![0]).toMatchObject({ id: "02C/20C", lengthFt: 13200 })
+    // A list held outlives an ask that fails.
+    list = null
+    const month = 6 + LISTED_RETRY_MS + LISTED_MS
+    await refreshRunways({ store, fetchImpl: fetchFrom(bigFile()), now: month })
+    await look(month)
+    expect(lists.get("WSSS")!.ends).toHaveLength(2)
+    await look(month + 1)
+    expect(asked.length).toBe(3)
   })
 })

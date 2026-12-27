@@ -17,7 +17,7 @@
  * | times | hours from its schedule, or longer on the ground between Off and Out, On and In, than anyone taxies |
  * | landing | pilot flying with no takeoff and no landing, or monitoring with one |
  * | crew | one name in both seats, or the pilot's seat and role at odds |
- * | approach | at an airport this flight did not land at; none on a leg flown, where the legs flown round it have one; one on a leg monitored, where the others have none |
+ * | approach | at an airport this flight did not land at; none on a leg flown, where the legs flown round it have one; one on a leg monitored, where the others have none; a runway with no L, C or R, at an airport where every other approach to that number has one |
  *
  * PURE. One pass over the list to index it, then each flight on its own.
  */
@@ -39,6 +39,8 @@ export interface FlightCheck {
   text: string
   /** The one correction the evidence names, where it names one. */
   fix: { label: string; patch: Partial<FlightLog> } | null
+  /** The approach logged on a runway with no side, and the number its ends share: the pilot taps which. */
+  sides?: { approachId: string; number: number }
 }
 
 export const CHECK_PREFIX = "check:"
@@ -89,12 +91,23 @@ interface Index {
   sameAeroplane: boolean
   /** Legs flown and not logged with the approach nearly every one round them has; legs monitored and logged with one. */
   approachOdd: Set<string>
+  /** "WSSS 20" → how many approaches there were logged with a side, and how many without. */
+  sided: Map<string, { sided: number; bare: number }>
 }
 
 const bump = (m: Map<string, Map<string, number>>, k: string, v: string) => {
   const c = m.get(k) ?? new Map<string, number>()
   c.set(v, (c.get(v) ?? 0) + 1)
   m.set(k, c)
+}
+
+/** "20", "20L", "RWY 20L": the number and the side. */
+const RUNWAY = /^(\d{1,2})([LCR]?)$/
+/** Where an approach was flown, by the runway's number alone. */
+function runwayOf(a: FlightLog["approaches"][number], f: FlightLog): { at: string; key: string; side: string } | null {
+  const m = RUNWAY.exec((a.runway ?? "").toUpperCase().replace(/^(RWY|RW)/, "").trim())
+  const at = (a.airport || f.arrivalIcao || "").toUpperCase()
+  return m && at ? { at, key: `${at} ${Number(m[1])}`, side: m[2] } : null
 }
 
 const blockOf = (f: FlightLog) => (f.outTime && f.inTime ? (taxiMin(f.outTime, f.inTime) ?? 0) : 0)
@@ -143,7 +156,7 @@ export function indexFlights(flights: readonly FlightLog[]): Index {
     .sort((a, b) => a.ms - b.ms)
     .map((x) => x.f)
   const order = inFlownOrder(inTime, (f) => f)
-  const ix: Index = { order, at: new Map(order.map((f, i) => [f.id, i])), routesOfNumber: new Map(), numbersOfRoute: new Map(), typesOfReg: new Map(), regs: new Map(), blocks: new Map(), paired: false, chained: false, sameAeroplane: false, approachOdd: approachesOutOfHabit(order) }
+  const ix: Index = { order, at: new Map(order.map((f, i) => [f.id, i])), routesOfNumber: new Map(), numbersOfRoute: new Map(), typesOfReg: new Map(), regs: new Map(), blocks: new Map(), paired: false, chained: false, sameAeroplane: false, approachOdd: approachesOutOfHabit(order), sided: new Map() }
   let pairs = 0
   let plusOne = 0
   let links = 0
@@ -161,6 +174,13 @@ export function indexFlights(flights: readonly FlightLog[]): Index {
     if (reg) {
       ix.regs.set(reg, (ix.regs.get(reg) ?? 0) + 1)
       if (f.aircraftType) bump(ix.typesOfReg, reg, f.aircraftType.toUpperCase())
+    }
+    for (const a of f.approaches ?? []) {
+      const r = runwayOf(a, f)
+      if (!r) continue
+      const c = ix.sided.get(r.key) ?? { sided: 0, bare: 0 }
+      c[r.side ? "sided" : "bare"]++
+      ix.sided.set(r.key, c)
     }
     const block = blockOf(f)
     if (route && block > 0) ix.blocks.set(route, [...(ix.blocks.get(route) ?? []), block])
@@ -288,6 +308,14 @@ export function checkFlight(f: FlightLog, ix: Index): FlightCheck[] {
     const astray = f.approaches?.find((a) => a.airport && f.arrivalIcao && a.airport.toUpperCase() !== f.arrivalIcao.toUpperCase())
     if (ix.approachOdd.has(f.id)) add("approach", f.pilotFlying ? "PF/none" : `PM/${f.approaches.length}`, f.pilotFlying ? "Pilot flying, with no approach logged" : "Pilot monitoring, with an approach logged")
     if (astray) add("approach", astray.airport!, `The ${astray.type} is at ${astray.airport}`, { label: `Use ${f.arrivalIcao}`, patch: { approaches: f.approaches.map((a) => (a === astray ? { ...a, airport: f.arrivalIcao } : a)) } })
+    const sideless = f.approaches?.map((a) => ({ a, r: runwayOf(a, f) })).find(({ r }) => {
+      const c = r && !r.side ? ix.sided.get(r.key) : null
+      return !!c && c.bare === 1 && c.sided >= OTHERS_ENOUGH
+    })
+    if (sideless && !astray) {
+      add("approach", `${sideless.r!.at}/${sideless.a.runway}`, `Runway ${sideless.a.runway} at ${sideless.r!.at}, with no L, C or R`)
+      out[out.length - 1].sides = { approachId: sideless.a.id, number: parseInt(sideless.r!.key.split(" ")[1], 10) }
+    }
   }
   return out
 }

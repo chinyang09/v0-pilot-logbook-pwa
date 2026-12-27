@@ -15,9 +15,10 @@ import { StationWeather, weatherStatus } from "@/components/dashboard/flight/wea
 import { RecheckButton } from "@/components/ui/recheck-button"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useAirportCode } from "@/hooks/use-airport-code"
+import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { refreshBriefingCaches, useBriefingNote } from "@/hooks/data/use-briefings"
 import { placeName } from "@/lib/airports/place-name"
-import { concernText, type StationVerdict } from "@/lib/briefing/flight-wx"
+import { concernText, endsWeather, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { spanText } from "@/lib/briefing/fuel"
 import { notamCounts } from "@/lib/briefing/notams"
 import type { FlightProgress } from "@/lib/briefing/progress"
@@ -25,6 +26,7 @@ import { warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { saveBriefingNote } from "@/lib/db"
 import { formatDayAt } from "@/lib/utils/date"
 import { formatInstant } from "@/lib/utils/tz-format"
+import { briefStations, stationWindows } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
 import { inOrAgo, IntamRows, useAircraftAnswer, whereLine, type AircraftQuestion } from "./answers"
 import type { BriefModel } from "./brief-model"
@@ -36,7 +38,7 @@ import { FuelCard } from "./fuel-card"
 import { NotamRow } from "./notam-row"
 import { useNotamViews } from "./notam-views"
 import { NoteText } from "./note-text"
-import { Fold, FoldButton, kg } from "./parts"
+import { Fold, FoldButton, kg, type useBriefingWeather } from "./parts"
 
 /* ── the flight ──────────────────────────────────────────────────────────── */
 
@@ -233,20 +235,51 @@ export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict
   )
 }
 
-function WxRow({ m, v }: { m: BriefModel; v: StationVerdict }) {
-  const { a, clock, now } = m
-  const brief = a.wx.briefs.find((s) => s.station === v.icao)
+function WxRow({ wx, code, clock, now, v }: { wx: Wx; code: (icao: string) => string; clock: (ms: number) => string; now: number; v: StationVerdict }) {
+  const brief = wx.briefs.find((s) => s.station === v.icao)
   return (
     <OpenRow
       className="border-t border-border/70 first-of-type:border-t-0"
       more={() => (brief ? <StationWeather b={brief} clock={clock} now={now} /> : <p className="text-[13px] text-muted-foreground">No weather</p>)}
     >
       <span className="flex items-baseline gap-2">
-        <span className="text-[17px] font-semibold leading-tight text-foreground">{a.codes.code(v.icao)}</span>
+        <span className="text-[17px] font-semibold leading-tight text-foreground">{code(v.icao)}</span>
         <span className="text-[13px] text-muted-foreground">{ROLE[v.role]}</span>
       </span>
-      <WxLines v={v} clock={clock} loading={a.wx.loading} />
+      <WxLines v={v} clock={clock} loading={wx.loading} />
     </OpenRow>
+  )
+}
+
+type Wx = Pick<ReturnType<typeof useBriefingWeather>, "briefs" | "loading" | "refreshing" | "failed" | "refreshFailed" | "weather" | "refresh">
+
+/** When it was last checked, and the way to check again. */
+const wxAside = (wx: Wx, clock: (ms: number) => string) => (
+  <span className="-my-2 flex items-center gap-2 text-[12px] text-muted-foreground" suppressHydrationWarning>
+    {weatherStatus({ ...wx, asked: true, checkedAt: wx.weather?.checkedAt ?? null, sourceAt: null, stale: !!wx.weather?.stale }, clock)}
+    <RecheckButton onClick={wx.refresh} spinning={wx.refreshing} label="Check the weather again" />
+  </span>
+)
+
+/** Where it leaves from and goes, over the flight's times there: the night before, with no brief in yet, it was nowhere on this page. */
+export function EndsWeather({ f }: { f: FlightHead }) {
+  const { dep, arr, depMs, arrMs } = f
+  const ids = React.useMemo(() => [...new Set([dep, arr])], [dep, arr])
+  const wx = useAirportWeather(ids, true)
+  const { code } = useAirportCode()
+  const { preferences } = usePreferences()
+  const clock = (ms: number) => formatInstant(ms, preferences.display)
+  const [now] = React.useState(Date.now)
+  const windows = React.useMemo(() => stationWindows([{ label: f.number, departureIcao: dep, arrivalIcao: arr, departMs: depMs, arriveMs: arrMs }]), [f.number, dep, arr, depMs, arrMs])
+  const briefs = React.useMemo(() => briefStations(ids, windows, wx.weather), [ids, windows, wx.weather])
+  if (depMs === null || arrMs === null || now > arrMs) return null
+  const read = { ...wx, briefs }
+  return (
+    <BriefCard title="Weather" className="pb-1.5" aside={wxAside(read, clock)}>
+      {endsWeather({ dep, arr, depMs, arrMs }, briefs).map((v) => (
+        <WxRow key={v.role} wx={read} code={code} clock={clock} now={now} v={v} />
+      ))}
+    </BriefCard>
   )
 }
 
@@ -259,7 +292,7 @@ function WeatherCard({ m }: { m: BriefModel }) {
   const loud = enroute.filter((v) => v.tone)
   const rest = enroute.filter((v) => !v.tone)
   const unread = rest.filter((v) => v.taf !== "covers").length
-  const row = (v: StationVerdict) => <WxRow key={`${v.role}:${v.icao}`} m={m} v={v} />
+  const row = (v: StationVerdict) => <WxRow key={`${v.role}:${v.icao}`} wx={wx} code={a.codes.code} clock={clock} now={m.now} v={v} />
   const none = from
     ? "SIGMETs come with your own brief"
     : b.sigmets === undefined
@@ -273,12 +306,7 @@ function WeatherCard({ m }: { m: BriefModel }) {
     <BriefCard
       title="Weather"
       className="pb-1.5"
-      aside={
-        <span className="-my-2 flex items-center gap-2 text-[12px] text-muted-foreground" suppressHydrationWarning>
-          {weatherStatus({ ...wx, asked: true, checkedAt: wx.weather?.checkedAt ?? null, sourceAt: null, stale: !!wx.weather?.stale }, clock)}
-          <RecheckButton onClick={wx.refresh} spinning={wx.refreshing} label="Check the weather again" />
-        </span>
-      }
+      aside={wxAside(wx, clock)}
     >
       {of("departure").map(row)}
       {of("destination").map(row)}

@@ -10,12 +10,12 @@ function flownTo<T extends { lengthFt: number | null }>(all: readonly T[]): read
 }
 
 /**
- * The runways an airport HAS, longest first: the geometry's, and the weather
- * source's own list only where there is none. That list lags by years (27 Dec
- * 2026, over the owner's 43 airports: two of Xi'an's four, two of Bangkok's
- * three under their old numbers, none at Bhogapuram), and it was what the
- * Airports page and the briefing listed and what "only 02L open" was counted
- * from.
+ * The runways an airport HAS, longest first: the settled ones (`settle.ts`),
+ * and the weather source's own list only where there are none. That list lags
+ * by years (27 Dec 2026, over the owner's 43 airports: Xi'an's two before it
+ * was rebuilt, two of Bangkok's three under their old numbers, none at
+ * Bhogapuram), and it was what the Airports page and the briefing listed and
+ * what "only 02L open" was counted from.
  */
 export function airportRunways(
   geometry: readonly RunwayGeo[] | null | undefined,
