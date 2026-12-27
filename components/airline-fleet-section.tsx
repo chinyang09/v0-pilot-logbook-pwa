@@ -137,7 +137,7 @@ export function AirlineFleetSection({ onAdded }: { onAdded?: (count: number) => 
             autoCapitalize="characters"
             autoCorrect="off"
             spellCheck={false}
-            className="w-28 min-w-0 bg-transparent text-right uppercase text-muted-foreground outline-none placeholder:text-muted-foreground/50"
+            className="w-28 min-w-0 bg-transparent text-right uppercase text-muted-foreground outline-none placeholder:normal-case placeholder:text-muted-foreground/50"
           />
           <Button
             variant="ghost"

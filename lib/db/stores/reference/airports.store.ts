@@ -19,6 +19,8 @@ import type { Airport } from "@/types/entities/airport.types"
 import { tzFormatter, tzOffsetName, offsetHoursFromName } from "@/lib/utils/tz-format"
 import { icaoForIataAt } from "@/lib/airports/code-changes"
 import { otherNames } from "@/lib/airports/place-name"
+import { nearestZone } from "@/lib/airports/nearest-zone"
+import type { LatLon } from "@/lib/utils/geo"
 
 // ============================================
 // Configuration
@@ -350,6 +352,17 @@ export async function getAllAirports(): Promise<Airport[]> {
 export async function getAirportByIcao(icao: string): Promise<Airport | undefined> {
   if (!icao) return undefined
   return referenceDb.airports.get(icao.toUpperCase())
+}
+
+/** The timezone at a position with no server to ask: the nearest airport's (`nearestZone`). Null where the table is empty or cannot be read. */
+export async function zoneAt(at: LatLon): Promise<string | null> {
+  try {
+    const near = nearestZone(at)
+    await referenceDb.airports.each((a) => near.add(a))
+    return near.zone()
+  } catch {
+    return null
+  }
 }
 
 /**

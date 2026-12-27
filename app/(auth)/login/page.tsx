@@ -27,6 +27,7 @@ import { POP_SPRING, TAP_EASE, TAP_MS } from "@/lib/motion"
 const STEP = { duration: TAP_MS / 1000, ease: TAP_EASE }
 import { Surface } from "@/components/ui/surface"
 import { BorderGlide } from "@/components/ui/border-glide"
+import { askServer } from "@/lib/utils/ask-server"
 
 type Step =
   | "initial" // Choose login or register
@@ -139,7 +140,7 @@ export default function LoginPage() {
 
     try {
       // Get authentication options
-      const optionsRes = await fetch("/api/auth/login/passkey", {
+      const optionsRes = await askServer("/api/auth/login/passkey", {
         cache: "no-store",
       })
       if (!optionsRes.ok) throw new Error("Failed to get options")
@@ -163,7 +164,7 @@ export default function LoginPage() {
       const response = pubKeyCred.response as AuthenticatorAssertionResponse
 
       // Send to server
-      const verifyRes = await fetch("/api/auth/login/passkey", {
+      const verifyRes = await askServer("/api/auth/login/passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -226,7 +227,7 @@ export default function LoginPage() {
     try {
       const res = totpOnly && registrationData
         ? // No passkey: the code itself completes the registration.
-          await fetch("/api/auth/register/complete-totp", {
+          await askServer("/api/auth/register/complete-totp", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -235,7 +236,7 @@ export default function LoginPage() {
               deviceId: getOrCreateDeviceId(),
             }),
           })
-        : await fetch("/api/auth/login/totp", {
+        : await askServer("/api/auth/login/totp", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -285,7 +286,7 @@ export default function LoginPage() {
     setIsLoading(true)
 
     try {
-      const res = await fetch("/api/auth/register", {
+      const res = await askServer("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callsign: callsign.trim() }),
@@ -361,7 +362,7 @@ export default function LoginPage() {
       const pubKeyCred = credential as PublicKeyCredential
       const response = pubKeyCred.response as AuthenticatorAttestationResponse
 
-      const completeRes = await fetch("/api/auth/register/complete", {
+      const completeRes = await askServer("/api/auth/register/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -433,7 +434,7 @@ export default function LoginPage() {
     setTotpStatus("loading")
 
     try {
-      const res = await fetch("/api/auth/login/totp", {
+      const res = await askServer("/api/auth/login/totp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -473,7 +474,7 @@ export default function LoginPage() {
 
     try {
       console.log("[App] Starting passkey registration…")
-      const optionsRes = await fetch("/api/auth/register/add-passkey", {
+      const optionsRes = await askServer("/api/auth/register/add-passkey", {
         cache: "no-store",
       })
 
@@ -545,7 +546,7 @@ export default function LoginPage() {
       const response = pubKeyCred.response as AuthenticatorAttestationResponse
 
       console.log("[App] Saving passkey to server…")
-      const completeRes = await fetch("/api/auth/register/add-passkey", {
+      const completeRes = await askServer("/api/auth/register/add-passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

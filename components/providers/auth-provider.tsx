@@ -8,6 +8,7 @@ import { userDb } from "@/lib/db/user-db"
 import { resetDBState } from "@/hooks/data/use-db"
 import { startAuthentication } from "@simplewebauthn/browser"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
+import { DEVICE_HEADER, IPAD, isIPad } from "@/lib/utils/user-agent"
 import { classifySessionResponse, type SessionVerdict } from "@/lib/auth/shared/session-verdict"
 import { AppStatusOverlay } from "@/components/app-status-overlay"
 import { appConfirm } from "@/lib/utils/app-alert"
@@ -99,7 +100,8 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
 
   let res: { ok: boolean; swOffline: string | null; body: unknown }
   try {
-    res = await authFetch("/api/auth/session", { cache: "no-store" }, async (r) => ({
+    const headers: Record<string, string> = isIPad(navigator) ? { [DEVICE_HEADER]: IPAD } : {}
+    res = await authFetch("/api/auth/session", { cache: "no-store", headers }, async (r) => ({
       ok: r.ok,
       swOffline: r.headers.get("X-SW-Offline"),
       // `navigator.onLine` above is not enough on its own: it reports true on
@@ -133,7 +135,7 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
  * and every request after it would be that account's.
  */
 async function dropForeignSession(): Promise<void> {
-  await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {})
+  await authFetch("/api/auth/session", { method: "DELETE" }, async () => undefined).catch(() => {})
 }
 
 /**

@@ -14,7 +14,7 @@
  * |---|---|
  * | app opened / foregrounded / focused / back online / page restored | sync now (coalesced) |
  * | a local edit | push after `pushDebounceMs`, never later than `pushMaxWaitMs` |
- * | app visible and online | poll every `pollIntervalMs` (15s) — one tiny request when nothing changed |
+ * | app visible and online | poll every `pollIntervalMs` (15s) — one tiny request when nothing changed; every `pollUnreachableMs` (60s) while no server answers |
  * | a failed cycle with work left | retry with exponential back-off |
  * | app hidden / page hide / unload | keepalive flush of the queue |
  *
@@ -25,6 +25,8 @@
 export interface SyncOutcome {
   ok?: boolean
   remaining?: number
+  /** No server answered at all. */
+  unreachable?: boolean
 }
 
 export interface SyncTriggerConfig {
@@ -34,6 +36,8 @@ export interface SyncTriggerConfig {
   pushMaxWaitMs: number
   /** Background "anything new?" while the app is visible. */
   pollIntervalMs: number
+  /** The same while no server answers: each ask is held to its timeout, and holds the radio up with it. */
+  pollUnreachableMs: number
   /** Lifecycle triggers closer together than this collapse into one sync. */
   lifecycleCoalesceMs: number
   /** Retry back-off after a failed cycle with work left. */
@@ -45,6 +49,7 @@ export const DEFAULT_SYNC_TRIGGER_CONFIG: SyncTriggerConfig = {
   pushDebounceMs: 1500,
   pushMaxWaitMs: 8000,
   pollIntervalMs: 15000,
+  pollUnreachableMs: 60000,
   lifecycleCoalesceMs: 2000,
   retryBaseMs: 5000,
   retryMaxMs: 5 * 60 * 1000,
@@ -84,9 +89,14 @@ export class SyncTriggerManager {
   private retryAttempt = 0
   private running = false
   private rerun = false
+  /** No poll before this: the last cycle found no server. */
+  private nextPollAt = 0
 
   private isVisible = () => typeof document === "undefined" || document.visibilityState === "visible"
   private isOnline = () => typeof navigator === "undefined" || navigator.onLine
+
+  /** Told of every local edit, sent or not: the count of what is waiting. */
+  private editListeners = new Set<() => void>()
 
   private onOnline = () => this.lifecycle("network-online")
   private onFocus = () => this.lifecycle("window-focus")
@@ -128,10 +138,16 @@ export class SyncTriggerManager {
 
   /** A local edit happened — push it soon. */
   notifyDataChanged() {
+    this.editListeners.forEach((l) => l())
     if (!this.isInitialized) return
     const now = Date.now()
     if (this.burstStartedAt === 0) this.burstStartedAt = now
     this.schedule(pushDelayMs(this.burstStartedAt, now, this.config), "local-edit")
+  }
+
+  onLocalEdit(listener: () => void): () => void {
+    this.editListeners.add(listener)
+    return () => this.editListeners.delete(listener)
   }
 
   /** The user asked for a sync. */
@@ -183,7 +199,7 @@ export class SyncTriggerManager {
   private startPolling() {
     if (this.pollTimer || !this.isInitialized) return
     this.pollTimer = setInterval(() => {
-      if (this.isVisible() && this.isOnline() && !this.timer) void this.execute("poll")
+      if (this.isVisible() && this.isOnline() && !this.timer && Date.now() >= this.nextPollAt) void this.execute("poll")
     }, this.config.pollIntervalMs)
   }
 
@@ -247,6 +263,7 @@ export class SyncTriggerManager {
     } finally {
       this.running = false
     }
+    this.nextPollAt = outcome?.unreachable ? Date.now() + this.config.pollUnreachableMs : 0
 
     if (outcome && outcome.ok === false && (outcome.remaining ?? 0) > 0) {
       // Work left and the cycle failed — back off and try again on our own,

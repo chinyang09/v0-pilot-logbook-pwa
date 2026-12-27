@@ -41,8 +41,9 @@ import { referenceDb } from "@/lib/db/reference-db"
 import type { SyncQueueItem, SyncCollection, CollectionCursor } from "@/types/sync/sync.types"
 import { getSyncTriggerManager } from "./sync-trigger-manager"
 import { compactSyncQueue } from "./compact"
-import { SYNC_COLLECTIONS, SYNC_SCHEMA_VERSION } from "./schema"
+import { approxBytes, SYNC_COLLECTIONS, SYNC_SCHEMA_VERSION } from "./schema"
 import { pendingEdits, planLocalApply, recordKey, takePushBatch } from "./batch"
+import { SyncPace } from "./pace"
 import type { Authored } from "./authorship"
 
 // Max attempts before a per-item sync failure is dead-lettered so a poison item
@@ -60,9 +61,8 @@ const MAX_SYNC_RETRIES = 5
  */
 const SYNC_PROTOCOL = 3
 
-/** Records per round trip, and the request budget a push batch must fit. */
-const PULL_LIMIT = 500
-const PUSH_LIMITS = { maxItems: 200, maxBytes: 1_500_000 }
+/** Records per push; its bytes, and a pull's records, follow the link (`SyncPace`). */
+const PUSH_MAX_ITEMS = 200
 /** `fetch(..., { keepalive })` bodies are capped at 64KB by the browser. */
 const UNLOAD_LIMITS = { maxItems: 100, maxBytes: 60_000 }
 /** A cycle that keeps finding more to do stops here and resumes next trigger. */
@@ -149,6 +149,8 @@ export interface SyncRunResult {
   ok?: boolean
   /** Queue rows still waiting after the cycle (drives retry back-off). */
   remaining?: number
+  /** No server answered: the triggers ask less often until one does. */
+  unreachable?: boolean
   /** Stopped at the round cap with more to fetch — unfinished, not failed. */
   partial?: boolean
 }
@@ -230,6 +232,9 @@ class SyncService {
   // a whole flight without airplane mode (the audit, 21 Dec 2026). It is the
   // same state as airplane mode, and says so: Offline.
   private unreachable = false
+  private pace = new SyncPace()
+  /** The last cycle got no answer: the next is a try, not a sync, until one comes. */
+  private outOfReach = false
   private lastAircraftRefPull = 0
   private lastOrphanScan = 0
   // A sync requested while one is running: run once more when it finishes.
@@ -241,7 +246,10 @@ class SyncService {
   constructor() {
     if (typeof window !== "undefined") {
       this.status = navigator.onLine ? "online" : "offline"
-      window.addEventListener("online", () => this.setStatus("online"))
+      window.addEventListener("online", () => {
+        this.outOfReach = false
+        this.setStatus("online")
+      })
       window.addEventListener("offline", () => this.setStatus("offline"))
       if (typeof BroadcastChannel !== "undefined") {
         this.channel = new BroadcastChannel(BROADCAST_CHANNEL)
@@ -276,6 +284,8 @@ class SyncService {
   }
 
   async forceSyncNow() {
+    // The pilot asked: say it is trying, whatever the last try found.
+    this.outOfReach = false
     await getSyncTriggerManager().forceSyncNow()
   }
 
@@ -482,10 +492,12 @@ class SyncService {
       console.error(`[Sync ${correlationId}] error:`, error)
       result = { ...result, ok: false }
     } finally {
-      this.setStatus(!navigator.onLine || (this.unreachable && !result.ok) ? "offline" : result.ok || result.partial ? "online" : "error")
+      this.outOfReach = this.unreachable && !result.ok
+      this.setStatus(!navigator.onLine || this.outOfReach ? "offline" : result.ok || result.partial ? "online" : "error")
     }
 
     result.remaining = await userDb.syncQueue.count().catch(() => 0)
+    result.unreachable = this.outOfReach
     return result
   }
 
@@ -536,8 +548,13 @@ class SyncService {
         await userDb.syncQueue.bulkDelete(queue.map((q) => q.id))
       }
 
-      const pending = compacted.filter((item) => !attempted.has(recordKey(item)))
-      const batch = takePushBatch(pending, PUSH_LIMITS)
+      // The logbook before anything else: on a slow link a time stamped after
+      // two briefings came in waited for both. One item a record, so the order
+      // between records is nobody's.
+      const pending = compacted
+        .filter((item) => !attempted.has(recordKey(item)))
+        .sort((x, y) => Number(y.collection === "flights") - Number(x.collection === "flights"))
+      const batch = takePushBatch(pending, { maxItems: PUSH_MAX_ITEMS, maxBytes: this.pace.pushBytes })
       batch.forEach((item) => attempted.add(recordKey(item)))
 
       const { state, cursors, since } = await readSyncSnapshot(SYNC_COLLECTIONS)
@@ -548,10 +565,15 @@ class SyncService {
       // (an account with nothing on the server never records a seq, and
       // "knownSeq === 0" alone lit the indicator, and redrew the nav, on
       // every 15-second poll for as long as the account stayed empty).
-      if (batch.length > 0 || (state.knownSeq === 0 && since === 0)) this.setStatus("syncing")
+      // Nor is a try at a server that did not answer the last time: on a
+      // network with nothing behind it each took its 30 seconds, so an edit
+      // waiting to go said "Syncing…" for a whole layover. Offline until it answers.
+      if (!this.outOfReach && (batch.length > 0 || (state.knownSeq === 0 && since === 0))) this.setStatus("syncing")
       if (batch.length > 0) await bumpSyncAudit("pushAttempted", batch.length)
 
       let response: { ok: boolean; status: number; data: RoundTripResponse | null; swOffline: boolean }
+      const sentBytes = batch.reduce((sum, item) => sum + approxBytes(item), 0)
+      const askedAt = Date.now()
       try {
         response = await fetchWithTimeout("/api/sync", {
           method: "POST",
@@ -565,7 +587,7 @@ class SyncService {
             tombSeq: state.tombSeq,
             since,
             knownSeq: state.knownSeq,
-            limit: PULL_LIMIT,
+            limit: this.pace.pullLimit,
           }),
         }, async (res) => ({
           ok: res.ok,
@@ -580,6 +602,7 @@ class SyncService {
         // intact, no retries.
         console.warn(`[Sync ${correlationId}] network error (will retry):`, error)
         this.unreachable = true
+        this.pace.failed(sentBytes)
         return { pushed, pulled, failed: failed + batch.length, ok: false }
       }
 
@@ -612,6 +635,8 @@ class SyncService {
       }
 
       const data = response.data as RoundTripResponse
+      this.outOfReach = false
+      this.pace.answered(Date.now() - askedAt, sentBytes)
 
       if (batch.length > 0) {
         const outcome = await this.processPushResults(queue, batch, data.results ?? [])

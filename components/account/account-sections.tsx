@@ -45,6 +45,7 @@ import { appAlert } from "@/lib/utils/app-alert"
 import { base64URLDecode, base64URLEncode } from "@/lib/auth/server/webauthn"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { parseUserAgent } from "@/lib/utils/user-agent"
+import { askServer } from "@/lib/utils/ask-server"
 import {
   confirmUnsyncedLoss,
   deviceIconFor,
@@ -135,7 +136,7 @@ function ProfileSection() {
     setCallsignSuccess("")
     setIsChangingCallsign(true)
     try {
-      const res = await fetch("/api/account/callsign", {
+      const res = await askServer("/api/account/callsign", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newCallsign: newCallsign.trim(), totpCode }),
@@ -155,7 +156,7 @@ function ProfileSection() {
     try {
       const assertion = await stepUpPasskey()
       if (!assertion) return // user cancelled
-      const res = await fetch("/api/account/callsign", {
+      const res = await askServer("/api/account/callsign", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newCallsign: newCallsign.trim(), assertion }),
@@ -178,7 +179,7 @@ function ProfileSection() {
     try {
       const assertion = await stepUpPasskey()
       if (!assertion) return
-      const res = await fetch("/api/account/totp/reveal", {
+      const res = await askServer("/api/account/totp/reveal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assertion }),
@@ -410,7 +411,7 @@ function PasskeysSection() {
   const handleRemovePasskey = async (credentialId: string) => {
     setRemovingPasskey(credentialId)
     try {
-      const res = await fetch("/api/account/passkeys", {
+      const res = await askServer("/api/account/passkeys", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credentialId }),
@@ -429,7 +430,7 @@ function PasskeysSection() {
     setAddPasskeyError("")
     setIsAddingPasskey(true)
     try {
-      const optionsRes = await fetch("/api/auth/register/add-passkey", { cache: "no-store" })
+      const optionsRes = await askServer("/api/auth/register/add-passkey", { cache: "no-store" })
       if (!optionsRes.ok) {
         const err = await optionsRes.json().catch(() => ({}))
         throw new Error(err.error || "Failed to start passkey setup")
@@ -468,7 +469,7 @@ function PasskeysSection() {
       if (!credential) throw new Error("Passkey setup cancelled")
       const response = credential.response as AuthenticatorAttestationResponse
 
-      const saveRes = await fetch("/api/auth/register/add-passkey", {
+      const saveRes = await askServer("/api/auth/register/add-passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -609,7 +610,7 @@ function SessionsSection() {
     setRevokingToken(session.id)
     try {
       if (session.isCurrent && !(await confirmUnsyncedLoss())) return
-      const res = await fetch("/api/account/sessions", {
+      const res = await askServer("/api/account/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
@@ -650,7 +651,7 @@ function SessionsSection() {
             </div>
           )}
           {sessions.map((session) => {
-            const { deviceName, os } = parseUserAgent(session.userAgent)
+            const { deviceName, os } = parseUserAgent(session.userAgent, session.device)
             const DeviceIcon = deviceIconFor(os)
             return (
               <SwipeableCard

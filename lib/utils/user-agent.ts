@@ -14,6 +14,8 @@ export interface ParsedUserAgent {
 function detectBrowser(ua: string): string {
   // Order matters: many browsers spoof "Safari"/"Chrome" in their UA, so the
   // more specific brands are tested first.
+  // A browser Claude drives, signed in for the pilot: nobody's own Chrome.
+  if (/\bClaude-Agent\//.test(ua)) return "Claude"
   if (/\bEdg(e|A|iOS)?\//.test(ua)) return "Edge"
   if (/\bOPR\/|\bOpera\b/.test(ua)) return "Opera"
   if (/\bSamsungBrowser\//.test(ua)) return "Samsung Internet"
@@ -29,8 +31,8 @@ function detectBrowser(ua: string): string {
 function detectOS(ua: string): string {
   if (/\biPhone\b/.test(ua)) return "iPhone"
   if (/\biPad\b/.test(ua)) return "iPad"
-  // iPadOS 13+ masquerades as desktop Safari on "Macintosh"; the touch hint
-  // isn't in the UA, so we can't always disambiguate — treat as Mac.
+  // iPadOS 13+ calls itself desktop Safari on "Macintosh": the page says which
+  // it is (`isIPad`), and the session's row carries it (`device`).
   if (/\bAndroid\b/.test(ua)) return "Android"
   if (/\bWindows NT\b/.test(ua)) return "Windows"
   if (/\bMac OS X\b|\bMacintosh\b/.test(ua)) return "Mac"
@@ -39,13 +41,22 @@ function detectOS(ua: string): string {
   return "Unknown device"
 }
 
-export function parseUserAgent(ua: string | null | undefined): ParsedUserAgent {
+/** The header a page says it is an iPad in, on its session check. */
+export const DEVICE_HEADER = "x-device"
+export const IPAD = "iPad"
+
+/** An iPad, whatever its user agent says: a Mac has no touch screen. */
+export function isIPad(nav: Pick<Navigator, "userAgent" | "maxTouchPoints">): boolean {
+  return /\biPad\b/.test(nav.userAgent) || (/\bMacintosh\b/.test(nav.userAgent) && nav.maxTouchPoints > 1)
+}
+
+export function parseUserAgent(ua: string | null | undefined, device?: string | null): ParsedUserAgent {
   if (!ua || typeof ua !== "string") {
     return { deviceName: "Unknown device", browser: "Browser", os: "Unknown device" }
   }
 
   const browser = detectBrowser(ua)
-  const os = detectOS(ua)
+  const os = device === IPAD ? IPAD : detectOS(ua)
 
   // For the iPhone/iPad case the OS already names the device, so "Safari on
   // iPhone" reads naturally. For desktop OSes it's "<Browser> on <OS>".

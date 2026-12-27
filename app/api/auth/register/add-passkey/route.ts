@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic"
 
+import { DEVICE_HEADER } from "@/lib/utils/user-agent"
 import { type NextRequest, NextResponse } from "next/server"
 import { getDB } from "@/lib/mongodb"
 import {
@@ -145,7 +146,7 @@ export async function POST(request: NextRequest) {
       backedUp: attestation.backedUp,
       transports: attestation.transports,
       createdAt: Date.now(),
-      name: name || getDeviceNameFromUA(userAgent),
+      name: name || getDeviceNameFromUA(userAgent, request.headers.get(DEVICE_HEADER)),
       ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}),
     }
 

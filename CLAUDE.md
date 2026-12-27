@@ -110,6 +110,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
+| `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
 | `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
@@ -317,6 +318,13 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   signed flight is tens of KB), a pull page by records AND bytes (Vercel caps a
   response at 4.5MB). Each always takes at least one item so an oversized
   record cannot stall a queue.
+- **Sized to the link** (`SyncPace`, `lib/sync/pace.ts`, 27 Dec 2026). A request
+  is given up after 30 seconds and the next was the same size: at 64 kbps
+  (roaming data, slowed) two imported briefings, 335KB, were sent whole, given
+  up and sent whole again, the day's OUT and IN waiting behind them. One not
+  answered is followed by a quarter of it, in bytes pushed and records asked
+  for, and it grows only as far as the last answer says the link has room for.
+  Flights go first (`runCycle`).
 - **The client heals itself.** Every cycle re-enqueues records marked
   `pending` with no queue row (`requeueOrphanedRecords` — a store writes the
   record and THEN enqueues, so a tab killed between the two used to lose the
@@ -478,7 +486,7 @@ data loss.
 |---|---|
 | app opened, foregrounded, focused, back online, page restored | sync now (coalesced within 2s) |
 | a local edit | push after 1.5s quiet, never later than 8s |
-| app visible + online | poll every 15s (the cheap `upToDate` request) |
+| app visible + online | poll every 15s (the cheap `upToDate` request); once a minute while no server answers (`pollUnreachableMs`) |
 | a failed cycle with work left | retry, 5s doubling to 5min |
 | app hidden / `pagehide` / unload | keepalive flush (push only, under the 64KB keepalive cap) |
 
@@ -497,6 +505,12 @@ bar and "!" on the sidebar button — see "Sync status lives in the bar's edge")
 until the next clean cycle. A cycle that
 stopped at the round cap is `partial`, unfinished rather than failed, and
 stays `online`.
+
+**A server that does not answer is Offline until it does** (`outOfReach`, 27 Dec
+2026): on a network with nothing behind it (hotel Wi-Fi) each try took its 30
+seconds, so with an edit waiting the bar said "Syncing…" for a whole layover. The
+strip in the sidebar can still be tapped, and says "Syncing…" from the tap. The
+count of what waits follows each edit (`onLocalEdit`), sent or not.
 
 The "syncing" status is only raised for real work (a push, a first pull, or a
 poll that came back with changes), and `onDataChanged` only fires when
@@ -649,6 +663,12 @@ it can be reached (`checkSession`, `executeFullSync`).
 
 **Per-device passkeys:** each passkey stores the registering browser's opaque `deviceId` (`getOrCreateDeviceId`, sent on register/add-passkey). The account page uses it to show "Add passkey for this device" vs "This device already has a passkey" (instead of letting `navigator.credentials.create` throw `InvalidStateError` on a duplicate — which is also caught gracefully everywhere as a no-op).
 
+**An iPad says it is one** (`isIPad`, `DEVICE_HEADER`, `lib/utils/user-agent.ts`,
+27 Dec 2026): its user agent says Mac, so Active Sessions read "Safari on Mac".
+The page sends it with the session check, and the row keeps it (`device`); a
+passkey made on one is named for it. A browser Claude drives reads "Claude on
+Linux".
+
 ### Shared Reference Data System
 
 Aircraft and airport reference data is managed through a multi-tier lookup and enrichment pipeline:
@@ -780,6 +800,16 @@ Aircraft and airport reference data is managed through a multi-tier lookup and e
    through `/api/timezone`; `lookupAirportLive` is 3 alone, for the import
    enricher, which asks the pool for every code in one request
 4. Manual entry (user types ICAO + details)
+
+**A lookup is waited for 10 seconds in all, 3 once the app knows it is offline**
+(`lookupPatience`, `lib/lookup/patience.ts`, 27 Dec 2026): each step had its own
+timeout, and with a server that never answered an airport's fields came up after
+half a minute. Then "Couldn't be looked up", never "Not found online"
+(`findAirportOnline`'s `asked`). A timezone that cannot be asked for is the
+nearest airport's on the device (`zoneAt`, `nearestZone`: the right offset for 98
+in 100 of the bundled ones, left out one at a time), where it was kept as UTC.
+What the pilot is watching (signing in, a passkey, the account) goes through
+`askServer` (`lib/utils/ask-server.ts`): 20 seconds, then words.
 
 The add-airport form also LISTS what a partial code could be
 (the door's `airport/candidates`, EDGE, `airportCandidates` — the codes read
@@ -8371,6 +8401,9 @@ When making changes, be aware of these high-impact files:
 - Do not build a client normalizer from an explicit field list — spread the server record first. The crew normalizer was a list without `deletedAt`, so binned crew came back on every other device
 - Do not apply pulled records one at a time — `applyServerChanges` does one transaction, one `bulkGet` and one `bulkPut` per collection. The per-record double lookup + put was most of a first sync's cost
 - Do not raise the "syncing" status or fire `onDataChanged` for a poll that found nothing — it runs every 30s while the app is open
+- Do not send again, whole, a request the link could not carry in time — `SyncPace`; and do not raise "syncing" for a try at a server that did not answer the last one (`outOfReach`)
+- Do not say a thing was "not found" where nothing could be asked, keep the pilot from typing it in while a lookup runs out its time (`lookupPatience`), or store UTC for a timezone nobody answered for (`zoneAt`)
+- Do not call `fetch` bare for something the pilot tapped and is watching — `askServer`; a network can take a request and never answer it
 - Do not delete a record on the server before its tombstone is written (`/api/sync/bulk`) — that order prevents deleted records resurrecting on other devices
 - Do not write or delete a synced record by `{ userId, id }` "first match" — pick the stored copy with `newestCopies` and replace it by `_id`, and purge with `deleteMany`. Until the unique index exists a record can have two copies, and first-match updated the stale one and left a purged record standing
 - Do not make `entryType`/`isSimulator` REQUIRED in the flight field table. The table's default is applied BEFORE `NORMALIZE`, so a required `entryType` would stamp "flight" on an old build's `isSimulator: true` row and turn a simulator into a flight; they are `opt` so the normalizer can still see the legacy flag

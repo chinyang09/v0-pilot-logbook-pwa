@@ -49,7 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function setup(outcome: () => { ok: boolean; remaining: number } = () => ({ ok: true, remaining: 0 })) {
+function setup(outcome: () => { ok: boolean; remaining: number; unreachable?: boolean } = () => ({ ok: true, remaining: 0 })) {
   const sync = vi.fn(async () => outcome())
   const unload = vi.fn()
   const manager = new SyncTriggerManager()
@@ -129,6 +129,22 @@ describe("local edits", () => {
       await vi.advanceTimersByTimeAsync(1000)
     }
     expect(sync).toHaveBeenCalled()
+    manager.destroy()
+  })
+})
+
+describe("no server answering", () => {
+  it("polls once a minute, and every 15 seconds again once one answers", async () => {
+    let up = false
+    const { sync, manager } = setup(() => (up ? { ok: true, remaining: 0 } : { ok: false, remaining: 0, unreachable: true }))
+    await manager.forceSyncNow()
+    await vi.advanceTimersByTimeAsync(55_000)
+    expect(sync).toHaveBeenCalledTimes(1)
+    up = true
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(sync).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(sync).toHaveBeenCalledTimes(5)
     manager.destroy()
   })
 })
