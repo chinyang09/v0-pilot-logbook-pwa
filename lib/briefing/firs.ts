@@ -11,13 +11,16 @@ import type { Briefing } from "./types"
 /**
  * Regions with one FIR over their aerodromes. Checked against the packages
  * held: each names the FIR it ARRIVES in, and all 20 legs into or out of these
- * agree. Where a region has two (Vietnam, India), only the aerodromes known.
+ * agree. Where a region has two (Vietnam), only the aerodromes known. India's
+ * VO is Chennai's throughout. Yogyakarta's new airport is WA by its code and
+ * Jakarta's by where it is: the two FIRs' SIGMETs are cut along E110°23', and
+ * it stands at E110°03'.
  */
 const REGION_FIR: Record<string, string> = {
-  WS: "WSJC", WM: "WMFC", WB: "WBFC", WI: "WIIF", WA: "WAAF", VT: "VTBB", VD: "VDPF", VL: "VLVT", VY: "VYYF", VH: "VHHK", VM: "VHHK", RP: "RPHI", RC: "RCAA",
+  WS: "WSJC", WM: "WMFC", WB: "WBFC", WI: "WIIF", WA: "WAAF", VT: "VTBB", VD: "VDPF", VL: "VLVT", VY: "VYYF", VH: "VHHK", VM: "VHHK", RP: "RPHI", VO: "VOMF", RC: "RCAA",
   RK: "RKRR", RJ: "RJJJ", RO: "RJJJ", ZB: "ZBPE", ZG: "ZGZU", ZH: "ZHWH", ZJ: "ZJSA", ZL: "ZLHW", ZP: "ZPKM", ZS: "ZSHA", ZU: "ZPKM", ZY: "ZYSH",
 }
-const AIRPORT_FIR: Record<string, string> = { VVTS: "VVHM", VVDN: "VVHM", VVPQ: "VVHM", VVCR: "VVHM", VVCT: "VVHM", VVNB: "VVHN" }
+const AIRPORT_FIR: Record<string, string> = { VVTS: "VVHM", VVDN: "VVHM", VVPQ: "VVHM", VVCR: "VVHM", VVCT: "VVHM", VVNB: "VVHN", WAHI: "WIIF" }
 
 export const firOfAirport = (icao: string): string => AIRPORT_FIR[icao] ?? REGION_FIR[icao.slice(0, 2)] ?? ""
 

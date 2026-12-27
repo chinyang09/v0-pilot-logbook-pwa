@@ -40,7 +40,6 @@ import { LOOKUP_WINDOW_MS } from "@/hooks/use-expected-times"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunways } from "@/hooks/use-runways"
 import { useAirportDelays } from "@/hooks/use-airport-delays"
-import { useAirportInfo } from "@/hooks/use-airport-info"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ninetyDayRecency } from "@/lib/utils/dashboard-aggregate"
@@ -674,12 +673,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // roster holds (the tile read "No duty ahead" over an empty cell — Dec 2026 audit).
   const stations = React.useMemo(() => (standby || legs.length === 0 ? [DEFAULT_HOME_BASE[0]] : dutyStations(legs)), [standby, legs])
   const airports = useAirportsByIcao(stations)
-  // Runways for every airport of the duty — the airport card draws the one in
-  // use; kept on the device 30 days, so this is rarely a request.
-  const airportInfo = useAirportInfo(stations, stations.length > 0)
   // How late they are running, once it bears on the duty.
   const delays = useAirportDelays(stations, dutyAtMs !== null && Math.abs(dutyAtMs - now) <= LOOKUP_WINDOW_MS)
-  // Their thresholds, for telling the runway in USE from the traffic.
+  // Their runways, kept on the device: which there are, and the thresholds the one in USE is told by.
   const runways = useRunways(stations, stations.length > 0)
 
   /* ── Weather ─────────────────────────────────────────────────────────── */
@@ -872,7 +868,6 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       planned,
       plannedRoutes,
       notes,
-      airportInfo,
       delays,
       runways,
       weather,
@@ -882,7 +877,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, airportInfo, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

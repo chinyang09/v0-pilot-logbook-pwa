@@ -337,7 +337,7 @@ export function BriefingBody({ brief, open }: { brief: FlightBrief; open: (i: nu
 
 /* ── Logbook ─────────────────────────────────────────────────────────────── */
 
-const monthName = (ym: string) => formatDay(`${ym}-15`, { weekday: false, year: false }).replace(/^\d+\s*/, "")
+const monthName = (ym: string) => formatDay(`${ym}-15`, { weekday: false, year: "other" }).replace(/^\d+\s*/, "")
 
 export function logbookTone(brief: FlightBrief): "caution" | null {
   return brief.extras.logbook.unlogged.length ? "caution" : null

@@ -532,14 +532,13 @@ function CardPage({
   const icao = b.station
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
   const d = brief.destinations.find((x) => x.icao === icao)
-  const lastLine = d ? [d.last ? `Last there ${shortDay(d.last.date)}` : "First time", d.year ? `${d.year}× this year` : null].filter(Boolean).join(" · ") : ""
+  const lastLine = d ? [d.last ? `Last there ${shortDay(d.last.date)}` : "First time", d.year ? `${d.year}× in 12 months` : null].filter(Boolean).join(" · ") : ""
   return (
     <div className="pr-px">
       <AirportPanel
         icao={icao}
         code={brief.code(icao)}
         airport={brief.airports.get(icao)}
-        info={brief.airportInfo[icao]}
         metar={b.metar}
         arrivalMs={brief.duty.expected.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
         weatherAsked={brief.weather.asked}

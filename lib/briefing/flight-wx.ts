@@ -34,29 +34,37 @@ export interface StationVerdict {
 
 const HOUR = 3_600_000
 
+/** One airport's forecast over the time it matters. */
+function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
+  const taf = briefs.find((s) => s.station === icao)?.taf
+  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null }
+  const concerns = alternateConcerns(taf, fromMs, toMs, minima)
+  return {
+    icao,
+    role,
+    fromMs,
+    toMs,
+    concerns,
+    taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
+    tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
+  }
+}
+
+/** The two ends alone: all there is to read before the flight's own brief is in. */
+export const endsWeather = (f: { dep: string; arr: string; depMs: number; arrMs: number }, briefs: readonly StationBrief[]): StationVerdict[] => [
+  verdictOf(briefs, f.dep, "departure", f.depMs - HOUR, f.depMs + HOUR),
+  verdictOf(briefs, f.arr, "destination", f.arrMs - HOUR, f.arrMs + HOUR),
+]
+
 export function flightWeather(b: Briefing, briefs: readonly StationBrief[]): StationVerdict[] {
   const clock = flightClock(b)
   if (!clock) return []
   const { depMs, arrMs } = clock
-  const out: StationVerdict[] = []
+  const out = endsWeather({ dep: b.flight.dep, arr: b.flight.arr, depMs, arrMs }, briefs).filter((v) => v.icao)
   const put = (icao: string, role: WxRole, fromMs: number, toMs: number, minima = "") => {
     if (!icao || out.some((v) => v.icao === icao && (v.role === role || role === "enroute"))) return
-    const taf = briefs.find((s) => s.station === icao)?.taf
-    if (!taf || !taf.periods.length) return void out.push({ icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null })
-    const concerns = alternateConcerns(taf, fromMs, toMs, minima)
-    const covers = taf.from <= fromMs && taf.to >= toMs
-    out.push({
-      icao,
-      role,
-      fromMs,
-      toMs,
-      concerns,
-      taf: covers ? "covers" : "outside",
-      tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
-    })
+    out.push(verdictOf(briefs, icao, role, fromMs, toMs, minima))
   }
-  put(b.flight.dep, "departure", depMs - HOUR, depMs + HOUR)
-  put(b.flight.arr, "destination", arrMs - HOUR, arrMs + HOUR)
   for (const a of b.alternates) {
     const m = a.time?.match(/^(\d+):(\d{2})$/)
     const at = arrMs + (m ? (Number(m[1]) * 60 + Number(m[2])) * 60_000 : 0)

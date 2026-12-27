@@ -27,7 +27,8 @@ import { callFr24Worker } from "@/lib/fr24/worker-client"
 import type { Fr24Flight, Fr24Result } from "@/lib/fr24/types"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { liveTimes, saysCancelled, type TrackerTimes } from "./live-times"
-import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestFlight, type FlightGates } from "./flight-suggest"
+import { lastIntoGate, nextFromGate } from "./gate-turn"
+import { findOnBoard, normalizeFlightNumber, pickFlightOnDate, suggestedAirport, suggestFlight, type FlightGates, type SuggestedAirport } from "./flight-suggest"
 import {
   fetchFlightView,
   flightViewPath,
@@ -183,6 +184,7 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
       terminal: rec?.arrival.terminal || (arr?.destination?.terminal ?? ""),
       baggage: rec?.arrival.baggage || (arr?.destination?.baggage ?? "") || fromStatus?.baggage || "",
     }
+    const into = query.inbound === "1" && !flight.registration ? await inboundByGate(row, departure.gate, departureMs) : null
     const fromRecord = !!(rec?.departure.gate || rec?.arrival.gate)
     const tracked = (k: keyof TrackerTimes) => (k.endsWith("Departure") ? dep : arr)?.[k] ?? row[k] ?? null
     const times = liveTimes(
@@ -210,9 +212,9 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
         departure,
         arrival,
         source: fromRecord ? ("airport" as const) : source,
-        inboundFlight: rec?.previousFlight?.flightNumber ?? "",
-        onwardFlight: onward?.flightNumber ?? "",
-        onwardDeparture: onward?.scheduledDeparture ?? null,
+        inboundFlight: rec?.previousFlight?.flightNumber || (into ? normalizeFlightNumber(into.flightNumber) : ""),
+        ...(into && !rec?.previousFlight ? { inboundByGate: { gate: departure.gate, registration: into.registration, movement: movementOf(into) } } : {}),
+        ...onwardFields(onward),
         times,
         ...(saysCancelled(trackerStatus, rec, fromStatus) ? { cancelled: true } : {}),
       },
@@ -245,6 +247,25 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
     if (!(await recordPending)) return { ok: false, status: 502, error: failure.error }
   }
   return answer(null, null, "none", list.source)
+}
+
+/** What a leg's onward flight adds to its gates. */
+const onwardFields = (o: Onward | null) => ({
+  onwardFlight: o?.flightNumber ?? "",
+  onwardDeparture: o?.scheduledDeparture ?? null,
+  ...(o?.expected ? { onwardExpected: o.expected } : {}),
+})
+
+/** The aeroplane at our departure gate, off the arrivals board there, while we have not left. */
+async function inboundByGate(row: Fr24Flight, gate: string, departureMs: number): Promise<Fr24Flight | null> {
+  const from = row.origin?.iata || row.origin?.icao
+  if (!gate || !from || !Number.isFinite(departureMs) || row.actualDeparture || departureMs > Date.now() + BOARD_REACH_MS.ahead) return null
+  const board = await callFr24Worker(
+    "airport/schedule",
+    { code: from, mode: "arrivals", limit: 100, timestamp: Math.floor(departureMs / 1000) - 4 * 3600 },
+    STEP_TIMEOUT_MS,
+  )
+  return board.ok ? lastIntoGate(board.data.flights, { flightNumber: row.flightNumber, gate, typecode: row.typecode, departMs: departureMs }) : null
 }
 
 /** Boards reach about a day either side of now; an arrival outside that is not asked about. */
@@ -282,7 +303,8 @@ async function aircraftWhereaboutsRoute(query: Query): Promise<Fr24Result<Lookup
   if (inbound && !gate.gate && destination && arrivalMs !== null && arrivalMs > Date.now() - BOARD_REACH_MS.back && arrivalMs < Date.now() + BOARD_REACH_MS.ahead) {
     const board = await callFr24Worker(
       "airport/schedule",
-      { code: destination, mode: "arrivals", limit: 100, timestamp: Math.floor(arrivalMs / 1000) - 3600 },
+      // The board is in the order of the SCHEDULE: hours late, it is listed where it was due.
+      { code: destination, mode: "arrivals", limit: 100, timestamp: Math.floor(Math.min(arrivalMs, Date.parse(inbound.scheduledArrival ?? arrival!)) / 1000) - 3600 },
       STEP_TIMEOUT_MS
     )
     const row = board.ok ? findOnBoard(board.data.flights, inbound.flightNumber, inbound.scheduledDeparture) : null
@@ -357,15 +379,26 @@ export function returnOf(number: string): string | null {
   return n % 2 === 0 ? `${m[1]}${n + 1}` : null
 }
 
+type Onward = {
+  flightNumber: string
+  scheduledDeparture: string | null
+  /** Not confirmed by any record yet: read off the gate (`gate-turn.ts`), or "" where it is the return ours pairs with. */
+  expected?: { gate: string; to: SuggestedAirport | null; estimatedDeparture: string | null }
+}
+
 /**
  * The flight our aeroplane goes on to after ours: the departure from our
  * arrival airport whose record names OURS as its inbound. Asked of the return
  * an outbound pairs with (TR288 → TR289, on the day it lands and the next);
  * with `scanBoard`, also of the airline's departures from there 20 minutes to
  * 6 hours after we arrive, off the departures board — what a leg back into a
- * base needs, where no number pairs with ours.
+ * base needs, where no number pairs with ours. A record names its inbound
+ * only once its flight is about to go, so until then the return leaving on a
+ * turn's time, or what leaves the GATE we park at (`gate-turn.ts`), is given as
+ * expected.
  */
 type RowEnds = {
+  typecode?: string
   origin: { iata?: string; timezone?: string } | null
   destination: { iata?: string; timezone?: string } | null
   scheduledArrival: string | null
@@ -377,7 +410,7 @@ async function onwardFlight(
   row: RowEnds,
   rec: FlightViewFlight | null,
   scanBoard: boolean,
-): Promise<{ flightNumber: string; scheduledDeparture: string | null } | null> {
+): Promise<Onward | null> {
   const there = row.destination?.iata || rec?.arrival.airport || ""
   if (!/^[A-Z]{3}$/.test(there) || !Number.isFinite(departureMs)) return null
   const ours = {
@@ -389,26 +422,59 @@ async function onwardFlight(
   const arrivalMs = arrivalIso ? Date.parse(arrivalIso) : NaN
   if (!Number.isFinite(arrivalMs)) return null
   const offsetThere = rec?.arrival.offsetMinutes ?? offsetMinutesOf(row.destination?.timezone, arrivalMs)
-  const confirm = async (candidate: string, atMs: number) => {
-    const found = await askFlightRecord(candidate, localDateAt(atMs, offsetThere), there, { departure: offsetThere })
+  const ask = (candidate: string, atMs: number) => askFlightRecord(candidate, localDateAt(atMs, offsetThere), there, { departure: offsetThere })
+  const confirm = async (candidate: string, atMs: number): Promise<Onward | null> => {
+    const found = await ask(candidate, atMs)
     return found && isOnwardOf(found, ours) ? { flightNumber: normalizeFlightNumber(candidate), scheduledDeparture: found.departure.scheduled } : null
   }
 
   const pair = returnOf(number)
   if (pair) {
-    const sameDay = await confirm(pair, arrivalMs)
-    if (sameDay) return sameDay
+    const sameDay = await ask(pair, arrivalMs)
+    if (sameDay && isOnwardOf(sameDay, ours)) return { flightNumber: pair, scheduledDeparture: sameDay.departure.scheduled }
     const nextDay = await confirm(pair, arrivalMs + 86_400_000)
     if (nextDay) return nextDay
+    // It names nobody yet, and leaves on a turn's time from where we land: our return.
+    const ground = Date.parse(sameDay?.departure.scheduled ?? "") - arrivalMs
+    if (sameDay && !sameDay.previousFlight && sameDay.status !== "cancelled" && ground >= ONWARD_WINDOW_MS.from && ground <= ONWARD_WINDOW_MS.to) {
+      const home = sameDay.arrival.airport
+      return {
+        flightNumber: pair,
+        scheduledDeparture: sameDay.departure.scheduled,
+        expected: { gate: "", to: home ? { icao: "", iata: home, name: "" } : null, estimatedDeparture: sameDay.departure.estimated },
+      }
+    }
   }
   if (!scanBoard) return null
 
-  const board = await callFr24Worker(
-    "airport/schedule",
-    { code: there, mode: "departures", limit: 100, timestamp: Math.floor(arrivalMs / 1000) },
-    STEP_TIMEOUT_MS,
-  )
+  // From our SCHEDULED arrival where we are late: the flight waiting for our
+  // aeroplane is listed at its own time, which may have gone.
+  const dueMs = row.scheduledArrival ? Math.min(Date.parse(row.scheduledArrival), arrivalMs) : arrivalMs
+  const boardAt = (mode: "departures" | "arrivals", atMs: number) =>
+    callFr24Worker("airport/schedule", { code: there, mode, limit: 100, timestamp: Math.floor(atMs / 1000) }, STEP_TIMEOUT_MS)
+  const [board, arrivals] = await Promise.all([boardAt("departures", dueMs), boardAt("arrivals", dueMs - 3600_000)])
   if (!board.ok) return null
+  if (arrivals.ok) {
+    const own = findOnBoard(arrivals.data.flights, number, new Date(departureMs).toISOString())
+    const gate = rec?.arrival.gate || own?.destination?.gate || ""
+    const next = nextFromGate(board.data.flights, arrivals.data.flights, {
+      flightNumber: number,
+      gate,
+      typecode: row.typecode || own?.typecode || "",
+      arriveMs: arrivalMs,
+      landed: !!(rec?.arrival.gateTime || own?.actualArrival),
+    })
+    if (next) {
+      const sure = next.scheduledDeparture ? await confirm(next.flightNumber, Date.parse(next.scheduledDeparture)).catch(() => null) : null
+      return (
+        sure ?? {
+          flightNumber: normalizeFlightNumber(next.flightNumber),
+          scheduledDeparture: next.scheduledDeparture,
+          expected: { gate, to: suggestedAirport(next.destination), estimatedDeparture: next.estimatedDeparture },
+        }
+      )
+    }
+  }
   const airline = normalizeFlightNumber(number).slice(0, 2)
   const seen = new Set([normalizeFlightNumber(number), pair && normalizeFlightNumber(pair)])
   const candidates = board.data.flights
@@ -482,8 +548,7 @@ async function recordOnlyGates(query: Query): Promise<Fr24Result<LookupRoutes["f
       arrival: { airport: rec.arrival.airport, gate: rec.arrival.gate, terminal: rec.arrival.terminal, baggage: rec.arrival.baggage },
       source: rec.departure.gate || rec.arrival.gate ? "airport" : "none",
       inboundFlight: rec.previousFlight?.flightNumber ?? "",
-      onwardFlight: onward?.flightNumber ?? "",
-      onwardDeparture: onward?.scheduledDeparture ?? null,
+      ...onwardFields(onward),
       times: liveTimes(null, rec, page, Date.now()),
       ...(saysCancelled("", rec, page) ? { cancelled: true } : {}),
     },

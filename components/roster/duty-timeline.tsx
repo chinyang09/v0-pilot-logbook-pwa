@@ -294,6 +294,8 @@ export function DutyTimeline({
     return {
       // "4 Nov" — the app's day (`formatDay`), less weekday and year.
       dayMonth: (ms: number) => formatDayAt(ms, zone, { weekday: false, year: false }),
+      // The pointer goes back through the whole logbook: there the year is said.
+      dayAt: (ms: number) => formatDayAt(ms, zone, { weekday: false, year: "other" }),
       // "08" — the hour alone: ":00" on every line said nothing and cost the
       // room a finer step needs (the owner, Nov 2026).
       hour: (ms: number) => hr.format(new Date(ms)),
@@ -717,7 +719,7 @@ export function DutyTimeline({
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
-          <PointerClock store={pointer} clock={clock} otherClock={otherClock} dayMonth={fmt.dayMonth} />
+          <PointerClock store={pointer} clock={clock} otherClock={otherClock} dayMonth={fmt.dayAt} />
           <div className="flex shrink-0 items-center gap-1.5">
             <button type="button" onClick={() => zoomTo(span * 1.6)} aria-label="Zoom out" className="control-surface flex h-9 w-9 items-center justify-center rounded-full">
               <Minus className="h-4 w-4" />
@@ -1025,11 +1027,14 @@ function PointerClock({
   dayMonth: (ms: number) => string
 }) {
   const t = usePointer(store)
+  // "7 Jun 25": on the narrowest phone the year gives way, never the time (the axis names it).
+  const [, day, year] = /^(\S+ \S+)(?: (\d\d))?$/.exec(dayMonth(t)) ?? ["", dayMonth(t), ""]
   return (
     // Two lines, inside the controls' height: beside them a phone had no room.
     <p className="flex min-w-0 flex-col px-1 tabular-nums">
-      <span className="truncate text-[15px] min-[350px]:text-base min-[400px]:text-lg font-semibold leading-tight">
-        {dayMonth(t)} {clock(t)}
+      <span className="truncate text-[13px] min-[350px]:text-base min-[400px]:text-lg font-semibold leading-tight">
+        {day}
+        {year && <span className="max-[350px]:hidden"> {year}</span>} {clock(t)}
       </span>
       <span className="truncate text-xs font-medium leading-tight text-muted-foreground">{otherClock(t)}</span>
     </p>

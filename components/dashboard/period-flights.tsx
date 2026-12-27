@@ -50,6 +50,9 @@ export function PeriodFlights({
   const isDesktop = useIsDesktop()
 
   const shown = flights.slice(0, MAX_ROWS)
+  // "16 Apr", and room for "16 Apr 25" where one is not this year's.
+  const days = shown.map((f) => formatYMDShort(f.date))
+  const dayWidth = days.some((d) => d.length > 6) ? "w-14" : "w-11"
 
   return (
     <section
@@ -75,10 +78,12 @@ export function PeriodFlights({
           className="-mx-2 mt-1 overflow-y-auto overscroll-contain scrollbar-hide"
           style={{ maxHeight: LIST_MAX_HEIGHT }}
         >
-          {shown.map((f) => (
+          {shown.map((f, i) => (
             <FlightRow
               key={f.id}
               flight={f}
+              day={days[i]}
+              dayWidth={dayWidth}
               // Lit only where the panel BESIDE the list shows it.
               selected={isDesktop && selectedId === f.id}
               onOpen={setSelectedId}
@@ -104,12 +109,16 @@ export function PeriodFlights({
 
 function FlightRow({
   flight,
+  day,
+  dayWidth,
   selected,
   onOpen,
   airportPref,
   timeFormat,
 }: {
   flight: PeriodFlight
+  day: string
+  dayWidth: string
   selected: boolean
   onOpen: (id: string) => void
   airportPref: "icao" | "iata" | "both"
@@ -129,9 +138,7 @@ function FlightRow({
           selected && "bg-primary/10",
         )}
       >
-        <span className="w-11 shrink-0 tabular-nums text-muted-foreground">
-          {formatYMDShort(flight.date)}
-        </span>
+        <span className={cn(dayWidth, "shrink-0 whitespace-nowrap tabular-nums text-muted-foreground")}>{day}</span>
         <span className="w-12 shrink-0 truncate font-medium text-foreground">
           {flight.flightNumber || "—"}
         </span>

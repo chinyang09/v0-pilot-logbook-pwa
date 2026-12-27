@@ -3,17 +3,21 @@
  *
  * GET /api/lookup/runways?ids=WSSS,VTBS
  *
- * OurAirports' thresholds, true headings, elevations and displaced
- * thresholds, one stored document per airport (`lib/runways/server.ts`): a
- * primary-key read of the few airports asked, never the dataset. A store a
- * week behind the source is refreshed AFTER this answer is sent, by the one
- * request that wins the lock. Behind a sign-in; callers use `lookup.runways`.
+ * Which runways there are and how long, as the live flight source lists them,
+ * on OurAirports' thresholds, true headings and elevations
+ * (`lib/runways/settle.ts`). One stored document per airport from each
+ * (`lib/runways/server.ts`): a primary-key read of the few airports asked,
+ * never the dataset. What the store lacks or holds too long is asked for AFTER
+ * this answer is sent; the airports still waiting on it are `pending`. Behind a sign-in; callers use `lookup.runways`.
  */
 
 import { after, NextResponse } from "next/server"
 import { validateSession } from "@/lib/auth/server/session"
 import { getDB } from "@/lib/mongodb/client"
-import { getRunways, mongoRunwayStore, RUNWAYS_MAX_IDS } from "@/lib/runways/server"
+import { RUNWAYS_MAX_IDS } from "@/lib/runways/parse"
+import { getRunways, mongoRunwayStore } from "@/lib/runways/server"
+import { listedEnds } from "@/lib/runways/settle"
+import { lookupFromEdge } from "@/lib/lookup/handoff"
 import { isStationId } from "@/lib/weather/types"
 
 // The refresh after the answer reads a ~4MB file and writes what changed.
@@ -41,16 +45,22 @@ export async function GET(request: Request) {
       schedule: (refresh) =>
         after(() =>
           refresh().then(
-            (r) => console.warn("[Runways] refreshed:", r),
+            (r) => r && console.warn("[Runways] refreshed:", r),
             (e) => console.error("[Runways] refresh failed:", e),
           ),
         ),
+      ask: async (icao) => {
+        const res = await lookupFromEdge("airport/details", { code: icao }, { request })
+        if (res.ok) return listedEnds(res.data.runways)
+        // 404: it answered, and lists no such airport.
+        return res.status === 404 ? [] : null
+      },
     })
     // Reference data: a browser may keep a COMPLETE answer for a day; one from
     // a store not loaded yet is not kept anywhere.
     return NextResponse.json(
       { ok: true, data: answer },
-      { headers: { "cache-control": answer.loaded ? "private, max-age=86400" : "no-store" } },
+      { headers: { "cache-control": answer.loaded && !answer.pending.length ? "private, max-age=86400" : "no-store" } },
     )
   } catch (e) {
     console.error("[Runways] lookup failed:", e)

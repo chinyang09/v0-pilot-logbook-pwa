@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { formatRestSpan } from "../dashboard/duty-status"
 import { formatDay, formatDayAt, formatDayParts, formatStamp, formatYMDMedium, formatYMDShort, formatDayRange, isWithinADayOfToday, dayKeyOfDate, utcDayOfKey } from "../date"
 import { isUnloggedPast } from "../logbook-now"
@@ -15,8 +15,22 @@ describe("the app's day: Ddd, d Mmm yy", () => {
     expect(formatDay("2026-11-27", { weekday: false })).toBe("27 Nov 26")
     expect(formatDay("2026-11-27", { year: false })).toBe("Fri, 27 Nov")
     expect(formatDay("2026-11-27", { weekday: false, year: false })).toBe("27 Nov")
-    expect(formatYMDShort("2026-04-16")).toBe("16 Apr")
     expect(formatYMDMedium("2026-04-16")).toBe("Thu, 16 Apr 26")
+  })
+
+  it("says the year of a short date only where it is not this year's", () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date("2026-12-27T07:00:00Z"))
+      expect(formatYMDShort("2026-01-22")).toBe("22 Jan")
+      expect(formatYMDShort("2025-08-07")).toBe("7 Aug 25")
+      // Five weeks on, the same visit is last year's: "Last there 22 Jan", a week before, it was not.
+      vi.setSystemTime(new Date("2027-01-30T07:00:00Z"))
+      expect(formatYMDShort("2026-01-22")).toBe("22 Jan 26")
+      expect(formatDayAt(Date.parse("2027-01-22T04:00:00Z"), "UTC", { year: "other" })).toBe("Fri, 22 Jan")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("passes through what is not a date", () => {

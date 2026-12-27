@@ -16,7 +16,7 @@ import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { briefStations } from "@/lib/weather/brief"
 import { DelayFigures, hasDelays } from "@/components/airport-delays"
 import { useAirportDelays } from "@/hooks/use-airport-delays"
-import { useAirportInfo } from "@/hooks/use-airport-info"
+import { useRunwayLists } from "@/hooks/use-runways"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { AirportHistory } from "@/components/flight-history-rows"
 import { AirportNotesSection } from "@/components/briefing/own-notes"
@@ -88,15 +88,13 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
 function RunwaySection({ icao }: { icao: string }) {
   const unit = usePreferences().preferences.display.runwayLength
   const ids = useMemo(() => [icao], [icao])
-  const runways = useAirportInfo(ids, true)[icao]?.runways ?? []
+  const runways = useRunwayLists(ids)[icao] ?? []
   if (runways.length === 0) return null
   return (
     <FormSection title="Runways">
-      {[...runways]
-        .sort((a, b) => (b.lengthFt ?? 0) - (a.lengthFt ?? 0))
-        .map((r) => (
-          <ReadOnlyRow key={r.id} label={r.id} value={formatRunwayLength(r.lengthFt ?? 0, unit)} />
-        ))}
+      {runways.map((r) => (
+        <ReadOnlyRow key={r.id} label={r.id} value={formatRunwayLength(r.lengthFt ?? 0, unit)} />
+      ))}
     </FormSection>
   )
 }

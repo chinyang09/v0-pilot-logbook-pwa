@@ -45,6 +45,18 @@ export async function addMissingApproach(flight: FlightLog, runway: string): Pro
   })
 }
 
+/** The side a runway was logged without ("20" → "20R"), as tapped. */
+export async function nameRunway(flight: FlightLog, approachId: string, runway: string): Promise<void> {
+  const before = flight.approaches ?? []
+  if (flight.isLocked || !before.some((a) => a.id === approachId) || !(await signedToo(flight, `Use ${runway}`))) return
+  if (!(await updateFlight(flight.id, { approaches: before.map((a) => (a.id === approachId ? { ...a, runway } : a)) }))) return
+  await refresh()
+  showUndoToast(`${flight.flightNumber || "Flight"} · now ${runway}`, async () => {
+    await updateFlight(flight.id, { approaches: before })
+    await refresh()
+  })
+}
+
 /** "It's Right": kept under the check's own id, for the value it was asked about. */
 export async function settleCheck(flight: FlightLog, check: FlightCheck, text: string): Promise<void> {
   const now = Date.now()

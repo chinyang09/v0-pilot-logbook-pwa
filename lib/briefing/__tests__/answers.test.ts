@@ -7,10 +7,10 @@ import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
 import { applies, atTimes, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
-import { firsOf } from "../firs"
+import { firOfAirport, firsOf } from "../firs"
 import type { Briefing } from "../types"
 import { frequencyPlan, withFrequency } from "../frequencies"
-import { flightWeather } from "../flight-wx"
+import { endsWeather, flightWeather } from "../flight-wx"
 import { aeroplaneAnswer } from "../aeroplane"
 import { briefStations } from "@/lib/weather/brief"
 import { airportCodes } from "@/lib/airports/airport-codes"
@@ -203,6 +203,8 @@ describe("the FIRs a flight goes through", () => {
     const t = flightClock(b)!
     expect(routeSigmets(b, t.depMs, t.arrMs)).toEqual([expect.objectContaining({ phenomenon: "SEV TURB", where: "ZGZU FIR", onRoute: false })])
     expect(firsOf(tr124).has("VTBB")).toBe(false)
+    // Out of Coimbatore and Yogyakarta nothing named the FIR, or the wrong one.
+    expect(["VOCB", "VOVI", "WAHI", "WADD", "WSSS"].map(firOfAirport)).toEqual(["VOMF", "VOMF", "WIIF", "WAAF", "WSJC"])
   })
 })
 
@@ -309,6 +311,10 @@ describe("the weather and the fuel together", () => {
     const early = wx("WSSS", "TAF WSSS 230500Z 2306/2312 35008KT 9999 SCT020")
     expect(flightWeather(tr125, early).find((x) => x.role === "destination")!.taf).toBe("outside")
     expect(flightWeather(tr125, []).find((x) => x.role === "destination")!.taf).toBe("none")
+    // With no brief in yet, the two ends read the same.
+    const ends = flightWeather(tr125, storm).filter((x) => x.role === "departure" || x.role === "destination")
+    const at = (role: string) => ends.find((x) => x.role === role)!.fromMs + 3_600_000
+    expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm)).toEqual(ends)
   })
   it("prices the next alternate when the planned one cannot be used", () => {
     const r = fuelReasons(tr125, fuelPlan(tr125), {
@@ -333,18 +339,24 @@ describe("the weather and the fuel together", () => {
 })
 
 describe("the aeroplane", () => {
-  const inbound = { flightNumber: "TR289", origin: { icao: "WADD", iata: "DPS" }, destination: null, scheduledDeparture: null, scheduledArrival: null, actualDeparture: null, estimatedArrival: null }
+  const inbound = { flightNumber: "TR289", origin: { icao: "WADD", iata: "DPS" }, destination: { icao: "WSSS", iata: "SIN" }, scheduledDeparture: null, scheduledArrival: null, actualDeparture: null, estimatedArrival: null }
   const w = (status: "landed" | "airborne", arrival: string) => ({ registration: "9V-NCA", typecode: "A21N", at: "", next: null, inbound: { ...inbound, actualArrival: null, status, arrival, arrivalGate: "D41", arrivalTerminal: "" } }) as never
   it("says where it is and how long its engines will have been off", () => {
     const offMs = z("2026-12-23T10:15")
     // Where it came from is written as the pilot reads airports.
-    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs, code: airportCodes("iata").short }).flight).toBe("TR289 from DPS")
-    expect(aeroplaneAnswer({ whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from WADD", gate: "D41" })
-    expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
+    const at = { dep: "WSSS", nowMs: z("2026-12-23T09:10") }
+    expect(aeroplaneAnswer({ ...at, whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs, code: airportCodes("iata").short }).flight).toBe("TR289 from DPS")
+    expect(aeroplaneAnswer({ ...at, whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", offMin: 70, late: false, flight: "TR289 from WADD", gate: "D41" })
+    expect(aeroplaneAnswer({ ...at, whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs })).toMatchObject({ state: "air", offMin: 15, late: true })
     // Late, they stay off until we go; it still cannot make the schedule.
-    expect(aeroplaneAnswer({ whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs, leavesMs: z("2026-12-23T10:40") })).toMatchObject({ offMin: 40, late: true })
-    expect(aeroplaneAnswer({ whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
-    expect(aeroplaneAnswer({ whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })
+    expect(aeroplaneAnswer({ ...at, whereabouts: w("airborne", "2026-12-23T10:00:00Z"), own: null, offMs, leavesMs: z("2026-12-23T10:40") })).toMatchObject({ offMin: 40, late: true })
+    // The evening before, it flies a day's sectors first: nothing is said of its engines.
+    expect(aeroplaneAnswer({ ...at, nowMs: offMs - 5 * 3600_000, whereabouts: w("landed", "2026-12-23T04:05:00Z"), own: null, offMs })).toMatchObject({ state: "ground", mayFly: true, offMin: null })
+    expect(aeroplaneAnswer({ ...at, whereabouts: w("landed", "2026-12-23T04:05:00Z"), own: null, offMs })).toMatchObject({ mayFly: false, offMin: 370 })
+    // Down somewhere else, it is not on the ground here (9V-TNC at Subang, 27 Dec 2026).
+    expect(aeroplaneAnswer({ ...at, dep: "WMSA", whereabouts: w("landed", "2026-12-23T09:05:00Z"), own: null, offMs })).toMatchObject({ headline: "At WSSS", offMin: null })
+    expect(aeroplaneAnswer({ ...at, whereabouts: null, own: null, offMs })).toMatchObject({ state: "unknown", offMin: null })
+    expect(aeroplaneAnswer({ ...at, whereabouts: null, own: { flightNumber: "TR124", inMs: z("2026-12-23T09:15"), landed: true }, offMs })).toMatchObject({ state: "ours", offMin: 60 })
   })
 })
 

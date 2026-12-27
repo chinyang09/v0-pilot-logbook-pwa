@@ -47,7 +47,7 @@ export function useAircraftWhereabouts(registration: string | undefined, atIso?:
 export function whereaboutsValue(
   state: WhereaboutsState | null | undefined,
   clock?: (ms: number) => string,
-  opts: { gate?: boolean; code?: AirportCodes["short"] } = {}
+  opts: { gate?: boolean; code?: AirportCodes["short"]; away?: boolean } = {}
 ): { primary: string; secondary?: string } | null {
   if (!state || state.status === "loading") return null
   if (state.status === "missing") return { primary: "No recent flights found" }

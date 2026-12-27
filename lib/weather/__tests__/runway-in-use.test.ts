@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { boundsAround, runwaysInUse, type TrafficPoint } from "../runway-in-use"
-import { runwayEndsFrom } from "../runway-wind"
+import type { RunwayEnd } from "../runway-wind"
 
 // Changi: two parallels, 02L/20R and 02C/20C, true ~22°. A single-runway field beside it.
 const WSSS = { lat: 1.3644, lon: 103.9915 }
-const ends = runwayEndsFrom([
-  { id: "02L/20R", trueHeading: 22 },
-  { id: "02C/20C", trueHeading: 22 },
-])
+const strip = (low: string, high: string): RunwayEnd[] => [
+  { ident: low, headingDeg: 22 },
+  { ident: high, headingDeg: 202 },
+]
+const ends = [...strip("02L", "20R"), ...strip("02C", "20C")]
 
 /** A point `nm` out along `bearing` from the airport. */
 function at(bearing: number, nm: number, offRightNm = 0, track = (bearing + 180) % 360) {
@@ -52,10 +53,7 @@ describe("runwaysInUse", () => {
   })
 
   it("does not call parallels without a centre runway too close to the line", () => {
-    const pair = runwayEndsFrom([
-      { id: "02L/20R", trueHeading: 22 },
-      { id: "02R/20L", trueHeading: 22 },
-    ])
+    const pair = [...strip("02L", "20R"), ...strip("02R", "20L")]
     expect(runwaysInUse(WSSS, pair, [arrival({ ...at(202, 8, 0.05, 22) })])).toEqual([{ ident: "02L/R", arrivals: 1 }])
   })
 

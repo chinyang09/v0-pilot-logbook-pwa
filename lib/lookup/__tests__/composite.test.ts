@@ -318,6 +318,58 @@ describe("flight/suggest and flight/gates", () => {
     expect(calls.some((c) => c.includes("/TR/302?"))).toBe(false)
   })
 
+  it("before any record names it, reads the onward and the inbound off the gates, as expected", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-27T02:30:00Z"))
+    try {
+      const due = { flightNumber: "TR537", registration: "", typecode: "A21N", origin: end("SGN", "VVTS"), destination: end("SIN", "WSSS"), scheduledDeparture: "2026-12-27T02:05:00.000Z", scheduledArrival: "2026-12-27T04:10:00.000Z" }
+      answers.flight = () => page([flight(due)])
+      answers["airport/schedule:arrivals"] = () =>
+        page([
+          flight({ ...due, destination: end("", "", { gate: "D32" }) }),
+          // Into our own departure gate, before we leave.
+          flight({ flightNumber: "TR536", registration: "9V-NCE", typecode: "A21N", destination: end("", "", { gate: "7" }), scheduledDeparture: "2026-12-26T22:50:00.000Z", scheduledArrival: "2026-12-27T01:05:00.000Z" }),
+        ])
+      answers["airport/schedule:departures"] = () =>
+        page([
+          flight({ ...due, origin: end("", "", { gate: "7" }) }),
+          flight({ flightNumber: "TR698", registration: "", typecode: "A21N", origin: end("", "", { gate: "D32" }), destination: end("CNX", "VTCC"), scheduledDeparture: "2026-12-27T05:35:00.000Z" }),
+        ])
+      const answer = await runCompositeRoute("flight/gates", { number: "TR537", date: "2026-12-27", onward: "1", inbound: "1" })
+      expect(answer).toMatchObject({
+        ok: true,
+        data: {
+          onwardFlight: "TR698",
+          onwardDeparture: "2026-12-27T05:35:00.000Z",
+          onwardExpected: { gate: "D32", to: { iata: "CNX" } },
+          inboundFlight: "TR536",
+          inboundByGate: { gate: "7", registration: "9V-NCE" },
+        },
+      })
+      // Neither asked for, neither read.
+      const plain = await runCompositeRoute("flight/gates", { number: "TR537", date: "2026-12-27" })
+      expect(plain.ok && [plain.data.onwardFlight, plain.data.inboundFlight, "onwardExpected" in plain.data]).toEqual(["", "", false])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("takes the return as expected where its record names nobody yet, and not once it names another", async () => {
+    // The status before its inbound has flown: TR135 names TR134 only afterwards.
+    answers.flight = () => page([flight(dec15)])
+    answers["api/v2/flight/TR/288"] = recordJson("tr288-arrived.json")
+    const pair = (previousFlight: unknown) =>
+      recordJson("tr289-departed.json", (f) => {
+        f.previousFlight = previousFlight
+      })
+    answers["api/v2/flight/TR/289"] = pair(null)
+    const expected = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-12-15" })
+    expect(expected).toMatchObject({ ok: true, data: { onwardFlight: "TR289", onwardExpected: { gate: "", to: { iata: "SIN" } } } })
+    answers["api/v2/flight/TR/289"] = pair({ airlineCode: "TR", flightNumber: 280, departureDate: "2026-12-15", departureAirport: "SIN" })
+    const other = await runCompositeRoute("flight/gates", { number: "TR288", date: "2026-12-15" })
+    expect(other.ok && [other.data.onwardFlight, other.data.onwardExpected]).toEqual(["", undefined])
+  })
+
   it("logs a flight from the record's times ten days back — OFF recorded, IN an estimate", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-12-15T12:00:00Z"))

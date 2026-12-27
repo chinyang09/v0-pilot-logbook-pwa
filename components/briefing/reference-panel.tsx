@@ -17,7 +17,7 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { useAirportByIcao } from "@/hooks/data"
 import { useBriefingNote, useBriefingNotesByIds } from "@/hooks/data/use-briefings"
 import { useAirportCode } from "@/hooks/use-airport-code"
-import { useAirportInfo } from "@/hooks/use-airport-info"
+import { useRunwayLists } from "@/hooks/use-runways"
 import { noteId, routeRef } from "@/lib/briefing/ids"
 import { tonnes } from "@/lib/briefing/mcdu"
 import { notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/notams"
@@ -220,13 +220,13 @@ function briefingAirports(a: FlightAirports): { main: BriefingStation[]; enroute
  */
 function AirportRow({
   station,
-  info,
+  runways: list,
   sub,
   defaultOpen,
   role = true,
 }: {
   station: BriefingStation
-  info: ReturnType<typeof useAirportInfo>[string] | undefined
+  runways: ReturnType<typeof useRunwayLists>[string] | undefined
   /** What the OFP says about it (an alternate's runway, approach, distance). */
   sub?: string
   defaultOpen: boolean
@@ -235,15 +235,15 @@ function AirportRow({
 }) {
   const note = useBriefingNote("airport", station.icao)
   const unit = usePreferences().preferences?.display?.runwayLength
-  const runways = (info?.runways ?? []).map((r) => [r.id, formatRunwayLength(r.lengthFt ?? 0, unit)].filter(Boolean).join(" ")).join(" • ")
+  const runways = (list ?? []).map((r) => [r.id, formatRunwayLength(r.lengthFt ?? 0, unit)].filter(Boolean).join(" ")).join(" • ")
   const [open, setOpen] = React.useState(defaultOpen)
   const noted = !!(note?.company?.trim() || note?.community?.trim())
   // ONE name for an airport everywhere (the owner, Nov 2026: the Flight Deck
   // said "Ho Chi Minh City" where the airport database says "Tan Son
-  // Nhat…"): the airport database's, else the WX list's, else the source's.
+  // Nhat…"): the airport database's, else the WX list's.
   const db = useAirportByIcao(station.icao)
   const { code } = useAirportCode()
-  const name = db?.name || station.name || info?.name || ""
+  const name = db?.name || station.name || ""
   return (
     <div className="row-divider">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-12 w-full items-start gap-2 px-4 py-2.5 text-left">
@@ -298,7 +298,7 @@ function outstationOf(dep: string, arr: string): string {
  */
 function AirportsSection({ airports }: { airports: FlightAirports }) {
   const { main, enroute } = briefingAirports(airports)
-  const info = useAirportInfo([...main, ...enroute].map((s) => s.icao), true)
+  const runways = useRunwayLists([...main, ...enroute].map((s) => s.icao))
   const lead = outstationOf(airports.dep, airports.arr)
   // The WX list names twenty along the way: the ones the pilot has written about lead.
   const held = useBriefingNotesByIds(enroute.map((s) => noteId("airport", s.icao)))
@@ -322,25 +322,25 @@ function AirportsSection({ airports }: { airports: FlightAirports }) {
     <div className="space-y-3">
       <FormSection title="Flight">
         {ordered.map((s) => (
-          <AirportRow key={s.icao} station={s} info={info[s.icao]} defaultOpen={s.icao === lead} />
+          <AirportRow key={s.icao} station={s} runways={runways[s.icao]} defaultOpen={s.icao === lead} />
         ))}
       </FormSection>
       {alternates.length > 0 && (
         <FormSection title="Alternates">
           {alternates.map((s) => (
-            <AirportRow key={s.icao} station={s} info={info[s.icao]} sub={altSub(s.icao)} defaultOpen={false} role={false} />
+            <AirportRow key={s.icao} station={s} runways={runways[s.icao]} sub={altSub(s.icao)} defaultOpen={false} role={false} />
           ))}
         </FormSection>
       )}
       {enroute.length > 0 && (
         <FormSection title="En Route">
           {noted.map((s) => (
-            <AirportRow key={s.icao} station={s} info={info[s.icao]} defaultOpen={false} role={false} />
+            <AirportRow key={s.icao} station={s} runways={runways[s.icao]} defaultOpen={false} role={false} />
           ))}
           <FoldButton open={all} onClick={() => setAll((o) => !o)}>
             {plain.length} {noted.length ? "more, with no notes" : "airports, no notes"}
           </FoldButton>
-          <Fold open={all}>{all && plain.map((s) => <AirportRow key={s.icao} station={s} info={info[s.icao]} defaultOpen={false} role={false} />)}</Fold>
+          <Fold open={all}>{all && plain.map((s) => <AirportRow key={s.icao} station={s} runways={runways[s.icao]} defaultOpen={false} role={false} />)}</Fold>
         </FormSection>
       )}
     </div>

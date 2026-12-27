@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { runwayEnds } from "../ends"
+import { airportRunways, runwayEnds } from "../ends"
 import type { RunwayGeo } from "../parse"
 
 const rwy = (a: string, b: string | null, lengthFt: number | null): RunwayGeo => ({
@@ -22,5 +22,20 @@ describe("an airport's runways to choose from", () => {
   it("has none for an airport it does not know", () => {
     expect(runwayEnds(null)).toEqual([])
     expect(runwayEnds(undefined)).toEqual([])
+  })
+})
+
+describe("the runways an airport has", () => {
+  // Xi'an, 27 Dec 2026.
+  const xian = [rwy("06R", "24L", 9843), rwy("05L", "23R", 12467), rwy("06L", "24R", 12467)]
+  it("are listed longest first", () => {
+    expect(airportRunways(xian).map((r) => r.id)).toEqual(["05L/23R", "06L/24R", "06R/24L"])
+  })
+  it("are none where nobody has said", () => {
+    expect(airportRunways(null)).toEqual([])
+    expect(airportRunways(undefined)).toEqual([])
+  })
+  it("count no strip an airliner does not use", () => {
+    expect(airportRunways([rwy("07", "25", 8000), rwy("16", "34", 2200)]).map((r) => r.id)).toEqual(["07/25"])
   })
 })

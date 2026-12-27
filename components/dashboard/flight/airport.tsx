@@ -13,7 +13,7 @@
  * └──┘  [ 12kt ↓   6kt →     Landing 19L · 3 arr ]
  * Rwys   01R/19L 13,123' · 01L/19R 12,139'
  * Near   VTBD 16nm · VTBU 59nm IFR
- * Last there 30 Oct · 3× this year                 ›
+ * Last there 30 Oct · 3× in 12 months                 ›
  * ```
  *
  * The airport card's top half (the owner, Nov 2026: wind, temperature and
@@ -22,8 +22,8 @@
  * from the tile (`ap-*` morph keys).
  *
  * Dark cockpit: VFR, no gust, no hazard light nothing; a category below VFR
- * is a coloured dot, a gust or a tailwind amber. The runways are the airport
- * data's (`useAirportInfo`, aviationweather.gov) with their TRUE headings, so
+ * is a coloured dot, a gust or a tailwind amber. The runways are
+ * `useRunways`'s, on their TRUE headings, so
  * the wind a METAR gives resolves onto them exactly; the favoured one is the
  * most headwind. Without the data the wind is drawn alone.
  */
@@ -35,8 +35,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Moon, PlaneLan
 import { DelayFigures, hasDelays } from "@/components/airport-delays"
 import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { Airport } from "@/types/entities/airport.types"
-import type { AirportInfo } from "@/lib/weather/airport-info"
 import { metarConditions, metarReadings, type FlightCategory } from "@/lib/weather/brief"
+import { airportRunways } from "@/lib/runways/ends"
 import type { WindOnRunway } from "@/lib/weather/runway-wind"
 import type { RunwayUse } from "@/lib/weather/runway-in-use"
 import { fallbackRunway, type AirportRunwayState } from "./runway-state"
@@ -138,7 +138,6 @@ export function AirportPanel({
   icao,
   code,
   airport,
-  info,
   metar,
   arrivalMs,
   weatherAsked,
@@ -176,7 +175,6 @@ export function AirportPanel({
   code: string
   airport: Airport | undefined
   /** Runways (and frequencies, no longer shown); undefined while asked, null when the source has none. */
-  info: AirportInfo | null | undefined
   metar: { raw: string; category: FlightCategory | null } | null
   /** When the duty arrives there, for day or night on arrival. */
   arrivalMs: number | null
@@ -187,7 +185,7 @@ export function AirportPanel({
   /** Their ask is out and none is known yet: the row holds its place. */
   nearPending?: boolean
   codeOf: (icao: string) => string
-  /** "Last there 30 Oct · 3× this year". */
+  /** "Last there 30 Oct · 3× in 12 months". */
   lastLine: string
   onLast?: () => void
 }) {
@@ -202,10 +200,7 @@ export function AirportPanel({
   const windDir = c?.windDir ?? null
   // The runways the traffic is landing on and departing from, else the one the wind favours.
   const { landing, departing, favoured, geometry } = rwy
-  // The runways listed: the geometry's where there is one, else the airport data's.
-  const listed = geometry?.length
-    ? geometry.map((r) => ({ id: r.id, lengthFt: r.lengthFt }))
-    : (info?.runways ?? []).map((r) => ({ id: r.id, lengthFt: r.lengthFt }))
+  const listed = airportRunways(geometry)
   const night =
     arrivalMs !== null && airport && hasCoordinates(airport) ? isNight(new Date(arrivalMs), airport.latitude, airport.longitude) : null
   const Arrive = night === null ? null : night ? Moon : Sun
@@ -339,7 +334,8 @@ export function AirportPanel({
                       <span data-morph={mkInfo("fav")}>{favoured.end.ident}</span>
                     </span>
                     <Components wind={favoured} />
-                    <span className="ml-auto font-normal text-muted-foreground">by wind</span>
+                    {/* Said in words where they fit; the wind's own icon leads the row. */}
+                    <span className="ml-auto hidden whitespace-nowrap font-normal text-muted-foreground @[22rem]/card:inline">by wind</span>
                   </p>
                 )}
               </div>

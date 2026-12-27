@@ -43,7 +43,7 @@ import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
 import { useAircraftAnswer, type AircraftQuestion } from "@/components/briefing/answers"
 import { useBriefModel, type BriefInput } from "@/components/briefing/brief-model"
-import { AircraftCard, BriefPage, FlightCard, type FlightHead } from "@/components/briefing/brief-page"
+import { AircraftCard, BriefPage, EndsWeather, FlightCard, type FlightHead } from "@/components/briefing/brief-page"
 import { LookUp } from "@/components/briefing/brief-parts"
 import { PageTabs, SwipePages, useBriefPage, type PageKey } from "@/components/briefing/brief-pages"
 import { EndPage } from "@/components/briefing/end-page"
@@ -518,6 +518,7 @@ function TheBrief({ head, model, aircraft, notes, onOpen }: { head: FlightHead; 
       <FlightCard f={head} />
       {notes}
       <AircraftCard question={aircraft} />
+      <EndsWeather f={head} />
       <LookUp items={[{ title: "Airports", line: "Your notes", onClick: () => onOpen("airports") }]} />
     </>
   )

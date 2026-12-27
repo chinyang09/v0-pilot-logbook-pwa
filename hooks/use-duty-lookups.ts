@@ -26,8 +26,9 @@ import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { useDeckFlights } from "@/hooks/data/use-flights"
 import { lookup } from "@/lib/lookup/client"
 import { normalizeFlightNumber, type FlightGates, type FlightTimesLive } from "@/lib/lookup/flight-suggest"
+import { withGateInbound } from "@/lib/lookup/aircraft-whereabouts"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
-import { dutyFlights, handsOver, inboundLeg, legArrivalIso, legDepartureIso, outboundOf } from "@/lib/utils/dashboard/duty-flights"
+import { dutyFlights, handsOver, inboundLeg, legArrivalIso, legDepartureIso, outboundOf, sameAeroplane } from "@/lib/utils/dashboard/duty-flights"
 import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
 import { estimateDutyIn, type DutyInEstimate } from "@/lib/utils/dashboard/estimated-in"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -54,9 +55,10 @@ export interface DutyLookups {
    * through a CONNECTING flight (the owner, Nov 2026: "we already know the
    * connecting flight TR537, we can do a lookup on TR537 aircraft in use"):
    * the flight that brings it in or takes it on, as the airport's rotation
-   * names them, asked for its registration on the day. By flight id.
+   * names them, asked for its registration on the day. Those names come late:
+   * before, the aeroplane is read off our departure gate (`gate`). By flight id.
    */
-  viaConnection?: Record<string, { registration: string; via: string }>
+  viaConnection?: Record<string, { registration: string; via: string; gate?: string }>
 }
 
 const NO_FLIGHTS: FlightLog[] = []
@@ -75,6 +77,8 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
         dep: f.departureIata || undefined,
         tz: Number.isFinite(f.departureTimezone) ? Math.round(f.departureTimezone * 60) : undefined,
         onward: handsOver(legs, i),
+        // An aeroplane the pilot takes over: the one parked at our departure gate, named or not.
+        inbound: !f.outTime && (i === 0 || sameAeroplane(legs[i - 1], f) === false),
       })
       return [f.id, answer.ok ? { status: "done", gates: answer.data } : { status: answer.status === 404 ? "missing" : "failed" }]
     }),
@@ -88,13 +92,18 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
   // 2. A leg still without one: the flights its aeroplane connects with — the
   //    one bringing it in and the one taking it on, as the flight's own record
   //    names them — asked for THEIR registration (the same aeroplane).
-  const viaConnection: Record<string, { registration: string; via: string }> = {}
+  const viaConnection: Record<string, { registration: string; via: string; gate?: string }> = {}
   await Promise.all(
     legs.map(async (f) => {
       if (known(f)) return
       const g = gates[f.id]
       if (g?.status !== "done") return
       const ours = normalizeFlightNumber(f.flightNumber || "")
+      const gate = g.gates.inboundByGate
+      if (gate?.registration) {
+        viaConnection[f.id] = { registration: gate.registration, via: g.gates.inboundFlight ?? "", gate: gate.gate }
+        return
+      }
       // The inbound flies the same day or the day before; the onward the same day or the next.
       // And a step further back (the owner: "we can even do a further
       // traceback"): an inbound RETURN (an odd number, TR537) is flown by the
@@ -124,12 +133,16 @@ async function fetchDutyLookups(legs: FlightLog[]): Promise<DutyLookups> {
     return g?.status === "done" && !!(g.gates.times?.actualDeparture || g.gates.times?.takeOff)
   })
   const firstReg = regOf(first)
+  // Its list has only flights that have gone: the one coming onto our gate is ahead of it.
+  const onto = first && gates[first.id]?.status === "done" ? (gates[first.id] as { gates: FlightGates }).gates.inboundByGate : undefined
   const whereabouts = (reg: string, at: string | null, own: { before?: string; after?: string }) =>
     lookup.aircraftWhereabouts(reg, at ?? undefined, own).then(whereaboutsAnswer)
   // A leg with no aeroplane named yet is flown on the one before it.
   const regAt = (i: number): string => (i < 0 ? "" : regOf(legs[i]) || regAt(i - 1))
   const [inbound, onward] = await Promise.all([
-    first ? whereabouts(firstReg, legDepartureIso(first), { before: first.flightNumber }) : null,
+    first
+      ? whereabouts(firstReg, legDepartureIso(first), { before: first.flightNumber }).then((a) => (a.status === "done" ? { ...a, whereabouts: withGateInbound(a.whereabouts, onto) } : a))
+      : null,
     Promise.all(
       legs.map(async (f, i): Promise<[string, WhereaboutsAnswer] | null> => {
         const at = legArrivalIso(f)
