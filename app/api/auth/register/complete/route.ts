@@ -1,3 +1,4 @@
+import { DEVICE_HEADER } from "@/lib/utils/user-agent"
 import { type NextRequest, NextResponse } from "next/server"
 import { getDB } from "@/lib/mongodb"
 import { getRP, getExpectedOrigin, verifyRegistrationAttestation, getDeviceNameFromUA } from "@/lib/auth/server/webauthn"
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       backedUp: attestation.backedUp,
       transports: attestation.transports,
       createdAt: Date.now(),
-      name: getDeviceNameFromUA(userAgent),
+      name: getDeviceNameFromUA(userAgent, request.headers.get(DEVICE_HEADER)),
       ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}),
     }
 

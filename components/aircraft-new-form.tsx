@@ -6,6 +6,7 @@ import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs
 import { SuggestionList } from "@/components/ui/suggestion-list"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { lookup } from "@/lib/lookup/client"
+import { lookupPatience } from "@/lib/lookup/patience"
 import { CODE_INPUT_PROPS } from "@/lib/utils/input-props"
 import { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
@@ -91,6 +92,8 @@ export function AircraftNewForm({
   const pickedRef = useRef<OnlineAircraft | null>(null)
   const [isFr24Loading, setIsFr24Loading] = useState(false)
   const [fr24Searched, setFr24Searched] = useState(false)
+  // Nothing answered: that is not "not found", and it says so.
+  const [unanswered, setUnanswered] = useState(false)
   // Whether FR24 returned a result (drives whether type code field is shown)
   const [fr24Found, setFr24Found] = useState(false)
 
@@ -166,8 +169,9 @@ export function AircraftNewForm({
       setIsFr24Loading(true)
       try {
         // The door may ask the search and then the flight history.
-        const answer = await lookup.aircraftCandidates(reg)
+        const answer = await lookup.aircraftCandidates(reg, lookupPatience())
         if (stale) return
+        setUnanswered(!answer.ok && answer.status !== 404)
         const results = answer.ok ? answer.data : []
         const exact = results.find((r) => r.exact)
         if (exact) fill(exact)
@@ -395,7 +399,7 @@ export function AircraftNewForm({
           {/* No results — editable type code field below */}
           {!existingAircraft && !isFr24Loading && !fr24Found && fr24Searched && candidates.length === 0 && registration.trim().length >= 3 && (
             <div className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-              Not found online
+              {unanswered ? "Couldn't be looked up" : "Not found online"}
             </div>
           )}
 
@@ -445,7 +449,7 @@ export function AircraftNewForm({
                         }
                       }}
                       placeholder="e.g. A359"
-                      className="text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none md:text-base h-auto p-0 w-auto max-w-[150px] text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 uppercase"
+                      className="text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none md:text-base h-auto p-0 w-auto max-w-[150px] text-muted-foreground placeholder:normal-case placeholder:text-muted-foreground/50 focus-visible:ring-0 uppercase"
                     />
                   </div>
                 </div>

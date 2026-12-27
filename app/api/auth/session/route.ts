@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDB } from "@/lib/mongodb";
 import { cookies } from "next/headers";
 import { setSessionCookie, clearSessionCookie, assertSameOrigin, sessionTokenFilter, upgradeLegacySessionRow } from "@/lib/auth/server/session";
+import { DEVICE_HEADER, IPAD } from "@/lib/utils/user-agent";
 
 // This endpoint is per-request and must never be cached by a CDN, a proxy or
 // the browser — a cached "authenticated: true" would outlive a revoked session.
@@ -11,7 +12,7 @@ export const revalidate = 0;
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
 
 // GET /api/auth/session - Get current session
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const cookieStore = await cookies();
     const sessionId = cookieStore.get("session")?.value;
@@ -34,6 +35,12 @@ export async function GET() {
     }
 
     await upgradeLegacySessionRow(db, session, sessionId);
+
+    // An iPad's user agent says Mac, so its session read "Safari on Mac" in the
+    // list a pilot checks for a device that is not theirs. The page knows.
+    if (request.headers.get(DEVICE_HEADER) === IPAD && session.device !== IPAD) {
+      await db.collection("sessions").updateOne({ _id: session._id }, { $set: { device: IPAD } });
+    }
 
     const now = new Date();
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);

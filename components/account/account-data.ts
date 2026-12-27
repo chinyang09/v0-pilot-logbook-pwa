@@ -19,6 +19,7 @@ import { Monitor, Smartphone, Tablet } from "lucide-react"
 import { base64URLEncode, base64URLDecode } from "@/lib/auth/server/webauthn"
 import { syncService } from "@/lib/sync"
 import { appConfirm } from "@/lib/utils/app-alert"
+import { askServer } from "@/lib/utils/ask-server"
 
 export interface ProfileData {
   userId: string
@@ -44,6 +45,8 @@ export interface SessionData {
   expiresAt: string
   recoveryLogin: boolean
   userAgent: string | null
+  /** What the device says it is, where its user agent does not (an iPad). */
+  device?: string | null
 }
 
 export interface StepUpAssertion {
@@ -64,7 +67,7 @@ const SESSIONS_KEY = "/api/account/sessions"
  * the revalidation landed.
  */
 async function fetchJson<T>([url]: readonly [string, string]): Promise<T> {
-  const res = await fetch(url, { cache: "no-store" })
+  const res = await askServer(url, { cache: "no-store" })
   if (!res.ok) throw new Error(`${url} answered ${res.status}`)
   return res.json()
 }
@@ -117,7 +120,7 @@ export function formatRelativeTime(dateInput: string | number) {
  * user cancelled). Throws for setup/availability errors so callers can message.
  */
 export async function stepUpPasskey(): Promise<StepUpAssertion | null> {
-  const res = await fetch("/api/account/step-up", { cache: "no-store" })
+  const res = await askServer("/api/account/step-up", { cache: "no-store" })
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.error || "Could not start passkey verification")

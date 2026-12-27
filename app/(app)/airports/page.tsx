@@ -42,6 +42,7 @@ import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome";
 import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
 import { lookupAirportOnline } from "@/lib/airports/online-lookup";
+import { lookupPatience } from "@/lib/lookup/patience";
 import { useAirportCode } from "@/hooks/use-airport-code";
 import { usePreferences } from "@/components/providers/preferences-provider";
 
@@ -296,7 +297,7 @@ export default function AirportsPage() {
     const searchFr24 = async () => {
       try {
         // The shared pool first, then FR24 — see lib/airports/online-lookup.ts.
-        const data = await lookupAirportOnline(query);
+        const data = await lookupAirportOnline(query, lookupPatience());
         if (!cancelled) {
           setFr24Result(data?.result ?? null);
         }

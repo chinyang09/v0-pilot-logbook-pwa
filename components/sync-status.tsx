@@ -22,8 +22,8 @@
  * hears it where a sighted reader sees the badge.
  */
 
-import { useSyncExternalStore } from "react"
-import { syncService } from "@/lib/sync"
+import { useState, useSyncExternalStore } from "react"
+import { getSyncTriggerManager, syncService } from "@/lib/sync"
 import type { SyncStatus as SyncState } from "@/lib/sync/sync-service"
 import { AlertTriangle, Cloud, CloudOff, RefreshCw } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -54,9 +54,11 @@ function subscribePending(onChange: () => void) {
   if (!pendingStarted) {
     pendingStarted = true
     // Event-driven: status flips on sync start/end, onDataChanged after every
-    // completed cycle; a local write is seen when its debounced sync starts.
+    // completed cycle, and each local edit as it is made: with no server to
+    // answer, no status changes, and the edits waiting went uncounted.
     syncService.subscribe(() => void refreshPending())
     syncService.onDataChanged(() => void refreshPending())
+    getSyncTriggerManager().onLocalEdit(() => void refreshPending())
     void refreshPending()
   }
   return () => {
@@ -93,15 +95,25 @@ export function describeSync(status: SyncState, pending: number): string {
  */
 export function SyncStatus({ className }: { className?: string }) {
   const { ensureValidSession } = useAuth()
-  const { status, pending } = useSyncState()
+  const { status: state, pending } = useSyncState()
+  // From the tap: the session is asked after first, up to 15 seconds where
+  // nothing answers, and the button said nothing until then.
+  const [asking, setAsking] = useState(false)
+  const status = asking ? "syncing" : state
 
+  // Offline can be tapped: with a network up it is a server that did not
+  // answer, and the pilot may know it is there again before the next poll.
   const handleSync = async () => {
-    const valid = await ensureValidSession()
-    if (!valid) return
-    await syncService.forceSyncNow()
+    if (!navigator.onLine) return
+    setAsking(true)
+    try {
+      if (await ensureValidSession()) await syncService.forceSyncNow()
+    } finally {
+      setAsking(false)
+    }
   }
 
-  const busy = status === "offline" || status === "syncing"
+  const busy = status === "syncing"
   const Icon = status === "offline" ? CloudOff : status === "syncing" ? RefreshCw : status === "error" ? AlertTriangle : Cloud
   const label =
     status === "error"
@@ -119,7 +131,7 @@ export function SyncStatus({ className }: { className?: string }) {
       type="button"
       onClick={handleSync}
       disabled={busy}
-      aria-label={status === "error" ? "Last sync failed, tap to retry" : `${describeSync(status, pending)}${busy ? "" : ", tap to sync now"}`}
+      aria-label={status === "error" ? "Last sync failed, tap to retry" : `${describeSync(status, pending)}${busy || status === "offline" ? "" : ", tap to sync now"}`}
       className={cn(
         "relative flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors",
         "after:absolute after:-inset-1 after:content-['']",
@@ -127,7 +139,7 @@ export function SyncStatus({ className }: { className?: string }) {
         // Not the offline red: the device is connected, the server did not
         // take the last cycle. Amber, with its own mark.
         status === "error" && "text-[var(--status-pending)]",
-        status === "offline" && "cursor-not-allowed text-muted-foreground",
+        status === "offline" && "text-muted-foreground",
         status === "syncing" && "cursor-wait text-[var(--status-pending)]",
         className
       )}

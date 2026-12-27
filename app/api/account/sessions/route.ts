@@ -35,6 +35,7 @@ export async function GET() {
     expiresAt: s.expiresAt,
     recoveryLogin: s.recoveryLogin || false,
     userAgent: typeof s.userAgent === "string" ? s.userAgent : null,
+    device: typeof s.device === "string" ? s.device : null,
   }))
 
   return NextResponse.json({ sessions: sanitized })
