@@ -613,6 +613,19 @@ poll it used to raise the passkey sheet repeatedly. The login page returns to
 `/` when the session turns out to be fine, so a pilot sent there by a false
 alarm is not left signing in again.
 
+**A session on this device may be SOMEBODY ELSE'S** (27 Dec 2026, live on a real
+server: a second pilot's sign-in turned back at "Discard unsynced changes?" left
+its cookie, and on the next launch the first pilot's flight was pushed into the
+second one's logbook). Three stops: every sync says whose logbook it is
+(`userId`), and the server refuses it on another account's cookie (401); the
+session check is "valid" only for this device's own pilot (`owner`,
+`classifySessionResponse`); a sign-in turned back gives its session up
+(`dropForeignSession`).
+
+**No signal while the sign-in page is up opens the logbook** (`onOffline`): a
+session found dead at the gate, then airplane mode, kept the brief behind a page
+only the server can answer, until the app was killed.
+
 **One device, one account's data.** `syncMeta.dataOwner` records whose data the
 device holds. Signing in as a DIFFERENT account clears it first (asking if
 anything is unsynced) — it used to push the first account's queued edits into
@@ -1220,7 +1233,7 @@ October report):
 | cabin crew (CL, CC, CIC …) | read from the same column (`parseCabinCrew`) onto the flight's `cabinCrew` (schema 6) — company-owned (SAFE), replaced whole when the report's list differs, carried through cross-hydration; NEVER a seat, a crew card or a logbook figure. The Flight Deck's flights card lists them |
 | return to ramp ("627R", BKK-BKK) | its own sector: the flight number keeps its letter (and is never the same leg as the "627" after it — `sameFlightNumber`), and it carries BLOCK time only: `isReturnToRamp` (an R, one airport, no OFF/ON) keeps `airborneTimes` from turning its OUT/IN into flight time, a takeoff and a landing. The company's Block Hours count it; its Landings do not |
 | Report times | the duty's REPORT as the company recorded it — moved when a delay is notified at the place of rest — is read off the column onto the duty's FIRST sector (`ParsedSector.reportTime` → `FlightLog.reportTime`, a company-owned SAFE field). Without it the duty was taken from the actual pushback: 51 minutes of October's duty went missing. A report later in the day than the sector's OUT is the evening before |
-| Total Hours and Statistics | read (`readReportTotals`, by label — the PDF merges cells) into `plan.reportTotals` with the range it covers, and checked once the import is written (`checkReportTotals`: the logbook's own figures through `runFDPPipeline`), shown under the import's summary. Actual + planned: flown sectors at their actual times, the rest at their schedule. Duty = flight duties report → debrief + training days; Time Away = report → debrief per trip off base; Off Days = days off and leave; Flight / Training Days = local-base days a duty of that kind REPORTED on; Landings = sectors that went somewhere. A report is the plan after the day it was generated, so a difference after that is said as such, not called an error |
+| Total Hours and Statistics | read (`readReportTotals`, by label — the PDF merges cells) into `plan.reportTotals` with the range it covers, and checked once the import is written, as at the day the report was generated (what it had ahead then is planned duty in its totals; as at today, October's read in December was 33 hours "short") (`checkReportTotals`: the logbook's own figures through `runFDPPipeline`), shown under the import's summary. Actual + planned: flown sectors at their actual times, the rest at their schedule. Duty = flight duties report → debrief + training days; Time Away = report → debrief per trip off base; Off Days = days off and leave; Flight / Training Days = local-base days a duty of that kind REPORTED on; Landings = sectors that went somewhere. A report is the plan after the day it was generated, so a difference after that is said as such, not called an error |
 
 Known, owner's call: production holds the October EBT sessions at 4 hours
 (an older build took the schedule row's 10:30–14:30), where the current
@@ -8968,6 +8981,9 @@ When making changes, be aware of these high-impact files:
 - Do not recompute any role time once one of the five (PIC, SIC, PICUS, Dual, Instructor) is pinned
 - Do not treat an hour category set with USE as a pin — an override whose figure equals the block FOLLOWS the block (`categoryState` "block"); only a different figure is the pilot's. And do not write a new block time except through `updateFlight`, or the categories following it are left behind and read as pins
 - Do not mark a session expired on a 401 alone, and do not start a passkey ceremony from a background trigger — probe first, and require user activation
+- Do not send a sync without whose logbook it is (`userId`), or call a session valid without comparing whose it is with this device's (`owner`) — a cookie left by another pilot's cancelled sign-in put one pilot's flights in the other's logbook
+- Do not issue a session without the device's id where it is known (`issueSession`'s `deviceId`) — registering made a second row that signing out left alive
+- Do not let a removal that did not reach the server (a session, a passkey) go unsaid
 - Do not let a sign-in as a different account inherit this device's data — `dataOwner` decides, and the switch clears it
 - Do not compare a pulled record against the local one by clock — rebase it (`planLocalApply`): the server's copy plus whatever this device has pending. Only a pending create or a dead-lettered row falls back to last-write-wins
 - Do not revoke a session before pushing — every sign-out path runs `confirmUnsyncedLoss` FIRST, while the session still works

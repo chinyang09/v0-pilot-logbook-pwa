@@ -249,6 +249,23 @@ describe("what the phone was not told", () => {
   })
 })
 
+describe("another pilot's session on this phone", () => {
+  it("takes nothing of this logbook, and the edit waits here", async () => {
+    const a = await boot("a")
+    const kept = () => (server.db as FakeDb).collection("flights").docs as Json[]
+    // Signed in here as somebody else: the cookie is USER's, the logbook is not.
+    await a.userDb.userSession.put({ id: "current", userId: "someone-else", callsign: "S", expiresAt: Date.now() + 1e9 } as never)
+    await a.flights.addFlight(flight())
+    expect(await a.sync()).toMatchObject({ ok: false })
+    expect(kept()).toHaveLength(0)
+    expect(await a.userDb.syncQueue.count()).toBe(1)
+    // The right pilot signed in again: it goes.
+    await a.userDb.userSession.put({ id: "current", userId: USER, callsign: "T", expiresAt: Date.now() + 1e9 } as never)
+    expect(await a.sync()).toMatchObject({ ok: true })
+    expect(kept()).toHaveLength(1)
+  })
+})
+
 describe("one route's notes, written on two devices with no signal", () => {
   it("keeps both: the SID off the phone, the STAR off the iPad, a frequency and a line each", async () => {
     const [phone, ipad] = [await boot("phone"), await boot("ipad")]

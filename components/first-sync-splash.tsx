@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
-import { userDb } from "@/lib/db"
+import { getLastSyncTime, userDb } from "@/lib/db"
 import { syncService } from "@/lib/sync"
 import { useAuth } from "@/components/providers/auth-provider"
 
 async function countLocalData(): Promise<number> {
+  // Synced before, with nothing in it yet: a new pilot's own empty logbook, not
+  // one still to arrive. It was covered for 15 seconds at every launch with no
+  // signal (the audit, 27 Dec 2026).
+  if (await getLastSyncTime()) return 1
   const [f, a, p, s, c] = await Promise.all([
     userDb.flights.count(),
     userDb.aircraft.count(),

@@ -15,6 +15,15 @@ describe("classifySessionResponse", () => {
     expect(classifySessionResponse({ ok: true, body: { authenticated: false } })).toBe("invalid")
   })
 
+  it("is no yes for this logbook when the session is another pilot's", () => {
+    const body = { authenticated: true, user: { id: "u2" } }
+    expect(classifySessionResponse({ ok: true, body, owner: "u1" })).toBe("invalid")
+    expect(classifySessionResponse({ ok: true, body, owner: "u2" })).toBe("valid")
+    // Nobody's logbook here yet, or an answer that does not say whose.
+    expect(classifySessionResponse({ ok: true, body })).toBe("valid")
+    expect(classifySessionResponse({ ok: true, body: { authenticated: true }, owner: "u1" })).toBe("valid")
+  })
+
   describe("the service worker's offline stub is not a denial", () => {
     // public/sw.js answers a failed API request with a RESOLVED
     // `503 {error:"Offline", offline:true}`. It parses as JSON and has no
