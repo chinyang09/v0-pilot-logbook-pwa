@@ -7,7 +7,7 @@ import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
 import { applies, atTimes, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
-import { firsOf } from "../firs"
+import { firOfAirport, firsOf } from "../firs"
 import type { Briefing } from "../types"
 import { frequencyPlan, withFrequency } from "../frequencies"
 import { flightWeather } from "../flight-wx"
@@ -203,6 +203,8 @@ describe("the FIRs a flight goes through", () => {
     const t = flightClock(b)!
     expect(routeSigmets(b, t.depMs, t.arrMs)).toEqual([expect.objectContaining({ phenomenon: "SEV TURB", where: "ZGZU FIR", onRoute: false })])
     expect(firsOf(tr124).has("VTBB")).toBe(false)
+    // Out of Coimbatore and Yogyakarta nothing named the FIR, or the wrong one.
+    expect(["VOCB", "VOVI", "WAHI", "WADD", "WSSS"].map(firOfAirport)).toEqual(["VOMF", "VOMF", "WIIF", "WAAF", "WSJC"])
   })
 })
 

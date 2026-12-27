@@ -132,7 +132,7 @@ export const RESOLUTION_LABELS = {
 }
 
 /** A day-month stamp for the row; the panel carries the full one. */
-const ROW_DATE = { format: (at: Date) => formatDayAt(at, undefined, { weekday: false, year: false }) }
+const ROW_DATE = { format: (at: Date) => formatDayAt(at, undefined, { weekday: false, year: "other" }) }
 
 interface DiscrepancyRowProps {
   discrepancy: Discrepancy

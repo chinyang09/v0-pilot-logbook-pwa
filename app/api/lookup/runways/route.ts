@@ -13,7 +13,8 @@
 import { after, NextResponse } from "next/server"
 import { validateSession } from "@/lib/auth/server/session"
 import { getDB } from "@/lib/mongodb/client"
-import { getRunways, mongoRunwayStore, RUNWAYS_MAX_IDS } from "@/lib/runways/server"
+import { RUNWAYS_MAX_IDS } from "@/lib/runways/parse"
+import { getRunways, mongoRunwayStore } from "@/lib/runways/server"
 import { isStationId } from "@/lib/weather/types"
 
 // The refresh after the answer reads a ~4MB file and writes what changed.

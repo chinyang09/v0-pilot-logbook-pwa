@@ -66,8 +66,12 @@ export function formatLocalYMD(date: Date): string {
 export interface DayFormat {
   /** "Fri, " — default true */
   weekday?: boolean
-  /** " 26" — default true */
-  year?: boolean
+  /**
+   * " 26" — default true. `"other"`: only where it is not this year's, for a
+   * short date that may be of any age ("Last there 22 Jan", read on 30 Jan,
+   * was a year and a week ago).
+   */
+  year?: boolean | "other"
 }
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -75,7 +79,8 @@ const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 /** Year, month (0–11) and day of a CALENDAR date, written the app's way. */
 export function formatDayParts(year: number, month0: number, day: number, opts: DayFormat = {}): string {
-  const { weekday = true, year: withYear = true } = opts
+  const { weekday = true, year: wanted = true } = opts
+  const withYear = wanted === "other" ? year !== new Date().getFullYear() : wanted
   const body = `${day} ${MON[month0]}${withYear ? ` ${String(((year % 100) + 100) % 100).padStart(2, "0")}` : ""}`
   if (!weekday) return body
   return `${WD[new Date(Date.UTC(year, month0, day)).getUTCDay()]}, ${body}`
@@ -137,9 +142,9 @@ export function formatStamp(at: number | string | Date): string {
   return `${formatDayAt(date)} ${CLOCK.format(date)}`
 }
 
-/** "16 Apr" */
+/** "16 Apr", "16 Apr 25" where it is not this year's. */
 export function formatYMDShort(ymd: string): string {
-  return formatDay(ymd, { weekday: false, year: false })
+  return formatDay(ymd, { weekday: false, year: "other" })
 }
 
 /** "Thu, 16 Apr 26" */

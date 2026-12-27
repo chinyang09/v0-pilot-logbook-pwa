@@ -42,6 +42,9 @@ export interface RunwayEndGeo {
   displacedFt?: number
 }
 
+/** The most airports one lookup takes (`/api/lookup/runways`). */
+export const RUNWAYS_MAX_IDS = 24
+
 export interface RunwayGeo {
   /** "02L/20R". */
   id: string

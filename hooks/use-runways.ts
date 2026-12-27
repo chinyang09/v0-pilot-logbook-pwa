@@ -4,7 +4,9 @@ import { useMemo } from "react"
 import useSWR from "swr"
 import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { lookup } from "@/lib/lookup/client"
-import type { RunwayGeo } from "@/lib/runways/parse"
+import { useAirportInfo } from "@/hooks/use-airport-info"
+import { airportRunways } from "@/lib/runways/ends"
+import { RUNWAYS_MAX_IDS, type RunwayGeo } from "@/lib/runways/parse"
 
 /**
  * Airports' runway GEOMETRY — thresholds, true headings, elevations
@@ -37,19 +39,22 @@ async function fetchRunways(ids: string[]): Promise<Record<string, RunwayGeo[] |
     else out[id] = k
   }
   if (ask.length === 0) return out
-  const res = await lookup.runways(ask)
-  if (!res.ok) {
-    if (Object.keys(out).length) return out
-    throw new Error(res.error)
-  }
-  for (const id of ask) {
-    if (!(id in res.data.data)) continue
-    out[id] = res.data.data[id]
-    if (!res.data.loaded) continue
-    try {
-      window.localStorage.setItem(keyOf(id), JSON.stringify({ at: Date.now(), runways: res.data.data[id] }))
-    } catch {
-      // Kept for this session only.
+  // The route takes RUNWAYS_MAX_IDS at a time; a briefing's weather list can be more.
+  const chunks: string[][] = []
+  for (let i = 0; i < ask.length; i += RUNWAYS_MAX_IDS) chunks.push(ask.slice(i, i + RUNWAYS_MAX_IDS))
+  const answers = await Promise.all(chunks.map((c) => lookup.runways(c)))
+  const failed = answers.find((r) => !r.ok)
+  if (failed && !failed.ok && !Object.keys(out).length && answers.every((r) => !r.ok)) throw new Error(failed.error)
+  for (const res of answers) {
+    if (!res.ok) continue
+    for (const [id, runways] of Object.entries(res.data.data)) {
+      out[id] = runways
+      if (!res.data.loaded) continue
+      try {
+        window.localStorage.setItem(keyOf(id), JSON.stringify({ at: Date.now(), runways }))
+      } catch {
+        // Kept for this session only.
+      }
     }
   }
   return out
@@ -75,6 +80,17 @@ export function useRunways(icaos: readonly string[], enabled: boolean): Record<s
   const idsKey = ids.join(",")
   const onDevice = useMemo(() => keptAll(idsKey), [idsKey])
   return data ?? onDevice
+}
+
+/** Each airport's runways with their lengths, as every page lists them (`airportRunways`). */
+export function useRunwayLists(icaos: readonly string[]): Record<string, { id: string; lengthFt: number | null }[]> {
+  const geometry = useRunways(icaos, true)
+  const info = useAirportInfo(icaos, true)
+  const key = icaos.map((i) => i.toUpperCase()).join(",")
+  return useMemo(
+    () => Object.fromEntries((key ? key.split(",") : []).map((id) => [id, airportRunways(geometry[id], info[id]?.runways)])),
+    [key, geometry, info],
+  )
 }
 
 function keptAll(idsKey: string): Record<string, RunwayGeo[] | null> {

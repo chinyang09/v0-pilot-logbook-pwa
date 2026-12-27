@@ -23,7 +23,6 @@ export const REFRESH_MS = 7 * 86_400_000
 const LOCK_MS = 10 * 60_000
 /** Fewer than this read off the file and it is not the file. */
 export const MIN_AIRPORTS = 5_000
-export const RUNWAYS_MAX_IDS = 24
 const WRITE_BATCH = 1_000
 
 export interface RunwayMeta {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { runwayEnds } from "../ends"
+import { airportRunways, runwayEnds } from "../ends"
 import type { RunwayGeo } from "../parse"
 
 const rwy = (a: string, b: string | null, lengthFt: number | null): RunwayGeo => ({
@@ -22,5 +22,22 @@ describe("an airport's runways to choose from", () => {
   it("has none for an airport it does not know", () => {
     expect(runwayEnds(null)).toEqual([])
     expect(runwayEnds(undefined)).toEqual([])
+  })
+})
+
+describe("the runways an airport has", () => {
+  // Xi'an, 27 Dec 2026: four runways, where the weather source still lists two.
+  const xian = [rwy("06R", "24L", 9843), rwy("05L", "23R", 12467), rwy("05R", "23L", 12467), rwy("06L", "24R", 12467)]
+  const older = [{ id: "05R/23L", lengthFt: 12470 }, { id: "05L/23R", lengthFt: 9843 }]
+  it("are the geometry's, longest first", () => {
+    expect(airportRunways(xian, older).map((r) => r.id)).toEqual(["05L/23R", "05R/23L", "06L/24R", "06R/24L"])
+  })
+  it("are the weather source's only where the geometry has none", () => {
+    expect(airportRunways(null, older).map((r) => r.id)).toEqual(["05R/23L", "05L/23R"])
+    expect(airportRunways([], older)).toHaveLength(2)
+    expect(airportRunways(null, null)).toEqual([])
+  })
+  it("count no strip an airliner does not use", () => {
+    expect(airportRunways([rwy("07", "25", 8000), rwy("16", "34", 2200)], null).map((r) => r.id)).toEqual(["07/25"])
   })
 })

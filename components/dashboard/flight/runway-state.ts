@@ -8,6 +8,7 @@ import { runwayShown, type RunwayUse } from "@/lib/weather/runway-in-use"
 import { runwayEndsFrom, runwayEndsFromGeo, type RunwayEnd, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { RunwayGeo } from "@/lib/runways/parse"
 import type { RunwaysInUse } from "@/lib/runways/in-use"
+import type { AirportInfo } from "@/lib/weather/airport-info"
 import type { FlightBrief } from "./model"
 
 export interface AirportRunwayState {
@@ -22,6 +23,12 @@ export interface AirportRunwayState {
   favoured: WindOnRunway | null
 }
 
+const endsOf = (geometry: RunwayGeo[] | null | undefined, info: AirportInfo | null | undefined): RunwayEnd[] =>
+  geometry?.length ? runwayEndsFromGeo(geometry) : runwayEndsFrom(info?.runways ?? [])
+
+/** An airport's runway ends as the tile and card draw them — for the tile's edge, which must agree with them. */
+export const runwayEndsAt = (brief: FlightBrief, icao: string) => endsOf(brief.runways[icao], brief.airportInfo[icao])
+
 /**
  * One airport's runways and which are in use, for the tile and the card
  * alike: the same SWR key, so both read one look at the traffic. `reading`:
@@ -30,10 +37,7 @@ export interface AirportRunwayState {
 export function useAirportRunways(brief: FlightBrief, icao: string, metarRaw: string | null | undefined, reading: boolean): AirportRunwayState {
   const geometry = brief.runways[icao]
   const info = brief.airportInfo[icao]
-  const ends = React.useMemo(
-    () => (geometry?.length ? runwayEndsFromGeo(geometry) : runwayEndsFrom(info?.runways ?? [])),
-    [geometry, info],
-  )
+  const ends = React.useMemo(() => endsOf(geometry, info), [geometry, info])
   const fallback = React.useMemo(() => runwayEndsFrom(info?.runways ?? []), [info])
   const a = brief.airports.get(icao)
   // The traffic is read only while the Flight Deck is on screen: the lookup

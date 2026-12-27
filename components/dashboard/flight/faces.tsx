@@ -14,10 +14,11 @@ import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
 import { takeSchedule } from "@/lib/utils/take-schedule"
 import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
 import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
+import { runwayEndsAt } from "./runway-state"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
-import { formatDay, formatDayAt, parseYMDLocal } from "@/lib/utils/date"
+import { formatDayAt, formatYMDShort, parseYMDLocal } from "@/lib/utils/date"
 import { limitsAt, nextLimitChange, tightestLimit, type LimitAt, type LimitChange } from "@/lib/utils/dashboard/deck-timeline"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import { cn } from "@/lib/utils"
@@ -32,7 +33,7 @@ import { WidgetLabel } from "./widget"
 import { useSeenGates } from "@/hooks/use-gate-changes"
 import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
 import { metarConditions } from "@/lib/weather/brief"
-import { favouredRunway, runwayEndsFrom, type WindOnRunway } from "@/lib/weather/runway-wind"
+import { favouredRunway, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { FlightBrief } from "./model"
 import { reportLocal } from "./report-local"
 import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
@@ -65,7 +66,7 @@ import { useCardWidth } from "./card-width"
 import { nextOooi, OOOI_LABEL, canStampNow, oooiFieldsFor, type OooiField } from "@/lib/utils/oooi-now"
 
 /** "18 Nov" — a stored day, as a tile has room for it. */
-export const shortDay = (ymd: string) => formatDay(ymd, { weekday: false, year: false })
+export const shortDay = formatYMDShort
 
 /** "Woon Kok Heng, Benson" → "Woon Kok Heng": the name before the given name. */
 export const shortName = (name: string) => name.split(",")[0].trim()
@@ -839,17 +840,23 @@ export function LegCardBody({
   // Narrowed (no large day), the block drops its "hrs" / "sch": the colour
   // says flown or planned, and the times keep their room.
   const narrow = dateCol !== "full"
-  const blockUnit = (u: string) => (narrow ? "" : ` ${u}`)
+  // Beside two 12-hour clocks on the narrowest phone it was cut to "1:10 sc".
+  const withUnit = (time: string, u: string) => (
+    <>
+      {time}
+      {!narrow && <span className="hidden @[13rem]/times:inline"> {u}</span>}
+    </>
+  )
   // An IN with no OUT (a tracked arrival, a half-typed leg) holds no block:
   // its "0:00 hrs" beside a schedule read as a zero-hour flight (the
   // re-audit, 22 Dec 2026) — the schedule stands until there is one.
   const hasBlock = flown && isHHMM(f.blockTime) && !/^0?0:00$/.test(f.blockTime)
   const block = hasBlock
-    ? `${formatHHMMDisplay(f.blockTime, display?.timeFormat)}${blockUnit("hrs")}`
+    ? withUnit(formatHHMMDisplay(f.blockTime, display?.timeFormat), "hrs")
     : isHHMM(f.scheduledOut) && isHHMM(f.scheduledIn)
-      ? `${formatScheduledDuration(f.scheduledOut, f.scheduledIn)}${blockUnit("sch")}`
+      ? withUnit(formatScheduledDuration(f.scheduledOut, f.scheduledIn), "sch")
       : t?.departMs != null && t?.arriveMs != null && t.arriveMs > t.departMs
-        ? `${formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000))}${blockUnit("sch")}`
+        ? withUnit(formatDutyClock(Math.round((t.arriveMs - t.departMs) / 60_000)), "sch")
         : ""
   // The day on the clock its times are written in: 2250Z on the 26th is 06:50
   // on the 27th at Changi, and "26 DEC" over "06:50 AM" sent a pilot on local
@@ -1927,11 +1934,10 @@ export function destinationsOf(brief: FlightBrief) {
 
 /** The runway the wind favours at a destination — the tile's tone (a tailwind) reads it. */
 export function favouredAt(brief: FlightBrief, icao: string): WindOnRunway | null {
-  const info = brief.airportInfo[icao]
   const raw = brief.weather.briefs.find((b) => b.station === icao)?.metar?.raw
-  if (!info || !raw) return null
+  if (!raw) return null
   const c = metarConditions(raw)
-  return favouredRunway(runwayEndsFrom(info.runways), c.windDir ?? null, c.windKt)
+  return favouredRunway(runwayEndsAt(brief, icao), c.windDir ?? null, c.windKt)
 }
 
 /* ── Currency and limits ─────────────────────────────────────────────────── */

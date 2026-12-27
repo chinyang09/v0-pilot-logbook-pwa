@@ -26,7 +26,7 @@ import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { lookup } from "@/lib/lookup/client"
 import { FormSection } from "@/components/ui/form-section"
 import { useAirportByIcao } from "@/hooks/data"
-import { useAirportInfo } from "@/hooks/use-airport-info"
+import { useRunwayLists } from "@/hooks/use-runways"
 import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { useMinute } from "@/hooks/use-minute"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
@@ -185,11 +185,11 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
   const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
-  const info = useAirportInfo(ends, true)
+  const runways = useRunwayLists(ends)
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs), [b, wx.briefs])
-  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(info).map(([id, i]) => [id, i?.runways.map((r) => r.id)]))), [b, info])
+  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(runways).map(([id, all]) => [id, all.map((r) => r.id)]))), [b, runways])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)
     return t ? routeSigmets(b, t.depMs, t.arrMs) : []
