@@ -8,13 +8,13 @@ describe("where a blank time starts", () => {
   const late = { scheduledOut: "16:05", scheduledIn: "20:50", outTime: "17:07" }
   it("beside the times already in", () => {
     expect(startOf(late, "offTime")).toBe("17:22")
-    expect(startOf({ ...late, onTime: "21:30" }, "inTime")).toBe("21:35")
+    expect(startOf({ ...late, onTime: "21:30" }, "inTime")).toBe("21:36")
     expect(startOf({ offTime: "00:05" }, "outTime")).toBe("23:50")
-    expect(startOf({ inTime: "00:02" }, "onTime")).toBe("23:57")
+    expect(startOf({ inTime: "00:02" }, "onTime")).toBe("23:56")
   })
   it("else the schedule, moved by how late it left", () => {
     expect(startOf(late, "inTime")).toBe("21:52")
-    expect(startOf(late, "onTime")).toBe("21:47")
+    expect(startOf(late, "onTime")).toBe("21:46")
     expect(startOf({ scheduledOut: "16:05" }, "outTime")).toBe("16:05")
   })
   it("nothing where nothing says", () => {

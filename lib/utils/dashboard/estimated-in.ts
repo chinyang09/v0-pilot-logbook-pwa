@@ -9,15 +9,15 @@
  * |---|---|---|
  * | 1 | the logbook's OUT (the pilot stamped it) | the logbook's IN |
  * | 2 | the source's OUT; its take-off less a taxi (`TAXI_OUT_MIN`) where it gives no OUT | the source's IN; its landing and a taxi (`TAXI_IN_MIN`) |
- * | 3 | the source's estimated departure, where it says anything but the schedule and the aeroplane can make it | the source's estimated arrival — only once it is OFF BLOCKS; until the source itself has seen it go, only if LATER than the OUT + the planned block |
- * | 4 | the schedule, moved by the delay the leg before brings (a turnaround is not shortened) — or by the INBOUND aeroplane's arrival plus a turnaround (`MIN_TURN_MIN`), whichever is later | the OUT + the planned block |
+ * | 3 | the source's estimated departure, where it says anything but the schedule and the aeroplane can make it | the source's estimated arrival — only once it is OFF BLOCKS; until the source itself has seen it go, only if LATER than the OUT + the flying |
+ * | 4 | the schedule, moved by the delay the leg before brings (a turnaround is not shortened) — or by the INBOUND aeroplane's arrival plus a turnaround (`MIN_TURN_MIN`), whichever is later | off blocks, the OUT (the take-off, once there is one) + the flying: the brief's flight time and the taxi at each end (`flying-time.ts`), else the planned block. Before that its schedule while the flying can make it (`plannedArrivalMs`) |
  *
  * Before a flight has left, a source's arrival is its own guess at the flying
  * time, not a delay: on 26 Dec 26 TR536, eight hours from pushing back and
  * estimated out ON TIME, was "in" 24 minutes late, and TR537 read +0:24 in
  * amber (TR121 the same night, 24 minutes early). The logbook's own flights
- * run 7 minutes UNDER the planned block (225 of them), so until then the IN is
- * the OUT and the planned block. What a leg really brings in late is handed on
+ * run 7 minutes UNDER the planned block (225 of them), so until then it
+ * is no later than the OUT and the planned block. What a leg really brings in late is handed on
  * whole: on 51 late arrivals into a turn the next OUT was as late as the IN.
  *
  * A take-off is not an OUT: a flight off blocks on time was "+0:19" late by it
@@ -33,7 +33,7 @@ import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { UNLOGGED_AFTER_MIN, delayHandedOn } from "@/lib/utils/roster/running-duty"
-import { outAfterReportMs, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { outAfterReportMs, plannedArrivalMs, scheduledInMs, scheduledOutMs, type FlyingTime } from "@/lib/utils/flight-day"
 
 const isClock = (t?: string | null) => !!t && /^\d{1,2}:\d{2}$/.test(t)
 const MIN = 60_000
@@ -61,6 +61,8 @@ export interface LegEstimate {
   inKind: EstimateKind
   /** Off blocks, by the pilot's OUT or a source that has seen it go. */
   gone?: boolean
+  /** Airborne at: the logbook's OFF, else a source's take-off. */
+  offMs?: number
   /** Down, by a source that has the landing and not the IN: `inMs` is that and a taxi. */
   onMs?: number
   /** Minutes late at the IN against the schedule (negative early); null without a scheduled IN. */
@@ -89,7 +91,7 @@ export interface DutyInEstimate {
  * time at all.
  */
 export function estimateDutyIn(
-  legs: readonly FlightLog[],
+  legs: readonly (FlightLog & { flying?: FlyingTime })[],
   live: Readonly<Record<string, FlightTimesLive | null | undefined>>,
   /** The aeroplane coming in for a leg not yet flown: its arrival, ms. */
   inbound: { legId: string; arrivalMs: number } | null = null,
@@ -130,7 +132,7 @@ export function estimateDutyIn(
       outMs = liveOut
       outKind = "actual"
     } else if (takeOff !== null) {
-      outMs = takeOff - TAXI_OUT_MIN * MIN
+      outMs = takeOff - (f.flying?.outMin ?? TAXI_OUT_MIN) * MIN
       outKind = "estimated"
     } else if (schedOut !== null || estOut !== null) {
       // A source's estimate that is the schedule over again says nothing: with
@@ -166,8 +168,16 @@ export function estimateDutyIn(
     let inMs: number | null = null
     let inKind: EstimateKind = "scheduled"
     const estIn = isoMs(t?.estimatedArrival)
-    const byBlock: number | null = outMs !== null && planned !== null ? outMs + planned : null
     const seenGone = liveOut !== null || takeOff !== null
+    const gone = outKind === "actual" || seenGone
+    const taxiIn = (f.flying?.inMin ?? TAXI_IN_MIN) * MIN
+    const loggedOff = isClock(f.offTime) ? flightInstantMs(f.date, f.offTime!, f.outTime || null) : null
+    const loggedOn = isClock(f.onTime) ? flightInstantMs(f.date, f.onTime!, f.outTime || null) : null
+    // How long it takes: the brief's flight time and the taxi at each end
+    // (`flying-time.ts`), from the take-off once there is one; else the block.
+    let byPlan: number | null = null
+    if (outMs !== null && gone && f.flying) byPlan = (loggedOff ?? takeOff ?? outMs + f.flying.outMin * MIN) + f.flying.airMin * MIN + taxiIn
+    else if (outMs !== null && planned !== null) byPlan = gone ? outMs + planned : plannedArrivalMs(outMs, { outMs: schedOut!, inMs: schedIn! }, f.flying)
     // Not off blocks: a guess. Off on the pilot's word alone: the source still
     // reckons from its schedule, so it may only put the IN later.
     // The schedule over again is no estimate, as for the departure: off blocks
@@ -177,7 +187,7 @@ export function estimateDutyIn(
       estIn !== null &&
       estIn !== schedIn &&
       (outMs === null || estIn > outMs) &&
-      (byBlock === null || seenGone || (outKind === "actual" && estIn > byBlock))
+      (byPlan === null || seenGone || (outKind === "actual" && estIn > byPlan))
     const landing = isoMs(t?.landing)
     let onMs: number | null = null
     if (isClock(f.inTime)) {
@@ -188,13 +198,16 @@ export function estimateDutyIn(
       inKind = "actual"
     } else if (landing !== null) {
       onMs = landing
-      inMs = landing + TAXI_IN_MIN * MIN
+      inMs = landing + taxiIn
+      inKind = "estimated"
+    } else if (loggedOn !== null) {
+      inMs = loggedOn + taxiIn
       inKind = "estimated"
     } else if (believed) {
       inMs = estIn
       inKind = "estimated"
-    } else if (byBlock !== null) {
-      inMs = byBlock
+    } else if (byPlan !== null) {
+      inMs = byPlan
       inKind = outKind === "scheduled" ? "scheduled" : "estimated"
     } else if (schedIn !== null) {
       inMs = schedIn
@@ -204,7 +217,7 @@ export function estimateDutyIn(
     // still flying (or not logged yet), so it lands no earlier than now.
     let overdue = false
     const dueMs = inMs
-    if (nowMs !== null && (outKind === "actual" || seenGone) && inKind !== "actual" && onMs === null && inMs !== null && inMs < nowMs) {
+    if (nowMs !== null && gone && inKind !== "actual" && onMs === null && inMs !== null && inMs < nowMs) {
       inMs = nowMs
       inKind = "estimated"
       overdue = true
@@ -212,7 +225,7 @@ export function estimateDutyIn(
     // A diverted leg's schedule was to somewhere else: it is neither late nor
     // early there, and hands nothing on — the leg on was planned after it.
     const delayMin = inMs !== null && schedIn !== null && !f.diversion ? Math.round((inMs - schedIn) / MIN) : null
-    out.push({ outMs, outKind, inMs, inKind, delayMin, ...(overdue ? { overdue, dueMs } : {}), ...(outKind === "actual" || seenGone ? { gone: true } : {}), ...(onMs !== null ? { onMs } : {}) })
+    out.push({ outMs, outKind, inMs, inKind, delayMin, ...(overdue ? { overdue, dueMs } : {}), ...(gone ? { gone: true } : {}), ...((loggedOff ?? takeOff) !== null ? { offMs: (loggedOff ?? takeOff)! } : {}), ...(onMs !== null ? { onMs } : {}) })
     prevIn = inMs
     prevSchedIn = f.diversion ? null : schedIn
     if (delayMin !== null) {

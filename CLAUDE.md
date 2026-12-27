@@ -87,6 +87,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
+| `lib/utils/__tests__/flying-time.test.ts`, `as-logged.test.ts`, `auto-category-times.test.ts` | how long a flight takes (brief, taxi, route, block), made up or not, one array for all; what a flight open in its form still stands on; the hour categories the Auto-fill rules make, one rule for form and store |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
@@ -1656,6 +1657,22 @@ form shows a simulator's TIME as one "Session" row.
 an export needs one, is the role time × night ÷ block for that flight. It is a
 derivation, not a field a pilot has to log.
 
+**The form shows the RECORD** (`asLogged`, `lib/utils/as-logged.ts`, 27 Dec
+2026). It worked a flight's hours out afresh on opening and wrote nothing, so
+it showed figures the logbook does not hold: a flight signed before IFR's rule
+was turned on read IFR 4:27 on the form and 0:00 in the totals and the export.
+While what the figures come from is as the row has it (times, airports, crew,
+who flew, type, pins), the form's figures are the ROW's; change one and it is
+all worked out by today's rules and written with the change. A flight worked
+out with an airport not placed yet is finished once it is (`unfinishedRef`).
+
+**One copy of the Auto-fill rules** (`autoCategoryTimes`). The form had its own,
+without IFR or instrument time in it: with IFR on, a flight confirmed in the form
+had IFR 0:00 until it was put in by hand (TR536, 27 Dec 2026), and a role or
+night whose switch was off was shown as zero. `recalculateFlightFields` takes
+the switches as a REQUIRED argument: three background passes had left them out,
+and filled what the pilot had turned off.
+
 **"USE x:xx" is not a lock** (`categoryState`, `lib/utils/flight-calculations.ts`).
 An hour category is in one of three states, read off the record itself:
 
@@ -2520,8 +2537,10 @@ flown but showing +24mins and giving me an amber caution"):
 
 | | Rule |
 |---|---|
-| an ARRIVAL estimated before it has left | the source's guess at the flying time, not a delay: TR536 was estimated out ON TIME and "in" 24 late, eight hours before it left. Until off blocks the IN is the OUT and the planned block (the logbook's 225 flights run a median 7 minutes UNDER it). Off on the pilot's stamp alone, it may only put the IN later |
-| an ARRIVAL that is the schedule over again | says nothing either (27 Dec 2026): TR536 had left 11 late and was still "in at 0105". On the owner's 44 flights 20 to 40 minutes late the schedule is 24 minutes out, the OUT and the block 10 |
+| how long it takes (`lib/utils/flying-time.ts`, 27 Dec 2026; the owner: "late off blocks could result in arriving on time. We can use our flight time from brief along with estimated taxi time of previous flights … block time is an even more 'ballpark' estimate") | off blocks, the IN is the OUT + the taxi seen at that airport (the median of the last ten, leaning on 15 out / 6 in) + the OFP's flight time (else the route's last five in the logbook) + the taxi in; airborne, from the OFF; down, from the ON. The planned block only where neither is known. On the 16 flights with an OFP the typical miss went from 12.5 minutes to 6 (4 from the OFF); a hold is not in it (TR289, 47 more than planned). TR536 left 10 late and was in 10 early. ONE answer: `flying` is laid on the flights not in yet by `useDeckFlights` (never stored; not on a diverted leg, nor a plan over an hour from the block) and read by `expectedIn` and `estimateDutyIn`, so the deck, the timeline, the FDP, the brief and Share Roster agree |
+| before it has left | its schedule while the flying can still make it, never early, never past the block (`plannedArrivalMs`). A source's arrival then is its guess at the flying time, not a delay: TR536 was estimated out ON TIME and "in" 24 late, eight hours before it left. Off on the pilot's stamp alone, a source may only put the IN later |
+| a leg off blocks (`legInLate`) | says "+0:12" beside its STA, and has the amber edge, only where it will be IN ten minutes late or more: a late OUT that makes its time up is no concern |
+| an ARRIVAL that is the schedule over again | says nothing either (27 Dec 2026): TR536 had left 11 late and was still "in at 0105". On the owner's 44 flights 20 to 40 minutes late the schedule is 24 minutes out, the OUT and even the block 10 |
 | a DEPARTURE estimated at the schedule | says nothing: it hid TR537's 45 minutes with TR536 in the air. Any other is believed, never before the aeroplane is in |
 | a source's "actual" times (`liveTimes`, `lib/lookup/live-times.ts`; 26 Dec 2026, all 73 Scoot flights that had gone) | the trackers and the flight's record give the TAKE-OFF, never the OUT: read as one, 69 of the 73 were ten minutes late or more, where 35 were. The flight-status page has the OUT from pushback on (73 of 73, and within 5 minutes of the owner's own on nine flights), so `flight/gates` asks it for every flight due out: `times.actualDeparture` is an OUT, `takeOff` the OFF, `landing` the ON, `actualArrival` an IN. Without it, the OUT is the take-off less 15 minutes and the IN the landing and 6 (`taxi.ts`, the medians of the owner's 173 flights). A landing with no IN is shown as "ON" |
 | still at the gate | due out, and the status page has not seen it go: no earlier than now (`times.atGateAt`) — TR435, 72 minutes past its time, was "estimated" on schedule by every source |
@@ -7565,7 +7584,7 @@ its FDP, and TR248 the next morning no longer was. Nothing said so.
 |---|---|
 | the rest after | `restToNext` (`duty-timeline.ts`): the duty's last IN, as now expected, against the NEXT report. A delay costs twice: the rest starts later, and past ten hours on duty its minimum grows (para 3(1)(c)). The Flight Deck's duty says "Next rest 1:25 short" (after an FDP past its maximum, before one that is only close); its card has **Rest After** (with when the next duty becomes legal) while on duty, and **IN for Legal Rest**, the latest, once it is short or within the hour. Not where the next duty is over 48 hours on, nor while an IN is missing |
 | read everywhere | a later duty chosen on the timeline shows its rest as the running duty leaves it (`period` in `flight-dashboard.tsx`); `withRunningDuties` judges the next rest AGAIN (`restWhenReleased`), where it only moved the bar |
-| when a leg lands | `expectedIn` (`flight-day.ts`): the IN, else the OUT and the PLANNED BLOCK, else the schedule. A leg gone later than its whole block (three hours late, SIN–CGK) was read against its scheduled IN, now before its OUT, so "arrived" the next day: a 23:55 flight on both timelines, and a rest of 24 hours asked for |
+| when a leg lands | `expectedIn` (`flight-day.ts`): the IN, else the OUT and the flying (`flying-time.ts`; the PLANNED BLOCK where that is not known), else the schedule. A leg gone later than its whole block (three hours late, SIN–CGK) was read against its scheduled IN, now before its OUT, so "arrived" the next day: a 23:55 flight on both timelines, and a rest of 24 hours asked for |
 | the legs after it | `withRunningDuties` moves them by what each leg hands on, and the end of the duty with them, as `estimateDutyIn` does; nothing off a diverted leg, nothing past a leg whose IN is only missing |
 | the phone rings on standby | **Called Out** on the standby's card opens the Legality Check (`/fdp?selected=legal-check`) on TODAY, a report two hours on; Back is the Flight Deck. The standby is not "In Place Of": it stays and is cut at the report (para 6(6)) |
 | an older report after a command | a sector that lists this pilot as the FO is not logged PIC because they are a captain now (`isSelfFO` in the executor) |
@@ -7729,7 +7748,7 @@ reports came back exact and nothing depended on the phone's zone. What was wrong
 | | Rule |
 |---|---|
 | one duty or two | `DUTY_BREAK_MINUTES` (`fdp-calculator.ts`): eight hours on the ground between sectors ends a duty, as `dutyFlights`, Share Roster and Add to Roster have it. It was TEN hours debrief to report, the minimum rest, so a rest a delay had cut to 9:30, or the commander to 8:00 (para 3(2)), was never a rest: the two duties read as one of twenty hours and more, and past a day its end wrapped onto the day before. Never a day long. The owner's history has nothing between 3 and 14 hours, so no past duty moved |
-| when a flight gets in | `expectedInMs` (`flight-day.ts`): IN, else OUT and the planned block, else the schedule. Next Leg's date, the roster sent home, leave over a trip and how long the engines were off read the SCHEDULED IN of a leg gone late |
+| when a flight gets in | `expectedInMs` (`flight-day.ts`): IN, else OUT and the flying, else the schedule. Next Leg's date, the roster sent home, leave over a trip and how long the engines were off read the SCHEDULED IN of a leg gone late |
 | a place | `placeName` (`lib/airports/place-name.ts`): the database's city is the town the field stands in — Xianyang, Duong Dong, Angeles City, "Denpasar-Bali Island". Under the codes on the Flight Deck, in Share Roster and the month ahead; searched in the logbook too. An AIRPORT is still named by the database's `name` |
 | a tablet | `useOpenBeside`: a list page opens on the row most likely wanted (the document soonest gone, the latest flight, the type most flown, the favourite or most recent aeroplane, airport, captain) as the logbook and Notes do; half the screen said "Select a …". Import & Export is two columns from 56rem |
 | Aircraft | a row says "Flown 8× · 23 Dec 26" where it said WTC:M, WTG:D and L2J; its page leads with Flown by You, the register entry last; no rail for one letter |
@@ -8423,6 +8442,8 @@ When making changes, be aware of these high-impact files:
 - Do not sort a duty's legs by OUT-else-schedule and stop there — `inFlownOrder` after it, or a late first leg follows the way back and its FDP ends a sector early
 - Do not read a source's "actual" departure as an OUT, or its landing as an IN — `liveTimes` says which each is; and do not offer NOW, "not going?" or a delay on a flight a source has seen go
 - Do not say a flight is cancelled on one source where another has it going (`saysCancelled`), and never record it unasked
+- Do not work out when a flight gets in from its block where `flying` is on it, or in a second place — `expectedIn` / `estimateDutyIn` / `plannedArrivalMs`; and do not say a leg is late because it LEFT late once it is off blocks
+- Do not show a figure in the flight form that the row does not hold, unless something it is worked out from was changed there; and do not add an hour category's rule to the form or the store alone (`autoCategoryTimes`), or call `recalculateFlightFields` with `undefined` for switches that can be read
 - Do not take a source's estimated ARRIVAL as a delay before the flight has left, or its estimated departure as news where it repeats the schedule (`estimateDutyIn`); and do not read a forecast, a NOTAM or the sun at the schedule of a flight known to be late (`brief.duty.expected`, `useExpectedTimes`)
 - Do not read "-00:00" on the flight record as UTC, and do not take a live schedule over the logbook's unasked (`retimedTo` offers it)
 - Do not hide an amber figure on the leg's line for want of room: the block gives way to it, or the tile's edge has no reason
@@ -9049,7 +9070,7 @@ When making changes, be aware of these high-impact files:
 - Do not give a sheet or full-screen surface a height the phone has only upright — look at it at 844 × 390 too (`sideways:`)
 - Do not take a flight's figures off with a change of type and say nothing
 - Do not wait for a selection to CHANGE to make room for the detail panel — `onRecordOpened`, on the tap; and a page whose + puts a form in the panel with nothing selected calls `showDetailPanel()`. On an iPad held upright with the sidebar open a tapped row lit and nothing opened, and every New form was out of sight (27 Dec 2026)
-- Do not believe a source's arrival that is the schedule over again (`estimateDutyIn`): off blocks late, the IN is the OUT and the planned block
+- Do not believe a source's arrival that is the schedule over again (`estimateDutyIn`): off blocks late, the IN is the OUT and the flying
 - Do not leave a page's checks or notes without a way to them in the sidebar, or call them "Notes": that is the page of route notes
 - Do not judge a document by the duty's REPORT alone: a duty that lands after midnight at home on its last valid day is flown on an expired one (`sectorPast`)
 - Do not let the device's own record of who is signed in run out, or delete itself: offline it is all there is

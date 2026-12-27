@@ -29,7 +29,7 @@ import { recalculateFlightFields } from "@/lib/utils/flight-calculations";
 import { isSimulatorEntry } from "@/lib/utils/entry-type";
 import { normalizeRegistration } from "@/lib/utils/string";
 import { toEngineType, toDashboardCategory } from "../shared/aircraft-classify";
-import { getAircraftType, isLiveFlight } from "@/lib/db";
+import { getAircraftType, getUserPreferences, isLiveFlight } from "@/lib/db";
 import { addCustomAircraftToDatabase } from "@/lib/db/stores/reference/aircraft.store";
 import type { LogtenImportPlan } from "./types";
 
@@ -234,6 +234,7 @@ export async function executeLogtenImport(
     return found;
   };
 
+  const autoFill = (await getUserPreferences().catch(() => null))?.autoFill;
   for (const id of touched) {
     try {
       const flight = await userDb.flights.get(id);
@@ -242,7 +243,7 @@ export async function executeLogtenImport(
         cachedAirport(flight.departureIcao, flight.departureIata),
         cachedAirport(flight.arrivalIcao, flight.arrivalIata),
       ]);
-      const updates = recalculateFlightFields(flight, dep, arr);
+      const updates = recalculateFlightFields(flight, dep, arr, autoFill);
       if (Object.keys(updates).length > 0) await updateFlight(id, updates);
     } catch {
       // A failed recompute leaves the imported values in place, which is the

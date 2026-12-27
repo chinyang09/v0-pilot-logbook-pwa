@@ -240,13 +240,18 @@ export function inboundLate(brief: FlightBrief, i: number): boolean {
 export function legDelay(brief: FlightBrief, i: number): number | null {
   const f = brief.duty.legs[i]
   const e = brief.duty.estimate?.legs[i]
-  if (!f || !e || f.outTime || e.outKind === "scheduled" || e.outMs === null || legCancelled(brief, i)) return null
+  if (!f || !e || e.gone || f.outTime || e.outKind === "scheduled" || e.outMs === null || legCancelled(brief, i)) return null
   const sched = scheduledOutMs(f)
   if (sched === null) return null
   const late = Math.round((e.outMs - sched) / 60_000)
   return late >= DELAY_SAID_MIN ? late : null
 }
 
+/** How late a leg off blocks and not down yet will be IN, from ten minutes; null where it makes the time up. */
+export function legInLate(brief: FlightBrief, i: number): number | null {
+  const e = brief.duty.estimate?.legs[i]
+  return e?.gone && !e.overdue && e.inKind !== "actual" && e.delayMin !== null && e.delayMin >= DELAY_SAID_MIN ? e.delayMin : null
+}
 
 /** Leg `i` is cancelled, by the live sources (`saysCancelled`), and has not been logged as flown. */
 export function legCancelled(brief: FlightBrief, i: number): boolean {
@@ -370,9 +375,9 @@ function OtherAircraft({ other }: { other?: { reg: string; source: string } }) {
   return <span className="font-semibold text-status-warning">{` · ${other.source} ${other.reg}`}</span>
 }
 
-/** Why the flights tile's edge is amber, per leg: it is cancelled, it leaves late, its inbound lands too late to turn round, or its aeroplane is in question. */
+/** Why the flights tile's edge is amber, per leg: it is cancelled, it leaves late (or, gone, gets in late), its inbound lands too late to turn round, or its aeroplane is in question. */
 export function legConcern(brief: FlightBrief, i: number): boolean {
-  return legCancelled(brief, i) || legDelay(brief, i) !== null || !!legRetimed(brief, i) || inboundLate(brief, i) || !!legAircraft(brief, i).other
+  return legCancelled(brief, i) || legDelay(brief, i) !== null || legInLate(brief, i) !== null || !!legRetimed(brief, i) || inboundLate(brief, i) || !!legAircraft(brief, i).other
 }
 
 /**
@@ -481,6 +486,9 @@ export function legEndTime(brief: FlightBrief, i: number, end: "dep" | "arr"): L
   const time = brief.clock(at)
   const label = end === "dep" ? "STD" : "STA"
   if (end === "arr" && unloggedAt(brief, i)) return { label, time, ms: at, late: "Not logged", tone: "caution" }
+  // Off blocks: what counts now is when it gets in, and a late OUT may still be
+  // on time there (the owner, 27 Dec 2026) — said only where it will not be.
+  if (end === "arr" && e?.gone && !e.overdue && e.delayMin !== null && Math.abs(e.delayMin) >= DELAY_SAID_MIN) return { label, time, ms: at, ...lateOf(e.delayMin) }
   const delay = end === "dep" ? legDelay(brief, i) : null
   // Gone earlier than the roster says: before the delay a pilot looks for.
   const sooner = end === "dep" ? (legRetimed(brief, i)?.dep ?? null) : null

@@ -56,6 +56,8 @@ import {
   getAirportTimeInfo,
 } from "@/lib/db";
 import { formPatch, rebaseForm, settledBaseline } from "@/lib/utils/form-patch";
+import { asLogged } from "@/lib/utils/as-logged";
+import { sameValue } from "@/lib/sync/changes";
 import { flightInstantMs } from "@/lib/airports/code-changes";
 import { recalculateStoredFlight } from "@/lib/utils/recalculate-stored-flight";
 import { insertFlightSorted } from "@/lib/utils/flight-sort";
@@ -72,6 +74,7 @@ import {
   calculateRoleTimes,
   getApproachCategory,
   hasCoordinates,
+  autoCategoryTimes,
   categoryState,
   BLOCK_FOLLOWING_FIELDS,
   isBlockFollowingField,
@@ -80,7 +83,7 @@ import {
   pinsAfterCount,
   pinsOnceBegun,
 } from "@/lib/utils/flight-calculations";
-import { inferPilotFlying, inferPilotRole, isMultiPilotFlight, isSoloFlight, soloConflict } from "@/lib/utils/flight-evidence";
+import { inferPilotFlying, inferPilotRole, soloConflict } from "@/lib/utils/flight-evidence";
 import { useCheckTimes } from "@/hooks/use-check-times";
 import { FoldRow } from "@/components/ui/settings-row";
 import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, isWholeFlight, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
@@ -454,10 +457,13 @@ const flightDataCache = new Map<string, FlightLog>();
  * of them is not an edit (`settledBaseline`). An hour the pilot enters by hand
  * is told by its pin (`manualOverrides`), which is not on this list.
  */
-const FORM_DERIVED_FIELDS: ReadonlySet<string> = new Set([
+const LOGGED_FIGURES = [
   "blockTime", "flightTime", "nightTime", "dayTime",
   "dayTakeoffs", "nightTakeoffs", "dayLandings", "nightLandings",
   ...BLOCK_FOLLOWING_FIELDS,
+] as const;
+const FORM_DERIVED_FIELDS: ReadonlySet<string> = new Set([
+  ...LOGGED_FIGURES,
   "departureIata", "arrivalIata", "departureTimezone", "arrivalTimezone",
 ]);
 
@@ -1452,9 +1458,9 @@ function FlightFormImpl({
         picusTime: "00:00",
         dualTime: "00:00",
         instructorTime: "00:00",
-        crossCountryTime: "00:00",
-        multiPilotTime: "00:00",
-        soloTime: "00:00",
+        // A session's simulated instrument time IS its length: not touched.
+        filled: { crossCountryTime: "00:00", multiPilotTime: "00:00", soloTime: "00:00" } as ReturnType<typeof autoCategoryTimes>,
+        placed: true,
       };
     }
 
@@ -1491,13 +1497,12 @@ function FlightFormImpl({
 
 
     const unplaced = (!!formData.departureIcao && !depAirport) || (!!formData.arrivalIcao && !arrAirport);
-    if (airportsPending || (af.night !== false && unplaced && formData.outTime && formData.inTime)) {
+    if (airportsPending || af.night === false || (unplaced && formData.outTime && formData.inTime)) {
       // Hold what the flight already has until both airports are known — or
-      // for good, at an airport this device does not have.
+      // for good, at an airport this device does not have or with the rule off.
       nightTime = formData.nightTime || "00:00";
       dayTime = calculateDayTime(blockTime, nightTime);
     } else if (
-      af.night !== false &&
       formData.date &&
       formData.outTime &&
       formData.inTime && // We only STRICTLY need Out and In for the calculation to proceed
@@ -1576,40 +1581,30 @@ function FlightFormImpl({
       formPilotRole
     );
 
-    // Gate role times by auto-fill preferences
-    const gatedRoleTimes = {
-      picTime: af.pic !== false ? roleTimes.picTime : "00:00",
-      sicTime: af.sic !== false ? roleTimes.sicTime : "00:00",
-      picusTime: af.p1us !== false ? roleTimes.picusTime : "00:00",
-      dualTime: af.dualRcvd !== false ? roleTimes.dualTime : "00:00",
-      instructorTime: af.dualGiven !== false ? roleTimes.instructorTime : "00:00",
+    // A role whose switch is off is left as the flight has it.
+    const gatedRoleTimes: Partial<typeof roleTimes> = {
+      ...(af.pic !== false ? { picTime: roleTimes.picTime } : {}),
+      ...(af.sic !== false ? { sicTime: roleTimes.sicTime } : {}),
+      ...(af.p1us !== false ? { picusTime: roleTimes.picusTime } : {}),
+      ...(af.dualRcvd !== false ? { dualTime: roleTimes.dualTime } : {}),
+      ...(af.dualGiven !== false ? { instructorTime: roleTimes.instructorTime } : {}),
     };
 
-    // Auto-fill cross-country and multi-pilot time. `null` when the switch is
-    // off: the form then leaves what the flight has alone.
-    const crossCountryTime = af.xc === false
-      ? null
-      : formData.departureIcao && formData.arrivalIcao && formData.departureIcao !== formData.arrivalIcao
-        ? blockTime
-        : "00:00";
-    const crew = {
-      pilotRole: formPilotRole,
-      aircraftType: formData.aircraftType,
-      picName: formData.picName,
-      sicName: formData.sicName,
-      additionalCrew: formData.additionalCrew,
-    };
-    const multiPilotTime = af.multiPilot === false
-      ? null
-      : isMultiPilotFlight(crew)
-        ? blockTime
-        : "00:00";
-    // Solo is opt-in: a record cannot see passengers (`isSoloFlight`).
-    const soloTime = af.solo !== true
-      ? null
-      : isSoloFlight(crew)
-        ? blockTime
-        : "00:00";
+    // The other categories, by the rule the store's recalculation has.
+    const filled = autoCategoryTimes(
+      {
+        departureIcao: formData.departureIcao,
+        arrivalIcao: formData.arrivalIcao,
+        pilotRole: formPilotRole,
+        aircraftType: formData.aircraftType,
+        picName: formData.picName,
+        sicName: formData.sicName,
+        additionalCrew: formData.additionalCrew,
+      },
+      blockTime,
+      flightTime,
+      af,
+    );
 
     return {
       blockTime,
@@ -1618,9 +1613,8 @@ function FlightFormImpl({
       dayTime,
       ...toLdg,
       ...gatedRoleTimes,
-      crossCountryTime,
-      multiPilotTime,
-      soloTime,
+      filled,
+      placed: !airportsPending && !unplaced,
     };
   }, [
     formData.date,
@@ -1655,11 +1649,34 @@ function FlightFormImpl({
     lowerMounted,
   ]);
 
+  // The row the form stands on, for the effect below: it reads it, and runs on
+  // the figures and the pins alone.
+  const rowRef = useRef<Partial<FlightLog> | null>(null);
+  useLayoutEffect(() => {
+    rowRef.current = liveFlight ?? resolvedFlight ?? cachedFlight;
+  });
+  // A flight worked out with an airport not placed yet (a new phone still
+  // writing them): finished once it is, and until the row has what came of it.
+  const unfinishedRef = useRef<{ id: string; placed: boolean } | null>(null);
+
   // Update form with calculated values (respecting manual overrides).
   // Only update fields whose values actually changed — returning prev when nothing
   // changed lets React bail out of the re-render entirely (Object.is short-circuit).
   useEffect(() => {
     if (!calculatedFields) return;
+    const form = formDataRef.current;
+    const row = rowRef.current;
+    const unfinished = unfinishedRef.current;
+    if (unfinished && (unfinished.id !== form.id || (unfinished.placed && row && LOGGED_FIGURES.every((k) => sameValue(form[k], row[k]))))) unfinishedRef.current = null;
+    // Nothing it is worked out from has changed: the figures are the ones logged.
+    if (row && !unfinishedRef.current && asLogged(form, manualOverrides, row, calculatedFields.blockTime)) {
+      setFormData((prev) => {
+        const held = prev.id === row.id ? LOGGED_FIGURES.filter((k) => !sameValue(prev[k], row[k])) : [];
+        return held.length === 0 ? prev : { ...prev, ...Object.fromEntries(held.map((k) => [k, row[k]])) };
+      });
+      return;
+    }
+    if (form.id && (!calculatedFields.placed || unfinishedRef.current)) unfinishedRef.current = { id: form.id, placed: calculatedFields.placed };
     setFormData((prev) => {
       const updates: Partial<FlightLog> = {};
 
@@ -1692,12 +1709,8 @@ function FlightFormImpl({
       // pilot's, left alone. A real pin on one role time owns the whole split.
       const stateOf = (f: BlockFollowingField) => categoryState(prev, f, manualOverrides);
       const rolePinned = ROLE_TIME_FIELDS.some((f) => stateOf(f) === "pinned");
-      const computed: Partial<Record<BlockFollowingField, string | null>> = {
-        crossCountryTime: calculatedFields.crossCountryTime,
-        multiPilotTime: calculatedFields.multiPilotTime,
-        soloTime: calculatedFields.soloTime,
-      };
-      for (const f of ROLE_TIME_FIELDS) computed[f] = rolePinned ? null : calculatedFields[f];
+      const computed: Partial<Record<BlockFollowingField, string | null>> = { ...calculatedFields.filled };
+      for (const f of ROLE_TIME_FIELDS) computed[f] = rolePinned ? null : (calculatedFields[f] ?? null);
       for (const f of BLOCK_FOLLOWING_FIELDS) {
         const state = stateOf(f);
         const next = state === "block" ? calculatedFields.blockTime : state === "pinned" ? null : (computed[f] ?? null);

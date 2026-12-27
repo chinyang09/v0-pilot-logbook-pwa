@@ -17,6 +17,8 @@
  * early is a schedule that has changed, or the wrong leg; either is this day.
  */
 
+import { TAXI_IN_MIN } from "@/lib/lookup/taxi"
+
 const DAY_MIN = 1440
 /** How early a departure can be before it reads as the day before. */
 export const EARLY_OUT_MIN = 360
@@ -27,7 +29,14 @@ const minutesOf = (t: string) => {
   return Number(t.slice(0, i)) * 60 + Number(t.slice(i + 1))
 }
 
-type Timed = { outTime?: string | null; scheduledOut?: string | null; scheduledIn?: string | null }
+/** Minutes a flight takes, taxi out, in the air, taxi in (`flying-time.ts`). */
+export interface FlyingTime {
+  outMin: number
+  airMin: number
+  inMin: number
+}
+
+type Timed = { outTime?: string | null; offTime?: string | null; onTime?: string | null; scheduledOut?: string | null; scheduledIn?: string | null; flying?: FlyingTime }
 
 /**
  * The scheduled OUT in minutes from the flight DATE's midnight: read on the
@@ -107,8 +116,33 @@ export function outAfterReportMs(f: Timed & { date: string; reportTime?: string 
 }
 
 /**
+ * Minutes from OUT to IN for a flight off blocks: by its flying time where that
+ * is known, from its take-off once it has one, else the planned block. Down, its
+ * landing and the taxi. Null with nothing to go by.
+ */
+function outToIn(f: Timed): number | null {
+  const at = (t?: string | null) => (isClock(t) && isClock(f.outTime) ? (minutesOf(t) - minutesOf(f.outTime) + DAY_MIN) % DAY_MIN : null)
+  const [off, on] = [at(f.offTime), at(f.onTime)]
+  if (on !== null) return on + (f.flying?.inMin ?? TAXI_IN_MIN)
+  if (f.flying) return (off ?? f.flying.outMin) + f.flying.airMin + f.flying.inMin
+  if (!isClock(f.scheduledOut) || !isClock(f.scheduledIn)) return null
+  return (minutesOf(f.scheduledIn) - minutesOf(f.scheduledOut) + DAY_MIN) % DAY_MIN
+}
+
+/**
+ * When a flight not gone yet, leaving at `outMs`, gets in: its schedule while it
+ * can still make it, else as long as the flying takes. Never past the block, and
+ * never early: before it has left, neither is known.
+ */
+export function plannedArrivalMs(outMs: number, sched: { outMs: number; inMs: number }, flying?: FlyingTime): number {
+  const byBlock = outMs + (sched.inMs - sched.outMs)
+  if (!flying || outMs <= sched.outMs) return byBlock
+  return Math.min(byBlock, Math.max(sched.inMs, outMs + (flying.outMin + flying.airMin + flying.inMin) * 60_000))
+}
+
+/**
  * The clock time a flight is, or will be, on blocks: its IN; off blocks and
- * not down yet, its OUT and the planned block; before that, the schedule.
+ * not down yet, its OUT and the flying (`outToIn`); before that, the schedule.
  * "" when nothing says. The scheduled IN alone was read against the actual
  * OUT: a leg gone later than its whole block (three hours late, SIN–CGK) then
  * "arrived" before it left, so the next day — a 23:55 flight on the timeline,
@@ -116,15 +150,15 @@ export function outAfterReportMs(f: Timed & { date: string; reportTime?: string 
  */
 export function expectedIn(f: Timed & { inTime?: string | null }): string {
   if (f.inTime) return f.inTime
-  if (!isClock(f.outTime) || !isClock(f.scheduledOut) || !isClock(f.scheduledIn)) return f.scheduledIn || ""
-  const block = (minutesOf(f.scheduledIn) - minutesOf(f.scheduledOut) + DAY_MIN) % DAY_MIN
-  const m = (minutesOf(f.outTime) + block) % DAY_MIN
+  const takes = isClock(f.outTime) ? outToIn(f) : null
+  if (takes === null) return f.scheduledIn || ""
+  const m = (minutesOf(f.outTime!) + takes) % DAY_MIN
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`
 }
 
 /**
  * The instant a flight is, or will be, on blocks (`expectedIn`): its IN, off
- * blocks its OUT and the planned block, else its scheduled IN. The one to use
+ * blocks its OUT and the flying, else its scheduled IN. The one to use
  * for "when did / does it get in"; `scheduledInMs` is for the SCHEDULE.
  */
 export function expectedInMs(f: Timed & { date: string; inTime?: string | null }): number | null {

@@ -28,8 +28,7 @@ describe("recalculateFlightFields — what a pilot pinned stays pinned", () => {
     const updates = recalculateFlightFields(
       flight({ dualTime: "01:00", manualOverrides: { dualTime: true } }),
       SIN,
-      BKK
-    )
+      BKK, undefined)
     expect(updates.dualTime).toBeUndefined()
     expect(updates.sicTime).toBeUndefined()
     expect(updates.instructorTime).toBeUndefined()
@@ -38,7 +37,7 @@ describe("recalculateFlightFields — what a pilot pinned stays pinned", () => {
   it("leaves night time alone when an airport has no real position", () => {
     // A custom airport saved blank is 0°N 0°E — the sun there says nothing
     // about a Singapore departure, and 00:00 over a stored value is a loss.
-    const updates = recalculateFlightFields(flight({ nightTime: "02:00" }), SIN, BLANK)
+    const updates = recalculateFlightFields(flight({ nightTime: "02:00" }), SIN, BLANK, undefined)
     expect(updates.nightTime).toBeUndefined()
     expect(updates.dayTime).toBe("00:10") // 2:10 block − the night it already has
   })
@@ -76,16 +75,16 @@ describe("a landing already logged, at an airport with no position", () => {
   const logged = { pilotFlying: true, dayTakeoffs: 0, nightTakeoffs: 1, dayLandings: 0, nightLandings: 1 }
   it("stands: not on this device yet, or saved blank", () => {
     for (const nowhere of [null, BLANK]) {
-      const u = recalculateFlightFields(flight(logged), nowhere, nowhere)
+      const u = recalculateFlightFields(flight(logged), nowhere, nowhere, undefined)
       expect(u).toMatchObject({ nightTakeoffs: 1, dayTakeoffs: 0, nightLandings: 1, dayLandings: 0 })
     }
   })
   it("is still worked out at the end that is known", () => {
     // 12:10Z off Changi is after dark; the landing at an unknown field stays as logged.
-    const u = recalculateFlightFields(flight({ ...logged, dayTakeoffs: 1, nightTakeoffs: 0, dayLandings: 1, nightLandings: 0 }), SIN, null)
+    const u = recalculateFlightFields(flight({ ...logged, dayTakeoffs: 1, nightTakeoffs: 0, dayLandings: 1, nightLandings: 0 }), SIN, null, undefined)
     expect(u).toMatchObject({ nightTakeoffs: 1, dayTakeoffs: 0, dayLandings: 1, nightLandings: 0 })
   })
   it("is not kept by a pilot who did not fly it", () => {
-    expect(recalculateFlightFields(flight({ ...logged, pilotFlying: false }), null, null)).toMatchObject({ nightTakeoffs: 0, nightLandings: 0 })
+    expect(recalculateFlightFields(flight({ ...logged, pilotFlying: false }), null, null, undefined)).toMatchObject({ nightTakeoffs: 0, nightLandings: 0 })
   })
 })

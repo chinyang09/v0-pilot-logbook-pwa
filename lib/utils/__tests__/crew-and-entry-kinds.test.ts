@@ -65,7 +65,7 @@ describe("solo", () => {
   const soloOn = { ...DEFAULT_AUTO_FILL_PREFERENCES, solo: true }
 
   it("is filled only when the pilot has turned the switch on, and never on an A320", () => {
-    expect(recalculateFlightFields(flight({}), null, null).soloTime).toBeUndefined()
+    expect(recalculateFlightFields(flight({}), null, null, undefined).soloTime).toBeUndefined()
     expect(recalculateFlightFields(flight({}), null, null, soloOn).soloTime).toBe("01:30")
     expect(recalculateFlightFields(flight({ aircraftType: "A320" }), null, null, soloOn).soloTime).toBe("00:00")
     const pinned = flight({ aircraftType: "A320", soloTime: "01:30", manualOverrides: { soloTime: true } })
@@ -100,7 +100,7 @@ describe("positioning", () => {
       dayLandings: 0,
       pilotFlying: false,
     })
-    expect(recalculateFlightFields(sector, null, null)).toEqual(patch)
+    expect(recalculateFlightFields(sector, null, null, undefined)).toEqual(patch)
     expect(positioningPatch({ ...sector, ...patch })).toEqual({})
     expect(positioningPatch({ entryType: "flight", blockTime: "01:00" })).toEqual({})
   })

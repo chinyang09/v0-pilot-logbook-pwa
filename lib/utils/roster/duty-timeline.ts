@@ -19,7 +19,7 @@
  */
 
 import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
-import { expectedIn, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedIn, plannedArrivalMs, scheduledInMs, scheduledOutMs, type FlyingTime } from "@/lib/utils/flight-day"
 import { type DutyPeriod, type RestPeriodInfo } from "@/types/entities/roster.types"
 import type { DutyDiscretion, FlightLog } from "@/types/entities/flight.types"
 import { isCovered } from "@/lib/utils/roster/discretion"
@@ -62,6 +62,8 @@ export interface TimelineSector {
   simulator?: boolean
   /** Off blocks with no IN yet: still being flown (`withRunningDuties`). */
   airborne?: boolean
+  /** How long it takes, where better than its block is known (`flying-time.ts`). */
+  flying?: FlyingTime
   /** Landed, or landing, somewhere other than its schedule was to: no delay is read off it. */
   diverted?: boolean
 }
@@ -250,7 +252,7 @@ function after(from: number, date: string, hhmm: string): number {
 }
 
 /** A sector's times, actual where recorded, scheduled otherwise. */
-function sectorOf(f: FlightLog): TimelineSector | null {
+function sectorOf(f: FlightLog & { flying?: FlyingTime }): TimelineSector | null {
   const out = f.outTime || f.scheduledOut || ""
   const inn = expectedIn(f)
   if (!f.date || !out || !inn) return null
@@ -279,6 +281,7 @@ function sectorOf(f: FlightLog): TimelineSector | null {
     simulator: isSimulatorEntry(f) || undefined,
     airborne: (!!f.outTime && !f.inTime) || undefined,
     diverted: !!f.diversion || undefined,
+    ...(f.flying ? { flying: f.flying } : {}),
   }
 }
 
@@ -608,7 +611,8 @@ export function withRunningDuties(
     let fdpEndMs = b.fdpEndMs
     // When a leg off blocks was due down, once that is over an hour ago.
     const overdue = (s: TimelineSector, dueMs: number) => (landing(s.id) === undefined && nowMs > dueMs + UNLOGGED_AFTER_MIN * MIN ? dueMs : undefined)
-    const dueOf = (s: TimelineSector) => (s.airborne && s.scheduled ? s.outMs + (s.scheduled.endMs - s.scheduled.startMs) : (s.scheduled?.endMs ?? s.inMs))
+    // Off blocks it is due by its OUT and the flying (`expectedIn`), as built.
+    const dueOf = (s: TimelineSector) => (s.airborne ? s.inMs : (s.scheduled?.endMs ?? s.inMs))
     let unloggedFromMs = flying.filter((s) => s.airborne).map((s) => overdue(s, dueOf(s))).find((d) => d !== undefined)
     // A leg gone late lands late, and the ones after it leave late: each is
     // moved by what the leg before hands on, as `estimateDutyIn` reads it. Not
@@ -619,7 +623,7 @@ export function withRunningDuties(
       const moved = sectors.map((s) => {
         if (s.simulator || !s.scheduled) return s
         const late = delayHandedOn(carried, before === null ? null : s.scheduled.startMs - before)
-        const at = s.planned && !s.airborne && late > 0 ? { ...s, outMs: s.scheduled.startMs + late, inMs: s.scheduled.endMs + late } : s
+        const at = s.planned && !s.airborne && late > 0 ? { ...s, outMs: s.scheduled.startMs + late, inMs: plannedArrivalMs(s.scheduled.startMs + late, { outMs: s.scheduled.startMs, inMs: s.scheduled.endMs }, s.flying) } : s
         before = s.diverted ? null : s.scheduled.endMs
         carried = s.diverted ? 0 : Math.max(0, at.inMs - s.scheduled.endMs)
         return at

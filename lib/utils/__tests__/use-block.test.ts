@@ -36,7 +36,7 @@ describe("categoryState", () => {
 describe("recalculation", () => {
   it("moves a USE'd category with the block when IN changes", () => {
     const used = flight({ inTime: "04:40", ifrTime: "02:10", manualOverrides: { ifrTime: true } })
-    expect(recalculateFlightFields(used, null, null).ifrTime).toBe("02:40")
+    expect(recalculateFlightFields(used, null, null, undefined).ifrTime).toBe("02:40")
   })
 
   it("follows the block even with the category's auto-fill switched off", () => {
@@ -47,21 +47,21 @@ describe("recalculation", () => {
 
   it("leaves a figure the pilot entered apart from the block alone", () => {
     const pinned = flight({ inTime: "04:40", ifrTime: "01:00", manualOverrides: { ifrTime: true } })
-    expect(recalculateFlightFields(pinned, null, null).ifrTime).toBeUndefined()
+    expect(recalculateFlightFields(pinned, null, null, undefined).ifrTime).toBeUndefined()
   })
 
   it("does not freeze the role split for a role set to the block", () => {
     // PIC set with USE on an SIC flight: PIC follows the block, and SIC is
     // still computed — only a real pin owns the split.
     const used = flight({ inTime: "04:40", picTime: "02:10", manualOverrides: { picTime: true } })
-    const updates = recalculateFlightFields(used, null, null)
+    const updates = recalculateFlightFields(used, null, null, undefined)
     expect(updates.picTime).toBe("02:40")
     expect(updates.sicTime).toBe("02:40")
   })
 
   it("freezes the whole split once a role is a real pin", () => {
     const pinned = flight({ inTime: "04:40", picTime: "01:00", manualOverrides: { picTime: true } })
-    const updates = recalculateFlightFields(pinned, null, null)
+    const updates = recalculateFlightFields(pinned, null, null, undefined)
     expect(updates.picTime).toBeUndefined()
     expect(updates.sicTime).toBeUndefined()
   })

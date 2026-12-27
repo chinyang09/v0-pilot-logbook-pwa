@@ -177,6 +177,36 @@ export function categoryState(
   return value === hhmmToMinutes(flight.blockTime || "00:00") ? "block" : "pinned"
 }
 
+type AutoCategory = Exclude<BlockFollowingField, (typeof ROLE_TIME_FIELDS)[number]>
+
+/**
+ * What the Auto-fill rules make of every hour category but the roles and
+ * night; one whose rule is off, or cannot tell, is absent. The form and the
+ * store's recalculation both read it here: the form had a copy of its own with
+ * no IFR in it, so a flight logged there with IFR on read 0:00 until the pilot
+ * put it in (TR536, 27 Dec 2026).
+ */
+export function autoCategoryTimes(
+  flight: Partial<FlightLog>,
+  blockTime: string,
+  flightTime: string,
+  autoFill?: Partial<AutoFillPreferences> | null,
+): Partial<Record<AutoCategory, string>> {
+  const { departureIcao: dep, arrivalIcao: arr } = flight
+  return {
+    // Every airport left for another is cross-country.
+    ...(autoFill?.xc !== false && dep && arr ? { crossCountryTime: dep !== arr ? blockTime : "00:00" } : {}),
+    // The block, when the flight's own record shows a multi-pilot crew.
+    ...(autoFill?.multiPilot !== false ? { multiPilotTime: isMultiPilotFlight(flight) ? blockTime : "00:00" } : {}),
+    // Opt-in: a record cannot see passengers (`isSoloFlight`).
+    ...(autoFill?.solo === true ? { soloTime: isSoloFlight(flight) ? blockTime : "00:00" } : {}),
+    // The BLOCK, as every other category of the logbook's hours is.
+    ...(autoFill?.ifr === true ? { ifrTime: blockTime } : {}),
+    ...(autoFill?.actualInst === true ? { actualInstrumentTime: flightTime } : {}),
+    ...(autoFill?.simInst === true ? { simulatedInstrumentTime: flightTime } : {}),
+  }
+}
+
 const isEmptyFigure = (v: unknown) => !v || v === "00:00"
 
 /**
@@ -527,7 +557,8 @@ export function recalculateFlightFields(
   flight: Partial<FlightLog>,
   depAirport: Airport | null,
   arrAirport: Airport | null,
-  autoFill?: AutoFillPreferences
+  /** The pilot's Auto-fill switches. Left out, every category was filled, the ones turned off included: say `undefined` only where they could not be read. */
+  autoFill: AutoFillPreferences | undefined
 ): Partial<FlightLog> {
   // A simulator has nothing to derive — its duration is its own field, and a
   // block time computed from its OUT/IN would reach every flight-hour total.
@@ -638,41 +669,9 @@ export function recalculateFlightFields(
     }
   }
 
-  // Cross-country time — auto-fill when departure differs from arrival
-  if (autoFill?.xc !== false && categoryState(flight, "crossCountryTime") === "auto") {
-    const depIcao = flight.departureIcao || depAirport?.icao
-    const arrIcao = flight.arrivalIcao || arrAirport?.icao
-    if (depIcao && arrIcao && depIcao !== arrIcao) {
-      updates.crossCountryTime = blockTime
-    }
-  }
-
-  // Multi-pilot time — the block, when the flight's own record shows a
-  // multi-pilot crew (`isMultiPilotFlight`)
-  if (autoFill?.multiPilot !== false && categoryState(flight, "multiPilotTime") === "auto") {
-    updates.multiPilotTime = isMultiPilotFlight(flight) ? blockTime : "00:00"
-  }
-
-  // Solo time — opt-in (`isSoloFlight` cannot see passengers), and never on a
-  // type certified for two pilots
-  if (autoFill?.solo === true && categoryState(flight, "soloTime") === "auto") {
-    updates.soloTime = isSoloFlight(flight) ? blockTime : "00:00"
-  }
-
-  // IFR time — the BLOCK, as every other category of the logbook's hours is
-  // (it was the airborne time, beside a column that already held the block)
-  if (autoFill?.ifr === true && categoryState(flight, "ifrTime") === "auto") {
-    updates.ifrTime = blockTime
-  }
-
-  // Actual instrument time
-  if (autoFill?.actualInst === true && categoryState(flight, "actualInstrumentTime") === "auto") {
-    updates.actualInstrumentTime = flightTime
-  }
-
-  // Simulated instrument time
-  if (autoFill?.simInst === true && categoryState(flight, "simulatedInstrumentTime") === "auto") {
-    updates.simulatedInstrumentTime = flightTime
+  const filled = autoCategoryTimes({ ...flight, departureIcao: flight.departureIcao || depAirport?.icao, arrivalIcao: flight.arrivalIcao || arrAirport?.icao }, blockTime, flightTime, autoFill)
+  for (const [field, time] of Object.entries(filled) as [keyof typeof filled, string][]) {
+    if (categoryState(flight, field) === "auto") updates[field] = time
   }
 
   // Every category the pilot set to the block follows it, whatever the

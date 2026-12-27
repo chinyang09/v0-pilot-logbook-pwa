@@ -19,12 +19,12 @@ import { flightClock } from "./significant"
 const LEG_WITHIN_MS = 3 * 3_600_000
 
 export type LegFlight = Pick<FlightLog, "flightNumber" | "date" | "departureIcao" | "arrivalIcao" | "scheduledOut" | "outTime"> & Partial<Pick<FlightLog, "diversion" | "entryType" | "isSimulator">>
-type LegBrief = Pick<BriefingRecord, "id" | "date" | "dep" | "arr" | "data">
+type LegBrief = Pick<BriefingRecord, "id" | "date" | "dep" | "arr"> & { data?: BriefingRecord["data"]; depMs?: number | null }
 
 /** The same leg, whatever number each has. A diverted flight was planned to where it was going. */
 export function sameLeg(r: LegBrief, f: LegFlight): boolean {
   if (r.dep !== f.departureIcao?.toUpperCase() || r.arr !== (f.diversion?.icao || f.arrivalIcao)?.toUpperCase()) return false
-  const etd = r.data ? (flightClock(r.data)?.depMs ?? null) : null
+  const etd = r.depMs ?? (r.data ? (flightClock(r.data)?.depMs ?? null) : null)
   const out = scheduledOutMs(f)
   return etd === null || out === null ? r.date === f.date : Math.abs(etd - out) <= LEG_WITHIN_MS
 }

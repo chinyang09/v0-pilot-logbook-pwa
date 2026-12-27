@@ -24,6 +24,8 @@ export const LOOKUP_WINDOW_MS = 18 * 3600_000
 export interface ExpectedTimes extends FlightClock {
   /** Seen off blocks by a source: its OUT, or its take-off less the usual taxi. */
   goneMs?: number
+  /** Seen, or logged, airborne at. */
+  airborneMs?: number
 }
 
 export function useExpectedTimes(flight: FlightLog | null): ExpectedTimes | null {
@@ -43,5 +45,6 @@ export function useExpectedTimes(flight: FlightLog | null): ExpectedTimes | null
   }, [legs, lookups, id])
   const [outMs, inMs] = leg && leg.outMs !== null && leg.inMs !== null && (leg.outKind !== "scheduled" || leg.inKind !== "scheduled") ? [leg.outMs, leg.inMs] : [null, null]
   const gone = !!leg?.gone
-  return useMemo(() => (outMs === null || inMs === null ? null : { depMs: outMs, arrMs: inMs, ...(gone ? { goneMs: outMs } : {}) }), [outMs, inMs, gone])
+  const offMs = leg?.offMs
+  return useMemo(() => (outMs === null || inMs === null ? null : { depMs: outMs, arrMs: inMs, ...(gone ? { goneMs: outMs } : {}), ...(offMs !== undefined ? { airborneMs: offMs } : {}) }), [outMs, inMs, gone, offMs])
 }

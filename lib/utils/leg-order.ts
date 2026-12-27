@@ -13,7 +13,7 @@
  */
 
 import { getEntryType } from "@/lib/utils/entry-type"
-import { expectedInMs, outAfterReportMs, scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
+import { expectedInMs, outAfterReportMs, plannedArrivalMs, scheduledInMs, scheduledOutMs, type FlyingTime } from "@/lib/utils/flight-day"
 import { delayHandedOn } from "@/lib/utils/roster/running-duty"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -69,9 +69,9 @@ export function inFlownOrderNewestFirst<T extends Row>(rows: T[]): T[] {
  * has it). The first leg too, once the report has been moved past its schedule.
  * By flight id; only the legs it cannot have flown on time.
  */
-export function pushedOn(flights: readonly FlightLog[]): Map<string, { outMs: number; inMs: number }> {
+export function pushedOn(flights: readonly (FlightLog & { flying?: FlyingTime })[]): Map<string, { outMs: number; inMs: number }> {
   const pushed = new Map<string, { outMs: number; inMs: number }>()
-  const legs: { f: FlightLog; out: number; inn: number }[] = []
+  const legs: { f: FlightLog & { flying?: FlyingTime }; out: number; inn: number }[] = []
   for (const f of flights) {
     if (f.deletedAt != null || !f.date || !f.scheduledOut || !f.scheduledIn || getEntryType(f) === "simulator") continue
     const [out, inn] = [scheduledOutMs(f), scheduledInMs(f)]
@@ -83,11 +83,11 @@ export function pushedOn(flights: readonly FlightLog[]): Map<string, { outMs: nu
     let inMs = expectedInMs(leg.f) ?? leg.inn
     const reported = outAfterReportMs(leg.f)
     if (reported !== null) {
-      inMs = reported + (leg.inn - leg.out)
+      inMs = plannedArrivalMs(reported, { outMs: leg.out, inMs: leg.inn }, leg.f.flying)
       pushed.set(leg.f.id, { outMs: reported, inMs })
     } else if (before && !leg.f.outTime && before.inMs > leg.out && leg.out - before.leg.out < NEAR_MS && !before.leg.f.diversion) {
       const outMs = Math.max(leg.out + delayHandedOn(before.inMs - before.leg.inn, leg.out - before.leg.inn), before.inMs + TURN_MS)
-      inMs = outMs + (leg.inn - leg.out)
+      inMs = plannedArrivalMs(outMs, { outMs: leg.out, inMs: leg.inn }, leg.f.flying)
       pushed.set(leg.f.id, { outMs, inMs })
     }
     before = { leg, inMs }
