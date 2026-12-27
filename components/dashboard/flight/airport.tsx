@@ -22,8 +22,8 @@
  * from the tile (`ap-*` morph keys).
  *
  * Dark cockpit: VFR, no gust, no hazard light nothing; a category below VFR
- * is a coloured dot, a gust or a tailwind amber. The runways are the airport
- * data's (`useAirportInfo`, aviationweather.gov) with their TRUE headings, so
+ * is a coloured dot, a gust or a tailwind amber. The runways are
+ * `useRunways`'s, on their TRUE headings, so
  * the wind a METAR gives resolves onto them exactly; the favoured one is the
  * most headwind. Without the data the wind is drawn alone.
  */
@@ -35,7 +35,6 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Moon, PlaneLan
 import { DelayFigures, hasDelays } from "@/components/airport-delays"
 import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { Airport } from "@/types/entities/airport.types"
-import type { AirportInfo } from "@/lib/weather/airport-info"
 import { metarConditions, metarReadings, type FlightCategory } from "@/lib/weather/brief"
 import { airportRunways } from "@/lib/runways/ends"
 import type { WindOnRunway } from "@/lib/weather/runway-wind"
@@ -139,7 +138,6 @@ export function AirportPanel({
   icao,
   code,
   airport,
-  info,
   metar,
   arrivalMs,
   weatherAsked,
@@ -177,7 +175,6 @@ export function AirportPanel({
   code: string
   airport: Airport | undefined
   /** Runways (and frequencies, no longer shown); undefined while asked, null when the source has none. */
-  info: AirportInfo | null | undefined
   metar: { raw: string; category: FlightCategory | null } | null
   /** When the duty arrives there, for day or night on arrival. */
   arrivalMs: number | null
@@ -203,8 +200,7 @@ export function AirportPanel({
   const windDir = c?.windDir ?? null
   // The runways the traffic is landing on and departing from, else the one the wind favours.
   const { landing, departing, favoured, geometry } = rwy
-  // The runways listed: the geometry's where there is one, else the airport data's.
-  const listed = airportRunways(geometry, info?.runways)
+  const listed = airportRunways(geometry)
   const night =
     arrivalMs !== null && airport && hasCoordinates(airport) ? isNight(new Date(arrivalMs), airport.latitude, airport.longitude) : null
   const Arrive = night === null ? null : night ? Moon : Sun

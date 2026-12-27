@@ -2,9 +2,9 @@
  * Which runway the wind favours, and what it gives on it — the airport
  * panel's picture (the owner, Nov 2026: "picture tells a thousand words").
  *
- * A runway end's heading is its TRUE heading where the airport data gives one
- * (`runwayEndsFrom`, aviationweather.gov's `alignment`) — the frame a METAR's
- * wind is in, so the components are exact. Without it the designator stands
+ * A runway end's heading is its TRUE heading where its thresholds are placed
+ * (`lib/runways/parse.ts`) — the frame a METAR's wind is in, so the
+ * components are exact. Without them the designator stands
  * in ("02L" points 020°): the MAGNETIC heading rounded to ten degrees, a few
  * degrees out in most places. Either way it is a glance at which way the wind
  * sits, never a performance figure.
@@ -15,7 +15,7 @@
 export interface RunwayEnd {
   /** "02L" */
   ident: string
-  /** Degrees, from the designator. */
+  /** Degrees true; from the designator where the thresholds are not placed. */
   headingDeg: number
 }
 
@@ -27,46 +27,6 @@ export interface WindOnRunway {
   crossKt: number
   /** The side the crosswind comes FROM, seen down the runway. */
   crossFrom: "L" | "R" | null
-}
-
-const END = /^(\d{1,2})([LCR]?)$/
-
-/** "02L/20R" → both ends; a single designator ("05") → that end alone. */
-export function runwayEnds(names: readonly string[]): RunwayEnd[] {
-  const out: RunwayEnd[] = []
-  const seen = new Set<string>()
-  for (const name of names) {
-    for (const raw of String(name).toUpperCase().split(/[/\-\s]+/)) {
-      const m = END.exec(raw.trim())
-      if (!m) continue
-      const num = Number(m[1])
-      if (num < 1 || num > 36) continue
-      const ident = `${String(num).padStart(2, "0")}${m[2]}`
-      if (seen.has(ident)) continue
-      seen.add(ident)
-      out.push({ ident, headingDeg: num * 10 })
-    }
-  }
-  return out
-}
-
-/**
- * Both ends of each runway, on the TRUE heading the airport data gives the
- * first end ("02L/20R" at 23° → 02L 23°, 20R 203°); a runway with none falls
- * back to its designator.
- */
-export function runwayEndsFrom(runways: readonly { id: string; trueHeading: number | null }[]): RunwayEnd[] {
-  const out: RunwayEnd[] = []
-  const seen = new Set<string>()
-  for (const r of runways) {
-    const ends = runwayEnds([r.id])
-    ends.forEach((e, i) => {
-      if (seen.has(e.ident)) return
-      seen.add(e.ident)
-      out.push(r.trueHeading === null ? e : { ident: e.ident, headingDeg: (r.trueHeading + i * 180) % 360 })
-    })
-  }
-  return out
 }
 
 /** Every end of the runway geometry, on its true heading (`lib/runways/parse.ts`). */

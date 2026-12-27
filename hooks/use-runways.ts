@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef } from "react"
 import useSWR from "swr"
 import { useHiddenPause, useRevalidateOnReturn } from "@/hooks/use-page-active"
 import { lookup } from "@/lib/lookup/client"
-import { useAirportInfo } from "@/hooks/use-airport-info"
 import { airportRunways } from "@/lib/runways/ends"
 import { RUNWAYS_MAX_IDS, type RunwayGeo } from "@/lib/runways/parse"
 
@@ -72,6 +71,8 @@ async function fetchRunways(ids: string[]): Promise<Answer> {
       try {
         window.localStorage.setItem(keyOf(id), JSON.stringify({ at: Date.now(), runways }))
         window.localStorage.removeItem(`ooo:runways:v1:${id}`)
+        // The weather source's own runway list, read until 27 Dec 2026.
+        window.localStorage.removeItem(`ooo:airport-info:${id}`)
       } catch {
         // Kept for this session only.
       }
@@ -117,11 +118,10 @@ export function useRunways(icaos: readonly string[], enabled: boolean): Record<s
 /** Each airport's runways with their lengths, as every page lists them (`airportRunways`). */
 export function useRunwayLists(icaos: readonly string[]): Record<string, { id: string; lengthFt: number | null }[]> {
   const geometry = useRunways(icaos, true)
-  const info = useAirportInfo(icaos, true)
   const key = icaos.map((i) => i.toUpperCase()).join(",")
   return useMemo(
-    () => Object.fromEntries((key ? key.split(",") : []).map((id) => [id, airportRunways(geometry[id], info[id]?.runways)])),
-    [key, geometry, info],
+    () => Object.fromEntries((key ? key.split(",") : []).map((id) => [id, airportRunways(geometry[id])])),
+    [key, geometry],
   )
 }
 

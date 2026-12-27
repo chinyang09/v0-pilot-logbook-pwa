@@ -26,18 +26,16 @@ describe("an airport's runways to choose from", () => {
 })
 
 describe("the runways an airport has", () => {
-  // Xi'an, 27 Dec 2026: three runways, where the weather source still lists the two of old.
+  // Xi'an, 27 Dec 2026.
   const xian = [rwy("06R", "24L", 9843), rwy("05L", "23R", 12467), rwy("06L", "24R", 12467)]
-  const older = [{ id: "05R/23L", lengthFt: 12470 }, { id: "05L/23R", lengthFt: 9843 }]
-  it("are the settled ones, longest first", () => {
-    expect(airportRunways(xian, older).map((r) => r.id)).toEqual(["05L/23R", "06L/24R", "06R/24L"])
+  it("are listed longest first", () => {
+    expect(airportRunways(xian).map((r) => r.id)).toEqual(["05L/23R", "06L/24R", "06R/24L"])
   })
-  it("are the weather source's only where the geometry has none", () => {
-    expect(airportRunways(null, older).map((r) => r.id)).toEqual(["05R/23L", "05L/23R"])
-    expect(airportRunways([], older)).toHaveLength(2)
-    expect(airportRunways(null, null)).toEqual([])
+  it("are none where nobody has said", () => {
+    expect(airportRunways(null)).toEqual([])
+    expect(airportRunways(undefined)).toEqual([])
   })
   it("count no strip an airliner does not use", () => {
-    expect(airportRunways([rwy("07", "25", 8000), rwy("16", "34", 2200)], null).map((r) => r.id)).toEqual(["07/25"])
+    expect(airportRunways([rwy("07", "25", 8000), rwy("16", "34", 2200)]).map((r) => r.id)).toEqual(["07/25"])
   })
 })

@@ -20,7 +20,6 @@ import type { Fr24Result } from "@/lib/fr24/types"
 import type { EnrichedAirport, LookupRoute, LookupRoutes, PooledAircraft } from "./types"
 import type { WeatherAnswer } from "@/lib/weather/types"
 import type { RunwayGeo } from "@/lib/runways/parse"
-import type { AirportInfo } from "@/lib/weather/airport-info"
 import type { Alternate } from "@/lib/weather/alternates"
 
 const CLIENT_TIMEOUT_MS = 15000
@@ -111,9 +110,6 @@ const latLon = (ps: readonly { lat: number; lon: number }[]) => ps.map((p) => `$
 export const lookup = {
   /** METAR and TAF for up to 24 stations (ICAO). */
   weather: weatherGet,
-  /** Runways (true headings) and frequencies, kept 30 days — `/api/lookup/airport-info`, Node. */
-  airportInfo: (ids: string[], signal?: AbortSignal) =>
-    nodeGet<Record<string, AirportInfo | null>>(`/api/lookup/airport-info?ids=${encodeURIComponent(ids.join(","))}`, signal),
   /** An airport's runways, their lengths, thresholds and true headings, stored per airport — `/api/lookup/runways`, Node. `loaded` is false until the store has read the file; `pending` airports are still being asked about. */
   runways: (ids: string[], signal?: AbortSignal) =>
     nodeGet<{ loaded: boolean; data: Record<string, RunwayGeo[] | null>; pending?: string[] }>(`/api/lookup/runways?ids=${encodeURIComponent(ids.join(","))}`, signal),

@@ -9,19 +9,9 @@ function flownTo<T extends { lengthFt: number | null }>(all: readonly T[]): read
   return long.length ? long : all
 }
 
-/**
- * The runways an airport HAS, longest first: the settled ones (`settle.ts`),
- * and the weather source's own list only where there are none. That list lags
- * by years (27 Dec 2026, over the owner's 43 airports: Xi'an's two before it
- * was rebuilt, two of Bangkok's three under their old numbers, none at
- * Bhogapuram), and it was what the Airports page and the briefing listed and
- * what "only 02L open" was counted from.
- */
-export function airportRunways(
-  geometry: readonly RunwayGeo[] | null | undefined,
-  listed: readonly { id: string; lengthFt: number | null }[] | null | undefined,
-): { id: string; lengthFt: number | null }[] {
-  return flownTo<{ id: string; lengthFt: number | null }>(geometry?.length ? geometry : (listed ?? []))
+/** The runways an airport HAS (`settle.ts`), longest first: the one list every page reads. */
+export function airportRunways(geometry: readonly RunwayGeo[] | null | undefined): { id: string; lengthFt: number | null }[] {
+  return flownTo(geometry ?? [])
     .map((r) => ({ id: r.id, lengthFt: r.lengthFt }))
     .sort((a, b) => (b.lengthFt ?? 0) - (a.lengthFt ?? 0))
 }

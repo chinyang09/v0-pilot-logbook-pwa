@@ -539,7 +539,6 @@ function CardPage({
         icao={icao}
         code={brief.code(icao)}
         airport={brief.airports.get(icao)}
-        info={brief.airportInfo[icao]}
         metar={b.metar}
         arrivalMs={brief.duty.expected.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
         weatherAsked={brief.weather.asked}
