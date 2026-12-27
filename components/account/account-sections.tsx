@@ -41,6 +41,7 @@ import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { appAlert } from "@/lib/utils/app-alert"
 import { base64URLDecode, base64URLEncode } from "@/lib/auth/server/webauthn"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { parseUserAgent } from "@/lib/utils/user-agent"
@@ -414,9 +415,11 @@ function PasskeysSection() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credentialId }),
       })
-      if (res.ok) refresh()
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      refresh()
     } catch (error) {
       console.error("[Account] Failed to remove passkey:", error)
+      void sayNotRemoved("That passkey can still sign in.")
     } finally {
       setRemovingPasskey(null)
     }
@@ -589,6 +592,10 @@ function PasskeysSection() {
   )
 }
 
+/** A lost phone's session or passkey that did NOT go: said, or it reads as gone (27 Dec 2026). */
+const sayNotRemoved = (still: string) =>
+  appAlert({ title: "Couldn't Remove It", message: `${still} Check your connection and try again.` })
+
 // ─── Sessions ───────────────────────────────────────────────
 
 function SessionsSection() {
@@ -608,21 +615,22 @@ function SessionsSection() {
         body: JSON.stringify({ sessionId: session.id }),
       })
 
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}))
-        // Revoking the current device's session is allowed — when it's the one
-        // backing this request, finish by clearing local data + signing out.
-        if (data.loggedOutCurrent || session.isCurrent) {
-          await logout({ skipSync: true })
-          return
-        }
-        await refresh(
-          (prev) => (prev ? { sessions: prev.sessions.filter((s) => s.id !== session.id) } : prev),
-          { revalidate: true }
-        )
+      // 404: signed out already, elsewhere.
+      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json().catch(() => ({}))
+      // Revoking the current device's session is allowed — when it's the one
+      // backing this request, finish by clearing local data + signing out.
+      if (data.loggedOutCurrent || session.isCurrent) {
+        await logout({ skipSync: true })
+        return
       }
+      await refresh(
+        (prev) => (prev ? { sessions: prev.sessions.filter((s) => s.id !== session.id) } : prev),
+        { revalidate: true }
+      )
     } catch (error) {
       console.error("[Account] Failed to revoke session:", error)
+      void sayNotRemoved("That device is still signed in.")
     } finally {
       setRevokingToken(null)
     }

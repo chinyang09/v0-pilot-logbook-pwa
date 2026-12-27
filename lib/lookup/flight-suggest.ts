@@ -20,6 +20,7 @@
 
 import type { AircraftMovement } from "./aircraft-whereabouts"
 import type { Fr24Flight } from "@/lib/fr24/types"
+import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map"
 
 export interface SuggestedAirport {
   icao: string
@@ -153,7 +154,7 @@ function fromRow(f: Fr24Flight, date: string): FlightSuggestion {
     scheduledDeparture: f.scheduledDeparture,
     scheduledArrival: f.scheduledArrival,
     registration: f.registration,
-    typecode: f.typecode,
+    typecode: normalizeAircraftType(f.typecode),
     model: f.model,
   }
 }

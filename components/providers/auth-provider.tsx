@@ -117,6 +117,7 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
     ok: res.ok,
     swOffline: res.swOffline,
     body,
+    owner: (await getUserSession().catch(() => undefined))?.userId,
   })
 
   const reported = (body as { expiresAt?: unknown } | undefined)?.expiresAt
@@ -124,6 +125,15 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
     verdict,
     expiresAt: typeof reported === "number" ? reported : undefined,
   }
+}
+
+/**
+ * Give back a session this device is not going to use: another account's, whose
+ * sign-in was turned back or answered by mistake. Its cookie is already here,
+ * and every request after it would be that account's.
+ */
+async function dropForeignSession(): Promise<void> {
+  await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {})
 }
 
 /**
@@ -203,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           destructive: true,
         }))
       ) {
+        await dropForeignSession()
         throw new Error(
           `Sign-in cancelled. Sign in as ${owner.callsign ?? "the previous account"} to keep its unsynced changes.`
         )
@@ -373,6 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const owner = await readDataOwner()
       if (owner && owner.userId !== userData.id) {
         console.warn("[Auth] silent re-auth answered for another account - ignoring")
+        await dropForeignSession()
         return false
       }
 
@@ -520,6 +532,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Coming back online is the moment a previously-inconclusive answer can
     // finally be resolved (and a stale `sessionExpired` cleared), so force it.
     const onOnline = () => checkSession({ force: true })
+    // The signal gone while the sign-in page asks for one that only the server
+    // can take: the logbook on this device opens again, as it does for a
+    // launch with no signal (the audit, 27 Dec 2026: a session found dead at
+    // the gate, then airplane mode, kept the brief behind the sign-in page
+    // until the app was killed). Asked again as soon as the server answers.
+    const onOffline = () => setSessionExpired(false)
 
     // Re-validate on focus/visibility/network-online, on an explicit
     // unauthorized signal, and on a slow background interval as a backstop.
@@ -529,6 +547,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onFocus = () => checkSession()
     window.addEventListener("focus", onFocus)
     window.addEventListener("online", onOnline)
+    window.addEventListener("offline", onOffline)
     window.addEventListener("auth:unauthorized", onUnauthorized)
     document.addEventListener("visibilitychange", onVisible)
     // Only while the app is on screen: a hidden tab gains nothing from a
@@ -543,6 +562,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       cancelled = true
       window.removeEventListener("focus", onFocus)
       window.removeEventListener("online", onOnline)
+      window.removeEventListener("offline", onOffline)
       window.removeEventListener("auth:unauthorized", onUnauthorized)
       document.removeEventListener("visibilitychange", onVisible)
       stopInterval()

@@ -29,12 +29,20 @@ export interface SessionResponseFacts {
   swOffline?: string | null
   /** The parsed JSON body, or undefined if it could not be parsed. */
   body?: unknown
+  /**
+   * Whose logbook this device holds. A session that is SOMEBODY ELSE'S is not
+   * this pilot's: a second pilot's sign-in turned back at "Discard unsynced
+   * changes?" had left its cookie behind, the check said "valid", and the
+   * first pilot's edits went into the second one's logbook (27 Dec 2026).
+   */
+  owner?: string
 }
 
 export function classifySessionResponse({
   ok,
   swOffline,
   body,
+  owner,
 }: SessionResponseFacts): SessionVerdict {
   if (!ok) return "unknown"
   if (swOffline === "1") return "unknown"
@@ -48,5 +56,7 @@ export function classifySessionResponse({
   // JSON — not a denial.
   if (typeof parsed.authenticated !== "boolean") return "unknown"
 
-  return parsed.authenticated ? "valid" : "invalid"
+  if (!parsed.authenticated) return "invalid"
+  const whose = (parsed as { user?: { id?: unknown } }).user?.id
+  return owner && typeof whose === "string" && whose !== owner ? "invalid" : "valid"
 }

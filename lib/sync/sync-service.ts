@@ -558,6 +558,8 @@ class SyncService {
           headers: this.getAuthHeaders(),
           body: JSON.stringify({
             schemaVersion: SYNC_SCHEMA_VERSION,
+            // Whose logbook this is: the server refuses it on another account's cookie.
+            userId: (await getUserSession())?.userId,
             items: batch,
             cursors,
             tombSeq: state.tombSeq,
@@ -952,7 +954,7 @@ class SyncService {
         await fetch("/api/sync", {
           method: "POST",
           headers: this.getAuthHeaders(),
-          body: JSON.stringify({ schemaVersion: SYNC_SCHEMA_VERSION, items: batch, pull: false }),
+          body: JSON.stringify({ schemaVersion: SYNC_SCHEMA_VERSION, userId: (await getUserSession())?.userId, items: batch, pull: false }),
           keepalive: true,
         })
       } catch {

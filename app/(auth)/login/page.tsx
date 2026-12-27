@@ -783,7 +783,7 @@ export default function LoginPage() {
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                     />
                     <p className="text-xs text-white/60 text-center">
-                      Check your authenticator app label: OOOI:{"{callsign}"}
+                      It is the name beside OOOI in your authenticator app
                     </p>
                   </div>
 
@@ -853,6 +853,10 @@ export default function LoginPage() {
                       aria-label="Callsign"
                       value={callsign}
                       onChange={(e) => setCallsign(e.target.value)}
+                      enterKeyHint="next"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !isLoading && callsign.trim()) void startRegistration()
+                      }}
                       className="h-12 text-base bg-white/10 border-white/20 text-white placeholder:text-white/40 focus-visible:ring-white/30"
                       autoFocus
                     />

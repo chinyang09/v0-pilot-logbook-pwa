@@ -42,6 +42,10 @@ describe("the flight next off the gate ours arrives at", () => {
     expect(after("TR537", { landed: true, arriveMs: at("05:20") })).toBe("TR698")
   })
 
+  it("a day-ahead row writes the type as 32Q: the same aeroplane", () => {
+    expect(after("TR537", { typecode: "32Q" })).toBe("TR698")
+  })
+
   it("says nothing where there is doubt", () => {
     const with_ = (n: string, over: Partial<Fr24Flight>) => departures.map((f) => (f.flightNumber === n ? { ...f, ...over } : f))
     expect(after("TR537", { gate: "" })).toBeNull()

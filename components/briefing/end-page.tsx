@@ -118,6 +118,8 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
       ? "OFP"
       : [flown ? "from your note" : "your pick", planned ? `OFP has ${planned}${plannedText ? ` · ${plannedText}` : ""}` : ""].filter(Boolean).join(" · ")
   const [reports, setReports] = React.useState(false)
+  // The forecast in words: not once flown, and "nothing significant" only where no report stands over it.
+  const forecast = verdict && m && !m.a.over && (verdict.concerns.length > 0 || verdict.taf !== "covers" || !c) ? verdict : null
   const line = [c && `${windWords(c.windDir, c.windKt) ?? ""}${c.gustKt ? ` G${c.gustKt}` : ""}`, r?.tempC != null ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : "", r?.qnhHpa ? `Q${r.qnhHpa}` : ""].filter(Boolean)
   return (
     <BriefCard>
@@ -157,7 +159,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
           ))}
         </div>
       )}
-      {(c || verdict) && (
+      {(c || forecast) && (
         <div className="mt-3 border-t border-border/70 pt-1">
           <button type="button" aria-expanded={reports} disabled={!brief} onClick={() => setReports((o) => !o)} className="flex min-h-11 w-full items-start gap-2 py-1.5 text-left" suppressHydrationWarning>
             <span className="min-w-0 flex-1 tabular-nums">
@@ -174,7 +176,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
                   {on.crossKt > 0 && `Cross ${on.crossKt} from ${on.crossFrom === "R" ? "the right" : "the left"}`}
                 </span>
               )}
-              {verdict && m && !m.a.over && (verdict.concerns.length > 0 || verdict.taf !== "covers") && <WxLines v={verdict} clock={m.clock} loading={m.a.wx.loading} />}
+              {forecast && m && <WxLines v={forecast} clock={m.clock} loading={m.a.wx.loading} />}
             </span>
             {brief && <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", reports && "rotate-180")} aria-hidden />}
           </button>

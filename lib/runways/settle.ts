@@ -87,14 +87,18 @@ function renamed(r: RunwayGeo, p: Pair): RunwayGeo {
  *
  * A strip that is not on the list stays only if it is PLACED: a new runway
  * the list lacks is surveyed; one with no thresholds yet is one being built.
- * With nothing listed, the geometry stands as it is.
+ * With nothing listed (the list is not in yet), the same goes for the
+ * geometry: what is not placed is left out where the airport has others.
  */
 export function settleRunways(
   geometry: readonly RunwayGeo[] | null | undefined,
   listed: readonly ListedEnd[] | null | undefined,
 ): RunwayGeo[] | null {
   const pairs = pairsOf(listed ?? [])
-  if (!pairs.length) return geometry ? [...geometry] : null
+  if (!pairs.length) {
+    const placed = (geometry ?? []).filter(isEndPlaced)
+    return placed.length ? placed : geometry ? [...geometry] : null
+  }
   const free = new Set(geometry ?? [])
   const strips = new Map<Pair, RunwayGeo>()
   const claim = (fits: (r: RunwayGeo, p: Pair) => boolean) => {

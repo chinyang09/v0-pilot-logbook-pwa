@@ -27,7 +27,7 @@ import type { SyncCollection } from "@/types/sync/sync.types"
  * cheap enough to ask every half minute while the app is open.
  *
  * Request:
- *   { schemaVersion, items?, cursors?, tombSeq?, since?, knownSeq?, limit?, pull? }
+ *   { schemaVersion, userId?, items?, cursors?, tombSeq?, since?, knownSeq?, limit?, pull? }
  * Response:
  *   { results, upToDate?, requiresFullResync?, changes, cursors, tombSeq,
  *     hasMore, headSeq, serverNow }
@@ -57,6 +57,12 @@ export async function POST(request: NextRequest) {
     }
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Invalid body" }, { status: 400 })
+    }
+
+    // The device says whose logbook it is pushing. Never into another account's
+    // because the cookie happens to be theirs (an older build says nothing).
+    if (typeof body.userId === "string" && body.userId !== session.userId) {
+      return NextResponse.json({ error: "Signed in as another account" }, { status: 401 })
     }
 
     const rawItems = Array.isArray(body.items) ? body.items : []

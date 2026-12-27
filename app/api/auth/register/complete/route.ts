@@ -102,6 +102,10 @@ export async function POST(request: NextRequest) {
     const { token: sessionId, expiresAt: sessionExpiry } = await issueSession(db, {
       userId,
       callsign: user.identity.callsign,
+      // The device's own row, as every other sign-in writes. Without it the
+      // code typed a moment later made a second row: a new account read "2
+      // signed in", and signing out left the first alive for 30 days.
+      ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}),
       userAgent: request.headers.get("user-agent") || undefined,
     })
     await setSessionCookie(sessionId)
