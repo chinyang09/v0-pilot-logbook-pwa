@@ -8,7 +8,8 @@
  *   airport/candidates?q=VOV         every airport a partial code could be
  *   flight/suggest?number=TR288&date=2026-10-30[&out=02:25]   that flight that day
  *   flight/gates?number=TR288&date=2026-10-30[&out=02:25][&dep=SIN][&tz=480]     its gates, when published
- *   aircraft/whereabouts?reg=9V-NCA[&at=ISO]   where the aeroplane is before `at`
+ *   aircraft/whereabouts?reg=9V-NCA[&at=ISO][&before=TR288|&after=TR289]   where the aeroplane is before `at`,
+ *                                             or either side of our own flight where its list has it
  *   flight/times?number=TR561&date=2026-11-27&out=21:55[&dep=DVO][&tz=480][&icao=TGW]   its OUT / OFF / ON / IN
  *
  * They were `/api/search/aircraft` and `/api/search/airport/candidates`. Under
@@ -264,7 +265,11 @@ async function aircraftWhereaboutsRoute(query: Query): Promise<Fr24Result<Lookup
 
   const list = await callFr24Worker("aircraft/flights", { reg, limit: 30 }, STEP_TIMEOUT_MS)
   if (!list.ok) return list.status === 404 ? { ok: false, status: 404, error: `No flights found for ${reg}` } : list
-  const { inbound, next } = pickWhereabouts(list.data.flights, atMs)
+  const { inbound, next } = pickWhereabouts(
+    list.data.flights,
+    atMs,
+    query.after ? { number: query.after, side: "after" } : query.before ? { number: query.before, side: "before" } : null,
+  )
 
   let gate = { gate: "", terminal: "" }
   if (inbound?.live && inbound.fr24Id) {

@@ -23,7 +23,7 @@ export async function seedDerivedLeg(created: FlightLog, source: FlightLog): Pro
 
   // A minute after it landed: the flight it landed from is the inbound, and
   // `next` is what the aeroplane does after it.
-  const answer = await lookup.aircraftWhereabouts(created.aircraftReg, new Date(arrivedMs + 60_000).toISOString())
+  const answer = await lookup.aircraftWhereabouts(created.aircraftReg, new Date(arrivedMs + 60_000).toISOString(), { after: source.flightNumber })
   if (!answer.ok || !answer.data.next) return false
 
   const { getFlightById, updateFlight } = await import("@/lib/db")

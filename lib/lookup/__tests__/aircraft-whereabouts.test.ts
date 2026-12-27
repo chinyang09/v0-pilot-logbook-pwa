@@ -73,6 +73,26 @@ describe("aircraft whereabouts", () => {
     expect(next).toMatchObject({ flightNumber: "TR288", origin: { iata: "SIN" }, destination: { iata: "DPS" } })
   })
 
+  it("counts from our own flight where the list has it, however late it runs", () => {
+    const late = (dep: string) => [
+      row("TR290", "SIN", "DPS", "2026-10-30T04:00:00.000Z"),
+      row("TR289", "DPS", "SIN", "2026-10-30T00:10:00.000Z", { actualDeparture: dep }),
+      DAY[2],
+    ]
+    // Three hours late: asked at the scheduled arrival, it had not left yet and was "next" itself.
+    const at = Date.parse("2026-10-30T03:00:00Z")
+    expect(pickWhereabouts(late("2026-10-30T03:10:00.000Z"), at).next?.flightNumber).toBe("TR289")
+    expect(pickWhereabouts(late("2026-10-30T03:10:00.000Z"), at, { number: "TR0289", side: "after" })).toMatchObject({ inbound: { flightNumber: "TR289" }, next: { flightNumber: "TR290" } })
+    expect(pickWhereabouts(late("2026-10-30T03:10:00.000Z"), at, { number: "TR289", side: "before" })).toMatchObject({ inbound: { flightNumber: "TR288" }, next: { flightNumber: "TR289" } })
+    // Not on the list (assigned since): by the clock, as before.
+    expect(pickWhereabouts(DAY, Date.parse("2026-10-30T06:25:00Z"), { number: "TR999", side: "before" }).inbound?.flightNumber).toBe("TR289")
+  })
+
+  it("takes no cancelled flight for the one the aeroplane flies", () => {
+    const list = [row("TR292", "SIN", "DPS", "2026-10-30T09:00:00.000Z"), { ...DAY[0], status: "Canceled" }, DAY[1]]
+    expect(pickWhereabouts(list, Date.parse("2026-10-30T03:01:00Z"), { number: "TR289", side: "after" }).next?.flightNumber).toBe("TR292")
+  })
+
   it("reads landed, airborne and not yet departed off the times the list carries", () => {
     expect(movementOf(DAY[1])).toMatchObject({ status: "landed", arrival: "2026-10-30T03:00:00.000Z" })
     expect(movementOf(row("TR289", "DPS", "SIN", "2026-10-30T00:10:00.000Z", { actualDeparture: "2026-10-30T00:18:00.000Z", estimatedArrival: "2026-10-30T03:05:00.000Z" })))
@@ -110,6 +130,10 @@ describe("onwardLines — the flight taking the aeroplane over after ours", () =
     }
     expect(onwardLines(w)?.line).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
     expect(onwardLines(w, bare)?.crew).toBe("crew 0530Z")
+    // Itself late, its crew comes by when it now leaves; a few minutes are its schedule.
+    const at = (estimatedDeparture: string) => onwardLines({ ...w, next: { ...w.next!, estimatedDeparture } })?.line
+    expect(at("2026-11-23T10:00:00Z")).toBe("TR290 to DPS · STD 06:30Z · now 10:00Z · crew 09:00Z")
+    expect(at("2026-11-23T06:35:00Z")).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
   })
   it("says nothing when the list has no flight after ours", async () => {
     const { onwardLines } = await import("../aircraft-whereabouts")

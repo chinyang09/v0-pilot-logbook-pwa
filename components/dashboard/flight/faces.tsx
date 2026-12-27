@@ -45,7 +45,9 @@ import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
-import { onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
+import { NEXT_CREW_BEFORE_MS, onwardLines, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
+import { isPositioningEntry } from "@/lib/utils/entry-type"
+import { sameFlightNumber } from "@/lib/utils/roster/flight-number"
 import { DELAY_SAID_MIN, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
@@ -138,52 +140,75 @@ export function legNow(brief: FlightBrief): number {
   return i < 0 ? Math.max(0, brief.duty.legs.length - 1) : i
 }
 
+/** Leg `i` has gone: the pilot's OUT, or a source that has seen it leave. */
+const legGone = (brief: FlightBrief, i: number) => !!brief.duty.legs[i]?.outTime || !!brief.duty.estimate?.legs[i]?.gone
+
+/**
+ * The aeroplane coming in for leg `i`, while it matters: the pilot takes it
+ * over there (`inboundLeg`) and has not gone yet. Never their own last sector
+ * — on a turn they were in it.
+ */
+function inboundOf(brief: FlightBrief, i: number) {
+  const { lookups, legs } = brief.duty
+  const f = legs[i]
+  if (!f || legGone(brief, i) || lookups?.inboundFlightId !== f.id || lookups.inbound?.status !== "done") return null
+  return whereaboutsLines(lookups.inbound.whereabouts, brief.now, brief.clock, { code: brief.short })
+}
+
+/**
+ * What the aeroplane flies after leg `i`, where the pilot leaves it there: the
+ * duty's last leg, or the one before a change of aeroplane (`handsOver`).
+ */
+function onwardOf(brief: FlightBrief, i: number): { next: string; flight: string; std: string; nightStop: boolean } | null {
+  const { lookups, legs } = brief.duty
+  const f = legs[i]
+  if (!f) return null
+  const w = lookups?.onward[f.id]
+  const g = lookups?.gates[f.id]
+  const said = g?.status === "done" ? (g.gates.onwardFlight ?? "") : ""
+  const ours = legs[i + 1]?.flightNumber
+  // The flight's own record names it too — on a turn, it names our next leg.
+  const other = said && !(ours && sameFlightNumber(said, ours)) ? said : ""
+  if (isPositioningEntry(f) || (i < legs.length - 1 && !w && !other)) return null
+  const o = w?.status === "done" ? onwardLines(w.whereabouts, brief.clock, brief.short) : null
+  const nightStop = nightStopAfter(brief, i)
+  const stdMs = other && g?.status === "done" && g.gates.onwardDeparture ? Date.parse(g.gates.onwardDeparture) : NaN
+  const byRecord = Number.isFinite(stdMs) ? { crew: `crew ${brief.clock(stdMs - NEXT_CREW_BEFORE_MS)}`, std: `STD ${brief.clock(stdMs)}` } : null
+  const next = [o ? o.flight.split(" ")[0] : other, (o ?? byRecord)?.crew].filter(Boolean).join(" · ")
+  return next || nightStop ? { next, flight: o?.flight.split(" ").slice(1).join(" ") ?? "", std: (o ?? byRecord)?.std ?? "", nightStop } : null
+}
+
 /**
  * The line under a leg's aeroplane (the owner, Nov 2026): on the leg the
- * pilot takes the aeroplane over for, when its inbound LANDED — whether to
- * hold the APU after start; on the duty's last leg, the flight that takes
- * the aeroplane over after it and when that crew reports at the aircraft
- * (its STD less an hour) — whether to secure it, and to init the MCDU for
- * them. Nothing else: not the rest before the duty (the duty card's), not
- * the leg after (the pilot flies it).
+ * pilot takes an aeroplane over for, when its inbound LANDED — whether to
+ * hold the APU after start; on the leg they leave it after, the flight that
+ * takes it over and when that crew reports at the aircraft (its STD less an
+ * hour) — whether to secure it, and to init the MCDU for them. Nothing
+ * else: not the rest before the duty (the duty card's), not the leg after
+ * (the pilot flies it).
  */
-export function legLine(
-  brief: FlightBrief,
-  i: number,
-): { kind: "inbound" | "onward"; text: string; late?: boolean; next?: string; nightStop?: boolean } | null {
-  const { duty } = brief
-  const f = duty.legs[i]
+export function legLine(brief: FlightBrief, i: number): { kind: "inbound" | "onward"; text: string; late?: boolean } | null {
+  const f = brief.duty.legs[i]
   if (!f) return null
-  if (i === legNow(brief) && !f.inTime && !f.outTime) {
-    const inbound = duty.lookups?.inbound
-    const w = inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
-    // The flight number only — where it came from is the card's; the time it
-    // landed is what decides the engines' idle and the APU on the turn. Its
-    // arrival GATE is where our aeroplane is (the owner, Nov 2026: "one glance
-    // info that I need") — unless it is the departure gate the tile already says.
-    if (w) {
-      const g = duty.lookups?.gates[f.id]
-      const dep = g?.status === "done" ? g.gates.departure.gate : ""
-      const arr = inboundGate(brief)
-      return {
-        kind: "inbound",
-        text: [w.flight.split(" ")[0], arr && arr !== dep && `Arr ${arr}`, w.primary].filter(Boolean).join(" · "),
-        late: inboundLate(brief, i),
-      }
+  const w = inboundOf(brief, i)
+  // The flight number only — where it came from is the card's; the time it
+  // landed is what decides the engines' idle and the APU. Its arrival GATE is
+  // where our aeroplane is (the owner, Nov 2026: "one glance info that I
+  // need") — unless it is the departure gate the tile already says.
+  if (w) {
+    const g = brief.duty.lookups?.gates[f.id]
+    const dep = g?.status === "done" ? g.gates.departure.gate : ""
+    const arr = inboundGate(brief)
+    return {
+      kind: "inbound",
+      text: [w.flight.split(" ")[0], arr && arr !== dep && `Arr ${arr}`, w.primary].filter(Boolean).join(" · "),
+      late: inboundLate(brief, i),
     }
   }
-  if (i === duty.legs.length - 1) {
-    // The aeroplane NIGHT-STOPS before its next flight (the owner, Nov 2026) —
-    // said first, it decides how the aeroplane is left.
-    const stop = nightStopAfter(brief, i)
-    const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
-    const g = duty.lookups?.gates[f.id]
-    const viaAirport = g?.status === "done" ? g.gates.onwardFlight : ""
-    const next = o ? [o.flight.split(" ")[0], o.crew].filter(Boolean).join(" · ") : viaAirport
-    if (next || stop) return { kind: "onward", text: [stop && "Night stop", next && `Next ${next}`].filter(Boolean).join(" · "), next, nightStop: stop }
-  }
-  return null
+  // The aeroplane NIGHT-STOPS before its next flight (the owner, Nov 2026) —
+  // said first, it decides how the aeroplane is left.
+  const o = onwardOf(brief, i)
+  return o ? { kind: "onward", text: [o.nightStop && "Night stop", o.next && `Next ${o.next}`].filter(Boolean).join(" · ") } : null
 }
 
 /** On the ground this long before its next flight, the aeroplane is parked for the night. */
@@ -201,7 +226,7 @@ export function nightStopAfter(brief: FlightBrief, i: number): boolean {
   const f = brief.duty.legs[i]
   const arrive = brief.duty.times[i]?.arriveMs ?? null
   if (!f || arrive === null) return false
-  const w = brief.duty.lookups?.onward
+  const w = brief.duty.lookups?.onward[f.id]
   const g = brief.duty.lookups?.gates[f.id]
   const next =
     (w?.status === "done" ? w.whereabouts.next?.scheduledDeparture : null) ??
@@ -937,12 +962,13 @@ export function LegCardBody({
           })}
         </div>
         {/* The aeroplane and the flight number. */}
-        <div className={cn("flex min-w-0 items-center gap-2 text-[13px] leading-tight", variant === "card" ? "mt-1.5" : "mt-0.5 h-[1.25em]", muted)}>
+        <div className={cn("flex min-w-0 items-center gap-2 text-[13px] leading-tight", variant === "card" ? "@container/ac mt-1.5" : "mt-0.5 h-[1.25em]", muted)}>
           <span className="min-w-0 truncate" data-morph={`fl-ac-${i}`}>
             {reg ? (
               <>
                 <span className={cn(!planned && "text-foreground")}>{reg}</span>
-                {type && (!other || variant === "card") && `, ${type}`}
+                {/* Four legs across a tablet: the registration is what tells their aeroplanes apart. */}
+                {type && (!other || variant === "card") && <span className={cn(variant === "card" && "@max-[13rem]/ac:hidden")}>{`, ${type}`}</span>}
                 {expected && " · expected"}
                 {variant !== "card" && <OtherAircraft other={other} />}
               </>
@@ -1436,30 +1462,29 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   }
   // The aeroplane coming in, on the leg the pilot takes it over for. Its
   // arrival gate rides in the line (`legLine`) unless it is our departure gate.
-  const inbound = duty.lookups?.inbound
-  const w = line?.kind === "inbound" && inbound?.status === "done" ? whereaboutsLines(inbound.whereabouts, brief.now, brief.clock, { code: brief.short }) : null
-  if (line?.kind === "inbound") {
+  const w = inboundOf(brief, i)
+  const prev = duty.legs[i - 1]
+  if (w && line?.kind === "inbound") {
     rows.push({
       label: "Inbound",
       value: line.text,
-      sub: [w?.flight.split(" ").slice(1).join(" "), w?.std].filter(Boolean).join(" · ") || undefined,
+      sub: [w.flight.split(" ").slice(1).join(" "), w.std].filter(Boolean).join(" · ") || undefined,
       tone: line.late ? "caution" : undefined,
       morph: `fl-next-${i}`,
     })
-  } else if (gates?.inboundFlight && !flown && !f.outTime) {
+  } else if (gates?.inboundFlight && !flown && !legGone(brief, i) && !(prev?.flightNumber && sameFlightNumber(gates.inboundFlight, prev.flightNumber))) {
     rows.push({ label: "Inbound", value: gates.inboundFlight })
   }
   // The flight that takes the aeroplane over after ours — at the TOP with the
   // inbound (the owner, Nov 2026: "so users know where to look for
   // connecting flight").
-  if (line?.kind === "onward") {
-    const onward = duty.lookups?.onward
-    const o = onward?.status === "done" ? onwardLines(onward.whereabouts, brief.clock, brief.short) : null
+  const o = onwardOf(brief, i)
+  if (o) {
     rows.push({
       label: "Next Flight",
-      value: line.next || "Night stop",
-      sub: [line.next && line.nightStop && "Night stop", o?.flight.split(" ").slice(1).join(" "), o?.std].filter(Boolean).join(" · ") || undefined,
-      morph: `fl-next-${i}`,
+      value: o.next || "Night stop",
+      sub: [o.next && o.nightStop && "Night stop", o.flight, o.std].filter(Boolean).join(" · ") || undefined,
+      morph: line?.kind === "onward" ? `fl-next-${i}` : undefined,
     })
   }
   // Where it was going, on a leg that landed somewhere else.
@@ -1483,8 +1508,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   // landed (recorded IN, else its schedule), against this leg's OUT —
   // what the turnaround allows for the walk-round, fuel and the brief.
   const turnMin = turnBefore(brief, i)
-  if (turnMin !== null) {
-    const prev = duty.legs[i - 1]
+  if (turnMin !== null && prev) {
     rows.push({
       label: "Turn",
       value: formatDutyClock(Math.max(0, turnMin)),
@@ -1765,9 +1789,9 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
       type="button"
       onClick={() => openFlight(f.id)}
       aria-label={`Open ${f.flightNumber || "flight"}`}
-      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2"
+      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2 @max-[13rem]/ac:pl-2"
     >
-      <span className="max-[350px]:hidden">Open</span>
+      <span className="max-[350px]:hidden @max-[13rem]/ac:hidden">Open</span>
       <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
     </button>
   )

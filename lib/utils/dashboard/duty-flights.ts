@@ -11,6 +11,7 @@ import { expectedIn } from "@/lib/utils/flight-day"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { inFlownOrder, pushedOn } from "@/lib/utils/leg-order"
 import { getEntryType } from "@/lib/utils/entry-type"
+import { normalizeRegistration } from "@/lib/utils/string"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const BEFORE_MS = 30 * 60_000
@@ -99,13 +100,43 @@ export function dutySectorsOf(flights: readonly FlightLog[], flight: FlightLog):
 }
 
 /**
- * The leg whose aeroplane is worth asking after: the first not yet off blocks
- * (on duty, the next one to fly — a later leg can be another tail), else the
- * first. Only legs that name an aeroplane — in the logbook, or (`regOf`) as a
- * source found it: the leg's own lookup, or its connecting flight's.
+ * Whether leg `f` is flown on the aeroplane the leg before it came in on: false
+ * where the two name different ones or it leaves from somewhere else, null
+ * where one of them names none yet.
  */
-export function inboundLeg(legs: readonly FlightLog[], regOf: (f: FlightLog) => string = (f) => f.aircraftReg): FlightLog | null {
-  return legs.find((f) => regOf(f) && !f.outTime) ?? legs.find((f) => regOf(f)) ?? null
+export function sameAeroplane(prev: FlightLog, f: FlightLog, regOf: RegOf = REG): boolean | null {
+  if (prev.arrivalIcao && f.departureIcao && prev.arrivalIcao !== f.departureIcao) return false
+  const a = normalizeRegistration(regOf(prev))
+  const b = normalizeRegistration(regOf(f))
+  return a && b ? a === b : null
+}
+
+type RegOf = (f: FlightLog) => string
+const REG: RegOf = (f) => f.aircraftReg || ""
+
+/**
+ * The leg whose aeroplane is worth asking after: the first still to go that
+ * the pilot TAKES OVER — the duty's first, or one on another aeroplane than
+ * the leg before it. On a turnaround the aeroplane coming in is the one the
+ * pilot is sitting in (the owner, 27 Dec 2026: "there's no value in showing
+ * 536 landed as I was in the aircraft"). `regOf` as a source found it, where
+ * the logbook has none; `gone` for a leg a source has seen leave.
+ */
+export function inboundLeg(legs: readonly FlightLog[], regOf: RegOf = REG, gone: (f: FlightLog) => boolean = () => false): FlightLog | null {
+  return legs.find((f, i) => !!regOf(f) && !f.outTime && !gone(f) && (i === 0 || sameAeroplane(legs[i - 1], f, regOf) === false)) ?? null
+}
+
+/**
+ * The pilot leaves leg `i`'s aeroplane after it: the last leg they operate, or
+ * the next is on another one. One they only ride on is not theirs to hand over.
+ */
+export function handsOver(legs: readonly FlightLog[], i: number, regOf: RegOf = REG): boolean {
+  const f = legs[i]
+  const next = legs[i + 1]
+  if (!f || getEntryType(f) === "positioning") return false
+  if (!next) return true
+  const same = sameAeroplane(f, next, regOf)
+  return same === false || (same === null && getEntryType(next) === "positioning")
 }
 
 /** When a leg departs, as an ISO instant — its schedule first, else its OUT. */

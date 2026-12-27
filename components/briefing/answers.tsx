@@ -101,7 +101,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   const early = offMs !== null && offMs - now > ASK_BEFORE_MS
   const past = offMs !== null && now - offMs > 6 * HOUR
   const key = reg.length >= 3 && offMs !== null && !own && !gone && !early && !past ? `lookup:where:${reg}:${offMs}` : null
-  const { data, isValidating, mutate } = useSWR<WhereaboutsAnswer>(key, async () => whereaboutsAnswer(await lookup.aircraftWhereabouts(registration, new Date(offMs!).toISOString())), {
+  const { data, isValidating, mutate } = useSWR<WhereaboutsAnswer>(key, async () => whereaboutsAnswer(await lookup.aircraftWhereabouts(registration, new Date(offMs!).toISOString(), { before: q.flight?.flightNumber })), {
     revalidateOnFocus: false,
     dedupingInterval: 2 * 60_000,
     refreshInterval: 5 * 60_000,

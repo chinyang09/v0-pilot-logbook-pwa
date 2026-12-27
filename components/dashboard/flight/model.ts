@@ -55,7 +55,7 @@ export interface FlightBrief {
     period: DutyPeriod | null
     /** Its FDP against its Reg 14 maximum — null on the duty in progress (the duty card has it). */
     fdp: { planned: number; max: number } | null
-    /** What this duty's last IN, as now expected, leaves of the rest before the one after it (`restToNext`). */
+    /** What this duty's last IN, as now expected, leaves of the rest before the one after it (`restToNext`): the default duty, or the one just flown. */
     restAfter: RestToNext | null
     /** Its logbook flights, in the order flown. */
     legs: FlightLog[]

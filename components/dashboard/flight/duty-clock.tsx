@@ -128,7 +128,9 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
     return { helper: duty.legs[duty.legs.length - 1]?.inTime ? "In" : "Live", ms: e.ms }
   }
   const make = (startMs: number, fdpStartMs: number, schedInMs: number, maxMin: number, past = false): DutyCore => {
-    const k = past ? null : known()
+    // Just landed and not logged yet: the period still ends on its schedule.
+    const live = known()
+    const k = past && live?.helper !== "Live" ? null : live
     const inMs = k?.ms ?? schedInMs
     return {
       startMs,
@@ -137,7 +139,7 @@ export function dutyCore(brief: FlightBrief): DutyCore | null {
       fdpHelper: past ? "Flown" : "Plan",
       maxMin,
       inMs,
-      inHelper: past ? "In" : (k?.helper ?? "Sch"),
+      inHelper: k?.helper ?? (past ? "In" : "Sch"),
       latestMs: maxMin > 0 ? fdpStartMs + maxMin * MIN : null,
       schedInMs,
     }
@@ -227,7 +229,7 @@ export function estimateConcern(brief: FlightBrief, latestMs: number): { headlin
   }
   // Tonight's delay is tomorrow's rest: short is said before a maximum that still has room.
   const short = restShortBy(brief)
-  if (short) return { headline: `Next rest ${formatDutyClock(short.min)} short`, tone: short.reduced ? "caution" : "fail" }
+  if (short) return { headline: restShortText(short), tone: short.reduced ? "caution" : "fail" }
   if (room < 60) return { headline: `Est. IN ${formatDutyClock(room)} to max`, tone: "caution" }
   return null
 }
@@ -238,6 +240,8 @@ function restShortBy(brief: FlightBrief): { min: number; reduced: boolean } | nu
   if (!r || r.rest.compliant !== false || r.rest.minimumEndMs === null) return null
   return { min: Math.max(1, Math.round((r.rest.minimumEndMs - r.next.startMs) / MIN)), reduced: !!r.rest.reduced }
 }
+
+const restShortText = (s: { min: number }) => `Next rest ${formatDutyClock(s.min)} short`
 
 /** "5:20" under 100 hours, "4d 3h" from there — a countdown's length. */
 const spanText = (minutes: number) => formatRestSpan(Math.max(0, Math.round(minutes)))
@@ -370,13 +374,16 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
 
     /* Past its last on-blocks: how it ran against its maximum. */
     const margin = marginHeadline(brief, core)
+    // Just flown, what it left of the rest before the next one comes first.
+    const short = duty.index < 0 && !margin?.over ? restShortBy(brief) : null
+    const said = margin?.over ?? (short ? (short.reduced ? "caution" : "fail") : undefined)
     return {
       state: "Duty Complete",
-      stateTone: stateOf(margin?.over),
-      headline: margin?.headline ?? "No FDP limit",
+      stateTone: stateOf(said),
+      headline: short ? restShortText(short) : (margin?.headline ?? "No FDP limit"),
       when,
       figures,
-      tone: margin?.over ?? null,
+      tone: said ?? null,
     }
   }
 
