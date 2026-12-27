@@ -128,15 +128,15 @@ describe("onwardLines — the flight taking the aeroplane over after ours", () =
       inbound: null,
       next: movementOf(row("TR290", "SIN", "DPS", "2026-11-23T06:30:00Z")),
     }
-    expect(onwardLines(w)?.line).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
-    expect(onwardLines(w, bare)?.crew).toBe("crew 0530Z")
+    expect(onwardLines(w.next)?.line).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
+    expect(onwardLines(w.next, bare)?.crew).toBe("crew 0530Z")
     // Itself late, its crew comes by when it now leaves; a few minutes are its schedule.
-    const at = (estimatedDeparture: string) => onwardLines({ ...w, next: { ...w.next!, estimatedDeparture } })?.line
+    const at = (estimatedDeparture: string) => onwardLines({ ...w.next!, estimatedDeparture })?.line
     expect(at("2026-11-23T10:00:00Z")).toBe("TR290 to DPS · STD 06:30Z · now 10:00Z · crew 09:00Z")
     expect(at("2026-11-23T06:35:00Z")).toBe("TR290 to DPS · STD 06:30Z · crew 05:30Z")
   })
   it("says nothing when the list has no flight after ours", async () => {
     const { onwardLines } = await import("../aircraft-whereabouts")
-    expect(onwardLines({ registration: "9V-NCA", typecode: "", at: "", inbound: null, next: null })).toBeNull()
+    expect(onwardLines(null)).toBeNull()
   })
 })

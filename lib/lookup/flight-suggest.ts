@@ -70,6 +70,13 @@ export interface FlightGates {
   onwardFlight?: string
   onwardDeparture?: string | null
   /**
+   * Before any source names them: expected, not known. The aeroplane at our
+   * departure gate, and the flight next off our arrival gate (`gate-turn.ts`;
+   * `gate` "" where it is the return ours pairs with).
+   */
+  inboundByGate?: { gate: string; registration: string }
+  onwardExpected?: { gate: string; to: SuggestedAirport | null; estimatedDeparture: string | null }
+  /**
    * The flight's movement as the sources see it NOW, ISO UTC or null: the
    * flight's own record (its estimated and recorded block times), else the
    * tracker's. What makes the dashboard react to a

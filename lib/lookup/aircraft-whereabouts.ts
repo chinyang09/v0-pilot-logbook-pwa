@@ -187,11 +187,10 @@ export const NEXT_CREW_BEFORE_MS = 3600_000
  * Null when the list has no flight after ours.
  */
 export function onwardLines(
-  w: AircraftWhereabouts,
+  next: Pick<AircraftMovement, "flightNumber" | "destination" | "scheduledDeparture" | "estimatedDeparture"> | null,
   clock: ClockOf = formatZulu,
   code: AirportCodes["short"] = ICAO_CODES.short,
 ): { flight: string; std: string; crew: string; line: string } | null {
-  const next = w.next
   if (!next || !next.flightNumber) return null
   const to = next.destination ? ` to ${code(next.destination.icao, next.destination.iata)}` : ""
   const stdMs = next.scheduledDeparture ? Date.parse(next.scheduledDeparture) : NaN

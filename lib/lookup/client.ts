@@ -180,12 +180,13 @@ export const lookup = {
    * That flight's gates, terminals and belt — "" until published — and its
    * rotation. `onward` also scans the departures after it for the flight its
    * aeroplane goes on to (the duty's last leg); without it only the return an
-   * outbound pairs with is tried.
+   * outbound pairs with is tried. `inbound` reads the aeroplane at our
+   * departure gate off the arrivals there.
    */
   flightGates: (
-    q: { number: string; date: string; out?: string; dep?: string; tz?: number; onward?: boolean },
+    q: { number: string; date: string; out?: string; dep?: string; tz?: number; onward?: boolean; inbound?: boolean },
     signal?: AbortSignal
-  ) => lookupGet("flight/gates", { ...q, tz: q.tz === undefined ? undefined : String(q.tz), onward: q.onward ? "1" : undefined }, signal),
+  ) => lookupGet("flight/gates", { ...q, tz: q.tz === undefined ? undefined : String(q.tz), onward: q.onward ? "1" : undefined, inbound: q.inbound ? "1" : undefined }, signal),
   /**
    * Where an aeroplane is before `at` (ISO UTC; now when omitted): the flight
    * bringing it in — landed, airborne or not yet left, and its arrival gate —

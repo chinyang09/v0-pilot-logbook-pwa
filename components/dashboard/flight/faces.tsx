@@ -159,7 +159,7 @@ function inboundOf(brief: FlightBrief, i: number) {
  * What the aeroplane flies after leg `i`, where the pilot leaves it there: the
  * duty's last leg, or the one before a change of aeroplane (`handsOver`).
  */
-function onwardOf(brief: FlightBrief, i: number): { next: string; flight: string; std: string; nightStop: boolean } | null {
+function onwardOf(brief: FlightBrief, i: number): { next: string; flight: string; std: string; nightStop: boolean; gate: string; expected: boolean } | null {
   const { lookups, legs } = brief.duty
   const f = legs[i]
   if (!f) return null
@@ -170,12 +170,19 @@ function onwardOf(brief: FlightBrief, i: number): { next: string; flight: string
   // The flight's own record names it too — on a turn, it names our next leg.
   const other = said && !(ours && sameFlightNumber(said, ours)) ? said : ""
   if (isPositioningEntry(f) || (i < legs.length - 1 && !w && !other)) return null
-  const o = w?.status === "done" ? onwardLines(w.whereabouts, brief.clock, brief.short) : null
+  // Its own list, else the flight next off our gate: that one is expected, and says so.
+  const listed = w?.status === "done" ? onwardLines(w.whereabouts.next, brief.clock, brief.short) : null
+  const at = !listed && other && g?.status === "done" ? g.gates.onwardExpected : undefined
+  const o =
+    listed ??
+    (at && g?.status === "done"
+      ? onwardLines({ flightNumber: other, destination: at.to, scheduledDeparture: g.gates.onwardDeparture ?? null, estimatedDeparture: at.estimatedDeparture }, brief.clock, brief.short)
+      : null)
   const nightStop = nightStopAfter(brief, i)
   const stdMs = other && g?.status === "done" && g.gates.onwardDeparture ? Date.parse(g.gates.onwardDeparture) : NaN
   const byRecord = Number.isFinite(stdMs) ? { crew: `crew ${brief.clock(stdMs - NEXT_CREW_BEFORE_MS)}`, std: `STD ${brief.clock(stdMs)}` } : null
   const next = [o ? o.flight.split(" ")[0] : other, (o ?? byRecord)?.crew].filter(Boolean).join(" · ")
-  return next || nightStop ? { next, flight: o?.flight.split(" ").slice(1).join(" ") ?? "", std: (o ?? byRecord)?.std ?? "", nightStop } : null
+  return next || nightStop ? { next, flight: o?.flight.split(" ").slice(1).join(" ") ?? "", std: (o ?? byRecord)?.std ?? "", nightStop, gate: at?.gate ?? "", expected: !!at } : null
 }
 
 /**
@@ -208,7 +215,7 @@ export function legLine(brief: FlightBrief, i: number): { kind: "inbound" | "onw
   // The aeroplane NIGHT-STOPS before its next flight (the owner, Nov 2026) —
   // said first, it decides how the aeroplane is left.
   const o = onwardOf(brief, i)
-  return o ? { kind: "onward", text: [o.nightStop && "Night stop", o.next && `Next ${o.next}`].filter(Boolean).join(" · ") } : null
+  return o ? { kind: "onward", text: [o.nightStop && "Night stop", o.next && `Next${o.gate ? ` off ${o.gate}` : ""} ${o.next}`].filter(Boolean).join(" · ") } : null
 }
 
 /** On the ground this long before its next flight, the aeroplane is parked for the night. */
@@ -347,7 +354,7 @@ function LegChip({ brief, i }: { brief: FlightBrief; i: number }) {
 export function legAircraft(
   brief: FlightBrief,
   i: number,
-): { reg: string; type: string; expected: boolean; from: string; via?: boolean; other?: { reg: string; source: string } } {
+): { reg: string; type: string; expected: boolean; from: string; via?: boolean; gate?: string; other?: { reg: string; source: string }; atGate?: string } {
   const { duty } = brief
   const f = duty.legs[i]
   if (!f) return { reg: "", type: "", expected: false, from: "" }
@@ -359,6 +366,13 @@ export function legAircraft(
   const rec = own ? brief.fleet?.get(normalizeRegistration(own)) : undefined
   // The leg's OFP names the aeroplane it is planned on.
   const plan = brief.planned?.[i]
+  // Another aeroplane parked at our gate: the first sign of a change, hours
+  // before a source names it. Expected only (`gate-turn.ts`), so said, not lit.
+  const parked = g?.status === "done" && !legGone(brief, i) ? g.gates.inboundByGate : undefined
+  const atGate = (named: string) =>
+    parked?.registration && normalizeRegistration(parked.registration) !== normalizeRegistration(named)
+      ? `${g?.status === "done" ? g.gates.inboundFlight : ""} at ${parked.gate} is ${parked.registration}`
+      : undefined
   if (own) {
     const live = g?.status === "done" && g.gates.flight.basis === "scheduled" ? g.gates.flight.registration : ""
     const other = isHHMM(f.inTime)
@@ -371,11 +385,12 @@ export function legAircraft(
       expected: false,
       from: "",
       other: other ? { ...other, reg: spelled || other.reg } : undefined,
+      atGate: atGate(own),
     }
   }
   if (plan?.registration) {
     const p = brief.fleet?.get(normalizeRegistration(plan.registration))
-    return { reg: p?.registration || plan.registration, type: p?.typecode || f.aircraftType || icaoTypeOfOfp(plan.aircraftType), expected: false, from: "" }
+    return { reg: p?.registration || plan.registration, type: p?.typecode || f.aircraftType || icaoTypeOfOfp(plan.aircraftType), expected: false, from: "", atGate: atGate(plan.registration) }
   }
   // The flight that brings the aeroplane in, or takes it on, names it
   // (`DutyLookups.viaConnection` — the owner: "we already know the connecting
@@ -383,7 +398,7 @@ export function legAircraft(
   const via = duty.lookups?.viaConnection?.[f.id]
   if (via) {
     const v = brief.fleet?.get(normalizeRegistration(via.registration))
-    return { reg: v?.registration || via.registration, type: v?.typecode || f.aircraftType || "", expected: true, from: via.via, via: true }
+    return { reg: v?.registration || via.registration, type: v?.typecode || f.aircraftType || "", expected: true, from: via.via, via: true, gate: via.gate }
   }
   const prev = duty.legs[i - 1]
   if (prev && prev.arrivalIcao && prev.arrivalIcao === f.departureIcao) {
@@ -969,7 +984,8 @@ export function LegCardBody({
                 <span className={cn(!planned && "text-foreground")}>{reg}</span>
                 {/* Four legs across a tablet: the registration is what tells their aeroplanes apart. */}
                 {type && (!other || variant === "card") && <span className={cn(variant === "card" && "@max-[13rem]/ac:hidden")}>{`, ${type}`}</span>}
-                {expected && " · expected"}
+                {/* The card's Aircraft row says why it is expected; beside Open the word was cut. */}
+                {expected && variant !== "card" && " · expected"}
                 {variant !== "card" && <OtherAircraft other={other} />}
               </>
             ) : (
@@ -1483,7 +1499,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     rows.push({
       label: "Next Flight",
       value: o.next || "Night stop",
-      sub: [o.next && o.nightStop && "Night stop", o.flight, o.std].filter(Boolean).join(" · ") || undefined,
+      sub: [o.next && o.nightStop && "Night stop", o.flight, o.std, o.expected && (o.gate ? `Expected, next off ${o.gate}` : "Expected, the return")].filter(Boolean).join(" · ") || undefined,
       morph: line?.kind === "onward" ? `fl-next-${i}` : undefined,
     })
   }
@@ -1498,10 +1514,12 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     sub: ac.other
       ? `${ac.other.source} names ${ac.other.reg}`
       : ac.via
-      ? `Expected · as ${ac.from}, the connecting flight`
+      ? ac.gate
+        ? `Expected · ${ac.from} is at ${ac.gate}`
+        : `Expected · as ${ac.from}, the connecting flight`
       : ac.expected
         ? `Expected · after ${ac.from || "the leg before"}, not yet confirmed`
-        : undefined,
+        : ac.atGate,
     morph: `fl-ac-${i}`,
   })
   // The TURN before this leg: the time on the ground since the leg before
