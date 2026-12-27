@@ -111,7 +111,8 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
-| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer |
+| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/submissions/__tests__/submit.test.ts`, `lib/airports/__tests__/unknown-airports.test.ts`, `lib/db/stores/user/__tests__/favorite-airports.test.ts` | an aeroplane or airport added with no signal, sent later; an airport only another device knew; favourite airports on the account |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
 | `lib/db/stores/user/__tests__/session-mirror.test.ts` | who is signed in on this device, long after the server was last reached |
@@ -201,7 +202,8 @@ lib/                              # Core utilities and services
 │           ├── airports.store.ts #       Airport reference data
 │           └── aircraft-types.store.ts # ICAO DOC 8643 type designators
 ├── submissions/                  # Client-side submission helpers
-│   └── submit.ts                 #   Fire-and-forget aircraft/airport submissions
+│   ├── submit.ts                 #   Aircraft/airport submissions, in the background
+│   └── outbox.ts                 #   What could not go yet
 ├── sync/                         # Cloud sync engine
 │   ├── sync-service.ts           #   Client orchestration (one round trip per cycle)
 │   ├── sync-trigger-manager.ts   #   When to sync (lifecycle, debounce, poll, retry)
@@ -424,9 +426,24 @@ PATCH, not a record:
 - **An orphan is requeued as a field PATCH** of every field against its last
   seq, not a whole record — a stale copy with a newer `updatedAt` used to win
   every field by clock. Enqueueing is ONE transaction (read + write).
-- **A full resync keeps unsynced rows** (`clearDataTablesForResync`): pending,
-  dead-lettered and queued records survive the wipe; the server leaves a record
-  out of the pull of the request that pushed it, so wiping it lost it.
+- **A full resync takes nothing away until all of it has arrived** (27 Dec
+  2026). The tables were emptied first: an iPad opened after a month away on a
+  link that then dropped held part of a logbook in place of an old one. Now the
+  ids met are kept as they come (`syncMeta` "resync", across a closed app) and
+  only at the end do the SYNCED rows the server did not send go
+  (`sweepAfterResync`). Pending, dead-lettered and queued rows survive it, and a
+  record pushed meanwhile counts as met: the server leaves it out of the pull of
+  the request that pushed it.
+- **Part of a logbook is never read as the whole** (`hasWholeLogbook`,
+  `useWholeLogbook`): false while a first download or a full resync is under
+  way. The first download covers the app and counts ("170 flights so far"),
+  offers Try Again / Open Anyway once the server does not answer, and then stays
+  as a notice (`FirstSyncSplash`; it gave up after 15 seconds, and a new phone at
+  64 kbps read "No Flights Logged. Import your reports" while its flights came).
+  The legality model has the logbook `unavailable: "download"`, the logbook opens
+  at now only once it is whole, and an IMPORT is refused
+  (`catchUpBeforeImport`): every flight still to come would have been added a
+  second time. A device merely behind syncs first, 8 seconds at most.
 
 ### The Canonical Document Shape (`lib/sync/schema.ts`)
 
@@ -1026,7 +1043,9 @@ converted a summer-time flight an hour out. The bundled file is fetched at
 stale-while-revalidate, which stamped the new version on the OLD file.
 
 **Enrichment Pipeline:**
-- Custom aircraft/airports are submitted fire-and-forget to `/api/submissions/aircraft` or `/api/submissions/airport`
+- Custom aircraft/airports are submitted in the background to `/api/submissions/aircraft` or `/api/submissions/airport`; what cannot go (no signal) waits in an outbox on the device (`lib/submissions/outbox.ts`) and goes at the next launch or reconnection — it was dropped, so one typed in the air never reached the iPad
+- An airport the logbook names and the device lacks (added by hand on another one) is asked for as an import asks, at launch and when a sync brings flights, at most hourly (`learnUnknownAirports`)
+- Favourite AIRPORTS are the account's (`favoriteAirports`, schema 15), as aeroplanes' are; the mark on the table's row is a copy (`favorite-airports.ts`)
 - Server attempts real-time enrichment (FR24 for aircraft, geo-tz for airports)
 - Failed enrichments are retried by `/api/enrichment/batch` (cron; a widening
   1/2/4/8/16/32-day backoff, because an unknown tail is usually an aeroplane not
@@ -1049,7 +1068,7 @@ stale-while-revalidate, which stamped the new version on the OLD file.
 - `addCustomAircraftToDatabase(record)` — writes to unified IndexedDB table
 - `getAircraftByRegistrationFromDB(reg)` — O(1) lookup via registration map
 - `batchGetAircraftByRegistrations(regs)` — bulk lookup for CSV imports
-- `submitAircraftToServer()` / `submitAirportToServer()` — fire-and-forget enrichment
+- `submitAircraftToServer()` / `submitAirportToServer()` — background enrichment, kept until sent
 - `searchAircraftTypes(query, limit)` — ICAO DOC 8643 type code search
 - `normalizeRegistration(reg)` (`lib/utils/string.ts`) — the **single canonical**
   registration key: uppercases and strips **all** non-alphanumeric characters.
@@ -8369,7 +8388,7 @@ When making changes, be aware of these high-impact files:
 - `lib/db/stores/reference/aircraft.store.ts` — unified aircraft reference store (FR24 + custom + MongoDB-synced; no CDN download)
 - `lib/db/stores/reference/airports.store.ts` — Airport reference data, favorites, timezone utilities
 - `lib/db/stores/reference/aircraft-types.store.ts` — ICAO DOC 8643 type designator lookup
-- `lib/submissions/submit.ts` — Fire-and-forget client→server submission with flight reconciliation
+- `lib/submissions/submit.ts` — Client→server submission, kept until sent, with flight reconciliation
 - `lib/utils/aircraft-type-utils.ts` — ICAO type code parsing (description → category/engines)
 - `components/aircraft-new-form.tsx` — Aircraft creation form with FR24 auto-populate
 - `components/airport-new-form.tsx` — Airport creation form with FR24 auto-populate
@@ -8401,6 +8420,8 @@ When making changes, be aware of these high-impact files:
 - Do not build a client normalizer from an explicit field list — spread the server record first. The crew normalizer was a list without `deletedAt`, so binned crew came back on every other device
 - Do not apply pulled records one at a time — `applyServerChanges` does one transaction, one `bulkGet` and one `bulkPut` per collection. The per-record double lookup + put was most of a first sync's cost
 - Do not raise the "syncing" status or fire `onDataChanged` for a poll that found nothing — it runs every 30s while the app is open
+- Do not empty a table before what replaces it has arrived, compare a report with a logbook that is not whole (`hasWholeLogbook`), or show an empty state while one is still downloading
+- Do not drop what a pilot added by hand because it could not be sent (`addWaiting`), or star an airport on the row alone (`toggleAirportFavorite`)
 - Do not send again, whole, a request the link could not carry in time — `SyncPace`; and do not raise "syncing" for a try at a server that did not answer the last one (`outOfReach`)
 - Do not say a thing was "not found" where nothing could be asked, keep the pilot from typing it in while a lookup runs out its time (`lookupPatience`), or store UTC for a timezone nobody answered for (`zoneAt`)
 - Do not call `fetch` bare for something the pilot tapped and is watching — `askServer`; a network can take a request and never answer it
@@ -9020,7 +9041,7 @@ When making changes, be aware of these high-impact files:
 - Do not let a sign-in as a different account inherit this device's data — `dataOwner` decides, and the switch clears it
 - Do not compare a pulled record against the local one by clock — rebase it (`planLocalApply`): the server's copy plus whatever this device has pending. Only a pending create or a dead-lettered row falls back to last-write-wins
 - Do not revoke a session before pushing — every sign-out path runs `confirmUnsyncedLoss` FIRST, while the session still works
-- Do not reload a whole reference table on mount to notice a write — `useAirportDatabase` re-read all ~10k airports from IndexedDB every time it mounted, and the flight form mounts on every flight tap. Writers bump `getAirportsRevision()` and the hook reloads only on a mismatch. Every write to `referenceDb.airports` starts in `airports.store.ts` (the seed — which may run in `airport-seed.worker.ts` and bumps the revision when it reports done — addCustom and toggleFavorite) — a NEW writer must bump it too, or a cached copy goes stale. Capture the revision BEFORE the read, so a write landing mid-load leaves the cache looking stale rather than falsely current
+- Do not reload a whole reference table on mount to notice a write — `useAirportDatabase` re-read all ~10k airports from IndexedDB every time it mounted, and the flight form mounts on every flight tap. Writers bump `getAirportsRevision()` and the hook reloads only on a mismatch. Every write to `referenceDb.airports` starts in `airports.store.ts` (the seed — which may run in `airport-seed.worker.ts` and bumps the revision when it reports done — addCustom and markAirportFavorites) — a NEW writer must bump it too, or a cached copy goes stale. Capture the revision BEFORE the read, so a write landing mid-load leaves the cache looking stale rather than falsely current
 - Do not compute a list twice in JSX — `xs.some(p)` for the section guard and `xs.filter(p)` for the rows is two full passes per render, and on the airports page that was two scans of the whole reference table for a handful of pinned entries. Derive it once in a `useMemo` and test `.length`
 - Do not pass a memoized list card an INLINE arrow (`onDelete={() => performDelete(item)}`) — it hands every row new props on each render of the page and defeats the `memo` outright, which is the whole reason the card is memoized. The card takes its own item back (`onDelete: (item) => void`) and the page passes ONE `useCallback`'d handler; a plain function declared in the page body is just as bad as the arrow, so the handler itself has to be stable. This bit the logbook, crew and aircraft lists independently
 - Do not put a `backdrop-filter` (`backdrop-blur-*`) on a surface whose backdrop is a FLAT colour — blurring a uniform field returns that same field, so it is pixel-identical to no filter while still forcing a backdrop root, a readback and a blur pass every frame the layer is painted. The dashboard's widget cards each carried `backdrop-blur-sm` over `bg-background`, which has no gradient and nothing behind it (the blocks are stacked in one column, so they never overlap). Glass surfaces, the chrome fade and the modal backdrops keep theirs — those sit over real, moving content, which is the case the filter exists for

@@ -172,7 +172,7 @@ export interface LegalityInput {
    * legal pilot: no duty, no rest owed, no limits — "all clear" by default,
    * which is a number somebody might fly to.
    */
-  unavailable?: Array<"duty" | "logbook">
+  unavailable?: Array<"duty" | "logbook" | "download">
   /**
    * Past sectors in the recency window still without OUT and IN
    * (`isUnloggedPast`), oldest first. Recency and the limits count only what
@@ -258,17 +258,24 @@ export function buildLegalityModel({
   })
 
   // ── Inputs that could not be read ───────────────────────────────────────
+  const UNREAD = {
+    duty: { label: "Duty Limits", status: "Could not be computed", action: "Duty limits unavailable — check manually" },
+    logbook: { label: "Logbook", status: "Could not be read", action: "Logbook could not be read — reload" },
+    // Part of a logbook: every limit and recency under it is short.
+    download: { label: "Logbook", status: "Still downloading", action: "Logbook still downloading — check manually" },
+  } as const
   for (const what of unavailable) {
+    const { label, status, action } = UNREAD[what]
     requirements.push({
       id: `unavailable-${what}`,
       group: "currency",
-      label: what === "duty" ? "Duty Limits" : "Logbook",
+      label,
       state: "unknown",
       value: "—",
-      detail: [{ label: "Status", value: what === "duty" ? "Could not be computed" : "Could not be read" }],
+      detail: [{ label: "Status", value: status }],
       href: what === "duty" ? "/fdp" : "/logbook",
       urgency: 850,
-      action: what === "duty" ? "Duty limits unavailable — check manually" : "Logbook could not be read — reload",
+      action,
     })
   }
 

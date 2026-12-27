@@ -18,6 +18,9 @@ import {
   bumpSyncAudit,
   getRoundTripSyncState,
   setRoundTripSyncState,
+  getResyncSeen,
+  setResyncSeen,
+  type ResyncSeen,
   requeueOrphanedRecords,
   readSyncSnapshot,
   userDb,
@@ -235,6 +238,8 @@ class SyncService {
   private pace = new SyncPace()
   /** The last cycle got no answer: the next is a try, not a sync, until one comes. */
   private outOfReach = false
+  /** A full resync in progress: the ids it has met so far. What it has not, at the end, is gone. */
+  private resync: ResyncSeen | null = null
   private lastAircraftRefPull = 0
   private lastOrphanScan = 0
   // A sync requested while one is running: run once more when it finishes.
@@ -384,6 +389,10 @@ class SyncService {
     return () => this.onDataChangedCallbacks.delete(callback)
   }
 
+  private noteSeen(collection: SyncCollection, ids: string[]) {
+    if (this.resync) (this.resync[collection] ??= []).push(...ids)
+  }
+
   private notifyDataChanged(broadcast = true, changed: ReadonlySet<string> | null = null, ids: ChangedIds = new Map()) {
     this.onDataChangedCallbacks.forEach((cb) => cb(changed, ids))
     if (broadcast) {
@@ -524,6 +533,8 @@ class SyncService {
    */
   private async runCycle(correlationId: string): Promise<SyncRunResult> {
     await this.ensureProtocol(correlationId)
+    // Read each cycle: another tab may have begun or finished it.
+    this.resync = await getResyncSeen()
     // Cheap but not free (an index query per table) — once a minute is plenty
     // for something that only exists after a crash between two writes.
     if (Date.now() - this.lastOrphanScan > ORPHAN_SCAN_INTERVAL_MS) {
@@ -646,9 +657,9 @@ class SyncService {
       }
 
       if (data.requiresFullResync) {
-        console.log(`[Sync ${correlationId}] full resync required - clearing data (queue preserved)`)
-        await userDb.clearDataTablesForResync()
-        this.changed = null
+        console.log(`[Sync ${correlationId}] full resync required - what is here stays until all of it has arrived`)
+        this.resync = {}
+        await setResyncSeen(this.resync)
         await resetAllCollectionCursors(SYNC_COLLECTIONS)
         await setRoundTripSyncState({ tombSeq: 0, knownSeq: 0 })
         await setLastSyncTime(0)
@@ -663,10 +674,17 @@ class SyncService {
 
       this.setStatus("syncing")
       pulled += await this.applyServerChanges(data.changes ?? {})
+      // Before the cursors move past them, or a closed app would forget them.
+      if (this.resync) await setResyncSeen(this.resync)
       await this.saveCursors(cursors, data)
 
       const morePush = pending.length > batch.length
       if (!data.hasMore && !morePush) {
+        if (this.resync) {
+          await userDb.sweepAfterResync(this.resync)
+          await setResyncSeen((this.resync = null))
+          this.changed = null
+        }
         // Drained cleanly: everything up to headSeq is on this device.
         if (isSaneSeq(data.serverNow)) await setLastSyncTime(data.serverNow)
         if (isSaneSeq(data.headSeq)) await setRoundTripSyncState({ knownSeq: data.headSeq })
@@ -710,6 +728,7 @@ class SyncService {
       const deletions = (change?.deletions ?? []).filter((id) => typeof id === "string")
       if (records.length === 0 && deletions.length === 0) continue
       this.noteChanged(collection, [...records.map((r) => r.id as string), ...deletions])
+      this.noteSeen(collection, records.map((r) => r.id as string))
 
       const normalize = COLLECTION_HANDLERS[collection].normalize as (r: ServerRecord) => ServerRecord
       const table = userDb[collection] as unknown as {
@@ -773,6 +792,9 @@ class SyncService {
         if (itemResult.rejected) {
           // Purged on another device → delete locally and clear its rows.
           await COLLECTION_HANDLERS[original.collection].silentDelete(recordId)
+        } else {
+          // On the server, though the pull of this request leaves it out.
+          this.noteSeen(original.collection, [recordId])
         }
         if (itemResult.record) {
           // The record as it now stands differs from what was pushed — another

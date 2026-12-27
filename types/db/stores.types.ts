@@ -210,6 +210,8 @@ export interface UserPreferences {
   recentlyUsedAirports?: string[]
   recentlyUsedAircraft?: string[]
   favoriteAircraft?: string[]
+  /** ICAO codes. */
+  favoriteAirports?: string[]
   draftGenerationConfig?: DraftGenerationConfig
   display?: DisplayPreferences
   autoFill?: AutoFillPreferences

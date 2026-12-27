@@ -49,6 +49,7 @@ import { useCalibratedRowHeight, useRemeasureOnCalibration } from "@/hooks/use-c
 import { useFlipPush } from "@/hooks/use-flip-push";
 import { EXIT_MS, PANEL_EASE, PANEL_MS } from "@/components/calendar-panel";
 import { logbookNowIndex } from "@/lib/utils/logbook-now";
+import { useWholeLogbook } from "@/hooks/use-whole-logbook";
 import type { ScheduleEntry } from "@/types/entities/roster.types";
 import { DutyCardBody } from "@/components/duty-card-body";
 import { buildLogbookRows, type LogbookRow } from "@/lib/utils/logbook-rows";
@@ -611,9 +612,11 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
     // a calibrated height to place them by — and never over a selection, which
     // `revealFlight` brings into view itself. A programmatic scroll before the
     // pilot has touched the list, so there is no momentum to cancel.
+    // Part of a logbook has no now: it waits for the rest.
+    const partial = useWholeLogbook().whole === false;
     const openedAtNowRef = useRef(false);
     useEffect(() => {
-      if (openedAtNowRef.current || isLoading || rows.length === 0 || rowHeight <= 0) return;
+      if (openedAtNowRef.current || partial || isLoading || rows.length === 0 || rowHeight <= 0) return;
       openedAtNowRef.current = true;
       // A selection the list holds; one it does not (a new duty being entered
       // when the app was reloaded) opened it on the far end of the roster.
@@ -629,7 +632,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           scrollContainerRef.current?.dispatchEvent(new Event("scroll"));
         }, 100);
       });
-    }, [flights, rows, isLoading, rowHeight, selectedFlightId, rowVirtualizer]);
+    }, [flights, rows, partial, isLoading, rowHeight, selectedFlightId, rowVirtualizer]);
 
     // Get virtual items
     const virtualItems = rowVirtualizer.getVirtualItems();

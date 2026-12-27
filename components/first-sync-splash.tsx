@@ -1,79 +1,72 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { Loader2 } from "lucide-react"
-import { getLastSyncTime, userDb } from "@/lib/db"
+import { Button } from "@/components/ui/button"
 import { syncService } from "@/lib/sync"
 import { useAuth } from "@/components/providers/auth-provider"
+import { useWholeLogbook } from "@/hooks/use-whole-logbook"
 
-async function countLocalData(): Promise<number> {
-  // Synced before, with nothing in it yet: a new pilot's own empty logbook, not
-  // one still to arrive. It was covered for 15 seconds at every launch with no
-  // signal (the audit, 27 Dec 2026).
-  if (await getLastSyncTime()) return 1
-  const [f, a, p, s, c] = await Promise.all([
-    userDb.flights.count(),
-    userDb.aircraft.count(),
-    userDb.personnel.count(),
-    userDb.scheduleEntries.count(),
-    userDb.currencies.count(),
-  ])
-  return f + a + p + s + c
-}
+/** Nothing arriving for this long: say so, and offer the way in. */
+const STALLED_MS = 40_000
+/** An old copy caught up within this is nobody's business. */
+const QUIET_MS = 6_000
+
+const subscribe = (l: () => void) => syncService.subscribe(l)
 
 /**
- * Splash shown ONLY on a first login where the device has no local data yet,
- * while the initial sync pulls it down. It never appears when local data
- * already exists (data merely awaiting an outbound sync), and dismisses as soon
- * as the first record arrives, the initial sync settles, or a safety timeout
- * fires.
+ * A logbook not all here yet says so, and never looks like an empty one.
  *
- * All state updates happen inside callbacks (async read, sync subscription,
- * timeout) rather than synchronously in an effect body, so this stays clear of
- * the react-hooks `set-state-in-effect` rule.
+ * The FIRST download covers the app and counts what has come, for as long as it
+ * is coming. It was given up after 15 seconds, and a new phone on a slow link
+ * then read "No Flights Logged. Import your reports" for the two minutes its
+ * flights were arriving (27 Dec 2026). Once the server does not answer there is
+ * a way in, and the notice stays until everything is here. A device a month
+ * behind (`resync`) keeps its old copy on screen meanwhile, under the notice.
  */
 export function FirstSyncSplash() {
   const { isAuthenticated } = useAuth()
-  const [total, setTotal] = useState<number | null>(null)
-  const [dismissed, setDismissed] = useState(false)
+  const { whole, flights, resync, movedAt } = useWholeLogbook()
+  const status = useSyncExternalStore(subscribe, () => syncService.getStatus(), () => "offline" as const)
+  const [opened, setOpened] = useState(false)
+  const [stalledAt, setStalledAt] = useState(0)
+  const [slow, setSlow] = useState(false)
+  const [hidden, setHidden] = useState(false)
 
-  // Count local data on mount and whenever a background pull lands.
+  const missing = isAuthenticated && whole === false
   useEffect(() => {
-    let alive = true
-    const read = () => {
-      countLocalData()
-        .then((n) => {
-          if (alive) setTotal(n)
-        })
-        .catch(() => {})
-    }
-    read()
-    const unsub = syncService.onDataChanged(read)
-    return () => {
-      alive = false
-      unsub()
-    }
-  }, [])
-
-  // Dismiss once an initial sync cycle settles — covers a genuinely empty
-  // account so the splash never lingers after the pull completes.
-  useEffect(() => {
-    let sawSyncing = false
-    const unsub = syncService.subscribe((status) => {
-      if (status === "syncing") sawSyncing = true
-      else if (sawSyncing) setDismissed(true)
-    })
-    return unsub
-  }, [])
-
-  // Safety valve so an offline/empty device can't get stuck on the splash.
-  useEffect(() => {
-    const t = setTimeout(() => setDismissed(true), 15000)
+    if (!missing) return
+    const t = setTimeout(() => setStalledAt(movedAt), STALLED_MS)
     return () => clearTimeout(t)
-  }, [])
+  }, [missing, movedAt])
+  useEffect(() => {
+    if (!missing) return
+    const t = setTimeout(() => setSlow(true), QUIET_MS)
+    return () => clearTimeout(t)
+  }, [missing])
 
-  if (!isAuthenticated || dismissed || total !== 0) return null
+  if (!missing) return null
+  const soFar = `${flights} flight${flights === 1 ? "" : "s"} so far`
 
+  if (resync || opened) {
+    if (!slow || hidden) return null
+    return (
+      <div
+        className="pointer-events-none fixed inset-x-0 z-[96] flex justify-center px-panel"
+        style={{ bottom: "calc(var(--chrome-bottom) + 0.5rem)" }}
+        role="status"
+      >
+        <div className="pointer-events-auto flex max-w-full items-center gap-1 rounded-2xl border border-border bg-card py-1 pl-4 pr-1 text-sm shadow-lg">
+          <span className="min-w-0 py-1.5">{resync ? "Over a month old, updating" : `Still downloading · ${soFar}`}</span>
+          <button type="button" onClick={() => setHidden(true)} className="control-surface h-9 shrink-0 rounded-full px-3 font-semibold">
+            OK
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const stuck = status === "offline" || status === "error" || stalledAt === movedAt
   // z-[130]: it covers the WHOLE app, chrome included. At z-[100] — the nav
   // pill's own level — the pill came later in the DOM and drew over the
   // splash, live and tappable, on both the phone and the iPad layouts.
@@ -86,11 +79,20 @@ export function FirstSyncSplash() {
           Out &middot; Off &middot; On &middot; In
         </p>
 
-        {/* Syncing status */}
-        <div className="mt-12 flex flex-col items-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          <p className="text-sm font-medium text-foreground">Setting up your logbook</p>
-          <p className="text-xs text-muted-foreground">Syncing your data from the cloud…</p>
+        <div className="mt-12 flex flex-col items-center gap-3" role="status">
+          {!stuck && <Loader2 className="h-6 w-6 animate-spin text-primary" />}
+          <p className="text-sm font-medium text-foreground">{stuck ? "Couldn't reach the server" : "Setting up your logbook"}</p>
+          <p className="text-xs tabular-nums text-muted-foreground">{flights > 0 ? soFar : stuck ? "Your logbook is not on this device yet" : "Downloading…"}</p>
+          {stuck && (
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => void syncService.forceSyncNow()}>
+                Try Again
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setOpened(true)}>
+                Open Anyway
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

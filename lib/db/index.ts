@@ -136,6 +136,8 @@ export {
   saveFrequencyNote,
 } from "./stores/user/briefings.store";
 
+export { toggleAirportFavorite, applyFavoriteAirports } from "./stores/user/favorite-airports";
+
 export {
   addToSyncQueue,
   getSyncQueue,
@@ -144,6 +146,10 @@ export {
   incrementRetryCount,
   setLastSyncTime,
   getLastSyncTime,
+  getResyncSeen,
+  setResyncSeen,
+  type ResyncSeen,
+  hasWholeLogbook,
   enqueueMany,
   getDeviceId,
   getMetaValue,
@@ -208,7 +214,6 @@ export {
   getAirportByIcao,
   getAirportByIata,
   addCustomAirport,
-  toggleAirportFavorite,
   getAirportList,
   toAirportListRow,
   type AirportListRow,
