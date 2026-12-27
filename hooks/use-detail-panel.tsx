@@ -58,6 +58,21 @@ const DetailContentContext = createContext<ReactNode | null>(null)
 type Selections = { selections: Record<string, string | null>; explicitBases: Record<string, boolean> }
 const DetailSelectionsContext = createContext<Selections | null>(null)
 
+const recordListeners = new Set<() => void>()
+/**
+ * Each time the pilot opens a record — a tap on the row already lit too, which
+ * changes no state and so says nothing to an effect. The shell makes room for
+ * the panel then (`desktop-layout.tsx`).
+ */
+export function onRecordOpened(listener: () => void): () => void {
+  recordListeners.add(listener)
+  return () => void recordListeners.delete(listener)
+}
+/** The same for a panel with no record selected yet: a NEW one's form, beside the list. A phone selects its overlay instead. */
+export function showDetailPanel(): void {
+  recordListeners.forEach((l) => l())
+}
+
 const SELECTION_STORAGE_KEY = "detail-panel-selections"
 
 // Get stored selections from sessionStorage
@@ -322,6 +337,7 @@ export function DetailPanelProvider({ children }: DetailPanelProviderProps) {
     const { currentBase, pathname, searchParams, router } = routeRef.current
     const explicit = opts?.explicit !== false
     backClearedRef.current = false
+    if (id && explicit) showDetailPanel()
 
     // A TRANSITION: what this commits is a whole detail form (the flight form
     // is ~50 rows), and as an ordinary update it rendered synchronously inside

@@ -27,10 +27,11 @@ const ARRIVAL_FROM_END_MIN = 45
 
 type Times = Pick<FlightLog, "date" | "outTime" | "offTime" | "onTime" | "inTime">
 
-export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number): FlightProgress {
+export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number, goneMs?: number): FlightProgress {
   const none: FlightProgress = { page: "brief", offMs: null, about: false, elapsedMin: null }
   if (!flight || flight.inTime) return none
-  const out = flight.outTime ? instantOnFlight(flight.date, flight.outTime).getTime() : null
+  // Not logged yet: a source has seen it go (most log the times after landing).
+  const out = flight.outTime ? instantOnFlight(flight.date, flight.outTime).getTime() : (goneMs ?? null)
   const off = flight.offTime ? instantOnFlight(flight.date, flight.offTime, flight.outTime).getTime() : null
   if (out === null && off === null) {
     // Nothing logged, and by the schedule it should be flying: the page a pilot aloft wants, with no time made up for it.

@@ -46,10 +46,10 @@ export function AlertsDropdown() {
   const checks = useFlightChecks()
   const { flights } = useFlights()
   const codes = useAirportCode()
-  const notes = React.useMemo<Pick<Discrepancy, "id" | "type" | "severity" | "message">[]>(() => {
+  const notes = React.useMemo<(Pick<Discrepancy, "id" | "type" | "severity" | "message"> & { open: string })[]>(() => {
     // What looks like a slip in the logbook itself leads (`flight-check.ts`).
-    const slips = checks.map((c) => ({ id: c.id, type: "detail_check" as const, severity: "warning" as const, message: `${flights.find((f) => f.id === c.flightId)?.flightNumber ?? ""} · ${checkText(c, codes)}` }))
-    return [...slips, ...openImportNotes(unresolvedDiscrepancies)]
+    const slips = checks.map((c) => ({ id: c.id, open: c.flightId, type: "detail_check" as const, severity: "warning" as const, message: `${flights.find((f) => f.id === c.flightId)?.flightNumber ?? ""} · ${checkText(c, codes)}` }))
+    return [...slips, ...openImportNotes(unresolvedDiscrepancies).map((d) => ({ ...d, open: d.id }))]
   }, [checks, flights, codes, unresolvedDiscrepancies])
   const items = notes.slice(0, 8)
   const count = notes.length
@@ -67,9 +67,10 @@ export function AlertsDropdown() {
   // stack (`useBackDismiss`'s rule) — a push issued while the marker's back()
   // is still queued is undone by it.
   const openNotes = React.useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.MouseEvent, id?: string) => {
       e.preventDefault()
-      // Open on the Notes tab — the page keeps its tab in sessionStorage.
+      // Open on To Check — the page keeps its tab in sessionStorage — and on
+      // the one that was tapped.
       try {
         sessionStorage.setItem("discrepancies:filter", JSON.stringify("notes"))
       } catch {
@@ -77,7 +78,7 @@ export function AlertsDropdown() {
       }
       dismiss(() => {
         setNextPageTransition("push")
-        router.push("/discrepancies")
+        router.push(id ? `/discrepancies?selected=${encodeURIComponent(id)}` : "/discrepancies")
       })
     },
     [dismiss, router],
@@ -89,7 +90,7 @@ export function AlertsDropdown() {
         ref={buttonRef}
         variant="ghost"
         size="icon"
-        aria-label={`Import notes${count > 0 ? `, ${count}` : ""}`}
+        aria-label={`To check${count > 0 ? `, ${count}` : ""}`}
         aria-haspopup="menu"
         aria-expanded={placement !== null}
         className={cn(HEADER_BUTTON, "relative w-11 [&_svg]:!size-5")}
@@ -122,14 +123,14 @@ export function AlertsDropdown() {
                 <MorphSurface
                   key="menu"
                   role="menu"
-                  label="Import notes"
+                  label="To check"
                   placement={placement}
                   glyph={<Bell className="h-5 w-5" />}
                   className="p-2"
                   onKeyDown={(e) => e.key === "Escape" && dismiss()}
                 >
                   <div className="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Import Notes
+                    To Check
                   </div>
                   {count === 0 ? (
                     <div className="px-2 py-6 text-center text-sm text-muted-foreground">Nothing to review.</div>
@@ -139,7 +140,7 @@ export function AlertsDropdown() {
                         <li key={d.id}>
                           <Link
                             href="/discrepancies"
-                            onClick={openNotes}
+                            onClick={(e) => openNotes(e, d.open)}
                             className="relative z-[2] flex items-start gap-2 rounded-xl px-2 py-2 hover:bg-[var(--on-surface-fill-soft)] focus-visible:bg-[var(--on-surface-fill-soft)]"
                           >
                             <AlertCircle
@@ -164,7 +165,7 @@ export function AlertsDropdown() {
                             onClick={openNotes}
                             className="relative z-[2] block rounded-xl px-2 py-2 text-center text-xs text-primary hover:bg-[var(--on-surface-fill-soft)]"
                           >
-                            All {count} notes
+                            All {count}
                           </Link>
                         </li>
                       )}

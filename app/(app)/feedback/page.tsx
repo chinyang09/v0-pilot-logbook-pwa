@@ -26,7 +26,7 @@ import { ReadOnlyRow, SelectRow, SettingsRow } from "@/components/ui/settings-ro
 import { PanelLoading } from "@/components/ui/page-loading"
 import { useAuth } from "@/components/providers/auth-provider"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { formatStamp } from "@/lib/utils/date"
@@ -202,7 +202,8 @@ export default function FeedbackPage() {
         }}
       />,
     )
-    if (!isDesktop) setSelectedId(NEW_SENTINEL)
+    if (isDesktop) showDetailPanel()
+    else setSelectedId(NEW_SENTINEL)
   }, [userId, selectedId, isDesktop, setDetailContent, setSelectedId, syncDetailPanel, load])
 
   const actions = useMemo(

@@ -320,7 +320,7 @@ function BriefingPage() {
   const phaseKey = loading ? "" : `${id}:${self?.id ?? ""}`
   const phase = useMemo(() => {
     if (!phaseKey || !self || flown) return "brief" as const
-    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, record?.data ? flightClock(record.data) : null, now).page
+    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, expected ?? (record?.data ? flightClock(record.data) : null), now, expected?.goneMs).page
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per flight opened, never as a time is stamped behind it
   }, [phaseKey])
   const [page, setPage] = useBriefPage(`${id}:${phase}`, phase, pages)

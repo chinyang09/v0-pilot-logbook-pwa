@@ -91,6 +91,13 @@ describe("estimateDutyIn", () => {
     expect(estimateDutyIn(tonight, flying)!.legs[1]).toMatchObject({ outMs: at("02:29", "2026-12-27"), delayMin: 24 })
   })
 
+  it("off blocks late, an arrival that is still the schedule is no estimate (TR536 as it left, 2309Z)", () => {
+    const tonight = [leg("TR536", { date: "2026-12-26", scheduledOut: "22:50", scheduledIn: "01:05" }), leg("TR537", { date: "2026-12-27", scheduledOut: "02:05", scheduledIn: "04:10" })]
+    const left = { TR536: live({ actualDeparture: "2026-12-26T23:01:00Z", estimatedArrival: "2026-12-27T01:05:00Z" }) }
+    expect(estimateDutyIn(tonight, left)!.legs[0]).toMatchObject({ inMs: at("01:16", "2026-12-27"), inKind: "estimated", delayMin: 11 })
+    expect(estimateDutyIn(tonight, left)!.delayMin).toBe(11)
+  })
+
   it("does not let an 'estimate' that repeats the schedule hide a late leg or a late inbound", () => {
     const back = live({ estimatedDeparture: "2026-11-25T08:45:00Z" })
     const e = estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T06:26:00Z", estimatedArrival: "2026-11-25T08:30:00Z" }), TR553: back })!

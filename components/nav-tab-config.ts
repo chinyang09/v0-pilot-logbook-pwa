@@ -10,6 +10,7 @@ import {
   NotebookPen,
   Award,
   Clock,
+  TriangleAlert,
   Settings,
   Trash2,
   ArrowDownUp,
@@ -57,13 +58,14 @@ export const TAB_CONFIG: Record<
     icon: Book,
     href: "/logbook",
     // The pages with no tab of their own that are ABOUT the logbook light it:
-    // Duty & Compliance (Currencies, FDP — the record checked against the
-    // rules) and the Bin (deleted entries, mostly flights).
+    // Duty & Compliance (Currencies, FDP, Discrepancies — the record checked
+    // against the rules and the company's) and the Bin (deleted entries).
     isActive: (p) =>
       p === "/logbook" ||
       p?.startsWith("/flights/") ||
       p === "/currencies" ||
       p === "/recently-deleted" ||
+      p === "/discrepancies" ||
       p === "/fdp",
   },
   aircraft: {
@@ -108,11 +110,17 @@ export const TAB_CONFIG: Record<
     href: "/fdp",
     isActive: (p) => p === "/fdp",
   },
+  discrepancies: {
+    label: "Discrepancies",
+    icon: TriangleAlert,
+    href: "/discrepancies",
+    isActive: (p) => p === "/discrepancies",
+  },
   import: {
     label: "Import",
     icon: ArrowDownUp,
     href: "/import",
-    isActive: (p) => p === "/import" || p === "/briefing" || p === "/discrepancies",
+    isActive: (p) => p === "/import" || p === "/briefing",
   },
   bin: {
     label: "Bin",
@@ -122,7 +130,7 @@ export const TAB_CONFIG: Record<
   },
 }
 
-/** What Settings offers, in the sidebar's order. (Roster is the logbook with its duties on, Account a row of Settings, Discrepancies one of Import & Export.) */
+/** What Settings offers, in the sidebar's order. (Roster is the logbook with its duties on, Account a row of Settings.) */
 export const NAV_TAB_CHOICES: readonly NavTab[] = [
   "dashboard",
   "summary",
@@ -134,6 +142,7 @@ export const NAV_TAB_CHOICES: readonly NavTab[] = [
   "notes",
   "currencies",
   "fdp",
+  "discrepancies",
   "import",
   "settings",
   "bin",

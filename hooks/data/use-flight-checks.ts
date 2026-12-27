@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useDiscrepancies } from "./use-discrepancies"
 import { useFlights } from "./use-flights"
+import { openImportNotes } from "@/lib/utils/roster/discrepancy-kinds"
 import { CHECK_PREFIX, checkLogbook, type FlightCheck } from "@/lib/utils/flight-check"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -22,4 +23,11 @@ export function useFlightChecks(): FlightCheck[] {
   const { discrepancies } = useDiscrepancies()
   const settled = useMemo(() => discrepancies.filter((d) => d.resolved && d.id.startsWith(CHECK_PREFIX)).map((d) => d.id).sort().join("|"), [discrepancies])
   return useMemo(() => checksOf(flights, settled), [flights, settled])
+}
+
+/** How many things on the Discrepancies page want the pilot: flights with a detail to check, and open import notes. */
+export function useDiscrepanciesAsking(): number {
+  const checks = useFlightChecks()
+  const { discrepancies } = useDiscrepancies()
+  return useMemo(() => new Set(checks.map((c) => c.flightId)).size + openImportNotes(discrepancies).length, [checks, discrepancies])
 }

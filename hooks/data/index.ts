@@ -14,7 +14,7 @@ export { useReferenceAircraft } from "./use-reference-aircraft"
 export { useAirportDatabase, useAirportByIcao, useAirportSeedProgress, prefetchAirports } from "./use-airports"
 export { usePersonnel } from "./use-crew"
 export { useCrewHistory } from "./use-crew-history"
-export { useFlightChecks } from "./use-flight-checks"
+export { useDiscrepanciesAsking, useFlightChecks } from "./use-flight-checks"
 
 // Roster hooks
 export { useScheduleEntries } from "./use-schedule"

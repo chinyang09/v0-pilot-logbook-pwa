@@ -13,6 +13,7 @@ import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { frequencyPlan, type FrequencyPoint } from "@/lib/briefing/frequencies"
 import { routeRef } from "@/lib/briefing/ids"
 import { flightProfile, type FlightProfile } from "@/lib/briefing/profile"
+import type { ExpectedTimes } from "@/hooks/use-expected-times"
 import { flightProgress, type FlightProgress } from "@/lib/briefing/progress"
 import { flightClock, type FlightClock } from "@/lib/briefing/significant"
 import type { Briefing } from "@/lib/briefing/types"
@@ -31,7 +32,7 @@ export interface BriefInput {
   /** The flight's own briefing id — what its runway is kept under. */
   flightId: string | null
   /** When it is now expected out and in, where that is not the plan's (`useExpectedTimes`). */
-  expected: FlightClock | null
+  expected: ExpectedTimes | null
   aircraft: AircraftQuestion
 }
 
@@ -62,7 +63,7 @@ export function useBriefModel(input: BriefInput): BriefModel {
   // Late, everything there is read at the time it will be there.
   const times = React.useMemo(() => expected ?? flightClock(b), [b, expected])
   const profile = React.useMemo(() => flightProfile(b), [b])
-  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now), [flight, profile, times, now])
+  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now, expected?.goneMs), [flight, profile, times, now, expected?.goneMs])
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])

@@ -39,7 +39,9 @@ import { useParentBack } from "@/hooks/use-parent-back"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
-import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react"
+import { AlertCircle, Check, CheckCircle2, ChevronRight } from "lucide-react"
+import { SwipeableCard } from "@/components/swipeable-card"
+import { settleCheck } from "@/lib/utils/settle-check"
 import { AnimatePresence, motion } from "framer-motion"
 import { LIST_ITEM_TRANSITION } from "@/lib/motion"
 import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
@@ -77,12 +79,16 @@ import type { FlightLog } from "@/types/entities/flight.types"
  * and a settled state:
  *
  *   a tracked field difference → Comparisons (standing) / Accepted (conceded)
- *   a one-off import note      → Notes, with the handled ones below the open
+ *   a one-off import note      → To Check, with the handled ones below the
+ *                                open, under what looks like a slip in a
+ *                                flight's own details (`flight-check.ts`)
  *
  * Giving the notes' settled state its own tab called "Resolved" put two
  * synonyms in the tab bar next to each other and made the split look arbitrary.
+ * What wants the pilot comes FIRST. It was the third tab and called "Notes",
+ * which is also the page of the pilot's own route notes.
  */
-const TABS = ["comparisons", "accepted", "notes"] as const
+const TABS = ["notes", "comparisons", "accepted"] as const
 type FilterType = (typeof TABS)[number]
 
 /** Discrepancy types that are a standing pilot-vs-company comparison. */
@@ -108,7 +114,7 @@ const EMPTY_STATES: Record<FilterType, { title: string; description: string }> =
       "",
   },
   notes: {
-    title: "No Notes",
+    title: "Nothing to Check",
     description:
       "",
   },
@@ -193,7 +199,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : checks.length > 0 || (mismatches.length === 0 && notes.length > 0)
+      : checks.length > 0 || notes.length > 0
         ? "notes"
         : "comparisons"
 
@@ -343,7 +349,7 @@ export default function DiscrepanciesPage() {
   // Refresh had nothing to do. An empty registration still claims the slot,
   // so the previous page's buttons do not linger.
   useRegisterMainActions(null, true)
-  useParentBack("/discrepancies", "/import")
+  useParentBack("/discrepancies")
 
   const showing =
     filterType === "comparisons"
@@ -364,6 +370,7 @@ export default function DiscrepanciesPage() {
           value={filterType}
           onChange={setFilterType}
           tabs={[
+            { value: "notes", label: "To Check", count: notes.length + checks.length },
             {
               value: "comparisons",
               label: "Comparisons",
@@ -374,7 +381,6 @@ export default function DiscrepanciesPage() {
               label: "Accepted",
               count: acceptedGroups.length,
             },
-            { value: "notes", label: "Notes", count: notes.length + checks.length },
           ]}
         />
 
@@ -420,33 +426,40 @@ export default function DiscrepanciesPage() {
         {filterType === "notes" && (
           <>
             {checks.length > 0 && (
-              <FormSection title={`Check · ${checks.length}`}>
+              <FormSection title={`Flight Details · ${checks.length}`}>
                 {checks.map((c) => {
                   const f = flightsById.get(c.flightId)
                   if (!f) return null
                   return (
-                    <button
+                    <SwipeableCard
                       key={c.id}
-                      type="button"
-                      onClick={() => openFlight(f)}
-                      aria-current={(isDesktop && f.id === selectedFlightId) || undefined}
-                      className={cn("row-divider flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
+                      id={`check-${c.id}`}
+                      variant="row"
+                      separated
+                      actions={[{ label: "Right", ariaLabel: "It's right as logged", icon: <Check className="h-5 w-5" />, onClick: () => void settleCheck(f, c, checkText(c, codes)) }]}
                     >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
-                          {[f.flightNumber, `${codes.short(f.departureIcao, f.departureIata)}–${codes.short(f.arrivalIcao, f.arrivalIata)}`].filter(Boolean).join(" · ")}
+                      <button
+                        type="button"
+                        onClick={() => openFlight(f)}
+                        aria-current={(isDesktop && f.id === selectedFlightId) || undefined}
+                        className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
+                            {[f.flightNumber, `${codes.short(f.departureIcao, f.departureIata)}–${codes.short(f.arrivalIcao, f.arrivalIata)}`].filter(Boolean).join(" · ")}
+                          </span>
+                          <span className="block text-xs text-status-warning">{checkText(c, codes)}</span>
                         </span>
-                        <span className="block text-xs text-status-warning">{checkText(c, codes)}</span>
-                      </span>
-                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
-                    </button>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
+                      </button>
+                    </SwipeableCard>
                   )
                 })}
               </FormSection>
             )}
             {notes.length > 0 && (
-              <FormSection title={`Open · ${notes.length}`}>
+              <FormSection title={`From Imports · ${notes.length}`}>
                 {notes.map((d) => (
                   <DiscrepancyRow
                     key={d.id}
@@ -476,9 +489,9 @@ export default function DiscrepanciesPage() {
 
         {showing === 0 && !isLoading && (
           <EmptyState
-            icon={filterType === "comparisons" && compared ? CheckCircle2 : AlertCircle}
+            icon={filterType === "notes" || (filterType === "comparisons" && compared) ? CheckCircle2 : AlertCircle}
             iconClassName={
-              filterType === "comparisons" && compared ? "text-status-valid/60" : undefined
+              filterType === "notes" || (filterType === "comparisons" && compared) ? "text-status-valid/60" : undefined
             }
             title={EMPTY_STATES[filterType].title}
             description={

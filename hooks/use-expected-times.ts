@@ -21,7 +21,12 @@ import type { FlightLog } from "@/types/entities/flight.types"
 /** A gate, a delay and the aeroplane are published the day of the flight. */
 export const LOOKUP_WINDOW_MS = 18 * 3600_000
 
-export function useExpectedTimes(flight: FlightLog | null): FlightClock | null {
+export interface ExpectedTimes extends FlightClock {
+  /** Seen off blocks by a source: its OUT, or its take-off less the usual taxi. */
+  goneMs?: number
+}
+
+export function useExpectedTimes(flight: FlightLog | null): ExpectedTimes | null {
   const { flights } = useDeckFlights()
   const now = useMinute()
   const id = flight && !flight.inTime ? flight.id : null
@@ -37,5 +42,6 @@ export function useExpectedTimes(flight: FlightLog | null): FlightClock | null {
     return at < 0 ? null : (dutyEstimate(legs, lookups, null)?.legs[at] ?? null)
   }, [legs, lookups, id])
   const [outMs, inMs] = leg && leg.outMs !== null && leg.inMs !== null && (leg.outKind !== "scheduled" || leg.inKind !== "scheduled") ? [leg.outMs, leg.inMs] : [null, null]
-  return useMemo(() => (outMs === null || inMs === null ? null : { depMs: outMs, arrMs: inMs }), [outMs, inMs])
+  const gone = !!leg?.gone
+  return useMemo(() => (outMs === null || inMs === null ? null : { depMs: outMs, arrMs: inMs, ...(gone ? { goneMs: outMs } : {}) }), [outMs, inMs, gone])
 }

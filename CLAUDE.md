@@ -1493,7 +1493,8 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
   departure off blocks, the route in the air, the arrival from 45 minutes out.
   Decided once as the flight is opened, never turned under the pilot's eyes; a
   page chosen is kept for that stretch of the flight (`useBriefPage`). Off blocks
-  the route's times are the clock's (OFF, else OUT and a taxi, "about"), the
+  the route's times are the clock's (OFF, else OUT and a taxi, "about"; with
+  nothing logged, the OUT a source has seen, `useExpectedTimes`' `goneMs`), the
   contact in use says Now and the next point Next, and it opens scrolled there.
 - **Looked up** (`reference-panel.tsx`, by `?selected=`): the bulletin (by `====`
   section, airport, category; the bookmark beside each row; seen ones folded),
@@ -2520,6 +2521,7 @@ flown but showing +24mins and giving me an amber caution"):
 | | Rule |
 |---|---|
 | an ARRIVAL estimated before it has left | the source's guess at the flying time, not a delay: TR536 was estimated out ON TIME and "in" 24 late, eight hours before it left. Until off blocks the IN is the OUT and the planned block (the logbook's 225 flights run a median 7 minutes UNDER it). Off on the pilot's stamp alone, it may only put the IN later |
+| an ARRIVAL that is the schedule over again | says nothing either (27 Dec 2026): TR536 had left 11 late and was still "in at 0105". On the owner's 44 flights 20 to 40 minutes late the schedule is 24 minutes out, the OUT and the block 10 |
 | a DEPARTURE estimated at the schedule | says nothing: it hid TR537's 45 minutes with TR536 in the air. Any other is believed, never before the aeroplane is in |
 | a source's "actual" times (`liveTimes`, `lib/lookup/live-times.ts`; 26 Dec 2026, all 73 Scoot flights that had gone) | the trackers and the flight's record give the TAKE-OFF, never the OUT: read as one, 69 of the 73 were ten minutes late or more, where 35 were. The flight-status page has the OUT from pushback on (73 of 73, and within 5 minutes of the owner's own on nine flights), so `flight/gates` asks it for every flight due out: `times.actualDeparture` is an OUT, `takeOff` the OFF, `landing` the ON, `actualArrival` an IN. Without it, the OUT is the take-off less 15 minutes and the IN the landing and 6 (`taxi.ts`, the medians of the owner's 173 flights). A landing with no IN is shown as "ON" |
 | still at the gate | due out, and the status page has not seen it go: no earlier than now (`times.atGateAt`) — TR435, 72 minutes past its time, was "estimated" on schedule by every source |
@@ -3260,7 +3262,7 @@ are a standing record kept whichever way the pilot decided and never
 "resolved", so counting them made the bell read 18 over changes the pilot had
 already approved. They live on the Discrepancies page's Comparisons tab. A
 note is named by its type's label (`DISCREPANCY_TYPE_CONFIG`), never the code
-(`pilot_flying_mismatch`), and the bell's link opens the Notes tab.
+(`pilot_flying_mismatch`), and each line of the bell opens its own flight or note, under To Check.
 
 #### Charts: only where there is something to plot
 
@@ -4083,7 +4085,7 @@ the authority on whether its duty exists.
 
 Roster is in no nav, tab picker or keep-alive list; a stored "roster" tab is
 folded into Logbook (`normaliseNavTabs`, `lib/utils/nav-tabs.ts`), as Account is
-into Settings and Discrepancies into Import. FDP lights the Logbook tab.
+into Settings. FDP lights the Logbook tab.
 
 ### ONE Calendar Panel (`components/calendar-panel.tsx`)
 
@@ -5030,9 +5032,14 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
   under DASHBOARD), then DATABASE (Aircraft, Airports, Crew, Notes), DUTY &
-  COMPLIANCE (Currencies, FDP) and SYSTEM (Settings, Import & Export, Bin,
-  Feedback). Account and Discrepancies have no row of their own
-  (`PAGE_PARENT`, 25 Dec 2026): a row in Settings and on Import & Export. A section whose one row
+  COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Settings, Import & Export, Bin,
+  Feedback). Account has no row of its own
+  (`PAGE_PARENT`, 25 Dec 2026): a row in Settings. DISCREPANCIES has its row back
+  in Duty & Compliance, and is a tab choice again (27 Dec 2026, the owner two
+  days after it went under Import & Export: "I don't see any discrepancies
+  navigation anymore"), with what waits there counted on it in amber
+  (`useDiscrepanciesAsking`: flights to check and open import notes, the one
+  count). A section whose one row
   carries its own name draws no heading (`heading: false`) — LOGBOOK over
   Logbook is one word twice, with a chevron hiding one row. A row's
   A row carries no description (25 Dec 2026). Headings are ONE
@@ -7344,7 +7351,8 @@ off" beside the Pixel. What changed, and the rules it leaves:
   (below 920, `useSplitBesideSidebar` — an iPad held upright) the main panel
   takes what is left (`oneBesideSidebar` → `data-main-full`, the group's
   720px floor off), and a record opened then closes the sidebar so its panel
-  comes back. With no bar, `--chrome-bottom` / `--deck-bottom` owe only the
+  comes back — on the TAP (`onRecordOpened`), the row already lit and a New form
+  (`showDetailPanel`) included; the detail's header region is hidden meanwhile. With no bar, `--chrome-bottom` / `--deck-bottom` owe only the
   home indicator from 720px (globals.css).
 - **EXPAND** (27 Dec 2026, the owner's yes): the first button of the detail's
   header while a record is open (`DetailLeading`, `components/detail-expand.tsx`;
@@ -7742,7 +7750,7 @@ logbook, and nothing is changed but by a tap.
 | conventions | LEARNED before used: "plus one" only where this logbook's turnarounds are so numbered, "leaves from where it landed" across rests only where it always has |
 | approaches | a leg flown with none logged where the legs flown round it have one (17 of the 20 nearest), or one logged as monitoring where the others have none (`approachesOutOfHabit`, 27 Dec 2026). Read off the legs AROUND it, a habit having a beginning: the owner logs them since March 2026. Never the last leg, still being finished. Nine real gaps in the owner's logbook |
 | tuned on | the owner's 363 flights: ONE hit beside those, the true one. A new kind or a looser threshold is run over them before it is kept: a check that cries wolf is switched off in the head |
-| says | at the top of the flight form, over the sealed rows (`FlightCheckBar`): the words, **It's Right**, and the correction where the evidence names one ("Use TR553", Undo; a signed flight asks first, a locked one is only told); Discrepancies › Notes › Check; Import & Export; the Summary's bell |
+| says | at the top of the flight form, over the sealed rows (`FlightCheckBar`): the words, **It's Right**, and the correction where the evidence names one ("Use TR553", Undo; a signed flight asks first, a locked one is only told), and under "no approach logged" the airport's runways, one tap for the ILS (`addMissingApproach`); Discrepancies › **To Check** (the first tab; it was the third, "Notes", which is also the pilot's route notes' page), a row swiped for Right; the sidebar's count; Import & Export; the Summary's bell, each opening its flight |
 | settled | "It's Right" is a resolved `detail_check` note under the check's own id (`check:<flight>:<kind>:<value>`), kept for good and on every device; the same flight is asked about again only for ANOTHER value |
 
 ### What is kept, and pages under pages (25 Dec 2026)
@@ -7754,7 +7762,7 @@ better idea how far back you need things".
 |---|---|
 | kept | `letGoOfExpired` (`lib/db/housekeeping.ts`), once a launch, after a pull that SUCCEEDED: the Bin 30 days, an accepted company figure and a handled import note 90, a briefing package 90 days from its flight or its import, and **the newest on each route for good** (`expiredBriefings`: it is what the next flight there is prepared from). Never the pilot's notes, flagged NOTAMs, an open note, a standing comparison, or a note raised once (`airport-code:`). Each window was swept only by the page that shows it, so a Bin never opened was never emptied. Said in Settings › Storage & Offline |
 | a flown flight with no brief | the page is its notes: nothing to "prepare" from (`flown`, `briefing/page.tsx`) |
-| Account, Discrepancies | `useParentBack`: Back goes to the page they were opened FROM (`pushedFrom` — the Summary's bell too), else the parent. The Discrepancies row says what is there (`discrepancyLine`); amber only for an open note |
+| Account, Discrepancies | `useParentBack`: Back goes to the page they were opened FROM (`pushedFrom` — the Summary's bell too), else the parent; Discrepancies, opened from the sidebar, keeps the drawer (`arrivedByPush`). The Discrepancies row says what is there (`discrepancyLine`); amber only for an open note |
 | Notes › Coming Up | a place with nothing written only where it is flown within 14 days (`listedPlaces`); the search finds the rest. Named by `placeName` |
 | a report's times on a flight with a remark | into BLANKS they are no conflict (`fillsBlank`): it waited unticked in the review and went unlogged. Over a figure that is there it is still asked, and a signed or locked flight always |
 
@@ -9040,6 +9048,9 @@ When making changes, be aware of these high-impact files:
 - Do not render the open record in the panel and the overlay as two copies, or anywhere but the one portal (`detailHost`); a turn of the phone loses whatever is half done on it. Its slots come before it in the tree
 - Do not give a sheet or full-screen surface a height the phone has only upright — look at it at 844 × 390 too (`sideways:`)
 - Do not take a flight's figures off with a change of type and say nothing
+- Do not wait for a selection to CHANGE to make room for the detail panel — `onRecordOpened`, on the tap; and a page whose + puts a form in the panel with nothing selected calls `showDetailPanel()`. On an iPad held upright with the sidebar open a tapped row lit and nothing opened, and every New form was out of sight (27 Dec 2026)
+- Do not believe a source's arrival that is the schedule over again (`estimateDutyIn`): off blocks late, the IN is the OUT and the planned block
+- Do not leave a page's checks or notes without a way to them in the sidebar, or call them "Notes": that is the page of route notes
 - Do not judge a document by the duty's REPORT alone: a duty that lands after midnight at home on its last valid day is flown on an expired one (`sectorPast`)
 - Do not let the device's own record of who is signed in run out, or delete itself: offline it is all there is
 - Do not put a signature on a flight without the figures it was put to (`figuresToSign`)

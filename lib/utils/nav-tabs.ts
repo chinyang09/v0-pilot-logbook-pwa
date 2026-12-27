@@ -17,15 +17,15 @@ const KNOWN: ReadonlySet<string> = new Set<NavTab>([
   "currencies",
   "settings",
   "fdp",
+  "discrepancies",
   "bin",
   "import",
 ])
 
-/** Tabs that are now part of another page: the roster is the logbook with its duties on, the others are a row there. */
+/** Tabs that are now part of another page: the roster is the logbook with its duties on, the account a row in Settings. */
 const FOLDED: Partial<Record<BottomNavTab, NavTab>> = {
   roster: "logbook",
   account: "settings",
-  discrepancies: "import",
 }
 
 /** Who fills a slot when fewer than two tabs survive. */

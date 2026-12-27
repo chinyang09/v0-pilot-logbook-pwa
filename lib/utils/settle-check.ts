@@ -10,23 +10,37 @@ import type { FlightLog } from "@/types/entities/flight.types"
 
 const refresh = () => Promise.all([mutate(CACHE_KEYS.flights), mutate(CACHE_KEYS.discrepancies)])
 
+/** A signed flight is asked about first. */
+const signedToo = async (flight: FlightLog, label: string): Promise<boolean> =>
+  !flight.signature ||
+  appConfirm({
+    title: `${label}?`,
+    message: `${flight.flightNumber || "This flight"} is signed by ${flight.signature.signerName || "the captain"}. The signature stays.`,
+    confirmLabel: label,
+  })
+
 /** Take the correction. A signed flight is asked about first; a locked one is not offered it. */
 export async function takeFix(flight: FlightLog, check: FlightCheck): Promise<void> {
   if (!check.fix || flight.isLocked) return
-  if (flight.signature) {
-    const yes = await appConfirm({
-      title: `${check.fix.label}?`,
-      message: `${flight.flightNumber || "This flight"} is signed by ${flight.signature.signerName || "the captain"}. The signature stays.`,
-      confirmLabel: check.fix.label,
-    })
-    if (!yes) return
-  }
+  if (!(await signedToo(flight, check.fix.label))) return
   const patch = check.fix.patch
   const before = Object.fromEntries(Object.keys(patch).map((k) => [k, flight[k as keyof FlightLog] ?? ""])) as Partial<FlightLog>
   if (!(await updateFlight(flight.id, patch))) return
   await refresh()
   showUndoToast(`${flight.flightNumber || "Flight"} · ${check.fix.label.replace(/^Use /, "now ")}`, async () => {
     await updateFlight(flight.id, before)
+    await refresh()
+  })
+}
+
+/** The approach a leg flown was logged without, on the runway tapped: an ILS, as the form's own row writes it. */
+export async function addMissingApproach(flight: FlightLog, runway: string): Promise<void> {
+  if (flight.isLocked || flight.approaches?.length || !(await signedToo(flight, `Add ILS ${runway}`))) return
+  const approach = { id: `approach-${Date.now()}`, type: "ILS" as const, category: "precision" as const, runway, airport: flight.arrivalIcao }
+  if (!(await updateFlight(flight.id, { approaches: [approach] }))) return
+  await refresh()
+  showUndoToast(`ILS ${runway} added to ${flight.flightNumber || "the flight"}`, async () => {
+    await updateFlight(flight.id, { approaches: [] })
     await refresh()
   })
 }

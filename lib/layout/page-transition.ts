@@ -72,6 +72,15 @@ export function pushedFrom(path: string): string | null {
   return null
 }
 
+/**
+ * Whether the page now mounting at `path` was reached FROM another: a push
+ * just stated, or one still open. Read as it mounts, before the route change
+ * is decided, so its header is right in its first frame.
+ */
+export function arrivedByPush(path: string): boolean {
+  return pushedFrom(path) !== null || (stated?.kind === "push" && Date.now() - stated.at < STATED_FOR_MS)
+}
+
 /* ── Which way along the bar ─────────────────────────────────────────── */
 
 /**
