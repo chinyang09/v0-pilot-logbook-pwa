@@ -1385,6 +1385,20 @@ textarea:focus-within {
 .header-bar-grid-main:has([data-search-mode]) > [data-header-title]:not([data-fly]) {
   visibility: hidden;
 }
+/* Beside an open sidebar there is no drawer in the leading slot, so the title
+   stands where the search's own ‹ comes, short of where the field begins: it
+   was read through and round the button ("Airpo‹", the owner's iPad, 28 Dec
+   2026). There it goes, with the actions beside it, and comes back as the
+   field closes; and a field with no ‹ (applied) starts at the row's edge. */
+.header-bar-grid-main > [data-header-title] {
+  transition: opacity 60ms linear;
+}
+.header-bar-grid-main[data-no-drawer]:has([data-search-mode]) > [data-header-title] {
+  opacity: 0;
+}
+.header-bar-grid-main:has(> :first-child:empty) > [data-header-actions]:has(> [data-search-mode]) {
+  padding-left: 0;
+}
 [data-header-actions]:has([data-search-mode="editing"]) > :not([data-search-mode]) {
   display: none;
 }

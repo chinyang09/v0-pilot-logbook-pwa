@@ -17,6 +17,7 @@ import { HeaderIconButton } from "@/components/ui/header-controls"
 import { useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useDesktopDetailCloseHandler } from "@/lib/layout/panel-mode"
 import { PANEL_EASE_CSS, PANEL_MS } from "@/lib/motion"
+import { slide } from "@/lib/layout/slide"
 
 /** Whether the detail shows a record — `DetailPanelContent`'s own answer. */
 function useDetailFilled(): boolean {
@@ -90,7 +91,7 @@ export function useExpandSlide(areaRef: React.RefObject<HTMLElement | null>, wid
     const opts = { duration: PANEL_MS, easing: PANEL_EASE_CSS }
     const header = area.querySelector<HTMLElement>("[data-detail-region]")
     header?.setAttribute("data-sliding", "")
-    const anims = [detail, header].filter((el) => el !== null).map((el) => el.animate(frames, opts))
+    const anims = [detail, header].filter((el) => el !== null).map((el) => slide(el, frames, opts))
     running.current = anims
     const end = () => {
       if (running.current !== anims) return

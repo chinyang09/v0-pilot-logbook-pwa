@@ -1,6 +1,10 @@
 "use client"
 
 import { useEffect, useRef } from "react"
+import { onSlide } from "@/lib/layout/slide"
+
+/** The thumb's fade out. */
+const FADE_MS = 250
 
 /**
  * Native-style overlay scroll indicator, inset below the floating header.
@@ -49,7 +53,7 @@ export function ScrollIndicator() {
       "border-radius:2px",
       "background:color-mix(in srgb, var(--foreground) 35%, transparent)",
       "opacity:0",
-      "transition:opacity 250ms ease",
+      `transition:opacity ${FADE_MS}ms ease`,
       "pointer-events:none",
       // Under the floating chrome (header z-99, nav pill z-100) and every
       // dialog, so it can never sit on top of a modal.
@@ -143,6 +147,16 @@ export function ScrollIndicator() {
       // The slide has landed: one last read puts the thumb on the final edge.
       if (moving === 0 && visible) measureBox()
     }
+    // The shell's own slides (the sidebar's push, the detail expanding) are
+    // animations, which fire no transition event. The panel changes SIZE in
+    // the commit that starts one, so the observer below read it mid-slide and
+    // the thumb stayed there, down the middle of the figures, until it faded
+    // (the owner's iPad, 28 Dec 2026: Show Both Panels).
+    const offSlide = onSlide((running) => {
+      moving = Math.max(0, moving + (running ? 1 : -1))
+      if (running) startFollowing()
+      else if (moving === 0 && visible) measureBox()
+    })
 
     const update = () => {
       raf = 0
@@ -215,11 +229,15 @@ export function ScrollIndicator() {
       window.clearTimeout(hideTimer)
       hideTimer = window.setTimeout(() => {
         thumb.style.opacity = "0"
-        thumb.style.willChange = ""
-        visible = false
-        // An end that never arrived (an element removed mid-transition) must
-        // not leave every later fling following the box.
-        moving = 0
+        // Followed until it has faded: let go of here, one still fading as a
+        // slide began stood where the slide found it.
+        hideTimer = window.setTimeout(() => {
+          thumb.style.willChange = ""
+          visible = false
+          // An end that never arrived (an element removed mid-transition)
+          // must not leave every later fling following the box.
+          moving = 0
+        }, FADE_MS)
       }, 800)
       if (!visible) {
         visible = true
@@ -250,6 +268,7 @@ export function ScrollIndicator() {
 
     return () => {
       visible = false
+      offSlide()
       scroller.removeEventListener("scroll", onScroll)
       window.removeEventListener("resize", measureBox)
       window.removeEventListener("orientationchange", measureBox)

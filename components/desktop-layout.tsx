@@ -516,6 +516,10 @@ function AppShellContent({ children }: AppShellProps) {
               // panel below it is.
               className="header-bar-grid header-bar-grid-main h-full min-w-0 cursor-pointer"
               inert={detailWide}
+              // No drawer in this slot (the open sidebar has its own), so the
+              // title starts where the search's ‹ comes: it steps aside while a
+              // search is open (globals.css).
+              data-no-drawer={isDesktop && sidebarOpen ? "" : undefined}
               // Beside the detail, the main panel's width; with the detail
               // stowed (or on a phone), the whole row.
               style={isDesktop && !detailStowed ? { width: "var(--header-main-w)", flex: "none" } : { flex: "1 1 0%" }}

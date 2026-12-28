@@ -4570,6 +4570,9 @@ nothing to step aside, and the hook and the mask are gone.
   the scroll, which is what made it read as a stray line rather than a
   misplaced scrollbar.
 
+  The push is an animation now, which fires no transition event: `onSlide`
+  starts and ends the following, and the thumb is followed until it has faded.
+
   Re-reading on scroll frames alone still leaves a visible flash, because the
   morph takes ~300ms during which there is no scroll at all — so `follow()` is
   a rAF that tracks the box while a `transitionrun` OUTSIDE the scroller is
@@ -4973,10 +4976,13 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   once; no control transitions its `box-shadow` or `border-radius`. The
   desktop sidebar's PUSH is a transform (Dec 2026, `usePushShift`,
   `hooks/use-push-shift.ts`): the spacer takes its width ONCE and the content
-  area (and the signature pad's region) slides — opening, it keeps its old
-  layout and slides across, its far edge passing off the screen as it did,
-  and takes the new layout as the slide ends; closing, it takes the new layout
-  at once and slides home from where it stood. What sits on the SCREEN over
+  area slides from where it stood, in its new layout from the first frame both
+  ways. The sidebar, the content it pushes and the detail expanding move
+  through ONE `slide()` (`lib/layout/slide.ts`, 28 Dec 2026): held on its first
+  keyframe until the commit is drawn, a commit's slides let go in the same
+  frame. Started inside the commit, most of the 200ms was gone before anything
+  was drawn on an iPad, and the sidebar (then a CSS transition) set off frames
+  after the content, which ran well ahead of it. What sits on the SCREEN over
   a pushed box rides the push too: each push is announced (`onPushShift`),
   and the Flight Deck's open card, portalled to the body and placed from the
   grid's LAYOUT box, is moved for the slide by how far the grid is DRAWN from
@@ -8724,6 +8730,9 @@ When making changes, be aware of these high-impact files:
 - Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~60ms crossfade with the header still; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
+- Do not move the sidebar, what it pushes or the detail expanding with an animation of its own — `slide()`; and do not place anything on the screen over a panel without following `onSlide` (the scroll thumb stood down the middle of the figures after Show Both Panels)
+- Do not leave the header's title in place under an open search where the leading slot holds no drawer (`data-no-drawer`, the sidebar open): the ‹ comes where the title starts, and the field does not reach that far
+- Do not show an answer a live query has not given for THIS record yet — `useLiveQuery` keeps the last one while its deps change: key the row by the record and say nothing until it answers (`ReportRow` flashed a report time on return legs)
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
 - Do not derive the sidebar's open height from `window.innerHeight` — use `calc(100% - …)`, which for a fixed element resolves against `body` (its containing block, via the transform above), the compensated shell. The measured version came out taller than the visible page on iPad Safari in portrait and overshot both ends. Subtract BOTH safe-area insets: one morph is top-anchored and the other bottom-anchored, and each still has to clear the other end
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
