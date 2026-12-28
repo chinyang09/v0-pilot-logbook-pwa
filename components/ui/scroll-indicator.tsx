@@ -150,7 +150,7 @@ export function ScrollIndicator() {
     // The shell's own slides (the sidebar's push, the detail expanding) are
     // animations, which fire no transition event. The panel changes SIZE in
     // the commit that starts one, so the observer below read it mid-slide and
-    // the thumb stayed there, down the middle of the figures, until it faded
+    // the thumb stayed there, over the figures, until it faded
     // (the owner's iPad, 28 Dec 2026: Show Both Panels).
     const offSlide = onSlide((running) => {
       moving = Math.max(0, moving + (running ? 1 : -1))
