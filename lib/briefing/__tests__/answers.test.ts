@@ -5,7 +5,7 @@ import { parseBriefing } from "../parse"
 import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
-import { applies, atTimes, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
+import { applies, atTimes, enrouteWindow, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
 import { firOfAirport, firsOf } from "../firs"
 import type { Briefing } from "../types"
@@ -20,6 +20,7 @@ const tr124 = load("tr124-wsss-zgha")
 const tr125 = load("tr125-zgha-wsss")
 const tr438 = load("tr438-wsss-wbgg")
 const tr552 = load("tr552-wsss-vvts")
+const HOUR = 3_600_000
 const z = (s: string) => Date.parse(`${s}:00Z`)
 
 describe("EXTRA, as INIT B works it out", () => {
@@ -145,6 +146,55 @@ describe("what matters to the flight", () => {
     const friday = { ...tr125, flight: { ...tr125.flight, date: "2026-12-25" } }
     expect(significantNotams(friday).find((s) => s.why === "Destination")).toMatchObject({ severity: "stop" })
     expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toContain("Runway 02C/20C closed · planned")
+  })
+
+  it("says when it shuts, where it is open as the flight is due there (TR134's Changsha)", () => {
+    const base = tr125.notams.items[0]
+    const item = (id: string, location: string, text: string, from: string, to: string, category = "RUNWAY") => ({ ...base, key: `${location}${id}`, id, location, category, text, schedule: "", fromMs: z(from), toMs: z(to) })
+    // Due at WSSS 2050Z on the 23rd.
+    const at = (items: (typeof base)[], rwys = {}) => significantNotams({ ...tr125, notams: { ...tr125.notams, items } }, rwys).filter((s) => s.why === "Destination").map((s) => [s.headline, s.severity])
+    const C = "RWY 02C/20C CLSD DUE TO MAINT."
+    expect(at([item("1", "WSSS", C, "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Runway 02C/20C closes 2115Z · planned", "caution"]])
+    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T20:32")])).toEqual([["Runway 02C/20C closed until 2032Z · planned", "caution"]])
+    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T21:15")])).toEqual([["Runway 02C/20C closed · planned", "stop"]])
+    expect(at([item("1", "WSSS", "AD CLSD DUE WIP", "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Aerodrome closes 2115Z", "caution"]])
+    // Two NOTAMs, a runway each, the same hour: there is nowhere left, and either alone never said so.
+    const both = (from: string) => [item("1", "WSSS", C, from, "2026-12-24T01:00"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", from, "2026-12-24T01:00")]
+    expect(at(both("2026-12-23T21:15"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways close 2115Z", "caution"]])
+    expect(at(both("2026-12-23T18:00"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways closed", "stop"]])
+    // In turns there is always one.
+    const turns = [item("1", "WSSS", C, "2026-12-23T18:00", "2026-12-23T20:10"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", "2026-12-23T21:15", "2026-12-24T01:00")]
+    expect(at(turns, { WSSS: ["02L/20R", "02C/20C"] }).map((x) => x[1])).not.toContain("stop")
+    expect(at(turns, { WSSS: ["02L/20R", "02C/20C"] })[0][0]).toBe("Runway 02C/20C closed until 2010Z · planned")
+  })
+
+  it("picks what names the route's airway or the planned runway's approach (TR134)", () => {
+    const base = tr125.notams.items[0]
+    const one = (location: string, text: string, category = "") => significantNotams({ ...tr125, notams: { ...tr125.notams, items: [{ ...base, key: "k", id: "1A1/26", location, category, text, schedule: "", fromMs: 0, toMs: null }] } }).map((s) => [s.why, s.severity, s.fuel])
+    const airway = tr125.route.text.split(" ").find((t) => /^[A-Z]\d{3}$/.test(t))!
+    const over = [...firsOf(tr125)].find((f) => f !== "WSJC")!
+    const call = (a: string) => `ALL ACFT VIA RTE ${a}, R474 ADZ CTC ACC PRI FREQ 126.500MHZ DUE TO RADIO FREQ INTERFERENCE`
+    expect(one(over, call(airway))).toEqual([["On route", "caution", false]])
+    expect(one(over, call("B999"))).toEqual([])
+    expect(one("RPHI", call(airway))).toEqual([])
+    // The planned runway's DME out, and the approach flown on another: not the other runway's.
+    const AP = "APPROACH PROCEDURE"
+    expect(one("WSSS", "RWY02C DME 'IOW' CH36X U/S.", AP)).toEqual([["Destination", "caution", false]])
+    expect(one("WSSS", "RWY20R DME 'IAQ' CH48X U/S DUE TO WIP.", AP)).toEqual([])
+    expect(one("WSSS", "ILS/DME Y RWY02C,RNAV ILS/DME Z RWY02C APPROACH PROCEDURE USE LONGZAOCUN DME 'LCZ'CH27X PROVIDES DISTANCE INFORMATION.", AP)).toEqual([["Destination", "note", false]])
+  })
+
+  it("reads an airport along the way over the hour it is passed", () => {
+    const clock = flightClock(tr124)!
+    const first = tr124.navlog.find((p) => !p.fir && p.elapsedMin > 30)!
+    const [from, to] = enrouteWindow(tr124, clock, { lat: first.lat, lon: first.lon })
+    expect([from, to]).toEqual([clock.depMs, clock.depMs + (first.elapsedMin + 60) * 60_000])
+    expect(enrouteWindow(tr124, clock, undefined)).toEqual([clock.depMs, clock.arrMs])
+    // Shut for the night two hours after it is passed: no news for this flight.
+    const shut = { ...tr124.notams.items[0], key: "k", id: "1A4861/26", location: "WMKD", category: "AIRPORT", section: "Enroute Airport(s)", text: "AD CLSD.", schedule: "", fromMs: to + HOUR, toMs: clock.arrMs + 12 * HOUR }
+    const b = { ...tr124, notams: { ...tr124.notams, items: [shut] } }
+    expect(significantNotams(b)).toMatchObject([{ headline: "Aerodrome closed", why: "En route airport" }])
+    expect(significantNotams(b, {}, { WMKD: { lat: first.lat, lon: first.lon } })).toEqual([])
   })
 
   it("leaves a closure outside the flight's time out", () => {

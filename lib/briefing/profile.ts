@@ -8,7 +8,7 @@
 
 import { firOfAirport, firsOf } from "./firs"
 import type { FrequencyPoint } from "./frequencies"
-import type { Briefing } from "./types"
+import type { Briefing, NavPoint } from "./types"
 
 export interface ProfilePoint {
   name: string
@@ -42,8 +42,36 @@ export interface FlightProfile {
 /** Minutes a step climb takes, a thousand feet. */
 const STEP_MIN_PER_1000 = 2
 
-export function flightProfile(b: Briefing): FlightProfile | null {
+/**
+ * The nav log with the levels it has none for. A brief read before 28 Dec 2026
+ * has a blank at every point whose MSA is 10,000 ft or more (`readNavlog`), and
+ * a step over high ground went with it: it is the level the route FILES there,
+ * else the one held before. Only in the cruise; a level that is printed stands.
+ */
+export function withCruiseLevels(b: Briefing): NavPoint[] {
   const log = b.navlog
+  const isLevel = (p: NavPoint) => /^\d{2,3}$/.test(p.level)
+  const toc = log.findIndex((p) => p.name === "TOC")
+  const first = log.findIndex((p, i) => i > toc && !p.fir && isLevel(p))
+  const last = log.findLastIndex((p) => !p.fir && isLevel(p))
+  if (first < 0 || !log.some((p, i) => i > first && i < last && !p.level)) return log
+  const steps = (b.route.levels ?? []).map((l) => ({ fl: l.fl, from: l.at ? log.findIndex((p) => p.name === l.at) : -1 })).filter((l, i) => i === 0 || l.from >= 0)
+  let held = log[first].level
+  return log.map((p, i) => {
+    if (i < first || i > last) return p
+    if (p.level) {
+      if (isLevel(p)) held = p.level
+      return p
+    }
+    // Reached AT a point, so taken up at the one before it: the step filed at this point is not this point's.
+    const filed = steps.findLast((l) => l.from < i)
+    if (filed) held = String(filed.fl)
+    return { ...p, level: held }
+  })
+}
+
+export function flightProfile(b: Briefing): FlightProfile | null {
+  const log = withCruiseLevels(b)
   const last = log[log.length - 1]
   if (!last || last.elapsedMin < 10) return null
   const total = last.elapsedMin

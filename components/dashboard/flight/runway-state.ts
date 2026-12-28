@@ -27,6 +27,16 @@ const endsOf = (geometry: RunwayGeo[] | null | undefined): RunwayEnd[] => runway
 /** An airport's runway ends as the tile and card draw them — for the tile's edge, which must agree with them. */
 export const runwayEndsAt = (brief: FlightBrief, icao: string) => endsOf(brief.runways[icao])
 
+/** The runways the OFPs plan there, a landing's before a departure's. */
+export function plannedRunwaysAt(brief: FlightBrief, icao: string): string[] {
+  const at = (end: "arr" | "dep") =>
+    (brief.duty?.legs ?? []).flatMap((leg, i) => {
+      const plan = brief.plannedRoutes?.[i]
+      return plan && (end === "arr" ? leg.arrivalIcao : leg.departureIcao) === icao ? [end === "arr" ? plan.arrRunway : plan.depRunway] : []
+    })
+  return [...at("arr"), ...at("dep")].filter(Boolean)
+}
+
 /**
  * One airport's runways and which are in use, for the tile and the card
  * alike: the same SWR key, so both read one look at the traffic. `reading`:
@@ -41,7 +51,7 @@ export function useAirportRunways(brief: FlightBrief, icao: string, metarRaw: st
   // a flag here (or a field of the brief) the page hiding redrew the tiles.
   const inUse = useRunwayInUse(a && hasCoordinates(a) ? a : null, geometry, ends, reading)
   const c = metarRaw ? metarConditions(metarRaw) : null
-  const shown = runwayShown(ends, c?.windDir ?? null, c?.windKt, inUse)
+  const shown = runwayShown(ends, c?.windDir ?? null, c?.windKt, inUse, plannedRunwaysAt(brief, icao))
   return { geometry, ends, inUse, ...shown }
 }
 

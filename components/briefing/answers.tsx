@@ -27,6 +27,8 @@ import { lookup } from "@/lib/lookup/client"
 import { FormSection } from "@/components/ui/form-section"
 import { useAirportByIcao } from "@/hooks/data"
 import { useRunwayLists } from "@/hooks/use-runways"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
+import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { useMinute } from "@/hooks/use-minute"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
@@ -36,7 +38,7 @@ import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type
 import { atTimes, flightClock, relevantIntams, significantNotams, type FlightClock, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
 import { reflowLines } from "@/lib/briefing/notam-text"
-import type { Briefing, Intam } from "@/lib/briefing/types"
+import { stationsOf, type Briefing, type Intam } from "@/lib/briefing/types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { Blocks, Fold, useBriefingWeather } from "./parts"
 import { useAirportCode } from "@/hooks/use-airport-code"
@@ -184,12 +186,16 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const wx = useBriefingWeather(b)
   const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
-  const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
-  const runways = useRunwayLists(ends)
+  // The runways of every airport it could land at: an alternate with both of its shut has none.
+  const landings = React.useMemo(() => [...new Set([b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)])].filter(Boolean), [b])
+  const runways = useRunwayLists(landings)
+  const enroute = React.useMemo(() => stationsOf(b).filter((s) => s.role === "enroute").map((s) => s.icao), [b])
+  const places = useAirportsByIcao(enroute)
+  const positions = React.useMemo(() => Object.fromEntries([...places].flatMap(([id, p]) => (hasCoordinates(p) ? [[id, { lat: p.latitude, lon: p.longitude }]] : []))), [places])
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
-  const verdicts = React.useMemo(() => flightWeather(b, wx.briefs), [b, wx.briefs])
-  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(runways).map(([id, all]) => [id, all.map((r) => r.id)]))), [b, runways])
+  const verdicts = React.useMemo(() => flightWeather(b, wx.briefs, positions), [b, wx.briefs, positions])
+  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(runways).map(([id, all]) => [id, all.map((r) => r.id)])), positions), [b, runways, positions])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)
     return t ? routeSigmets(b, t.depMs, t.arrMs) : []

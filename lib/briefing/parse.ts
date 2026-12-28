@@ -364,8 +364,19 @@ export function readNavlog(lines: string[]): NavPoint[] {
     const isa = t.length && /^[PM]\d{2}$/.test(t[t.length - 1]) ? signed(t.pop()) : null
     if (t.length && /^\d{3}$/.test(t[t.length - 1])) t.pop() // the track
     // From the front: MSA, then the leg distance, then the level.
+    // Whatever stands before the leg distance and its level is the MSA. Read
+    // as three bare digits, every point over high ground lost it, its distance
+    // AND its level: TR134's descent to 10,700 m at BIDRU and the climb back
+    // at VEDPO were on no page (28 Dec 2026). The print over 10,000 ft has not
+    // been seen, so any mark on it, before or after, is let through.
     let msa: number | null = null
-    if (t.length >= 2 && /^\d{3}$/.test(t[0]) && /^\d{4}$/.test(t[1])) msa = Number(t.shift()) * 100
+    if (t.length && /^\D?\d{3}\D?\d{4}$/.test(t[0]) && /^(CLB|DSC|\d{3})$/.test(t[1] ?? "")) t.splice(0, 1, t[0].slice(0, -4), t[0].slice(-4))
+    const legAt = t.findIndex((x, k) => k <= 2 && /^\d{4}$/.test(x) && /^(CLB|DSC|\d{3})$/.test(t[k + 1] ?? ""))
+    const before = t.slice(0, Math.max(0, legAt)).join("").match(/^\D{0,2}(\d{3})\D{0,2}$/)
+    if (before) {
+      msa = Number(before[1]) * 100
+      t.splice(0, legAt)
+    } else if (t.length >= 2 && /^\d{3}$/.test(t[0]) && /^\d{4}$/.test(t[1])) msa = Number(t.shift()) * 100
     const leg = t.length && /^\d{4}$/.test(t[0]) ? Number(t.shift()) : null
     const level = t.length && /^(CLB|DSC|\d{3})$/.test(t[0]) ? t.shift()! : ""
     const name = head[1]

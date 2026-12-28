@@ -552,7 +552,12 @@ function AppShellContent({ children }: AppShellProps) {
                 // panel beside the sidebar, a full-width page) its buttons
                 // stand past the screen's edge: hidden, or a keyboard's Tab
                 // reaches them and scrolls the whole shell across.
-                className={cn("header-bar-grid header-bar-grid-detail h-full min-w-0 cursor-pointer", detailWide ? "absolute inset-0 z-[3] bg-[var(--chrome)] px-4" : "flex-1 pl-7", !detailWide && (oneBesideSidebar || mainFullWidth) && "invisible")}
+                // `relative` ALWAYS: it is what its title is placed against
+                // (`offsetParent`, header-title.tsx). Without it that was the
+                // whole row, except while the slide back gave this a transform
+                // — measured then, the title landed on the list's own title
+                // once it ended (the owner's iPad, 28 Dec 2026).
+                className={cn("header-bar-grid header-bar-grid-detail h-full min-w-0 cursor-pointer", detailWide ? "absolute inset-0 z-[3] bg-[var(--chrome)] px-4" : "relative flex-1 pl-7", !detailWide && (oneBesideSidebar || mainFullWidth) && "invisible")}
                 data-detail-region
                 onClick={(e) => { if (e.target === e.currentTarget) scrollDetailToTop() }}
               >

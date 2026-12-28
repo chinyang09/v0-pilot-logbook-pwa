@@ -142,6 +142,7 @@ export function runwayShown(
   windDir: number | null | undefined,
   windKt: number | undefined,
   inUse: RunwaysInUse | null | undefined,
+  planned: readonly string[] = [],
 ): { landing: RunwayUse | null; departing: RunwayUse | null; favoured: WindOnRunway | null } {
   const asUse = (a: RunwaysInUse["arrivals"][number] | undefined): RunwayUse | null => {
     if (!a) return null
@@ -152,7 +153,7 @@ export function runwayShown(
   }
   const landing = asUse(inUse?.arrivals[0])
   const departing = asUse(inUse?.departures[0])
-  return { landing, departing, favoured: landing || departing ? null : favouredRunway(ends, windDir, windKt) }
+  return { landing, departing, favoured: landing || departing ? null : favouredRunway(ends, windDir, windKt, planned) }
 }
 
 /** The arrivals the reference-point reading finds, in the shape the threshold reading gives. */
