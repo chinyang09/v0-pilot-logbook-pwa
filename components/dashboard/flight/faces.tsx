@@ -14,7 +14,7 @@ import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
 import { takeSchedule } from "@/lib/utils/take-schedule"
 import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
 import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
-import { runwayEndsAt } from "./runway-state"
+import { plannedRunwaysAt, runwayEndsAt } from "./runway-state"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
@@ -1937,7 +1937,7 @@ export function favouredAt(brief: FlightBrief, icao: string): WindOnRunway | nul
   const raw = brief.weather.briefs.find((b) => b.station === icao)?.metar?.raw
   if (!raw) return null
   const c = metarConditions(raw)
-  return favouredRunway(runwayEndsAt(brief, icao), c.windDir ?? null, c.windKt)
+  return favouredRunway(runwayEndsAt(brief, icao), c.windDir ?? null, c.windKt, plannedRunwaysAt(brief, icao))
 }
 
 /* ── Currency and limits ─────────────────────────────────────────────────── */

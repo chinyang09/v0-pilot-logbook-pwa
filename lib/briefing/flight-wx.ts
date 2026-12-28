@@ -8,15 +8,16 @@
  * | departure | the scheduled off ± 1h |
  * | destination | the scheduled on ± 1h |
  * | alternate | the arrival plus its diversion ± 1h, against its own minima |
- * | en route (diverts) | the whole flight |
+ * | en route (diverts) | an hour either side of passing it (`enrouteWindow`) |
  *
  * A TAF that does not reach that time is said as "not covered" — never as
  * nothing forecast. Pure.
  */
 
 import { alternateConcerns, type AlternateConcern } from "./alternate-wx"
-import { flightClock } from "./significant"
+import { enrouteWindow, flightClock } from "./significant"
 import { stationsOf, type Briefing } from "./types"
+import type { LatLon } from "@/lib/utils/geo"
 import type { StationBrief } from "@/lib/weather/brief"
 
 export type WxRole = "departure" | "destination" | "alternate" | "enroute"
@@ -56,7 +57,7 @@ export const endsWeather = (f: { dep: string; arr: string; depMs: number; arrMs:
   verdictOf(briefs, f.arr, "destination", f.arrMs - HOUR, f.arrMs + HOUR),
 ]
 
-export function flightWeather(b: Briefing, briefs: readonly StationBrief[]): StationVerdict[] {
+export function flightWeather(b: Briefing, briefs: readonly StationBrief[], positions: Readonly<Record<string, LatLon | undefined>> = {}): StationVerdict[] {
   const clock = flightClock(b)
   if (!clock) return []
   const { depMs, arrMs } = clock
@@ -70,7 +71,7 @@ export function flightWeather(b: Briefing, briefs: readonly StationBrief[]): Sta
     const at = arrMs + (m ? (Number(m[1]) * 60 + Number(m[2])) * 60_000 : 0)
     put(a.icao, "alternate", at - HOUR, at + HOUR, a.minima)
   }
-  for (const s of stationsOf(b)) if (s.role === "enroute") put(s.icao, "enroute", depMs, arrMs)
+  for (const s of stationsOf(b)) if (s.role === "enroute") put(s.icao, "enroute", ...enrouteWindow(b, clock, positions[s.icao]))
   return out
 }
 

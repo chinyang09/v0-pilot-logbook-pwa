@@ -432,16 +432,22 @@ export async function addCustomAirport(airport: Omit<Airport, "id"> & { icao: st
 // ============================================
 
 /**
- * Toggle airport favorite status
+ * Mark the given airports as favourites, and others as not. The list itself is
+ * the pilot's settings (`lib/db/stores/user/favorite-airports.ts`); a row only
+ * carries the mark, so the airports list reads it with everything else.
  */
-export async function toggleAirportFavorite(icao: string): Promise<boolean> {
-  const airport = await referenceDb.airports.get(icao.toUpperCase())
-  if (!airport) return false
-
-  const newStatus = !airport.isFavorite
-  await referenceDb.airports.update(icao.toUpperCase(), { isFavorite: newStatus })
+export async function markAirportFavorites(on: readonly string[], off: readonly string[]): Promise<void> {
+  if (on.length + off.length === 0) return
+  await referenceDb.transaction("rw", referenceDb.airports, async () => {
+    for (const icao of on) await referenceDb.airports.update(icao, { isFavorite: true })
+    for (const icao of off) await referenceDb.airports.update(icao, { isFavorite: false })
+  })
   airportsRevision++
-  return newStatus
+}
+
+/** The rows marked, by reading the table: only for a device that never kept the list. */
+export async function markedAirportFavorites(): Promise<string[]> {
+  return (await referenceDb.airports.filter((a) => a.isFavorite === true).toArray()).map((a) => a.icao)
 }
 
 // ============================================

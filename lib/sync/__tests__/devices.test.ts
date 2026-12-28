@@ -249,6 +249,69 @@ describe("what the phone was not told", () => {
   })
 })
 
+describe("a device a month behind, on a link that drops half way", () => {
+  /** Two devices with twelve flights, one purged elsewhere, forty days on. */
+  async function behind() {
+    const [phone, ipad] = [await boot("phone"), await boot("ipad")]
+    const ids: string[] = []
+    for (let i = 1; i <= 12; i++) ids.push((await phone.flights.addFlight(flight({ date: `2026-11-${String(i).padStart(2, "0")}` }))).id)
+    await phone.sync()
+    await ipad.sync()
+    await phone.flights.permanentlyDeleteFlight(ids[0])
+    await phone.sync()
+    const later = 40 * 86_400_000
+    vi.spyOn(Date, "now").mockImplementation(() => realNow() + later + skew)
+    ;(server.db as { collection: (n: string) => { docs: Json[] } }).collection("deletions").docs.length = 0
+    for (const d of [phone, ipad]) await d.userDb.userSession.update("current", { expiresAt: realNow() + later * 2 })
+    return { phone, ipad, ids }
+  }
+  const whole = async (d: Device) => ((await d.userDb.syncMeta.get("lastSync")) as { lastSyncAt?: number } | undefined)?.lastSyncAt !== 0
+
+  it("keeps what it has until all of it has arrived, then lets go of what is gone", async () => {
+    const { ipad, ids } = await behind()
+    // The answer that says "start again" gets through; the next one does not.
+    const send = globalThis.fetch
+    let asks = 0
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      if (url === "/api/sync" && ++asks === 2) throw new TypeError("network")
+      return send(url, init as never)
+    })
+    expect(await ipad.sync()).toMatchObject({ ok: false })
+    expect(await ipad.userDb.flights.count()).toBe(12)
+    expect(await whole(ipad)).toBe(false)
+
+    // A flight added here meanwhile, pushed in the same cycle as the rest comes down.
+    const mine = await ipad.flights.addFlight(flight({ date: "2027-01-20", flightNumber: "TR999" }))
+    expect(await ipad.sync()).toMatchObject({ ok: true })
+    expect(await whole(ipad)).toBe(true)
+    const held = new Set((await ipad.userDb.flights.toArray()).map((f) => f.id))
+    expect(held.has(ids[0])).toBe(false)
+    expect(held.has(mine.id)).toBe(true)
+    expect(held.size).toBe(12)
+    // Finished: the next purge elsewhere comes as a tombstone, not as another sweep.
+    expect((await ipad.userDb.syncMeta.get("resync"))?.value).toBeNull()
+  })
+
+  it("remembers what has come when the app is closed between two pages", async () => {
+    const { ipad, ids } = await behind()
+    const send = globalThis.fetch
+    let asks = 0
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      if (url !== "/api/sync") return send(url, init as never)
+      // Four flights a page, and nothing after the second.
+      if (++asks === 4) throw new TypeError("network")
+      return send(url, { ...init, body: JSON.stringify({ ...JSON.parse(init.body), limit: 4 }) } as never)
+    })
+    await ipad.sync()
+    expect(await ipad.userDb.flights.count()).toBe(12)
+    const { value } = (await ipad.userDb.syncMeta.get("resync")) as { value: Record<string, string[]> }
+    expect(value.flights.length).toBeGreaterThan(0)
+    expect(value.flights.length).toBeLessThan(11)
+    await ipad.sync()
+    expect((await ipad.userDb.flights.toArray()).map((f) => f.id).sort()).toEqual(ids.slice(1).sort())
+  })
+})
+
 describe("another pilot's session on this phone", () => {
   it("takes nothing of this logbook, and the edit waits here", async () => {
     const a = await boot("a")

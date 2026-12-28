@@ -29,7 +29,7 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { cn } from "@/lib/utils"
-import { filedMetres, metresText } from "@/lib/briefing/profile"
+import { filedMetres, metresText, withCruiseLevels } from "@/lib/briefing/profile"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { IntamRows } from "./answers"
 import { NotamRow } from "./notam-row"
@@ -474,7 +474,7 @@ function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
           <span className="text-right">Fuel t</span>
         </div>
         <div className="py-1">
-          {b.navlog.map((p, i) => (
+          {withCruiseLevels(b).map((p, i) => (
             <div key={i} className={cn(grid, "py-1 text-[13px] tabular-nums", p.fir ? "text-muted-foreground" : "text-foreground")}>
               <span className="truncate">{p.fir ? `FIR ${p.fir}` : p.name}</span>
               <span className="text-right">

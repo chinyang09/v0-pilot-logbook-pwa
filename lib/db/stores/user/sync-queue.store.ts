@@ -427,6 +427,28 @@ export async function setRoundTripSyncState(patch: Partial<RoundTripSyncState>):
   await setMetaValue("roundTrip", { ...current, ...patch });
 }
 
+/** The ids a full resync has been sent (or has pushed) so far, per collection. */
+export type ResyncSeen = Partial<Record<SyncCollection, string[]>>;
+
+/** A full resync in progress, kept across a closed app; null when there is none. */
+export async function getResyncSeen(): Promise<ResyncSeen | null> {
+  return (await getMetaValue<ResyncSeen | null>("resync")) ?? null;
+}
+
+export async function setResyncSeen(seen: ResyncSeen | null): Promise<void> {
+  await setMetaValue("resync", seen);
+}
+
+/**
+ * Whether this device holds everything the account does, as of some sync. False
+ * while a first download is still under way, or a full resync: what is here
+ * then is part of a logbook, or a month-old one, and nothing may be compared
+ * with it (an import would add the flights still to come a second time).
+ */
+export async function hasWholeLogbook(): Promise<boolean> {
+  return (await getLastSyncTime()) !== null || (await getRoundTripSyncState()).knownSeq > 0;
+}
+
 /** Bookkeeping keys an orphan's field patch never claims to have changed. */
 const QUEUE_META_FIELDS = new Set([
   "id", "userId", "createdAt", "updatedAt", "deviceId", "syncStatus", "serverSeq", "syncedAt", "schemaVersion", "fieldVersions",

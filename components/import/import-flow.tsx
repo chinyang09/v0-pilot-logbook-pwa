@@ -92,6 +92,7 @@ import { recordLogbookRead } from "@/lib/utils/roster/report-tracking";
 import { reportSubjects } from "@/lib/utils/parsers/shared/report-subject";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 import { useAirportCode } from "@/hooks/use-airport-code";
+import { catchUpBeforeImport } from "@/lib/sync/before-import";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 
 interface Props {
@@ -413,7 +414,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         // table, which is otherwise only seeded when an airport list mounts.
         // Loaded alongside the extraction, and awaited before any parse.
         const airportsReady = ensureAirportDatabase();
-        const docs = await extractDocuments(files);
+        const [docs] = await Promise.all([extractDocuments(files), catchUpBeforeImport()]);
 
         // Every sector is logged FROM someone's seat, so the import needs the
         // pilot's own crew card. A new account has none — and importing is the

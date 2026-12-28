@@ -9,7 +9,7 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { isBriefingPackage, latestOf, notamKey, parseBriefing, readLevels, readRoute, splitSections } from "../parse"
+import { isBriefingPackage, latestOf, notamKey, parseBriefing, readLevels, readRoute, splitSections, readNavlog } from "../parse"
 import { initA } from "../mcdu"
 import { journalOf } from "../journal"
 import { frequencyPlan } from "../frequencies"
@@ -127,6 +127,16 @@ describe("TR438 WSSS–WBGG", () => {
 
   it("reads the RTOW", () => {
     expect(b.rtow).toMatchObject({ airport: "WSSS", runway: "02C", flaps: "2", limit: "Obstacle", rtowKg: 69966, perfKg: 82608 })
+  })
+
+  it("keeps a point's distance and level where its MSA is over 10,000 ft, whatever marks it", () => {
+    // TR134's EXUTU on 28 Dec 2026: nothing before the wind was read.
+    for (const msa of ["137", "137*", "*137", "* 137", "137 *", "13.7", "137+"]) {
+      const [p] = readNavlog(["EXUTU          00.03 2.55", `N24 12.0 E101 30.0 ${msa === "13.7" ? "M137" : msa} 0024 351 ... 012 P09 25056 470 0790 006.9 ...`])
+      expect([msa, p]).toEqual([msa, expect.objectContaining({ name: "EXUTU", msaFt: 13700, legNm: 24, level: "351", wind: "25056", toGoNm: 790 })])
+    }
+    // With none, and by the coast, as before.
+    expect(readNavlog(["VMR            00.03 0.10", "N02 23.3 E103 52.3 0047 CLB ... 032 P19       415 1710 012.6 ..."])[0]).toMatchObject({ msaFt: null, legNm: 47, level: "CLB" })
   })
 
   it("reads the nav log as positions, with the FIR boundaries", () => {

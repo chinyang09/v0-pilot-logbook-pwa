@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { parseBriefing } from "../parse"
 import { stepClosed, taxiSteps, taxiwayClosures, waysClosed, waysText } from "../taxi"
-import { contactsOf, flightProfile, metresAt } from "../profile"
+import { contactsOf, flightProfile, metresAt, withCruiseLevels } from "../profile"
 import { flightProgress } from "../progress"
 import { optiClimbPlan } from "../opti-climb"
 import { firstContact, frequencyPlan, withFirstContact } from "../frequencies"
@@ -51,6 +51,21 @@ describe("the taxiways closed while the flight is there", () => {
     expect(closed("TWY T BTN TWY P5 AND TXL R3, INCLUDING JUNCTIONS OF TWY T/TWY T5 CLSD DUE WIP")).toBe("T (P5–R3)")
     // Part of one is never the whole of it.
     expect(closed("TWY L FM ACFT STAND F32 TIL ACFT STAND F34 CLSD")).toBe("L (part)")
+  })
+  it("reads a run of them, and a part by the side of another (Xi'an, 28 Dec 2026)", () => {
+    expect(closed("FLW TWY CLSD DUE TO MAINT:\n1.TWY A1-A10,A,J2.\n2.TWY P5,J3 CLSD NORTH OF TWY P1.\n3.TWY P BTN TWY J2 AND TWY J3.")).toBe("A1–A10, A, J2, P5 (part), J3 (part), P (J2–J3)")
+    expect(closed("TWY A BTN A1-A4 CLSD")).not.toContain("A2")
+  })
+  it("says when, for one open as the flight is due", () => {
+    const n = { ...tr124.notams.items[0], location: "WSSS", text: "TWY S2 CLSD", schedule: "1700-2200", fromMs: 0, toMs: null }
+    const at = (hhmm: string) => {
+      const ms = Date.parse(`2026-12-28T${hhmm}:00Z`)
+      return taxiwayClosures({ ...tr124, notams: { ...tr124.notams, items: [n] } }, "WSSS", ms - HOUR, ms + HOUR).now.map((c) => c.when)
+    }
+    expect(at("16:31")).toEqual(["closes 1700Z"])
+    expect(at("17:30")).toEqual([null])
+    expect(at("22:30")).toEqual(["closed until 2200Z"])
+    expect(at("12:00")).toEqual([])
   })
   it("reads a supplement by its heading alone", () => {
     expect(closed("SX0183/26 AIP SUPPLEMENT\nWSSS/SINGAPORE CHANGI\nVALIDITY:26NOV26 1730-18MAR27 2359\nLONG TERM CLOSURE OF TWY C AND K")).toBe("C, K")
@@ -127,6 +142,22 @@ describe("the flight as a picture", () => {
     expect(points[0]).toMatchObject({ wp: "", fir: "ZGZU", elapsedMin: null, freq: "119.65" })
     expect(firstContact(points)?.freq).toBe("119.65")
     expect(withFirstContact(kept, "ZGZU", " ")).toEqual(kept)
+  })
+  it("a step whose points have no level printed is the one the route files (TR134 over Sichuan)", () => {
+    // Every point from IDAXI's next to TAMOT blanked, as an MSA of 10,000 ft left them.
+    const log = tr125.navlog
+    const from = log.findIndex((p) => p.name === "IDAXI") + 1
+    const to = log.findIndex((p) => p.name === "TAMOT")
+    const blank = { ...tr125, navlog: log.map((p, i) => (i >= from && i <= to && p.level !== "CLB" ? { ...p, level: "" } : p)) }
+    expect(blank.navlog.filter((p) => !p.level).length).toBeGreaterThan(4)
+    expect(flightProfile(blank)!.cruise).toEqual(flightProfile(tr125)!.cruise)
+    expect(withCruiseLevels(blank).map((p) => p.level)).toEqual(log.map((p) => p.level))
+    // One level all the way: held, never "Climb".
+    const mid = tr438.navlog.findIndex((p) => p.level === "290") + 1
+    const flat = { ...tr438, navlog: tr438.navlog.map((p, i) => (i === mid ? { ...p, level: "" } : p)) }
+    expect(withCruiseLevels(flat)[mid].level).toBe("290")
+    // Nothing missing, nothing touched.
+    expect(withCruiseLevels(tr124)).toBe(tr124.navlog)
   })
   it("the cruise begins at the top of climb, whatever the climb is held to", () => {
     for (const b of [tr125, tr438, load("tr439-wbgg-wsss"), load("tr552-wsss-vvts")]) {

@@ -57,6 +57,7 @@ export interface SyncedPreferences {
   fieldOrder: FieldOrder
   visibleFields: Record<string, boolean>
   favoriteAircraft: string[]
+  favoriteAirports: string[]
   recentlyUsedAirports: string[]
   recentlyUsedAircraft: string[]
   draftGenerationConfig: DraftGenerationConfig | null
@@ -88,6 +89,7 @@ const WHOLE: Record<WholeName, () => unknown> = {
   fieldOrder: () => DEFAULT_FIELD_ORDER,
   visibleFields: () => ({}),
   favoriteAircraft: () => [],
+  favoriteAirports: () => [],
   recentlyUsedAirports: () => [],
   recentlyUsedAircraft: () => [],
   draftGenerationConfig: () => null,

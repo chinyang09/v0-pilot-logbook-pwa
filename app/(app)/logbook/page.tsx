@@ -15,6 +15,7 @@ import { type CalendarHandle } from "@/components/logbook-calendar"
 import { CalendarPanel, PANEL_MOTION } from "@/components/calendar-panel"
 import { type FlightLog } from "@/lib/db"
 import { useCreateFlight } from "@/hooks/use-create-flight"
+import { useWholeLogbook } from "@/hooks/use-whole-logbook"
 import {
   useFlights,
   usePersonnel,
@@ -798,6 +799,7 @@ export default function LogbookPage() {
     searchedRef.current = searching
   }, [preparedTerms, handleToday])
 
+  const { whole } = useWholeLogbook()
   // Why the list is empty decides what it should offer. A search that matched
   // nothing used to read "No flights logged — add your first flight" to a
   // pilot with a thousand of them.
@@ -814,6 +816,8 @@ export default function LogbookPage() {
             </Button>
           }
         />
+      ) : whole === false ? (
+        <EmptyState icon={Plane} title="Not Downloaded Yet" />
       ) : (
         <EmptyState
           icon={Plane}
@@ -831,7 +835,7 @@ export default function LogbookPage() {
           }
         />
       ),
-    [hasActiveFilters, flights.length, clearAllFilters, handleAddFlight, router]
+    [hasActiveFilters, flights.length, whole, clearAllFilters, handleAddFlight, router]
   )
 
   // The logbook from a keyboard (`isShortcut` says when a key is one): `/`

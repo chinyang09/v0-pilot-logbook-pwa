@@ -25,6 +25,17 @@ describe("favouredRunway", () => {
     expect(favouredRunway(ends, 190, 12)?.end.ident).toBe("20R")
   })
 
+  it("takes the parallel the OFP plans, and only a parallel", () => {
+    const xian = runwayEndsFromGeo([
+      { ends: [{ ident: "05L", headingDeg: 52 }, { ident: "23R", headingDeg: 232 }] },
+      { ends: [{ ident: "06R", headingDeg: 53 }, { ident: "24L", headingDeg: 233 }] },
+    ])
+    expect(favouredRunway(xian, 100, 4)?.end.ident).toBe("05L")
+    expect(favouredRunway(xian, 100, 4, ["06R"])?.end.ident).toBe("06R")
+    // The wind has gone round since the plan: its answer stands.
+    expect(favouredRunway(xian, 230, 12, ["06R"])?.end.ident).toBe("23R")
+  })
+
   it("says nothing for a calm or variable wind, or no runways", () => {
     expect(favouredRunway(ends, null, 5)).toBeNull()
     expect(favouredRunway(ends, 90, 0)).toBeNull()

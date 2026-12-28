@@ -244,7 +244,9 @@ function Closures({ m, now, later }: { m: BriefModel } & ReturnType<typeof taxiw
   const [open, setOpen] = React.useState(false)
   const views = useNotamViews(m.record)
   if (now.length === 0 && later.length === 0) return null
-  const ways = [...new Set(now.filter((c) => !c.check).flatMap((c) => c.ways))]
+  const ways = [...new Set(now.filter((c) => !c.check && !c.when).flatMap((c) => c.ways))]
+  // Those that shut after the flight is due there, or open before it: with their hour.
+  const parts = [...new Set(now.flatMap((c) => (c.when && c.ways.length ? [c.when] : [])))].map((w) => ({ w, ways: [...new Set(now.filter((c) => c.when === w).flatMap((c) => c.ways))] }))
   const check = now.filter((c) => c.check)
   const unsaid = now.filter((c) => !c.check && c.ways.length === 0).length
   const row = (n: Notam) => <NotamRow key={n.key} v={views.of(n)} briefingId={m.record.id} />
@@ -254,8 +256,19 @@ function Closures({ m, now, later }: { m: BriefModel } & ReturnType<typeof taxiw
         <span className="min-w-0 flex-1">
           {now.length > 0 ? (
             <>
-              <span className="text-muted-foreground">Closed </span>
-              <span className="font-semibold text-status-warning">{waysText(ways) || (check.length ? "" : "see NOTAMs")}</span>
+              {(ways.length > 0 || parts.length === 0) && (
+                <>
+                  <span className="text-muted-foreground">Closed </span>
+                  <span className="font-semibold text-status-warning">{waysText(ways) || (check.length ? "" : "see NOTAMs")}</span>
+                </>
+              )}
+              {parts.map((x, i) => (
+                <React.Fragment key={x.w}>
+                  {(i > 0 || ways.length > 0) && <span className="text-muted-foreground"> · </span>}
+                  <span className="text-muted-foreground">{x.w.replace(/^closes/, "Closed from").replace(/^closed/, "Closed")} </span>
+                  <span className="font-semibold text-status-warning">{waysText(x.ways)}</span>
+                </React.Fragment>
+              ))}
               {unsaid > 0 && ways.length > 0 && <span className="text-muted-foreground"> and {unsaid} more</span>}
               {check.length > 0 && (
                 <span className="text-status-warning">

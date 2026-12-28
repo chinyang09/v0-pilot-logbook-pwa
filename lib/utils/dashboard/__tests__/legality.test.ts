@@ -80,6 +80,11 @@ describe("buildLegalityModel — verdict", () => {
     expect(doc.value).toBe("Today")
   })
 
+  it("says so while the logbook is only part of one", () => {
+    const model = buildLegalityModel({ ...CLEAR, unavailable: ["download"] })
+    expect(model.requirements.find((r) => r.id === "unavailable-download")).toMatchObject({ state: "unknown", action: "Logbook still downloading — check manually" })
+  })
+
   it("never reads a failed duty computation or logbook read as clear", () => {
     const model = buildLegalityModel({ ...CLEAR, unavailable: ["duty", "logbook"] })
     expect(model.verdict).toBe("unknown")
