@@ -248,7 +248,7 @@ export function PhotoTimesRow({
 }) {
   const { cameraId, libraryId, inputs, keyOpens } = usePhotoInputs(onFile)
   return (
-    <div ref={rowRef} className="flex h-16 items-center gap-2 px-4 row-divider" data-photo-row="">
+    <div ref={rowRef} className="@container flex h-16 items-center gap-2 px-4 row-divider" data-photo-row="">
       {photo && (
         <>
           {inputs}
@@ -260,15 +260,25 @@ export function PhotoTimesRow({
             onPointerDown={() => warmOCR()}
             onKeyDown={keyOpens(cameraId)}
             className={cn(
-              "control-surface control-surface-primary flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-shadow duration-300",
+              "control-surface control-surface-primary flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 text-[15px] font-semibold transition-shadow duration-300",
               busy && "pointer-events-none opacity-60",
               lit && "ring-2 ring-primary ring-offset-2 ring-offset-background",
             )}
           >
             <Camera className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            {/* With Confirm beside it a 360px phone has room for "Read Photo". */}
+            {/* By the ROW's width, not the screen's: with Confirm beside it a 360px phone, and the panel of an iPad held upright, have room for "Read Photo". */}
             <span className="truncate">
-              Read{onConfirm ? <span className="hidden min-[420px]:inline"> Times from</span> : <span className="hidden min-[350px]:inline"> Times from</span>} Photo
+              {onConfirm ? (
+                <>
+                  <span className="hidden @[18.5rem]:inline">Read </span>
+                  <span className="hidden @[26rem]:inline">Times from </span>
+                </>
+              ) : (
+                <>
+                  Read <span className="hidden @[17.5rem]:inline">Times from </span>
+                </>
+              )}
+              Photo
             </span>
           </label>
           <label
@@ -294,7 +304,7 @@ export function PhotoTimesRow({
           onClick={onConfirm}
           aria-label={confirmLabel}
           className={cn(
-            "control-surface flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-[15px] font-semibold text-primary",
+            "control-surface flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-primary @[21rem]:px-4",
             !photo && "flex-1",
           )}
         >

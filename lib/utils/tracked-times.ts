@@ -145,7 +145,7 @@ export function trackedTimesPatch(f: FlightLog, r: FlightTimesRecord, nowMs: num
  * | | |
  * |---|---|
  * | `pending` | the pilot's time is blank and a tracked one is held — shown muted, in force on the Flight Deck and the FDP, not logged |
- * | `tracked` / `estimated` | the time equals the tracked one and was never confirmed (a flight written before Dec 2026, or typed to match) |
+ * | `unconfirmed` | the time equals the tracked one, was never confirmed, and tracking WROTE it — only a build before 22 Dec 2026 did, and those hold no `date`. Since then a match is the pilot's own OUT and tracking agreeing: nothing to check |
  *
  * Once confirmed (`confirmedAt`), only a time the pilot has since cleared.
  */
@@ -163,15 +163,8 @@ export function trackedStateOf(f: Pick<FlightLog, TrackedField | "trackedTimes">
     // the pilot clears after confirming is in force on the Flight Deck again
     // (`provisionalFlight`), so the form says so too — the two read alike.
     if (blank(f[k])) out.set(k, { state: "pending", kind, value: v })
-    else if (!t.confirmedAt && f[k] === v) out.set(k, { state: "unconfirmed", kind, value: v })
+    else if (!t.confirmedAt && !t.date && f[k] === v) out.set(k, { state: "unconfirmed", kind, value: v })
   }
-  return out
-}
-
-/** Back-compat: the times that still equal what tracking wrote, unconfirmed. */
-export function trackedFieldsOf(f: Pick<FlightLog, TrackedField | "trackedTimes">): Map<TrackedField, "tracked" | "estimated"> {
-  const out = new Map<TrackedField, "tracked" | "estimated">()
-  for (const [k, s] of trackedStateOf(f)) if (s.state === "unconfirmed") out.set(k, s.kind)
   return out
 }
 

@@ -5,7 +5,7 @@ import { parseBriefing } from "../parse"
 import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
-import { applies, atTimes, enrouteWindow, flightClock, relevantIntams, runwayClosures, scheduleTouches, significantNotams } from "../significant"
+import { applies, atTimes, enrouteWindow, flightClock, relevantIntams, runwayClosures, scheduleTouches, shutEnRoute, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
 import { firOfAirport, firsOf } from "../firs"
 import type { Briefing } from "../types"
@@ -176,6 +176,10 @@ describe("what matters to the flight", () => {
     const call = (a: string) => `ALL ACFT VIA RTE ${a}, R474 ADZ CTC ACC PRI FREQ 126.500MHZ DUE TO RADIO FREQ INTERFERENCE`
     expect(one(over, call(airway))).toEqual([["On route", "caution", false]])
     expect(one(over, call("B999"))).toEqual([])
+    // The frequency itself, not a sentence cut before it.
+    const said = (text: string) => significantNotams({ ...tr125, notams: { ...tr125.notams, items: [{ ...base, key: "k", id: "1A1/26", location: over, category: "", text, schedule: "", fromMs: 0, toMs: null }] } })[0].headline
+    expect(said(`ALL ACFT VIA RTE ${airway}, R474, W21 AND G473\nADZ CTC BANGKOK ACC PRI FREQ 126.500MHZ AND SRY FREQ 122.000MHZ\nDUE TO RADIO FREQ INTERFERENCE`)).toBe(`${airway}: Bangkok ACC 126.5, secondary 122.0`)
+    expect(said(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)).toBe(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)
     expect(one("RPHI", call(airway))).toEqual([])
     // The planned runway's DME out, and the approach flown on another: not the other runway's.
     const AP = "APPROACH PROCEDURE"
@@ -191,10 +195,71 @@ describe("what matters to the flight", () => {
     expect([from, to]).toEqual([clock.depMs, clock.depMs + (first.elapsedMin + 60) * 60_000])
     expect(enrouteWindow(tr124, clock, undefined)).toEqual([clock.depMs, clock.arrMs])
     // Shut for the night two hours after it is passed: no news for this flight.
-    const shut = { ...tr124.notams.items[0], key: "k", id: "1A4861/26", location: "WMKD", category: "AIRPORT", section: "Enroute Airport(s)", text: "AD CLSD.", schedule: "", fromMs: to + HOUR, toMs: clock.arrMs + 12 * HOUR }
-    const b = { ...tr124, notams: { ...tr124.notams, items: [shut] } }
-    expect(significantNotams(b)).toMatchObject([{ headline: "Aerodrome closed", why: "En route airport" }])
-    expect(significantNotams(b, {}, { WMKD: { lat: first.lat, lon: first.lon } })).toEqual([])
+    const night = { ...tr124.notams.items[0], key: "k", id: "1A4861/26", location: "WMKD", category: "AIRPORT", section: "Enroute Airport(s)", text: "AD CLSD.", schedule: "", fromMs: to + HOUR, toMs: clock.arrMs + 12 * HOUR }
+    const at = { WMKD: { lat: first.lat, lon: first.lon } }
+    const shut = (n: Partial<typeof night>) => shutEnRoute({ ...tr124, notams: { ...tr124.notams, items: [{ ...night, ...n }] } }, { WMKD: ["18/36"] }, at)
+    expect(shut({})).toEqual([])
+    const due = clock.depMs + first.elapsedMin * 60_000
+    expect(shut({ fromMs: 0, toMs: due + 2 * HOUR })).toEqual([{ icao: "WMKD", what: "Aerodrome", untilMs: due + 2 * HOUR }])
+  })
+
+  it("says which airports along the way are shut as they are passed (TR135, three in the morning)", () => {
+    const clock = flightClock(tr125)!
+    const p = tr125.navlog.find((x) => !x.fir && x.elapsedMin > 120)!
+    const due = clock.depMs + p.elapsedMin * 60_000
+    const hm = (ms: number) => new Date(ms).toISOString().slice(11, 16).replace(":", "")
+    const near = { VTCT: { lat: p.lat, lon: p.lon } }
+    const shut = (text: string, runways: string[] = ["03/21"], schedule = "") =>
+      shutEnRoute({ ...tr125, notams: { ...tr125.notams, items: [{ ...tr125.notams.items[0], key: "k", id: "SX31/26", location: "VTCT", category: "RUNWAY", text, schedule, fromMs: 0, toMs: null }] } }, { VTCT: runways }, near).map((x) => [x.what, x.untilMs])
+    const [from, to, before] = [hm(due - 2 * HOUR), hm(due + 2 * HOUR), hm(due - HOUR)]
+    const opens = Date.parse(new Date(due + 2 * HOUR).toISOString().slice(0, 16) + ":00Z")
+    // Chiang Rai's own words: a row a day, not the whole of the three months it is in force.
+    const table = (a: string, z: string) =>
+      `TEMPORARY CLOSURE OF RUNWAY 03/21 FOR REHABILITATION WORKS\nRUNWAY 03/21 IS NOT AVAILABLE FOR LANDING AND TAKE-OFF\nOPERATIONS DURING THE PERIODS SPECIFIED BELOW:\n${["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"].map((d) => `${d} ${a} - ${z}`).join("\n")}`
+    expect(shut(table(from, to))).toEqual([["Runway 03/21", opens]])
+    expect(shut(table(from, before))).toEqual([])
+    // One of two is no closed airport, and one of nobody-knows-how-many is not said to be.
+    expect(shut(table(from, to), ["03/21", "04/22"])).toEqual([])
+    expect(shut(table(from, to), [])).toEqual([])
+    // Outside its hours, as Malaysia writes them.
+    expect(shut(`AD OPS HOURS\nVALIDITY:26DEC24 - UFN\nAD OPS HR CHANGED TO ${to} - ${from} UTC`)).toEqual([["Aerodrome", opens]])
+    expect(shut(`AERODROME OPERATION: ${from} UTC - ${to} UTC`)).toEqual([])
+    expect(shut(`RWY 03/21 CLOSURE CHG TO ${from}-${to}. REFER AIRAC AIP SUP 71/24`)).toEqual([["Runway 03/21", opens]])
+  })
+
+  it("reads what a NOTAM does to the approach planned, whatever its title is about (Paya Lebar's trees)", () => {
+    const trees =
+      "TREES EXCEEDING 230FT AMSL LOCATED BTN 0.6NM TO 1.0NM NORTH OF\nRWY20 THR, ALONG EXTENDED RCL TO 300M WEST OF EXTENDED RCL.\nRWY02 TODA REDUCED BY 152.4M TO 3931.9M RWY02 DEPARTURES: 5\nPERCENT\nCLIMB GRADIENT REQUIRED UNTIL PASSING 300FT.\nRWY02 RNP APPROACHES, RWY20 RNP APPROACHES AND RWY20 VOR/DME\nAPPROACHES NOT ALLOWED.\nRWY20 APPROACHES: DECISION ALT PUBLISHED IN SINGAPORE AIP-WSAP AD\n2.10, IS INCREASED BY 200FT. PILOTS SHALL NOT DESCEND BELOW 3\nDEGREES\nGLIDE PATH."
+    const at = (runway: string, approach: string) =>
+      significantNotams({ ...tr125, alternates: [{ ...tr125.alternates[0], icao: "WSAP", runway, approach }], notams: { ...tr125.notams, items: [{ ...tr125.notams.items[0], key: "k", id: "1A3616/26", location: "WSAP", category: "RUNWAY", text: trees, schedule: "", fromMs: 0, toMs: null }] } }).map((s) => [s.headline, s.severity])
+    expect(at("20", "LOCDME")).toEqual([["Runway 20 minima up 200 ft · planned", "caution"]])
+    expect(at("20", "RNAV GPS")).toEqual([["RNP approach runway 20 not allowed · planned", "caution"]])
+    expect(at("02", "RNAV GPS")).toEqual([["RNP approach runway 02 not allowed · planned", "caution"]])
+    expect(at("02", "VORDME")).toEqual([])
+  })
+
+  it("says how to leave the runway landed on, and works beside the one planned", () => {
+    const one = (text: string, arrRunway: string) => significantNotams({ ...tr125, route: { ...tr125.route, arrRunway }, notams: { ...tr125.notams, items: [{ ...tr125.notams.items[0], key: "k", id: "1A3717/26", location: "WSSS", category: "RUNWAY", text, schedule: "", fromMs: 0, toMs: null }] } }).map((s) => [s.headline, s.severity])
+    const exits = "ARRIVALS ON RWY 02L SHALL PLAN TO VACATE VIA RAPID EXIT TWY W5 AND\nARRIVALS ON RWY 20R SHALL PLAN TO VACATE VIA RAPID EXIT TWY W7.\nINFORM ATC IF UNABLE."
+    expect(one(exits, "02L")).toEqual([["Vacate 02L via W5", "note"]])
+    expect(one(exits, "20R")).toEqual([["Vacate 20R via W7", "note"]])
+    expect(one(exits, "02C")).toEqual([])
+    const works = "WIP WI FLW AREA WITH MARKINGS AND RED LGTS:\n1. 301M-618.8M EAST OF RWY24R THR,124.2M NORTH- 120.1M SOUTH OF\nRWY06L/24R CL."
+    expect(one(works, "06L")).toEqual([["Works near runway 06L/24R · planned", "note"]])
+    expect(one(works, "02L")).toEqual([])
+  })
+
+  it("has a place for Singapore where Jakarta's corner is clipped on the way in (TR135)", () => {
+    const at = (name: string, fir: string | null, elapsedMin: number) => ({ ...tr125.navlog[0], name, fir, elapsedMin })
+    const b = { ...tr125, navlog: [at("EMPUR", null, 288), at("POSUB", null, 329), at("-WSJC", "WSJC", 330), at("-WIIF", "WIIF", 331), at("SANAT", null, 333), at("-WSJC", "WSJC", 336), at("WSSS", null, 339)] }
+    expect(frequencyPlan(b, []).points.filter((p) => p.boundary).map((p) => `${p.fir}@${p.wp}`)).toEqual(["WSJC@SANAT"])
+  })
+
+  it("leaves a navaid's limits by radial to the bulletin, and says one that is out", () => {
+    const aid = tr125.navlog.find((p) => /^[A-Z]{3}$/.test(p.name))!.name
+    const one = (text: string) => significantNotams({ ...tr125, notams: { ...tr125.notams, items: [{ ...tr125.notams.items[0], key: "k", id: "1U5906/26", location: aid, category: "", text, schedule: "", fromMs: 0, toMs: null }] } }).length
+    expect(one(`JINTANG VOR/DME '${aid}' 115.4MHZ/CH101X LIMITATION CHANGED TO:\n1. VOR U/S BTN RADIAL 170DEG-205DEG.`)).toBe(0)
+    expect(one(`JINTANG VOR/DME '${aid}' 115.4MHZ/CH101X U/S DUE TO MAINT.`)).toBe(1)
   })
 
   it("leaves a closure outside the flight's time out", () => {

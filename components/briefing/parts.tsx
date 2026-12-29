@@ -32,7 +32,7 @@ export function FoldButton({ open, onClick, children, className }: { open: boole
       aria-expanded={open}
       className={cn("flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left text-[13px] text-muted-foreground", className)}
     >
-      <span className="min-w-0 truncate">{children}</span>
+      <span className="min-w-0 py-1.5 leading-snug">{children}</span>
       <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform duration-200", open && "rotate-180")} aria-hidden />
     </button>
   )

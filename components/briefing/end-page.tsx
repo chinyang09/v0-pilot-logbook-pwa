@@ -373,13 +373,16 @@ function DepartureSteps({ e, m }: { e: End; m?: BriefModel }) {
   )
 }
 
+/** On the ground there: logged ON, or seen down. */
+const isDown = ({ progress: { offMs, elapsedMin, page } }: BriefModel) => offMs !== null && elapsedMin === null && page === "arrival"
+
 /** When it lands, and what the clocks there say then: the PA's, and the pilot's own way home. */
 function Landing({ m }: { m: BriefModel }) {
   const { display } = usePreferences().preferences
   const { short } = useAirportCode()
   const total = m.profile?.total
-  const { offMs, about, elapsedMin, page } = m.progress
-  const down = offMs !== null && elapsedMin === null && page === "arrival"
+  const { offMs, about } = m.progress
+  const down = isDown(m)
   const lands = offMs !== null && total ? offMs + total * 60_000 : null
   const f = m.b.flight
   const at = down ? null : lands ?? m.times?.arrMs ?? null
@@ -407,7 +410,7 @@ function ArrivalSteps({ e, m }: { e: End; m?: BriefModel }) {
   const offMs = m?.progress.offMs ?? null
   return (
     <>
-      {tod && m && (
+      {tod && m && !isDown(m) && (
         <Step title="Top of Descent">
           <StepValue>
             {offMs !== null ? m.clock(offMs + tod.elapsedMin * 60_000) : `${spanText(tod.elapsedMin)} after take-off`}{" "}

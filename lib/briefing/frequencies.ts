@@ -40,12 +40,20 @@ export function frequencyPlan(b: Briefing, notes: readonly FrequencyNote[]): { p
   const points: FrequencyPoint[] = []
   let fir = ""
   let crossed = false
+  // Home clipped by a neighbour's corner between two waypoints: TR135 comes into
+  // Singapore's FIR a minute before Jakarta's and is back in it at Changi, and
+  // SANAT was Jakarta's: Singapore was nowhere on the page (29 Dec 2026).
+  const home = firOfAirport(b.flight.arr)
+  let through: string[] = []
   for (const p of b.navlog) {
     if (p.fir) {
       crossed = crossed || p.fir !== fir
       fir = p.fir
+      through.push(fir)
       continue
     }
+    if (through.length > 1 && through.includes(home)) fir = home
+    through = []
     if (p.name === "TOC" || p.name === "TOD" || p.name === b.flight.arr) continue
     if (points.some((x) => x.wp === p.name)) continue
     points.push({ wp: p.name, elapsedMin: p.elapsedMin, fir, boundary: crossed, freq: "" })

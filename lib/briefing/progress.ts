@@ -28,7 +28,7 @@ const ARRIVAL_FROM_END_MIN = 45
 
 type Times = Pick<FlightLog, "date" | "outTime" | "offTime" | "onTime" | "inTime">
 
-export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number, goneMs?: number, airborneMs?: number): FlightProgress {
+export function flightProgress(flight: Times | null, plan: { total: number } | null, schedule: { depMs: number; arrMs: number } | null, nowMs: number, goneMs?: number, airborneMs?: number, landed = false): FlightProgress {
   const none: FlightProgress = { page: "brief", offMs: null, about: false, elapsedMin: null }
   if (!flight || flight.inTime) return none
   // Not logged yet: a source has seen it go (most log the times after landing).
@@ -47,5 +47,7 @@ export function flightProgress(flight: Times | null, plan: { total: number } | n
   const total = plan?.total ?? (schedule ? (schedule.arrMs - schedule.depMs) / 60_000 : null)
   // Long past the plan and nothing logged since: it is not in the air still.
   if (total !== null && elapsedMin > total + 180) return none
+  // A source has seen it down: the way in to the gate, no descent still to come.
+  if (landed) return { page: "arrival", offMs, about, elapsedMin: null }
   return { page: total !== null && elapsedMin > total - ARRIVAL_FROM_END_MIN ? "arrival" : "route", offMs, about, elapsedMin }
 }

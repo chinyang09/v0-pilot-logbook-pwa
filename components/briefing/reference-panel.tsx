@@ -446,7 +446,7 @@ function ChangeGroups({ changes, b }: { changes: readonly BriefingChange[]; b: B
 /* ── the route as filed, and its nav log ─────────────────────────────────── */
 
 function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
-  const grid = "grid grid-cols-[minmax(0,1fr)_3rem_3rem_3.5rem_3.5rem] gap-x-2 px-4"
+  const grid = "grid grid-cols-[minmax(0,1fr)_2.5rem_2.25rem_3rem_3rem] gap-x-2 px-4"
   const levels = b.route.levels ?? []
   const metres = filedMetres(b.route.atc)
   const inMetres = (at: string) => (metres.has(at) ? ` (${metresText(metres.get(at)!)})` : "")

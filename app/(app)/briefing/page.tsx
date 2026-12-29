@@ -331,12 +331,14 @@ function BriefingPage() {
   const phaseKey = loading ? "" : `${id}:${self?.id ?? ""}`
   const phase = useMemo(() => {
     if (!phaseKey || !self || flown) return "brief" as const
-    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, expected ?? (record?.data ? flightClock(record.data) : null), now, expected?.goneMs, expected?.airborneMs).page
+    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, expected ?? (record?.data ? flightClock(record.data) : null), now, expected?.goneMs, expected?.airborneMs, expected?.landed).page
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per flight opened, never as a time is stamped behind it
   }, [phaseKey])
   const [page, setPage] = useBriefPage(`${id}:${phase}`, phase, pages)
   const beside = pages.filter((p) => p !== "brief")
-  const besidePage = page === "brief" ? "departure" : page
+  // In: what is left to write down is how it came in, not how it left.
+  const isIn = !!self && (flown || !!withProvisionalTimes([self])[0].inTime)
+  const besidePage = page === "brief" ? (isIn ? "arrival" : "departure") : page
 
   const open = useCallback((key: ReferenceKey) => setSelectedId(key), [setSelectedId])
   // The detail panel: what is looked up, else — on a tablet — the flight's pages.

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { parseFlightTimesPage, type FlightTimesRecord } from "@/lib/lookup/flightstats"
-import { confirmTrackedPatch, markTrackedConfirmed, provisionalFlight, trackedFieldsOf, trackedGap, trackedStateOf, trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes, withProvisionalTimes } from "../tracked-times"
+import { confirmTrackedPatch, markTrackedConfirmed, provisionalFlight, trackedGap, trackedStateOf, trackedTimesPatch, trackedTimesQuery, wantsTrackedTimes, withProvisionalTimes } from "../tracked-times"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const record = (name: string): FlightTimesRecord => {
@@ -129,9 +129,9 @@ describe("holding a flight's tracked times back until the pilot confirms them", 
     expect(a[1]).toBe(mixed[1])
   })
 
-  it("says each time as held back (blank) or unconfirmed (as written), and nothing once confirmed", () => {
+  it("says each time held back, nothing of one that agrees, and nothing once confirmed", () => {
     const state = trackedStateOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "", trackedTimes: held })
-    expect(state.get("outTime")).toEqual({ state: "unconfirmed", kind: "tracked", value: "22:30" })
+    expect(state.has("outTime")).toBe(false)
     expect(state.get("inTime")).toEqual({ state: "pending", kind: "tracked", value: "01:59" })
     expect(trackedStateOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "", trackedTimes: held }).has("outTime")).toBe(false)
     // Confirmed: no marks on the times as written…
@@ -158,15 +158,16 @@ describe("holding a flight's tracked times back until the pilot confirms them", 
     expect(trackedGap({ outTime: "", offTime: "", onTime: "", inTime: "00:58", trackedTimes: held }, "inTime")).toEqual({ minutes: 61, tracked: "01:59" })
   })
 
-  it("marks a time as tracked only while it is as written", () => {
-    const tracked = { at: NOW, outTime: "22:30", inTime: "01:59" }
-    expect([...trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual([
-      ["outTime", "tracked"],
-      ["inTime", "tracked"],
+  it("asks to check a match only where a build before 22 Dec 2026 wrote it (no `date`)", () => {
+    const wrote = { at: NOW, outTime: "22:30", inTime: "01:59", estimated: ["inTime" as const] }
+    const own = { outTime: "22:30", offTime: "", onTime: "", inTime: "01:59" }
+    expect([...trackedStateOf({ ...own, trackedTimes: wrote })].map(([k, t]) => [k, t.state, t.kind])).toEqual([
+      ["outTime", "unconfirmed", "tracked"],
+      ["inTime", "unconfirmed", "estimated"],
     ])
-    expect([...trackedFieldsOf({ outTime: "22:31", offTime: "", onTime: "", inTime: "01:59", trackedTimes: tracked })]).toEqual([["inTime", "tracked"]])
-    const estimated = { ...tracked, estimated: ["outTime" as const] }
-    expect(trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "01:59", trackedTimes: estimated }).get("outTime")).toBe("estimated")
-    expect(trackedFieldsOf({ outTime: "22:30", offTime: "", onTime: "", inTime: "", trackedTimes: undefined }).size).toBe(0)
+    expect(trackedStateOf({ ...own, outTime: "22:31", trackedTimes: wrote }).has("outTime")).toBe(false)
+    // Held back since: the pilot stamped OUT, and tracking says the same minute.
+    expect(trackedStateOf({ ...own, trackedTimes: { ...wrote, date: "2026-11-27" } }).size).toBe(0)
+    expect(trackedStateOf({ ...own, trackedTimes: undefined }).size).toBe(0)
   })
 })
