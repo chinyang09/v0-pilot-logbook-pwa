@@ -387,12 +387,6 @@ export function describeCrewList(list: readonly AdditionalCrew[]): string {
   return list.map((c) => `${c.name} (${c.role})`).join(", ");
 }
 
-/**
- * The flight's additional crew with every relief pilot the report lists that
- * it lacks added — or null when there is nothing to add. A member is the same
- * person by crew-card id, else by name (`isSamePersonName`); one already in a
- * SEAT is not added again as a relief pilot.
- */
 /** Two cabin lists the same people in the same roles, in order. */
 export function sameCabinCrew(a: readonly CabinCrewMember[] | undefined, b: readonly CabinCrewMember[]): boolean {
   const x = a ?? []
@@ -404,25 +398,33 @@ function describeCabinCrew(list: readonly CabinCrewMember[]): string {
   return list.map((m) => `${m.name} (${m.role})`).join(", ")
 }
 
+/**
+ * The flight's additional crew as this report has it, or null when nothing
+ * differs. Every relief pilot it lists that the flight lacks is added; and
+ * where it lists the whole flight crew (`complete`), a relief pilot it does
+ * NOT list comes off (29 Dec 2026: a training pilot dropped from the owner's
+ * TR134 stayed on it through every later report, unsaid). A member is the same
+ * person by crew-card id, else by name; one in a SEAT is not added again. A
+ * check airman, an observer and the like are the pilot's own: never touched.
+ */
 export function mergeReliefCrew(
   flight: Pick<FlightLog, "additionalCrew" | "picId" | "picName" | "sicId" | "sicName">,
-  incoming: readonly AdditionalCrew[]
+  incoming: readonly AdditionalCrew[],
+  complete = false
 ): AdditionalCrew[] | null {
   const existing = flight.additionalCrew ?? [];
-  const aboard = [
+  const same = (a: AdditionalCrew, c: AdditionalCrew) =>
+    Boolean((c.id && a.id && c.id === a.id) || (a.name && c.name && isSamePersonName(a.name, c.name)));
+  const kept = complete
+    ? existing.filter((a) => a.role !== "Relief Pilot" || incoming.some((c) => same(a, c)))
+    : existing;
+  const aboard: AdditionalCrew[] = [
     ...existing,
-    { id: flight.picId || undefined, name: flight.picName || "" },
-    { id: flight.sicId || undefined, name: flight.sicName || "" },
+    { id: flight.picId || undefined, name: flight.picName || "", role: "Other" },
+    { id: flight.sicId || undefined, name: flight.sicName || "", role: "Other" },
   ];
-  const known = (c: AdditionalCrew) =>
-    aboard.some(
-      (a) =>
-        (c.id && a.id && c.id === a.id) ||
-        (a.name && c.name && isSamePersonName(a.name, c.name)) ||
-        (c.name === "Self" && a.name === "Self")
-    );
-  const added = incoming.filter((c) => c.name && !known(c));
-  return added.length > 0 ? [...existing, ...added] : null;
+  const added = incoming.filter((c) => c.name && !aboard.some((a) => same(a, c)));
+  return added.length > 0 || kept.length < existing.length ? [...kept, ...added] : null;
 }
 
 /**
@@ -461,6 +463,7 @@ export function deriveSectorCrew(
       id: isSelf(c) ? currentUser.id : c.personnelId || undefined,
       name: isSelf(c) ? "Self" : c.name,
       role: "Relief Pilot" as const,
+      byReport: true as const,
     }));
   const isSelfCPT = Boolean(
     captain && currentUser.crewId && captain.crewId === currentUser.crewId
@@ -1231,13 +1234,13 @@ function diffSectorVsFlight(
     changes
   );
 
-  // The pilots beyond the two seats — an SO, a second first officer. A
-  // re-import used to diff the seats only, so a relief pilot the report
-  // lists never reached a flight that already existed (the owner's 18 Nov
-  // TR696/697 with its SO). It is ADDITIVE: a member the report lists and
-  // the flight lacks is added; nobody already on the flight is removed.
+  // The pilots beyond the two seats — an SO, a second first officer. The seats
+  // alone were diffed once, so a relief pilot never reached a flight already
+  // held (18 Nov TR696), and then one was only ever added.
   if ("additionalCrew" in incomingCrew) {
-    const merged = mergeReliefCrew(flight, incomingCrew.additionalCrew)
+    const listed = (role: string) => sector.crew?.some((c) => c.role === role);
+    const complete = Boolean((listed("CPT") || listed("PIC")) && listed("FO"));
+    const merged = mergeReliefCrew(flight, incomingCrew.additionalCrew, complete)
     if (merged) {
       changes.push({
         field: "additionalCrew",

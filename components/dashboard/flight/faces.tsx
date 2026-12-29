@@ -954,7 +954,7 @@ export function LegCardBody({
               data-morph={`fl-blk-${i}`}
               suppressHydrationWarning
             >
-              {unlogged ? <span className="text-status-warning">not logged</span> : block}
+              {unlogged ? <span className="text-status-warning">{brief.duty.unheardMs !== null ? "not logged here" : "not logged"}</span> : block}
             </span>
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
           </span>
@@ -1787,7 +1787,7 @@ function CancelledLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number;
   const out = f ? scheduledOutMs(f) : null
   if (!f || out === null) return null
   const said = legCancelled(brief, i)
-  const mayRecord = brief.duty.current && canCancel(f) && (said || (i === legNow(brief) && brief.now >= out && !brief.duty.estimate?.legs[i]?.gone))
+  const mayRecord = brief.duty.current && canCancel(f) && (said || (i === legNow(brief) && brief.now >= out && !brief.duty.estimate?.legs[i]?.gone && !unloggedAt(brief, i)))
   const ask = said ? "Live: cancelled" : `${f.flightNumber || "Flight"} not going?`
   if (!mayRecord) return said ? <p className="mt-2 text-[13px] text-status-warning">{ask}</p> : null
   return (

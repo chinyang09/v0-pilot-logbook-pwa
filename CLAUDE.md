@@ -539,6 +539,14 @@ ONE shared follow-up run when it finishes (`fullSync`'s `followUp`). Returning
 the running sync's promise instead left the edit for the next poll, because
 that run had already read the queue.
 
+**A flight with no times is only "not logged" as far as THIS device knows**
+(`lib/sync/last-heard.ts`, 29 Dec 2026: an iPad with no Wi-Fi in Xi'an said it of
+TR134, logged on the phone eleven hours before). Nor can it be assumed to be
+logged elsewhere (the owner: "it could be that it is indeed not logged"). So where
+the device has not synced since the flight was due in (`useUnheardSince`), it says
+"not logged here" (the leg, the logbook card, the currency row) and "Log TR134's IN
+or sync", with Last Synced on the duty card. Synced since, "not logged" as before.
+
 **Signing out pushes first and asks before discarding.** Both sign-out paths
 on the account page revoked the session and THEN ran the pre-logout sync, which
 then got a 401 — so every unsynced edit was wiped with the local data, online
@@ -1244,6 +1252,12 @@ Simulator sessions are paired with the logged ones ALL TOGETHER
 EBT1 took EBT2 a day later at the same hour for a copy of itself and binned
 it. A session's date is shifted to UTC with its time, as a ground duty's is.
 
+**What a report changed on a flight already held is SAID** (`flight-changes.ts`,
+29 Dec 2026: an OUT went from 1153 to 1154 under "1 updated"). **Flights
+Changed** in the finished import's dialog, kept under Last Roster: each time,
+seat, relief pilot, cabin crew, number or registration written over, the old one
+struck through. A blank filled is no change, nor what the pilot was asked.
+
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
 `replaced` (a user value an accepted change overwrote) — with a **90-day**
@@ -1833,11 +1847,14 @@ one in the picker (which used to save the card and assign nobody). An eCrew
 schedule import seats the COMMANDER ("CPT - PIC - …", `commander`) as PIC and
 this pilot in their own seat, and lists every other CPT/FO as a relief pilot
 on a CREATED flight (`deriveSectorCrew`). Taking the first CPT and FO blindly
-dropped a second-listed first officer from their own flight. A re-import ADDS the relief pilots
-an EXISTING flight lacks (`mergeReliefCrew` — by crew-card id, else by name;
-never one already in a seat, never removing anyone): the owner's 18 Nov TR696
-was logged before the report listed its SO, and the seats were all a re-import
-compared. The diff is an `additionalCrew` change whose `to` is the list as the
+dropped a second-listed first officer from their own flight. A re-import gives an
+EXISTING flight the report's relief pilots (`mergeReliefCrew` — by crew-card
+id, else by name; never one already in a seat): one it lacks is added (the
+owner's 18 Nov TR696), and one the report no longer lists comes OFF (29 Dec
+2026: a training pilot dropped from TR134 stayed through every later report,
+unsaid), where it lists a captain and a first officer. By itself ahead of the
+flight, and after it where a report put them on (`AdditionalCrew.byReport`);
+else, flown, it is asked. An observer or check airman is never touched. The diff is an `additionalCrew` change whose `to` is the list as the
 review reads it ("Joe Chin Jia Hao (Relief Pilot)") and whose `value` is the
 list the executor writes (`FieldDiff.value`).
 
@@ -8606,6 +8623,8 @@ When making changes, be aware of these high-impact files:
 - Do not size the airport tile's runway diagram by a fixed number, move it off the tile's centre, or put a line of text across the middle of the tile — the text keeps to the corners and the ring is the largest CENTRED circle clear of each line of them (`centredCircle`, measured in `offset*` layout values in a ResizeObserver) — and of the corners' RESERVED room (`ReservedCorners`), never this airport's text alone, or the ring moves from airport to airport. A corner that can say more needs its reservation widened. And do not name cloud above 3,000ft on the tile (`LOW_CLOUD_FT`): a high layer is no concern on the approach
 - Do not split the airport tile back into a weather tile and a destination tile, or put a TAF line, a "METAR 19:30Z" caption or a VFR label on it — the tile is the station (code, QNH, the category below VFR, the wind, the runway diagram as large as the corners leave room for, the runways in use, the low cloud and the temperature); the card is that airport above its METAR and latest TAF, swiped with the tile. And write a cloud layer as the METAR does, through `cloudLayer` ("BKN011"), never "1,100'" or "1.1k"
 - Do not run the airport card's pager at its tallest page's height — a page with no report left the dots and the en-route list a screen below it; a non-`fill` `Pager` follows the page on show's height
+- Do not call a flight "not logged" flatly, nor "not synced", on a device that has not synced since it was due in: either may be so (`useUnheardSince`)
+- Do not offer "not going?" on a leg an hour past its landing (`unloggedAt`): the flight form still records it
 - Do not name one of several parallels off the wind (`favouredRunway().ident`), nor read a pilot's note for it
 - Do not call a runway "in use" from the wind alone where traffic can be read — `classifyTraffic` on the thresholds is the rule (the reference-point `runwaysInUse` only where none are placed), observations kept 20 minutes, the feed asked only while the page is on screen and for the airport on show. And do not guess a parallel from the side of the airport: the nearest centreline decides
 - Do not list or count an airport's runways but through `useRunwayLists` / `airportRunways`, nor off OurAirports' rows unsettled (`settleRunways`): a row with no thresholds is a runway being built
@@ -9253,3 +9272,5 @@ When making changes, be aware of these high-impact files:
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report
 - Do not show the pilot their own last sector as the aeroplane coming in — on a turn say who takes it on after them; an inbound is for an aeroplane they take over (`inboundLeg` / `handsOver`), the second pair of a four-sector day included
 - Do not turn the Flight Deck to the next duty as the last leg goes on blocks — when the rest from it commences, on the timeline and in the default alike (`choosableOf`, `justFlown`)
+- Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
+- Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words

@@ -15,6 +15,7 @@
  *     detected up front instead of silently re-tallying against stale data.
  */
 
+import type { FlightChange } from "./flight-changes";
 import type { LogbookRead } from "./logbook-compare";
 import { getMetaValue, setMetaValue } from "@/lib/db/stores/user/sync-queue.store";
 import type { FlightLog } from "@/types/entities/flight.types";
@@ -74,6 +75,7 @@ export interface RosterRead {
   importedAt: number;
   range: { start: string; end: string };
   changes: RosterChange[];
+  flights?: FlightChange[];
   documents?: DocumentChange[];
 }
 
@@ -90,7 +92,7 @@ export async function recordRosterRead(read: RosterRead): Promise<void> {
   const held = await getLastRosterRead();
   const newer = (read.generatedAt ?? 0) - (held?.generatedAt ?? 0);
   // A renewal held against the report is said every time it is read: no change of its own.
-  const changed = read.changes.length > 0 || (read.documents ?? []).some((d) => !d.kept);
+  const changed = read.changes.length > 0 || (read.flights ?? []).length > 0 || (read.documents ?? []).some((d) => !d.kept);
   if (held && (newer < 0 || (newer === 0 && !changed))) return;
   await setMetaValue(ROSTER_READ_KEY, read);
 }

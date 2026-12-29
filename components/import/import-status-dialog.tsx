@@ -30,7 +30,8 @@ import { cn } from "@/lib/utils";
 import { formatDayAt, formatDayRange } from "@/lib/utils/date";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
-import { DocumentChangesList, RosterChangesList } from "./roster-changes";
+import type { FlightChange } from "@/lib/utils/roster/flight-changes";
+import { DocumentChangesList, FlightChangesList, RosterChangesList } from "./roster-changes";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 
 export interface ImportStage {
@@ -59,6 +60,7 @@ export function ImportStatusDialog({
   changes,
   documents,
   notes,
+  flights,
   question,
   onDone,
 }: {
@@ -75,6 +77,8 @@ export function ImportStatusDialog({
   documents?: DocumentChange[];
   /** What it could not settle by itself, a sentence each. */
   notes?: string[];
+  /** What the report changed on flights already held. */
+  flights?: FlightChange[];
   question?: ImportQuestion | null;
   onDone: () => void;
 }) {
@@ -84,7 +88,7 @@ export function ImportStatusDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="z-[110] block max-w-[calc(100%-2rem)] gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-5 shadow-2xl sm:max-w-sm sm:p-6"
+        className="z-[110] flex max-h-[85dvh] flex-col max-w-[calc(100%-2rem)] gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-5 shadow-2xl sm:max-w-sm sm:p-6"
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
         backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
         showCloseButton={false}
@@ -178,42 +182,54 @@ export function ImportStatusDialog({
           </>
         )}
 
+        {/* One scroller: a list each ran past the foot of a phone. */}
         {summary && !errorMsg && !progress && !asking && (
-          <p className="mt-4 text-sm text-foreground">{summary}</p>
-        )}
+          <div className="min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide">
+            <p className="mt-4 text-sm text-foreground">{summary}</p>
 
-        {notes && notes.length > 0 && summary && !errorMsg && !progress && !asking && (
-          <ul className="mt-3 max-h-[30dvh] space-y-1.5 overflow-y-auto overscroll-contain text-sm text-muted-foreground" aria-label="Notes">
-            {notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        )}
+            {notes && notes.length > 0 && (
+              <ul className="mt-3 space-y-1.5 text-sm text-muted-foreground" aria-label="Notes">
+                {notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            )}
 
-        {changes && changes.length > 0 && summary && !errorMsg && !progress && !asking && (
-          <section className="mt-4" aria-label="Roster changes">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Roster Changes · {changes.length} {changes.length === 1 ? "Day" : "Days"}
-            </h3>
-            <div className="mt-1 max-h-[38dvh] overflow-y-auto overflow-x-hidden overscroll-contain">
-              <RosterChangesList changes={changes} />
-            </div>
-          </section>
-        )}
+            {flights && flights.length > 0 && (
+              <section className="mt-4" aria-label="Flights changed">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Flights Changed · {flights.length}</h3>
+                <div className="mt-1">
+                  <FlightChangesList flights={flights} />
+                </div>
+              </section>
+            )}
 
-        {documents && documents.length > 0 && summary && !errorMsg && !progress && !asking && (
-          <section className="mt-4" aria-label="Documents">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Documents</h3>
-            <div className="mt-1 max-h-[24dvh] overflow-y-auto overflow-x-hidden overscroll-contain">
-              <DocumentChangesList documents={documents} />
-            </div>
-          </section>
-        )}
+            {changes && changes.length > 0 && (
+              <section className="mt-4" aria-label="Roster changes">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Roster Changes · {changes.length} {changes.length === 1 ? "Day" : "Days"}
+                </h3>
+                <div className="mt-1">
+                  <RosterChangesList changes={changes} />
+                </div>
+              </section>
+            )}
 
-        {totals && summary && !errorMsg && !progress && !asking && <TotalsCheck check={totals} />}
+            {documents && documents.length > 0 && (
+              <section className="mt-4" aria-label="Documents">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Documents</h3>
+                <div className="mt-1">
+                  <DocumentChangesList documents={documents} />
+                </div>
+              </section>
+            )}
+
+            {totals && <TotalsCheck check={totals} />}
+          </div>
+        )}
 
         {done && (
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex shrink-0 justify-end">
             <Button className="h-10 px-5 font-semibold" onClick={onDone}>
               Done
             </Button>

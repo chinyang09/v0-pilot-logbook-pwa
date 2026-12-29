@@ -98,6 +98,7 @@ import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
 import { useAirportCode } from "@/hooks/use-airport-code"
+import { useUnheardSince } from "@/lib/sync/last-heard"
 
 /** The tiles a standby or a simulator day has nothing for: no legs, no OFP, no sunrise to fly through. */
 const STANDBY_HIDDEN: ReadonlySet<string> = new Set(["flight", "sun", "briefing"])
@@ -563,7 +564,10 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   )
   // A leg that should be down with no IN: what is missing is the IN, so the
   // duty says THAT, in amber, never an FDP exceeded that nothing shows.
-  const unlogged = React.useMemo(() => (estimateNow === null ? null : (legs[unloggedLegIndex(legs, estimate, estimateNow)] ?? null)), [legs, estimate, estimateNow])
+  const unloggedAt = React.useMemo(() => (estimateNow === null ? -1 : unloggedLegIndex(legs, estimate, estimateNow)), [legs, estimate, estimateNow])
+  const unlogged = legs[unloggedAt] ?? null
+  // Missing here, it may be logged on the phone: this device has not heard since it was due in.
+  const unheardMs = useUnheardSince(unlogged ? (estimate?.legs[unloggedAt]?.dueMs ?? estimate?.legs[unloggedAt]?.inMs ?? null) : null)
   // A leg a live source has down — and the pilot has not logged yet — is
   // remembered by FLIGHT (`recordLiveLanding`), so it ends its duty on the
   // timeline and in the duty status whichever duty is chosen. Keyed on the
@@ -847,6 +851,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
         refreshLookups: lookups.refresh,
         estimate,
         unlogged,
+        unheardMs,
         standby,
         heldDates,
       },
@@ -877,7 +882,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, unheardMs, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

@@ -40,7 +40,7 @@ import { pickSelfCard } from "@/lib/utils/self-card"
 import { useAuth } from "@/components/providers/auth-provider"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
-import { DocumentChangesList, RosterChangesList } from "@/components/import/roster-changes"
+import { DocumentChangesList, FlightChangesList, RosterChangesList } from "@/components/import/roster-changes"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
@@ -282,8 +282,9 @@ export default function ImportPage() {
                 {roster.changes.length > 0 ? (
                   <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />
                 ) : (
-                  <ReadOnlyRow label="Changes" value="None" />
+                  !roster.flights?.length && <ReadOnlyRow label="Changes" value="None" />
                 )}
+                {roster.flights && roster.flights.length > 0 && <FlightChangesList flights={roster.flights} rowClassName="row-divider px-4 py-3" />}
                 {roster.documents && roster.documents.length > 0 && <DocumentChangesList documents={roster.documents} rowClassName="row-divider px-4 py-3" />}
               </FormSection>
             )}
