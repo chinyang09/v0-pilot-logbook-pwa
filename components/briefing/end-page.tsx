@@ -120,7 +120,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
       : [flown ? "from your note" : "your pick", planned ? `OFP has ${planned}${plannedText ? ` · ${plannedText}` : ""}` : ""].filter(Boolean).join(" · ")
   const [reports, setReports] = React.useState(false)
   // The forecast in words: not once flown, and "nothing significant" only where no report stands over it.
-  const forecast = verdict && m && !m.a.over && (verdict.concerns.length > 0 || verdict.taf !== "covers" || !c) ? verdict : null
+  const forecast = verdict && m && !m.a.over && (verdict.concerns.length > 0 || !!verdict.freezing || verdict.taf !== "covers" || !c) ? verdict : null
   const line = [c && `${windWords(c.windDir, c.windKt) ?? ""}${c.gustKt ? ` G${c.gustKt}` : ""}`, r?.tempC != null ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : "", r?.qnhHpa ? `Q${r.qnhHpa}` : ""].filter(Boolean)
   return (
     <BriefCard>

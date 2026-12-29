@@ -31,6 +31,7 @@ import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { useMinute } from "@/hooks/use-minute"
+import type { ComingAircraft } from "@/hooks/use-expected-times"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
@@ -60,6 +61,8 @@ export interface AircraftQuestion {
   offMs: number | null
   /** When it is now expected to leave, where that is not the schedule. */
   leavesMs: number | null
+  /** None assigned yet: the one it is expected on, and the flight bringing it (`useComingAircraft`). */
+  coming?: ComingAircraft | null
 }
 
 const HOUR = 3_600_000
@@ -71,6 +74,8 @@ export interface AircraftAnswer {
   type: string
   /** The OFP's aeroplane where it is another one than the logbook's. */
   other: string
+  /** None assigned: the one expected ("" where only its flight is known). Null where nothing is. */
+  expected: string | null
   answer: AeroplaneAnswer
   /** Too early to ask, already gone, being asked, no answer, or answered. */
   status: "early" | "gone" | "none" | "loading" | "failed" | "done"
@@ -109,10 +114,13 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
     refreshInterval: 5 * 60_000,
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
-  const whereabouts = data?.status === "done" ? data.whereabouts : null
+  const coming = !reg ? (q.coming ?? null) : null
+  const whereabouts = data?.status === "done" ? data.whereabouts : (coming?.whereabouts ?? null)
   const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, leavesMs: q.leavesMs, dep: q.dep, nowMs: now, code: short }), [whereabouts, own, offMs, q.leavesMs, q.dep, now, short])
   const status: AircraftAnswer["status"] = !reg
-    ? "none"
+    ? coming?.whereabouts && !gone && !past
+      ? "done"
+      : "none"
     : gone || past
       ? "gone"
       : own
@@ -126,7 +134,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
               : answer.state === "unknown"
                 ? "none"
                 : "done"
-  return { registration, type, other, answer, status, flown: !!q.flight?.inTime, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
+  return { registration, type, other, expected: coming ? coming.registration : null, answer, status, flown: !!q.flight?.inTime, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
 }
 
 export const inOrAgo = (ms: number, now: number) => {

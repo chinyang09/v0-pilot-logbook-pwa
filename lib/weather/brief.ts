@@ -70,6 +70,8 @@ export interface ParsedTaf {
   from: number
   to: number
   periods: TafPeriod[]
+  /** Its highest and lowest temperature and when ("TX06/2907Z TNM06/2923Z"), in time order; empty where it gives none. */
+  temps: { c: number; at: number }[]
 }
 
 const HOUR = 3600_000
@@ -273,20 +275,27 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
   const station = tokens[i++] ?? ""
   if (/^\d{6}Z$/.test(tokens[i] ?? "")) i++
   const validity = (tokens[i] ?? "").match(PERIOD)
-  if (!validity) return { station, from: issued, to: issued, periods: [] }
+  if (!validity) return { station, from: issued, to: issued, periods: [], temps: [] }
   i++
   const header = tokens.slice(0, i).join(" ")
   const from = dayTime(issued, +validity[1], +validity[2])
   const to = dayTime(issued, +validity[3], +validity[4])
 
   // Split the rest into groups at each change indicator.
-  type Raw = { head: string[]; body: string[] }
-  const groups: Raw[] = [{ head: [], body: [] }]
+  // `said` is the group as printed, `body` what is read of it.
+  type Raw = { head: string[]; body: string[]; said: string[] }
+  const groups: Raw[] = [{ head: [], body: [], said: [] }]
+  const temps: ParsedTaf["temps"] = []
   let remarks: string[] = []
   for (; i < tokens.length; i++) {
     const t = tokens[i]
-    // Temperature forecasts (TX22/1906Z) are not conditions.
-    if (/^T[XN]M?\d{2}\/\d{4}Z$/.test(t)) continue
+    // Temperature forecasts (TX22/1906Z) are not conditions: read apart, and kept in the text.
+    const temp = t.match(/^T[XN](M?)(\d{2})\/(\d{2})(\d{2})Z?$/)
+    if (temp) {
+      temps.push({ c: (temp[1] ? -1 : 1) * Number(temp[2]) || 0, at: dayTime(issued, +temp[3], +temp[4]) })
+      groups[groups.length - 1].said.push(t)
+      continue
+    }
     // The remarks ("RMK NXT FCST BY …") are kept as text and read for nothing.
     if (t === "RMK") {
       remarks = tokens.slice(i)
@@ -299,11 +308,12 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
         prev.head.push(t)
         continue
       }
-      groups.push({ head: [t], body: [] })
+      groups.push({ head: [t], body: [], said: [] })
     } else if (/^PROB\d{2}$/.test(t)) {
-      groups.push({ head: [t], body: [] })
+      groups.push({ head: [t], body: [], said: [] })
     } else {
       groups[groups.length - 1].body.push(t)
+      groups[groups.length - 1].said.push(t)
     }
   }
 
@@ -342,10 +352,10 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
       }
     }
     const stated = readConditions(body)
-    const text = [...g.head, ...g.body].join(" ")
+    const text = [...g.head, ...g.said].join(" ")
     if (kind === "base") {
       prevailing.push({ at: start, c: stated })
-      periods.push({ kind, from: start, to: end, text: [header, ...g.body].join(" "), stated, conditions: stated })
+      periods.push({ kind, from: start, to: end, text: [header, ...g.said].join(" "), stated, conditions: stated })
     } else if (kind === "FM") {
       prevailing.push({ at: start, c: stated })
       periods.push({ kind, from: start, to: end, text, stated, conditions: stated })
@@ -366,7 +376,32 @@ export function parseTaf(raw: string, issued: number): ParsedTaf {
     p.to = periods.find((q) => q.kind === "FM" && q.from > p.from)?.from ?? to
   }
   if (remarks.length && periods.length) periods[periods.length - 1].text += ` ${remarks.join(" ")}`
-  return { station, from, to, periods }
+  return { station, from, to, periods, temps: temps.sort((a, b) => a.at - b.at) }
+}
+
+/** With one temperature given, how far from it that is still believed. */
+const NEAR_TEMP_MS = 4 * HOUR
+
+/**
+ * The lowest the TAF has it, where it is at or below freezing at some time in
+ * the window: between its high and its low the temperature is taken to fall and
+ * rise evenly, which decides only WHETHER it is said. The figure is the TAF's own.
+ */
+export function freezingOver(taf: Pick<ParsedTaf, "temps">, fromMs: number, toMs: number): { c: number; at: number } | null {
+  const t = taf.temps
+  const low = t.filter((x) => x.c <= 0)
+  if (!low.length) return null
+  const at = (ms: number): number | null => {
+    const after = t.find((x) => x.at >= ms)
+    const before = t.findLast((x) => x.at <= ms)
+    if (after && before) return after.at === before.at ? after.c : before.c + ((after.c - before.c) * (ms - before.at)) / (after.at - before.at)
+    const one = after ?? before
+    return one && Math.abs(one.at - ms) <= NEAR_TEMP_MS ? one.c : null
+  }
+  const cold = [fromMs, toMs, ...t.filter((x) => x.at > fromMs && x.at < toMs).map((x) => x.at)].some((ms) => (at(ms) ?? 1) <= 0)
+  if (!cold) return null
+  const mid = (fromMs + toMs) / 2
+  return low.reduce((a, b) => (Math.abs(b.at - mid) < Math.abs(a.at - mid) ? b : a))
 }
 
 /** Fog is under a kilometre by definition: a forecast that says further has none. */

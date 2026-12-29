@@ -7,7 +7,8 @@
 
 import { describe, expect, it } from "vitest"
 import type { Fr24Flight } from "@/lib/fr24/types"
-import { movementOf, pickWhereabouts, whereaboutsLines, type AircraftWhereabouts, standingOf, withGateInbound } from "../aircraft-whereabouts"
+import { movementOf, pickWhereabouts, whereaboutsLines, type AircraftWhereabouts, pairedInbound, standingOf, withGateInbound } from "../aircraft-whereabouts"
+import type { FlightGates } from "../flight-suggest"
 
 const end = (iata: string, icao: string) => ({ iata, icao, name: iata, timezone: "", gate: "", terminal: "", baggage: "" })
 const row = (flightNumber: string, from: string, to: string, dep: string, over: Partial<Fr24Flight> = {}): Fr24Flight => ({
@@ -172,5 +173,47 @@ describe("whether the last flight on the list is the one that brings it to us", 
     expect(withGateInbound(w, { ...home, registration: "9V-TNK" })).toBe(w)
     expect(withGateInbound(w, { ...home, movement: { ...home.movement, origin: ap("WADD", "DPS") } })).toBe(w)
     expect(withGateInbound(w, undefined)).toBe(w)
+  })
+})
+
+describe("the flight that brings a layover crew's aeroplane, before anything names it", () => {
+  // TR134 as the sources had it at 0850Z on 29 Dec 2026, TR135's crew in Xi'an.
+  const xiy = { icao: "ZLXY", iata: "XIY", name: "" }
+  const gates = (over: Partial<FlightGates> = {}, flight: Partial<FlightGates["flight"]> = {}): FlightGates => ({
+    flight: {
+      flightNumber: "TR134", date: "2026-12-29", basis: "scheduled", basedOn: null, origin: { icao: "WSSS", iata: "SIN", name: "" }, destination: xiy,
+      scheduledDeparture: "2026-12-29T11:15:00.000Z", scheduledArrival: "2026-12-29T16:45:00.000Z", registration: "", typecode: "A20N", model: "", ...flight,
+    },
+    departure: { airport: "SIN", gate: "D35", terminal: "T1" },
+    arrival: { airport: "XIY", gate: "", terminal: "5", baggage: "" },
+    source: "airport",
+    inboundFlight: "TR289",
+    inboundByGate: { gate: "D35", registration: "9V-TNH", movement: movementOf(row("TR289", "DPS", "SIN", "2026-12-29T06:25:00.000Z")) },
+    times: { estimatedDeparture: "2026-12-29T11:15:00.000Z", actualDeparture: null, takeOff: null, estimatedArrival: "2026-12-29T16:16:00.000Z", landing: null, actualArrival: null, source: "airport" },
+    ...over,
+  })
+  const ours = { dep: { icao: "ZLXY", iata: "XIY" }, offMs: Date.parse("2026-12-29T17:55:00Z") }
+
+  it("is the outbound ours pairs with, on the aeroplane parked at its gate, by its schedule", () => {
+    expect(pairedInbound(gates(), ours)).toMatchObject({
+      gate: "",
+      registration: "9V-TNH",
+      movement: { flightNumber: "TR134", status: "scheduled", arrival: "2026-12-29T16:45:00.000Z" },
+    })
+  })
+
+  it("moves with its departure while it has not gone, and is where the sources see it after", () => {
+    const t = gates().times!
+    const late = gates({ times: { ...t, estimatedDeparture: "2026-12-29T13:00:00.000Z" } })
+    expect(pairedInbound(late, ours)?.movement.arrival).toBe("2026-12-29T18:30:00.000Z")
+    const up = gates({ times: { ...t, actualDeparture: "2026-12-29T11:50:00.000Z", estimatedArrival: "2026-12-29T17:02:00.000Z" } }, { registration: "9V-TNC" })
+    expect(pairedInbound(up, ours)).toMatchObject({ registration: "9V-TNC", movement: { status: "airborne", arrival: "2026-12-29T17:02:00.000Z" } })
+  })
+
+  it("is nothing where it lands somewhere else, on another day, or is cancelled", () => {
+    expect(pairedInbound(gates(), { ...ours, dep: { icao: "WSSS", iata: "SIN" } })).toBeNull()
+    expect(pairedInbound(gates({}, { scheduledArrival: "2026-12-28T16:45:00.000Z" }), ours)).toBeNull()
+    expect(pairedInbound(gates({}, { basis: "usual" }), ours)).toBeNull()
+    expect(pairedInbound(gates({ cancelled: true }), ours)).toBeNull()
   })
 })

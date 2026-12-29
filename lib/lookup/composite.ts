@@ -123,6 +123,8 @@ async function flightList(query: Query): Promise<{ number: string; date: string;
   return { number, date, out, flights: list.data.flights, source: list.source }
 }
 
+const sameNumber = (a: string, b: string) => normalizeFlightNumber(a) === normalizeFlightNumber(b)
+
 const isFailure = (v: object): v is Fr24Result<never> => "ok" in v
 
 async function flightSuggestRoute(query: Query): Promise<Fr24Result<LookupRoutes["flight/suggest"]>> {
@@ -213,7 +215,8 @@ async function flightGatesRoute(query: Query): Promise<Fr24Result<LookupRoutes["
         arrival,
         source: fromRecord ? ("airport" as const) : source,
         inboundFlight: rec?.previousFlight?.flightNumber || (into ? normalizeFlightNumber(into.flightNumber) : ""),
-        ...(into && !rec?.previousFlight ? { inboundByGate: { gate: departure.gate, registration: into.registration, movement: movementOf(into) } } : {}),
+        // The record names the flight and not its aeroplane: the gate's stays where they agree.
+        ...(into && (!rec?.previousFlight || sameNumber(rec.previousFlight.flightNumber, into.flightNumber)) ? { inboundByGate: { gate: departure.gate, registration: into.registration, movement: movementOf(into) } } : {}),
         ...onwardFields(onward),
         times,
         ...(saysCancelled(trackerStatus, rec, fromStatus) ? { cancelled: true } : {}),

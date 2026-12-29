@@ -23,7 +23,7 @@
 import type { Fr24Flight } from "@/lib/fr24/types"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
-import { normalizeFlightNumber, suggestedAirport, type SuggestedAirport } from "./flight-suggest"
+import { normalizeFlightNumber, suggestedAirport, type FlightGates, type SuggestedAirport } from "./flight-suggest"
 import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export interface AircraftMovement {
@@ -63,7 +63,9 @@ export function departureMs(f: Fr24Flight): number | null {
  * flying time (`estimated-in.ts`): what says it is late is its DEPARTURE, so
  * the schedule is moved by that.
  */
-function arrivalOf(f: Fr24Flight): string | null {
+function arrivalOf(
+  f: Pick<Fr24Flight, "actualArrival" | "actualDeparture" | "scheduledArrival" | "estimatedArrival" | "estimatedDeparture" | "scheduledDeparture"> & { live?: boolean },
+): string | null {
   if (f.actualArrival) return f.actualArrival
   if (f.actualDeparture || f.live || !f.scheduledArrival) return f.estimatedArrival ?? f.scheduledArrival
   const late = f.estimatedDeparture && f.scheduledDeparture ? Date.parse(f.estimatedDeparture) - Date.parse(f.scheduledDeparture) : 0
@@ -159,6 +161,49 @@ export function withGateInbound(w: AircraftWhereabouts, onto: { gate: string; re
     ? normalizeRegistration(onto.registration) === normalizeRegistration(w.registration)
     : !!m.origin && !!w.inbound?.destination && sameAirport(w.inbound.destination, m.origin)
   return same ? { ...w, inbound: { ...m, arrivalGate: onto.gate, arrivalTerminal: "" } } : w
+}
+
+/** Between the outbound's schedule in and the return's out on one aeroplane: a turn, not a night stop. */
+const PAIR_GROUND_MS = { from: 20 * 60_000, to: 6 * 3600_000 }
+
+/**
+ * The flight OUT that the pilot's return pairs with (TR134, for a crew taking
+ * TR135 over on a layover), off its own gates answer: the aeroplane they wait
+ * for all day, which nothing names until it has left. It is on time or not
+ * hours before that, and its gate names the aeroplane (`inboundByGate`: TR289
+ * onto D35 is the 9V-TNH that flies TR134). Expected, never known. Null where it goes
+ * somewhere else, does not land on a turn's time before ours, or is cancelled.
+ */
+export function pairedInbound(
+  g: FlightGates,
+  ours: { dep: { icao?: string; iata?: string }; offMs: number | null },
+): { gate: string; registration: string; movement: AircraftMovement } | null {
+  const f = g.flight
+  const dueIn = f.scheduledArrival ? Date.parse(f.scheduledArrival) : NaN
+  if (g.cancelled || f.basis !== "scheduled" || ours.offMs === null || !sameAirport(f.destination, ours.dep)) return null
+  const ground = ours.offMs - dueIn
+  if (!(ground >= PAIR_GROUND_MS.from && ground <= PAIR_GROUND_MS.to)) return null
+  const t = g.times
+  const seen = {
+    scheduledDeparture: f.scheduledDeparture,
+    scheduledArrival: f.scheduledArrival,
+    estimatedDeparture: t?.estimatedDeparture ?? null,
+    actualDeparture: t?.actualDeparture ?? t?.takeOff ?? null,
+    actualArrival: t?.actualArrival ?? t?.landing ?? null,
+    estimatedArrival: t?.estimatedArrival ?? null,
+  }
+  return {
+    gate: "",
+    registration: f.registration || g.inboundByGate?.registration || "",
+    movement: {
+      flightNumber: f.flightNumber,
+      origin: f.origin,
+      destination: f.destination,
+      ...seen,
+      status: seen.actualArrival ? "landed" : seen.actualDeparture ? "airborne" : "scheduled",
+      arrival: arrivalOf(seen),
+    },
+  }
 }
 
 /** "30m", "1h 05m". */

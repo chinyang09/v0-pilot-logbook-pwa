@@ -384,7 +384,7 @@ export function legAircraft(
   const parked = g?.status === "done" && !legGone(brief, i) ? g.gates.inboundByGate : undefined
   const atGate = (named: string) =>
     parked?.registration && normalizeRegistration(parked.registration) !== normalizeRegistration(named)
-      ? `${g?.status === "done" ? g.gates.inboundFlight : ""} at ${parked.gate} is ${parked.registration}`
+      ? `${g?.status === "done" ? g.gates.inboundFlight : ""}${parked.gate ? ` at ${parked.gate}` : ""} is ${parked.registration}`
       : undefined
   if (own) {
     const live = g?.status === "done" && g.gates.flight.basis === "scheduled" ? g.gates.flight.registration : ""
@@ -1504,7 +1504,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     rows.push({
       label: maybe ? "Last Flight" : "Inbound",
       value: line?.kind === "inbound" ? line.text : `${w.flight.split(" ")[0]} · ${w.primary}`,
-      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours"].filter(Boolean).join(" · ") || undefined,
+      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours", gates?.inboundByGate?.gate === "" && "Expected, the outbound"].filter(Boolean).join(" · ") || undefined,
       tone: line?.late ? "caution" : undefined,
       morph: maybe ? undefined : `fl-next-${i}`,
     })
