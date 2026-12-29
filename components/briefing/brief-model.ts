@@ -29,6 +29,8 @@ export interface BriefInput {
   flight: FlightLog | null
   /** `record` is another flight's, to prepare from ("TR552"): what is borrowed names it. */
   from?: string
+  /** Whose bulletin its NOTAMs are, where a newer one than `from`'s is held ("TR134"). */
+  bulletin?: string
   /** The flight's own briefing id — what its runway is kept under. */
   flightId: string | null
   /** When it is now expected out and in, where that is not the plan's (`useExpectedTimes`). */

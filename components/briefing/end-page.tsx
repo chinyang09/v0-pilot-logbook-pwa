@@ -14,7 +14,7 @@
 
 import * as React from "react"
 import { ChevronDown, ChevronRight } from "lucide-react"
-import { RunwayDiagram, windWords } from "@/components/dashboard/flight/runway-diagram"
+import { NO_RUNWAYS, RunwayDiagram, windWords } from "@/components/dashboard/flight/runway-diagram"
 import { skyOf, StationWeather } from "@/components/dashboard/flight/weather"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { Disclosure } from "@/components/ui/disclosure"
@@ -29,8 +29,8 @@ import { procedureNamed, procedureText } from "@/lib/briefing/procedure"
 import { addForRunway, againstPlan, differsElsewhere, isRunway, noteForRunway, noteFromAnotherRoute, noteRunways, saysRunway } from "@/lib/briefing/runway-notes"
 import { routeNotesText } from "@/lib/briefing/share-notes"
 import { spanText } from "@/lib/briefing/fuel"
-import { taxiwayClosures, waysText } from "@/lib/briefing/taxi"
-import type { Briefing, BriefingAlternate, Notam } from "@/lib/briefing/types"
+import { taxiwayClosures } from "@/lib/briefing/taxi"
+import type { Briefing, BriefingAlternate } from "@/lib/briefing/types"
 import { saveProcedureNote } from "@/lib/db"
 import { runwayEnds } from "@/lib/runways/ends"
 import { cn } from "@/lib/utils"
@@ -40,6 +40,7 @@ import { stationLocal } from "@/lib/utils/station-local"
 import type { ProcedureRow } from "@/types/entities/briefing.types"
 import type { BriefModel } from "./brief-model"
 import { BriefCard, LimitBar, OpenRow, Step, StepValue } from "./brief-parts"
+import { Closures } from "./closures"
 import { WxLines } from "./brief-page"
 import { sentence } from "./mcdu-page"
 import { NotamRow } from "./notam-row"
@@ -141,7 +142,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
             geometry={e.geometry}
             landing={end === "arr" ? runway : null}
             departing={end === "dep" ? runway : null}
-            favoured={null}
+            favoured={NO_RUNWAYS}
             windDir={c?.windDir}
             windKt={c?.windKt}
             gust={c?.gustKt}
@@ -235,63 +236,16 @@ function Taxi({ e, m, row, atMs }: { e: End; m?: BriefModel; row: ProcedureRow; 
   return (
     <>
       <OwnNoteFor e={e} row={row} label="Taxi" closed={closed} />
-      {m && shut && <Closures m={m} {...shut} />}
+      {m && shut && <Closures record={m.record} {...shut} />}
     </>
-  )
-}
-
-function Closures({ m, now, later }: { m: BriefModel } & ReturnType<typeof taxiwayClosures>) {
-  const [open, setOpen] = React.useState(false)
-  const views = useNotamViews(m.record)
-  if (now.length === 0 && later.length === 0) return null
-  const ways = [...new Set(now.filter((c) => !c.check && !c.when).flatMap((c) => c.ways))]
-  // Those that shut after the flight is due there, or open before it: with their hour.
-  const parts = [...new Set(now.flatMap((c) => (c.when && c.ways.length ? [c.when] : [])))].map((w) => ({ w, ways: [...new Set(now.filter((c) => c.when === w).flatMap((c) => c.ways))] }))
-  const check = now.filter((c) => c.check)
-  const unsaid = now.filter((c) => !c.check && c.ways.length === 0).length
-  const row = (n: Notam) => <NotamRow key={n.key} v={views.of(n)} briefingId={m.record.id} />
-  return (
-    <div className="mt-1.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-9 w-full items-start gap-2 py-1 text-left text-[14px] leading-snug tabular-nums">
-        <span className="min-w-0 flex-1">
-          {now.length > 0 ? (
-            <>
-              {(ways.length > 0 || parts.length === 0) && (
-                <>
-                  <span className="text-muted-foreground">Closed </span>
-                  <span className="font-semibold text-status-warning">{waysText(ways) || (check.length ? "" : "see NOTAMs")}</span>
-                </>
-              )}
-              {parts.map((x, i) => (
-                <React.Fragment key={x.w}>
-                  {(i > 0 || ways.length > 0) && <span className="text-muted-foreground"> · </span>}
-                  <span className="text-muted-foreground">{x.w.replace(/^closes/, "Closed from").replace(/^closed/, "Closed")} </span>
-                  <span className="font-semibold text-status-warning">{waysText(x.ways)}</span>
-                </React.Fragment>
-              ))}
-              {unsaid > 0 && ways.length > 0 && <span className="text-muted-foreground"> and {unsaid} more</span>}
-              {check.length > 0 && (
-                <span className="text-status-warning">
-                  {ways.length ? " · " : ""}check times: {waysText([...new Set(check.flatMap((c) => c.ways))]) || `${check.length}`}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-muted-foreground">No taxiway closed at your time</span>
-          )}
-          {later.length > 0 && <span className="text-muted-foreground"> · {later.length} at other times</span>}
-        </span>
-        <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden />
-      </button>
-      <Disclosure open={open}>{open && <div className="-mx-4 border-t border-border/70">{[...now.map((c) => c.notam), ...later].map(row)}</div>}</Disclosure>
-    </div>
   )
 }
 
 /* ── what the NOTAMs take away there ─────────────────────────────────────── */
 
 function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "notams") => void }) {
-  const { record, from, a } = m
+  const { record, a } = m
+  const from = m.bulletin ?? m.from
   const views = useNotamViews(record)
   const picked = a.notams.filter((n) => n.location === e.icao && n.why === (e.end === "dep" ? "Departure" : "Destination"))
   // The taxiways are under Taxi already.

@@ -9,7 +9,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
+import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getBriefingsDated, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
 import type { BriefTrip } from "@/lib/briefing/brief-trips"
@@ -50,6 +50,17 @@ export function useRouteBriefings(dep: string | null | undefined, arr: string | 
     OPTS,
   )
   return dep && arr ? data : NO_BRIEFINGS
+}
+
+/** The packages of the days up to a flight's own, for a newer bulletin than it has (`freshBulletin`). Null asks nothing. */
+export function useBriefingsBefore(date: string | null, days = 2): BriefingRecord[] {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(
+    isReady && date ? `idb:briefing:before:${date}:${days}` : null,
+    async () => ((await checkDBReady()) && date ? await getBriefingsDated(new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10), date) : []),
+    OPTS,
+  )
+  return data ?? NO_BRIEFINGS
 }
 
 /*

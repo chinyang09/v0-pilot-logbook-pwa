@@ -22,14 +22,16 @@ import * as React from "react"
 import type { RunwayGeo } from "@/lib/runways/parse"
 import { cn } from "@/lib/utils"
 
+export const NO_RUNWAYS: readonly string[] = []
+
 interface Props {
   geometry: readonly RunwayGeo[] | null | undefined
   /** Without geometry: the heading of the runway shown, and its ident. */
   fallback?: { ident: string; headingDeg: number } | null
   landing: string | null
   departing: string | null
-  /** The wind's runway, drawn when the traffic says nothing. */
-  favoured: string | null
+  /** The wind's runway — each of them, where it cannot tell parallels apart — drawn when the traffic says nothing. */
+  favoured: readonly string[]
   windDir: number | null | undefined
   windKt: number | undefined
   gust?: number
@@ -98,7 +100,7 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
     const len = Math.hypot(dx, dy) || 1
     return { from, to, ux: dx / len, uy: dy / len, line: l }
   }
-  const land = arrowAt(landing ?? favoured)
+  const lands = (landing ? [landing] : favoured).flatMap((id) => arrowAt(id) ?? [])
   const dep = arrowAt(departing)
   const tri = (x: number, y: number, ux: number, uy: number, s: number) => {
     // A triangle pointing along (ux, uy), its tip at (x, y).
@@ -109,7 +111,7 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
   const head = Math.max(4, size * 0.06)
   const stroke = Math.max(3, size * 0.045)
   const tone = (l: Line) =>
-    land && l === land.line ? (landing ? "text-primary" : "text-foreground/70") : dep && l === dep.line ? "text-foreground" : "text-muted-foreground/45"
+    lands.some((x) => x.line === l) ? (landing ? "text-primary" : "text-foreground/70") : dep && l === dep.line ? "text-foreground" : "text-muted-foreground/45"
 
   const strong = (windKt ?? 0) >= 25 || (gust ?? 0) > 0
   const wedge =
@@ -162,15 +164,14 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
       {/* Landing: the approach, dashed, comes in over the threshold to an
           arrowhead clear of the runway's round cap (under it, the tip hid
           and the arrow read backwards). */}
-      {land &&
-        (() => {
+      {lands.map((land) => {
           const gap = stroke * 0.5 + 2
           const tip = [land.from[0] - land.ux * gap, land.from[1] - land.uy * gap] as const
           const len = head * 1.3
           const far = Math.max(len * 2.2, inner * 0.26)
           const cls = landing ? "text-primary" : "text-foreground/70"
           return (
-            <g className={cls}>
+            <g key={land.line.ends.join()} className={cls}>
               <line
                 x1={tip[0] - land.ux * far}
                 y1={tip[1] - land.uy * far}
@@ -184,7 +185,7 @@ export function RunwayDiagram({ geometry, fallback, landing, departing, favoured
               <polygon points={tri(tip[0], tip[1], land.ux, land.uy, len)} fill="currentColor" />
             </g>
           )
-        })()}
+        })}
       {/* Departing: the arrow leaves past the far end. */}
       {dep && (
         <polygon

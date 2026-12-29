@@ -18,7 +18,7 @@
  * Pure, on plain numbers, so it is tested without the network.
  */
 
-import { favouredRunway, windOn, type RunwayEnd, type WindOnRunway } from "./runway-wind"
+import { favouredRunway, windOn, type FavouredRunway, type RunwayEnd, type WindOnRunway } from "./runway-wind"
 import type { RunwaysInUse } from "@/lib/runways/in-use"
 import type { LatLon } from "@/lib/utils/geo"
 import { greatCircleNm, initialCourse } from "@/lib/utils/geo"
@@ -143,7 +143,7 @@ export function runwayShown(
   windKt: number | undefined,
   inUse: RunwaysInUse | null | undefined,
   planned: readonly string[] = [],
-): { landing: RunwayUse | null; departing: RunwayUse | null; favoured: WindOnRunway | null } {
+): { landing: RunwayUse | null; departing: RunwayUse | null; favoured: FavouredRunway | null } {
   const asUse = (a: RunwaysInUse["arrivals"][number] | undefined): RunwayUse | null => {
     if (!a) return null
     const end = ends.find((e) => e.ident === a.ident) ?? ends.find((e) => e.ident.slice(0, 2) === a.ident.slice(0, 2))

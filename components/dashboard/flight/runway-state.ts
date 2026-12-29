@@ -5,7 +5,7 @@ import { useRunwayInUse } from "@/hooks/use-runway-in-use"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { metarConditions } from "@/lib/weather/brief"
 import { runwayShown, type RunwayUse } from "@/lib/weather/runway-in-use"
-import { runwayEndsFromGeo, type RunwayEnd, type WindOnRunway } from "@/lib/weather/runway-wind"
+import { runwayEndsFromGeo, type RunwayEnd, type FavouredRunway } from "@/lib/weather/runway-wind"
 import type { RunwayGeo } from "@/lib/runways/parse"
 import type { RunwaysInUse } from "@/lib/runways/in-use"
 import type { FlightBrief } from "./model"
@@ -19,7 +19,7 @@ export interface AirportRunwayState {
   landing: RunwayUse | null
   departing: RunwayUse | null
   /** The wind's runway — only when the traffic has said nothing. */
-  favoured: WindOnRunway | null
+  favoured: FavouredRunway | null
 }
 
 const endsOf = (geometry: RunwayGeo[] | null | undefined): RunwayEnd[] => runwayEndsFromGeo(geometry ?? [])

@@ -123,6 +123,7 @@ export {
   getBriefing,
   getFlightBriefing,
   getRouteBriefings,
+  getBriefingsDated,
   getBriefTrips,
   saveBriefing,
   getNotamRegister,
