@@ -14,7 +14,7 @@
 import * as React from "react"
 import { X } from "lucide-react"
 import { refreshBriefingCaches, useRouteNotes } from "@/hooks/data/use-briefings"
-import { frequencyElsewhere, withFirstContact, type FrequencyPoint } from "@/lib/briefing/frequencies"
+import { frequencyElsewhere, withFirstContact, withFrequency, type FrequencyPoint } from "@/lib/briefing/frequencies"
 import { firName, metresText } from "@/lib/briefing/profile"
 import { saveBriefingNote, saveFrequencyNote } from "@/lib/db"
 import { cn } from "@/lib/utils"
@@ -31,7 +31,12 @@ interface Row {
   fir: string
   /** The cruise level the plan takes up here: the first, or the step asked for at this waypoint. */
   level: string
+  /** What another route's notes have for it, where this one's have none. */
+  offer?: { route: string; freq: string }
 }
+
+/** Fewer than this are as quickly taken one by one. */
+const USE_ALL_FROM = 3
 
 export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog" | "airports") => void }) {
   const { b, a, note, route, points, others, profile, progress, clock, from } = m
@@ -53,11 +58,16 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
         level = [`${!was ? "" : c.fl > was.fl ? "Climb " : "Descend "}FL${c.fl}`, c.metres !== null ? metresText(c.metres) : ""].filter(Boolean).join(" · ")
         step += 1
       }
-      out.push({ p, fir: p.fir || out[out.length - 1]?.fir || first, level })
+      // The FIR it departs in is on no line of the plan: a waypoint there has none of its own.
+      const fir = p.fir || out[out.length - 1]?.fir || first
+      const offer = p.freq || !p.wp || note === undefined ? null : frequencyElsewhere(elsewhere, route, { wp: p.wp, fir })
+      // Not one the flight is on already.
+      const on = out.findLast((x) => x.p.freq || x.offer)
+      out.push({ p, fir, level, offer: offer && (on?.p.freq || on?.offer?.freq) !== offer.freq ? offer : undefined })
     }
     return out
-  }, [points, profile, note])
-  const wanted = (r: Row) => r.p.boundary || !!r.p.freq || !!r.level
+  }, [points, profile, note, elsewhere, route])
+  const wanted = (r: Row) => r.p.boundary || !!r.p.freq || !!r.level || !!r.offer
   const flying = progress.elapsedMin
   const next = flying === null ? null : rows.find((r) => r.p.elapsedMin !== null && r.p.elapsedMin > flying)?.p
   // Who the flight is talking to: the last change it has passed, or the first call off the ground.
@@ -84,16 +94,24 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
     if (g && g.fir === r.fir) g.rows.push(r)
     else groups.push({ fir: r.fir, rows: [r] })
   }
-  const save = (point: FrequencyPoint, freq: string) => {
+  const save = ({ p: point, fir }: Row, freq: string) => {
     // A row that is no waypoint of the plan is the note itself, edited where it stands.
     const own = point.note
     const kept = note?.frequencies ?? []
     const saved = !point.wp && !own
-      ? saveBriefingNote("route", route, { frequencies: withFirstContact(kept, point.fir, freq) })
+      ? saveBriefingNote("route", route, { frequencies: withFirstContact(kept, fir, freq) })
       : own
       ? saveBriefingNote("route", route, { frequencies: kept.flatMap((n) => (n !== own ? [n] : freq.trim() ? [{ ...n, freq: freq.trim().toUpperCase() }] : [])) })
-      : saveFrequencyNote(route, point, freq, order)
+      : saveFrequencyNote(route, { wp: point.wp, fir, freq: point.fir ? point.freq : undefined }, freq, order)
     void saved.then(refreshBriefingCaches)
+  }
+  // The same route the other way has them all: one tap for the lot.
+  const offered = rows.filter((r) => r.offer)
+  const useAll = () => {
+    const was = note?.frequencies ?? []
+    const put = (frequencies: FrequencyNote[]) => saveBriefingNote("route", route, { frequencies }).then(refreshBriefingCaches)
+    void put(offered.reduce<FrequencyNote[]>((kept, r) => withFrequency(kept, { wp: r.p.wp, fir: r.fir }, r.offer!.freq, order), was))
+    showUndoToast(`${offered.length} frequencies added`, () => put(was))
   }
   const when = (min: number) => (progress.offMs !== null ? clock(progress.offMs + min * 60_000) : plus(min))
   // What waits in an FIR: said under its first line there, once.
@@ -113,6 +131,16 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
     <div ref={sheet} className="space-y-4">
       <BriefCard className="py-1">
         {from && <p className="pt-2.5 text-[13px] text-muted-foreground">Route and times as {from}</p>}
+        {offered.length >= USE_ALL_FROM && (
+          <div className="flex min-h-14 items-center gap-3 py-1.5">
+            <p className="min-w-0 flex-1 text-[14px] leading-snug text-muted-foreground">
+              {offered.length} frequencies off {[...new Set(offered.map((r) => codes.route(r.offer!.route)))].join(", ")}
+            </p>
+            <button type="button" onClick={useAll} className="control-surface min-h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold text-foreground">
+              Use All
+            </button>
+          </div>
+        )}
         {loose.length > 0 && (
           <div className="space-y-1 py-2.5">
             {loose.map((n) => (
@@ -133,9 +161,7 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
             ))}
             {g.rows.map((r, i) => {
               const { p } = r
-              const offer = p.freq || !p.wp ? null : frequencyElsewhere(elsewhere, route, p)
-              // Not one the flight is on already.
-              const found = offer && rows.findLast((x, k) => k < rows.indexOf(r) && !!x.p.freq)?.p.freq !== offer.freq ? offer : null
+              const found = r.offer
               const past = rows.indexOf(r) <= passed
               const isNext = p === next
               const isNow = p === nowOn
@@ -161,7 +187,7 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
                     <button
                       type="button"
                       aria-label={`Use ${found.freq} at ${p.wp}, from ${codes.route(found.route)}`}
-                      onClick={() => save(p, found.freq)}
+                      onClick={() => save(r, found.freq)}
                       className="control-surface flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full px-3.5 leading-tight"
                     >
                       <span className="text-[14px] font-semibold tabular-nums text-foreground">Use {found.freq}</span>
@@ -169,7 +195,7 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
                     </button>
                   )}
                   <label className="note-well flex min-h-11 max-w-[56%] shrink-0 cursor-text items-center justify-end rounded-[10px] px-3">
-                    <NoteField label={label} value={p.freq} placeholder="Add" inputMode="decimal" onCommit={(t) => save(p, t)} className={cn("min-w-[2.6rem] text-right font-semibold tabular-nums text-foreground", p.freq.length > 8 ? "text-[17px]" : p.freq ? "text-[21px] tracking-tight" : "text-base")} />
+                    <NoteField label={label} value={p.freq} placeholder="Add" inputMode="decimal" onCommit={(t) => save(r, t)} className={cn("min-w-[2.6rem] text-right font-semibold tabular-nums text-foreground", p.freq.length > 8 ? "text-[17px]" : p.freq ? "text-[21px] tracking-tight" : "text-base")} />
                   </label>
                 </div>
               )

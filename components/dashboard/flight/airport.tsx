@@ -40,7 +40,7 @@ import { airportRunways } from "@/lib/runways/ends"
 import type { WindOnRunway } from "@/lib/weather/runway-wind"
 import type { RunwayUse } from "@/lib/weather/runway-in-use"
 import { fallbackRunway, type AirportRunwayState } from "./runway-state"
-import { RunwayDiagram, windWords } from "./runway-diagram"
+import { NO_RUNWAYS, RunwayDiagram, windWords } from "./runway-diagram"
 import { isNight } from "@/lib/utils/night-time"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { getAirportTimeInfo } from "@/lib/db/stores/reference/airports.store"
@@ -275,7 +275,7 @@ export function AirportPanel({
                 readings?.qnhHpa ? `Q${readings.qnhHpa}` : null,
                 landing && `↓${landing.ident}`,
                 departing && `↑${departing.ident}`,
-                !landing && !departing && favoured && `${favoured.end.ident} by wind`,
+                !landing && !departing && favoured && `${favoured.ident} by wind`,
               ]
                 .filter(Boolean)
                 .map((t, k) => (
@@ -300,7 +300,7 @@ export function AirportPanel({
                 fallback={fallbackRunway(rwy)}
                 landing={landing?.ident ?? null}
                 departing={departing?.ident ?? null}
-                favoured={favoured?.end.ident ?? null}
+                favoured={favoured?.any ?? NO_RUNWAYS}
                 windDir={windDir}
                 windKt={c.windKt}
                 gust={c.gustKt}
@@ -331,7 +331,7 @@ export function AirportPanel({
                   <p className="flex items-center gap-2.5 rounded-lg bg-muted px-2.5 py-1 text-[13px] font-semibold tabular-nums text-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Wind className="h-3.5 w-3.5 text-muted-foreground" aria-label="Favoured by the wind" />
-                      <span data-morph={mkInfo("fav")}>{favoured.end.ident}</span>
+                      <span data-morph={mkInfo("fav")}>{favoured.ident}</span>
                     </span>
                     <Components wind={favoured} />
                     {/* Said in words where they fit; the wind's own icon leads the row. */}

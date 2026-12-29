@@ -9,7 +9,9 @@ import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { parseBriefing } from "../parse"
-import { briefingChanges, changesSummary, departureMs, latestOnRoute, prepBriefing, validAt, type PrepFlight } from "../prep"
+import { briefingChanges, bulletinFor, changesSummary, departureMs, freshBulletin, latestOnRoute, prepBriefing, validAt, withBulletin, type PrepFlight } from "../prep"
+import { flightClock, significantNotams } from "../significant"
+import { taxiwayClosures } from "../taxi"
 import type { Briefing } from "../types"
 
 const pages = (name: string): string[][] => JSON.parse(readFileSync(path.join(__dirname, "fixtures", `${name}.pages.json`), "utf8"))
@@ -101,5 +103,47 @@ describe("the top up", () => {
     expect(labels).not.toContain("Route")
     expect(changes.every((c) => !/fuel|weight|registration/i.test(c.label))).toBe(true)
     expect(changesSummary(changes)).toMatch(/1 NOTAM new/)
+  })
+})
+
+describe("the bulletin of the flight out, for the flight back", () => {
+  // The REAL pair of 23 Dec 26, Changsha: what the way out's says of the two airports at the way back's times.
+  const tr124 = parseBriefing(pages("tr124-wsss-zgha"))
+  const tr125 = parseBriefing(pages("tr125-zgha-wsss"))
+  const back: PrepFlight = { flightNumber: "TR125", date: tr125.flight.date, dep: "ZGHA", arr: "WSSS", scheduledOut: tr125.route.schedDep, scheduledIn: tr125.route.schedArr, aircraftReg: "", aircraftType: "A21N" }
+  const row = (id: string, b: Briefing, date = b.flight.date) => ({ id, date, dep: b.flight.dep, arr: b.flight.arr, importedAt: 0, data: b })
+  const flight = { id: "brief:125:2026-12-23:ZGHA", ...back }
+
+  it("is the newest over both airports from the two days before, never its own nor an older than it has", () => {
+    expect(freshBulletin([row("out", tr124), row("other", tr438, "2026-12-22")], flight)?.id).toBe("out")
+    expect(freshBulletin([row(flight.id, tr125)], flight)).toBeNull()
+    expect(freshBulletin([row("out", tr124, "2026-12-20")], flight)).toBeNull()
+    expect(freshBulletin([row("out", tr124, "2026-12-24")], flight)).toBeNull()
+    expect(freshBulletin([row("out", tr124)], flight, { ...tr125, flight: { ...tr125.flight, generatedAtMs: Date.UTC(2026, 11, 25) } })).toBeNull()
+  })
+  it("says of Changi what the flight's own package went on to say", () => {
+    const said = (b: Briefing) => significantNotams(b).filter((n) => n.location === "WSSS").map((n) => `${n.why} ${n.headline}`)
+    // Read as this one reads: nothing planned, the ends alone. (The way out's is trimmed in the fixtures: none at Changsha, fewer taxiways.)
+    expect(said(bulletinFor(tr124, back))).toEqual(["Destination Runway 02L/20R, 02R/20L closed"])
+    expect(said(bulletinFor(tr124, back))).toEqual(said(bulletinFor(tr125, back)))
+    const ms = flightClock(bulletinFor(tr124, back))!.arrMs
+    expect(taxiwayClosures(bulletinFor(tr124, back), "WSSS", ms - 3_600_000, ms + 3_600_000).now.flatMap((c) => c.ways)).toEqual(expect.arrayContaining(["C", "K", "S2"]))
+  })
+  it("is read at the next flight's times, with nothing planned", () => {
+    const later = bulletinFor(tr125, { ...back, flightNumber: "TR125", date: "2026-12-24" })
+    expect(new Set(later.notams.items.map((n) => n.location))).toEqual(new Set(["ZGHA", "WSSS"]))
+    expect([later.alternates.length, later.navlog.length, later.sid, later.route.depRunway]).toEqual([0, 0, null, ""])
+    expect(significantNotams(later).map((n) => `${n.location} ${n.headline}`)).toMatchInlineSnapshot(`
+      [
+        "WSSS Runway 02R/20L closed",
+      ]
+    `)
+  })
+  it("takes the old brief's place at the airports it covers, and nowhere else", () => {
+    const old = prepBriefing({ ...tr125, notams: { ...tr125.notams, items: [{ ...tr125.notams.items[0], key: "x", location: "WSSS", text: "RWY 02C/20C CLSD." }, { ...tr125.notams.items[0], key: "y", location: "ZZZZ" }] } }, back)
+    const keys = withBulletin(old, tr124, back).notams.items.map((n) => n.key)
+    expect(keys).not.toContain("x")
+    expect(keys).toContain("y")
+    expect(keys.length).toBeGreaterThan(10)
   })
 })

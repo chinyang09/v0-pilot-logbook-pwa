@@ -80,6 +80,8 @@ export interface AdditionalCrew {
    * crew role that makes a flight multi-pilot by itself.
    */
   role: "Relief Pilot" | "Observer" | "Check Airman" | "Instructor" | "Examiner" | "Other"
+  /** A company report put them on: a newer one that no longer lists them takes them off (`mergeReliefCrew`). */
+  byReport?: true
 }
 
 /**

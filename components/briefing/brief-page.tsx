@@ -16,11 +16,14 @@ import { RecheckButton } from "@/components/ui/recheck-button"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
+import { useRunwayLists } from "@/hooks/use-runways"
 import { refreshBriefingCaches, useBriefingNote } from "@/hooks/data/use-briefings"
 import { placeName } from "@/lib/airports/place-name"
 import { concernText, endsWeather, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { spanText } from "@/lib/briefing/fuel"
 import { notamCounts } from "@/lib/briefing/notams"
+import { flightClock, significantNotams } from "@/lib/briefing/significant"
+import { taxiwayClosures } from "@/lib/briefing/taxi"
 import type { FlightProgress } from "@/lib/briefing/progress"
 import { warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { saveBriefingNote } from "@/lib/db"
@@ -28,9 +31,11 @@ import { formatDayAt } from "@/lib/utils/date"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { briefStations, stationWindows } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
+import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { inOrAgo, IntamRows, useAircraftAnswer, whereLine, type AircraftQuestion } from "./answers"
 import type { BriefModel } from "./brief-model"
 import { BriefCard, LookUp, OpenRow } from "./brief-parts"
+import { Closures } from "./closures"
 import { FlightPicture } from "./flight-picture"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { DELAY_SAID_MIN } from "@/lib/utils/dashboard/estimated-in"
@@ -337,7 +342,8 @@ function WeatherCard({ m }: { m: BriefModel }) {
 /* ── NOTAMs ──────────────────────────────────────────────────────────────── */
 
 function NotamsCard({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "intams") => void }) {
-  const { a, b, record, from } = m
+  const { a, b, record } = m
+  const from = m.bulletin ?? m.from
   const { groups, of } = useNotamViews(record)
   const counts = notamCounts(groups)
   // One NOTAM once, where the departure is an alternate as well.
@@ -382,6 +388,38 @@ function NotamsCard({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "in
         ]}
       />
     </>
+  )
+}
+
+/** With no brief in: what the bulletin of the flight before says of the two airports, at this flight's times. */
+export function BulletinCard({ record, from }: { record: BriefingRecord; from: string }) {
+  const b = record.data!
+  const { short } = useAirportCode()
+  const lists = useRunwayLists(React.useMemo(() => [b.flight.dep, b.flight.arr], [b]))
+  const { of } = useNotamViews(record)
+  const clock = React.useMemo(() => flightClock(b), [b])
+  const picked = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(lists).map(([id, all]) => [id, all.map((r) => r.id)]))).filter((n) => n.why === "Departure" || n.why === "Destination"), [b, lists])
+  const ways = React.useMemo(
+    () => (clock ? ([[b.flight.dep, clock.depMs], [b.flight.arr, clock.arrMs]] as const).map(([icao, ms]) => ({ icao, shut: taxiwayClosures(b, icao, ms - 3_600_000, ms + 3_600_000) })).filter((x) => x.shut.now.length > 0) : []),
+    [b, clock],
+  )
+  return (
+    <BriefCard title={`NOTAMs · ${from}'s Bulletin`} className="pb-1.5">
+      {picked.length === 0 && <p className="pb-2 text-[15px] leading-snug text-foreground">{`Nothing in ${from}'s for your times. Yours is not in yet.`}</p>}
+      {picked.length > 0 && (
+        <div className="-mx-4">
+          {picked.map((n) => (
+            <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+          ))}
+        </div>
+      )}
+      {ways.map(({ icao, shut }) => (
+        <div key={icao} className="border-t border-border/70 py-1">
+          <p className="pt-1.5 text-[13px] text-muted-foreground">{short(icao)} taxiways</p>
+          <Closures record={record} {...shut} />
+        </div>
+      ))}
+    </BriefCard>
   )
 }
 

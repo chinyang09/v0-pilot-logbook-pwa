@@ -1,6 +1,7 @@
 "use client"
 
 import { useLayoutEffect, useRef } from "react"
+import { slide } from "@/lib/layout/slide"
 
 /** The sidebar push's clock — the length and curve it always had. */
 export const PUSH_MS = 200
@@ -79,7 +80,8 @@ export function usePushShift(
       el.style.setProperty("--push-reveal", `${-startX}px`)
       el.setAttribute("data-push-reveal", "")
     }
-    const anim = el.animate(
+    const anim = slide(
+      el,
       [{ transform: `translateX(${startX}px)` }, { transform: "translateX(0)" }],
       { duration: PUSH_MS, easing: PUSH_EASE },
     )

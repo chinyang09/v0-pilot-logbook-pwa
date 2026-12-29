@@ -20,6 +20,7 @@ import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
 import { TAB_RESELECT_EVENT } from "@/lib/utils/scroll"
 import { PANEL_EASE_CSS, PANEL_MS, MORPH_EASE, TAP_MS, TAP_EASE_CSS, headerEase, tapEase } from "@/lib/motion"
 import { PUSH_EASE, PUSH_MS } from "@/hooks/use-push-shift"
+import { slide } from "@/lib/layout/slide"
 import { Surface } from "@/components/ui/surface"
 import { TOP_NAV, useDesktopPill, useHydrated, useIsDesktop } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
@@ -2130,9 +2131,37 @@ function MobilePillMorph({
 function TabletSidebar({ pathname, prefersReducedMotion }: { pathname: string; prefersReducedMotion: boolean }) {
   const { isOpen: open, toggle } = useSidebar()
   useEffect(() => onOpenOverlaySidebar(toggle), [toggle])
-  const ms = prefersReducedMotion ? 0 : PUSH_MS
+  // It moves with the content it pushes, on the same clock (`slide`): as a CSS
+  // transition beside the content's animation it set off frames later, and the
+  // content ran ahead of it — over the closing sidebar, away from the opening
+  // one (the owner's iPad, 28 Dec 2026).
+  const panelRef = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(open)
+  const sliding = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    if (wasOpen.current === open) return
+    wasOpen.current = open
+    const el = panelRef.current
+    if (!el || prefersReducedMotion || typeof el.animate !== "function") return
+    const away = -(SIDEBAR_INNER_WIDTH + SIDEBAR_MARGIN * 2)
+    // From where it is DRAWN, one already on its way included.
+    let from = open ? away : 0
+    if (sliding.current?.playState === "running" || sliding.current?.playState === "paused") {
+      from = new DOMMatrixReadOnly(getComputedStyle(el).transform).m41
+    }
+    sliding.current?.cancel()
+    sliding.current = slide(
+      el,
+      [
+        { transform: `translateX(${from}px)`, visibility: "visible" },
+        { transform: `translateX(${open ? 0 : away}px)`, visibility: open ? "visible" : "hidden" },
+      ],
+      { duration: PUSH_MS, easing: PUSH_EASE },
+    )
+  }, [open, prefersReducedMotion])
   return (
     <div
+      ref={panelRef}
       className="fixed z-[100]"
       inert={!open}
       aria-hidden={!open || undefined}
@@ -2143,7 +2172,6 @@ function TabletSidebar({ pathname, prefersReducedMotion }: { pathname: string; p
         height: EXPANDED_HEIGHT,
         transform: open ? "none" : `translateX(calc(-100% - ${SIDEBAR_MARGIN * 2}px))`,
         visibility: open ? "visible" : "hidden",
-        transition: `transform ${ms}ms ${PUSH_EASE}, visibility 0s linear ${open ? 0 : ms}ms`,
       }}
     >
       <Surface cornerRadius={20} className="h-full" contentClassName="h-full !overflow-hidden !flex !flex-col">

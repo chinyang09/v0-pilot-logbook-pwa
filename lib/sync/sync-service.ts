@@ -1,3 +1,4 @@
+import { noteHeard } from "@/lib/sync/last-heard"
 import {
   getSyncQueue,
   clearSyncQueueItem,
@@ -667,7 +668,10 @@ class SyncService {
       }
 
       if (data.upToDate) {
-        if (isSaneSeq(data.serverNow)) await setLastSyncTime(data.serverNow)
+        if (isSaneSeq(data.serverNow)) {
+          await setLastSyncTime(data.serverNow)
+          noteHeard(data.serverNow)
+        }
         if (pending.length <= batch.length) return { pushed, pulled, failed, ok: true }
         continue
       }
@@ -686,7 +690,10 @@ class SyncService {
           this.changed = null
         }
         // Drained cleanly: everything up to headSeq is on this device.
-        if (isSaneSeq(data.serverNow)) await setLastSyncTime(data.serverNow)
+        if (isSaneSeq(data.serverNow)) {
+          await setLastSyncTime(data.serverNow)
+          noteHeard(data.serverNow)
+        }
         if (isSaneSeq(data.headSeq)) await setRoundTripSyncState({ knownSeq: data.headSeq })
         console.log(`[Sync ${correlationId}] done: pushed ${pushed}, pulled ${pulled}, failed ${failed}`)
         return { pushed, pulled, failed, ok: failed === 0 }

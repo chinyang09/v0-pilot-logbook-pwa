@@ -546,7 +546,7 @@ export function ImportFlightCard({
               <span className="text-muted-foreground line-through decoration-muted-foreground/60">
                 {(c.field === "date" ? formatDay(c.from) : c.from) || "—"}
               </span>
-              <span className="font-semibold text-primary">{c.field === "date" ? formatDay(c.to) : c.to}</span>
+              <span className="font-semibold text-primary">{c.field === "date" ? formatDay(c.to) : c.to || "None"}</span>
             </span>
           ))}
         </div>

@@ -14,6 +14,7 @@
  */
 
 import { importedSectorRole, nonPicPfRoleOf, seatOf } from "@/lib/utils/roster/pilot-role";
+import { flightChange, type FlightChange } from "./flight-changes";
 import type {
   PlannedImport,
   AcceptableOperation,
@@ -127,6 +128,8 @@ export interface ExecutionResult {
   groundDutiesWithdrawn: number;
   /** The days whose roster this report changed, each with what stood there and what does now. */
   rosterChanges: RosterChange[];
+  /** What it changed on flights already held (`flight-changes.ts`). */
+  flightChanges: FlightChange[];
   personnelCreated: number;
   personnelUpdated: number;
   aircraftCreated: number;
@@ -779,6 +782,7 @@ export async function executeRosterImport(
     groundDutiesUpdated: 0,
     groundDutiesWithdrawn: 0,
     rosterChanges: [],
+    flightChanges: [],
     simDuplicatesRemoved: 0,
     personnelCreated: 0,
     personnelUpdated: 0,
@@ -1018,6 +1022,8 @@ export async function executeRosterImport(
           );
           touchedFlightIds.push(op.flight.id);
           result.updated++;
+          const said = flightChange(op.flight, op.changes);
+          if (said) result.flightChanges.push(said);
           break;
         }
         case "skip_decided": {
@@ -1027,7 +1033,9 @@ export async function executeRosterImport(
           // restored entry) with a clean slate.
           const patch: Partial<FlightLog> = {};
           for (const revert of op.reverts) {
-            assignFieldValue(patch, revert.field, revert.to);
+            // A crew list's `to` is only its words.
+            if (revert.value !== undefined) (patch as Record<string, unknown>)[revert.field] = revert.value;
+            else assignFieldValue(patch, revert.field, revert.to);
           }
           const cleared = clearDecisions(
             op.flight,
@@ -1285,6 +1293,7 @@ export async function executeRosterImport(
       importedAt: Date.now(),
       range: plan.rosterDays!.range,
       changes: result.rosterChanges,
+      flights: result.flightChanges,
       documents: result.documentChanges,
     }).catch(() => {});
   }

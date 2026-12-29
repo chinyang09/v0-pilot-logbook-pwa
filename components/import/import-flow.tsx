@@ -86,6 +86,7 @@ import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
+import type { FlightChange } from "@/lib/utils/roster/flight-changes";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import { compareWithCompany, logbookRead, type LogbookRead } from "@/lib/utils/roster/logbook-compare";
 import { recordLogbookRead } from "@/lib/utils/roster/report-tracking";
@@ -136,6 +137,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
   // The report's own totals against the logbook's, once the import is written.
   const [totals, setTotals] = useState<ReportTotalsCheck | null>(null);
   const [changes, setChanges] = useState<RosterChange[]>([]);
+  const [flightsChanged, setFlightsChanged] = useState<FlightChange[]>([]);
   const [documents, setDocuments] = useState<DocumentChange[]>([]);
   // What the parsers could not settle, and what the company's logbook tells differently.
   const [notes, setNotes] = useState<string[]>([]);
@@ -309,6 +311,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         }
         setNotes(said);
         setChanges(result.rosterChanges);
+        setFlightsChanged(result.flightChanges);
         setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
         setErrorMsg(null);
@@ -334,6 +337,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       setSummary(null);
       setTotals(null);
       setChanges([]);
+      setFlightsChanged([]);
       setDocuments([]);
       setNotes([]);
       logbookReadRef.current = null;
@@ -813,6 +817,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         summary={summary}
         totals={totals}
         changes={changes}
+        flights={flightsChanged}
         documents={documents}
         notes={notes}
         question={

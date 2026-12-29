@@ -123,10 +123,24 @@ export function withFirstContact(notes: readonly FrequencyNote[], fir: string, f
 export const firstContact = (points: readonly FrequencyPoint[]): FrequencyPoint | undefined => points.find((p) => p.freq && (p.elapsedMin ?? 0) <= FIRST_CONTACT_MIN)
 const FIRST_CONTACT_MIN = 15
 
+/** 1 where the other route is flown the same way as this one, -1 the other way, 0 where its ends do not say. */
+function sameWay(route: string, other: string): 1 | -1 | 0 {
+  const [dep, arr] = route.split("-")
+  const [otherDep, otherArr] = other.split("-")
+  if (dep === otherDep || arr === otherArr) return 1
+  return dep === otherArr || arr === otherDep ? -1 : 0
+}
+
 /**
- * A frequency kept at this waypoint for ANOTHER route that crosses it into the
- * same FIR: HOSBA's 134.4 was on WSSS–WADD and blank on two other routes over
- * it. The newest; offered, never filled in.
+ * The frequency for this waypoint off ANOTHER route's notes: HOSBA's 134.4 was
+ * on WSSS–WADD and blank on two other routes over it. The newest, one flown the
+ * same way first; offered, never filled in.
+ *
+ * A frequency is the one of the sector flown INTO at its waypoint. So on a route
+ * flown the OTHER way the waypoint's own is the sector being left, and the one
+ * wanted is what was written BEFORE it: up to Xi'an 125.75 at SAGAG and 124.55
+ * at SGM, so home again SGM is 125.75. One written with no waypoint is a
+ * departure's, and says nothing of the way in.
  */
 export function frequencyElsewhere(
   notes: readonly Pick<BriefingNoteRecord, "ref" | "frequencies" | "updatedAt" | "createdAt">[],
@@ -134,10 +148,19 @@ export function frequencyElsewhere(
   point: Pick<FrequencyPoint, "wp" | "fir">,
 ): { route: string; freq: string } | null {
   if (!point.fir) return null
+  const into = (f: FrequencyNote | undefined) => (f && f.freq.trim() && firOf(f.fir) === firOf(point.fir) ? f.freq.trim() : undefined)
   const found = notes
     .filter((n) => n.ref !== route)
-    .map((n) => ({ route: n.ref, at: n.updatedAt ?? n.createdAt ?? 0, freq: n.frequencies.find((f) => key(f.wp) === key(point.wp) && firOf(f.fir) === firOf(point.fir) && f.freq.trim())?.freq.trim() }))
+    .map((n) => {
+      const way = sameWay(route, n.ref)
+      const list = n.frequencies.filter((f) => f.wp.trim() || f.freq.trim())
+      const at = list.findIndex((f) => key(f.wp) === key(point.wp))
+      const before = way < 0 && at > 0 && list[at - 1].wp.trim() ? list[at - 1] : undefined
+      // What was added to it ("(ALT IN METRIC)") was said of the way it was flown.
+      const freq = way > 0 ? list.map((f) => (key(f.wp) === key(point.wp) ? into(f) : undefined)).find(Boolean) : into(before)?.match(/^[\d.]+/)?.[0]
+      return { route: n.ref, way, at: n.updatedAt ?? n.createdAt ?? 0, freq }
+    })
     .filter((n): n is typeof n & { freq: string } => !!n.freq)
-    .sort((a, b) => b.at - a.at)[0]
+    .sort((a, b) => b.way - a.way || b.at - a.at)[0]
   return found ? { route: found.route, freq: found.freq } : null
 }

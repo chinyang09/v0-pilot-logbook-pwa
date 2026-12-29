@@ -4,7 +4,7 @@
  * into `update_safe` vs `update_consult` operations.
  */
 
-import type { FlightLog } from "../../../types/entities/flight.types";
+import type { AdditionalCrew, FlightLog } from "../../../types/entities/flight.types";
 import type { FieldDiff, EditReason, ReconcilerOperation } from "./reconciler";
 import { normalize } from "../parsers/shared/name-normalize";
 
@@ -45,6 +45,16 @@ const SAFE_FIELDS = new Set<keyof FlightLog>([
   "blockTime",
   "flightTime",
 ]);
+
+/**
+ * A relief pilot taken off a FLOWN flight who may have been put on by hand
+ * (or before `byReport` was kept): asked. One a report put on goes with it.
+ */
+function dropsOwnCrew(change: FieldDiff, flight: FlightLog): boolean {
+  if (change.field !== "additionalCrew" || !Array.isArray(change.value) || !(flight.outTime || flight.inTime)) return false;
+  const left = change.value as AdditionalCrew[];
+  return (flight.additionalCrew ?? []).some((c) => !c.byReport && !left.some((l) => l.name === c.name));
+}
 
 const CRITICAL_FIELDS = new Set<keyof FlightLog>([
   "departureIata",
@@ -105,6 +115,8 @@ export function isSafeChange(
   flight: FlightLog
 ): boolean {
   const field = change.field as keyof FlightLog;
+
+  if (dropsOwnCrew(change, flight)) return false;
 
   if (SAFE_FIELDS.has(field)) return true;
 

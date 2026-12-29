@@ -10,6 +10,8 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { cn } from "@/lib/utils"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import type { DocumentChange } from "@/lib/utils/roster/currency-import"
+import type { FlightChange } from "@/lib/utils/roster/flight-changes"
+import { flightFieldLabel } from "@/lib/utils/field-labels"
 import type { RosterChange, RosterItem } from "@/lib/utils/roster/roster-diff"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { useAirportCode } from "@/hooks/use-airport-code"
@@ -73,6 +75,45 @@ export function RosterChangesList({
     <ul className="text-sm">
       {changes.map((c) => (
         <ChangedDay key={c.day} change={c} className={rowClassName} />
+      ))}
+    </ul>
+  )
+}
+
+/** Each flight already held that the report changed: what it said struck through beside what it says now. */
+export function FlightChangesList({
+  flights,
+  rowClassName = "border-t border-border/50 py-2 first:border-t-0",
+}: {
+  flights: FlightChange[]
+  rowClassName?: string
+}) {
+  const { display } = usePreferences().preferences
+  const say = (f: FlightChange, value: string, clock?: boolean) =>
+    clock && value ? formatInstant(Date.parse(`${f.date}T${value.padStart(5, "0")}:00Z`), display) : value
+  return (
+    <ul className="text-sm">
+      {flights.map((f) => (
+        <li key={f.flightId} className={cn("flex items-start justify-between gap-4", rowClassName)}>
+          <span className="shrink-0">
+            <span className="block">{f.flightNumber}</span>
+            <span className="block text-xs text-muted-foreground">{formatDay(f.date, { weekday: false, year: false })}</span>
+          </span>
+          <div className="min-w-0 space-y-1 text-right tabular-nums">
+            {f.lines.map((l) => (
+              <p key={l.field}>
+                <span className="text-xs text-muted-foreground">{flightFieldLabel(l.field)}</span>{" "}
+                {l.from && (
+                  <>
+                    <span className="sr-only">was </span>
+                    <span className="text-muted-foreground line-through decoration-muted-foreground/60">{say(f, l.from, l.clock)}</span>{" "}
+                  </>
+                )}
+                {l.to && <span>{say(f, l.to, l.clock)}</span>}
+              </p>
+            ))}
+          </div>
+        </li>
       ))}
     </ul>
   )

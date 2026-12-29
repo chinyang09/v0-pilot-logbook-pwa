@@ -181,6 +181,8 @@ export interface LegalityInput {
    * sector and opening it.
    */
   unlogged?: Array<{ id: string; date: string; label: string }>
+  /** This device has not synced since they were due in: they may be logged on another, or not at all. */
+  unloggedUnheard?: boolean
   now?: Date
 }
 
@@ -202,6 +204,7 @@ export function buildLegalityModel({
   logbookEmpty = false,
   unavailable = [],
   unlogged = [],
+  unloggedUnheard = false,
   now = new Date(),
 }: LegalityInput): LegalityModel {
   const requirements: Requirement[] = []
@@ -289,13 +292,13 @@ export function buildLegalityModel({
     requirements.push({
       id: "unlogged",
       group: "currency",
-      label: "Not Logged",
+      label: unloggedUnheard ? "Not Logged Here" : "Not Logged",
       state: "caution",
       value: one ? first.label : `${unlogged.length} sectors`,
       detail: unlogged.slice(0, 6).map((u) => ({ label: formatShortDay(u.date), value: u.label })),
       href: `/logbook?selected=${encodeURIComponent(first.id)}`,
       urgency: 500,
-      action: one ? `Log ${first.label} (${formatShortDay(first.date)})` : `Log ${unlogged.length} sectors`,
+      action: `${one ? `Log ${first.label} (${formatShortDay(first.date)})` : `Log ${unlogged.length} sectors`}${unloggedUnheard ? " or sync" : ""}`,
     })
   }
 

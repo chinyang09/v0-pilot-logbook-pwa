@@ -304,6 +304,8 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
     const over = c.maxMin > 0 ? overTone(brief, c.fdpMin - c.maxMin) : undefined
     const est = c.inHelper === "Sch" && !brief.duty.unlogged ? estimateRow(brief, c.schedInMs, c.latestMs) : null
     return [
+      // What the missing IN is to be judged by: it may be on another device, or nowhere.
+      ...(duty.unheardMs !== null ? [{ label: "Last Synced", value: clock(duty.unheardMs), sub: day(duty.unheardMs), cardOnly: true }] : []),
       { label: "Report", value: clock(c.startMs), sub: reportLocal(brief, c.startMs) ?? day(c.startMs), morph: "duty-start", at: c.startMs },
       {
         label: "FDP",
@@ -828,7 +830,7 @@ function UnloggedRow({ r, openFlight, go }: { r: Requirement; openFlight: (id: s
       className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-1 text-left active:bg-muted/60"
     >
       <span className="shrink-0 text-[14px] font-medium text-foreground" data-morph="cur-name-unlogged">
-        Not Logged
+        {r.label}
       </span>
       <span className="min-w-0 flex-1 truncate text-right text-xs tabular-nums text-muted-foreground">
         {one ? `${named[0].value} · ${named[0].label}` : `from ${named[0]?.value} · ${named[0]?.label}`}

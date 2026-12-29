@@ -103,7 +103,8 @@ function EndNotes({ brief, leg, index, end, rwy }: { brief: FlightBrief; leg: Fl
   const plan = brief.plannedRoutes?.[index]
   const planned = (end === "arr" ? plan?.arrRunway : plan?.depRunway) || null
   const inUse = (end === "arr" ? rwy.landing : rwy.departing)?.ident ?? null
-  const wind = rwy.favoured?.end.ident ?? null
+  // "23/24" is no one runway: the note is read whole.
+  const wind = rwy.favoured && !rwy.favoured.ident.includes("/") ? rwy.favoured.ident : null
   const [runway, why] = pick ? [pick, "your pick"] : inUse ? [inUse, "in use"] : planned ? [planned, "OFP"] : wind ? [wind, "by wind"] : [null, null]
   const procedures = brief.notes?.get(noteId("route", routeRef(leg.departureIcao, leg.arrivalIcao)))?.procedures
   const Glyph = end === "arr" ? PlaneLanding : PlaneTakeoff

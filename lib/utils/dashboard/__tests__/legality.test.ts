@@ -324,6 +324,11 @@ describe("buildLegalityModel — sectors the logbook is missing", () => {
     expect(m.verdict).toBe("caution")
   })
 
+  it("says both where the device has not synced since it was due in: here, and that a sync may bring it", () => {
+    const r = buildLegalityModel({ ...base, unlogged: [{ id: "f1", date: "2026-11-07", label: "TR491" }], unloggedUnheard: true }).requirements.find((x) => x.id === "unlogged")!
+    expect([r.label, r.state, r.action]).toEqual(["Not Logged Here", "caution", "Log TR491 (7 Nov) or sync"])
+  })
+
   it("counts several, and outranks a document that is only expiring", () => {
     const m = buildLegalityModel({
       ...base,

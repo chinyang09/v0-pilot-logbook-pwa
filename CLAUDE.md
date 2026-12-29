@@ -76,10 +76,10 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/history-markers.test.ts` | overlay marker ordering — which dialog `history.back()` would actually take |
 | `lib/utils/parsers/logten/__tests__/` | the LogTen Pro migration, run against REAL exports in `fixtures/` — value coercion, the three parsers, UTC-vs-local detection + conversion, duplicate detection, and the cross-file pass |
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
-| `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
+| `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the way out's bulletin read for the way back; the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
-| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
+| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route, flown either way |
 | `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, a step whose points have no level printed, taxi routes and the taxiways closed (a run of them, a part, and when), OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/utils/__tests__/leg-order.test.ts` | a leg late past the next one's schedule: first on the deck, in the duty, on the timeline and in the list, and the leg still to come in the FDP (13:00, not 9:55 of 10:15) |
@@ -538,6 +538,14 @@ A sync requested WHILE one is running (an edit during the initial sync) gets
 ONE shared follow-up run when it finishes (`fullSync`'s `followUp`). Returning
 the running sync's promise instead left the edit for the next poll, because
 that run had already read the queue.
+
+**A flight with no times is only "not logged" as far as THIS device knows**
+(`lib/sync/last-heard.ts`, 29 Dec 2026: an iPad with no Wi-Fi in Xi'an said it of
+TR134, logged on the phone eleven hours before). Nor can it be assumed to be
+logged elsewhere (the owner: "it could be that it is indeed not logged"). So where
+the device has not synced since the flight was due in (`useUnheardSince`), it says
+"not logged here" (the leg, the logbook card, the currency row) and "Log TR134's IN
+or sync", with Last Synced on the duty card. Synced since, "not logged" as before.
 
 **Signing out pushes first and asks before discarding.** Both sign-out paths
 on the account page revoked the session and THEN ran the pre-logout sync, which
@@ -1012,7 +1020,10 @@ never stored. An airport with no placed thresholds falls back to arrivals
 against its reference point (`lib/weather/runway-in-use.ts` `runwaysInUse`).
 `runwayShown` gives the landing and departing runways each with the wind's
 components on them, and the wind's favoured runway only when the traffic has
-said nothing — of parallels, the one the OFP plans (`plannedRunwaysAt`). The TILE shows them in one line ("✈↓ 25L ✈↑ 25R", a tailwind
+said nothing — of parallels, the one the OFP plans (`plannedRunwaysAt`), else
+their DIRECTION alone (`FavouredRunway.ident`: "02", "23/24", an approach drawn
+to each): a wind cannot choose between them, and the first was 23R at Xi'an the
+night it was shut (29 Dec 2026). The TILE shows them in one line ("✈↓ 25L ✈↑ 25R", a tailwind
 amber; the wind's runway with a wind icon); the CARD a row each with head /
 cross components and how many aeroplanes over the 20 minutes, beside the
 runways drawn to scale off their thresholds (landing in the accent,
@@ -1240,6 +1251,12 @@ Simulator sessions are paired with the logged ones ALL TOGETHER
 (`pairSimSessions`): codes first, start times for what is left. One at a time,
 EBT1 took EBT2 a day later at the same hour for a copy of itself and binned
 it. A session's date is shifted to UTC with its time, as a ground duty's is.
+
+**What a report changed on a flight already held is SAID** (`flight-changes.ts`,
+29 Dec 2026: an OUT went from 1153 to 1154 under "1 updated"). **Flights
+Changed** in the finished import's dialog, kept under Last Roster: each time,
+seat, relief pilot, cabin crew, number or registration written over, the old one
+struck through. A blank filled is no change, nor what the pilot was asked.
 
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
@@ -1528,6 +1545,16 @@ whose waypoint is not on today's plan is listed under it, never dropped. The
 free, draggable FIR · WP · Freq rows (`frequencies.tsx`) remain only for a flight
 with no brief to lay them along, and on the Notes page.
 
+**A frequency is the one of the sector flown INTO at its waypoint**
+(`frequencyElsewhere`, 29 Dec 2026, off the thirteen the owner wrote on the way up
+to Xi'an). So a route flown the OTHER way offers what was written BEFORE it:
+125.75 at SAGAG and 124.55 at SGM going up is 125.75 at SGM coming home. It
+offered 124.55, the one being left. Which way is told by the ends (`sameWay`), one
+flown the same way first; a departure's own (no waypoint) is never offered as the
+arrival's. A row with an offer is shown, not folded under All Waypoints; three or
+more have **Use All**, with Undo. A waypoint in the FIR departed from, which the
+plan never prints, has that FIR for the offer and for what is saved.
+
 **MAX FUEL AVAIL is without what the OFP has added itself** (26 Dec 2026):
 tankering or company-policy fuel is in the block and not in that figure (on all 21
 packages kept, EXCESS is that much more). Read bare, five tankering flights
@@ -1614,6 +1641,7 @@ latest is uploaded"):
 | starting point | a flight with no brief shows **Prepare from** as one row, open for the rest: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
 | what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. The same pages, less the MCDU's and the fuel, take-off and climb, which wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
 | said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `BriefInput`) |
+| the bulletin | the NEWEST held over the same two airports, either way round, dated the two days before (`freshBulletin`, 29 Dec 2026): a layover's return has none, and TR134's said 05L/23R at Xi'an was shut until after TR135 left. With a brief to start from it takes that one's place at the airports it covers (`withBulletin`, `BriefInput.bulletin`); with nothing, `BulletinCard` on Brief says it alone: the runways and taxiways at the flight's times, nothing "planned" (`bulletinFor`), named as that flight's, a way to its brief beside Airports |
 | nothing to start from | the same pages from the pilot's notes alone (`NotesPage`), the weather at each end live, and on Brief its forecast at the flight's times (`EndsWeather`): the night before is when it is asked |
 | top up | once the flight's brief is in, a row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
@@ -1819,11 +1847,14 @@ one in the picker (which used to save the card and assign nobody). An eCrew
 schedule import seats the COMMANDER ("CPT - PIC - …", `commander`) as PIC and
 this pilot in their own seat, and lists every other CPT/FO as a relief pilot
 on a CREATED flight (`deriveSectorCrew`). Taking the first CPT and FO blindly
-dropped a second-listed first officer from their own flight. A re-import ADDS the relief pilots
-an EXISTING flight lacks (`mergeReliefCrew` — by crew-card id, else by name;
-never one already in a seat, never removing anyone): the owner's 18 Nov TR696
-was logged before the report listed its SO, and the seats were all a re-import
-compared. The diff is an `additionalCrew` change whose `to` is the list as the
+dropped a second-listed first officer from their own flight. A re-import gives an
+EXISTING flight the report's relief pilots (`mergeReliefCrew` — by crew-card
+id, else by name; never one already in a seat): one it lacks is added (the
+owner's 18 Nov TR696), and one the report no longer lists comes OFF (29 Dec
+2026: a training pilot dropped from TR134 stayed through every later report,
+unsaid), where it lists a captain and a first officer. By itself ahead of the
+flight, and after it where a report put them on (`AdditionalCrew.byReport`);
+else, flown, it is asked. An observer or check airman is never touched. The diff is an `additionalCrew` change whose `to` is the list as the
 review reads it ("Joe Chin Jia Hao (Relief Pilot)") and whose `value` is the
 list the executor writes (`FieldDiff.value`).
 
@@ -4570,6 +4601,9 @@ nothing to step aside, and the hook and the mask are gone.
   the scroll, which is what made it read as a stray line rather than a
   misplaced scrollbar.
 
+  The push is an animation now, which fires no transition event: `onSlide`
+  starts and ends the following, and the thumb is followed until it has faded.
+
   Re-reading on scroll frames alone still leaves a visible flash, because the
   morph takes ~300ms during which there is no scroll at all — so `follow()` is
   a rAF that tracks the box while a `transitionrun` OUTSIDE the scroller is
@@ -4973,10 +5007,13 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   once; no control transitions its `box-shadow` or `border-radius`. The
   desktop sidebar's PUSH is a transform (Dec 2026, `usePushShift`,
   `hooks/use-push-shift.ts`): the spacer takes its width ONCE and the content
-  area (and the signature pad's region) slides — opening, it keeps its old
-  layout and slides across, its far edge passing off the screen as it did,
-  and takes the new layout as the slide ends; closing, it takes the new layout
-  at once and slides home from where it stood. What sits on the SCREEN over
+  area slides from where it stood, in its new layout from the first frame both
+  ways. The sidebar, the content it pushes and the detail expanding move
+  through ONE `slide()` (`lib/layout/slide.ts`, 28 Dec 2026): held on its first
+  keyframe until the commit is drawn, a commit's slides let go in the same
+  frame. Started inside the commit, most of the 200ms was gone before anything
+  was drawn on an iPad, and the sidebar (then a CSS transition) set off frames
+  after the content, which ran well ahead of it. What sits on the SCREEN over
   a pushed box rides the push too: each push is announced (`onPushShift`),
   and the Flight Deck's open card, portalled to the body and placed from the
   grid's LAYOUT box, is moved for the slide by how far the grid is DRAWN from
@@ -8586,6 +8623,9 @@ When making changes, be aware of these high-impact files:
 - Do not size the airport tile's runway diagram by a fixed number, move it off the tile's centre, or put a line of text across the middle of the tile — the text keeps to the corners and the ring is the largest CENTRED circle clear of each line of them (`centredCircle`, measured in `offset*` layout values in a ResizeObserver) — and of the corners' RESERVED room (`ReservedCorners`), never this airport's text alone, or the ring moves from airport to airport. A corner that can say more needs its reservation widened. And do not name cloud above 3,000ft on the tile (`LOW_CLOUD_FT`): a high layer is no concern on the approach
 - Do not split the airport tile back into a weather tile and a destination tile, or put a TAF line, a "METAR 19:30Z" caption or a VFR label on it — the tile is the station (code, QNH, the category below VFR, the wind, the runway diagram as large as the corners leave room for, the runways in use, the low cloud and the temperature); the card is that airport above its METAR and latest TAF, swiped with the tile. And write a cloud layer as the METAR does, through `cloudLayer` ("BKN011"), never "1,100'" or "1.1k"
 - Do not run the airport card's pager at its tallest page's height — a page with no report left the dots and the en-route list a screen below it; a non-`fill` `Pager` follows the page on show's height
+- Do not call a flight "not logged" flatly, nor "not synced", on a device that has not synced since it was due in: either may be so (`useUnheardSince`)
+- Do not offer "not going?" on a leg an hour past its landing (`unloggedAt`): the flight form still records it
+- Do not name one of several parallels off the wind (`favouredRunway().ident`), nor read a pilot's note for it
 - Do not call a runway "in use" from the wind alone where traffic can be read — `classifyTraffic` on the thresholds is the rule (the reference-point `runwaysInUse` only where none are placed), observations kept 20 minutes, the feed asked only while the page is on screen and for the airport on show. And do not guess a parallel from the side of the airport: the nearest centreline decides
 - Do not list or count an airport's runways but through `useRunwayLists` / `airportRunways`, nor off OurAirports' rows unsettled (`settleRunways`): a row with no thresholds is a runway being built
 - Do not take a METAR from the live flight source (up to two hours old, none at some airports), or a runway from the weather source: one source per fact, and no fallback that has been measured wrong
@@ -8724,6 +8764,9 @@ When making changes, be aware of these high-impact files:
 - Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~60ms crossfade with the header still; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
+- Do not move the sidebar, what it pushes or the detail expanding with an animation of its own — `slide()`; and do not place anything on the screen over a panel without following `onSlide` (the scroll thumb stood over the figures after Show Both Panels)
+- Do not leave the header's title in place under an open search where the leading slot holds no drawer (`data-no-drawer`, the sidebar open): the ‹ comes where the title starts, and the field does not reach that far
+- Do not show an answer a live query has not given for THIS record yet — `useLiveQuery` keeps the last one while its deps change: key the row by the record and say nothing until it answers (`ReportRow` flashed a report time on return legs)
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
 - Do not derive the sidebar's open height from `window.innerHeight` — use `calc(100% - …)`, which for a fixed element resolves against `body` (its containing block, via the transform above), the compensated shell. The measured version came out taller than the visible page on iPad Safari in portrait and overshot both ends. Subtract BOTH safe-area insets: one morph is top-anchored and the other bottom-anchored, and each still has to clear the other end
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
@@ -8857,6 +8900,8 @@ When making changes, be aware of these high-impact files:
 - Do not size the phone's bottom bar to its tabs, or let it run the full width of a tablet — it is `MOBILE_PILL_WIDTH`, the screen less the panel gutter and 12px more each side (the same proportion of every phone), capped at 25rem so an iPad in portrait keeps a bar rather than a slab. The tabs are EQUAL columns (`grid-flow-col`: `minmax(0, 1fr)` in the fixed-width bar, `1fr` — the widest label — in the desktop pill, whose width is its content), so every tab and the highlight that slides between them is one width and the labels are evenly spaced; sized to their labels, "Dashboard" carried a wider highlight than "Crew". A label too long for its column truncates (an iPad Split View window of 320). The bar's HEIGHT is not scaled: an iPad window at "iPhone size" draws CSS px at ~132 px/inch against a phone's ~150–160, so everything there is physically ~20% larger — that is the device, and sizing per platform would break the one-look rule
 - Do not put per-row `measureElement` on ANY virtualised list of same-height rows (airports, aircraft, crew, logbook) — calibrate once with `useCalibratedRowHeight`, and keep the card one height by construction (truncate, reserve empty lines). And never pass `useVirtualizer` an inline `getItemKey`: its measurements are memoised on that function's identity, so a new arrow per render rebuilds every row's position on every scroll-driven render (29k rows on the airports list)
 - Do not rewrite or shorten any of a pilot's note because of its runway, or hide a line where it cannot be told whose it is — read for one runway a note shows that runway's lines and every runway's, WHOLE where the runway is not in it, and all of it opens to edit
+- Do not offer a waypoint's own frequency to a route flown the other way: it is the sector being left (`frequencyElsewhere`)
+- Do not read a flight with no brief yet off an old bulletin where a newer one covers both its airports (`freshBulletin`), or show one without whose it is
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
 - Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
@@ -9227,3 +9272,5 @@ When making changes, be aware of these high-impact files:
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report
 - Do not show the pilot their own last sector as the aeroplane coming in — on a turn say who takes it on after them; an inbound is for an aeroplane they take over (`inboundLeg` / `handsOver`), the second pair of a four-sector day included
 - Do not turn the Flight Deck to the next duty as the last leg goes on blocks — when the rest from it commences, on the timeline and in the default alike (`choosableOf`, `justFlown`)
+- Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
+- Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
