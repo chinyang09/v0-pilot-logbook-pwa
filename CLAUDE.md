@@ -1152,6 +1152,18 @@ pairs are exchanged wherever that agrees better overall (squared, never one
 already within ten minutes at both ends): on a day running more than half a
 turnaround late the first row is nearer the SECOND leg's schedule.
 
+**A roster's crew member is found by STAFF NUMBER** (`cardForMember`, 29 Dec
+2026), whatever name is on the card; then only a card with no number yet that is
+this name, the name cut, or its first two words. By name first, two captains of
+one name were one card, and a hand-made "Tan" was renamed to the first Tan. A
+seat that changes hands takes the new person's card or NONE, never the old
+one's (`diffCrewSeat`).
+
+**An airport changes whole** (`settleAirports`, `executor.ts`): the reconciler
+compares IATA codes, and a report landing a flight somewhere else changed SIN
+and left WSSS and its offset, which the Flight Deck, weather, brief and night
+time go by. One nobody can look up is blank, never the airport it is not.
+
 **The crew logbook report cuts a name at 20 letters** (`crew-resolver.ts`): the
 pilot's own as well, or a captain with a long one is a stranger in their own
 logbook and every sector goes in P2; and where two cards could be meant it names
@@ -1178,7 +1190,9 @@ carrier and is let through (`flight-number-match.test.ts`).
 | CRITICAL — the pilot's account | `pilotFlying`, `pilotRole`, day/night takeoffs + landings, IATA, reg, type, role times | consulted, and the difference is kept on the record |
 | `TRACKED_FIELDS` | `pilotFlying`, `pilotRole`, day/night TO/LDG | written as a `Discrepancy` whichever way the user decided — a licence submission is checked against these |
 
-**What a report never changes without asking** (Dec 2026 audit): a SIGNED or
+**What a report never changes without asking** (Dec 2026 audit; and, 29 Dec, PF / PM
+and the role on a flight still AHEAD: a P2 set by hand on tomorrow's leg went back to
+PIC U/S with every upload): a SIGNED or
 LOCKED flight, whatever its date and whichever bucket the field is in
 (`edited_conflict`, reason `is_locked`); a sector with an OUT or IN on it —
 "not flown yet" is dated today or later AND holds neither, where it was the
@@ -1241,7 +1255,7 @@ an OLDER report put back what a newer one had withdrawn.
 |---|---|
 | the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
 | a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
-| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal. A flight the newest one repeated UNCHANGED keeps the stamp of the one that last changed it, so for a schedule the last roster read here speaks for every day of its range too (`ReconcileInput.heard`, 29 Dec 2026): a report made in between put back what had been undone. The flights left alone are counted in the summary, never a note each |
 | a flight ahead only an OLDER report has | on a day a newer one has spoken for it was swapped or dropped since: under Check, unticked, "A newer roster has changed this day" (`markSuperseded`, 27 Dec 2026: October's report, read again beside a new crew logbook, put TR124 and TR125 back on the 16th, and OPC 320 back to its old date). One it lists as FLOWN is a fact, however old. Whether a report is the older one is read off the synced stamps as well as this device's watermark (`newestScheduleReport`): a new phone or the iPad has none |
 | a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
 | a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
@@ -9272,5 +9286,9 @@ When making changes, be aware of these high-impact files:
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report
 - Do not show the pilot their own last sector as the aeroplane coming in — on a turn say who takes it on after them; an inbound is for an aeroplane they take over (`inboundLeg` / `handsOver`), the second pair of a four-sector day included
 - Do not turn the Flight Deck to the next duty as the last leg goes on blocks — when the rest from it commences, on the timeline and in the default alike (`choosableOf`, `justFlown`)
+- Do not write one of an airport's codes without the other and the offset, or a crew name without the id that is theirs (blank where there is none)
+- Do not match a roster's crew by name before staff number, or a card by a bare surname (`cardForMember`)
+- Do not let a report change PF / PM or the role on a flight ahead unasked (`ASKED_AHEAD`): the schedule report says neither
+- Do not file a note for a flight an older report left alone: nothing changed and there is nothing to do
 - Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words

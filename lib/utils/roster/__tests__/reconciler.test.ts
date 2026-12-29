@@ -480,6 +480,23 @@ describe("reconcileRoster — per-source stale gate", () => {
     expect(ops[0].kind).toBe("update_conflict");
   });
 
+  it("a report made between two others does not undo what the newest one repeated", () => {
+    // Stamped by the first of the three: the newest found nothing to change.
+    const flight = makeFlight({ scheduleReportAt: JUL24 - 86_400_000, scheduledOut: "04:00" });
+    const input = {
+      sectors: [makeSector()],
+      existingFlights: [flight],
+      csvDateRange: range,
+      reportGeneratedAt: JUL24,
+      scheduleGeneratedAt: JUL24,
+      heard: { generatedAt: JUL25, range },
+    };
+    expect(reconcileRoster({ ...input, reportSource: "schedule" })[0].kind).toBe("skip_stale_report");
+    // Another month's report says nothing of this one, nor a schedule of the crew logbook's rows.
+    expect(reconcileRoster({ ...input, reportSource: "schedule", heard: { generatedAt: JUL25, range: { start: "2026-05-01", end: "2026-05-31" } } })[0].kind).toBe("update_conflict");
+    expect(reconcileRoster({ ...input, reportSource: "logbook" })[0].kind).toBe("update_conflict");
+  });
+
   it("still honours the legacy single watermark", () => {
     const flight = makeFlight({ reportGeneratedAt: JUL25, scheduledOut: "04:00" });
     const ops = reconcileRoster({

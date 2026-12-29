@@ -57,7 +57,7 @@ import {
 } from "@/lib/utils/roster/reconciler";
 import { parseDDMMYYYY } from "./shared/csv-split";
 import type { NormalizedDocument, NormalizedRow } from "./types";
-import { normalize } from "./shared/name-normalize";
+import { cardForMember } from "./shared/crew-resolver";
 import { parseGeneratedAt } from "./shared/generated-at";
 import {
   applyDefaultAcceptance,
@@ -66,6 +66,7 @@ import {
 import { normalizeAircraftType } from "./shared/aircraft-type-map";
 import { codeConflictMessage, enrichAirportBatch } from "./shared/airport-enricher";
 import { icaoForIataAt, isReassignedIata } from "@/lib/airports/code-changes";
+import { getLastRosterRead } from "@/lib/utils/roster/report-tracking";
 import { isWithdrawnFlight, type ReportDays, markSuperseded } from "@/lib/utils/roster/roster-diff";
 import { warningDaysFor } from "@/lib/utils/roster/currency-import";
 import { readReportTotals, type ReportTotals } from "@/lib/utils/roster/report-totals";
@@ -1143,11 +1144,8 @@ export async function parseScheduleCSV(
 
     onProgress?.(15, "Loading", "Fetching existing personnel…");
     const existingPersonnel = await getAllPersonnel();
-    const crewCache = new Map<string, string>();
-    existingPersonnel.forEach((p) => {
-      crewCache.set(p.name.toLowerCase(), p.id);
-      if (p.crewId) crewCache.set(p.crewId, p.id);
-    });
+    // The cards as this import leaves them: one it numbers or makes is found by its number from then on.
+    const cards = [...existingPersonnel];
 
     onProgress?.(20, "Parsing", "Extracting sectors…");
 
@@ -1203,27 +1201,16 @@ export async function parseScheduleCSV(
           cols[header.columnIndices.crew] || ""
         );
         for (const member of crewMembers) {
-          const normalizedName = normalize(member.name);
-          if (crewCache.has(normalizedName) || crewCache.has(member.crewId)) {
-            member.personnelId = crewCache.get(normalizedName) || crewCache.get(member.crewId);
-            continue;
-          }
-          const truncatedMatch = existingPersonnel.find(
-            (p) =>
-              !p.crewId && normalizedName.startsWith(normalize(p.name))
-          );
-          if (truncatedMatch) {
-            plan.personnelToUpdate.push({
-              id: truncatedMatch.id,
-              data: {
-                name: member.name,
-                crewId: member.crewId,
-                updatedAt: Date.now(),
-              },
-            });
-            crewCache.set(normalizedName, truncatedMatch.id);
-            crewCache.set(member.crewId, truncatedMatch.id);
-            member.personnelId = truncatedMatch.id;
+          const card = cardForMember(member, cards);
+          if (card) {
+            member.personnelId = card.id;
+            if (!card.crewId) {
+              plan.personnelToUpdate.push({
+                id: card.id,
+                data: { name: member.name, crewId: member.crewId, updatedAt: Date.now() },
+              });
+              cards[cards.indexOf(card)] = { ...card, name: member.name, crewId: member.crewId };
+            }
           } else {
             const newPerson: Personnel = {
               id: crypto.randomUUID(),
@@ -1237,8 +1224,7 @@ export async function parseScheduleCSV(
               syncStatus: "pending",
             };
             plan.personnelToCreate.push(newPerson);
-            crewCache.set(normalizedName, newPerson.id);
-            crewCache.set(member.crewId, newPerson.id);
+            cards.push(newPerson);
             member.personnelId = newPerson.id;
           }
         }
@@ -1382,6 +1368,7 @@ export async function parseScheduleCSV(
       csvDateRange: { start: rangeStart, end: rangeEnd },
       reportGeneratedAt: plan.generatedAt,
       reportSource: "schedule",
+      heard: await getLastRosterRead().catch(() => null),
       scheduleGeneratedAt: plan.generatedAt,
       currentUser: { id: currentUser.id, crewId: currentUser.crewId },
       airline,

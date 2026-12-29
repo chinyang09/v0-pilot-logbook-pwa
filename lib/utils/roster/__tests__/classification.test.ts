@@ -202,6 +202,13 @@ describe("a report never closes over the pilot's record unasked", () => {
     expect(classifyChanges(flown, times, [], today)).toBe("update_safe");
   });
 
+  it("asks before changing who flies, or the role, on a flight ahead", () => {
+    const ahead = makeFlight({ date: "2026-06-01", outTime: "", inTime: "" });
+    expect(classifyChanges(ahead, [{ field: "pilotRole", from: "SIC", to: "PICUS" }], [], today)).toBe("update_consult");
+    expect(classifyChanges(ahead, [{ field: "pilotFlying", from: "true", to: "false" }], [], today)).toBe("update_consult");
+    expect(classifyChanges(ahead, [{ field: "scheduledOut", from: "04:00", to: "04:30" }], [], today)).toBe("update_safe");
+  });
+
   it("asks before replacing an aeroplane already named on a flight ahead, and fills a blank", () => {
     const ahead = makeFlight({ date: "2026-06-01", outTime: "", inTime: "" });
     expect(classifyChanges(ahead, [{ field: "aircraftReg", from: "9V-NCA", to: "9V-NCH" }], [], today)).toBe("update_consult");
