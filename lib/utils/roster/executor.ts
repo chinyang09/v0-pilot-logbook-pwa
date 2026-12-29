@@ -427,24 +427,29 @@ function buildUpdatePatch(op: AcceptableOperation): Partial<FlightLog> {
 }
 
 /**
- * A flight written while its airport was unresolved got offset 0 along with
- * its blank ICAO. When an update fills the ICAO in (the reconciler only ever
- * fills it, never changes it), the offset that should have come with it is
- * set from the same airport.
+ * An airport the patch names comes WHOLE: its ICAO code and its offset on the
+ * day flown. The reconciler compares IATA codes and only ever FILLS a blank
+ * ICAO, so a report that landed the flight somewhere else changed "SIN" and
+ * left "WSSS" — which the Flight Deck, the weather, the brief and the night
+ * time all go by. One nobody can look up is left blank, for the next report
+ * that can to fill; never the airport it is not.
  */
-async function backfillTimezones(flight: FlightLog, patch: Partial<FlightLog>): Promise<void> {
-  const [dep, arr] = await Promise.all([
-    patch.departureIcao ? getAirportByIcao(patch.departureIcao) : undefined,
-    patch.arrivalIcao ? getAirportByIcao(patch.arrivalIcao) : undefined,
-  ]);
-  // On the day it flew, not today's: the two differ across a summer-time change.
+async function settleAirports(flight: FlightLog, sector: ParsedSector, patch: Partial<FlightLog>): Promise<void> {
   const f = { ...flight, ...patch };
   const out = f.outTime || f.scheduledOut;
-  const at = (ms: number | null) => new Date(ms ?? Date.now());
-  if (dep?.tz) patch.departureTimezone = getAirportTimeInfo(dep.tz, at(flightInstantMs(f.date, out))).offset;
-  if (arr?.tz) {
-    patch.arrivalTimezone = getAirportTimeInfo(arr.tz, at(flightInstantMs(f.date, f.inTime || f.scheduledIn || out, out))).offset;
-  }
+  const settle = async (side: "departure" | "arrival", at: number | null) => {
+    const [iata, icao, zone] = [`${side}Iata`, `${side}Icao`, `${side}Timezone`] as const;
+    const moved = patch[iata] !== undefined && patch[iata] !== flight[iata] && !!(flight[iata] || !flight[icao]);
+    if (!moved && !patch[icao]) return;
+    const airport = moved
+      ? await resolveFlightAirport(patch[iata] === sector[iata] ? sector[icao] : undefined, patch[iata], at)
+      : await getAirportByIcao(patch[icao]!);
+    if (moved) patch[icao] = airport?.icao ?? "";
+    if (airport?.tz) patch[zone] = getAirportTimeInfo(airport.tz, new Date(at ?? Date.now())).offset;
+    else if (moved) patch[zone] = 0;
+  };
+  await settle("departure", flightInstantMs(f.date, out));
+  await settle("arrival", flightInstantMs(f.date, f.inTime || f.scheduledIn || out, out));
 }
 
 async function postWriteRecalculate(
@@ -979,7 +984,7 @@ export async function executeRosterImport(
           // The report's own date with its times: left out, the store works
           // one out from the clock times alone (`dateForOut`).
           if (!patch.date && op.sector.date === op.flight.date) patch.date = op.sector.date;
-          await backfillTimezones(op.flight, patch);
+          await settleAirports(op.flight, op.sector, patch);
           if (reportGeneratedAt) patch.reportGeneratedAt = reportGeneratedAt;
           patch.importSource = importSource;
           Object.assign(patch, reportStamps);
@@ -1037,6 +1042,7 @@ export async function executeRosterImport(
             if (revert.value !== undefined) (patch as Record<string, unknown>)[revert.field] = revert.value;
             else assignFieldValue(patch, revert.field, revert.to);
           }
+          await settleAirports(op.flight, op.sector, patch);
           const cleared = clearDecisions(
             op.flight,
             op.reverts.map((r) => r.field)
@@ -1057,21 +1063,8 @@ export async function executeRosterImport(
           break;
         }
         case "skip_stale_report": {
-          // Record an info-level discrepancy so the user can see that an
-          // older report tried to overwrite the flight.
-          result.discrepancies.push({
-            id: crypto.randomUUID(),
-            type: "stale_report",
-            severity: "info",
-            flightLogId: op.flight.id,
-            message: `Skipped: existing flight imported from a newer report (${new Date(
-              op.existingGeneratedAt
-            ).toISOString()}) than this one (${new Date(
-              op.reportGeneratedAt
-            ).toISOString()}).`,
-            resolved: false,
-            createdAt: Date.now(),
-          });
+          // Counted in the summary, no more: a note on every flight an older
+          // file left alone was a month of them To Check, with nothing to do.
           result.staleSkipped++;
           break;
         }

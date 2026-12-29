@@ -313,6 +313,12 @@ export interface ReconcileInput {
    * a Jul-25 logbook was imported earlier.
    */
   reportSource?: ReportSource;
+  /**
+   * The newest schedule report read here, for a schedule import. A flight it
+   * repeated unchanged keeps the stamp of the report that last changed it, so
+   * one made in between passed for newer and put back what had been undone.
+   */
+  heard?: { generatedAt: number | null; range: { start: string; end: string } } | null;
   /** Per-stream stamps — set both for a cross-hydrated import. */
   scheduleGeneratedAt?: number | null;
   logbookGeneratedAt?: number | null;
@@ -503,7 +509,8 @@ export function deriveSectorCrew(
  *   - different person (or existing seat empty) → replace name + id
  *   - same person, incoming is the fuller (un-truncated) form → upgrade
  *   - same person, incoming shorter/equal → keep existing (no downgrade)
- * The id is only rewritten when the name is rewritten, so a truncated
+ * The id is only rewritten when the name is rewritten (blank where another
+ * person has no card), so a truncated
  * re-import never re-points a flight at a stale/duplicate Personnel row.
  */
 function diffCrewSeat(
@@ -529,7 +536,8 @@ function diffCrewSeat(
     nameChanged = true;
   }
 
-  if (nameChanged && incomingId && incomingId !== existingId) {
+  // Another person never keeps the card of the one before, one with no card included.
+  if (nameChanged && (incomingId || !same) && incomingId !== existingId) {
     changes.push({ field: idField as string, from: existingId, to: incomingId });
   }
 }
@@ -1344,7 +1352,8 @@ function staleAgainst(
   );
   if (!incoming) return null;
 
-  const existing = newestStamp(flight);
+  const heard = input.reportSource === "schedule" && input.heard?.range && dateInRange(flight.date, input.heard.range) ? (input.heard.generatedAt ?? 0) : 0;
+  const existing = Math.max(newestStamp(flight) ?? 0, heard);
   if (!existing) return null;
 
   return existing > incoming ? { existing, incoming } : null;

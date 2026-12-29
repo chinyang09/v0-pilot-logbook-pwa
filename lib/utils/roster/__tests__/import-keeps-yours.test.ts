@@ -134,6 +134,30 @@ describe("flights in a report", () => {
     expect([now.dayTakeoffs + now.nightTakeoffs, now.dayLandings + now.nightLandings, now.importDecisions ?? null]).toEqual([1, 1, null]);
   });
 
+  it("a report that lands somewhere else moves the whole airport: both codes, its offset", async () => {
+    await referenceDb.airports.put({ id: 0, icao: "VTBS", iata: "BKK", name: "VTBS", city: "", state: "", country: "", latitude: 13.68, longitude: 100.75, elevation: 0, tz: "Asia/Bangkok" } as never);
+    const f = await flight({ outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00", scheduledOut: "13:00", scheduledIn: "14:25", date: "2026-12-24", arrivalTimezone: 8 });
+    const [ahead] = read(f, { date: "2026-12-24", flightNumber: "456", actualOut: "", actualIn: "", blockTime: "", isPilotFlying: undefined, arrivalIata: "BKK", arrivalIcao: "VTBS", scheduledOut: "13:00", scheduledIn: "14:25" });
+    expect(ahead.kind).toBe("update_safe");
+    await executeRosterImport(plan({ operations: [{ ...ahead, accepted: true } as never] }));
+    expect(await userDb.flights.get(f.id)).toMatchObject({ arrivalIata: "BKK", arrivalIcao: "VTBS", arrivalTimezone: 7, departureIcao: "WSSS" });
+  });
+
+  it("one nobody can look up leaves no airport behind, never the old one", async () => {
+    const f = await flight({ outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00", date: "2026-12-24" });
+    await executeRosterImport(plan({ operations: [{ kind: "update_safe", flight: f, sector: sector({ arrivalIata: "QQQ", arrivalIcao: "" }), accepted: true, changes: [{ field: "arrivalIata", from: "PEN", to: "QQQ" }] } as never] }));
+    expect(await userDb.flights.get(f.id)).toMatchObject({ arrivalIata: "QQQ", arrivalIcao: "" });
+  });
+
+  it("another captain never keeps the card of the one before", async () => {
+    const f = await flight({ picId: "teng", picName: "Teng Wai Mun Winston" });
+    const [changed] = read(f, { picResolvedName: "Tan Ah Kow Benjamin", picPersonnelId: "" });
+    expect((changed as { changes: unknown[] }).changes).toEqual(expect.arrayContaining([{ field: "picName", from: "Teng Wai Mun Winston", to: "Tan Ah Kow Benjamin" }, { field: "picId", from: "teng", to: "" }]));
+    // The same one, cut, is no change.
+    const [same] = read(f, { picResolvedName: "Teng Wai Mun Winsto", picPersonnelId: "" });
+    expect((same as { changes: { field: string }[] }).changes.some((c) => c.field.startsWith("pic"))).toBe(false);
+  });
+
   it("the report's family code is no correction to the type on the same aeroplane", async () => {
     const f = await flight({ aircraftReg: "9V-NCM", aircraftType: "A21N", outTime: "13:05", inTime: "14:28", blockTime: "01:23", pilotFlying: false, dayTakeoffs: 0, dayLandings: 0, pilotRole: "SIC" });
     expect(read(f, { aircraftReg: "9VNCM", aircraftType: "A320" })[0].kind).not.toBe("update_consult");

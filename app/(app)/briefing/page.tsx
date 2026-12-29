@@ -75,7 +75,7 @@ import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useExpectedTimes } from "@/hooks/use-expected-times"
+import { useComingAircraft, useExpectedTimes } from "@/hooks/use-expected-times"
 import { useMinute } from "@/hooks/use-minute"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
@@ -295,6 +295,7 @@ function BriefingPage() {
 
   const b = briefing?.data
   const expected = useExpectedTimes(self)
+  const coming = useComingAircraft(self)
   // Which aeroplane, off the logbook and the OFP, and the sector flown before
   // it: on a turnaround the aeroplane is the one the pilot brings in.
   const aircraft = useMemo<AircraftQuestion>(() => {
@@ -308,8 +309,9 @@ function BriefingPage() {
       dep: b?.flight.dep ?? self?.departureIcao ?? "",
       offMs: b ? (flightClock(b)?.depMs ?? null) : self ? scheduledOutMs(self) : null,
       leavesMs: expected?.depMs ?? null,
+      coming,
     }
-  }, [self, flights, b, expected])
+  }, [self, flights, b, expected, coming])
   // The top up: what this flight's brief says differently from the one before it.
   const changes = useMemo(() => (b && startingPoint?.data ? briefingChanges(startingPoint.data, b) : null), [b, startingPoint])
 
@@ -368,6 +370,8 @@ function BriefingPage() {
       ? { number: flight.flightNumber, ...ends, depMs: scheduledOutMs(flight), arrMs: scheduledInMs(flight), registration: plane.registration, type: plane.type }
       : null
   if (head?.depMs != null && expected) head.lateMin = Math.round((expected.depMs - head.depMs) / 60_000)
+  if (head) head.expected = expected
+  if (head && plane.expected) head.expectedOn = plane.expected
   // With the duty's sectors in the header each is named there.
   const title = sectors.length > 1 || !head ? "Briefing" : `${head.number} ${codes.route(routeRef(head.dep, head.arr))}`
 

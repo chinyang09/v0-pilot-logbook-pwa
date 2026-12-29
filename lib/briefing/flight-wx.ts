@@ -18,7 +18,7 @@ import { alternateConcerns, type AlternateConcern } from "./alternate-wx"
 import { enrouteWindow, flightClock } from "./significant"
 import { stationsOf, type Briefing } from "./types"
 import type { LatLon } from "@/lib/utils/geo"
-import type { StationBrief } from "@/lib/weather/brief"
+import { freezingOver, type StationBrief } from "@/lib/weather/brief"
 
 export type WxRole = "departure" | "destination" | "alternate" | "enroute"
 
@@ -31,6 +31,8 @@ export interface StationVerdict {
   /** `none`: no TAF held. `outside`: the TAF does not cover all of the time. */
   taf: "covers" | "outside" | "none"
   tone: "stop" | "caution" | null
+  /** At or below freezing over that time: the TAF's low, and when (ice on the aeroplane, on the ground). */
+  freezing: { c: number; at: number } | null
 }
 
 const HOUR = 3_600_000
@@ -38,7 +40,7 @@ const HOUR = 3_600_000
 /** One airport's forecast over the time it matters. */
 function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
   const taf = briefs.find((s) => s.station === icao)?.taf
-  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null }
+  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null, freezing: null }
   const concerns = alternateConcerns(taf, fromMs, toMs, minima)
   return {
     icao,
@@ -48,6 +50,7 @@ function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, 
     concerns,
     taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
     tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
+    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs) : null,
   }
 }
 

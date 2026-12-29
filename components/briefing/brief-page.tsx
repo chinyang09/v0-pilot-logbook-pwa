@@ -50,6 +50,8 @@ import { Fold, FoldButton, kg, type useBriefingWeather } from "./parts"
 export interface FlightHead {
   number: string
   registration: string
+  /** None assigned yet: the aeroplane it is expected on. */
+  expectedOn?: string
   type: string
   dep: string
   arr: string
@@ -58,6 +60,8 @@ export interface FlightHead {
   ofp?: string
   /** Minutes late it is now expected to leave, or left: the hours this page is read over. */
   lateMin?: number
+  /** When it is now expected out and in, where that is not the schedule: the hours its weather is read over. */
+  expected?: { depMs: number; arrMs: number } | null
 }
 
 /** The logbook's own flight card, for the flight this page is about. */
@@ -111,7 +115,7 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
           </div>
           <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-[13px] tabular-nums">
             <span className="whitespace-nowrap">
-              <span className="font-semibold text-foreground">{f.registration || "Aircraft TBA"}</span> <span className="text-muted-foreground">{f.type}</span>
+              <span className="font-semibold text-foreground">{f.registration || f.expectedOn || "Aircraft TBA"}</span> <span className="text-muted-foreground">{[f.type, !f.registration && f.expectedOn && "expected"].filter(Boolean).join(" · ")}</span>
             </span>
             <span className="whitespace-nowrap text-muted-foreground">
               {f.number}
@@ -157,14 +161,14 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
       }
     >
       <p className="text-[20px] font-semibold leading-tight text-foreground">
-        {a.registration || "Not assigned yet"} <span className="font-normal text-muted-foreground">{a.type}</span>
+        {a.registration || a.expected || "Not assigned yet"} <span className="font-normal text-muted-foreground">{[a.type, a.expected && "expected"].filter(Boolean).join(" · ")}</span>
       </p>
       {a.other && (
         <p className="mt-1 text-[14px] font-medium text-status-warning" role="status">
           OFP {ofp} is planned on {a.other}
         </p>
       )}
-      {a.registration && (
+      {(a.registration || done) && (
         <div className="mt-1 text-[14px] leading-snug tabular-nums text-foreground" suppressHydrationWarning>
           {a.status !== "gone" && (
             <p className={cn(done && w.late && "font-medium text-status-warning")}>
@@ -198,12 +202,12 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
           MEL fuel {kg(mel.kg)}kg <span className="text-muted-foreground">{mel.note}</span>
         </p>
       )}
-      {a.registration && (
+      {(a.registration || (done && idle.remark)) && (
         <div className="mt-3 space-y-2">
           {/* The manual's remarks, the pilot's to change (Settings › Company Rules holds the same two). */}
           {idle.remark && <NoteText label="Engine warm-up" value={idle.remark} onCommit={(t) => void updateDutyTimes({ warmUpRemark: t.trim() || null })} />}
           {idle.ceoRemark && <NoteText label="A320ceo engine run" value={idle.ceoRemark} onCommit={(t) => void updateDutyTimes({ warmUpCeoRemark: t.trim() || null })} />}
-          <NoteText key={a.registration} label={`${a.registration} defects`} value={defects?.notes ?? ""} placeholder="Defects" onCommit={(t) => save(a.registration, t)} />
+          {a.registration && <NoteText key={a.registration} label={`${a.registration} defects`} value={defects?.notes ?? ""} placeholder="Defects" onCommit={(t) => save(a.registration, t)} />}
           {defects?.notes?.trim() && (
             <p className="text-[12px] text-muted-foreground">Noted {formatDayAt(defects.updatedAt ?? defects.createdAt, undefined, { weekday: false })} · verify against the tech log</p>
           )}
@@ -231,7 +235,13 @@ export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict
           </span>
         </span>
       ))}
-      {(v.concerns.length === 0 || v.taf === "outside") && (
+      {v.freezing && (
+        <span className="block text-[14px] leading-snug tabular-nums text-foreground">
+          Below freezing
+          <span className="text-muted-foreground">{` · low ${String(v.freezing.c).replace("-", "−")}° at ${clock(v.freezing.at)}`}</span>
+        </span>
+      )}
+      {((v.concerns.length === 0 && !v.freezing) || v.taf === "outside") && (
         <span className="block text-[14px] leading-snug tabular-nums text-muted-foreground">
           {v.taf === "none" ? (loading ? "Getting the TAF…" : "No TAF") : v.taf === "outside" ? `TAF does not cover ${clock(v.fromMs)}–${clock(v.toMs)}` : "Nothing significant"}
         </span>
@@ -268,7 +278,9 @@ const wxAside = (wx: Wx, clock: (ms: number) => string) => (
 
 /** Where it leaves from and goes, over the flight's times there: the night before, with no brief in yet, it was nowhere on this page. */
 export function EndsWeather({ f }: { f: FlightHead }) {
-  const { dep, arr, depMs, arrMs } = f
+  const { dep, arr } = f
+  const depMs = f.depMs === null ? null : (f.expected?.depMs ?? f.depMs)
+  const arrMs = f.arrMs === null ? null : (f.expected?.arrMs ?? f.arrMs)
   const ids = React.useMemo(() => [...new Set([dep, arr])], [dep, arr])
   const wx = useAirportWeather(ids, true)
   const { code } = useAirportCode()

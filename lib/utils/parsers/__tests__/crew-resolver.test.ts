@@ -1,6 +1,6 @@
 /** The crew logbook report cuts a captain's name at 20 letters: whose it can be, and whose it cannot be told. */
 import { describe, expect, it } from "vitest";
-import { resolveCrewByName, type CrewResolveContext } from "../shared/crew-resolver";
+import { cardForMember, resolveCrewByName, type CrewResolveContext } from "../shared/crew-resolver";
 
 const card = (id: string, name: string) => ({ id, name, createdAt: 0, syncStatus: "synced" }) as never;
 const ctx = (names: string[], me = "Lim Chin Yang"): CrewResolveContext => ({
@@ -31,5 +31,23 @@ describe("a name cut at 20 letters", () => {
     const me = "Muhammad Faizal Bin Abdul Rahman";
     expect(resolveCrewByName(cut(me), ctx([], me))).toMatchObject({ personnelId: "me", isUser: true });
     expect(resolveCrewByName("Muhammad", ctx([], me)).isUser).toBe(false);
+  });
+});
+
+describe("the card of a crew member the roster lists with a staff number", () => {
+  const cards = (rows: [string, string, string?][]) => rows.map(([id, name, crewId]) => ({ id, name, crewId, createdAt: 0, syncStatus: "synced" }) as never);
+
+  it("is the one with that number, whatever name is on it", () => {
+    expect(cardForMember({ name: "Tan Wei Ming", crewId: "222" }, cards([["a", "Tan Wei Ming", "111"], ["b", "Ming", "222"]]))).toMatchObject({ id: "b" });
+  });
+
+  it("two people of one name are two", () => {
+    expect(cardForMember({ name: "Tan Wei Ming", crewId: "333" }, cards([["a", "Tan Wei Ming", "111"]]))).toBeUndefined();
+  });
+
+  it("is a card with no number that is this name, or the start of it: never a bare surname or a blank", () => {
+    expect(cardForMember({ name: "Siah Yang Tek, Timothy", crewId: "5" }, cards([["a", "Siah Yang Tek, Timot"]]))).toMatchObject({ id: "a" });
+    for (const name of ["Tan", "", "Tan Wei Min"]) expect(cardForMember({ name: "Tan Wei Ming", crewId: "5" }, cards([["a", name]]))).toBeUndefined();
+    expect(cardForMember({ name: "Tan Wei Ming", crewId: "5" }, cards([["a", "Tan Wei"]]))).toMatchObject({ id: "a" });
   });
 });

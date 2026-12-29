@@ -900,6 +900,7 @@ request is 403), which the owner cleared in Dec 2026.
 | the onward | WORKED OUT (`onwardFlight` in `composite.ts`): the departure from our arrival airport whose record names OURS — number, origin and local date — as its inbound (`isOnwardOf`). Asked of the return an outbound pairs with (TR288 → TR289, on the day it lands and the next); with `onward=1` (the client sends it for the duty's LAST leg only) also of the airline's departures there 20 min – 6 h after we arrive, off the departures board, at most 6 |
 | BEFORE anything names them (`lib/lookup/gate-turn.ts`, 27 Dec 2026) | the record names an inbound, and the registration's list the next flight, only once that flight is GOING: ninety minutes after TR537 parked, neither knew who had 9V-NCE. The GATE does, about six hours ahead: `nextFromGate` (the departure next off the gate ours arrives at) and `lastIntoGate` (the last arrival onto our departure gate). Against a day of Changi's boards and the registrations flown: 165 right of 174 going on (Scoot 26 of 28), 178 of 186 coming in. So it is EXPECTED: "Next off D32 TR698 · crew 0435Z", "Expected, next off D32". Nothing where another aeroplane is on the gate between, or the next off it is another airline's or type; still in the air, not on a turn under 30 minutes. At an outstation the paired return leaving on a turn's time, its record naming nobody, is expected as well ("Next TR135", "Expected, the return"): a layover's aeroplane goes home with another crew. `FlightGates.onwardExpected` / `inboundByGate` (`onward=1` / `inbound=1`) |
 | the aeroplane at OUR gate | names the leg's where nothing else does ("9V-NCH · expected", "TR249 is at C17"); where it is ANOTHER than the one named, the card's Aircraft row says so, unlit ("TR249 at C17 is 9V-NCH"): the first sign of a change, but one in twenty is wrong |
+| the way home from a LAYOVER (`pairedInbound`, 29 Dec 2026, TR135 out of Xi'an) | the crew wait all day for an aeroplane nothing names until it has left Singapore. The outbound theirs pairs with (`outboundOf`: TR134, landing there on a turn's time before) is asked for its own gates: on time or late hours before it goes, on the aeroplane parked at ITS gate (TR289 onto D35: 9V-TNH). `inboundByGate` with `gate` "": "Expected, the outbound", "9V-TNH · expected"; late, it moves our OUT as any inbound does. The brief says the same (`useComingAircraft`), not "Not assigned yet" |
 | where it IS (`standingOf`, `aircraft-whereabouts.ts`) | the last flight on the list is not always the one that brings it: 9V-TNC down at Subang read "On the ground · landed 0506Z" to a crew at Changi, and the day before TR134 9V-NCH's engines were "off about 29:46" with a day's sectors still to fly. `away`: "At WMSA, landed 0506Z". `maybe`: here, with four hours or more before ours (`ROUND_TRIP_MS`, KUL and back) and not on our gate — "may fly again before yours", nothing on the tile, no engines-off time and no warm-up remark. `ours`: the rest. The flight coming onto our gate takes the place of the last on the list where it is the same aeroplane (`withGateInbound`) |
 | used by | `flight/gates`: asked ALONGSIDE the trackers for every leg — its gate, terminal and belt win, and its times lead `FlightGates.times` (`source: "airport"`); `inboundFlight` / `onwardFlight` / `onwardDeparture`; and the typecode where the list had none. When the trackers' list FAILS or lists no such flight that day, the record answers by itself (`recordOnlyGates`, keyed on the scheduled OUT the client sends). `flight/times`: within its reach, between the status page and the tracking page, merged so a recorded time still beats an estimate |
 | refused | asked directly from the door, and through the gateway Worker's `/flight/view` on a refusal (as Vercel's servers were refused the tracking page); the Worker builds the URL from validated parts and passes nothing else through |
@@ -956,6 +957,12 @@ minute and sends heavy users to those files:
 | route | `GET /api/lookup/weather?ids=WSSS,VTCC[&fresh=1]` — NODE (MongoDB, zlib), a static segment beside the pool, behind a sign-in; up to 24 ids; `no-store` (SWR dedupes). `fresh=1` is the pilot's Refresh: a snapshot over `FRESH_MS` (2 min) is pulled again — it used to revalidate into the browser's 2-minute cache, so Refresh did nothing and said nothing (the owner's report). Callers use `lookup.weather` |
 | shown | the Flight Deck's Airport tile and its card (`flight/airport-tile.tsx`, `flight/weather.tsx`): each airport the duty touches, asked while the page is up WHATEVER the duty's distance (the owner: real-time weather, not only near the duty — the periods are lit only where the TAF reaches), again every 10 minutes; the card's title bar carries a re-check ICON with the status beside it ("Updating…", then "Checked 16:52Z", or that it failed) — no "Refresh" button (the owner, Dec 2026: not apt) |
 | read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else when it is now EXPECTED; arrival the actual IN, else OUT + the PLANNED block (the owner's rule) or a source's estimate once off blocks (`brief.duty.expected`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
+
+**Every word of a TAF is shown** (29 Dec 2026): its temperatures (TX06/2907Z
+TNM06/2923Z) were read past and DROPPED from the text. Kept (`ParsedTaf.temps`;
+all 2,915 in force that day come back word for word), and where it is at or below
+zero over the flight's time at either end the brief says "Below freezing · low −6°
+at 2300Z" (`freezingOver`): in ink, a fact to plan de-icing by, not a warning.
 
 **One source per fact** (the owner, 27 Dec 2026: "I don't want to cross
 supplement so much … I need to know which is accurate"). Measured at 0909Z on
@@ -1152,6 +1159,18 @@ pairs are exchanged wherever that agrees better overall (squared, never one
 already within ten minutes at both ends): on a day running more than half a
 turnaround late the first row is nearer the SECOND leg's schedule.
 
+**A roster's crew member is found by STAFF NUMBER** (`cardForMember`, 29 Dec
+2026), whatever name is on the card; then only a card with no number yet that is
+this name, the name cut, or its first two words. By name first, two captains of
+one name were one card, and a hand-made "Tan" was renamed to the first Tan. A
+seat that changes hands takes the new person's card or NONE, never the old
+one's (`diffCrewSeat`).
+
+**An airport changes whole** (`settleAirports`, `executor.ts`): the reconciler
+compares IATA codes, and a report landing a flight somewhere else changed SIN
+and left WSSS and its offset, which the Flight Deck, weather, brief and night
+time go by. One nobody can look up is blank, never the airport it is not.
+
 **The crew logbook report cuts a name at 20 letters** (`crew-resolver.ts`): the
 pilot's own as well, or a captain with a long one is a stranger in their own
 logbook and every sector goes in P2; and where two cards could be meant it names
@@ -1178,7 +1197,9 @@ carrier and is let through (`flight-number-match.test.ts`).
 | CRITICAL — the pilot's account | `pilotFlying`, `pilotRole`, day/night takeoffs + landings, IATA, reg, type, role times | consulted, and the difference is kept on the record |
 | `TRACKED_FIELDS` | `pilotFlying`, `pilotRole`, day/night TO/LDG | written as a `Discrepancy` whichever way the user decided — a licence submission is checked against these |
 
-**What a report never changes without asking** (Dec 2026 audit): a SIGNED or
+**What a report never changes without asking** (Dec 2026 audit; and, 29 Dec, PF / PM
+and the role on a flight still AHEAD: a P2 set by hand on tomorrow's leg went back to
+PIC U/S with every upload): a SIGNED or
 LOCKED flight, whatever its date and whichever bucket the field is in
 (`edited_conflict`, reason `is_locked`); a sector with an OUT or IN on it —
 "not flown yet" is dated today or later AND holds neither, where it was the
@@ -1241,7 +1262,7 @@ an OLDER report put back what a newer one had withdrawn.
 |---|---|
 | the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
 | a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
-| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal. A flight the newest one repeated UNCHANGED keeps the stamp of the one that last changed it, so for a schedule the last roster read here speaks for every day of its range too (`ReconcileInput.heard`, 29 Dec 2026): a report made in between put back what had been undone. The flights left alone are counted in the summary, never a note each |
 | a flight ahead only an OLDER report has | on a day a newer one has spoken for it was swapped or dropped since: under Check, unticked, "A newer roster has changed this day" (`markSuperseded`, 27 Dec 2026: October's report, read again beside a new crew logbook, put TR124 and TR125 back on the 16th, and OPC 320 back to its old date). One it lists as FLOWN is a fact, however old. Whether a report is the older one is read off the synced stamps as well as this device's watermark (`newestScheduleReport`): a new phone or the iPad has none |
 | a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
 | a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
@@ -9272,5 +9293,11 @@ When making changes, be aware of these high-impact files:
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report
 - Do not show the pilot their own last sector as the aeroplane coming in — on a turn say who takes it on after them; an inbound is for an aeroplane they take over (`inboundLeg` / `handsOver`), the second pair of a four-sector day included
 - Do not turn the Flight Deck to the next duty as the last leg goes on blocks — when the rest from it commences, on the timeline and in the default alike (`choosableOf`, `justFlown`)
+- Do not write one of an airport's codes without the other and the offset, or a crew name without the id that is theirs (blank where there is none)
+- Do not match a roster's crew by name before staff number, or a card by a bare surname (`cardForMember`)
+- Do not drop a token of a METAR or TAF because the app does not read it: it is the pilot's to read (`Raw.said`)
+- Do not say an aeroplane is "Not assigned yet" on one page where another has it expected (`useComingAircraft`); and do not read the weather of a flight with no brief at its schedule where it is known to be late (`FlightHead.expected`)
+- Do not let a report change PF / PM or the role on a flight ahead unasked (`ASKED_AHEAD`): the schedule report says neither
+- Do not file a note for a flight an older report left alone: nothing changed and there is nothing to do
 - Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
