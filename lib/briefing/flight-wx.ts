@@ -18,7 +18,7 @@ import { alternateConcerns, type AlternateConcern } from "./alternate-wx"
 import { enrouteWindow, flightClock } from "./significant"
 import { stationsOf, type Briefing } from "./types"
 import type { LatLon } from "@/lib/utils/geo"
-import { freezingOver, type StationBrief } from "@/lib/weather/brief"
+import { freezingOver, metarReadings, type StationBrief } from "@/lib/weather/brief"
 
 export type WxRole = "departure" | "destination" | "alternate" | "enroute"
 
@@ -39,9 +39,10 @@ const HOUR = 3_600_000
 
 /** One airport's forecast over the time it matters. */
 function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
-  const taf = briefs.find((s) => s.station === icao)?.taf
+  const { taf, metar } = briefs.find((s) => s.station === icao) ?? {}
   if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null, freezing: null }
   const concerns = alternateConcerns(taf, fromMs, toMs, minima)
+  const now = metar ? metarReadings(metar.raw).tempC : null
   return {
     icao,
     role,
@@ -50,7 +51,7 @@ function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, 
     concerns,
     taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
     tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
-    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs) : null,
+    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs, metar && now !== null ? { c: now, at: metar.at } : null) : null,
   }
 }
 

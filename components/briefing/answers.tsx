@@ -36,7 +36,7 @@ import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
-import { atTimes, flightClock, relevantIntams, significantNotams, type FlightClock, type SignificantNotam } from "@/lib/briefing/significant"
+import { atTimes, flightClock, relevantIntams, shutEnRoute, significantNotams, type FlightClock, type ShutAirport, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
 import { reflowLines } from "@/lib/briefing/notam-text"
 import { stationsOf, type Briefing, type Intam } from "@/lib/briefing/types"
@@ -165,6 +165,8 @@ export interface FlightAnswers {
   verdicts: StationVerdict[]
   sigmets: RouteSigmet[]
   notams: SignificantNotam[]
+  /** Along the way, with no runway open to it as it passes. */
+  shut: ShutAirport[]
   intams: { intam: Intam; why: string }[]
   choice: FuelChoice
   plan: FuelPlan
@@ -194,16 +196,18 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const wx = useBriefingWeather(b)
   const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
-  // The runways of every airport it could land at: an alternate with both of its shut has none.
-  const landings = React.useMemo(() => [...new Set([b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)])].filter(Boolean), [b])
-  const runways = useRunwayLists(landings)
   const enroute = React.useMemo(() => stationsOf(b).filter((s) => s.role === "enroute").map((s) => s.icao), [b])
+  // The runways of every airport it could land at, along the way too: one with all of its shut has none.
+  const landings = React.useMemo(() => [...new Set([b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao), ...enroute])].filter(Boolean), [b, enroute])
+  const lists = useRunwayLists(landings)
+  const runways = React.useMemo(() => Object.fromEntries(Object.entries(lists).map(([id, all]) => [id, all.map((r) => r.id)])), [lists])
   const places = useAirportsByIcao(enroute)
   const positions = React.useMemo(() => Object.fromEntries([...places].flatMap(([id, p]) => (hasCoordinates(p) ? [[id, { lat: p.latitude, lon: p.longitude }]] : []))), [places])
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs, positions), [b, wx.briefs, positions])
-  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(runways).map(([id, all]) => [id, all.map((r) => r.id)])), positions), [b, runways, positions])
+  const notams = React.useMemo(() => significantNotams(b, runways), [b, runways])
+  const shut = React.useMemo(() => shutEnRoute(b, runways, positions), [b, runways, positions])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)
     return t ? routeSigmets(b, t.depMs, t.arrMs) : []
@@ -234,8 +238,8 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
     // The reasons are worked out in ICAO and said in the pilot's own.
     const named = [b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)]
     const say = (t: string) => codes.text(t, named)
-    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
-  }, [b, codes, over, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
+    return { wx, verdicts, sigmets, notams, shut, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
+  }, [b, codes, over, wx, verdicts, sigmets, notams, shut, intams, choice, plan, reasons, verdict])
 }
 
 export const toneClass = (t: "stop" | "caution" | "note" | null | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : undefined)

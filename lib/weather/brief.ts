@@ -386,10 +386,14 @@ const NEAR_TEMP_MS = 4 * HOUR
  * The lowest the TAF has it, where it is at or below freezing at some time in
  * the window: between its high and its low the temperature is taken to fall and
  * rise evenly, which decides only WHETHER it is said. The figure is the TAF's own.
+ *
+ * @param now what the METAR has: −1° at 1300Z and a low of −6° at 2300Z is
+ *   freezing at 1755Z, which the TAF alone, five hours short of its low, never said.
  */
-export function freezingOver(taf: Pick<ParsedTaf, "temps">, fromMs: number, toMs: number): { c: number; at: number } | null {
-  const t = taf.temps
-  const low = t.filter((x) => x.c <= 0)
+export function freezingOver(taf: Pick<ParsedTaf, "temps">, fromMs: number, toMs: number, now: { c: number; at: number } | null = null): { c: number; at: number } | null {
+  const t = now ? [...taf.temps.filter((x) => x.at > now.at), now].sort((a, b) => a.at - b.at) : taf.temps
+  const forecast = taf.temps.filter((x) => x.c <= 0)
+  const low = forecast.length ? forecast : t.filter((x) => x.c <= 0)
   if (!low.length) return null
   const at = (ms: number): number | null => {
     const after = t.find((x) => x.at >= ms)

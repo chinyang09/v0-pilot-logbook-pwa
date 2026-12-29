@@ -1539,6 +1539,21 @@ page says them (below):
 | NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — any of those that begins after the flight is due there or ends before it, with its hour ("Runway 18L/36R closes 1900Z · planned", `partly`), ONE runway left open (`useRunwayLists`), a NOTAM over a FIR of the route that names one of its AIRWAYS (Bangkok's other frequency on B346), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed, the planned runway's approach flown on another aid, or works that say they affect the runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"). A closure is also "RWY 10R/28L, TWYS … WILL BE UNAVAILABLE" and "CLSD AREAS: - RWY 17L/35R" (TR536's two alternates, 27 Dec 2026: unsaid), never "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" nor an aid's ("ILS RWY 02L NOT AVBL"). Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. Every runway shut at once, on however many NOTAMs, is "All runways closed" (Changsha's two, each of which read as if the other were open). An airport ALONG THE WAY is read over the hour either side of passing it (`enrouteWindow`), its weather too. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
 
+**Read against the owner's real TR135 package** (29 Dec 2026, ZLXY–WSSS at three in
+the morning; every figure, all 119 NOTAMs). The figures were right; what the pick
+passed over was not:
+
+| Was | Is |
+|---|---|
+| WSAP, the PLANNED alternate, said nothing: its NOTAM opens on trees, and in its seventh line raises runway 20's decision altitude by 200 ft and bars RNP and VOR | `approachChange`: "Runway 20 minima up 200 ft · planned", "RNP approach runway 02 not allowed · planned" (TR439's own alternate, 23 Nov) — by the runway and the KIND of approach the OFP plans. Whether the OFP's minima already hold the 200 ft is not known, so they are not changed |
+| "20 en route · nothing significant" with five of them shut | **Closed as you pass** in Weather (`shutEnRoute`): the aerodrome closed or outside its hours, or every runway it has, at the minute it is passed, and until when. In ink: a fact for a divert. Only where its runways are known; the fold says "no significant WEATHER" |
+| Chiang Rai's three months of closures, "MONDAY 1500 - 2200" a row a day, read as shut throughout | `weekTable`; "CLOSURE CHG TO 1700-2200" is every day |
+| "ALL ACFT VIA RTE B346 … PRI FREQ" cut on a phone just before the frequency | `contactOn`: "B346: Bangkok ACC 126.5, secondary 122.0" |
+| JTG and BHS in amber for limits by radial | left to the bulletin: a plan on RNAV overflies them. A navaid OUT is still said |
+| not said: which exit, works by the planned runway | notes: "Vacate 02L via W5", "Works near runway 06L/24R · planned" |
+| Singapore on no line of the Route page: its FIR, Jakarta's corner and SANAT within three minutes | `frequencyPlan`: clipped between two waypoints on the way home, the waypoint is home's |
+| no "Below freezing" at −1°, once the newer TAF had dropped the high already past | `freezingOver` takes the METAR as well |
+
 **The OFP's schedule against the logbook's** (`otherSchedule`, `OfpNote`): a
 retime the plan has first is SAID over the brief ("The OFP lands 1505Z, your
 logbook 1446Z · Use OFP's", Undo), as its aeroplane and number are; the report
@@ -9301,3 +9316,6 @@ When making changes, be aware of these high-impact files:
 - Do not file a note for a flight an older report left alone: nothing changed and there is nothing to do
 - Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
+- Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
+- Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
+- Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)

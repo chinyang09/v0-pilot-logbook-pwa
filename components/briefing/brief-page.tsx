@@ -337,12 +337,32 @@ function WeatherCard({ m }: { m: BriefModel }) {
         </OpenRow>
       ))}
       {none && <p className="border-t border-border/70 py-2.5 text-[13px] text-muted-foreground">{none}</p>}
+      {!from && !a.over && a.shut.length > 0 && (
+        <OpenRow
+          className="border-t border-border/70"
+          more={() => (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px] leading-snug tabular-nums">
+              {a.shut.map((s) => (
+                <React.Fragment key={s.icao}>
+                  <dt className="font-semibold text-foreground">{a.codes.code(s.icao)}</dt>
+                  <dd className="text-muted-foreground">
+                    {s.what} closed{s.untilMs !== null && ` until ${clock(s.untilMs)}`}
+                  </dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          )}
+        >
+          <span className="block text-[13px] text-muted-foreground">Closed as you pass</span>
+          <span className="block text-[15px] font-semibold leading-snug text-foreground">{a.shut.map((s) => a.codes.short(s.icao)).join(", ")}</span>
+        </OpenRow>
+      )}
       {loud.map(row)}
       {rest.length > 0 && (
         <div className="-mx-4 border-t border-border/70">
           <FoldButton open={quiet} onClick={() => setQuiet((o) => !o)}>
             {rest.length} {loud.length ? "more " : ""}en route
-            {unread === rest.length ? " · no forecast for your times" : unread > 0 ? ` · ${unread} with no forecast for your times` : " · nothing significant"}
+            {unread === rest.length ? " · no forecast for your times" : unread > 0 ? ` · ${unread} with no forecast for your times` : " · no significant weather"}
           </FoldButton>
           <Fold open={quiet}>{quiet && <div className="px-4">{rest.map(row)}</div>}</Fold>
         </div>
