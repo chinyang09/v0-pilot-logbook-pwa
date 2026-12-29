@@ -213,5 +213,8 @@ describe("where the flight is", () => {
   it("with nothing logged it makes no time up, and does not fly for ever", () => {
     expect(flightProgress(f({}), plan, clock, at("12:00"))).toEqual({ page: "route", offMs: null, about: false, elapsedMin: null })
     expect(flightProgress(f({ outTime: "11:09" }), plan, clock, at("11:09", 25)).page).toBe("brief")
+    // Seen down by a source, 25 minutes ahead of the plan: no descent still to come. A day on, it is not taxying in.
+    expect(flightProgress(f({ outTime: "11:09", offTime: "11:28" }), plan, clock, at("15:00"), undefined, undefined, true)).toMatchObject({ page: "arrival", elapsedMin: null, offMs: at("11:28") })
+    expect(flightProgress(f({ outTime: "11:09" }), plan, clock, at("11:09", 25), undefined, undefined, true).page).toBe("brief")
   })
 })

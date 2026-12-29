@@ -940,7 +940,7 @@ flight-tracking page its take-off and landing further back:
 | asked | `wantsTrackedTimes`: a flight or positioning sector with a number, no IN, not signed / locked / binned, due in (its scheduled IN less 30 min), within TWELVE days. By the sync provider at launch, every 5 min while the app is on screen and online, on coming back to it, and AT ONCE when the Flight Deck sees a leg of its duty land (`requestTrackedTimes`); each flight at most every 5 min, not for 6h after a 404 |
 | held | only once the pages say it LANDED where this flight was going (`hasArrived`; a diverted flight is not), with OUT and IN, its ends matching, the OUT inside the actual-OUT window (`flight-day.ts`) and IN after it: all four into `FlightLog.trackedTimes` (schema 8 — each time, when, the UTC `date` of the OUT, which were ESTIMATES) through `updateFlight`, every device pulls it. The flight's OUT / OFF / ON / IN are NOT written; a blank registration is. Asked no more once a tracked IN is held |
 | in force | `withProvisionalTimes` (one array per input array, the input itself when nothing is held, so memos key on identity): each BLANK time from the held one, the date of the tracked OUT where the OUT is one, a block and flight time where the record has none, `provisional` naming them. ONLY through `useDeckFlights` — the Flight Deck (`flight-dashboard.tsx`, its leg shows "TRK" for such an end), the FDP (`useFDPData`, the FDP page) |
-| the form | a blank row shows the held time MUTED ("Tracked · not confirmed" / "Estimated · …"), its picker starts there; a row still equal to one written before Dec 2026 says "Tracked · check" (`trackedStateOf`). The photo row carries **Confirm** while any wait (`confirmTrackedPatch`: the blanks take the held times, `confirmedAt` ends every mark); a photo read the pilot checks also stamps `confirmedAt`. A logged time `TRACKED_AUDIT_MIN` (60) or more from the tracked one is said on its row, "Tracked 04:55 · 5:02 apart" (`trackedGap`) — never changed. An eCrew report later corrects them as company-owned times, as it would any |
+| the form | a blank row shows the held time MUTED ("Tracked · not confirmed" / "Estimated · …"), its picker starts there; a row still equal to one WRITTEN by a build before 22 Dec 2026 (no `date` on what is held) says "Tracked · check" (`trackedStateOf`). A match since then is the pilot's own OUT and tracking agreeing, and says nothing. The photo row carries **Confirm** while any wait (`confirmTrackedPatch`: the blanks take the held times, `confirmedAt` ends every mark); a photo read the pilot checks also stamps `confirmedAt`. A logged time `TRACKED_AUDIT_MIN` (60) or more from the tracked one is said on its row, "Tracked 04:55 · 5:02 apart" (`trackedGap`) — never changed. An eCrew report later corrects them as company-owned times, as it would any |
 
 **METAR and TAF come from aviationweather.gov's CACHE FILES, refreshed on
 demand** (`lib/weather/`, Nov 2026 — the owner: on demand, inside free
@@ -1649,7 +1649,10 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
 - **It opens on the page wanted now** (`progress.ts`): the brief on the ground, the
   departure off blocks, the route in the air, the arrival from 45 minutes out.
   Decided once as the flight is opened, never turned under the pilot's eyes; a
-  page chosen is kept for that stretch of the flight (`useBriefPage`). Off blocks
+  page chosen is kept for that stretch of the flight (`useBriefPage`). Seen down by
+  a source with no ON logged (`ExpectedTimes.landed`), it is the arrival, with no top
+  of descent still to come; beside the brief on a tablet, a flight that is in has
+  Arrival, not Departure: its notes are what is left to write. Off blocks
   the route's times are the clock's (OFF, else OUT and a taxi, "about"; with
   nothing logged, the OUT a source has seen, `useExpectedTimes`' `goneMs`), the
   contact in use says Now and the next point Next, and it opens scrolled there.
@@ -9316,6 +9319,8 @@ When making changes, be aware of these high-impact files:
 - Do not file a note for a flight an older report left alone: nothing changed and there is nothing to do
 - Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
+- Do not ask a pilot to check a time they stamped because tracking agrees with it (`trackedStateOf`)
+- Do not choose a label for the room it has by the SCREEN where the row can stand in half of one (`@container`, `PhotoTimesRow`): an iPad held upright cut "Read Times from Photo"
 - Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
 - Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
 - Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)

@@ -65,7 +65,7 @@ export function useBriefModel(input: BriefInput): BriefModel {
   // Late, everything there is read at the time it will be there.
   const times = React.useMemo(() => expected ?? flightClock(b), [b, expected])
   const profile = React.useMemo(() => flightProfile(b), [b])
-  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now, expected?.goneMs, expected?.airborneMs), [flight, profile, times, now, expected?.goneMs, expected?.airborneMs])
+  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now, expected?.goneMs, expected?.airborneMs, expected?.landed), [flight, profile, times, now, expected?.goneMs, expected?.airborneMs, expected?.landed])
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])
