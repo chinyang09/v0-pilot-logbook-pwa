@@ -435,59 +435,27 @@ export function SignatureCanvas({
   // Locked state - show saved signature with signer details
   if (isLocked && initialSignature) {
     return (
-      <div className="rounded-lg border border-border bg-card overflow-hidden">
-        {/* Signer Info Header */}
-        <div className="px-4 py-3 bg-muted/50 border-b border-border">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-primary" />
-              <div>
-                <p className="text-sm font-medium">
-                  {initialSignature.signerName}
-                  {initialSignature.signerRole && (
-                    <span className="ml-1.5 text-xs text-muted-foreground font-normal">
-                      ({initialSignature.signerRole.toUpperCase()})
-                    </span>
-                  )}
-                </p>
-                {initialSignature.signerLicenseNumber && (
-                  <p className="text-xs text-muted-foreground">
-                    Licence: {initialSignature.signerLicenseNumber}
-                  </p>
-                )}
-              </div>
+      <div className={cn("page-flat flex flex-col gap-3 px-panel pt-3", fill && "h-full pb-chrome")}>
+        <div className="tile-group flex-none">
+          <div className="flex min-h-14 items-center justify-between gap-3 py-2 pl-4 pr-2.5">
+            <div className="min-w-0">
+              <p className="truncate">
+                {initialSignature.signerName}
+                {initialSignature.signerRole && <span className="ml-1.5 text-[13px] text-muted-foreground">{initialSignature.signerRole.toUpperCase()}</span>}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {[initialSignature.signerLicenseNumber && `Licence ${initialSignature.signerLicenseNumber}`, formatStamp(initialSignature.capturedAt)].filter(Boolean).join(" · ")}
+              </p>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleResign}
-              disabled={disabled}
-              className="h-9 text-xs"
-            >
-              <PenLine className="h-3.5 w-3.5 mr-1" />
+            <Button variant="outline" size="sm" onClick={handleResign} disabled={disabled}>
+              <PenLine className="mr-1 h-3.5 w-3.5" />
               Re-sign
             </Button>
           </div>
         </div>
-
-        {/* Signature Display */}
-        <div ref={containerRef} className="relative bg-background">
-          <canvas
-            ref={canvasRef}
-            width={canvasSize.width}
-            height={canvasSize.height}
-            className="w-full touch-none text-foreground"
-          />
-          {/* Signature line */}
+        <div ref={containerRef} className={cn("tile-group relative", fill && "min-h-0 flex-1")}>
+          <canvas ref={canvasRef} width={canvasSize.width} height={canvasSize.height} className="w-full touch-none text-foreground" />
           <div className="absolute bottom-6 left-4 right-4 border-b border-dashed border-muted-foreground/30" />
-        </div>
-
-        {/* Timestamp */}
-        <div className="px-4 py-2 bg-muted/30 border-t border-border">
-          <p className="text-[11px] text-muted-foreground text-center">
-            Signed on{" "}
-            {formatStamp(initialSignature.capturedAt)}
-          </p>
         </div>
       </div>
     );
@@ -496,7 +464,7 @@ export function SignatureCanvas({
   // No crew available
   if (flightCrew.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6">
+      <div className="p-6">
         <div className="text-center text-muted-foreground">
           <UserCheck className="h-8 w-8 mx-auto mb-2 opacity-50" />
           <p className="text-sm font-medium">No crew assigned</p>
@@ -510,30 +478,11 @@ export function SignatureCanvas({
 
   // Editable state
   return (
-    <div
-      className={cn(
-        "overflow-hidden",
-        fill
-          ? // Held sideways to sign, the natural way to: the signer stands
-            // beside the pad, not over it, or a strip is left (Dec 2026).
-              "flex h-full flex-col bg-background sideways:flex-row"
-          : "rounded-lg border border-border bg-card"
-      )}
-    >
-      {/* Crew Selection Header */}
-      <div
-        className={cn(
-          "px-4 py-3 bg-muted/50 border-b border-border space-y-3",
-          fill && "sideways:w-60 sideways:shrink-0 sideways:overflow-y-auto sideways:border-b-0 sideways:border-r",
-        )}
-      >
-        <div className="space-y-1.5">
-          <Label
-            id={`${fieldId}-signer-label`}
-            className="text-xs font-medium text-muted-foreground uppercase tracking-wide"
-          >
-            Signing Crew Member
-          </Label>
+    // Held sideways to sign, the natural way to: the signer stands beside the
+    // pad, not over it, or a strip is left (Dec 2026).
+    <div className={cn("page-flat flex flex-col gap-3 px-panel pt-3", fill && "h-full pb-chrome sideways:flex-row sideways:pt-2")}>
+      <div className={cn("flex-none", fill && "sideways:w-64 sideways:overflow-y-auto")}>
+        <div className="tile-group">
           <ChoicePicker
             label="Signing Crew Member"
             value={selectedCrewId}
@@ -541,62 +490,46 @@ export function SignatureCanvas({
             onValueChange={handleCrewChange}
             disabled={disabled}
             align="start"
-            className="control-surface flex h-10 w-full items-center justify-between gap-2 rounded-full px-4 text-left text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+            className="row-divider flex min-h-14 w-full items-center gap-2 px-4 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
           >
-            <span id={`${fieldId}-signer`} className={cn("min-w-0 truncate", !selectedCrew && "text-muted-foreground")}>
-              {selectedCrew ? (
-                <>
-                  <span className="font-medium">{selectedCrew.name}</span>
-                  <span className="ml-2 text-muted-foreground">({selectedCrew.role.toUpperCase()})</span>
-                </>
-              ) : (
-                "Select who is signing…"
-              )}
+            <span className="shrink-0">Signer</span>
+            <span id={`${fieldId}-signer`} className="ml-auto min-w-0 truncate text-muted-foreground">
+              {selectedCrew ? `${selectedCrew.name} · ${selectedCrew.role.toUpperCase()}` : "Choose"}
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           </ChoicePicker>
+          {/* Asked only where their crew card has none. */}
+          {selectedCrew && (
+            <div className="row-divider flex min-h-14 items-center gap-3 px-4 py-2">
+              <Label htmlFor={`${fieldId}-license`} className="shrink-0 text-base font-normal">
+                Licence #
+              </Label>
+              {showLicenseInput ? (
+                <Input
+                  id={`${fieldId}-license`}
+                  type="text"
+                  placeholder="Optional"
+                  value={licenseInput}
+                  onChange={(e) => setLicenseInput(e.target.value)}
+                  disabled={disabled}
+                  className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-right text-muted-foreground shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+                />
+              ) : (
+                <span className="ml-auto min-w-0 truncate text-muted-foreground">{selectedCrew.licenseNumber}</span>
+              )}
+            </div>
+          )}
         </div>
-
-        {/* License field - only show when crew is selected */}
-        {selectedCrew && (
-          <div className="space-y-1.5">
-            <Label
-              htmlFor={`${fieldId}-license`}
-              className="text-xs font-medium text-muted-foreground uppercase tracking-wide"
-            >
-              Licence Number
-            </Label>
-            {showLicenseInput ? (
-              <Input
-                id={`${fieldId}-license`}
-                type="text"
-                placeholder="Enter licence number"
-                value={licenseInput}
-                onChange={(e) => setLicenseInput(e.target.value)}
-                disabled={disabled}
-                className="bg-background"
-              />
-            ) : (
-              <div className="px-3 py-2 bg-background rounded-md border border-input text-sm">
-                {selectedCrew.licenseNumber}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Signature Canvas - only show when crew is selected */}
       {canSign ? (
-        <div className={cn(fill && "flex min-h-0 min-w-0 flex-1 flex-col")}>
-          <div
-            ref={containerRef}
-            className={cn("relative bg-background", fill && "flex-1 min-h-0")}
-          >
+        <div className={cn("flex min-w-0 flex-col gap-3", fill && "min-h-0 flex-1")}>
+          <div ref={containerRef} className={cn("tile-group relative", fill && "min-h-0 flex-1")}>
             <canvas
               ref={canvasRef}
               width={canvasSize.width}
               height={canvasSize.height}
-              className="w-full touch-none text-foreground cursor-crosshair"
+              className="w-full cursor-crosshair touch-none text-foreground"
               onMouseDown={handleStart}
               onMouseMove={handleMove}
               onMouseUp={handleEnd}
@@ -605,52 +538,26 @@ export function SignatureCanvas({
               onTouchMove={handleMove}
               onTouchEnd={handleEnd}
             />
-            {/* Signature line */}
             <div className="absolute bottom-6 left-4 right-4 border-b border-dashed border-muted-foreground/30" />
-            {/* Placeholder text */}
             {!hasSignature && !isDrawing && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <span className="text-muted-foreground text-sm">
-                  Sign above the line
-                </span>
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="text-sm text-muted-foreground">Sign above the line</span>
               </div>
             )}
           </div>
-
-          {/* Action Buttons */}
-          <div className={cn("px-4 py-3 bg-muted/30 border-t border-border", fill && "pb-chrome")}>
-            <div className="flex items-center justify-between gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleClear}
-                disabled={disabled || !hasSignature}
-                className="flex-1"
-              >
-                <Trash2 className="h-4 w-4 mr-1.5" />
-                Clear
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                onClick={handleSave}
-                disabled={disabled || !hasSignature || !hasUnsavedChanges}
-                className="flex-1"
-              >
-                <Check className="h-4 w-4 mr-1.5" />
-                Save Signature
-              </Button>
-            </div>
+          <div className="flex flex-none items-center gap-2">
+            <Button variant="outline" onClick={handleClear} disabled={disabled || !hasSignature} className="h-11 flex-1">
+              <Trash2 className="mr-1.5 h-4 w-4" />
+              Clear
+            </Button>
+            <Button variant="default" onClick={handleSave} disabled={disabled || !hasSignature || !hasUnsavedChanges} className="h-11 flex-1">
+              <Check className="mr-1.5 h-4 w-4" />
+              Save Signature
+            </Button>
           </div>
         </div>
       ) : (
-        /* Prompt to select crew */
-        <div className="px-4 py-8 bg-background">
-          <div className="text-center text-muted-foreground">
-            <PenLine className="h-6 w-6 mx-auto mb-2 opacity-40" />
-            <p className="text-sm">Select a crew member above to sign</p>
-          </div>
-        </div>
+        <p className="px-4 py-8 text-center text-sm text-muted-foreground">Choose who is signing</p>
       )}
     </div>
   );

@@ -93,13 +93,6 @@ const TOLDG_FIELDS = [
 
 export type CardTone = "create" | "safe" | "consult" | "conflict" | "delete";
 
-const TONE_ACCENT: Record<CardTone, string> = {
-  create: "border-l-status-valid",
-  safe: "border-l-status-info",
-  consult: "border-l-primary",
-  conflict: "border-l-status-warning",
-  delete: "border-l-status-error",
-};
 
 // ============================================================
 // Operation → displayable flight
@@ -259,7 +252,7 @@ function DayNightFlag({
   const airportPref = displayPrefs?.airportIdentifier ?? "icao";
 
   return (
-    <div className="mt-1.5 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5">
+    <div className="mt-1.5 rounded-lg bg-muted/40 px-2 py-1.5">
       {sides.map((side) => {
         const isTakeoff = side === "Takeoffs";
         const agreed = !disagreements.some((f) => f.endsWith(side));
@@ -339,9 +332,9 @@ function PilotFlyingChoice({
   const shownRole = useRecorded ? flight.pilotRole : selectedRole;
 
   return (
-    <div className="mt-1.5 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5">
+    <div className="mt-1.5 rounded-lg bg-muted/40 px-2 py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-[13px] font-medium text-muted-foreground">
           Pilot Flying
         </span>
         <OptionPair
@@ -357,7 +350,7 @@ function PilotFlyingChoice({
 
       {roleDiff && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          <span className="mr-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+          <span className="mr-0.5 text-[13px] text-muted-foreground">
             Role
           </span>
           {allowedRolesFor(nowFlying).map((role) => {
@@ -476,7 +469,7 @@ export function ImportFlightCard({
   const inner = (
     <>
       {op.kind === "skip_decided" && op.reverts.length > 0 && (
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
           <Undo2 className="size-3" aria-hidden />
           <span>
             {op.reverts[0].direction === "restore_yours"
@@ -490,18 +483,18 @@ export function ImportFlightCard({
 
       {/* Why this row is asked about rather than added. */}
       {op.kind === "create" && op.binned && (
-        <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+        <p className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-status-warning">
           <Trash2 className="size-3" aria-hidden />
           You deleted this {decidedAgo(op.binned.deletedAt)}
         </p>
       )}
       {op.kind === "create" && op.sector.superseded && (
-        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+        <p className="mb-1.5 text-[13px] font-semibold text-status-warning">
           A newer roster has changed this day
         </p>
       )}
       {"sector" in op && op.sector?.timesUncertain && (
-        <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-status-warning">
+        <p className="mb-1.5 text-[13px] font-semibold text-status-warning">
           Check the times · airport zone unknown
         </p>
       )}
@@ -540,7 +533,7 @@ export function ImportFlightCard({
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
           {extraChanges.map((c) => (
             <span key={c.field} className="inline-flex items-baseline gap-1">
-              <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <span className="text-[13px] text-muted-foreground">
                 {fieldLabel(c.field, authority)}
               </span>
               <span className="text-muted-foreground line-through decoration-muted-foreground/60">
@@ -557,10 +550,10 @@ export function ImportFlightCard({
   );
 
   const shell = cn(
-    "rounded-xl border border-l-2 bg-card px-3 py-2 transition-colors",
-    TONE_ACCENT[tone],
+    // A tile of the list; which kind it is, its tab says.
+    "rounded-[var(--tile-corner,1rem)] bg-card px-3 py-2 transition-colors",
     selectable && "cursor-pointer hover:bg-muted/40",
-    selectable && checked && "border-primary/30 bg-primary/[0.06]",
+    selectable && checked && "bg-[color-mix(in_oklab,var(--card),var(--primary)_8%)]",
     tone === "delete" && "opacity-90"
   );
 

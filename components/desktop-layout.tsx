@@ -2,11 +2,12 @@
 
 import type React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
-import { FreezeDetailPanel, onRecordOpened, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, FreezeDetailPanel, onRecordOpened, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop, useDesktopPill, useHydrated, useSplitBesideSidebar } from "@/hooks/use-is-desktop"
 import { useSidebar } from "@/hooks/use-sidebar-context"
 import { DUAL_MONTH_PX, SIDE_CALENDAR_PX } from "@/lib/layout/panel-widths"
 import { consumeUAVisualTransition, isPageTransitionRunning, peekUAVisualTransition, snapshotLeavingHeader } from "@/lib/layout/page-transition"
+import { useFlatGround } from "@/lib/layout/flat-ground"
 import { setDetailOverlayCovers, setDetailWide, setPanelDualMonth, setPanelSideCalendar, useIsMainPanelFullWidth, useIsOverlaySidebarOpen } from "@/lib/layout/panel-mode"
 import { HeaderLeading } from "@/components/header-leading"
 import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
@@ -155,15 +156,23 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
   // fallback for logbook to prevent stale aircraft/airport/crew panels from bleeding in.
   return (
     <div className="h-full overflow-auto overscroll-contain bg-background">
-      {!isLogbook && detailContent ? (
+      {!isLogbook && detailContent && detailContent !== NOTHING_TO_SELECT ? (
         <div className="h-full overflow-auto overscroll-contain">
           {detailContent}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-          <p>{detailPlaceholder(pathname)}</p>
-        </div>
+        <NothingOpen says={!isLogbook && detailContent ? null : detailPlaceholder(pathname)} />
       )}
+    </div>
+  )
+}
+
+/** The panel with nothing in it: on the band's colour, as what opens there stands on. */
+function NothingOpen({ says }: { says: React.ReactNode }) {
+  useFlatGround("detail")
+  return (
+    <div className="page-flat flex h-full flex-col items-center justify-center text-muted-foreground">
+      <p>{says}</p>
     </div>
   )
 }

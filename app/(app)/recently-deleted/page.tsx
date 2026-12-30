@@ -407,7 +407,7 @@ export default function RecentlyDeletedPage() {
             if (section.length === 0) return null
             return (
               <section key={kind} className="space-y-2 pt-1">
-                <h2 className="px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                <h2 className="px-4 text-[13px] font-medium text-muted-foreground">
                   {label}
                 </h2>
                 <AnimatePresence initial={false} mode="popLayout">

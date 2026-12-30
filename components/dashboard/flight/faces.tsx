@@ -554,7 +554,7 @@ function EndTime({ t, align, morph }: { t: LegEndTime | null; align: "left" | "r
   if (!t) return <span />
   return (
     <span className={cn("flex min-w-0 items-baseline gap-1 whitespace-nowrap", align === "right" && "justify-end")} suppressHydrationWarning>
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t.label}</span>
+      <span className="text-[12px] font-semibold text-muted-foreground">{t.label}</span>
       <span className="font-semibold text-foreground" data-morph={morph}>
         {t.time}
       </span>
@@ -881,7 +881,7 @@ export function LegCardBody({
       <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap" suppressHydrationWarning>
         {/* On the narrowest row the label goes last of all, after the figures late. */}
         {isTold(e) && (
-          <span className="hidden text-[11px] font-semibold uppercase tracking-wide text-muted-foreground @[13rem]/times:inline" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
+          <span className="hidden text-[12px] font-semibold text-muted-foreground @[13rem]/times:inline" title={e.label === "Trk" ? "Tracked, not yet confirmed" : undefined}>
             {e.label}
           </span>
         )}
@@ -1660,7 +1660,7 @@ function OooiNow({ brief, i }: { brief: FlightBrief; i: number }) {
     <div role="group" aria-label="Log times now, UTC" className={cn("mt-2 grid gap-1.5", fields.length === 4 ? "grid-cols-4" : "grid-cols-2")}>
       {fields.map((k) => {
         const v = (f[k] || "").trim()
-        const label = <span className="text-[11px] font-semibold uppercase leading-none tracking-[0.1em] text-muted-foreground">{OOOI_LABEL[k]}</span>
+        const label = <span className="text-[11px] font-semibold leading-none text-muted-foreground">{OOOI_LABEL[k]}</span>
         if (v) {
           const at = flightInstantMs(f.date, v, f.outTime)
           return (

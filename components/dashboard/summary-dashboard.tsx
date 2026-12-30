@@ -40,7 +40,7 @@ export function SummaryDashboard({ className }: { className?: string }) {
 
   if (isLoading) {
     return (
-      <div className={cn("flex flex-col gap-3", className)}>
+      <div className={cn("flex flex-col gap-6", className)}>
         <Skeleton className="h-28 rounded-xl" />
         <Skeleton className="h-48 rounded-xl" />
         <Skeleton className="h-32 rounded-xl" />
@@ -49,7 +49,7 @@ export function SummaryDashboard({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className={cn("flex flex-col gap-6", className)}>
       <PeriodSummary
         blockMinutes={aggregates.totals.blockMinutes}
         simMinutes={aggregates.totals.simMinutes}

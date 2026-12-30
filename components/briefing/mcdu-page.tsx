@@ -90,7 +90,7 @@ function FuelTable({ b }: { b: Briefing }) {
   ]
   const line = "grid grid-cols-[minmax(0,1fr)_5rem_3.5rem] gap-x-3 px-4 py-1.5"
   return (
-    <section className="overflow-hidden rounded-xl border border-border bg-card">
+    <section className="overflow-hidden rounded-xl border border-card-edge bg-card">
       <FoldButton open={open} onClick={() => setOpen((o) => !o)}>
         OFP Fuel · Block {kg(f.inTanks.kg)} kg
       </FoldButton>

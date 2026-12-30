@@ -550,7 +550,7 @@ function NewAirportPanel({ children }: { children: React.ReactNode }) {
   const { titleRef, spacerRef, onScroll } = useCollapsingTitle(DETAIL_TITLE_KEY, "New Airport")
   return (
     <div className="relative flex h-full flex-col">
-      <div className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div data-elastic className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         <div data-title-room className="flex min-h-full flex-col">
           <div ref={spacerRef} className="h-chrome-top" />

@@ -75,7 +75,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
       {read.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(read.generatedAt, "UTC")} ${formatZulu(read.generatedAt, display)}`} />}
       <table className="row-divider w-full text-sm tabular-nums">
         <thead>
-          <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
+          <tr className="text-[13px] text-muted-foreground">
             <th className="py-2 pl-4 text-left font-medium">{flightsOf(company.flights)}</th>
             <th className="px-2 py-2 text-right font-medium">Company</th>
             <th className="py-2 pr-4 text-right font-medium">Yours</th>

@@ -12,6 +12,7 @@ import { AppShell } from "@/components/desktop-layout"
 import { KeepAlivePages } from "@/components/keep-alive-pages"
 import { FirstSyncSplash } from "@/components/first-sync-splash"
 import { UndoToastHost } from "@/components/undo-toast"
+import { ElasticPull } from "@/components/elastic-pull"
 import { FeedbackOutbox } from "@/components/feedback-outbox"
 import { StorageNotice } from "@/components/storage-notice"
 import { CacheJanitor } from "@/components/cache-janitor"
@@ -30,6 +31,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <CacheJanitor />
       <OCRModelsPreloader />
       <BlankFlightJanitor />
+      <ElasticPull />
       <DocumentTitle />
     </AppShell>
   )

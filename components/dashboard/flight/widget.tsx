@@ -177,7 +177,7 @@ export function Widget({
           if (r) onOpen(id, { left: r.left, top: r.top, width: r.width, height: r.height })
         }}
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-border bg-card p-3 text-left",
+          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-card-edge bg-card p-3 text-left",
           "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           (tone === "fail" || tone === "caution") && TONE_BORDER[tone],
           open && "ring-2 ring-inset ring-foreground/25",
@@ -214,13 +214,11 @@ export function WidgetLabel({ children, right, title = false }: { children: Reac
   return (
     <div className="@container mb-1 flex items-center justify-between gap-2">
       <span
-        // In a card, the app's own section caption (`FormSection`'s header);
-        // on a tile, a size smaller, where every pixel of a face counts —
-        // and in a narrow tile tracked tighter, so "CURRENCY" beside its
-        // "+2" is not cut to "CURREN…" on a 360px phone's 2 × 2 (Dec 2026 audit).
+        // Small letters, as every caption of the app (30 Dec 2026); a size down in
+        // a narrow tile, so "Currency" beside its "+2" is not cut.
         className={cn(
-          "truncate font-medium uppercase text-muted-foreground",
-          inCard ? "text-[11px] tracking-wide" : "text-[11px] tracking-[0.12em] @max-[6.5rem]:tracking-[0.02em]",
+          "truncate font-medium text-muted-foreground",
+          "text-[12px] leading-[16px] @max-[6.5rem]:text-[11px]",
         )}
         data-morph={title ? "label" : "eyebrow"}
       >
@@ -998,7 +996,7 @@ export function WidgetSheet({
             leaving ? "pointer-events-none" : "pointer-events-auto",
             // The tile's edge stays on the card (the owner, Dec 2026: a widget
             // with a warning border lost it when expanded).
-            tone === "fail" || tone === "caution" ? TONE_BORDER[tone] : "border-border",
+            tone === "fail" || tone === "caution" ? TONE_BORDER[tone] : "border-card-edge",
           )}
           initial={{ ...onTile, scale: 1 }}
           animate={

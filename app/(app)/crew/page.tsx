@@ -54,7 +54,6 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
   onDelete,
   isSelectMode,
   isSelected = false,
-  isRecent = false,
   isFavorite = false,
   onToggleFavorite,
   lastFlown,
@@ -72,7 +71,6 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
   onDelete: (crew: CrewCardItem) => void;
   isSelectMode: boolean;
   isSelected?: boolean;
-  isRecent?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: (crewId: string) => void;
 }) {
@@ -103,10 +101,8 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
           which bubbles to the SwipeableCard's onClick like a tap. */}
       <div
         className={cn(
-          "w-full text-left bg-card border border-border rounded-lg py-2 pl-3 pr-6 transition-colors hover:bg-accent",
-          isRecent &&
-            "bg-gradient-to-r from-primary/10 to-primary/5 border-primary/20 hover:bg-transparent",
-          isSelected && "bg-primary/20 border-primary hover:bg-primary/20"
+          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50",
+          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -571,6 +567,7 @@ export default function CrewPage() {
 
   return (
     <PageContainer
+      flat
       title={pageTitle}
       rightContent={
         showFastScroll ? (
@@ -587,12 +584,12 @@ export default function CrewPage() {
       <div>
         <div className="px-panel pt-4">
           {/* Non-virtualized content above the virtual list */}
-          <div ref={aboveVirtualRef}>
+          <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (selfCrew.length > 0 || favoriteCrew.length > 0 || recentlyUsedCrew.length > 0) && displayPersonnel.length > 0 ? "pb-6" : undefined}>
             {!debouncedSearchQuery.trim() && (
-              <div className="space-y-3">
+              <div className="space-y-6">
                 {/* Self Section */}
                 {selfCrew.length > 0 && (
-                  <div className="space-y-1">
+                  <div className="tile-stack">
                     {selfCrew
                       .map((crew) => (
                         <SwipeableCrewCard
@@ -642,7 +639,6 @@ export default function CrewPage() {
                         onDelete={performDelete}
                         isSelectMode={!!fieldType}
                         isSelected={!fieldType && selectedCrewId === crew.id}
-                        isRecent
                         isFavorite={!!crew.favorite}
                         onToggleFavorite={handleToggleFavorite}
                       />
@@ -653,8 +649,8 @@ export default function CrewPage() {
             )}
 
             {debouncedSearchQuery.trim() && (
-              <div className="space-y-3">
-                <h2 className="text-xs font-semibold text-muted-foreground uppercase px-1">
+              <div className="space-y-6">
+                <h2 className="px-4 pb-2 text-[13px] font-medium text-muted-foreground">
                   {plural(filteredPersonnel.length, "result")}
                 </h2>
               </div>
@@ -694,8 +690,8 @@ export default function CrewPage() {
               />
             )
           ) : (
-            /* Virtualized crew list — each row carries its gap on TOP (pt-1); pulled up by it, the first card starts where every page's first card does. */
-            <div className="-mt-1">
+            /* Virtualized crew list — each row carries its gap on TOP (pt-0.5); pulled up by it, the first card starts where every page's first card does. */
+            <div className="-mt-0.5">
               <div
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,
@@ -719,9 +715,12 @@ export default function CrewPage() {
                       // What the fast-scroll rail finds the row by (`scrollToIndexSettled`)
                       // — an attribute only; nothing measures it.
                       data-index={virtualRow.index}
+                      data-tile-row
+                      data-first={virtualRow.index === 0 || undefined}
+                      data-last={virtualRow.index === rowVirtualizer.options.count - 1 || undefined}
                       ref={measureRow}
                     >
-                      <div className="pt-1">
+                      <div className="pt-0.5">
                         <SwipeableCrewCard
                           crew={crew}
                           lastFlown={crewHistory.get(crew.id)?.last?.date}
@@ -729,7 +728,6 @@ export default function CrewPage() {
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
                           isSelected={!fieldType && selectedCrewId === crew.id}
-                          isRecent={recentCrewIds.has(crew.id)}
                           isFavorite={!!crew.favorite}
                           onToggleFavorite={handleToggleFavorite}
                         />

@@ -93,7 +93,7 @@ function UseRow({ kind, use, morph }: { kind: "arr" | "dep"; use: RunwayUse; mor
 function Line({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <p className="flex items-baseline gap-2 text-[13px] tabular-nums">
-      <span className="w-9 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="w-9 shrink-0 text-[12px] font-semibold text-muted-foreground">{label}</span>
       <span className="flex min-w-0 flex-wrap gap-x-2.5 gap-y-0.5">{children}</span>
     </p>
   )
@@ -256,7 +256,7 @@ export function AirportPanel({
               <span data-morph={mk("time")} suppressHydrationWarning>
                 {local}
               </span>
-              <span className="ml-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">LT</span>
+              <span className="ml-1 text-[12px] font-medium text-muted-foreground">LT</span>
             </p>
             <p className="flex items-center justify-end gap-1 text-[12px] leading-snug text-muted-foreground" suppressHydrationWarning>
               {Arrive && <Arrive className="h-3.5 w-3.5" aria-label={night ? "Arrive by night" : "Arrive by day"} />}

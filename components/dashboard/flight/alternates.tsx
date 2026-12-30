@@ -158,7 +158,7 @@ export function EnRoute({ brief }: { brief: FlightBrief }) {
   const name = (leg: number) => legs[leg]?.flightNumber || `Leg ${leg + 1}`
   return (
     <div className="mt-2 border-t border-border/70 pt-2">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">En Route</p>
+      <p className="text-[12px] font-medium text-muted-foreground">En Route</p>
       {lines.map((l) => (
         <div key={l.legs.join()} className="mt-1 text-[13px] tabular-nums">
           <p className="text-[11px] text-muted-foreground">{l.legs.map(name).join(" · ")}</p>

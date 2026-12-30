@@ -59,7 +59,7 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-baseline gap-x-2 text-[11px] tabular-nums text-muted-foreground">
               <span className="font-semibold text-foreground">{v.ids[0]}</span>
-              {v.status === "new" && <span className="font-semibold uppercase tracking-[0.08em] text-primary">New</span>}
+              {v.status === "new" && <span className="font-semibold text-primary">New</span>}
               <span>{validity(n)}</span>
               {n.schedule && <span className="truncate">· {n.schedule}</span>}
             </span>

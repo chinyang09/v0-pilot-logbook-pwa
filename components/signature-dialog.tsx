@@ -110,14 +110,14 @@ export function SignatureDialog({
       aria-labelledby="signature-dialog-title"
       style={region}
       className={cn(
-        "fixed z-[110] flex flex-col bg-background",
+        "fixed z-[110] flex flex-col bg-chrome",
         closing ? "modal-rise-out" : "modal-rise-in",
-        isDesktop && "rounded-2xl border border-border overflow-hidden shadow-2xl"
+        isDesktop && "rounded-2xl border border-card-edge overflow-hidden shadow-2xl"
       )}
     >
       <div
         className={cn(
-          "flex items-center justify-between px-4 h-14 flex-shrink-0 border-b sideways:h-11 border-border",
+          "flex items-center justify-between px-4 h-14 flex-shrink-0 sideways:h-11",
           // The safe-area inset belongs to a surface that reaches the screen
           // edge; inside the content region the chrome offset already carries it.
           !isDesktop && "pt-safe"
@@ -131,7 +131,7 @@ export function SignatureDialog({
           type="button"
           onClick={() => dismiss()}
           aria-label="Close"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground"
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--chrome-control)] text-foreground sideways:h-9 sideways:w-9"
         >
           <X className="h-5 w-5" />
         </button>

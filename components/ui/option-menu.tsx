@@ -538,7 +538,7 @@ function OptionMenu<T extends string>({
             placement={placement}
             className="py-1.5"
           >
-            <div className="px-4 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="px-4 pb-1 pt-1.5 text-[13px] font-medium text-muted-foreground">
               {label}
             </div>
             {options.map((option) => {

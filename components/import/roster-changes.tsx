@@ -66,10 +66,10 @@ function ChangedDay({ change, className }: { change: RosterChange; className: st
 
 export function RosterChangesList({
   changes,
-  rowClassName = "border-t border-border/50 py-2 first:border-t-0",
+  rowClassName,
 }: {
   changes: RosterChange[]
-  rowClassName?: string
+  rowClassName: string
 }) {
   return (
     <ul className="text-sm">
@@ -83,10 +83,10 @@ export function RosterChangesList({
 /** Each flight already held that the report changed: what it said struck through beside what it says now. */
 export function FlightChangesList({
   flights,
-  rowClassName = "border-t border-border/50 py-2 first:border-t-0",
+  rowClassName,
 }: {
   flights: FlightChange[]
-  rowClassName?: string
+  rowClassName: string
 }) {
   const { display } = usePreferences().preferences
   const say = (f: FlightChange, value: string, clock?: boolean) =>
@@ -122,10 +122,10 @@ export function FlightChangesList({
 /** Each document the report spoke to: its old expiry struck through beside the new one, or the pilot's own date kept. */
 export function DocumentChangesList({
   documents,
-  rowClassName = "border-t border-border/50 py-2 first:border-t-0",
+  rowClassName,
 }: {
   documents: DocumentChange[]
-  rowClassName?: string
+  rowClassName: string
 }) {
   const day = (ymd: string) => formatDay(ymd, { weekday: false })
   return (

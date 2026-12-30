@@ -657,7 +657,7 @@ export function SwipeableCard({
       data-swipe-card={hasActions ? "" : undefined}
       className={cn(
         "relative overflow-hidden",
-        isCard && "rounded-lg",
+        isCard && "rounded-[var(--tile-corner,1rem)]",
         // Inset divider that fades out (along with the one above) as the row
         // morphs — see .row-divider / [data-swipe-active] rules in globals.css.
         separated && "row-divider",
@@ -793,8 +793,8 @@ export function SwipeableCard({
         <div
           className={cn(
             "relative overflow-hidden bg-card transition-colors duration-150",
-            isCard && "rounded-lg",
-            !isCard && active && "rounded-lg bg-secondary"
+            isCard && "rounded-[var(--tile-corner,1rem)]",
+            !isCard && active && "rounded-xl bg-secondary"
           )}
         >
           {children}

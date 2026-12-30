@@ -99,6 +99,7 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
 
       <main
         ref={setMainRef}
+        data-elastic
         onScroll={handleScroll}
         // scrollbar-hide: the native overlay indicator spans the scroller's
         // full box, i.e. from the screen edge over the status bar — the inset

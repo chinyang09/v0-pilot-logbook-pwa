@@ -42,6 +42,7 @@ import type { FlightQuickAction } from "@/components/flight-quick-actions";
 import {
   FlightContextPreview,
   type PreviewAnchor,
+  cornerOf,
 } from "@/components/flight-context-preview";
 import { deriveFlight, type DeriveKind } from "@/lib/utils/derive-flight";
 import { insertFlightSorted } from "@/lib/utils/flight-sort";
@@ -157,7 +158,7 @@ const RAIL_CLEAR_CLASS = "[&_[data-logbook-card]]:pr-8";
  * puts between its rows (`pt-1` on crew, aircraft, airports). It was 8, which
  * read as a gap between separate items rather than a list.
  */
-const ROW_GAP_PX = 4;
+const ROW_GAP_PX = 2;
 
 /** Press-and-hold before the context preview opens. Long enough not to be
  *  mistaken for a tap, short enough to feel deliberate. */
@@ -279,7 +280,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
         holdFromRef.current = { x: e.clientX, y: e.clientY };
         // The CARD's own box, not the row's. The row wrapper carries the
         // list's per-row top gap, and the preview opens as an exact copy of
-        // the card sitting on it — 4px out and the morph starts with a jump.
+        // the card sitting on it — a gap out and the morph starts with a jump.
         const surface = e.currentTarget.querySelector('[data-slot="card"]');
         const card = (surface ?? e.currentTarget).getBoundingClientRect();
         const box = { left: card.left, top: card.top, width: card.width, height: card.height };
@@ -306,7 +307,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
             })
           );
           if (rowEl) releaseCard(rowEl, false);
-          onHold(flight, box);
+          onHold(flight, { ...box, corner: cornerOf(surface ?? rowEl) });
         }, HOLD_MS);
       }}
       onPointerMove={(e) => {
@@ -342,7 +343,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
             ?.querySelector('[data-slot="card"]');
           if (!surface) return;
           const r = surface.getBoundingClientRect();
-          onHold(flight, { left: r.left, top: r.top, width: r.width, height: r.height });
+          onHold(flight, { left: r.left, top: r.top, width: r.width, height: r.height, corner: cornerOf(surface) });
           return;
         }
         // Hand the panel its data before it mounts — see primeFlightCache.
@@ -388,10 +389,10 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           // for the full 150ms, so the source row showed through the opening
           // morph as a second copy of the same flight. Only the hover/selected
           // colours ever wanted a transition here.
-          "bg-card border-border cursor-pointer relative py-0 transition-colors",
+          "bg-card rounded-[var(--tile-corner,1rem)] cursor-pointer relative py-0 transition-colors",
           !isSelected && CARD_PRESS,
           isLocked && "opacity-75",
-          isSelected && "bg-primary/20 border-primary",
+          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
           !isSelected && "hover:bg-muted/50",
           // The preview opens as an exact copy of this card, ON this card, so
           // while it is up the original would show through the scrim as a
@@ -456,9 +457,9 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
     >
       <Card
         className={cn(
-          "overflow-hidden bg-card border-border py-0 gap-0 cursor-pointer transition-colors",
+          "overflow-hidden rounded-[var(--tile-corner,1rem)] bg-card py-0 gap-0 cursor-pointer transition-colors",
           !isSelected && CARD_PRESS,
-          isSelected && "border-primary/50 bg-primary/5"
+          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <CardContent data-logbook-card className="px-3 py-1">
@@ -986,7 +987,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           <div style={{ height: topSpacerHeight }} />
           <div className="px-panel pt-1 space-y-1">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="bg-card border-border py-0 gap-0">
+            <Card key={i} className="bg-card py-0 gap-0">
               <CardContent className="p-4">
                 <div className="space-y-3">
                   <div className="flex items-center gap-2">
@@ -1017,6 +1018,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           <div
             ref={scrollContainerRef}
             data-flight-scroller
+            data-elastic
             className="h-full overflow-y-auto overscroll-contain"
             style={{ overflowAnchor: "none" }}
             onTouchStart={handleTouchStart}
@@ -1040,6 +1042,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
           <div
             ref={scrollContainerRef}
             data-flight-scroller
+            data-elastic
             // scrollbar-hide + ScrollIndicator: the native overlay indicator
             // spans from the screen edge over the status bar; the inset
             // replacement starts below the action buttons, like native.
@@ -1090,6 +1093,9 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
                     <div
                       key={row.key}
                       id={`flight-${row.key}`}
+                      data-tile-row
+                      data-first={virtualRow.index === 0 || undefined}
+                      data-last={virtualRow.index === rows.length - 1 || undefined}
                       style={{
                         position: "absolute",
                         top: 0,

@@ -1365,7 +1365,7 @@ const SidebarNav = memo(function SidebarNav({
                 {/* ONE line, like the rows under it: "Duty & Compliance" at
                     the old 12px wide-tracked caps wrapped onto two centred
                     lines in the 191px panel. */}
-                <span className="min-w-0 truncate whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.02em] text-[var(--on-surface-muted)]">
+                <span className="min-w-0 truncate whitespace-nowrap text-[12px] font-medium text-[var(--on-surface-muted)]">
                   {section.label}
                 </span>
                 <ChevronDown

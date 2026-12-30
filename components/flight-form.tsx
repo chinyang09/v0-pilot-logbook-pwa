@@ -1015,7 +1015,7 @@ function ToggleRow({
  */
 function SealBar({ locked, signedBy, onOpen }: { locked: boolean; signedBy?: string; onOpen: () => void }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-card py-2 pl-4 pr-2" role="status">
+    <div className="flex items-center gap-3 rounded-xl border border-card-edge bg-card py-2 pl-4 pr-2" role="status">
       <Lock className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-foreground">{locked ? "Locked" : signedBy ? `Signed by ${signedBy}` : "Signed"}</span>
       <Button variant="outline" size="sm" onClick={onOpen}>
@@ -2909,7 +2909,7 @@ function FlightFormImpl({
   return (
     <div className="h-full relative">
     {photo.dialog}
-    <div ref={scrollContainerRef} onScroll={handleScroll} className="page-flat h-full overflow-y-auto overscroll-contain scrollbar-hide">
+    <div ref={scrollContainerRef} data-elastic onScroll={handleScroll} className="page-flat h-full overflow-y-auto overscroll-contain scrollbar-hide">
       <ScrollIndicator />
       <div className="min-h-full pt-chrome pb-chrome">
       {/* Zero height: its edge is the header's lower edge at rest, which is
@@ -3790,7 +3790,7 @@ function FlightFormImpl({
           // audit, Dec 2026).
           <div ref={lowerSentinelRef} aria-hidden className="h-dvh space-y-4">
             {[3, 4].map((rows, i) => (
-              <div key={i} className="overflow-hidden rounded-xl border border-border bg-card">
+              <div key={i} className="overflow-hidden rounded-xl border border-card-edge bg-card">
                 <div className="bg-muted/30 px-4 py-2.5">
                   <div className="h-3 w-16 rounded bg-muted" />
                 </div>

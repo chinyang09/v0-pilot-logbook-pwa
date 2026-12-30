@@ -54,7 +54,6 @@ interface AircraftCardProps {
   aircraft: NormalizedAircraft
   /** "Flown 8× · 23 Dec 26", where it has been. */
   flown?: string
-  isRecent?: boolean
   isSelected?: boolean
   isFavorite?: boolean
   onSelect: (aircraft: NormalizedAircraft) => void
@@ -70,7 +69,6 @@ interface AircraftCardProps {
 const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
   aircraft,
   flown,
-  isRecent = false,
   isSelected = false,
   isFavorite = false,
   onSelect,
@@ -95,10 +93,8 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
           focused and announced twice (the crew card's rule). */}
       <div
         className={cn(
-          "w-full text-left bg-card border border-border rounded-lg py-2 pl-3 pr-6 transition-colors hover:bg-accent",
-          isRecent &&
-            "bg-gradient-to-r from-primary/10 to-primary/5 border-primary/20 hover:bg-transparent",
-          isSelected && "bg-primary/20 border-primary hover:bg-primary/20"
+          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50",
+          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -692,6 +688,7 @@ export default function AircraftPage() {
 
   return (
     <PageContainer
+      flat
       title={picking ? "Choose Aircraft" : "Aircraft"}
       rightContent={
         showFastScroll ? (
@@ -713,9 +710,9 @@ export default function AircraftPage() {
         <div>
           <div className="px-panel pt-4">
             {/* Non-virtualized content above the virtual list */}
-            <div ref={aboveVirtualRef}>
+            <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (showFavorites || showRecentlyUsed) ? "pb-6" : undefined}>
               {!debouncedSearchQuery.trim() && (
-                <div className="space-y-3">
+                <div className="space-y-6">
                   {/* Favorites Section */}
                   {showFavorites && (
                     <PinnedSection kind="favorites">
@@ -744,7 +741,6 @@ export default function AircraftPage() {
                           flown={flown.get(normalizeRegistration(aircraft.registration || ""))}
                           onSelect={handleSelectAircraft}
                           onDelete={performDelete}
-                          isRecent
                           isFavorite={favoriteRegs.has(aircraft.registration.toUpperCase())}
                           onToggleFavorite={handleToggleFavorite}
                           isSelected={!selectMode && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
@@ -772,7 +768,7 @@ export default function AircraftPage() {
               )}
 
               {debouncedSearchQuery.trim() && (
-                <div className="space-y-3">
+                <div className="space-y-6">
                   {/* FR24 fallback — shown when no local results */}
                   {filteredAircraft.length === 0 && isFr24Loading && (
                     <div className="flex items-center gap-2 py-4 justify-center">
@@ -782,7 +778,7 @@ export default function AircraftPage() {
                   )}
 
                   {filteredAircraft.length === 0 && !isFr24Loading && fr24Results.length > 0 && (
-                    <div className="space-y-1">
+                    <div className="tile-stack">
                       {fr24Results.map((record, i) => (
                         <div
                           key={`${record.registration || record.icao24 || "fr24"}-${i}`}
@@ -792,7 +788,7 @@ export default function AircraftPage() {
                           onKeyDown={(e: React.KeyboardEvent) => {
                             if (e.key === "Enter" || e.key === " ") handleSelectFr24(record)
                           }}
-                          className="w-full text-left rounded-lg py-2 pl-3 pr-6 transition-colors cursor-pointer bg-card border border-border hover:bg-accent"
+                          className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-foreground">{record.registration || record.icao24}</span>
@@ -825,8 +821,8 @@ export default function AircraftPage() {
               )}
             </div>
 
-            {/* Virtualized aircraft list — each row carries its gap on TOP (pt-1); pulled up by it, the first card starts where every page's first card does. */}
-            <div className="-mt-1">
+            {/* Virtualized aircraft list — each row carries its gap on TOP (pt-0.5); pulled up by it, the first card starts where every page's first card does. */}
+            <div className="-mt-0.5">
               <div
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,
@@ -850,9 +846,12 @@ export default function AircraftPage() {
                       // What the fast-scroll rail finds the row by (`scrollToIndexSettled`)
                       // — an attribute only; nothing measures it.
                       data-index={virtualRow.index}
+                      data-tile-row
+                      data-first={virtualRow.index === 0 || undefined}
+                      data-last={virtualRow.index === rowVirtualizer.options.count - 1 || undefined}
                       ref={measureRow}
                     >
-                      <div className="pt-1">
+                      <div className="pt-0.5">
                         <SwipeableAircraftCard
                           aircraft={aircraft}
                           flown={flown.get(normalizeRegistration(aircraft.registration || ""))}

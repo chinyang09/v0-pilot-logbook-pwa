@@ -112,7 +112,7 @@ export function DetailFormPanel({
 
   return (
     <div className="relative flex h-full flex-col">
-      <div className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div data-elastic className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         {/* The title on the header band's colour, the form a rounded sheet
             under it. A form that overflows is given room for its title to

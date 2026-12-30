@@ -112,7 +112,7 @@ export function SunBody({ brief }: { brief: FlightBrief }) {
       <CardTable rows={sun.legs.map((l) => legRow(brief, l))} />
       {sun.places.map((p) => (
         <div key={p.icao}>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Night at {brief.code(p.icao)}</p>
+          <p className="text-[12px] font-semibold text-muted-foreground">Night at {brief.code(p.icao)}</p>
           <CardTable
             rows={p.events.map((e) => ({
               label: e.kind === "night" ? "Night From" : "Day From",
@@ -440,7 +440,7 @@ export function LogbookBody({ brief, openFlight }: { brief: FlightBrief; openFli
       />
       {m.unlogged.length > 0 && (
         <div className="border-t border-border/70 pt-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-status-warning">Not Logged</p>
+          <p className="text-[12px] font-semibold text-status-warning">Not Logged</p>
           <ul>
             {m.unlogged.map((u) => (
               <li key={u.id}>

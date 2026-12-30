@@ -57,7 +57,7 @@ function ByCategory({ views, briefingId }: { views: NotamView[]; briefingId: str
     <>
       {cats.map((c) => (
         <div key={c.cat || "-"}>
-          {c.cat && <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{c.cat.toLowerCase()}</p>}
+          {c.cat && <p className="px-4 pb-1 pt-2 text-[13px] font-medium text-muted-foreground first-letter:uppercase">{c.cat.toLowerCase()}</p>}
           {c.views.map((v) => (
             <NotamRow key={v.key} v={v} briefingId={briefingId} />
           ))}
@@ -108,7 +108,7 @@ function NotamSectionBlock({ section, groups, mode, briefingId, many }: { sectio
     <FormSection>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-12 w-full items-center gap-2 px-4 text-left">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{section}</span>
+          <span className="block truncate text-[13px] font-medium text-muted-foreground">{section}</span>
           <span className="block truncate text-[12px] tabular-nums text-muted-foreground">
             {groups.map((g) => short(g.location)).join(" • ")}
             {c.flagged > 0 && <span className="text-status-warning"> · {c.flagged} flagged</span>}
@@ -258,7 +258,7 @@ function AirportRow({
         </span>
         <span className="mt-0.5 flex shrink-0 items-center gap-1.5">
           {(role || (!open && noted)) && (
-            <span className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="text-[13px] text-muted-foreground">
               {[role ? ROLE_NAME[station.role] : null, !open && noted ? "Notes" : null].filter(Boolean).join(" • ")}
             </span>
           )}
@@ -420,7 +420,7 @@ function ChangeGroups({ changes, b }: { changes: readonly BriefingChange[]; b: B
               <div key={`${c.label}:${i}`} className="row-divider px-4 py-2.5">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="min-w-0 truncate text-[13px] font-semibold text-foreground">{say(c.label)}</p>
-                  <p className={cn("shrink-0 text-[11px] font-semibold uppercase tracking-[0.08em]", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
+                  <p className={cn("shrink-0 text-[13px] font-semibold", !c.before ? "text-primary" : !c.after ? "text-muted-foreground" : "text-status-warning")}>
                     {!c.before ? "New" : !c.after ? "Gone" : "Changed"}
                   </p>
                 </div>
@@ -466,7 +466,7 @@ function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
         )}
       </FormSection>
       <FormSection>
-        <div className={cn(grid, "border-b border-border/70 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground")}>
+        <div className={cn(grid, "border-b border-border/70 py-1.5 text-[13px] font-medium text-muted-foreground")}>
           <span>Point</span>
           <span className="text-right">Time</span>
           <span className="text-right">FL</span>

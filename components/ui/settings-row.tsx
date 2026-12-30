@@ -277,11 +277,12 @@ export function MenuRow({
   descriptionTone,
   end,
   active = false,
+  destructive = false,
   disabled,
   onClick,
-}: MenuRowFace & { active?: boolean; disabled?: boolean; onClick: () => void }) {
+}: MenuRowFace & { active?: boolean; destructive?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50")}>
+    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50", destructive && "text-destructive")}>
       <MenuRowFace icon={icon} label={label} value={value} description={description} descriptionTone={descriptionTone} end={end} />
     </button>
   )
