@@ -49,8 +49,9 @@ import { LIST_ITEM_TRANSITION } from "@/lib/motion"
 import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { checkText } from "@/components/flight-checks"
-import { refreshSignRequests, useSentBack } from "@/hooks/data/use-sign-requests"
-import { settleSentBack } from "@/lib/signing/client"
+import { AmendmentCard } from "@/components/signing/amendment-card"
+import { refreshSignRequests, useAmended, useSentBack } from "@/hooks/data/use-sign-requests"
+import { settleFlight } from "@/lib/signing/client"
 import { formatDay } from "@/lib/utils/date"
 import { cn } from "@/lib/utils"
 import { DiscrepancyDetailPanel, DiscrepancyRow } from "@/components/roster"
@@ -137,6 +138,7 @@ export default function DiscrepanciesPage() {
   const { preferences } = usePreferences()
   const checks = useFlightChecks()
   const sentBack = useSentBack()
+  const amended = useAmended()
   const codes = useAirportCode()
   // `null` until the pilot picks a tab — the page then opens on the first one
   // that HAS something (below).
@@ -205,7 +207,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : checks.length > 0 || notes.length > 0 || sentBack.length > 0
+      : checks.length > 0 || notes.length > 0 || sentBack.length > 0 || amended.length > 0
         ? "notes"
         : "comparisons"
 
@@ -378,7 +380,7 @@ export default function DiscrepanciesPage() {
           value={filterType}
           onChange={setFilterType}
           tabs={[
-            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length },
+            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length + amended.length },
             {
               value: "comparisons",
               label: "Comparisons",
@@ -433,8 +435,15 @@ export default function DiscrepanciesPage() {
 
         {filterType === "notes" && (
           <>
+            {amended.length > 0 && (
+              <FormSection title={`Signed with Changes · ${amended.length}`}>
+                {amended.map((a) => (
+                  <AmendmentCard key={a.flight.id} a={a} onOpen={() => openFlight(a.flight)} selected={isDesktop && a.flight.id === selectedFlightId} />
+                ))}
+              </FormSection>
+            )}
             {sentBack.length > 0 && (
-              <FormSection title={`Sent Back by the Signer · ${sentBack.length}`}>
+              <FormSection title={`Not Signed · ${sentBack.length}`}>
                 {sentBack.map((s) => (
                   <SwipeableCard
                     key={s.flight.id}
@@ -446,7 +455,7 @@ export default function DiscrepanciesPage() {
                         label: "Done",
                         ariaLabel: "Dealt with",
                         icon: <Check className="h-5 w-5" />,
-                        onClick: () => void settleSentBack(s.requestId, s.flight.id).then(refreshSignRequests).catch(() => showToast("Couldn't save that. Try again.")),
+                        onClick: () => void settleFlight(s.requestId, s.flight.id).then(refreshSignRequests).catch(() => showToast("Couldn't save that. Try again.")),
                       },
                     ]}
                   >

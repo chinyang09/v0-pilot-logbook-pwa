@@ -3,10 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Db, MongoClient } from "mongodb"
 import { FakeDb, fakeClient } from "@/lib/sync/server/__tests__/fake-mongo"
-import { SIGN_REQUESTS, cancelSignRequest, createSignRequest, listSignRequests, openSignRequest, submitSignRequest } from "../server"
-import { MAX_TRIES, cleanLine, licenceProblem, normalizeCheck, readSignature, signingMessage } from "../rules"
+import { SIGN_REQUESTS, cancelSignRequest, createSignRequest, listSignRequests, openSignRequest, settleFlight, submitSignRequest } from "../server"
+import { FOLLOWS, amendedEntry, amendmentPatch, changeLines, movedSince, readChanges } from "../amend"
+import { isSignPath, signPath, tokenOf } from "../public-path"
+import { figuresToSign } from "@/lib/utils/signed-figures"
+import { MAX_TRIES, cleanLine, entryOf, licenceProblem, normalizeCheck, readSignature, signingMessage } from "../rules"
 import type { NewSignRequest, OpenAnswer, SignRequest } from "../types"
-import { newsOf } from "../client"
+import { isWatching, newsOf } from "../client"
 
 vi.mock("@/lib/db/user-db", () => ({ userDb: {} }))
 vi.mock("@/lib/sync", () => ({ syncService: {} }))
@@ -130,7 +133,7 @@ describe("what the signer sees", () => {
 describe("signing", () => {
   it("puts the signature on each flight with the figures shown, in sequence for every device", async () => {
     const m = await make(["1", "2"])
-    expect(await signAll(m)).toEqual({ state: "done", signed: 2, returned: 0 })
+    expect(await signAll(m)).toEqual({ state: "done", signed: 2, amended: 0, returned: 0 })
     const f = stored("1")
     expect(f.signature).toMatchObject({ signerName: "Wong Seng Loong", signerLicenseNumber: "SG-12345", signerRole: "pic", signerId: "cap", link: m.request.id, certified: { outTime: "07:53", picusTime: "02:14" } })
     expect(f.serverSeq as number).toBeGreaterThan(9)
@@ -185,7 +188,7 @@ describe("signing", () => {
     const body = { token: m.token, check: "4021", name: "Wong Seng", licence: "SG-12345", signature, sign: o.entries.map((e) => ({ id: e.id, digest: e.digest })) }
     await submit(body)
     const seq = stored("1").serverSeq
-    expect(await submit(body)).toEqual({ state: "done", signed: 1, returned: 0 })
+    expect(await submit(body)).toEqual({ state: "done", signed: 1, amended: 0, returned: 0 })
     expect(stored("1").serverSeq).toBe(seq)
   })
 
@@ -194,7 +197,7 @@ describe("signing", () => {
     const o = await opened(m)
     const [a, b] = o.entries
     const body = { token: m.token, check: "4021", name: "Wong Seng", licence: "SG-12345", signature }
-    expect(await submit({ ...body, sign: [{ id: a.id, digest: a.digest }, { id: b.id, digest: b.digest }], notes: [{ id: b.id, text: "OUT was\u202e 0755\n" }] })).toEqual({ state: "done", signed: 1, returned: 1 })
+    expect(await submit({ ...body, sign: [{ id: a.id, digest: a.digest }, { id: b.id, digest: b.digest }], notes: [{ id: b.id, text: "OUT was\u202e 0755\n" }] })).toEqual({ state: "done", signed: 1, amended: 0, returned: 1 })
     expect(stored("2").signature ?? null).toBeNull()
     expect((await listSignRequests(db, USER))[0]).toMatchObject({ state: "opened", signedIds: ["1"], notes: [{ flightId: "2", text: "OUT was 0755" }] })
     stored("2").outTime = "07:55"
@@ -204,7 +207,93 @@ describe("signing", () => {
 
   it("sends flights back with no licence and no signature", async () => {
     const m = await make(["1"])
-    expect(await submit({ token: m.token, check: "4021", sign: [], notes: [{ id: "1", text: "Not my flight" }] })).toEqual({ state: "done", signed: 0, returned: 1 })
+    expect(await submit({ token: m.token, check: "4021", sign: [], notes: [{ id: "1", text: "Not my flight" }] })).toEqual({ state: "done", signed: 0, amended: 0, returned: 1 })
+  })
+})
+
+describe("signed with changes", () => {
+  const amend = async (m: NewSignRequest, changes: Record<string, Record<string, unknown>>, over: Record<string, unknown> = {}) => {
+    const o = await opened(m)
+    return submit({ token: m.token, check: m.check.value, name: "Wong Seng", licence: "SG-12345", signature, sign: o.entries.map((e) => ({ id: e.id, digest: e.digest, changes: changes[e.id] })), ...over })
+  }
+
+  it("goes to the pilot, not onto the flight; the others are signed", async () => {
+    const m = await make(["1", "2"])
+    expect(await amend(m, { "2": { in: "10:12", landing: "night", out: "07:53" } })).toEqual({ state: "done", signed: 1, amended: 1, returned: 0 })
+    expect(stored("1").signature).toBeTruthy()
+    expect(stored("2")).toMatchObject({ inTime: "10:07", dayLandings: 1, serverSeq: 5 })
+    expect(stored("2").signature ?? null).toBeNull()
+    const r = (await listSignRequests(db, USER))[0]
+    // Nothing more to come on the link, and what it brought still listed.
+    expect(r.state).toBe("signed")
+    expect(r.amended[0].signature.signerLicenseNumber).toBe("SG-12345")
+    // OUT sent as it was is no change.
+    expect(r.amended[0].flights).toEqual([expect.objectContaining({ flightId: "2", changes: { in: "10:12", landing: "night" } })])
+    expect(JSON.stringify(r)).not.toContain("PRIVATE")
+    // Not offered to them again while it waits, and sent twice it is there once.
+    expect(await opened(m)).toMatchObject({ entries: [], signed: 1, amended: 1 })
+  })
+
+  it("declined, it is theirs to sign again; another pilot declines nothing", async () => {
+    const m = await make(["1"])
+    await amend(m, { "1": { flying: false } })
+    await settleFlight(db, "pilot-2", m.request.id, "1")
+    expect((await opened(m)).entries).toEqual([])
+    await settleFlight(db, USER, m.request.id, "1")
+    expect((await opened(m)).entries).toHaveLength(1)
+    expect((await listSignRequests(db, USER))[0].amended).toEqual([])
+  })
+
+  it("takes figures of their kind and nothing else", async () => {
+    const m = await make(["1"])
+    for (const bad of [{ out: "25:00" }, { out: "" }, { flying: "yes" }, { role: "PIC" }, { landing: 3 }, { reg: "<b>" }, { flightNumber: { $gt: "" } }, { night: "9:99" }])
+      expect(await amend(m, { "1": bad })).toMatchObject({ state: "invalid" })
+    expect((await listSignRequests(db, USER))[0].amended).toEqual([])
+    // A key that is no figure of the flight's is not kept, and by itself is no change.
+    expect(await amend(m, { "1": { remarks: "x", isLocked: true } })).toMatchObject({ signed: 1, amended: 0 })
+  })
+})
+
+describe("the changes themselves", () => {
+  const names = { SIC: "P2", PICUS: "PIC U/S" }
+  const f = { ...flight("1"), manualOverrides: { picusTime: true, nightTime: true } } as never
+  const shown = { ...entryOf(f, "Ann Pilot", "CAAS"), digest: "d" }
+
+  it("the hours follow the times, and who flew takes the landing and the role with it", () => {
+    expect(amendedEntry(shown, { in: "10:17" }, names).entry).toMatchObject({ block: "2:24", capacityTime: "2:24" })
+    expect(amendedEntry(shown, { out: "23:50" }, names).entry.block).toBe("10:17")
+    expect(amendedEntry(shown, { flying: false }, names).entry).toMatchObject({ dayTakeoffs: 0, dayLandings: 0, capacity: "P2", role: "SIC" })
+    expect(readChanges({ flying: false, landing: "night", role: "PICUS" }, shown)).toEqual({ flying: false })
+  })
+
+  it("are said was and now, with what goes with them", () => {
+    expect(changeLines(shown, { in: "10:17", flying: false }, names).map((l) => `${l.label} ${l.was} ${l.now}`)).toEqual([
+      "In 10:07 10:17", "Block 2:14 2:24", "You Flew As PF PM", "Logged As PIC U/S P2", "Takeoff Day None", "Landing Day None",
+    ])
+    expect(changeLines({ ...shown, night: "0:30" }, { out: "07:33" }, names).at(-1)).toEqual({ label: "Night", was: "0:30", now: FOLLOWS })
+  })
+
+  it("go onto the flight as the pilot's own figures would", () => {
+    expect(amendmentPatch(f, { landing: "night", in: "10:17" })).toEqual({ inTime: "10:17", dayLandings: 0, nightLandings: 1, manualOverrides: { picusTime: true, nightTime: true, dayLandings: true, nightLandings: true } })
+    expect(amendmentPatch(f, { flying: false })).toMatchObject({ pilotFlying: false, pilotRole: "SIC", dayLandings: 0, manualOverrides: { picusTime: false, dayLandings: false } })
+  })
+
+  it("cannot be taken once the pilot has changed something else under them", () => {
+    const base = figuresToSign(f)
+    expect(movedSince(f, base, { in: "10:17" })).toEqual([])
+    expect(movedSince({ ...(f as object), outTime: "06:10" }, base, { in: "10:17" }).map((m) => m.field)).toEqual(["outTime"])
+    // Put right by hand to what they asked for, it is what they signed.
+    expect(movedSince({ ...(f as object), inTime: "10:17", picusTime: "02:24" }, base, { in: "10:17" })).toEqual([])
+  })
+})
+
+describe("the link", () => {
+  it("carries its secret where a message app's preview keeps it; one sent with a # still opens", () => {
+    expect(signPath("abc")).toBe("/sign/abc")
+    expect(tokenOf({ pathname: "/sign/abc", hash: "" })).toBe("abc")
+    expect(tokenOf({ pathname: "/sign", hash: "#abc" })).toBe("abc")
+    expect(tokenOf({ pathname: "/sign", hash: "" })).toBe("")
+    expect(isSignPath("/sign/abc")).toBe(true)
   })
 })
 
@@ -232,7 +321,7 @@ describe("what comes from the page", () => {
   })
 
   it("the message says what to have ready, and never the staff number", () => {
-    const text = signingMessage({ url: "https://x/sign#t", dates: ["2026-12-21", "2026-03-12"], pilot: "Ann Pilot", check: "staff", expiresAt: Date.UTC(2027, 0, 13) })
+    const text = signingMessage({ url: "https://x/sign/t", dates: ["2026-12-21", "2026-03-12"], pilot: "Ann Pilot", check: "staff", expiresAt: Date.UTC(2027, 0, 13) })
     expect(text).toContain("sign 2 flights in my pilot logbook (12 Mar – 21 Dec 26)")
     expect(text).toContain("your staff number")
     expect(text).toContain("licence number")
@@ -241,19 +330,29 @@ describe("what comes from the page", () => {
 })
 
 describe("what the pilot is told", () => {
-  const link = (over: Partial<SignRequest>): SignRequest => ({ id: "r", signer: { personId: "cap", name: "WONG", role: "pic" }, flightIds: ["1", "2", "3"], signedIds: [], notes: [], createdAt: 0, expiresAt: 0, openedAt: null, signedAt: null, state: "waiting", ...over })
+  const link = (over: Partial<SignRequest>): SignRequest => ({ id: "r", signer: { personId: "cap", name: "WONG", role: "pic" }, flightIds: ["1", "2", "3"], signedIds: [], notes: [], amended: [], roles: { SIC: "P2", PICUS: "PIC U/S" }, createdAt: 0, expiresAt: 0, openedAt: null, signedAt: null, state: "waiting", ...over })
   const note = { flightId: "3", text: "", at: 0 }
 
   it("what came back since the last look, once, and nothing of a link just heard of", () => {
     const back = link({ signedIds: ["1", "2"], notes: [note], state: "opened" })
     const first = newsOf([back], { r: [0, 0] })
-    expect(first.news).toEqual(["2 signed, 1 sent back by WONG"])
+    expect(first.news).toEqual(["2 signed, 1 not signed by WONG"])
     expect(newsOf([back], first.seen).news).toEqual([])
     expect(newsOf([back], {}).news).toEqual([])
   })
 
+  it("asks for nothing where all are signed, and leads to what was amended", () => {
+    expect(newsOf([link({ signedIds: ["1", "2", "3"], state: "signed" })], { r: [0, 0, 0, 1] })).toMatchObject({ news: ["3 signed by WONG"], act: false })
+    const amended = [{ at: 0, signature: {}, flights: [{ flightId: "3" }] }] as unknown as SignRequest["amended"]
+    const r = newsOf([link({ signedIds: ["1", "2"], amended, state: "signed" })], { r: [0, 0] })
+    expect(r).toMatchObject({ news: ["1 amended, 2 signed by WONG"], act: true })
+    // Kept in mind until it is decided, without asking after the link any more.
+    expect(isWatching(r.seen)).toBe(false)
+    expect(Object.keys(r.seen)).toEqual(["r"])
+  })
+
   it("a finished link is asked after no more", () => {
     const r = newsOf([link({ signedIds: ["1", "2", "3"], state: "signed" })], { r: [2, 1] })
-    expect(r).toEqual({ news: ["1 signed by WONG"], seen: {} })
+    expect(r).toEqual({ news: ["1 signed by WONG"], act: false, seen: {} })
   })
 })

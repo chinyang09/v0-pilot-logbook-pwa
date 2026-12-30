@@ -7,11 +7,15 @@ import { userDb } from "@/lib/db/user-db"
 import { syncService } from "@/lib/sync"
 import { askServer, NO_ANSWER } from "@/lib/utils/ask-server"
 import type { SignerRole } from "@/types/entities/flight.types"
+import { signPath } from "./public-path"
 import type { NewSignRequest, SignRequest } from "./types"
 
-/** What this device last knew of each link that is out: signed, and sent back. Its presence is what says to ask. */
+/**
+ * What this device last knew of each link it has something to ask about: how
+ * many signed, left unsigned and amended, and whether it is still out.
+ */
 const SEEN_KEY = "ooo:sign-links:v1"
-type Seen = Record<string, [signed: number, returned: number]>
+type Seen = Record<string, [signed: number, returned: number, amended?: number, out?: 0 | 1]>
 
 export function readSeen(): Seen {
   try {
@@ -28,33 +32,45 @@ const writeSeen = (seen: Seen) => {
   } catch {}
 }
 
+export const isOut = (r: SignRequest) => r.state === "waiting" || r.state === "opened"
+const amendedCount = (r: SignRequest) => r.amended.reduce((n, a) => n + a.flights.length, 0)
+const wanted = (r: SignRequest) => isOut(r) || r.notes.length > 0 || r.amended.length > 0
+const seenOf = (r: SignRequest): Seen[string] => [r.signedIds.length, r.notes.length, amendedCount(r), isOut(r) ? 1 : 0]
+
+/** Whether any link may still bring something: one over, with only an amendment to decide, does not. */
+export const isWatching = (seen: Seen) => Object.values(seen).some((s) => s[3] !== 0)
+
 /** A link made on another device: watched here too from now on, with nothing said of what it has already brought. */
 export function knowOf(requests: readonly SignRequest[]) {
   const seen = readSeen()
-  const fresh = requests.filter((r) => isOut(r) && !seen[r.id])
-  if (fresh.length) writeSeen({ ...seen, ...Object.fromEntries(fresh.map((r) => [r.id, [r.signedIds.length, r.notes.length]])) })
+  const fresh = requests.filter((r) => wanted(r) && !seen[r.id])
+  if (fresh.length) writeSeen({ ...seen, ...Object.fromEntries(fresh.map((r) => [r.id, seenOf(r)])) })
 }
 
-export const isOut = (r: SignRequest) => r.state === "waiting" || r.state === "opened"
-
-/** What has come back since this device last looked, a line a signer, and what to look at next time. Pure. */
-export function newsOf(requests: readonly SignRequest[], seen: Seen): { news: string[]; seen: Seen } {
-  const by = new Map<string, { signed: number; back: number }>()
+/**
+ * What has come back since this device last looked, a line a signer, and what
+ * to look at next time. `act` where something in it is the pilot's to settle:
+ * a flight simply signed asks nothing of them. Pure.
+ */
+export function newsOf(requests: readonly SignRequest[], seen: Seen): { news: string[]; act: boolean; seen: Seen } {
+  const by = new Map<string, { signed: number; back: number; amended: number }>()
   const next: Seen = {}
   for (const r of requests) {
     const was = seen[r.id]
+    const now = seenOf(r)
     if (was) {
-      const to = by.get(r.signer.name) ?? { signed: 0, back: 0 }
-      to.signed += Math.max(0, r.signedIds.length - was[0])
-      to.back += Math.max(0, r.notes.length - was[1])
+      const to = by.get(r.signer.name) ?? { signed: 0, back: 0, amended: 0 }
+      to.signed += Math.max(0, now[0] - was[0])
+      to.back += Math.max(0, now[1] - was[1])
+      to.amended += Math.max(0, now[2]! - (was[2] ?? 0))
       by.set(r.signer.name, to)
     }
-    if (isOut(r)) next[r.id] = [r.signedIds.length, r.notes.length]
+    if (wanted(r)) next[r.id] = now
   }
-  const news = [...by].flatMap(([name, { signed, back }]) =>
-    signed + back === 0 ? [] : [`${[signed && `${signed} signed`, back && `${back} sent back`].filter(Boolean).join(", ")} by ${name}`],
+  const news = [...by].flatMap(([name, { signed, back, amended }]) =>
+    signed + back + amended === 0 ? [] : [`${[amended && `${amended} amended`, signed && `${signed} signed`, back && `${back} not signed`].filter(Boolean).join(", ")} by ${name}`],
   )
-  return { news, seen: next }
+  return { news, act: [...by.values()].some((v) => v.back + v.amended > 0), seen: next }
 }
 
 async function ask<T>(input: string, init?: RequestInit): Promise<T> {
@@ -66,10 +82,11 @@ async function ask<T>(input: string, init?: RequestInit): Promise<T> {
 
 export const fetchSignRequests = async (): Promise<SignRequest[]> => (await ask<{ requests: SignRequest[] }>("/api/signatures")).requests
 
-export function settleNews(requests: readonly SignRequest[]): string[] {
-  const { news, seen } = newsOf(requests, readSeen())
+export function settleNews(requests: readonly SignRequest[]): { news: string[]; act: boolean } {
+  const { news, act, seen } = newsOf(requests, readSeen())
   writeSeen(seen)
-  return news
+  knowOf(requests)
+  return { news, act }
 }
 
 /**
@@ -83,10 +100,10 @@ export async function makeSignLink(flightIds: string[], signer: { personId: stri
   const waiting = await userDb.syncQueue.filter((q) => q.collection === "flights" && ids.has(String((q.data as { id?: string })?.id))).count()
   if (waiting > 0) throw new Error("Your latest changes haven't synced yet. Try again when you are online.")
   const made = await ask<NewSignRequest>("/api/signatures", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ flightIds, signer }) })
-  writeSeen({ ...readSeen(), [made.request.id]: [0, 0] })
-  return { ...made, url: `${window.location.origin}/sign#${made.token}` }
+  writeSeen({ ...readSeen(), [made.request.id]: [0, 0, 0, 1] })
+  return { ...made, url: `${window.location.origin}${signPath(made.token)}` }
 }
 
 export const cancelSignLink = (id: string) => ask<{ ok: true }>(`/api/signatures?id=${encodeURIComponent(id)}`, { method: "DELETE" })
-/** A flight they sent back, dealt with. */
-export const settleSentBack = (id: string, flightId: string) => ask<{ ok: true }>(`/api/signatures?id=${encodeURIComponent(id)}&flight=${encodeURIComponent(flightId)}`, { method: "DELETE" })
+/** A flight they left unsigned, dealt with; or one they amended, declined. */
+export const settleFlight = (id: string, flightId: string) => ask<{ ok: true }>(`/api/signatures?id=${encodeURIComponent(id)}&flight=${encodeURIComponent(flightId)}`, { method: "DELETE" })

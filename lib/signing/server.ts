@@ -1,9 +1,8 @@
 /**
  * Signing by link, the server's half (SERVER-ONLY).
  *
- * The link carries 192 random bits after its `#`, so they never reach a server
- * log, a proxy or a message app's preview; what is kept is their SHA-256. The
- * link alone opens nothing: the signer gives their STAFF NUMBER (on every
+ * The link carries 192 random bits (`signPath`); what is kept is their
+ * SHA-256. The link alone opens nothing: the signer gives their STAFF NUMBER (on every
  * captain's crew card, off the company's own reports), or a code the pilot
  * sends apart where the card has none, and five wrong ones lock it.
  *
@@ -26,8 +25,9 @@ import { toWireRecord } from "@/lib/sync/schema"
 import type { SyncCollection } from "@/types/sync/sync.types"
 import { pickSelfCard } from "@/lib/utils/self-card"
 import { figuresToSign } from "@/lib/utils/signed-figures"
-import type { CheckKind, NewSignRequest, OpenAnswer, SignEntry, SignRequest, SubmitAnswer } from "./types"
-import { LINK_DAYS, MAX_FLIGHTS, MAX_OPEN, MAX_TRIES, canBeSent, cleanLine, entryOf, licenceProblem, nameProblem, normalizeCheck, readSignature } from "./rules"
+import { type RoleNames, type SignChanges, isAmended, readChanges } from "./amend"
+import type { Amendment, CheckKind, NewSignRequest, OpenAnswer, SignEntry, SignRequest, SubmitAnswer } from "./types"
+import { LINK_DAYS, MAX_FLIGHTS, MAX_OPEN, MAX_TRIES, canBeSent, cleanLine, entryOf, licenceProblem, nameProblem, normalizeCheck, readSignature, roleNamesOf } from "./rules"
 
 export const SIGN_REQUESTS = "signatureRequests"
 const DAY_MS = 86_400_000
@@ -49,6 +49,8 @@ interface RequestDoc extends Document {
   flightIds: string[]
   signedIds: string[]
   notes: { flightId: string; text: string; at: Date }[]
+  amended?: Amendment[]
+  roles?: RoleNames
   tries: number
   createdAt: Date
   expiresAt: Date
@@ -76,17 +78,23 @@ async function authorityOf(db: Db, userId: string) {
   return resolveSettings(row as Record<string, unknown> | null).logging.authority
 }
 
+/** Signed with changes, and waiting for the pilot. */
+const amendedIds = (d: RequestDoc) => new Set((d.amended ?? []).flatMap((a) => a.flights.map((f) => f.flightId)))
+
 const digestOf = (e: Omit<SignEntry, "digest">) => sha(JSON.stringify(e)).slice(0, 32)
 
 export function requestOf(d: RequestDoc, now = Date.now()): SignRequest {
   const at = (v: Date | null | undefined) => (v ? new Date(v).getTime() : null)
-  const allSigned = d.flightIds.every((id) => d.signedIds.includes(id))
+  const amended = amendedIds(d)
+  const allSigned = d.flightIds.every((id) => d.signedIds.includes(id) || amended.has(id))
   return {
     id: d.id,
     signer: d.signer,
     flightIds: d.flightIds,
     signedIds: d.signedIds,
     notes: d.notes.map((n) => ({ flightId: n.flightId, text: n.text, at: at(n.at) ?? 0 })),
+    amended: d.amended ?? [],
+    roles: d.roles ?? roleNamesOf("CAAS"),
     createdAt: at(d.createdAt) ?? 0,
     expiresAt: at(d.expiresAt) ?? 0,
     openedAt: at(d.openedAt),
@@ -139,6 +147,8 @@ export async function createSignRequest(
     flightIds: sendable,
     signedIds: [],
     notes: [],
+    amended: [],
+    roles: roleNamesOf(await authorityOf(db, userId)),
     tries: 0,
     createdAt: now,
     expiresAt: new Date(now.getTime() + LINK_DAYS * DAY_MS),
@@ -160,17 +170,31 @@ export async function createSignRequest(
 export async function listSignRequests(db: Db, userId: string): Promise<SignRequest[]> {
   const docs = await db.collection<RequestDoc>(SIGN_REQUESTS).find({ userId }).sort({ createdAt: -1 }).limit(200).toArray()
   // One taken back is over; one that ran out with something still to sign is said.
-  return docs.map((d) => requestOf(d as RequestDoc)).filter((r) => r.state !== "cancelled" || r.signedIds.length > 0 || r.notes.length > 0)
+  return docs.map((d) => requestOf(d as RequestDoc)).filter((r) => r.state !== "cancelled" || r.signedIds.length > 0 || r.notes.length > 0 || r.amended.length > 0)
 }
 
 export async function cancelSignRequest(db: Db, userId: string, id: string): Promise<void> {
   await db.collection<RequestDoc>(SIGN_REQUESTS).updateOne({ userId, id }, { $set: { closed: "cancelled" } })
 }
 
-/** A flight sent back, dealt with by the pilot some other way than changing it. */
-export async function settleNote(db: Db, userId: string, id: string, flightId: string): Promise<void> {
-  const doc = await db.collection<RequestDoc>(SIGN_REQUESTS).findOne({ userId, id })
-  if (doc) await db.collection<RequestDoc>(SIGN_REQUESTS).updateOne({ userId, id }, { $set: { notes: doc.notes.filter((n) => n.flightId !== flightId) } })
+/**
+ * A flight sent back or amended, dealt with by the pilot: the note is done
+ * with, the amendment DECLINED (an accepted one is a signature on the flight,
+ * and needs nothing here). Declined, the flight is unsigned on the link again.
+ */
+export async function settleFlight(db: Db, userId: string, id: string, flightId: string): Promise<void> {
+  const requests = db.collection<RequestDoc>(SIGN_REQUESTS)
+  const doc = (await requests.findOne({ userId, id })) as RequestDoc | null
+  if (!doc) return
+  await requests.updateOne(
+    { userId, id },
+    {
+      $set: {
+        notes: doc.notes.filter((n) => n.flightId !== flightId),
+        amended: (doc.amended ?? []).map((a) => ({ ...a, flights: a.flights.filter((f) => f.flightId !== flightId) })).filter((a) => a.flights.length > 0),
+      },
+    },
+  )
 }
 
 // ─── The signer's side ─────────────────────────────────────────────────
@@ -208,27 +232,31 @@ async function entriesOf(db: Db, doc: RequestDoc) {
   const held = await flightsOf(db, doc.userId, doc.flightIds)
   const authority = await authorityOf(db, doc.userId)
   const entries: SignEntry[] = []
+  const waiting = amendedIds(doc)
   for (const id of doc.flightIds) {
     const f = held.get(id)
-    if (!f || !canBeSent(f)) continue
+    if (!f || !canBeSent(f) || waiting.has(id)) continue
     const e = entryOf(f, doc.pilot, authority)
     entries.push({ ...e, digest: digestOf(e) })
   }
   entries.sort((a, b) => a.date.localeCompare(b.date) || a.out.localeCompare(b.out))
-  return { held, entries }
+  return { held, entries, authority }
 }
 
 export async function openSignRequest(db: Db, body: { token?: unknown; check?: unknown }): Promise<OpenAnswer> {
   const door = await admit(db, body.token, body.check)
   if ("answer" in door) return door.answer
   const { doc } = door
-  const { entries } = await entriesOf(db, doc)
+  const { held, entries, authority } = await entriesOf(db, doc)
   return {
     state: "open",
     pilot: doc.pilot,
     signer: { name: doc.signer.name, role: doc.signer.role },
     entries,
     signed: doc.signedIds.length,
+    // Of those with changes, the ones the pilot has not accepted yet.
+    amended: [...amendedIds(doc)].filter((id) => !held.get(id)?.signature).length,
+    roles: roleNamesOf(authority),
     expiresAt: new Date(doc.expiresAt).getTime(),
   }
 }
@@ -242,13 +270,15 @@ export async function submitSignRequest(client: MongoClient, db: Db, body: Recor
 
   const notes = new Map<string, string>()
   for (const n of list(body.notes)) if (typeof n?.id === "string" && mine.has(n.id)) notes.set(n.id, cleanLine(n.text, 300))
-  const sign = new Map<string, unknown>()
-  for (const s of list(body.sign)) if (typeof s?.id === "string" && mine.has(s.id) && !notes.has(s.id)) sign.set(s.id, s.digest)
+  const sign = new Map<string, { digest: unknown; changes: unknown }>()
+  for (const s of list(body.sign)) if (typeof s?.id === "string" && mine.has(s.id) && !notes.has(s.id)) sign.set(s.id, { digest: s.digest, changes: s.changes })
   if (sign.size === 0 && notes.size === 0) return { state: "invalid", reason: "Nothing was chosen to sign" }
 
   const name = cleanLine(body.name, 80)
   const licence = cleanLine(body.licence, 40)
   let signed: string[] = []
+  let amended: string[] = []
+  let amendment: Amendment | null = null
   if (sign.size > 0) {
     const drawing = readSignature(body.signature)
     const problem = nameProblem(name) ?? licenceProblem(licence) ?? (drawing ? null : "Sign on the screen")
@@ -256,11 +286,19 @@ export async function submitSignRequest(client: MongoClient, db: Db, body: Recor
 
     await prepareUser(client, db, doc.userId)
     const { held, entries } = await entriesOf(db, doc)
-    const shown = new Map(entries.map((e) => [e.id, e.digest]))
+    const shown = new Map(entries.map((e) => [e.id, e]))
     // The answer to an earlier send was lost on the way: those are signed.
     const already = [...sign.keys()].filter((id) => held.get(id)?.signature?.link === doc.id)
-    const todo = [...sign].filter(([id]) => !already.includes(id))
-    if (todo.some(([id, digest]) => shown.get(id) !== digest)) return { state: "changed" }
+    const waiting = [...sign.keys()].filter((id) => amendedIds(doc).has(id) && !already.includes(id))
+    const fresh = [...sign].filter(([id]) => !already.includes(id) && !waiting.includes(id))
+    if (fresh.some(([id, s]) => shown.get(id)?.digest !== s.digest)) return { state: "changed" }
+    const changes = new Map<string, SignChanges>()
+    for (const [id, s] of fresh) {
+      const c = readChanges(s.changes, shown.get(id)!)
+      if (!c) return { state: "invalid", reason: `Check what you changed on ${shown.get(id)!.flightNumber || "the flight"}` }
+      if (isAmended(c)) changes.set(id, c)
+    }
+    const todo = fresh.filter(([id]) => !changes.has(id))
 
     const now = Date.now()
     const signature: FlightSignature = {
@@ -296,19 +334,32 @@ export async function submitSignRequest(client: MongoClient, db: Db, body: Recor
     const done = todo.map(([id]) => id).filter((id) => wrote.has(`sign:${doc.id}:${id}`))
     if (done.length < todo.length) throw new Error(`[Signing] ${todo.length - done.length} of ${todo.length} signatures were not written`)
     signed = [...already, ...done]
+    amended = [...waiting, ...changes.keys()]
+    // Signed for figures the logbook does not hold: kept here until the pilot takes them.
+    if (changes.size) {
+      amendment = {
+        at: now,
+        signature,
+        flights: [...changes].map(([id, c]) => {
+          const { digest: _, ...entry } = shown.get(id)!
+          return { flightId: id, entry, base: figuresToSign(held.get(id)!), changes: c }
+        }),
+      }
+    }
   }
 
   const at = new Date()
-  const kept = doc.notes.filter((n) => !notes.has(n.flightId) && !signed.includes(n.flightId))
+  const kept = doc.notes.filter((n) => !notes.has(n.flightId) && !signed.includes(n.flightId) && !amended.includes(n.flightId))
   await db.collection<RequestDoc>(SIGN_REQUESTS).updateOne(
     { id: doc.id },
     {
       $set: {
         signedIds: [...new Set([...doc.signedIds, ...signed])],
         notes: [...kept, ...[...notes].map(([flightId, text]) => ({ flightId, text, at }))],
-        ...(signed.length ? { signedAt: at, signedAs: { name, licence, userAgent: cleanLine(userAgent, 300) } } : {}),
+        ...(amendment ? { amended: [...(doc.amended ?? []), amendment] } : {}),
+        ...(signed.length || amended.length ? { signedAt: at, signedAs: { name, licence, userAgent: cleanLine(userAgent, 300) } } : {}),
       },
     },
   )
-  return { state: "done", signed: signed.length, returned: notes.size }
+  return { state: "done", signed: signed.length, amended: amended.length, returned: notes.size }
 }

@@ -3,13 +3,13 @@
 /**
  * Where a captain with no account checks a pilot's flights and signs them
  * (`lib/signing/`). One page, in the order it is done: their staff number,
- * each flight in full, their name and licence number, their signature. What is
+ * each flight in full and what they put right in it, their name and licence number, their signature. What is
  * still needed stands over the button from the start, so nobody finds out
  * about the licence number at the end.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Check, PenLine, PlaneLanding, PlaneTakeoff, Undo2 } from "lucide-react"
+import { Check, PenLine } from "lucide-react"
 import { SignatureDialog } from "@/components/signature-dialog"
 import { SignatureMark } from "@/components/signature-mark"
 import { Button } from "@/components/ui/button"
@@ -17,11 +17,13 @@ import { FormSection } from "@/components/ui/form-section"
 import { PageLoading } from "@/components/ui/page-loading"
 import { cn } from "@/lib/utils"
 import { askServer, NO_ANSWER } from "@/lib/utils/ask-server"
-import { formatDay } from "@/lib/utils/date"
 import { plural } from "@/lib/utils/string"
+import { isAmended } from "@/lib/signing/amend"
+import { tokenOf } from "@/lib/signing/public-path"
 import { licenceProblem, nameProblem, statementOf } from "@/lib/signing/rules"
-import type { OpenAnswer, SignEntry, SignSubmission, SubmitAnswer } from "@/lib/signing/types"
+import type { OpenAnswer, SignSubmission, SubmitAnswer } from "@/lib/signing/types"
 import type { FlightSignature } from "@/types/entities/flight.types"
+import { EntryCard, type Mark } from "./entry-card"
 
 type Open = Extract<OpenAnswer, { state: "open" }>
 type Check = Extract<OpenAnswer, { state: "check" }>
@@ -30,7 +32,7 @@ type View =
   | { state: "failed" }
   | Exclude<OpenAnswer, Open>
   | Open
-  | { state: "done"; pilot: string; signed: number; returned: number; signature: FlightSignature | null }
+  | { state: "done"; pilot: string; signed: number; amended: number; returned: number; signature: FlightSignature | null }
 
 const DRAFT_KEY = "ooo:signing"
 interface Draft {
@@ -38,8 +40,8 @@ interface Draft {
   check: string
   name: string
   licence: string
-  /** Flights marked wrong, and why. Lost with the page, one would have been signed. */
-  notes: Record<string, string>
+  /** Flights amended, or not to be signed. Lost with the page, one would have been signed as it was. */
+  marks: Record<string, Mark>
 }
 /** Kept for this tab alone: a phone drops the page while the signer looks their licence up. */
 function readDraft(token: string): Partial<Draft> {
@@ -69,12 +71,48 @@ const CLOSED: Record<Extract<OpenAnswer, { state: "closed" }>["why"], [string, s
   cancelled: ["This Link Was Taken Back", "Ask the pilot who sent it for a new one."],
   replaced: ["There Is a Newer Link", "The pilot has sent you another. Open that one."],
   locked: ["This Link Is Locked", "The wrong number was entered five times. Ask the pilot who sent it for a new one."],
-  unknown: ["Nothing to Open", "This page opens from the link a pilot sends you. If yours brought you here, ask for it again: part of it may be missing."],
+  unknown: ["Nothing to Open", "This page opens from the link a pilot sends you. Tap the link itself in their message, not the preview under it."],
 }
 
+/**
+ * The page stands clear of the keyboard, the field being typed in in sight.
+ * Android draws its keyboard OVER the page: Sign, tapped with no licence
+ * number, raised it over the very row it had gone to (the owner's video).
+ */
+function useOverKeyboard(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const show = () => {
+      const page = ref.current
+      if (!page) return
+      const under = window.innerHeight - vv.height
+      // Zoomed in to read, the visible part is smaller with no keyboard up.
+      const up = vv.scale < 1.05 && under > 120
+      page.style.height = up ? `${vv.height}px` : ""
+      page.dataset.typing = String(up)
+      if (!up) return
+      if (vv.offsetTop > 0) window.scrollTo(0, 0)
+      const field = document.activeElement
+      if (field instanceof HTMLElement && page.contains(field)) field.scrollIntoView({ block: "center" })
+    }
+    // With the keyboard up already, a second field raises nothing: it is brought into sight itself.
+    const move = () => isTyping(ref.current) && requestAnimationFrame(show)
+    vv.addEventListener("resize", show)
+    document.addEventListener("focusin", move)
+    return () => {
+      vv.removeEventListener("resize", show)
+      document.removeEventListener("focusin", move)
+    }
+  }, [ref])
+}
+const isTyping = (page: HTMLElement | null) => page?.dataset.typing === "true"
+
 function Shell({ children, foot }: { children: React.ReactNode; foot?: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  useOverKeyboard(ref)
   return (
-    <main className="page-flat h-full overflow-y-auto overflow-x-hidden overscroll-contain">
+    <main ref={ref} className="group/page page-flat h-full overflow-y-auto overflow-x-hidden overscroll-contain">
       <div className="mx-auto flex min-h-full w-full max-w-xl flex-col px-panel pt-safe">
         <div className="flex-1 space-y-6 pb-8 pt-6">{children}</div>
         {foot}
@@ -102,7 +140,7 @@ export function SignPage() {
       const answer = await ask<OpenAnswer>({ action: "open", token: t, check: c })
       if (answer.state === "open") {
         setCheck(c)
-        keepDraft({ name: answer.signer.name, licence: "", notes: {}, ...readDraft(t), token: t, check: c })
+        keepDraft({ name: answer.signer.name, licence: "", marks: {}, ...readDraft(t), token: t, check: c })
       }
       setView(answer)
     } catch {
@@ -111,7 +149,7 @@ export function SignPage() {
   }, [])
 
   const start = useCallback(() => {
-    const t = window.location.hash.slice(1)
+    const t = tokenOf(window.location)
     setToken(t)
     if (t) void open(t, readDraft(t).check ?? "")
     else setView({ state: "closed", why: "unknown" })
@@ -189,6 +227,7 @@ function Field({
   problem,
   inputRef,
   placeholder,
+  onEnter,
 }: {
   label: string
   value: string
@@ -199,6 +238,7 @@ function Field({
   problem?: string | null
   inputRef?: React.Ref<HTMLInputElement>
   placeholder?: string
+  onEnter?: () => void
 }) {
   return (
     <label className="row-divider flex min-h-14 cursor-text items-center gap-3 px-4 py-2">
@@ -206,7 +246,7 @@ function Field({
       <input
         ref={inputRef}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(caps ? e.target.value.toUpperCase() : e.target.value)}
         inputMode={inputMode}
         autoFocus={autoFocus}
         autoComplete="off"
@@ -215,6 +255,12 @@ function Field({
         spellCheck={false}
         maxLength={80}
         placeholder={placeholder}
+        enterKeyHint={onEnter ? "next" : undefined}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || !onEnter) return
+          e.preventDefault()
+          onEnter()
+        }}
         aria-invalid={problem ? true : undefined}
         className="min-w-0 flex-1 border-0 bg-transparent p-0 text-right text-base text-foreground outline-none placeholder:text-muted-foreground"
       />
@@ -222,98 +268,12 @@ function Field({
   )
 }
 
-const cell = (label: string, value: React.ReactNode) =>
-  value ? (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="tabular-nums [overflow-wrap:anywhere]">{value}</dd>
-    </div>
-  ) : null
-
-const counts = (day: number, night: number) => [day && `${day} day`, night && `${night} night`].filter(Boolean).join(" · ")
-
-function EntryCard({ e, note, onNote, changed, pilot }: { e: SignEntry; note: string | undefined; onNote: (text: string | undefined) => void; changed: boolean; pilot: string }) {
-  const back = note !== undefined
-  const takeoffs = counts(e.dayTakeoffs, e.nightTakeoffs)
-  const landings = counts(e.dayLandings, e.nightLandings)
-  return (
-    <article id={`flight-${e.id}`} aria-label={`${e.flightNumber} ${formatDay(e.date)}`} className={cn("tile-group", back && "[&_[data-figures]]:opacity-55")}>
-      <div data-figures className="px-4 pb-3 pt-3.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-semibold">{formatDay(e.date)}</h2>
-          <span className="shrink-0 tabular-nums text-muted-foreground">{e.flightNumber}</span>
-        </div>
-        {changed && <p className="text-[13px] text-status-warning">Changed since you read it</p>}
-        {!e.simulator && (
-          <div className="mt-2.5 flex items-end justify-between gap-3">
-            <End code={e.from} time={e.out} label="Out" />
-            <div className="min-w-0 flex-1 pb-1 text-center">
-              <span className="block text-[13px] tabular-nums text-muted-foreground">{e.block ? `${e.block} block` : ""}</span>
-              <span aria-hidden className="mt-1 block border-t border-border" />
-            </div>
-            <End code={e.to} time={e.in} label="In" right />
-          </div>
-        )}
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[15px] leading-snug">
-          {cell("Aircraft", e.aircraft)}
-          {cell("Off · On", e.off || e.on ? `${e.off || "—"} · ${e.on || "—"}` : "")}
-          {cell("PIC", e.pic)}
-          {cell(e.simulator ? "Pilot" : "Co-pilot", e.sic)}
-          {cell("Also Aboard", e.others.join(", "))}
-          {!e.simulator && cell("Pilot Flying", e.flying ? pilot : "The other pilot")}
-          {cell(e.simulator ? "Session" : `Logged as ${e.capacity || "—"}`, e.simulator ? e.block : e.capacityTime || "0:00")}
-          {cell("Night", e.night)}
-          {cell("Takeoffs", takeoffs && <><PlaneTakeoff aria-hidden className="mr-1.5 inline h-4 w-4 text-muted-foreground" />{takeoffs}</>)}
-          {cell("Landings", landings && <><PlaneLanding aria-hidden className="mr-1.5 inline h-4 w-4 text-muted-foreground" />{landings}</>)}
-          {cell("Approach", e.approaches.join(", "))}
-        </dl>
-      </div>
-      {back && (
-        <div className="px-4 pb-2">
-          <label className="block text-[13px] text-muted-foreground" htmlFor={`note-${e.id}`}>
-            What should it be? It goes back to {pilot}, not signed.
-          </label>
-          <textarea
-            id={`note-${e.id}`}
-            value={note}
-            onChange={(ev) => onNote(ev.target.value)}
-            maxLength={300}
-            rows={2}
-            autoFocus
-            className="mt-1.5 block w-full resize-none rounded-lg bg-[var(--control)] px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
-      )}
-      <div className="px-2 pb-2">
-        <button
-          type="button"
-          onClick={() => onNote(back ? undefined : "")}
-          className="flex min-h-10 items-center gap-1.5 rounded-full px-2 text-sm text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {back ? <><Undo2 aria-hidden className="h-4 w-4" />It&rsquo;s Right</> : "Something Wrong?"}
-        </button>
-      </div>
-    </article>
-  )
-}
-
-function End({ code, time, label, right }: { code: string; time: string; label: string; right?: boolean }) {
-  return (
-    <div className={cn("shrink-0", right && "text-right")}>
-      <span className="block text-[13px] tabular-nums text-muted-foreground">
-        {label} <span className="text-foreground">{time || "—"}</span>
-      </span>
-      <span className="block text-xl font-semibold leading-tight tracking-tight">{code || "—"}</span>
-    </div>
-  )
-}
-
 function Review({ open, token, check, onView, onReopen }: { open: Open; token: string; check: string; onView: (v: View) => void; onReopen: () => Promise<OpenAnswer> }) {
   const [entries, setEntries] = useState(open.entries)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
-  const [notes, setNotes] = useState<Record<string, string>>(() => {
-    const kept = readDraft(token).notes ?? {}
-    return Object.fromEntries(open.entries.flatMap((e) => (typeof kept[e.id] === "string" ? [[e.id, kept[e.id]]] : [])))
+  const [marks, setMarks] = useState<Record<string, Mark>>(() => {
+    const kept = readDraft(token).marks ?? {}
+    return Object.fromEntries(open.entries.flatMap((e) => (kept[e.id] ? [[e.id, kept[e.id]]] : [])))
   })
   const [name, setName] = useState(() => readDraft(token).name ?? open.signer.name)
   const [licence, setLicence] = useState(() => readDraft(token).licence ?? "")
@@ -324,9 +284,10 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
   const nameRef = useRef<HTMLInputElement>(null)
   const licenceRef = useRef<HTMLInputElement>(null)
 
-  useEffect(() => keepDraft({ token, check, name, licence, notes }), [token, check, name, licence, notes])
+  useEffect(() => keepDraft({ token, check, name, licence, marks }), [token, check, name, licence, marks])
 
-  const toSign = entries.filter((e) => notes[e.id] === undefined)
+  const toSign = entries.filter((e) => marks[e.id]?.note === undefined)
+  const amended = toSign.filter((e) => isAmended(marks[e.id]?.changes)).length
   const back = entries.length - toSign.length
   const nameBad = nameProblem(name)
   const licenceBad = licenceProblem(licence.trim())
@@ -343,13 +304,13 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
         name: name.trim(),
         licence: licence.trim(),
         signature,
-        sign: signature ? toSign.map((e) => ({ id: e.id, digest: e.digest })) : [],
-        notes: Object.entries(notes).map(([id, text]) => ({ id, text })),
+        sign: signature ? toSign.map((e) => ({ id: e.id, digest: e.digest, changes: marks[e.id]?.changes })) : [],
+        notes: Object.entries(marks).flatMap(([id, m]) => (m.note === undefined ? [] : [{ id, text: m.note }])),
       }
       const answer = await ask<SubmitAnswer>(body as unknown as Record<string, unknown>)
       if (answer.state === "done") {
         keepDraft(null)
-        onView({ state: "done", pilot: open.pilot, signed: answer.signed, returned: answer.returned, signature })
+        onView({ state: "done", pilot: open.pilot, signed: answer.signed, amended: answer.amended, returned: answer.returned, signature })
       } else if (answer.state === "changed") {
         // Corrected, or signed another way, while it was being read.
         const next = await onReopen()
@@ -357,6 +318,8 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
         const was = new Map(entries.map((e) => [e.id, e.digest]))
         const moved = next.entries.filter((e) => was.get(e.id) !== e.digest).map((e) => e.id)
         setChanged(new Set(moved))
+        // What was amended was the flight as it stood; read afresh, it is amended afresh.
+        setMarks((all) => Object.fromEntries(Object.entries(all).filter(([id, m]) => next.entries.some((e) => e.id === id) && (m.note !== undefined || !moved.includes(id)))))
         setEntries(next.entries)
         // To the flight that changed, or the top where one has only gone.
         requestAnimationFrame(() => document.getElementById(moved[0] ? `flight-${moved[0]}` : "flights")?.scrollIntoView({ block: moved[0] ? "center" : "start" }))
@@ -376,15 +339,15 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
     if (!need) return setSigning(true)
     setAsked(true)
     const field = nameBad ? nameRef.current : licenceRef.current
+    field?.focus()
     field?.scrollIntoView({ block: "center" })
-    field?.focus({ preventScroll: true })
   }
 
   if (entries.length === 0)
     return (
       <Shell>
-        <Title text={open.signed > 0 ? `${plural(open.signed, "flight")} on this link ${open.signed === 1 ? "is" : "are"} signed. There is nothing more to do.` : `${open.pilot} has nothing left for you to sign here.`}>
-          {open.signed > 0 ? "All Signed" : "Nothing to Sign"}
+        <Title text={open.signed + open.amended > 0 ? `${plural(open.signed + open.amended, "flight")} on this link ${open.signed + open.amended === 1 ? "is" : "are"} signed${open.amended ? `, ${open.amended} with your changes for ${open.pilot} to accept` : ""}. There is nothing more to do.` : `${open.pilot} has nothing left for you to sign here.`}>
+          {open.signed + open.amended > 0 ? "All Signed" : "Nothing to Sign"}
         </Title>
       </Shell>
     )
@@ -392,9 +355,9 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
   return (
     <Shell
       foot={
-        <div className="sticky bottom-0 -mx-1 bg-chrome px-1 pt-3 [padding-bottom:max(1rem,env(safe-area-inset-bottom))]">
+        <div className="sticky bottom-0 -mx-1 bg-chrome px-1 pt-3 [padding-bottom:max(1rem,env(safe-area-inset-bottom))] group-data-[typing=true]/page:static">
           <p role="status" className={cn("mb-2 text-center text-[13px]", error || (asked && need) ? "text-status-warning" : "text-muted-foreground")}>
-            {error ?? (toSign.length === 0 ? "Nothing is signed. These go back with what you wrote." : need ? `${need}, then sign` : "Next, your signature")}
+            {error ?? (toSign.length === 0 ? "Nothing is signed. These go back with what you wrote." : need ? `${need}, then sign` : amended > 0 ? `${amended} with your changes, for ${open.pilot} to accept` : "Next, your signature")}
           </p>
           <Button size="lg" className="w-full text-[15px]" onClick={act} disabled={busy}>
             {toSign.length > 0 && <PenLine aria-hidden />}
@@ -406,7 +369,7 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
       <Title
         text={
           <>
-            {plural(entries.length, "flight")} in <span className="font-medium text-foreground">{open.pilot}</span>&rsquo;s pilot logbook. Check each one, add your licence number, then sign. Times are UTC.
+            {plural(entries.length, "flight")} in <span className="font-medium text-foreground">{open.pilot}</span>&rsquo;s pilot logbook. Check each one, amend what isn&rsquo;t right, add your licence number, then sign. Times are UTC.
           </>
         }
       >
@@ -418,12 +381,13 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
             key={e.id}
             e={e}
             pilot={open.pilot}
-            changed={changed.has(e.id)}
-            note={notes[e.id]}
-            onNote={(text) =>
-              setNotes((all) => {
+            roles={open.roles}
+            moved={changed.has(e.id)}
+            mark={marks[e.id]}
+            onMark={(m) =>
+              setMarks((all) => {
                 const { [e.id]: _, ...rest } = all
-                return text === undefined ? rest : { ...rest, [e.id]: text }
+                return m ? { ...rest, [e.id]: m } : rest
               })
             }
           />
@@ -432,8 +396,8 @@ function Review({ open, token, check, onView, onReopen }: { open: Open; token: s
       {toSign.length > 0 && (
         <div className="space-y-3">
           <FormSection title="Who Is Signing">
-            <Field label="Name" value={name} onChange={setName} inputRef={nameRef} problem={asked ? nameBad : null} placeholder="As on your licence" />
-            <Field label="Licence Number" value={licence} onChange={setLicence} inputRef={licenceRef} caps problem={asked ? licenceBad : null} placeholder="Needed to sign" />
+            <Field label="Name" value={name} onChange={setName} inputRef={nameRef} problem={asked ? nameBad : null} placeholder="As on your licence" onEnter={() => licenceRef.current?.focus()} />
+            <Field label="Licence Number" value={licence} onChange={setLicence} inputRef={licenceRef} caps problem={asked ? licenceBad : null} placeholder="Needed to sign" onEnter={() => { licenceRef.current?.blur(); act() }} />
           </FormSection>
           <p className="px-4 text-[15px] leading-snug">{statementOf(open.signer.role, toSign.length)}</p>
           <p className="px-4 text-[13px] leading-snug text-muted-foreground">Your name, licence number and signature are kept in {open.pilot}&rsquo;s logbook.</p>
@@ -460,14 +424,15 @@ function Done({ view }: { view: Extract<View, { state: "done" }> }) {
         text={
           <>
             {view.signed > 0 && <>{plural(view.signed, "flight")} signed in {view.pilot}&rsquo;s logbook. </>}
-            {view.returned > 0 && <>{plural(view.returned, "flight")} sent back to be put right{view.signed > 0 ? "" : ", not signed"}. </>}
+            {view.amended > 0 && <>{plural(view.amended, "flight")} signed with your changes: {view.pilot} has to accept {view.amended === 1 ? "them" : "each"} first. </>}
+            {view.returned > 0 && <>{plural(view.returned, "flight")} sent back, not signed. </>}
             You can close this page.
           </>
         }
       >
         <span className="flex items-center gap-2.5">
           <Check aria-hidden className="h-7 w-7 text-status-valid" />
-          {view.signed > 0 ? "Signed" : "Sent Back"}
+          {view.signed + view.amended > 0 ? "Signed" : "Sent Back"}
         </span>
       </Title>
       {view.signature && (

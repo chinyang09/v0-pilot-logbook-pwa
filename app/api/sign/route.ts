@@ -6,8 +6,8 @@ import { SYNC_DB } from "@/lib/sync/server/engine"
 
 /**
  * The signer's end of a link: NO account, no cookie read. Everything turns on
- * the link's secret and their staff number, both in the body of each request
- * (never in a URL), and reaches only the flights that link was made for.
+ * the link's secret and their staff number, both in the body of each request,
+ * and reaches only the flights that link was made for.
  */
 
 /** A signature is some tens of KB; nothing the page sends is near this. */

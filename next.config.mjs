@@ -119,7 +119,11 @@ const nextConfig = {
   // an installed app's navigation bar with (lib/pwa/manifest.ts). Its URL is
   // the one every installed app was made from, so it stays /manifest.json.
   async rewrites() {
-    return [{ source: "/manifest.json", destination: "/api/manifest" }];
+    return [
+      { source: "/manifest.json", destination: "/api/manifest" },
+      // A signing link carries its secret in the path (lib/signing/public-path.ts); it is one page.
+      { source: "/sign/:token", destination: "/sign" },
+    ];
   },
   async headers() {
     return [
@@ -150,7 +154,7 @@ const nextConfig = {
       },
       {
         // The signer's page (lib/signing/): nothing it links to learns where from.
-        source: "/sign",
+        source: "/sign/:token*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

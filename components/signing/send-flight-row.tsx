@@ -4,10 +4,11 @@ import { useState } from "react"
 import { ChevronRight } from "lucide-react"
 import dynamic from "next/dynamic"
 import type { SignatureCrewMember } from "@/components/signature-canvas"
-import { linkFor, useSignRequests } from "@/hooks/data/use-sign-requests"
+import { linkFor, useAmended, useSignRequests } from "@/hooks/data/use-sign-requests"
 import { canBeSent } from "@/lib/signing/rules"
 import { likelySigner } from "@/lib/utils/signer"
 import type { FlightLog } from "@/types/entities/flight.types"
+import { AmendmentCard } from "./amendment-card"
 import { linkWords } from "./link-status"
 import type { SendTo } from "./send-to-sign"
 
@@ -17,8 +18,10 @@ const SendToSign = dynamic(() => import("./send-to-sign").then((m) => m.SendToSi
 export function SendFlightRow({ flight, crew }: { flight: Partial<FlightLog>; crew: SignatureCrewMember[] }) {
   const [sending, setSending] = useState<SendTo | null>(null)
   const requests = useSignRequests()
+  const amended = useAmended().find((a) => a.flight.id === flight.id)
   const signer = likelySigner(crew)
   const { id, date } = flight
+  if (amended && !flight.signature) return <AmendmentCard a={amended} />
   if (!id || !date || !signer || signer.self || !canBeSent(flight)) return null
   const link = linkFor(requests, [id])
   const words = link && linkWords(link)
