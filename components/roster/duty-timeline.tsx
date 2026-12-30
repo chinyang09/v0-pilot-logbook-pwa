@@ -1592,7 +1592,7 @@ function withScheduled(actual: number, scheduled: number | undefined, clock: (ms
 /** A row whose value carries a verdict colour. */
 function VerdictRow({ label, value, tone }: { label: string; value: string; tone: "over" | "near" | null }) {
   return (
-    <div className="row-divider flex items-center justify-between gap-3 px-4 py-3.5">
+    <div className="row-divider flex items-center justify-between gap-3 px-4 py-4">
       <span className="shrink-0 text-foreground">{label}</span>
       <span className={cn("min-w-0 text-right", tone === "over" ? "font-semibold text-status-error" : tone === "near" ? "font-medium text-status-warning" : "text-muted-foreground")}>
         {value}

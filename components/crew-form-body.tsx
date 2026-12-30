@@ -74,7 +74,7 @@ export function CrewFormBody({
         />
 
         {/* Type / roles */}
-        <div className="px-4 py-3.5 row-divider">
+        <div className="px-4 py-4 row-divider">
           <span className="text-foreground block mb-2">Type</span>
           <div className="flex flex-wrap gap-2">
             {CREW_ROLE_OPTIONS.map((role) => (
@@ -122,7 +122,7 @@ export function CrewFormBody({
         <FormSection title="Logging">
           <Link
             href="/settings?selected=logging"
-            className="flex items-center justify-between px-4 py-3.5 row-divider hover:bg-secondary/50"
+            className="flex items-center justify-between px-4 py-4 row-divider hover:bg-secondary/50"
           >
             <span>
               <span className="block text-foreground">Seat and Logged Role</span>

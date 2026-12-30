@@ -252,8 +252,8 @@ export default function FeedbackPage() {
   }, [remove])
 
   return (
-    <PageContainer title="Feedback">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Feedback">
+      <div className="px-panel pt-3 space-y-6">
         {items === null && <Skeleton className="h-40 w-full rounded-xl" />}
 
         {loadError && (sent.length > 0 || waiting.length > 0) && (

@@ -38,6 +38,10 @@ function expectReadable(seed: PaletteSeed, mode: ThemeMode) {
   expect(Math.abs(colors.card.l - colors.background.l), `card/bg ${ctx}`).toBeGreaterThanOrEqual(mode === "dark" ? 0.03 : 0.015)
   expect(Math.abs(colors.control.l - colors.card.l), `control/card ${ctx}`).toBeGreaterThanOrEqual(0.06)
   expect(contrast(colors.primary, colors.control), `primary/control ${ctx}`).toBeGreaterThanOrEqual(4.5)
+  // A menu or a form stands on the band's colour: its captions, and a caption's own action.
+  expect(contrast(colors.muted, colors.chrome), `muted/chrome ${ctx}`).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(colors.primary, colors.chrome), `primary/chrome ${ctx}`).toBeGreaterThanOrEqual(4.5)
+  expect(Math.abs(colors.card.l - colors.chrome.l), `card/chrome ${ctx}`).toBeGreaterThanOrEqual(0.045)
   // Text on a control is the body text, at full reading contrast.
   expect(contrast(colors.foreground, colors.control), `fg/control ${ctx}`).toBeGreaterThanOrEqual(7)
 }

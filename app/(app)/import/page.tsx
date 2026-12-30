@@ -19,7 +19,7 @@
 
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Archive, ChevronRight, Download, FileText, FileUp, GitCompareArrows, Loader2 } from "lucide-react"
+import { Archive, Download, FileText, FileUp, GitCompareArrows, Loader2 } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
 import { FormSection } from "@/components/ui/form-section"
 import { useImportPicker } from "@/components/import/unified-import-button"
@@ -41,7 +41,7 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook-csv"
 import { DocumentChangesList, FlightChangesList, RosterChangesList } from "@/components/import/roster-changes"
-import { ReadOnlyRow } from "@/components/ui/settings-row"
+import { MENU_ROW, MenuRow, MenuRowFace, ReadOnlyRow } from "@/components/ui/settings-row"
 import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { plural } from "@/lib/utils/string"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
@@ -159,14 +159,14 @@ export default function ImportPage() {
   }
 
   return (
-    <PageContainer title="Import & Export">
+    <PageContainer flat title="Import & Export">
       {element}
-      <div className="@container px-panel pt-4">
+      <div className="@container px-panel pt-3">
         {/* Wide enough, two columns — what is brought in and sent out, and what
            the roster holds; one otherwise, the roster straight after its import. */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-2 @4xl:items-start">
-          <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-4">
-            <div className="order-1 space-y-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl:grid-cols-2 @4xl:items-start">
+          <div className="contents @4xl:flex @4xl:flex-col @4xl:gap-6">
+            <div className="order-1 space-y-6">
               <FormSection title="Import">
                 <button
                   type="button"
@@ -205,21 +205,16 @@ export default function ImportPage() {
               </FormSection>
               {/* What an import leaves to weigh: it had a sidebar row of its own, and is read about once a month. */}
               <FormSection>
-                <button
-                  type="button"
+                <MenuRow
+                  icon={<GitCompareArrows />}
+                  label="Discrepancies"
+                  description={differs.text || undefined}
+                  descriptionTone={differs.asks ? "warning" : undefined}
                   onClick={() => {
                     setNextPageTransition("push")
                     router.push("/discrepancies", { scroll: false })
                   }}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
-                >
-                  <GitCompareArrows className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">Discrepancies</span>
-                    {differs.text && <span className={cn("block truncate text-xs", differs.asks ? "text-status-warning" : "text-muted-foreground")}>{differs.text}</span>}
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                </button>
+                />
               </FormSection>
             </div>
             <div className="order-3">
@@ -233,48 +228,22 @@ export default function ImportPage() {
                   options={parts}
                   onValueChange={(part) => void printLogbook(part)}
                   disabled={entries === 0 || printing}
-                  className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+                  className={cn(MENU_ROW, "hover:bg-secondary/50 active:bg-secondary/50")}
                 >
-                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">Logbook as PDF</span>
-                    <span className="block truncate text-xs text-muted-foreground">{printing ? "Making the pages…" : "To print and sign"}</span>
-                  </span>
-                  {printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+                  <MenuRowFace icon={<FileText />} label="Logbook as PDF" description={printing ? "Making the pages…" : "To print and sign"} end={printing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-hidden /> : undefined} />
                 </ChoicePicker>
-                <button
-                  type="button"
-                  onClick={exportLogbook}
+                <MenuRow
+                  icon={<Download />}
+                  label="Logbook as CSV"
+                  description={flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown not included` : ""}`}
                   disabled={entries === 0}
-                  className="row-divider flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
-                >
-                  <Download className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">Logbook as CSV</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {flightsLoading ? "Reading the logbook…" : entries === 0 ? "Nothing logged yet" : `${entries} ${entries === 1 ? "entry" : "entries"} in UTC${notFlown > 0 ? ` · ${notFlown} unflown not included` : ""}`}
-                    </span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void backUp()}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
-                >
-                  <Archive className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium">Full Backup</span>
-                    <span className="block truncate text-xs text-muted-foreground" suppressHydrationWarning>
-                      {backedUp ? `Last made ${formatDayAt(backedUp)}` : "Crew, notes and signatures too"}
-                    </span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-                </button>
+                  onClick={exportLogbook}
+                />
+                <MenuRow icon={<Archive />} label="Full Backup" description={backedUp ? `Last made ${formatDayAt(backedUp)}` : "Crew, notes and signatures too"} onClick={() => void backUp()} />
               </FormSection>
             </div>
           </div>
-          <div className="order-2 space-y-4 empty:hidden">
+          <div className="order-2 space-y-6 empty:hidden">
             <MonthAhead />
             {roster && (
               <FormSection title="Last Roster">

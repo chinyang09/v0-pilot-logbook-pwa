@@ -45,7 +45,7 @@ export function TimeRow({
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`${label}: ${shown || "not set"}`}
-        className="row-divider flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-muted/50"
+        className="row-divider flex w-full items-center justify-between px-4 py-4 text-left transition-colors active:bg-muted/50"
       >
         <span className="mr-4 min-w-0 flex-1">
           <span className="text-foreground">

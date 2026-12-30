@@ -20,6 +20,7 @@ import { HeaderTextButton } from "@/components/ui/header-controls"
 import { useRegisterDetailActions } from "@/hooks/use-page-actions"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
 import { showActionToast, showToast } from "@/lib/utils/undo-toast"
+import { useFlatGround } from "@/lib/layout/flat-ground"
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
 
 export function DetailFormPanel({
@@ -63,6 +64,7 @@ export function DetailFormPanel({
   onKeep?: () => Promise<unknown>
   children: ReactNode
 }) {
+  useFlatGround("detail")
   // The header's buttons are memoised; they call the latest handlers by ref,
   // kept current after each commit (not during render).
   const saveRef = useRef(onSave)
@@ -110,7 +112,7 @@ export function DetailFormPanel({
 
   return (
     <div className="relative flex h-full flex-col">
-      <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         {/* The title on the header band's colour, the form a rounded sheet
             under it. A form that overflows is given room for its title to
@@ -140,7 +142,7 @@ export function DetailFormPanel({
             (description || heldLine) && <p className="mt-1 min-h-5 px-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
-        <div className="page-sheet space-y-4 px-panel pt-4">
+        <div className="page-sheet space-y-6 px-panel pt-3">
           {children}
           <div className="h-chrome-bottom" />
         </div>

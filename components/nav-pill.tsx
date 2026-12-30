@@ -1,5 +1,6 @@
 "use client"
 
+import { DrawerGlyph } from "@/components/ui/drawer-glyph"
 import { warmFlightsCache } from "@/hooks/data/use-flights"
 import { warmScheduleCache } from "@/hooks/data/use-schedule"
 import { warmCurrenciesCache } from "@/hooks/data/use-currencies"
@@ -13,7 +14,7 @@ import { createPortal } from "react-dom"
 import { NavGlyph, playNavGlyph, type GlyphKey } from "@/components/nav-glyph"
 import { beginTabSlide, endTabSlide, moveTabSlide } from "@/components/tab-slide-sheet"
 import { useReducedMotion } from "framer-motion"
-import { PanelLeft, ChevronDown } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
 import { cn } from "@/lib/utils"
 import { MODAL_SCRIM } from "@/components/ui/chrome-overlays"
@@ -157,7 +158,7 @@ function SidebarToggle({ onClick, label, badge = true }: { onClick: () => void; 
       // circle, so the target grows on the pseudo-element instead.
       className="relative flex items-center justify-center h-8 w-8 rounded-full text-foreground flex-shrink-0 after:absolute after:-inset-1 after:content-['']"
     >
-      <PanelLeft className="h-5 w-5" />
+      <DrawerGlyph className="h-5 w-5" />
       {badge && <SyncBadge />}
     </button>
   )

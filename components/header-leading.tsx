@@ -1,8 +1,9 @@
 "use client"
 
+import { DrawerGlyph } from "@/components/ui/drawer-glyph"
 import { useEffect } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronLeft, PanelLeft } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { HEADER_BUTTON, HeaderControl, HeaderIconButton } from "@/components/ui/header-controls"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -81,7 +82,7 @@ function DrawerButton() {
         onClick={openOverlaySidebar}
         className={cn(HEADER_BUTTON, "relative w-11 [&_svg]:!size-5")}
       >
-        <PanelLeft className="h-5 w-5" />
+        <DrawerGlyph className="h-5 w-5" />
         {/* Inside the button: the surface clips its own box. */}
         <span className="pointer-events-none absolute right-2 top-2">
           <span className="relative block">

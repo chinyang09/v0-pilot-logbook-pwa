@@ -366,8 +366,8 @@ export default function DiscrepanciesPage() {
   const cardGroups = filterType === "accepted" ? acceptedGroups : groups
 
   return (
-    <PageContainer title="Discrepancies">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Discrepancies">
+      <div className="px-panel pt-3 space-y-6">
         {/* Three views of one page — a segmented choice, like the Quick
             Check's and the import dialogs'. It was a strip of ~28px chips
             used nowhere else, under the 36px a thumb needs. */}

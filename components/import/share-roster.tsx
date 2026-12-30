@@ -93,7 +93,7 @@ export function ShareRoster() {
       <SelectRow label="Next" value={days} options={[...DAYS]} onValueChange={choose} />
       <FoldRow label="Preview" open={open} onToggle={() => setOpen((o) => !o)} />
       {open && (
-        <p data-selectable className="row-divider max-h-[26rem] select-text overflow-y-auto overscroll-contain whitespace-pre-line px-4 py-3.5 text-[13px] leading-snug text-muted-foreground scrollbar-hide">
+        <p data-selectable className="row-divider max-h-[26rem] select-text overflow-y-auto overscroll-contain whitespace-pre-line px-4 py-4 text-[13px] leading-snug text-muted-foreground scrollbar-hide">
           {text}
         </p>
       )}

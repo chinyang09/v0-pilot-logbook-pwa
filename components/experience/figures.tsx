@@ -64,7 +64,7 @@ export function FigureRow({
       {onOpen && <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
     </>
   )
-  const box = "row-divider flex min-h-11 w-full items-center px-4 py-2"
+  const box = "row-divider flex min-h-[54px] w-full items-center px-4 py-2"
   if (!onOpen) return <div className={box}>{body}</div>
   return (
     <button
@@ -90,7 +90,7 @@ export function PlainRow({ label, sub, value, onOpen, selected = false }: { labe
       {onOpen && <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
     </>
   )
-  const box = "row-divider flex min-h-11 w-full items-center px-4 py-2"
+  const box = "row-divider flex min-h-[54px] w-full items-center px-4 py-2"
   return onOpen ? (
     <button
       type="button"

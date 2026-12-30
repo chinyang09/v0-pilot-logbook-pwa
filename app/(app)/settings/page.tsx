@@ -11,7 +11,7 @@ import { useAirlineCode } from "@/hooks/use-airline-code"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { FormSection } from "@/components/ui/form-section"
-import { SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
+import { MenuRow, SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
 import { DateRow } from "@/components/ui/date-row"
 import { PageLoading } from "@/components/ui/page-loading"
 import { NavBarEditor } from "@/components/sortable-nav-list"
@@ -21,7 +21,7 @@ import { AutoFillSection } from "@/components/settings/auto-fill-section"
 import { CompanyRulesSection } from "@/components/settings/company-rules-section"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { Monitor, Clock, Plane, Sun, Navigation, ChevronRight, NotebookPen, UserRound, HardDrive } from "lucide-react"
+import { Monitor, Clock, Plane, Palette, Navigation, ChevronRight, NotebookPen, HardDrive } from "lucide-react"
 import { useAuth } from "@/components/providers/auth-provider"
 import { describeSync, useSyncState } from "@/components/sync-status"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
@@ -47,7 +47,7 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
-  { key: "appearance", label: "Appearance", icon: Sun },
+  { key: "appearance", label: "Appearance", icon: Palette },
   { key: "logging", label: "Logging", icon: NotebookPen },
   { key: "navigation", label: "Navigation", icon: Navigation },
   { key: "display", label: "Display Options", icon: Monitor },
@@ -55,6 +55,9 @@ const SECTIONS: SectionDef[] = [
   { key: "duty", label: "Company Rules", icon: Plane },
   { key: "storage", label: "Storage & Offline", icon: HardDrive },
 ]
+
+/** How it looks, how it logs, what the device keeps. */
+const SECTION_GROUPS: SectionKey[][] = [["appearance", "navigation", "display"], ["logging", "autofill", "duty"], ["storage"]]
 
 // ─── Detail panel content for each section ──────────────────
 
@@ -296,6 +299,7 @@ export default function SettingsPage() {
   const { personnel } = usePersonnel()
   const airline = useAirlineCode()
   const today = utcDayOfKey(useDayKey())
+  const name = pickSelfCard(personnel ?? [])?.name || user?.callsign || "Account"
   /** Under each section, what it is SET to — never what it is for (the owner, Dec 2026: helper words only where necessary). */
   const summary = useMemo<Record<SectionKey, string>>(() => {
     const { display, logging, autoFill, dutyTimeDefaults, navigation } = preferences
@@ -307,10 +311,10 @@ export default function SettingsPage() {
     return {
       appearance: words([mode[0].toUpperCase() + mode.slice(1), display.palette === "custom" ? "Custom" : PALETTE_PRESETS.find((p) => p.id === (display.palette ?? DEFAULT_PALETTE_ID))?.name]),
       logging: words([logging.authority, seat === "captain" ? "Captain" : seat === "first_officer" && "First Officer", airline]),
-      navigation: words(normaliseNavTabs(navigation.bottomNavTabs).map((t) => TAB_CONFIG[t].label)),
+      navigation: `${normaliseNavTabs(navigation.bottomNavTabs).length} tabs`,
       display: words([display.useZuluTime ? "Zulu" : "Local", display.timeFormat === "12h" ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
       autofill: `${TIME_CATEGORIES.filter((c) => autoFill[c.autoFill]).length} of ${TIME_CATEGORIES.length} on`,
-      duty: `Report ${times.report} min · Debrief ${times.debrief} min`,
+      duty: `${times.report} / ${times.debrief} min`,
       storage: describeSync(sync.status, sync.pending),
     }
   }, [preferences, personnel, airline, today, sync.status, sync.pending])
@@ -360,64 +364,57 @@ export default function SettingsPage() {
 
   if (isLoading) {
     return (
-      <PageContainer title="Settings">
+      <PageContainer flat title="Settings">
         <PageLoading />
       </PageContainer>
     )
   }
 
   return (
-    <PageContainer title="Settings">
-      <div className="px-panel pt-4">
+    <PageContainer flat title="Settings">
+      <div className="space-y-6 px-panel pt-3">
         {/* Account first, as iOS Settings opens with it and Material apps keep
             it in Settings: it lived only in the sidebar, so a pilot who looked
             here did not find it (design audit, Dec 2026). The same page. */}
-        <FormSection className="mb-4">
+        <FormSection>
           <button
             type="button"
-            className="flex items-center w-full px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
+            className="flex min-h-[72px] w-full items-center gap-3 px-3 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
             onClick={() => {
               setNextPageTransition("push")
               router.push("/account")
             }}
           >
-            <UserRound className="h-4 w-4 mr-3 flex-shrink-0 text-muted-foreground" />
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium">Account</div>
-              <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{user?.callsign ?? ""}</div>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 ml-2" />
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-control text-[15px] font-semibold uppercase" aria-hidden>
+              {name.charAt(0)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{name}</span>
+              <span className="block truncate text-[15px] text-muted-foreground">Account{user?.callsign && user.callsign !== name ? ` · ${user.callsign}` : ""}</span>
+            </span>
+            <ChevronRight className="mr-1 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </FormSection>
-        <FormSection>
-          {SECTIONS.map((section) => {
-            const Icon = section.icon
-            // The highlight says which section the panel BESIDE the list is
-            // showing. A phone has no such panel — the list is all there is
-            // once a section closes — so a lit row there pointed at nothing.
-            const isActive = isDesktop && selectedId === section.key
-            return (
-              <button
-                key={section.key}
-                type="button"
-                className={cn(
-                  "flex items-center w-full px-4 py-3.5 text-left transition-colors row-divider",
-                  isActive
-                    ? "bg-primary/10 text-primary"
-                    : "hover:bg-secondary/50 active:bg-secondary/50"
-                )}
-                onClick={() => setSelectedId(section.key)}
-              >
-                <Icon className={cn("h-4 w-4 mr-3 flex-shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium">{section.label}</div>
-                  <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{summary[section.key]}</div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 ml-2" />
-              </button>
-            )
-          })}
-        </FormSection>
+        {SECTION_GROUPS.map((keys) => (
+          <FormSection key={keys[0]}>
+            {keys.map((key) => {
+              const section = SECTIONS.find((s) => s.key === key)!
+              const Icon = section.icon
+              return (
+                <MenuRow
+                  key={key}
+                  icon={<Icon />}
+                  label={section.label}
+                  value={summary[key]}
+                  // The highlight says which section the panel BESIDE the list is
+                  // showing. A phone has no such panel, so a lit row there pointed at nothing.
+                  active={isDesktop && selectedId === key}
+                  onClick={() => setSelectedId(key)}
+                />
+              )
+            })}
+          </FormSection>
+        ))}
       </div>
     </PageContainer>
   )

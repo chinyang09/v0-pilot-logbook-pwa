@@ -113,11 +113,11 @@ function NotesPage() {
   const next = found.filter((f) => f.place.next)
   const rest = found.filter((f) => !f.place.next)
   return (
-    <PageContainer title="Notes">
+    <PageContainer flat title="Notes">
       {notes === undefined ? (
         <PageLoading />
       ) : (
-        <div className="space-y-4 px-panel pt-4">
+        <div className="space-y-6 px-panel pt-3">
           {next.length > 0 && <FormSection title="Coming Up">{next.map((f) => row(f.place, f.line))}</FormSection>}
           {rest.length > 0 && <FormSection title={next.length || query ? "Kept" : undefined}>{rest.map((f) => row(f.place, f.line))}</FormSection>}
           {other && (

@@ -181,7 +181,7 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
           uppercase
         />
 
-        <div className="px-4 py-3.5 row-divider">
+        <div className="px-4 py-4 row-divider">
           <div className="flex items-center justify-between">
             <span className="text-foreground">Type Code</span>
             <Input

@@ -385,8 +385,8 @@ export default function RecentlyDeletedPage() {
   }, [selected, isEmpty, preferences.display, restoreSelected, destroySelected, setDetailContent])
 
   return (
-    <PageContainer title="Bin">
-      <div className="px-panel pt-4 space-y-3">
+    <PageContainer flat title="Bin">
+      <div className="px-panel pt-3 space-y-4">
         {!isLoading && !isEmpty && (
           <p className="px-1 text-xs text-muted-foreground">
             Kept 30 days

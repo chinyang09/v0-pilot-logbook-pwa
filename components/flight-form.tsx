@@ -2,6 +2,8 @@
 
 import { pilotRemarks } from "@/lib/utils/remarks";
 import { CODE_INPUT_PROPS } from "@/lib/utils/input-props";
+import { FormSection } from "@/components/ui/form-section";
+import { useFlatGround } from "@/lib/layout/flat-ground";
 import { PanelMessage } from "@/components/ui/page-loading";
 import type React from "react";
 import { ScrollIndicator } from "@/components/ui/scroll-indicator";
@@ -245,7 +247,7 @@ function SettingsRow({
   return (
     <div
       ref={rowRef}
-      className={`flex items-center justify-between py-3.5 px-4 row-divider ${
+      className={`flex items-center justify-between py-4 px-4 row-divider ${
         onClick ? "cursor-pointer active:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2" : ""
       }`}
       {...(onClick ? pressableRow(onClick, `${label}, ${value || placeholder || "not set"}`) : {})}
@@ -873,7 +875,7 @@ function TimeDisplayRow({
       : {};
   return (
     <div
-      className={cn("flex items-center justify-between gap-3 py-3.5 px-4 row-divider", onEdit && "cursor-pointer")}
+      className={cn("flex items-center justify-between gap-3 py-4 px-4 row-divider", onEdit && "cursor-pointer")}
       {...(onEdit
         ? // With USE inside it, the row cannot also be a button (axe
           // nested-interactive): it stays a tap target and its LABEL is the
@@ -943,7 +945,7 @@ function NumberRow({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between py-3.5 px-4 row-divider">
+    <div className="flex items-center justify-between py-4 px-4 row-divider">
       <span className="text-foreground">{label}</span>
       <div className="flex items-center gap-3">
         {/* Icons, not "-" and "+" typed as text: a hyphen is a hairline next
@@ -997,7 +999,7 @@ function ToggleRow({
   const id = useId();
   // The whole row toggles (a <label> for the switch), like Settings' rows.
   return (
-    <label htmlFor={id} className="flex cursor-pointer items-center justify-between py-3.5 px-4 row-divider active:bg-secondary/50">
+    <label htmlFor={id} className="flex cursor-pointer items-center justify-between py-4 px-4 row-divider active:bg-secondary/50">
       <span className="text-foreground">{label}</span>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
     </label>
@@ -2314,6 +2316,7 @@ function FlightFormImpl({
       (formData.date ? formatDay(formData.date, { weekday: false }) : "Flight")
     );
   }, [formData, airportPref]);
+  useFlatGround("detail");
   const {
     titleRef: identityEndRef,
     spacerRef: titleSpacerRef,
@@ -2906,7 +2909,7 @@ function FlightFormImpl({
   return (
     <div className="h-full relative">
     {photo.dialog}
-    <div ref={scrollContainerRef} onScroll={handleScroll} className="h-full overflow-y-auto overscroll-contain bg-background scrollbar-hide">
+    <div ref={scrollContainerRef} onScroll={handleScroll} className="page-flat h-full overflow-y-auto overscroll-contain scrollbar-hide">
       <ScrollIndicator />
       <div className="min-h-full pt-chrome pb-chrome">
       {/* Zero height: its edge is the header's lower edge at rest, which is
@@ -2915,7 +2918,7 @@ function FlightFormImpl({
 
       {/* Form Content — pt only: a pb here would stack under pb-chrome and
           push this panel's rest line 16px above every other panel's */}
-      <div className="space-y-4 px-panel pt-4">
+      <div className="space-y-6 px-panel pt-4">
         {sealed && (
           <SealBar
             locked={!!formData.isLocked}
@@ -2928,14 +2931,9 @@ function FlightFormImpl({
         )}
         {!sim && <FlightCheckBar flightId={formData.id} />}
         {/* The rows of a closed entry are read, not changed. */}
-        <div {...(sealed ? SEALED_PROPS : { className: "space-y-4" })}>
+        <div {...(sealed ? SEALED_PROPS : { className: "space-y-6" })}>
         {/* FLIGHT Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              {sim ? "SESSION" : "FLIGHT"}
-            </h2>
-          </div>
+        <FormSection title={sim ? "Session" : "Flight"}>
 
           {/* Entry type — first row, above the date, because it decides what
               the rest of the form means. A simulator session is logged here
@@ -3315,7 +3313,7 @@ function FlightFormImpl({
           {/* Under the four times, not over them: it goes once an Out is in,
               and a row leaving above them would move Out under the thumb. */}
           {entryKind !== "simulator" && formData.id && onCancelled && <CancelledNote flight={formData as FlightLog} onCancelled={onCancelled} />}
-        </div>
+        </FormSection>
 
         {/* Everything under the FLIGHT section is under the first screen
             on a phone: it mounts a beat after it, in three commits
@@ -3332,12 +3330,7 @@ function FlightFormImpl({
         <>
         {/* A session is no sector: nobody flew it for the record, in no seat. */}
         {!sim && (
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              DUTY
-            </h2>
-          </div>
+        <FormSection title="Duty">
 
           <ToggleRow
             label="Pilot Flying"
@@ -3369,7 +3362,7 @@ function FlightFormImpl({
             value={formPilotRole}
             options={PILOT_ROLE_OPTIONS(authority)}
             onValueChange={(role) => updateField("pilotRole", role)}
-            className="row-divider flex w-full items-center justify-between px-4 py-3.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+            className="row-divider flex w-full items-center justify-between px-4 py-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
           >
             <span className="text-foreground">Pilot Role</span>
             <span className="flex items-center gap-1 text-foreground">
@@ -3377,16 +3370,11 @@ function FlightFormImpl({
               <ChevronsUpDown className="h-4 w-4 text-muted-foreground" aria-hidden />
             </span>
           </ChoicePicker>
-        </div>
+        </FormSection>
         )}
 
         {/* APPROACHES Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              APPROACHES
-            </h2>
-          </div>
+        <FormSection title="Approaches">
 
           {(formData.approaches || []).map((approach, index) => (
             <div
@@ -3450,7 +3438,7 @@ function FlightFormImpl({
               {runwayFor === "new" ? "Another Approach" : "Add Approach"}
             </Button>
           </div>
-        </div>
+        </FormSection>
 
         </>
         )}
@@ -3459,12 +3447,7 @@ function FlightFormImpl({
             Signing happens FULL SCREEN: a signature is a drawing, and it was
             being collected in a 120px strip at the bottom of a long form; the
             summary stays here, the act moves out. */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              SIGNATURE
-            </h2>
-          </div>
+        <FormSection title="Signature">
         {/* Taken off by a swipe, like any row — with the way back a captain's
             signature needs. */}
         <SwipeableRow onClear={formData.signature ? () => withUndo("Signature", ["signature"], () => updateField("signature", undefined)) : undefined}>
@@ -3499,32 +3482,30 @@ function FlightFormImpl({
           <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
         </button>
         </SwipeableRow>
-        </div>
+        </FormSection>
 
         </>
         )}
         {lowerStage >= 2 && (
         <>
         {/* CREW Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              CREW
-            </h2>
-            {/* Only when there is someone to swap. */}
-            {(formData.picName || formData.sicName) && (
+        <FormSection
+          title="Crew"
+          // Only when there is someone to swap.
+          action={
+            (formData.picName || formData.sicName) && (
               <button
                 type="button"
                 onClick={swapCrew}
                 aria-label="Swap PIC and SIC"
-                className="relative flex items-center gap-1 text-xs font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
+                className="relative flex items-center gap-1 text-[13px] font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
                 Swap
               </button>
-            )}
-          </div>
-
+            )
+          }
+        >
           <SwipeableRow
             onClear={() => withUndo("PIC", ["picId", "picName"], () => {
               updateField("picId", "");
@@ -3603,15 +3584,10 @@ function FlightFormImpl({
               </Button>
             </div>
           )}
-        </div>
+        </FormSection>
 
         {/* TIME Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              TIME
-            </h2>
-          </div>
+        <FormSection title="Time">
 
           {entryKind === "positioning" ? (
             // Carried, not flown: the time on board is duty (the FDP pipeline
@@ -3747,7 +3723,7 @@ function FlightFormImpl({
               })()}
             </>
           )}
-        </div>
+        </FormSection>
         </>
         )}
         {lowerStage >= 3 && (
@@ -3758,12 +3734,7 @@ function FlightFormImpl({
             out from PF and the sun, corrected by hand on five flights of 333;
             holds and autolands on none. Open, every row in its own place, so
             nothing moves under the thumb on a + . */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              TAKEOFFS &amp; LANDINGS
-            </h2>
-          </div>
+        <FormSection title="Takeoffs & Landings">
           {COUNT_ROWS.filter(({ field }) => moreCountsOpen || !!formData[field] || countStays(field)).map(({ field, label, pins }) => (
             <NumberRow
               key={field}
@@ -3791,17 +3762,12 @@ function FlightFormImpl({
             open={moreCountsOpen}
             onToggle={() => setMoreCountsFor(moreCountsOpen ? null : timeDisclosureKey)}
           />
-        </div>
+        </FormSection>
         </>
         )}
 
         {/* REMARKS Section */}
-        <div className="rounded-xl bg-card border border-border overflow-hidden">
-          <div className="px-4 py-2 bg-muted/30">
-            <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              REMARKS
-            </h2>
-          </div>
+        <FormSection title="Remarks">
 
           {/* Typed IN the row, multi-line, and growing with what is written.
               It was a native `prompt()`: one cramped line under the site's
@@ -3813,7 +3779,7 @@ function FlightFormImpl({
               <RemarksField value={pilotRemarks(formData.remarks)} onCommit={commitRemarks} />
             </div>
           </SwipeableRow>
-        </div>
+        </FormSection>
         </>
         )}
         {lowerStage < LOWER_STAGES && (

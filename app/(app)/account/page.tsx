@@ -17,7 +17,8 @@
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { ChevronRight, Download, KeyRound, LogOut, MonitorSmartphone, UserRound } from "lucide-react"
+import { Download, KeyRound, LogOut, MonitorSmartphone, UserRound } from "lucide-react"
+import { MenuRow } from "@/components/ui/settings-row"
 import { useAuth } from "@/components/providers/auth-provider"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
@@ -155,33 +156,13 @@ export default function AccountPage() {
   }
 
   return (
-    <PageContainer title="Account">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Account">
+      <div className="px-panel pt-3 space-y-6">
         <FormSection>
           {sections.map((key) => {
             const { label, icon: Icon, summary } = rows[key]
-            // Lit only where the panel beside the list shows it.
-            const isActive = isDesktop && selected === key
             return (
-              <button
-                key={key}
-                type="button"
-                aria-current={isActive || undefined}
-                className={cn(
-                  "row-divider flex w-full items-center px-4 py-3.5 text-left transition-colors",
-                  isActive ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50"
-                )}
-                onClick={() => setSelectedId(key)}
-              >
-                <Icon className={cn("mr-3 h-4 w-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{label}</div>
-                  {/* Reserves its line while the summary loads, so the rows
-                      do not grow under the reader. */}
-                  {summary !== null && <div className="min-h-[1.25em] truncate text-xs leading-tight text-muted-foreground">{summary}</div>}
-                </div>
-                <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
-              </button>
+              <MenuRow key={key} icon={<Icon />} label={label} value={summary ?? undefined} active={isDesktop && selected === key} onClick={() => setSelectedId(key)} />
             )
           })}
         </FormSection>
