@@ -15,6 +15,7 @@ import {
   stationWindows,
   metarReadings,
   freezingOver,
+  windAt,
 } from "../brief"
 
 const xml = readFileSync(path.join(__dirname, "fixtures", "tafs.sample.xml"), "utf8")
@@ -249,5 +250,20 @@ describe("the TAF's temperatures", () => {
     const none = parseTaf("TAF ZGHA 291100Z 2912/3012 36004MPS 9999 NSC", at("2026-12-29T11:00Z"))
     expect(freezingOver(none, from, to, now(-1, "16:00"))).toEqual({ c: -1, at: at("2026-12-29T16:00Z") })
     expect(freezingOver(none, from, to, now(-1, "09:00"))).toBeNull()
+  })
+})
+
+describe("the wind forecast for an instant", () => {
+  // Hong Kong's of 30 Dec 2026, over TR982's arrival the next day.
+  const taf = parseTaf("TAF VHHH 300800Z 3009/3115 31010KT 7000 FEW020 TEMPO 3009/3010 4000 HZ BECMG 3009/3011 09010KT TEMPO 3100/3109 05025G35KT 4000 BR -RA BECMG 3103/3105 32010KT BECMG 3113/3115 02010KT", Date.UTC(2026, 11, 30, 8))
+  const at = (d: number, h: number, m = 0) => windAt(taf, Date.UTC(2026, 11, d, h, m))
+  it("is what prevails, the last change to it", () => {
+    expect(at(30, 20)).toEqual({ dir: 90, kt: 10 })
+    expect(at(31, 8)).toEqual({ dir: 320, kt: 10 })
+    expect(at(31, 12, 35)).toEqual({ dir: 320, kt: 10 })
+    expect(at(31, 14)).toEqual({ dir: 20, kt: 10 })
+  })
+  it("and nothing past its end", () => {
+    expect(at(31, 18)).toBeNull()
   })
 })

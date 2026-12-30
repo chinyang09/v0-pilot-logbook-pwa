@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
+import { useRunwaysShut } from "@/hooks/data/use-briefings"
 import { useRunwayInUse } from "@/hooks/use-runway-in-use"
+import { shutEnd } from "@/lib/briefing/runways-shut"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { metarConditions } from "@/lib/weather/brief"
 import { runwayShown, type RunwayUse } from "@/lib/weather/runway-in-use"
@@ -51,7 +53,9 @@ export function useAirportRunways(brief: FlightBrief, icao: string, metarRaw: st
   // a flag here (or a field of the brief) the page hiding redrew the tiles.
   const inUse = useRunwayInUse(a && hasCoordinates(a) ? a : null, geometry, ends, reading)
   const c = metarRaw ? metarConditions(metarRaw) : null
-  const shown = runwayShown(ends, c?.windDir ?? null, c?.windKt, inUse, plannedRunwaysAt(brief, icao))
+  const { shut } = useRunwaysShut(icao, brief.now)
+  const open = React.useMemo(() => ends.filter((e) => !shutEnd(shut, e.ident)), [ends, shut])
+  const shown = runwayShown(ends, c?.windDir ?? null, c?.windKt, inUse, plannedRunwaysAt(brief, icao), open)
   return { geometry, ends, inUse, ...shown }
 }
 

@@ -135,7 +135,8 @@ export interface RunwayUse {
  * What a card or tile says about the runways: the one the traffic is
  * LANDING on and the one it is DEPARTING from, each with the wind on it —
  * else the one the wind favours (`favoured`, only when the traffic has said
- * nothing).
+ * nothing). The wind chooses among `open`: Changi's 02R, shut since October, had an
+ * approach drawn to it.
  */
 export function runwayShown(
   ends: readonly RunwayEnd[],
@@ -143,6 +144,7 @@ export function runwayShown(
   windKt: number | undefined,
   inUse: RunwaysInUse | null | undefined,
   planned: readonly string[] = [],
+  open: readonly RunwayEnd[] = ends,
 ): { landing: RunwayUse | null; departing: RunwayUse | null; favoured: FavouredRunway | null } {
   const asUse = (a: RunwaysInUse["arrivals"][number] | undefined): RunwayUse | null => {
     if (!a) return null
@@ -153,7 +155,7 @@ export function runwayShown(
   }
   const landing = asUse(inUse?.arrivals[0])
   const departing = asUse(inUse?.departures[0])
-  return { landing, departing, favoured: landing || departing ? null : favouredRunway(ends, windDir, windKt, planned) }
+  return { landing, departing, favoured: landing || departing ? null : favouredRunway(open, windDir, windKt, planned) }
 }
 
 /** The arrivals the reference-point reading finds, in the shape the threshold reading gives. */

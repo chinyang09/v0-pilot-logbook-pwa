@@ -446,6 +446,19 @@ export function broughtBy(taf: ParsedTaf, index: number, fromMs: number): Condit
   return left ? c : null
 }
 
+/** The wind the TAF has at an instant: what prevails, no TEMPO. Null outside it, or where none is given. */
+export function windAt(taf: ParsedTaf, atMs: number): { dir: number | null; kt: number; gustKt?: number } | null {
+  if (atMs < taf.from || atMs > taf.to) return null
+  for (let i = taf.periods.length - 1; i >= 0; i--) {
+    const p = taf.periods[i]
+    if (p.kind === "TEMPO" || p.kind === "PROB" || p.from > atMs) continue
+    // A BECMG half done is taken as done: it is the wind it is going to.
+    if (p.stated.windKt !== undefined) return { dir: p.stated.windDir ?? null, kt: p.stated.windKt, ...(p.stated.gustKt ? { gustKt: p.stated.gustKt } : {}) }
+    if (p.kind === "FM") return null
+  }
+  return null
+}
+
 /** "TEMPO", "INTER", "PROB30 TEMPO", "BECMG", "FM", or "" for the base forecast. */
 export function periodTag(p: TafPeriod): string {
   if (p.kind === "base") return ""

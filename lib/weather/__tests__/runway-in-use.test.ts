@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { boundsAround, runwaysInUse, type TrafficPoint } from "../runway-in-use"
+import { boundsAround, runwaysInUse, runwayShown, type TrafficPoint } from "../runway-in-use"
 import type { RunwayEnd } from "../runway-wind"
 
 // Changi: two parallels, 02L/20R and 02C/20C, true ~22°. A single-runway field beside it.
@@ -70,5 +70,14 @@ describe("runwaysInUse", () => {
     expect(w).toBeLessThan(WSSS.lon)
     expect(e).toBeGreaterThan(WSSS.lon)
     expect(n - s).toBeCloseTo(50 / 60, 2)
+  })
+})
+
+describe("a runway that is shut", () => {
+  it("is not one the wind can favour", () => {
+    const changi = [...strip("02L", "20R"), ...strip("02C", "20C"), ...strip("02R", "20L")]
+    const open = changi.filter((e) => !["02R", "20L"].includes(e.ident))
+    expect(runwayShown(changi, 350, 6, null).favoured?.any).toHaveLength(3)
+    expect(runwayShown(changi, 350, 6, null, [], open).favoured).toMatchObject({ ident: "02", any: ["02L", "02C"] })
   })
 })

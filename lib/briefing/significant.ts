@@ -487,6 +487,13 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     out.push({ key: k, id: n.id, location: n.location, headline, why, severity, checkTimes: check, fuel, notam: n })
   }
 
+  /** A flow restriction on airways this flight is not on ("VIA THE FOLLOWING ROUTE … A461 NOMAN - DOTMI A470", to TR982 on M771). */
+  const othersFlow = (text: string) => {
+    const said = text.match(/VIA (?:THE )?(?:FLW|FOLLOWING) (?:ATS )?ROUTES?\b(.*?)(?:RMK|$)/)?.[1] ?? ""
+    const named = [...said.matchAll(/\b[A-Z]{1,2}\d{1,4}\b/g)].map(([w]) => w)
+    return named.length > 0 && !named.some((w) => airways.has(w))
+  }
+
   for (const n of b.notams.items) {
     const text = reflowText(n.text).toUpperCase()
     const title = notamTitle(n)
@@ -553,7 +560,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
           continue
         }
         // Its approach flown another way ("ILS/DME Y RWY06R … USE LONGZAOCUN DME"): what is set up for it.
-        if (p.role === "destination" && n.category === "APPROACH PROCEDURE" && namesRunway(upperTitle, p.runway) && APPROACH_AID.test(upperTitle) && !/HUD|\bCAT[ -]?I/.test(upperTitle)) {
+        if (p.role === "destination" && n.category === "APPROACH PROCEDURE" && namesRunway(upperTitle, p.runway) && APPROACH_AID.test(upperTitle) && !/HUD|\bCAT[ -]?I|\bSHOULD READ\b/.test(upperTitle)) {
           add(n, p.why, title, "note", check)
           continue
         }
@@ -591,6 +598,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     }
     else if (/\b(GPS|GNSS)\b[^.]{0,60}(INTERFER|JAMM|UNRELIABLE|UNUSABLE|SPOOF)/.test(text)) add(n, "On route", title, "caution", check)
     else if (!overhead) continue
+    else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text) && othersFlow(text)) continue
     else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text)) add(n, "On route", /\bCTOT\b/.test(text) ? "CTOT applies over this FIR" : title, "caution", check, true)
     // A level this flight plans, not any level.
     else if ([...text.matchAll(/FL\s?(\d{3})[^.]{0,30}(?:NOT AVBL|NOT AVAILABLE)/g)].some((m) => levels.has(Number(m[1])))) add(n, "On route", title, "caution", check, true)
@@ -712,6 +720,33 @@ export function shutEnRoute(b: Briefing, runways: Readonly<Record<string, readon
 
 /* ── INTAMs ──────────────────────────────────────────────────────────────── */
 
+/**
+ * What there is on ONE runway there: the NOTAMs of the runway or of an approach
+ * to it, and the company's bulletins that name it. The runway is not known until
+ * the ATIS is: with the OFP on 07R and the wind for the other end, three
+ * circulars on how the ILS 25R may be flown, and a waypoint the company has
+ * changed in the FMS, were ninety rows down the bulletin (30 Dec 2026).
+ * Closures are not here: they are said of the runway itself.
+ */
+export function aboutRunway(b: Briefing, end: "dep" | "arr", runway: string, fromMs: number, toMs: number): { notams: Notam[]; intams: Intam[] } {
+  const icao = end === "dep" ? b.flight.dep : b.flight.arr
+  const seen = new Set<string>()
+  const notams = b.notams.items.filter((n) => {
+    if (n.location !== icao || seen.has(n.key) || !(end === "dep" ? /^RUNWAY|SID/ : /^RUNWAY|APPROACH|STAR/).test(n.category)) return false
+    const text = reflowText(n.text).toUpperCase()
+    if (!runwaysIn(text).has(runway) || /\bSHOULD READ\b/.test(notamTitle(n).toUpperCase())) return false
+    if (applies(n, fromMs, toMs) === "no" || runwayClosures(n, fromMs, toMs).length) return false
+    seen.add(n.key)
+    return true
+  })
+  const there = relevantIntams(b).filter((x) => x.why === icao).map((x) => x.intam)
+  const intams = there.filter((i) => {
+    const text = `${i.title} ${i.body}`.toUpperCase()
+    return new RegExp(`\\b(?:R(?:WY|UNWAY)S?|ILS|LOC|RNP|RNAV|VOR|APPROACH)\\s*${runway}\\b`).test(text) && !(end === "arr" ? /TAK(?:E|ING)[ -]?OFF/ : /\b(?:APPROACH|LANDING|ILS)\b/).test(text)
+  })
+  return { notams, intams }
+}
+
 /** ICAO prefixes to the country a company bulletin would name. */
 const COUNTRY: Record<string, string> = {
   WS: "SINGAPORE", WM: "MALAYSIA", WB: "MALAYSIA|BRUNEI", WI: "INDONESIA", WA: "INDONESIA", VT: "THAILAND|THAI", VV: "VIETNAM", VD: "CAMBODIA", VL: "LAOS",
@@ -735,7 +770,9 @@ export function relevantIntams(b: Briefing): { intam: Intam; why: string }[] {
     const title = i.title.toUpperCase()
     const text = `${title} ${i.body.toUpperCase()}`
     const has = (re: string, t = text) => !!re && new RegExp(`\\b(?:${re})\\b`).test(t)
-    const place = [b.flight.dep, b.flight.arr].find((a) => has(a)) ?? away.find((a) => has(countryOf(a)))
+    // "ILS 25R APPROACH IN HKG": by the other code, where it stands as a place (CAN is a word as well).
+    const byIata = ([[b.flight.dep, b.flight.depIata], [b.flight.arr, b.flight.arrIata]] as const).find(([icao, iata]) => !!iata && away.includes(icao) && has(`(?:IN|AT|TO|FROM|INTO|EX)[ -]${iata}`))?.[0]
+    const place = [b.flight.dep, b.flight.arr].find((a) => has(a)) ?? byIata ?? away.find((a) => has(countryOf(a)))
     const fir = firs.find((f) => has(f, title))
     if (place) out.push({ intam: i, why: place })
     else if (fir) out.push({ intam: i, why: `${fir} FIR` })

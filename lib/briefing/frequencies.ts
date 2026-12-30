@@ -131,6 +131,22 @@ export function withFirstContact(notes: readonly FrequencyNote[], fir: string, f
 export const firstContact = (points: readonly FrequencyPoint[]): FrequencyPoint | undefined => points.find((p) => p.freq && (p.elapsedMin ?? 0) <= FIRST_CONTACT_MIN)
 const FIRST_CONTACT_MIN = 15
 
+/**
+ * The call after take-off off the pilot's other routes out of the SAME airport:
+ * Changi's 120.3 was on two of them and TR982's row was blank (30 Dec 2026). The
+ * one most of them have, else the newest; offered, never filled in.
+ */
+export function firstContactElsewhere(notes: readonly Pick<BriefingNoteRecord, "ref" | "frequencies" | "updatedAt" | "createdAt">[], route: string, fir: string): { route: string; freq: string } | null {
+  const dep = route.split("-")[0]
+  const found = notes.flatMap((n) => {
+    const f = n.ref !== route && n.ref.split("-")[0] === dep ? n.frequencies.find((x) => x.wp.trim() || x.freq.trim()) : undefined
+    return f && !f.wp.trim() && firOf(f.fir) === firOf(fir) ? [{ route: n.ref, freq: f.freq.trim(), at: n.updatedAt ?? n.createdAt ?? 0 }] : []
+  })
+  const times = (freq: string) => found.filter((x) => x.freq === freq).length
+  const best = found.sort((a, b) => times(b.freq) - times(a.freq) || b.at - a.at)[0]
+  return best ? { route: best.route, freq: best.freq } : null
+}
+
 /** 1 where the other route is flown the same way as this one, -1 the other way, 0 where its ends do not say. */
 function sameWay(route: string, other: string): 1 | -1 | 0 {
   const [dep, arr] = route.split("-")

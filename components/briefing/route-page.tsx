@@ -14,7 +14,7 @@
 import * as React from "react"
 import { X } from "lucide-react"
 import { refreshBriefingCaches, useRouteNotes } from "@/hooks/data/use-briefings"
-import { frequencyElsewhere, withFirstContact, withFrequency, type FrequencyPoint } from "@/lib/briefing/frequencies"
+import { firstContactElsewhere, frequencyElsewhere, withFirstContact, withFrequency, type FrequencyPoint } from "@/lib/briefing/frequencies"
 import { firName, metresText } from "@/lib/briefing/profile"
 import { saveBriefingNote, saveFrequencyNote } from "@/lib/db"
 import { cn } from "@/lib/utils"
@@ -48,7 +48,7 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
     const first = profile?.firs[0]?.fir ?? ""
     const out: Row[] = []
     // The call after take-off has a place to be written before there is one: it is on no line of the plan.
-    if (first && note !== undefined && !(points[0]?.note && !points[0].wp)) out.push({ p: { wp: "", elapsedMin: null, fir: first, boundary: true, freq: "" }, fir: first, level: "" })
+    if (first && note !== undefined && !(points[0]?.note && !points[0].wp)) out.push({ p: { wp: "", elapsedMin: null, fir: first, boundary: true, freq: "" }, fir: first, level: "", offer: firstContactElsewhere(elsewhere, route, first) ?? undefined })
     let step = 0
     for (const p of points) {
       let level = ""
@@ -110,7 +110,8 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
   const useAll = () => {
     const was = note?.frequencies ?? []
     const put = (frequencies: FrequencyNote[]) => saveBriefingNote("route", route, { frequencies }).then(refreshBriefingCaches)
-    void put(offered.reduce<FrequencyNote[]>((kept, r) => withFrequency(kept, { wp: r.p.wp, fir: r.fir }, r.offer!.freq, order), was))
+    // The call after take-off is written first, whatever else is.
+    void put(offered.toSorted((x, y) => Number(!x.p.wp) - Number(!y.p.wp)).reduce<FrequencyNote[]>((kept, r) => (r.p.wp ? withFrequency(kept, { wp: r.p.wp, fir: r.fir }, r.offer!.freq, order) : withFirstContact(kept, r.fir, r.offer!.freq)), was))
     showUndoToast(`${offered.length} frequencies added`, () => put(was))
   }
   const when = (min: number) => (progress.offMs !== null ? clock(progress.offMs + min * 60_000) : plus(min))
@@ -186,7 +187,7 @@ export function RoutePage({ m, onOpen }: { m: BriefModel; onOpen: (key: "navlog"
                   {found && (
                     <button
                       type="button"
-                      aria-label={`Use ${found.freq} at ${p.wp}, from ${codes.route(found.route)}`}
+                      aria-label={`Use ${found.freq} ${p.wp ? `at ${p.wp}` : "after take-off"}, from ${codes.route(found.route)}`}
                       onClick={() => save(r, found.freq)}
                       className="control-surface flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full px-3.5 leading-tight"
                     >
