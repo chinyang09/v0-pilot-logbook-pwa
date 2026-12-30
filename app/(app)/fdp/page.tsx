@@ -1,11 +1,12 @@
 "use client"
 
 import { Component, useCallback, useMemo, useState, useEffect, useRef, type ReactNode, type ErrorInfo } from "react"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { HeaderIconButton } from "@/components/ui/header-controls"
 import { Card, CardContent } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   TrendingUp,
@@ -75,6 +76,7 @@ class ChartErrorBoundary extends Component<
 }
 
 export default function FDPPage() {
+  const router = useRouter()
   const {
     allDutyPeriods,
     heldDates,
@@ -278,6 +280,11 @@ export default function FDPPage() {
             icon={TrendingUp}
             title="No Duty Periods Yet"
             description="Import your roster, or log a flight."
+            action={
+              <Button size="sm" onClick={() => router.push("/import")}>
+                Import
+              </Button>
+            }
           />
         ) : null}
       </div>

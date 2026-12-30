@@ -18,6 +18,7 @@ import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
 import { landingsOf, type BroughtForward, type Experience } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory } from "@/lib/utils/logbook-rules"
@@ -119,7 +120,7 @@ export function ExperienceSummary({
         <FormSection>
           <PlainRow
             label={`${picusName} Not Signed Yet`}
-            sub={`${supervised.groups.reduce((n, g) => n + g.flights.length, 0)} sectors`}
+            sub={plural(supervised.groups.reduce((n, g) => n + g.flights.length, 0), "sector")}
             value={hours(supervised.unsigned)}
             onOpen={() => onSelect(UNSIGNED_KEY)}
             selected={selectedId === UNSIGNED_KEY}

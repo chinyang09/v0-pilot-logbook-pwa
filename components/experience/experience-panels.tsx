@@ -19,6 +19,7 @@ import { useCrewHistory } from "@/hooks/data"
 import { useDraft } from "@/hooks/use-draft"
 import { monthName } from "@/lib/utils/calendar-period"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
+import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
 import { COUNT_FIELDS, HOUR_FIELDS, parseHours, type BroughtForward, type CountField, type Experience, type HourField, type TypeExperience, type UnsignedGroup } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
@@ -90,7 +91,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
   const code = (icao: string, iata: string) => getAirportDisplayCode(icao, iata, preferences.display.airportIdentifier) || "—"
   return (
-    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${groups.reduce((n, g) => n + g.flights.length, 0)} sectors · ${hours(unsigned)}`.replace(/^1 sectors/, "1 sector") : "All signed"}>
+    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${plural(groups.reduce((n, g) => n + g.flights.length, 0), "sector")} · ${hours(unsigned)}` : "All signed"}>
       {groups.map((g) => {
         const next = g.picId ? history.get(g.picId)?.next : null
         const open = signable(g)
@@ -236,6 +237,8 @@ export function BeforePanel({
       status={blocked}
       error={error}
       onSave={() => void save()}
+      unsaved={dirty ? "Hours" : null}
+      onKeep={save}
       onCancel={() => (entry ? reset() : onCancelNew())}
     >
       <FormSection title="Which Hours">

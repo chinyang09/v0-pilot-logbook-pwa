@@ -14,7 +14,7 @@ import { useLayoutEffect, useRef } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { Maximize2, Minimize2, X } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
-import { useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, useDetailContent, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useDesktopDetailCloseHandler } from "@/lib/layout/panel-mode"
 import { PANEL_EASE_CSS, PANEL_MS } from "@/lib/motion"
 import { slide } from "@/lib/layout/slide"
@@ -27,7 +27,7 @@ function useDetailFilled(): boolean {
   const pickerFlight = useSearchParams().get("flightId")
   if (pathname?.includes("/logbook")) return !!selectedId
   const picker = pathname?.includes("/aircraft") || pathname?.includes("/airports") || pathname?.includes("/crew")
-  return !!content || !!(picker && pickerFlight)
+  return (!!content && content !== NOTHING_TO_SELECT) || !!(picker && pickerFlight)
 }
 
 export function DetailLeading({

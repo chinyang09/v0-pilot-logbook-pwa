@@ -33,7 +33,7 @@ import { FAST_SCROLL_TOP_KEY, FastScroll, generateAlphabetItemsFromList } from "
 import { PinnedSection } from "@/components/ui/pinned-section"
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail"
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll"
-import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import { flownByAircraft } from "@/lib/utils/flight-history"
@@ -465,7 +465,7 @@ export default function AircraftPage() {
     if (allSortedAircraft.length === 0 && !named) {
       // Blank: the list's own empty state already says there is nothing and
       // offers the way to add one. The panel said it again, in other words.
-      setDetailContent(<div className="h-full" />)
+      setDetailContent(NOTHING_TO_SELECT)
       return
     }
 

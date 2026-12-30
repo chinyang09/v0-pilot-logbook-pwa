@@ -58,6 +58,9 @@ const DUTY_TYPES: { value: DutyType; label: string }[] = [
   { value: "off", label: "Day Off" },
 ];
 
+/** A code as the company writes one of this kind, for a pilot whose roster has none yet. */
+const CODE_EXAMPLE: Partial<Record<DutyType, string>> = { standby: "SBYC", backup: "BKUP", training: "EBT1", ground: "GND", positioning: "POS", leave: "ALL", off: "LOFF" };
+
 /** Kinds that may have no hours yet: an Available Day, a course still to be timed. */
 const HOURS_OPTIONAL = new Set<DutyType>(["ground", "training"]);
 
@@ -210,7 +213,8 @@ export function DutyDetailPanel({
     ? `Needs ${missing.length > 1 ? missing.slice(0, -1).join(", ") + " and " + missing[missing.length - 1] : missing[0]}`
     : null;
 
-  const save = async () => {
+  /** `left`: the form has gone, and only what was typed is kept. */
+  const save = async (left = false) => {
     if (blockedReason || saving) return;
     setSaving(true);
     setError(null);
@@ -248,7 +252,8 @@ export function DutyDetailPanel({
       const entryIds = off.flatMap((d) => d.entryIds);
       for (const id of flightIds) await deleteFlight(id);
       for (const id of entryIds) await deleteScheduleEntry(id);
-      await onSaved(firstId);
+      if (left) await refreshAllData();
+      else await onSaved(firstId);
       reset();
       if (off.length > 0) {
         showUndoToast(`${off.map((d) => d.label).join(", ")} taken off`, async () => {
@@ -260,6 +265,7 @@ export function DutyDetailPanel({
     } catch (err) {
       console.error("[Roster] Saving duty failed:", err);
       setError("Couldn't save this duty. Try again.");
+      if (left) throw err;
     } finally {
       setSaving(false);
     }
@@ -276,7 +282,9 @@ export function DutyDetailPanel({
       saving={saving}
       status={blockedReason}
       error={error}
-      onSave={save}
+      onSave={() => void save()}
+      unsaved={dirty ? (isNew ? "New duty" : first.dutyCode || "Duty") : null}
+      onKeep={() => save(true)}
       onCancel={() => {
         setError(null);
         if (isNew) onCancelNew?.();
@@ -311,7 +319,7 @@ export function DutyDetailPanel({
           label="Code"
           value={dutyCode}
           onChange={(v) => set("dutyCode", v)}
-          placeholder={codes[0]?.code ?? "SBYC"}
+          placeholder={codes[0]?.code ?? CODE_EXAMPLE[dutyType]}
           uppercase
           required
         />

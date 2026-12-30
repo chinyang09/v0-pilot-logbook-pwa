@@ -29,7 +29,7 @@ import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-
 import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
-import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
+import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
@@ -250,13 +250,16 @@ export default function AirportsPage() {
   // page (~290 components, ~116 times over a new install's seed).
   const seedProgress = useAirportSeedProgress(waitingForTable);
 
-  // Sort all airports: favorites first, then alphabetical by the code shown
+  // Sort all airports: favorites first, then alphabetical by the code shown,
+  // the strips with a number for a code ("00AK") after Z: the list opened on them
   const allSortedAirports = useMemo(() => {
     return [...airports].sort((a, b) => {
       if (a.isFavorite && !b.isFavorite) return -1;
       if (!a.isFavorite && b.isFavorite) return 1;
       const x = orderBy(a);
       const y = orderBy(b);
+      const numbered = +(x < "A") - +(y < "A");
+      if (numbered) return numbered;
       return x < y ? -1 : x > y ? 1 : 0;
     });
   }, [airports, orderBy]);
@@ -364,7 +367,7 @@ export default function AirportsPage() {
     // — it reads as the control not working.
     const hasPinned = browseAirports.length < allSortedAirports.length;
     return generateAlphabetItemsFromList(browseAirports.map(orderBy), {
-      numberPosition: "start",
+      numberPosition: "end",
       withTop: hasPinned,
     });
   }, [browseAirports, allSortedAirports.length, orderBy]);
@@ -469,7 +472,7 @@ export default function AirportsPage() {
       // Blank, as on the aircraft and crew pages: the list itself says what is
       // happening (the table is still being set up), and "No airports found"
       // beside it contradicted that.
-      setDetailContent(<div className="h-full" />);
+      setDetailContent(NOTHING_TO_SELECT);
       return;
     }
 

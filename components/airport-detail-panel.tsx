@@ -164,7 +164,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
 
   // The state only where it says something the city does not ("Ho Chi Minh City, Ho-Chi-Minh-City").
   const squash = (s?: string) => (s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
-  const location = [airport.city, squash(airport.state) !== squash(airport.city) && airport.state, countryName(airport.country) || airport.country].filter(Boolean).join(", ")
+  const location = [airport.city, squash(airport.state) !== squash(airport.city) && airport.state, countryName(airport.country) || airport.country].filter((x, i, all) => x && all.indexOf(x) === i).join(", ")
   return (
     <ReadingPanel title={[...new Set([short(airport.icao, airport.iata), airport.icao, airport.iata])].filter(Boolean).join(" / ")}>
       <FormSection>

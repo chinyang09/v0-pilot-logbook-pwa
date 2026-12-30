@@ -25,6 +25,10 @@ export interface UndoToast {
   message: string
   /** Absent for a plain confirmation ("Report sent") — nothing to take back. */
   undo?: () => Promise<unknown> | unknown
+  /** What the button says, where it is not Undo ("Save"). */
+  label?: string
+  /** What to say where it fails; the Bin's words without one. */
+  failed?: string
 }
 
 let current: UndoToast | null = null
@@ -46,6 +50,14 @@ export function showUndoToast(message: string, undo: UndoToast["undo"]) {
   // Every delete in the app ends here, so this is where it is felt.
   haptic("thud")
   current = { key: nextKey++, message, undo }
+  startTimer(UNDO_TOAST_MS)
+  emit()
+}
+
+/** The same toast offering something other than an Undo. */
+export function showActionToast(message: string, label: string, run: NonNullable<UndoToast["undo"]>, failed: string) {
+  haptic("tick")
+  current = { key: nextKey++, message, undo: run, label, failed }
   startTimer(UNDO_TOAST_MS)
   emit()
 }

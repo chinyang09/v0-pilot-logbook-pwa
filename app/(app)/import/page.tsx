@@ -43,6 +43,7 @@ import { isLogged, logbookCsv, logbookCsvName } from "@/lib/utils/export/logbook
 import { DocumentChangesList, FlightChangesList, RosterChangesList } from "@/components/import/roster-changes"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useLastRoster } from "@/hooks/data/use-last-roster"
+import { plural } from "@/lib/utils/string"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
@@ -121,7 +122,7 @@ export default function ImportPage() {
       saveFile(backupName(file.madeAt), JSON.stringify(file), "application/json")
       localStorage.setItem(BACKUP_AT, String(file.madeAt))
       setBackedUp(file.madeAt)
-      showToast(`Backup made · ${file.data.flights?.length ?? 0} flights`)
+      showToast(`Backup made · ${plural(file.data.flights?.length ?? 0, "flight")}`)
     } catch (err) {
       console.error("[Export] Backup failed:", err)
       showToast("Couldn't make the backup")

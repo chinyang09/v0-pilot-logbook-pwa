@@ -2,8 +2,8 @@ import { NextResponse } from "next/server"
 import { assertSameOrigin, validateSession } from "@/lib/auth/server/session"
 import { getDB } from "@/lib/mongodb/client"
 import {
-  FEEDBACK_AREAS,
   FEEDBACK_KINDS,
+  isFeedbackArea,
   feedbackProblem,
   FEEDBACK_LIMITS,
   isClosedStatus,
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     details: str(body?.details, 10_000),
   }
   const problem = !/^[A-Za-z0-9_-]{8,64}$/.test(id) ? "Missing report id" : feedbackProblem(draft)
-  if (problem || !FEEDBACK_KINDS.includes(draft.kind) || !FEEDBACK_AREAS.includes(draft.area)) {
+  if (problem || !FEEDBACK_KINDS.includes(draft.kind) || !isFeedbackArea(draft.area)) {
     return NextResponse.json({ error: problem ?? "Invalid report" }, { status: 400 })
   }
 

@@ -77,7 +77,7 @@ export function FlightPicture({ m }: { m: BriefModel }) {
     setPicked(best)
   }
   const metres = metresAt(p, here.min)
-  const when = progress.offMs !== null ? clock(progress.offMs + here.min * 60_000) : here.min === 0 ? "Take-off" : plus(here.min)
+  const when = progress.offMs !== null ? clock(progress.offMs + here.min * 60_000) : here.min === 0 ? "Takeoff" : plus(here.min)
   const say = [
     { label: when, value: m.a.codes.short(here.name) },
     { label: typeof here.level === "number" && metres !== null ? metresText(metres) : "Level", value: typeof here.level === "number" ? `FL${here.level}` : here.level },

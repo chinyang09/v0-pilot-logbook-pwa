@@ -16,7 +16,9 @@ export const FEEDBACK_KIND_LABEL: Record<FeedbackKind, string> = {
 
 /** Where in the app it is about — the sidebar's destinations, and what is not one. */
 export const FEEDBACK_AREAS = [
-  "Dashboard",
+  "Flight Deck",
+  "Summary",
+  "Experience",
   "Logbook",
   "Flight Form",
   "Calendar",
@@ -25,6 +27,7 @@ export const FEEDBACK_AREAS = [
   "Aircraft",
   "Airports",
   "Crew",
+  "Notes",
   "Currencies",
   "FDP",
   "Discrepancies",
@@ -34,6 +37,9 @@ export const FEEDBACK_AREAS = [
   "Other",
 ] as const
 export type FeedbackArea = (typeof FEEDBACK_AREAS)[number]
+
+/** An area a report may carry: "Dashboard" is what the Flight Deck and the Summary were filed under, and a report still waiting in an outbox may say it. */
+export const isFeedbackArea = (area: unknown): area is FeedbackArea => area === "Dashboard" || (FEEDBACK_AREAS as readonly unknown[]).includes(area)
 
 /**
  * Where a report stands. "planned" and "wontfix" are set by whoever works

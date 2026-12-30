@@ -90,6 +90,8 @@ export function widgetContent(
   foot?: React.ReactNode
 } {
   const fdp: WidgetAction = { id: "fdp", label: "FDP", run: () => ctx.go(WIDGET_HREF.duty!) }
+  // Nothing logged yet, or nothing ahead: the way in.
+  const importRoster: WidgetAction = { id: "import", label: "Import Roster", run: () => ctx.go("/import") }
   // A simulator day has no flight card to open its entry from; a leg with no IN is opened where that is said.
   const session = brief.duty.standby?.sessions?.[0]
   const toOpen = session ?? brief.duty.unlogged
@@ -100,7 +102,7 @@ export function widgetContent(
   switch (id) {
     case "duty":
       // The duty clock's face over its table: rest, report, FDP / max, IN, the estimate.
-      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} openFlight={ctx.openFlight} /> : null, actions: [...openSession, ...calledOut, fdp] }
+      return { header: "face", body: dutyRows(brief).length ? <DutyBody brief={brief} openFlight={ctx.openFlight} /> : null, actions: brief.status.dutyState === "getting_started" ? [importRoster] : [...openSession, ...calledOut, fdp] }
     case "flight": {
       // The flight card is the legs and the crew; the FDP is the duty card's
       // (the owner, Dec 2026: "flight card no longer deals with FDP").
@@ -116,7 +118,7 @@ export function widgetContent(
             </>
           ),
           // Nothing ahead is a roster not brought in yet: a new logbook's first day, or the month's end.
-          actions: brief.duty.standby ? [] : [{ id: "import", label: "Import Roster", run: () => ctx.go("/import") }],
+          actions: brief.duty.standby ? [] : [importRoster],
         }
       const legs = brief.duty.legs
       // The leg just flown and not yet logged: its photo is the card's first

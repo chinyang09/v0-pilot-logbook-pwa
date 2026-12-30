@@ -20,6 +20,7 @@ import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { MONTHS } from "@/lib/utils/calendar-period"
+import { plural } from "@/lib/utils/string"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { currencyLapses, type CurrencyLapse } from "@/lib/utils/roster/currency-lapses"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
@@ -32,7 +33,6 @@ const HOME_ZONE = "Asia/Singapore"
 const short = { weekday: false, year: false } as const
 /** A name, a place or a date wraps whole. */
 const whole = (text: string) => text.replace(/ /g, "\u00a0")
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function MonthAhead() {
   const { display } = usePreferences().preferences

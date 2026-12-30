@@ -1,5 +1,6 @@
 /** The Experience page as plain text, for a form, an email or a note — the same figures under the same names. */
 
+import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
 import { landingsOf, type Experience } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
@@ -17,7 +18,7 @@ export function experienceText(e: Experience, today: string, authority: LogbookA
     "",
     ...e.recent.map((w) => `Last ${w.label.toLowerCase()} ${h(w.block)}`),
   ]
-  if (e.years.length) lines.push("", ...e.years.map((y) => `${y.span} ${h(y.block)}, ${y.sectors} sectors`))
+  if (e.years.length) lines.push("", ...e.years.map((y) => `${y.span} ${h(y.block)}, ${plural(y.sectors, "sector")}`))
   if (e.types.length) lines.push("", ...e.types.map((t) => `${t.type} ${h(t.hours.block)}`))
   return lines.join("\n")
 }

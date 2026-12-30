@@ -161,6 +161,8 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
       saving={isSaving}
       status={canSave ? null : "A registration is needed to save."}
       onSave={() => void handleSave()}
+      unsaved={isDirty ? aircraft.registration || "Aircraft" : null}
+      onKeep={handleSave}
       onCancel={handleCancel}
     >
       {/* The pilot's own first: when they last flew it, then where it is, and what
