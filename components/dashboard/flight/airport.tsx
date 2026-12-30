@@ -44,6 +44,7 @@ import { NO_RUNWAYS, RunwayDiagram, windWords } from "./runway-diagram"
 import { isNight } from "@/lib/utils/night-time"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { getAirportTimeInfo } from "@/lib/db/stores/reference/airports.store"
+import { useRunwaysShut } from "@/hooks/data/use-briefings"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { formatTimezoneOffset } from "@/lib/utils/time"
 import { cn } from "@/lib/utils"
@@ -140,6 +141,7 @@ export function AirportPanel({
   airport,
   metar,
   arrivalMs,
+  thereMs,
   weatherAsked,
   nearby,
   nearPending,
@@ -178,6 +180,8 @@ export function AirportPanel({
   metar: { raw: string; category: FlightCategory | null } | null
   /** When the duty arrives there, for day or night on arrival. */
   arrivalMs: number | null
+  /** When the duty is next there. */
+  thereMs?: number
   /** Whether the weather is asked at all — the duty is within a TAF's reach. */
   weatherAsked: boolean
   /** The aerodromes near it, for a diversion. */
@@ -201,6 +205,7 @@ export function AirportPanel({
   // The runways the traffic is landing on and departing from, else the one the wind favours.
   const { landing, departing, favoured, geometry } = rwy
   const listed = airportRunways(geometry)
+  const { shut, words: shutWords } = useRunwaysShut(icao, thereMs ?? now)
   const night =
     arrivalMs !== null && airport && hasCoordinates(airport) ? isNight(new Date(arrivalMs), airport.latitude, airport.longitude) : null
   const Arrive = night === null ? null : night ? Moon : Sun
@@ -352,8 +357,8 @@ export function AirportPanel({
               <Line label="Rwys">
                 {listed.map((r) => (
                   <span key={r.id} className="whitespace-nowrap">
-                    <span className="font-semibold text-foreground">{r.id}</span>
-                    {r.lengthFt ? <span className="text-muted-foreground"> {formatRunwayLength(r.lengthFt, unit)}</span> : null}
+                    <span className={cn("font-semibold", shut.has(r.id) ? "text-muted-foreground line-through" : "text-foreground")}>{r.id}</span>
+                    <span className="text-muted-foreground"> {shut.has(r.id) ? shutWords(shut.get(r.id)!) : r.lengthFt ? formatRunwayLength(r.lengthFt, unit) : ""}</span>
                   </span>
                 ))}
               </Line>

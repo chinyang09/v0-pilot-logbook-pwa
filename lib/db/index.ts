@@ -127,6 +127,7 @@ export {
   getBriefTrips,
   saveBriefing,
   getNotamRegister,
+  getNotamsAt,
   setNotamFlag,
   getBriefingNote,
   getBriefingNotesByIds,

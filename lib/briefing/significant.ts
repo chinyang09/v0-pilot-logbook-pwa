@@ -72,8 +72,11 @@ function span(day: number, from: string, to: string): [number, number] {
  */
 export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toMs">, fromMs: number, toMs: number): boolean | null {
   const text = schedule.toUpperCase().replace(/(\d{4})\s*-\s*(\d{4})/g, "$1-$2").replace(/(\b\d{1,2})\s*-\s*(\d{1,2}\b)(?!\d)/g, "$1-$2")
-  const tokens = text.split(/[\s,;]+/).filter(Boolean)
-  if (!tokens.length) return true
+  // "2230-0830 EXC SAT": the days it is not.
+  const but = text.match(/\bEXC(?:EPT)?\s+((?:(?:SUN|MON|TUE|WED|THU|FRI|SAT)\b[\s,]*(?:AND\s+)?)+)$/)
+  const except = (but?.[1].match(/[A-Z]{3}/g) ?? []).filter((d) => d !== "AND").map((d) => WEEKDAYS.indexOf(d))
+  const tokens = (but ? text.slice(0, but.index) : text).split(/[\s,;]+/).filter(Boolean)
+  if (!tokens.length) return but ? null : true
   const start = new Date(n.fromMs ?? fromMs)
   let year = start.getUTCFullYear()
   let month = start.getUTCMonth()
@@ -84,8 +87,8 @@ export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toM
   let timed = false
   let hit = false
   const add = (d: number) => {
-    // "28 30 01": the days ran past the month's end.
-    if (d < lastDay && days.length) {
+    // "28 30 01", "29-31 1600-2200, 01-05 1500-2000": the days ran past the month's end.
+    if (d < lastDay && (days.length || n.toMs === null || Date.UTC(year, month + 1, d) <= n.toMs)) {
       month += 1
       if (month > 11) {
         month = 0
@@ -103,7 +106,7 @@ export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toM
       const first = dayStart(fromMs) - DAY
       for (let d = first; d <= toMs; d += DAY) {
         const applies = days.length ? days.includes(d) : weekdays.length ? weekdays.includes(new Date(d).getUTCDay()) : true
-        if (!applies) continue
+        if (!applies || except.includes(new Date(d).getUTCDay())) continue
         const [a, z] = span(d, m[1], m[2])
         if (a < toMs && z > fromMs) hit = true
       }
@@ -118,7 +121,9 @@ export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toM
     if (t === "DAILY" || t === "DLY") every = true
     else if (MONTHS.includes(t)) {
       const next = MONTHS.indexOf(t)
-      if (next < month && days.length) year += 1
+      // "DEC 31 1300-1700, JAN 01-31 1300-2300": the next year's. Read in the
+      // old one, U-Tapao was open on New Year's night (30 Dec 2026).
+      if (next < month) year += 1
       month = next
       lastDay = 0
     } else if (WEEKDAYS.includes(t)) weekdays.push(WEEKDAYS.indexOf(t))
@@ -129,7 +134,7 @@ export function scheduleTouches(schedule: string, n: Pick<Notam, "fromMs" | "toM
     else return null
   }
   // Dates with no times are whole days; "DAILY" alone is every day.
-  if (!timed && !hit) return every || (days.length ? days.some((d) => d < toMs && d + DAY > fromMs) : true)
+  if (!timed && !hit) return but ? null : every || (days.length ? days.some((d) => d < toMs && d + DAY > fromMs) : true)
   return hit
 }
 
@@ -178,7 +183,7 @@ const DATE = "(\\d{2})\\s?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\\s?(
 const readDate = (d: string, m: string, y: string) => Date.UTC(y.length === 2 ? 2000 + Number(y) : Number(y), MONTHS.indexOf(m), Number(d))
 /** "BTN 1730-2130UTC ON EVERY SUN AND WED", "CLSD BTN 1730UTC TO 2130UTC EV TUE AND FRI FM 30SEP25 TO 31MAR27". */
 const WEEKLY = new RegExp(
-  `BTN\\s+(\\d{4})\\s*(?:UTC)?\\s*(?:-|TO)\\s*(\\d{4})\\s*(?:UTC)?\\s+(?:ON\\s+)?EV(?:ERY)?\\s+((?:${WEEKDAYS.join("|")})(?:(?:\\s*,\\s*|\\s+AND\\s+|\\s+)(?:${WEEKDAYS.join("|")}))*)(?:[^.]{0,20}?FM\\s+${DATE}\\s+TO\\s+${DATE})?`,
+  `(BTN\\s+)?(\\d{4})\\s*(?:UTC)?\\s*(?:-|TO)\\s*(\\d{4})\\s*(?:UTC)?\\s+(?:ON\\s+)?EV(?:ERY)?\\s+((?:${WEEKDAYS.join("|")})(?:(?:\\s*,\\s*|\\s+AND\\s+|\\s+)(?:${WEEKDAYS.join("|")}))*)(?:[^.]{0,20}?FM\\s+${DATE}\\s+TO\\s+${DATE})?`,
   "g",
 )
 
@@ -199,11 +204,44 @@ function weekTable(text: string, fromMs: number, toMs: number): boolean | null {
   })
 }
 
+/** "1700-2159", "FM 1600UTC TO 2359UTC", "BTN 1700 - 2100 UTC". */
+const HOURS = "(?:AT|BTN|FM|FROM)?\\s*(\\d{4})\\s*(?:UTC|Z)?\\s*(?:-|TO)\\s*(\\d{4})(?!\\d)"
+/** After a closure: "CLSD DUE TO WIP DAILY 1700-2159", "CLSD NGT FM 1600UTC TO 2359UTC". */
+const DAILY_AFTER = new RegExp(`^(?:\\s+DUE(?:\\s+TO)?\\s+[A-Z][A-Z /-]{0,40}?)?\\s+(?:DAILY|DLY|NGT|NIGHTLY)\\s*${HOURS}`)
+/** Before it: "EVERY MON TUE WED 1700-2200 RWY12L/30R CLSD". */
+const DAYS_BEFORE = new RegExp(`\\b(?:EV(?:ERY)?\\s+((?:(?:${WEEKDAYS.join("|")})\\b[\\s,]*(?:AND\\s+)?)+)|DAILY\\s+|DLY\\s+)(\\d{4})\\s*-\\s*(\\d{4})\\s*(?:UTC)?\\s*$`)
+/** A supplement's programme: "RWY 07/25. BTN 1700 - 2100 UTC DLY", "RWY 04/22 A)BTN 1800 - 2130 UTC." */
+const PROGRAMME = new RegExp(`\\bR(?:WY|UNWAY)\\s*(\\d{2}[LCR]?)\\s*/\\s*\\d{2}[LCR]?\\s*[.:]?\\s*(?:[A-Z]\\)\\s*)?BTN\\s+(\\d{4})\\s*(?:UTC)?\\s*(?:-|TO)\\s*(\\d{4})\\s*(?:UTC)?\\s*(?:DLY|DAILY)?\\s*(?=[.]|$)`, "g")
+
+/** Whether hours kept every day, or on some days of the week, touch the window. */
+function hoursTouch(a: string, z: string, fromMs: number, toMs: number, on: readonly number[] = []): boolean {
+  for (let d = dayStart(fromMs) - DAY; d <= toMs; d += DAY) {
+    if (on.length && !on.includes(new Date(d).getUTCDay())) continue
+    const [from, to] = span(d, a, z)
+    if (from < toMs && to > fromMs) return true
+  }
+  return false
+}
+const weekdaysIn = (text: string) => (text.match(/[A-Z]{3}/g) ?? []).filter((d) => WEEKDAYS.includes(d)).map((d) => WEEKDAYS.indexOf(d))
+
+/** A NOTAM's text as closures are read from it, "" where it closes nothing: kept, as one is asked about minute by minute. */
+const closureTexts = new WeakMap<object, string>()
+function closureText(n: Notam): string {
+  let text = closureTexts.get(n)
+  if (text === undefined) {
+    const all = reflowText(n.text).toUpperCase()
+    text = /CLSD|CLOSED|CLOSURE|UNAVAILABLE|NOT AV/.test(all) && /\bR(?:WY|UNWAY)/.test(all) ? all : ""
+    closureTexts.set(n, text)
+  }
+  return text
+}
+
 /** The runways a NOTAM closes, each with whether it is closed in the window. */
 export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayClosure[] {
+  const text = closureText(n)
+  if (!text) return []
   const valid = applies(n, fromMs, toMs)
-  const text = reflowText(n.text).toUpperCase()
-  if (!/CLSD|CLOSED|CLOSURE|UNAVAILABLE|NOT AV/.test(text) || valid === "no") return []
+  if (valid === "no") return []
   // Closed at the hours it lists by the day, not the whole of its three months.
   const inForce = weekTable(text, fromMs, toMs) === false ? "no" : valid
   const out = new Map<string, RunwayClosure["applies"]>()
@@ -214,7 +252,10 @@ export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayCl
   }
   // A weekly programme: each "BTN … EVERY …" belongs to the runway named last before it.
   const runways = [...text.matchAll(RWY)]
-  const weekly = [...text.matchAll(WEEKLY)]
+  // Without "BTN" only where the text is a runway's programme: Hong Kong's
+  // "RWY 07C/25C: MAINT 1800-2359 EV SUN AND FRI" read as closed at all hours.
+  const programme = /\bR(?:WY|UNWAY) CLOSURE\b/.test(text)
+  const weekly = [...text.matchAll(WEEKLY)].filter((w) => w[1] || programme)
   // A supplement can print an EARLIER programme beside the current one, each
   // annex under its own dates ("ITEM 14 FM 04SEP25, 1700UTC TO 30SEP25").
   const annexes = [...text.matchAll(new RegExp(`ITEM \\d+ FM ${DATE}[^.]{0,12}?TO ${DATE}`, "g"))]
@@ -223,29 +264,29 @@ export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayCl
     if (!id) continue
     const annex = annexes.filter((x) => x.index! < w.index!).pop()
     if (annex && (readDate(annex[1], annex[2], annex[3]) >= toMs || readDate(annex[4], annex[5], annex[6]) + DAY <= fromMs)) continue
-    if (w[4]) {
-      const a = readDate(w[4], w[5], w[6])
-      const z = readDate(w[7], w[8], w[9]) + DAY
+    if (w[5]) {
+      const a = readDate(w[5], w[6], w[7])
+      const z = readDate(w[8], w[9], w[10]) + DAY
       if (a >= toMs || z <= fromMs) continue
     }
-    const days = (w[3].match(/[A-Z]{3}/g) ?? []).filter((d) => WEEKDAYS.includes(d)).map((d) => WEEKDAYS.indexOf(d))
-    let hit = false
-    for (let d = dayStart(fromMs) - DAY; d <= toMs; d += DAY) {
-      if (!days.includes(new Date(d).getUTCDay())) continue
-      const [a, z] = span(d, w[1], w[2])
-      if (a < toMs && z > fromMs) hit = true
-    }
-    put(id, hit ? "yes" : "no")
+    put(id, hoursTouch(w[2], w[3], fromMs, toMs, weekdaysIn(w[4])) ? "yes" : "no")
   }
+  if (programme) for (const m of text.matchAll(PROGRAMME)) put(m[1], hoursTouch(m[2], m[3], fromMs, toMs) ? inForce : "no")
   // Closed outright: "RWY 04/22 CLSD", "RWY 07L/R AND 08 CLSD", "RUNWAY 02R/20L IS
   // CLOSED FOR ALL", "FULL CLOSURE OF RWY 02R/20L" — the runway itself, not
   // its lights, its shoulder or a taxiway beside it.
-  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS|WHEN|IF|WHILE)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*(?:\/|,|&|AND(?:\s+R(?:WY|UNWAY))?)\s*(?:\d{2}[LCR]?|[LCR]\b))*)\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:CLSD|CLOSED)(?!\s+(?:BTN|MARKING))/g)) for (const id of identsOf(m[1])) put(id, inForce)
+  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS|WHEN|IF|WHILE)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*(?:\/|,|&|AND(?:\s+R(?:WY|UNWAY))?)\s*(?:\d{2}[LCR]?|[LCR]\b))*)\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:CLSD|CLOSED)(?!\s+(?:BTN|MARKING))/g)) {
+    // Its own hours, where it gives them beside the closure.
+    const after = text.slice(m.index + m[0].length).match(DAILY_AFTER)
+    const before = text.slice(0, m.index).match(DAYS_BEFORE)
+    const open = (after && !hoursTouch(after[1], after[2], fromMs, toMs)) || (before && !hoursTouch(before[2], before[3], fromMs, toMs, weekdaysIn(before[1] ?? "")))
+    for (const id of identsOf(m[1])) put(id, open ? "no" : inForce)
+  }
   // "RWY 10R/28L, TWYS S1, S2 … WILL BE UNAVAILABLE", "TEMPO CLSD AREAS: - RWY
   // 17L/35R FOR ACFT TAKING OFF/LDG": Phu Quoc and Danang, each down to one
   // runway as TR536's alternates, and neither said (27 Dec 2026). Not "NOT AVBL
   // FOR TKOF", which leaves the landing.
-  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*\/\s*(?:\d{2}[LCR]?|[LCR]\b))?)(?:\s*(?:,|AND)\s*(?:TWYS?|TAXIWAYS?)\s[A-Z0-9 ,&/]{1,80}?)?\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:UNAVAILABLE|NOT AVAILABLE|NOT AVBL)(?!\s+FOR\b(?!\s+(?:ALL|(?:TKOF|LDG|TAKE-?OFF|LANDING)\s*(?:AND|\/|&)))|\s+AS\b)/g)) {
+  for (const m of text.matchAll(/(?<!\b(?:OF|FOR|ON|TO|AND|BTN|FM|VIA|NEAR|ACROSS)\s)\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?(?:\s*\/\s*(?:\d{2}[LCR]?|[LCR]\b))?)(?:\s*(?:,|AND)\s*(?:TWYS?|TAXIWAYS?)\s[A-Z0-9 ,&/]{1,80}?)?\s+(?:IS\s+|ARE\s+|WILL BE\s+)?(?:TEMPO(?:RARILY)?\s+)?(?:UNAVAILABLE|NOT AVAILABLE|NOT AVBL)(?!\s+FOR ALL AIR TFC (?:DRG|DURING) THE SPECIFIED\b)(?!\s+FOR\b(?!\s+(?:ALL|(?:TKOF|LDG|TAKE-?OFF|LANDING)\s*(?:AND|\/|&)))|\s+AS\b)/g)) {
     // "ILS RWY 02L NOT AVBL" is the ILS; "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" a condition, not a closure.
     if (/\b(?:WHEN|IF|WHILE|UNLESS|SHOULD|CASE|ILS|LOC|GP|GS|DME|VOR|RNP|RNAV|IAP|APCH|PAPI|LGTS?|LIGHTS?|LIGHTING|HUD|RVR|EXIT)\b[^.;:]*$/.test(text.slice(Math.max(0, m.index - 60), m.index))) continue
     for (const id of identsOf(m[1])) put(id, inForce)

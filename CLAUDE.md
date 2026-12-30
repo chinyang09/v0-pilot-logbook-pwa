@@ -85,7 +85,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/leg-order.test.ts` | a leg late past the next one's schedule: first on the deck, in the duty, on the timeline and in the list, and the leg still to come in the FDP (13:00, not 9:55 of 10:15) |
 | `lib/lookup/__tests__/live-times.test.ts` | each source read for what it records — the OUT off the status page, a take-off never one, an IN told from a landing over again; a flight still at the gate past its time; a REAL cancelled flight, and one source against another; an airport's delay at the stand |
 | `lib/utils/dashboard/__tests__/estimated-in.test.ts`, `live-schedule.test.ts` | when each leg is expected: a guess is no delay (TR536 / TR537), a real one is never hidden, what a turn hands on; a flight retimed since the roster |
-| `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, what is shut for part of the time and when (TR134's Changsha), an airport passed on the way, the route's own airway named, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, what is shut for part of the time and when (TR134's Changsha), an airport passed on the way, the route's own airway named, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off; the hours a runway is shut, off every way the bulletins write them (Hong Kong's programme, over New Year), and which are shut with when each opens |
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/flying-time.test.ts`, `as-logged.test.ts`, `auto-category-times.test.ts` | how long a flight takes (brief, taxi, route, block), made up or not, one array for all; what a flight open in its form still stands on; the hour categories the Auto-fill rules make, one rule for form and store |
@@ -1553,6 +1553,24 @@ passed over was not:
 | not said: which exit, works by the planned runway | notes: "Vacate 02L via W5", "Works near runway 06L/24R · planned" |
 | Singapore on no line of the Route page: its FIR, Jakarta's corner and SANAT within three minutes | `frequencyPlan`: clipped between two waypoints on the way home, the waypoint is home's |
 | no "Below freezing" at −1°, once the newer TAF had dropped the high already past | `freezingOver` takes the METAR as well |
+
+**When a runway is shut** (30 Dec 2026, every closure in the owner's register read
+at known hours). `scheduleTouches` never moved into the next year ("DEC 31
+1300-1700, JAN 01-31 1300-2300": U-Tapao OPEN on New Year's night) and could not
+read "EXC SAT"; and hours in the TEXT were passed over, so Hong Kong ("RWY 07L/25R:
+MAINT 1800-2359 EV TUE AND THU"), Kuching and Penang were "closed, check its times"
+at every hour, and Surabaya, Palembang, Macau and Zhengzhou shut all day for a
+closure of a night. Read only where the hours stand beside the closure (`DAILY_AFTER`,
+`DAYS_BEFORE`) or in a "RUNWAY CLOSURE" programme (`PROGRAMME`, `WEEKLY`).
+
+**A runway that is shut says so wherever one is picked or listed**
+(`runwaysShut`, `lib/briefing/runways-shut.ts`; `useRunwaysShut`): struck through on
+Dep and Arr's chips and the Flight Deck's airport card, "Closed until 15 Apr 27" /
+"2200Z" once picked and on the Airports page. Changi's 02R/20L, shut since October,
+was offered like the others. At the time the flight is there; off its own bulletin,
+else off the last one over that airport in the REGISTER (`lastBulletin`: what it no
+longer carried is cancelled), so a flight with no brief has it too. Never says a
+runway is open.
 
 **The OFP's schedule against the logbook's** (`otherSchedule`, `OfpNote`): a
 retime the plan has first is SAID over the brief ("The OFP lands 1505Z, your
@@ -9323,4 +9341,6 @@ When making changes, be aware of these high-impact files:
 - Do not choose a label for the room it has by the SCREEN where the row can stand in half of one (`@container`, `PhotoTimesRow`): an iPad held upright cut "Read Times from Photo"
 - Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
 - Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
+- Do not read a closure's hours off its text unless they stand beside it, or call one shut all day whose hours are there; and run a new wording over every closure in the register, at an hour it is shut and one it is not
+- Do not offer or list a runway without `useRunwaysShut`, or say one is OPEN: the register is as old as its last bulletin
 - Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)
