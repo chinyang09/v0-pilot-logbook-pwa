@@ -66,16 +66,17 @@ export function aircraftHistory(flights: readonly FlightLog[], registration: str
 }
 
 /** Every aeroplane flown, by registration key, as its row says it: "Flown 8× · 23 Dec 26". One pass, for a list. */
-export function flownByAircraft(flights: readonly FlightLog[]): Map<string, string> {
+export function flownByAircraft(flights: readonly FlightLog[], dayOf: (f: FlightLog) => string = (f) => f.date): Map<string, string> {
   const seen = new Map<string, { n: number; last: string }>()
   for (const f of flights) {
     if (f.deletedAt != null || !f.aircraftReg || getEntryType(f) !== "flight" || !isFlownFlight(f)) continue
     const key = normalizeRegistration(f.aircraftReg)
     const s = seen.get(key)
-    if (!s) seen.set(key, { n: 1, last: f.date })
+    if (!s) seen.set(key, { n: 1, last: dayOf(f) })
     else {
       s.n++
-      if (f.date > s.last) s.last = f.date
+      const day = dayOf(f)
+      if (day > s.last) s.last = day
     }
   }
   return new Map([...seen].map(([key, s]) => [key, `Flown ${s.n}× · ${formatDay(s.last, { weekday: false })}`]))

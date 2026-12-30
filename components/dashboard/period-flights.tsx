@@ -1,5 +1,6 @@
 "use client"
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import Link from "next/link"
 import { ChevronRight, ArrowUpRight } from "lucide-react"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
@@ -47,12 +48,13 @@ export function PeriodFlights({
   className?: string
 }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const { selectedId, setSelectedId } = useDetailPanel()
   const isDesktop = useIsDesktop()
 
   const shown = flights.slice(0, MAX_ROWS)
   // "16 Apr", and room for "16 Apr 25" where one is not this year's.
-  const days = shown.map((f) => formatYMDShort(f.date))
+  const days = shown.map((f) => formatYMDShort(dayOf(f)))
   const dayWidth = days.some((d) => d.length > 6) ? "w-16" : "w-12"
 
   return (

@@ -17,6 +17,7 @@
 "use client";
 
 import { formatDay } from "@/lib/utils/date";
+import { shownClock, shownDay } from "@/lib/utils/shown-time";
 import { Trash2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -83,6 +84,8 @@ function fieldLabel(field: string, authority: LogbookAuthority): string {
   const category = TIME_CATEGORIES.find((c) => c.field === field);
   return category ? categoryLabel(category, authority).label : flightFieldLabel(field);
 }
+
+const CLOCK_FIELDS = new Set(["outTime", "offTime", "onTime", "inTime", "scheduledOut", "scheduledIn", "reportTime"]);
 
 const TOLDG_FIELDS = [
   "dayTakeoffs",
@@ -268,11 +271,7 @@ function DayNightFlag({
               eventUtc={isTakeoff ? (ctx?.offUtc ?? ctx?.outUtc) : (ctx?.onUtc ?? ctx?.inUtc)}
               sunriseUtc={isTakeoff ? ctx?.depSunriseUtc : ctx?.arrSunriseUtc}
               sunsetUtc={isTakeoff ? ctx?.depSunsetUtc : ctx?.arrSunsetUtc}
-              zulu={displayPrefs?.useZuluTime ?? true}
-              clockSeparator={displayPrefs?.clockSeparator}
-              tzOffsetHours={
-                (isTakeoff ? ctx?.depTzOffset : ctx?.arrTzOffset) ?? 0
-              }
+              clock={(t) => shownClock(sector?.date ?? "", t, displayPrefs)}
               // Sits on the header row, so the control is reachable without
               // scrolling past the graphic on a phone.
               action={agreed ? (
@@ -457,8 +456,14 @@ export function ImportFlightCard({
     CHROME_FIELDS.has(field) &&
     !(field === "scheduledOut" && flight.outTime) &&
     !(field === "scheduledIn" && flight.inTime);
+  // The day and the clock times as the card itself writes them; a new date that
+  // is the same day on the pilot's clock is no change to read.
+  const dayWith = (date: string, side: "from" | "to") =>
+    shownDay({ date, outTime: diffs.get("outTime")?.[side] || flight.outTime, scheduledOut: diffs.get("scheduledOut")?.[side] || flight.scheduledOut }, displayPrefs?.useZuluTime ?? true);
+  const said = (field: string, v: string, side: "from" | "to") =>
+    !v ? "" : field === "date" ? formatDay(dayWith(v, side)) : CLOCK_FIELDS.has(field) ? shownClock(flight.date, v, displayPrefs) : v;
   const extraChanges = changes.filter(
-    (c) => !shownInSlot(c.field) && !HIDDEN_FIELDS.has(c.field)
+    (c) => !shownInSlot(c.field) && !HIDDEN_FIELDS.has(c.field) && !(c.field === "date" && c.from && dayWith(c.from, "from") === dayWith(c.to, "to"))
   );
 
   const selectable = typeof onCheckedChange === "function";
@@ -537,9 +542,9 @@ export function ImportFlightCard({
                 {fieldLabel(c.field, authority)}
               </span>
               <span className="text-muted-foreground line-through decoration-muted-foreground/60">
-                {(c.field === "date" ? formatDay(c.from) : c.from) || "—"}
+                {said(c.field, c.from, "from") || "—"}
               </span>
-              <span className="font-semibold text-primary">{c.field === "date" ? formatDay(c.to) : c.to || "None"}</span>
+              <span className="font-semibold text-primary">{said(c.field, c.to, "to") || "None"}</span>
             </span>
           ))}
         </div>

@@ -10,7 +10,8 @@ import { motion } from "framer-motion";
 import type { FlightLog } from "@/lib/db";
 import { FlightCardBody } from "@/components/flight-card-body";
 import { SignatureMark } from "@/components/signature-mark";
-import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
+import { shownClock } from "@/lib/utils/shown-time";
+import { formatHHMMDisplay } from "@/lib/utils/time";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import { setMenuOpen } from "@/lib/utils/menu-lock";
 import { useBackDismiss } from "@/hooks/use-back-dismiss";
@@ -208,7 +209,7 @@ export function FlightContextPreview({
 
   if (typeof document === "undefined") return null;
 
-  const clock = (t?: string) => (t ? formatClockDisplay(t, displayPrefs?.clockSeparator) : "—");
+  const clock = (t?: string) => shownClock(flight.date, t, displayPrefs, flight.outTime) || "—";
   const dur = (t?: string) => (t && t !== "00:00" ? formatHHMMDisplay(t, displayPrefs?.timeFormat) : "—");
 
   const locked = !!flight.isLocked;
@@ -219,6 +220,8 @@ export function FlightContextPreview({
   // the screen, the card no taller than leaves room for the row.
   const vw = window.innerWidth;
   const vh = window.innerHeight;
+  // Five in a row: smaller where the screen is not as wide as they are.
+  const tile = Math.min(ACTION_TILE_PX, (vw - MARGIN - 8 * (items.length - 1)) / items.length);
   const maxCard = vh - MARGIN * 2 - GAP - ACTION_TILE_PX;
   const restH = Math.min(height ?? anchor.height, maxCard);
   const restTop = Math.max(MARGIN, (vh - (restH + GAP + ACTION_TILE_PX)) / 2);
@@ -366,7 +369,7 @@ export function FlightContextPreview({
               initial={{ scale: 0.5, opacity: 0 }}
               animate={open ? { scale: 1, opacity: 1 } : { scale: 0.85, opacity: 0 }}
               transition={open ? { ...POP_SPRING, delay: 0.12 + i * 0.03 } : { duration: 0.1, ease: "easeOut" }}
-              style={{ width: ACTION_TILE_PX, height: ACTION_TILE_PX, touchAction: "manipulation" }}
+              style={{ width: tile, height: tile, touchAction: "manipulation" }}
               className={actionTileClass}
             >
               {a.icon}

@@ -8,6 +8,7 @@
  * to against what the commander may use. What is asked is why; the rest is known.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
 import { Share, Trash2 } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
@@ -44,6 +45,7 @@ const MIN = 60_000
 
 export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; kind: DiscretionKind; onDone: () => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const { flights } = useDeckFlights()
   const { allDutyPeriods, isLoading } = useFDPData()
   const landings = useLiveLandings()
@@ -118,7 +120,7 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
   return (
     <DetailFormPanel
       title="Commander’s Discretion"
-      description={[names, formatDay(legs[0]?.date ?? holder.date)].filter(Boolean).join(" · ")}
+      description={[names, formatDay(dayOf(legs[0] ?? holder))].filter(Boolean).join(" · ")}
       dirty={dirty}
       canSave={!!reason && !saving}
       saving={saving}

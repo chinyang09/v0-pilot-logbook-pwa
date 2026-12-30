@@ -11,6 +11,8 @@
  */
 
 import { useState } from "react"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { shownClock } from "@/lib/utils/shown-time"
 import { TimePicker } from "@/components/time-picker"
 
 export function TimeRow({
@@ -21,7 +23,7 @@ export function TimeRow({
   description,
   placeholder = "Select",
   duration = false,
-  shown = value,
+  shown: says,
   zone,
 }: {
   label: string
@@ -39,6 +41,9 @@ export function TimeRow({
   zone?: string
 }) {
   const [open, setOpen] = useState(false)
+  const { display } = usePreferences().preferences
+  // Written as every other clock is; the wheels and what is stored stay 24-hour.
+  const shown = says ?? (duration ? value : shownClock("2000-01-01", value, { ...display, useZuluTime: false, timeFormat: zone && zone !== "UTC" ? display.timeFormat : "24h" }, null, "UTC"))
   return (
     <>
       <button

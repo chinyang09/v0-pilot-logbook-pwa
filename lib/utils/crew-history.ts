@@ -21,7 +21,9 @@ import { isSamePersonName, normalize } from "@/lib/utils/parsers/shared/name-nor
 
 export interface FlightTogether {
   flightId: string
+  /** The UTC day it is kept under; `outTime` is what `shownDay` moves it by. */
   date: string
+  outTime?: string
   flightNumber: string
   /** "WSSS-VTCC" */
   route: string
@@ -63,6 +65,7 @@ export function crewFlight(f: CrewFlight): FlightTogether {
   return {
     flightId: f.id,
     date: f.date,
+    outTime: f.outTime || f.scheduledOut || "",
     flightNumber: f.flightNumber || "",
     route: [f.departureIcao || f.departureIata, f.arrivalIcao || f.arrivalIata].filter(Boolean).join("-"),
   }

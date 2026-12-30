@@ -177,6 +177,8 @@ export function experienceOf(
   before: readonly BroughtForward[],
   today: string,
   typeOf: (f: FlightLog) => string,
+  /** The day a flight is SAID to be on (`shownDay`); what it counts toward is its UTC date. */
+  dayOf: (f: FlightLog) => string = (f) => f.date,
 ): Experience {
   const logged = emptySum()
   const year = emptySum()
@@ -231,19 +233,19 @@ export function experienceOf(
       if (!type) continue
       const key = type.toUpperCase()
       let a = approaches.get(key)
-      if (!a) approaches.set(key, (a = { type, total: 0, year: 0, last: f.date }))
+      if (!a) approaches.set(key, (a = { type, total: 0, year: 0, last: dayOf(f) }))
       a.total++
       if (inYear) a.year++
-      a.last = later(a.last, f.date)
+      a.last = later(a.last, dayOf(f))
     }
     if (landings > 0) lastLanding = later(lastLanding, f.date)
-    if (sum.counts.autolands > 0) lastAutoland = later(lastAutoland, f.date)
+    if (sum.counts.autolands > 0) lastAutoland = later(lastAutoland, dayOf(f))
     const type = typeOf(f)
     if (type) {
       const t = typeRow(type)
       addSum(t, sum)
       if (inYear) t.recentBlock += sum.hours.block
-      t.last = later(t.last, f.date)
+      t.last = later(t.last, dayOf(f))
     }
     const picus = sum.hours.picusTime
     if (picus > 0) {

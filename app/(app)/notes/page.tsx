@@ -7,6 +7,7 @@
  * A place opens in the detail panel: the way out, the way back, the airport.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { ChevronRight, NotebookPen } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
@@ -54,6 +55,7 @@ function NotesPage() {
   // By PLACE, as the page is: "Xi'an", not "Xi'an Xianyang International Airp…". Either finds it.
   const cityOf = useCallback((icao: string) => placeName(icao, airports.get(icao)?.city, airports.get(icao)?.name).replace(/^[A-Z]{4}$/, ""), [airports])
   const { code } = useAirportCode()
+  const dayOf = useFlightDay()
   const nameOf = useCallback((icao: string) => `${airports.get(icao)?.iata ?? ""} ${cityOf(icao)} ${airports.get(icao)?.name ?? ""}`, [airports, cityOf])
   const listed = useMemo(() => (today ? listedPlaces(places, today) : places), [places, today])
   const found = useMemo(() => searchPlaces(query.trim() ? places : listed, query, nameOf), [places, listed, query, nameOf])
@@ -104,7 +106,7 @@ function NotesPage() {
       {p.next && (
         <span className="shrink-0 text-right text-[12px] leading-snug tabular-nums text-muted-foreground">
           <span className="block font-medium text-foreground">{p.next.flightNumber}</span>
-          {formatDay(p.next.date, { weekday: false, year: false })}
+          {formatDay(dayOf(p.next), { weekday: false, year: false })}
         </span>
       )}
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

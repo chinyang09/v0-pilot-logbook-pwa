@@ -46,6 +46,9 @@ import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import type { ScheduleEntry } from "@/types/entities/roster.types"
+import { isWholeDayDuty } from "@/lib/utils/roster/duty-runs"
+import { shownClock, shownDay, type ShownClock } from "@/lib/utils/shown-time"
 import { formatDay, formatStamp, formatYMDMedium } from "@/lib/utils/date"
 import { showToast } from "@/lib/utils/undo-toast"
 import { LIST_ITEM_TRANSITION } from "@/lib/motion"
@@ -88,6 +91,7 @@ type Binned = {
   deletedAt: number
   /** What the row shows. A flight gets the shared card body; the rest are text. */
   flight?: FlightLog
+  duty?: ScheduleEntry
   title?: string
   subtitle?: string
   /** What the detail panel lists — label, value — beyond the row. */
@@ -232,28 +236,41 @@ async function loadBinned(): Promise<Binned[]> {
       id: d.id,
       kind: "duty",
       deletedAt: d.deletedAt ?? 0,
+      duty: d,
       title: d.dutyCode || DUTY_TYPE_LABEL[d.dutyType],
-      subtitle: [
-        d.date ? formatDay(d.date) : null,
-        d.reportTime && d.debriefTime ? `${d.reportTime}–${d.debriefTime}Z` : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      details: filled([
-        ["Code", d.dutyCode],
-        ["Type", DUTY_TYPE_LABEL[d.dutyType]],
-        ["Date", d.date ? formatYMDMedium(d.date) : null],
-        ["Window (UTC)", d.reportTime && d.debriefTime ? `${d.reportTime} – ${d.debriefTime}` : null],
-      ]),
+      details: [],
     })),
   ]
   return all.sort((a, b) => b.deletedAt - a.deletedAt)
 }
 
+/** A duty's own words, on the clock the pilot reads now: the rows were read before the settings were. */
+function withDutyTimes(row: Binned, display: ShownClock): Binned {
+  const d = row.duty
+  if (!d) return row
+  const timed = d.reportTime && d.debriefTime && !isWholeDayDuty(d)
+  const day = !d.date ? null : timed ? shownDay({ date: d.date, outTime: d.reportTime }, display.useZuluTime ?? true) : d.date
+  const window = timed
+    ? [d.reportTime, d.debriefTime].map((t) => shownClock(d.date, t, display, d.reportTime)).join("–")
+    : null
+  return {
+    ...row,
+    subtitle: [day ? formatDay(day) : null, window].filter(Boolean).join(" · "),
+    details: filled([
+      ["Code", d.dutyCode],
+      ["Type", DUTY_TYPE_LABEL[d.dutyType]],
+      ["Date", day ? formatYMDMedium(day) : null],
+      ["Window", window],
+    ]),
+  }
+}
+
 export default function RecentlyDeletedPage() {
   const { isReady } = useDBReady()
   const { preferences } = usePreferences()
-  const [rows, setRows] = useState<Binned[] | null>(null)
+  const [loaded, setRows] = useState<Binned[] | null>(null)
+  const { display } = preferences
+  const rows = useMemo(() => loaded?.map((r) => withDutyTimes(r, display)) ?? null, [loaded, display])
 
   // Sweep the expired FIRST, then read what's left, so a row whose window has
   // closed is never offered as restorable.
@@ -262,8 +279,8 @@ export default function RecentlyDeletedPage() {
     let cancelled = false
     Promise.all(Object.values(OPS).map((op) => op.purgeExpired()))
       .then(() => loadBinned())
-      .then((loaded) => {
-        if (!cancelled) setRows(loaded)
+      .then((binned) => {
+        if (!cancelled) setRows(binned)
       })
       .catch((error) => {
         console.error("[RecentlyDeleted] Load failed:", error)

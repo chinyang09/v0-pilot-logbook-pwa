@@ -1,5 +1,9 @@
 "use client";
 
+import { shownClock, type ShownClock } from "@/lib/utils/shown-time";
+import { ClockText } from "@/components/ui/clock-text";
+import { formatInstant } from "@/lib/utils/tz-format";
+import { useFlightDay } from "@/hooks/use-flight-day";
 import { pilotRemarks } from "@/lib/utils/remarks";
 import { CODE_INPUT_PROPS } from "@/lib/utils/input-props";
 import { FormSection } from "@/components/ui/form-section";
@@ -168,7 +172,7 @@ function sameFlightNumber(a: string | undefined, b: string | undefined, airline:
 function lookupSummary(
   state: FlightLookupState,
   airportPref: DisplayPreferences["airportIdentifier"],
-  clockSeparator: DisplayPreferences["clockSeparator"]
+  display: ShownClock
 ): string[] {
   const day = formatDay(state.date);
   if (state.status === "loading") return [`Looking up ${state.number}…`];
@@ -176,7 +180,7 @@ function lookupSummary(
   if (state.status === "failed") return ["The lookup is unavailable right now", "try again later"];
   const s = state.suggestion;
   const code = (a: FlightSuggestion["origin"]) => (a ? getAirportDisplayCode(a.icao, a.iata, airportPref) : "?");
-  const clock = (iso: string | null) => (iso ? `${formatClockDisplay(iso.slice(11, 16), clockSeparator)}Z` : "");
+  const clock = (iso: string | null) => (iso ? formatInstant(Date.parse(iso), display) : "");
   const times = [clock(s.scheduledDeparture), clock(s.scheduledArrival)].filter(Boolean).join("–");
   const route = `${code(s.origin)} → ${code(s.destination)}`;
   if (s.basis === "usual") {
@@ -713,6 +717,7 @@ function TimeRow({
   // A derived value is in force, so its local time is shown beside it (muted,
   // like the UTC) rather than NOW — the Report row read "20:55 UTC | NOW"
   // under rows that each carried both clocks.
+  const { display } = usePreferences().preferences;
   const localValue = utcToLocal(hasValue ? utcValue : hasDerived ? derived! : "", timezoneOffset);
   // NOW sits OVER the local column while the row is empty (the owner's
   // choice): the row keeps its height and its two columns, and the picker's
@@ -814,7 +819,7 @@ function TimeRow({
           >
             <span className={valueClass}>
               {hasValue || hasDerived
-                ? formatClockDisplay(localValue, clockSeparator)
+                ? <ClockText text={shownClock("2000-01-01", localValue, { ...display, useZuluTime: false }, null, "UTC")} />
                 : formatClockDisplay("--:--", clockSeparator, "--:--")}
             </span>
             <span className="text-xs text-muted-foreground">{tzLabel}</span>
@@ -1081,6 +1086,7 @@ function FlightFormImpl({
   const { personnel } = usePersonnel();
   const { preferences } = usePreferences();
   const clockSeparator = preferences.display.clockSeparator;
+  const flightDay = useFlightDay();
   const authority = preferences.logging.authority;
   const [, setIsSubmitting] = useState(false);
   const [activeTimePicker, setActiveTimePicker] = useState<string | null>(null);
@@ -2304,7 +2310,7 @@ function FlightFormImpl({
   // landings nothing on screen named the flight being edited.
   const headerTitle = useMemo(() => {
     if (getEntryType(formData) === "simulator") {
-      return [formData.simSessionCode || "Simulator", formData.date ? formatDay(formData.date, { weekday: false }) : ""].filter(Boolean).join(" · ");
+      return [formData.simSessionCode || "Simulator", formData.date ? formatDay(flightDay(formData), { weekday: false }) : ""].filter(Boolean).join(" · ");
     }
     // One code an airport in the bar, whichever the pilot reads: both would not fit.
     const titleCode = (icao?: string, iata?: string) => getAirportDisplayCode(icao, iata, airportPref === "iata" ? "iata" : "icao");
@@ -2314,9 +2320,9 @@ function FlightFormImpl({
         : titleCode(formData.departureIcao || formData.arrivalIcao, formData.departureIata || formData.arrivalIata);
     return (
       [formData.flightNumber, route].filter(Boolean).join(" · ") ||
-      (formData.date ? formatDay(formData.date, { weekday: false }) : "Flight")
+      (formData.date ? formatDay(flightDay(formData), { weekday: false }) : "Flight")
     );
-  }, [formData, airportPref]);
+  }, [formData, airportPref, flightDay]);
   useFlatGround("detail");
   const {
     titleRef: identityEndRef,
@@ -3064,7 +3070,7 @@ function FlightFormImpl({
           {lookupState && (
             <div className="px-4 py-2.5 row-divider" role="status">
               <p className="text-sm text-muted-foreground">
-                {lookupSummary(lookupState, preferences.display.airportIdentifier, clockSeparator).map((part, i) => (
+                {lookupSummary(lookupState, preferences.display.airportIdentifier, preferences.display).map((part, i) => (
                   // Each part keeps together; the line breaks after a "·", so
                   // a registration or a route never splits across lines.
                   <Fragment key={i}>

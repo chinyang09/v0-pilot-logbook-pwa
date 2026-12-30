@@ -10,6 +10,7 @@
  * is not said again. What can be done is an action circle, not a row.
  */
 
+import { shownDay } from "@/lib/utils/shown-time"
 import * as React from "react"
 import { markDeckReturn } from "@/hooks/use-deck-return"
 import { useRouter } from "next/navigation"
@@ -636,7 +637,7 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
           </span>
         </span>
         <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground" suppressHydrationWarning data-morph={`crew-last-${crewKey(m)}`}>
-          {m.last ? `${m.count}× · ${shortDay(m.last.date)}` : "New"}
+          {m.last ? `${m.count}× · ${shortDay(shownDay(m.last, brief.display?.useZuluTime ?? true))}` : "New"}
         </span>
         {m.personId && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />}
       </Box>

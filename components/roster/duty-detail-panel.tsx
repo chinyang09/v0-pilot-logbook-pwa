@@ -35,6 +35,7 @@ import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types";
 import { cn } from "@/lib/utils";
 import { isValidHHMM } from "@/lib/utils/time";
 import { formatDay, formatDayRange, formatLocalYMD, parseYMDLocal } from "@/lib/utils/date";
+import { shownHours, storedHours } from "@/lib/utils/shown-time";
 import { stationLocal } from "@/lib/utils/station-local";
 import { dutiesOnDays, homeDayOf, knownCodes, utcDateFor, type KnownCode } from "@/lib/utils/roster/stand-down";
 import { showUndoToast } from "@/lib/utils/undo-toast";
@@ -92,17 +93,15 @@ interface DutyFields {
   end: string;
 }
 
-function fieldsOf(entries: readonly ScheduleEntry[], defaultDate?: string): DutyFields {
+/** The form's fields, its days and hours on the pilot's own clock (`shownHours`). */
+function fieldsOf(entries: readonly ScheduleEntry[], defaultDate: string | undefined, zulu: boolean): DutyFields {
   const first = entries[0];
   const day = first?.date ?? defaultDate ?? homeDayOf(Date.now());
   return {
-    from: day,
-    to: entries[entries.length - 1]?.date ?? day,
     dutyType: first?.dutyType ?? "standby",
     dutyCode: first?.dutyCode ?? "",
     description: first?.dutyDescription ?? "",
-    start: first?.reportTime ?? "",
-    end: first?.debriefTime ?? "",
+    ...shownHours({ from: day, to: entries[entries.length - 1]?.date ?? day, start: first?.reportTime ?? "", end: first?.debriefTime ?? "" }, zulu || (!!first && !HAS_WINDOW.has(first.dutyType))),
   };
 }
 
@@ -144,14 +143,17 @@ export function DutyDetailPanel({
   onRemoveDay?: (entry: ScheduleEntry) => void;
 }) {
   const isNew = entries.length === 0;
-  const base = useMemo(() => fieldsOf(entries, defaultDate), [entries, defaultDate]);
-  const { values, set, reset, dirty } = useDraft(base);
   const { display } = usePreferences().preferences;
+  const zulu = display.useZuluTime;
+  const base = useMemo(() => fieldsOf(entries, defaultDate, zulu), [entries, defaultDate, zulu]);
+  const { values, set, reset, dirty } = useDraft(base);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { from, to, dutyType, dutyCode, description, start, end } = values;
   const wantsWindow = HAS_WINDOW.has(dutyType);
+  // As it is stored, in UTC: what everything below the form works from.
+  const utc = useMemo(() => storedHours({ from, to, start, end }, zulu || !wantsWindow), [from, to, start, end, zulu, wantsWindow]);
   const dayCount = daysBetween(from, to).length;
 
   // The company's own codes for this kind of duty, off the roster held.
@@ -162,19 +164,20 @@ export function DutyDetailPanel({
     if (!wantsWindow || !c.start || !c.end) return;
     // The code's hours are the company's local ones ("0600L"): the day chosen
     // stays the day AT HOME, and From goes to the UTC date of that start.
-    const homeDay = isValidHHMM(start) && from ? homeDayOf(Date.parse(`${from}T${start}:00Z`)) : from;
+    const homeDay = isValidHHMM(start) && from ? homeDayOf(Date.parse(`${utc.from}T${utc.start}:00Z`)) : from;
+    const first = homeDay ? utcDateFor(homeDay, c.start) : "";
+    const hours = shownHours({ from: first, to: first && formatLocalYMD(addDays(first, dayCount - 1)), start: c.start, end: c.end }, zulu);
     if (homeDay && to >= from) {
-      const first = utcDateFor(homeDay, c.start);
-      set("from", first);
-      set("to", formatLocalYMD(addDays(first, dayCount - 1)));
+      set("from", hours.from);
+      set("to", hours.to);
     }
-    set("start", c.start);
-    set("end", c.end);
+    set("start", hours.start);
+    set("end", hours.end);
   };
-  // What the window is on the clock at home, with its day.
+  // What the window is on the clock at home, with its day, where the form is in another.
   const atHome = (time: string, nextDay: boolean) =>
-    from && isValidHHMM(time)
-      ? (stationLocal(Date.parse(`${from}T${time}:00Z`) + (nextDay ? 86_400_000 : 0), { offsetHours: 8, code: "WSSS", home: true }, { ...display, useZuluTime: true }) ?? undefined)
+    utc.from && isValidHHMM(time)
+      ? (stationLocal(Date.parse(`${utc.from}T${time}:00Z`) + (nextDay ? 86_400_000 : 0), { offsetHours: 8, code: "WSSS", home: true }, display) ?? undefined)
       : undefined;
 
   // Leave or a day off is INSTEAD of what was rostered then, and any duty
@@ -189,10 +192,10 @@ export function DutyDetailPanel({
       const others = all.filter((e) => !entries.some((own) => own.id === e.id));
       if (NOT_WORKING.has(dutyType)) return dutiesOnDays(flights, others, from, to, timesOn);
       if (dutyType === "backup") return [];
-      const at = (day: string) => (wantsWindow && isValidHHMM(start) ? homeDayOf(Date.parse(`${day}T${start}:00Z`)) : day);
-      return dutiesOnDays([], others.filter(isOpenDay), at(from), at(to), timesOn);
+      const at = (day: string) => (wantsWindow && isValidHHMM(utc.start) ? homeDayOf(Date.parse(`${day}T${utc.start}:00Z`)) : day);
+      return dutiesOnDays([], others.filter(isOpenDay), at(utc.from), at(utc.to), timesOn);
     },
-    [dutyType, wantsWindow, start, moved, flights, all, entries, from, to, timesOn],
+    [dutyType, wantsWindow, utc, moved, flights, all, entries, from, to, timesOn],
   );
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 
@@ -219,16 +222,16 @@ export function DutyDetailPanel({
     setSaving(true);
     setError(null);
     try {
-      // Times are UTC, the same frame the parser writes and everything
-      // downstream reads.
+      // Stored in UTC, the same frame the parser writes and everything
+      // downstream reads, whatever clock the form is in.
       const fields = {
         dutyType,
         dutyCode: dutyCode.trim().toUpperCase(),
         dutyDescription: description.trim() || undefined,
-        reportTime: wantsWindow && start ? start : undefined,
-        debriefTime: wantsWindow && end ? end : undefined,
+        reportTime: wantsWindow && utc.start ? utc.start : undefined,
+        debriefTime: wantsWindow && utc.end ? utc.end : undefined,
       };
-      const plan = planDutyPeriod({ editing: entries, all, from, to, fields });
+      const plan = planDutyPeriod({ editing: entries, all, from: utc.from, to: utc.to, fields });
       let firstId = plan.firstId;
       for (const u of plan.updates) {
         if (!(await updateScheduleEntry(u.id, u.patch))) throw new Error("Duty not found");
@@ -242,7 +245,7 @@ export function DutyDetailPanel({
           crew: [],
           importedAt: Date.now(),
         });
-        if (day === from) firstId = created.id;
+        if (day === utc.from) firstId = created.id;
       }
       for (const id of plan.deletes) await deleteScheduleEntry(id);
       if (!firstId) throw new Error("Nothing saved");
@@ -372,13 +375,14 @@ export function DutyDetailPanel({
       )}
 
       {wantsWindow && (
-        <FormSection title={dayCount > 1 ? "Window Each Day (UTC)" : "Window (UTC)"}>
-          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} description={atHome(start, false)} required={!HOURS_OPTIONAL.has(dutyType)} />
+        <FormSection title={`${dayCount > 1 ? "Window Each Day" : "Window"}${zulu ? " (UTC)" : ""}`}>
+          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} zone={zulu ? "UTC" : "Local"} description={atHome(utc.start, false)} required={!HOURS_OPTIONAL.has(dutyType)} />
           <TimeRow
             label="End"
             value={end}
             onChange={(v) => set("end", v)}
-            description={atHome(end, isValidHHMM(start) && end <= start)}
+            zone={zulu ? "UTC" : "Local"}
+            description={atHome(utc.end, isValidHHMM(utc.start) && utc.end <= utc.start)}
             required={!HOURS_OPTIONAL.has(dutyType)}
           />
         </FormSection>

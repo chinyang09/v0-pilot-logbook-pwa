@@ -241,7 +241,7 @@ export interface LogbookMonth {
   /** Their scheduled block, minutes — what the month's flying comes to once they are flown. */
   rosteredMinutes: number
   /** Past sectors with no times, the last 90 days — the oldest first. */
-  unlogged: Array<{ id: string; flight: string; date: string }>
+  unlogged: Array<{ id: string; flight: string; date: string; scheduledOut?: string }>
 }
 
 /**
@@ -259,7 +259,7 @@ export function logbookMonth(flights: readonly FlightLog[], atMs: number, todayU
   const aheadFrom = uptoDay && uptoDay > todayUtc ? uptoDay : todayUtc
   for (const f of flights) {
     if (!f.date || f.deletedAt) continue
-    if (f.date >= from && isUnloggedPast(f, todayUtc)) out.unlogged.push({ id: f.id, flight: f.flightNumber || "", date: f.date })
+    if (f.date >= from && isUnloggedPast(f, todayUtc)) out.unlogged.push({ id: f.id, flight: f.flightNumber || "", date: f.date, scheduledOut: f.scheduledOut })
     if (!f.date.startsWith(month) || !isOperatedFlight(f)) continue
     if (f.outTime && f.inTime) {
       if (uptoDay && f.date > uptoDay) continue

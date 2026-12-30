@@ -82,6 +82,8 @@ export interface SearchKnowledge {
   placesOf?: (icao: string) => readonly (string | null | undefined)[]
   /** The crew card a seat names, as the card spells it (a report cuts a name to 20 letters). */
   cardNameOf?: (id: string | undefined, name: string | undefined) => string | null
+  /** The day a flight is shown on, where the pilot's clock is not UTC: "31 Dec" finds it as well as the date it is kept under. */
+  dayOf?: (f: FlightLog) => string
   /** Today (UTC): a past sector with no times is found by "not logged". */
   todayUtc?: string
 }
@@ -127,7 +129,7 @@ export function flightSearchFields(f: FlightLog, known: SearchKnowledge = {}): S
   add(f.entryType)
   add(f.simSessionCode)
   if (f.entryType === "simulator" || f.isSimulator) own.add("sim")
-  for (const d of dateForms(f.date ?? "")) own.add(d)
+  for (const d of dateForms(known.dayOf?.(f) ?? f.date ?? "")) own.add(d)
 
   for (const icao of [f.departureIcao, f.arrivalIcao]) {
     if (icao) for (const name of known.placesOf?.(icao) ?? []) place(name)

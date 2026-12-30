@@ -541,6 +541,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
   ) {
     const { preferences } = usePreferences();
     const newFlightPilotFlying = preferences.logging.newFlightPilotFlying;
+    const zulu = preferences.display.useZuluTime ?? true;
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     // "Home" for the logbook is TODAY, not the top: the top is the furthest
@@ -572,7 +573,7 @@ export const FlightList = forwardRef<FlightListRef, FlightListProps>(
 
     // Generate FastScroll items from flights (year-based)
     // Flights and (with the Duties toggle on) the roster's duties, one list.
-    const rows = useMemo<LogbookRow[]>(() => buildLogbookRows(flights, duties ?? []), [flights, duties]);
+    const rows = useMemo<LogbookRow[]>(() => buildLogbookRows(flights, duties ?? [], zulu), [flights, duties, zulu]);
     const fastScrollItems = useMemo(() => generateFlightYearItems(rows), [rows]);
     const hasYearRail = fastScrollItems.length > 1;
 

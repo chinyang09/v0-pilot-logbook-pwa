@@ -105,6 +105,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
 | `lib/utils/roster/__tests__/stand-down.test.ts`, `lib/utils/__tests__/sector-picks.test.ts`, `calendar-period.test.ts` | leave onto a rostered day, on the owner's own roster: the day at HOME, a trip taken whole, never a sector flown, signed or locked; the company's codes by use; a standby's UTC date; a captain or aeroplane picked for one sector and which others are offered it, through the real stores; a calendar month or year, running and over, across New Year |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
+| `lib/utils/__tests__/shown-time.test.ts` | a stored time and its day on the pilot's own clock, over midnight, New Year and a clock change; the logbook's rows and search by the day shown; a duty edited in local time stored as it was, in five zones |
 | `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
@@ -6267,9 +6268,22 @@ Two of them are easy to conflate:
   `formatClockDisplay`.
 
 A duration always keeps its colon regardless of the setting, because `400`
-cannot be read as four hours. Anything showing a point in time (out/off/on/in,
-the sun timeline, the flight form's time rows) must go through
-`formatClockDisplay` so one setting governs the whole app.
+cannot be read as four hours.
+
+**A stored time is SHOWN on the pilot's clock, its day with it**
+(`lib/utils/shown-time.ts`, 31 Dec 2026; the owner: "Logbook is not follow
+setting preferences. Tried changing to not using Zulu time, it stayed on Zulu").
+The logbook card printed the stored UTC with a fixed "Z", under a calendar that
+had the same flight on its local day.
+
+| | |
+|---|---|
+| `shownClock(date, hhmm, display, from?)` | one stored "HH:MM" as Settings has it: Zulu, local (the phone's zone, as the Flight Deck's), 24 or 12 hours, colon or none |
+| `shownDay(row, zulu)`, `useFlightDay()` | the day a flight is ON: TR135, off blocks 1740Z on the 29th, is the 30th at 0140. Every page that names a flight's day asks it: the card, its history, crew, aircraft, Summary's list, Discrepancies, Notes, the import |
+| the list | a row's `date` is the day its card shows (`buildLogbookRows(…, zulu)`), so the calendar, a tap on a day, the year rail and the search ("31 Dec") agree with what is printed |
+| a duty's form | is in that clock too (`shownHours` / `storedHours`): 0600 on the 30th is edited so, and stored 2200Z on the 29th. "+1" is the day after on the clock it is read in |
+| stays UTC | what is stored; what a day COUNTS toward (a period, a limit, a year's total); the exports, a flight shared as text and the signer's page, which say so; the flight form, which has both clocks a row |
+| Zulu | 24-hour with its Z whatever the 12-hour setting (`formatInstant`): "04:35 PM" has no Z and reads as local. Settings says so |
 
 `runwayLength` (`ft` / `m`, Settings › Display › Runway Length, schema 7)
 goes through `formatRunwayLength` — the airport card and the briefing's
@@ -8991,7 +9005,8 @@ When making changes, be aware of these high-impact files:
 **Formatting & chrome:**
 - Do not build a date with `toLocaleDateString` or an `Intl.DateTimeFormat` of your own — every day a pilot reads is `formatDay` / `formatDayAt` / `formatStamp` (`Fri, 27 Nov 26`), with parts dropped where there is no room, never reordered. Month-first crept back in one page at a time, through `en-US` formatters and the device locale
 - Do not drop the year of a past day because the last one flown was recent — `formatYMDShort`; and do not call twelve months "this year"
-- Do not format a clock time with `formatHHMMDisplay` — that is for durations (which always keep their colon). Points in time go through `formatClockDisplay` so `clockSeparator` governs them all
+- Do not format a clock time with `formatHHMMDisplay` — that is for durations (which always keep their colon). A point in time goes through `shownClock` / `formatInstant`; `formatClockDisplay` is only for a clock already settled (a UTC column, a wheel)
+- Do not print a stored time with a "Z" typed after it, or a flight's stored `date` as the day it was flown — `shownClock`, `shownDay`; the two together, or a local 0140 stands under the day before
 - Do not use a flat `bg-black/50` for a modal overlay — use `MODAL_SCRIM`; black at 50% is invisible over a dark app and turns the light theme into grey mush
 - Do not add the sidebar's floating-strip treatment to only one morph — `DesktopPillMorph` and `MobilePillMorph` must both float the toggle/sync strip over the nav with `topInset`, or the scroll-under silently works on desktop and not on a phone. And keep the dissolve mask on the blob overlay as well as the nav (on the OUTER, untranslated element), or the blob stays solid in a band where its own row has faded out
 - Do not re-enable the native scrollbar on an app scroller — iOS draws its indicator across the scroller's whole box, i.e. from the screen edge over the status bar. Scrollers carry `scrollbar-hide` + `components/ui/scroll-indicator.tsx` as the FIRST CHILD; it draws the same affordance inset to `--chrome-top` / `--nav-bottom-offset`, so it starts below the action buttons like a native scroll view's `scrollIndicatorInsets` while content still scrolls under the chrome. At either end it must **compress against the end of its track**, not ride the rubber-band: progress is clamped so the thumb is already parked, and the overscroll distance squashes it (asymptotically, so a hard fling never collapses it to nothing)

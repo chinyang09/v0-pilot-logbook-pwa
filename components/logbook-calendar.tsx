@@ -1191,7 +1191,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
             )}
           >
             <Briefcase className="size-3.5" aria-hidden />
-            Duties
+            <span className="max-[350px]:hidden">Duties</span>
           </ChoicePicker>
         </div>
       </div>

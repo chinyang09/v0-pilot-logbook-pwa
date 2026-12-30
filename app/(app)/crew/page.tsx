@@ -1,5 +1,6 @@
 "use client";
 
+import { useFlightDay } from "@/hooks/use-flight-day";
 import type React from "react";
 import { recentlyFlownKeys } from "@/lib/utils/recently-used";
 import { useState, useMemo, useRef, useEffect, useCallback, memo } from "react";
@@ -187,6 +188,11 @@ export default function CrewPage() {
   const { personnel, isLoading } = usePersonnel();
   const { flights } = useFlights();
   const crewHistory = useCrewHistory();
+  const dayOf = useFlightDay();
+  const lastFlownOf = (id: string) => {
+    const last = crewHistory.get(id)?.last;
+    return last ? dayOf(last) : undefined;
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
   const debouncedSearchQuery = useDebounce(searchQuery, 150);
@@ -595,7 +601,7 @@ export default function CrewPage() {
                         <SwipeableCrewCard
                           key={crew.id}
                           crew={crew}
-                          lastFlown={crewHistory.get(crew.id)?.last?.date}
+                          lastFlown={lastFlownOf(crew.id)}
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
@@ -615,7 +621,7 @@ export default function CrewPage() {
                         <SwipeableCrewCard
                           key={crew.id}
                           crew={crew}
-                          lastFlown={crewHistory.get(crew.id)?.last?.date}
+                          lastFlown={lastFlownOf(crew.id)}
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
@@ -634,7 +640,7 @@ export default function CrewPage() {
                       <SwipeableCrewCard
                         key={`recent-${crew.id}`}
                         crew={crew}
-                        lastFlown={crewHistory.get(crew.id)?.last?.date}
+                        lastFlown={lastFlownOf(crew.id)}
                         onSelect={handleCrewSelect}
                         onDelete={performDelete}
                         isSelectMode={!!fieldType}
@@ -723,7 +729,7 @@ export default function CrewPage() {
                       <div className="pt-0.5">
                         <SwipeableCrewCard
                           crew={crew}
-                          lastFlown={crewHistory.get(crew.id)?.last?.date}
+                          lastFlown={lastFlownOf(crew.id)}
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}

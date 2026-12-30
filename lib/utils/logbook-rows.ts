@@ -7,7 +7,7 @@
  * be added on one and a duty only on the other. Now the logbook IS the roster
  * with its duties switched on.
  *
- * A duty sorts as a flight would: by its UTC date, then its report time (the
+ * A duty sorts as a flight would: by its day on the pilot's clock, then its report time (the
  * flight's out time), latest first; an all-day duty (no report time) goes to
  * the END of its day, as an untimed flight does. On a tie the flight comes
  * first. `flights` must already be in `compareFlights` order — the merge keeps
@@ -24,6 +24,7 @@
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { effectiveOutTime } from "@/lib/utils/flight-sort"
+import { shownDay } from "@/lib/utils/shown-time"
 import { groupDutyRuns, isWholeDayDuty, withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 
 export { isWholeDayDuty }
@@ -78,12 +79,13 @@ export function isRosterDuty(entry: ScheduleEntry): boolean {
 type DutyRow = Extract<LogbookRow, { kind: "duty" }>
 
 /** Whole-day duties on consecutive days with the same kind, code and description, as runs (`groupDutyRuns`). */
-function dutyRows(duties: readonly ScheduleEntry[]): DutyRow[] {
+function dutyRows(duties: readonly ScheduleEntry[], zulu = true): DutyRow[] {
   const live = duties.filter(isRosterDuty)
   const rows: DutyRow[] = []
   for (const entry of live) {
     if (!isWholeDayDuty(entry)) {
-      rows.push({ kind: "duty", key: dutyRowKey(entry.id), date: entry.date, startDate: entry.date, entry, entries: [entry] })
+      const day = shownDay({ date: entry.date, outTime: entry.reportTime }, zulu)
+      rows.push({ kind: "duty", key: dutyRowKey(entry.id), date: day, startDate: day, entry, entries: [entry] })
     }
   }
   for (const run of groupDutyRuns(live.filter(isWholeDayDuty))) {
@@ -91,28 +93,33 @@ function dutyRows(duties: readonly ScheduleEntry[]): DutyRow[] {
     rows.push({ kind: "duty", key: dutyRowKey(entry.id), date: run.endDate, startDate: run.startDate, entry, entries: run.entries })
   }
   // Newest first, as `compareFlights`: the (last) day, the report time ("" —
-  // a whole day — last), then id.
-  return rows.sort(
-    (a, b) =>
-      b.date.localeCompare(a.date) ||
-      (isWholeDayDuty(b.entry) ? "" : b.entry.reportTime || "").localeCompare(isWholeDayDuty(a.entry) ? "" : a.entry.reportTime || "") ||
-      a.entry.id.localeCompare(b.entry.id)
-  )
+  // a whole day — last), then id. Within one shown day the instants are in the
+  // order of `UTC date + time`, whatever the clock.
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || atOf(b).localeCompare(atOf(a)) || a.entry.id.localeCompare(b.entry.id))
 }
+
+/** A duty's place within its shown day; "" for a whole day, or one with no report. */
+const atOf = (row: DutyRow) => (isWholeDayDuty(row.entry) || !row.entry.reportTime ? "" : `${row.entry.date} ${row.entry.reportTime}`)
 
 /** Does the duty row come BEFORE the flight in the newest-first list? */
-function dutyFirst(row: DutyRow, flight: FlightLog): boolean {
-  if (row.date !== flight.date) return row.date > flight.date
-  return (isWholeDayDuty(row.entry) ? "" : row.entry.reportTime || "") > effectiveOutTime(flight)
+function dutyFirst(row: DutyRow, flight: FlightLog, day: string): boolean {
+  if (row.date !== day) return row.date > day
+  const out = effectiveOutTime(flight)
+  return atOf(row) > (out ? `${flight.date} ${out}` : "")
 }
 
-export function buildLogbookRows(flights: readonly FlightLog[], duties: readonly ScheduleEntry[]): LogbookRow[] {
-  const sorted = dutyRows(withoutLoggedSims(duties, flights))
+/**
+ * `zulu`: the clock the pilot reads. A row's `date` is the day its card SHOWS,
+ * which the calendar over the list goes by; off Zulu that is the phone's day.
+ */
+export function buildLogbookRows(flights: readonly FlightLog[], duties: readonly ScheduleEntry[], zulu = true): LogbookRow[] {
+  const sorted = dutyRows(withoutLoggedSims(duties, flights), zulu)
   const rows: LogbookRow[] = []
   let d = 0
   for (const flight of flights) {
-    while (d < sorted.length && dutyFirst(sorted[d], flight)) rows.push(sorted[d++])
-    rows.push({ kind: "flight", key: flight.id, date: flight.date, startDate: flight.date, flight })
+    const day = shownDay(flight, zulu)
+    while (d < sorted.length && dutyFirst(sorted[d], flight, day)) rows.push(sorted[d++])
+    rows.push({ kind: "flight", key: flight.id, date: day, startDate: day, flight })
   }
   for (; d < sorted.length; d++) rows.push(sorted[d])
   return rows

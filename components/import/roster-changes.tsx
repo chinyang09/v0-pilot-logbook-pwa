@@ -6,6 +6,7 @@
  * on the right. Shown once an import is written, and kept on the Import page.
  */
 
+import { shownClock } from "@/lib/utils/shown-time"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { cn } from "@/lib/utils"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
@@ -90,7 +91,7 @@ export function FlightChangesList({
 }) {
   const { display } = usePreferences().preferences
   const say = (f: FlightChange, value: string, clock?: boolean) =>
-    clock && value ? formatInstant(Date.parse(`${f.date}T${value.padStart(5, "0")}:00Z`), display) : value
+    clock && value ? shownClock(f.date, value.padStart(5, "0"), display) : value
   return (
     <ul className="text-sm">
       {flights.map((f) => (

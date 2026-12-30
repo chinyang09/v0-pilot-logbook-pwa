@@ -7,6 +7,7 @@
  * the flight itself, and shows what the duty comes to before it is written.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { DutyRow } from "@/components/divert-panel"
@@ -50,6 +51,7 @@ export function CancelledPanel({ flightId, onSaved, onCancel }: { flightId: stri
 
 function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSaved: () => void; onCancel: () => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const { flights } = useDeckFlights()
   const { scheduleEntries } = useScheduleEntries()
   const timesOn = useCheckTimes()
@@ -110,7 +112,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
   return (
     <DetailFormPanel
       title={`${name} Cancelled`}
-      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(dayOf(flight))}`}
       dirty
       canSave={!blocked && !!entry}
       saving={saving}

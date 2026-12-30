@@ -7,6 +7,7 @@
  * move as the answers land). The detail behind each is in `details.tsx`.
  */
 
+import { shownDay } from "@/lib/utils/shown-time"
 import { placeName } from "@/lib/airports/place-name"
 import { OfpNote } from "@/components/ofp-note"
 import type { OtherSchedule } from "@/lib/briefing/leg-brief"
@@ -52,7 +53,7 @@ import { sameFlightNumber } from "@/lib/utils/roster/flight-number"
 import { DELAY_SAID_MIN, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
-import { ClockText } from "./clock-text"
+import { ClockText } from "@/components/ui/clock-text"
 import { icaoTypeOfOfp, otherAircraft } from "@/lib/briefing/aircraft"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -1162,7 +1163,7 @@ function CrewList({ brief, crew, rows, narrow = false, narrowest = false }: { br
             {/* Half a phone's row: the count alone, so the name is not cut to "Tan Wei …". */}
             {/* "2× · last 1 Jun": the date was a bare "1 Jun" beside the count,
                 which read as cryptic on the closed card (the audit, 21 Dec 2026). */}
-            {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · last ${shortDay(m.last.date)}`) : "New"}
+            {m.last ? (narrowest ? `${m.count}×` : `${m.count}× · last ${shortDay(shownDay(m.last, brief.display?.useZuluTime ?? true))}`) : "New"}
           </span>
           {inline && m === shown[shown.length - 1] && <span className="shrink-0 text-[11px] font-medium text-muted-foreground">+{more}</span>}
         </div>

@@ -13,6 +13,7 @@
  * maximum FDP, is shown under them before anything is written.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useCallback, useMemo, useState } from "react"
 import { ChevronRight, Undo2 } from "lucide-react"
 import { AirportMatches } from "@/components/airport-field"
@@ -83,6 +84,7 @@ export function DivertPanel({ flightId, onDone, onOpenFlight }: { flightId: stri
 
 function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDone: () => void; onOpenFlight: (id: string) => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const diverted = flight.diversion ?? null
   const plannedIcao = diverted?.icao || flight.arrivalIcao
   const { code, short } = useAirportCode()
@@ -195,7 +197,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   return (
     <DetailFormPanel
       title={diverted ? `${name} Diverted` : `Divert ${name}`}
-      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${plannedName} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${plannedName} · ${formatDay(dayOf(flight))}`}
       dirty={!diverted || changed}
       canSave={!blocked}
       saving={saving}

@@ -45,7 +45,7 @@ import { MENU_ROW, MenuRow, MenuRowFace, ReadOnlyRow } from "@/components/ui/set
 import { useLastRoster } from "@/hooks/data/use-last-roster"
 import { plural } from "@/lib/utils/string"
 import { formatDayAt, formatDayRange } from "@/lib/utils/date"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast } from "@/lib/utils/undo-toast"
 import { useAirportCode } from "@/hooks/use-airport-code"
 
@@ -247,7 +247,7 @@ export default function ImportPage() {
             <MonthAhead />
             {roster && (
               <FormSection title="Last Roster">
-                {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, "UTC")} ${formatZulu(roster.generatedAt, preferences.display)}`} />}
+                {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, preferences.display.useZuluTime ? "UTC" : undefined)} ${formatInstant(roster.generatedAt, preferences.display)}`} />}
                 <ReadOnlyRow label="Covers" value={formatDayRange(roster.range.start, roster.range.end)} />
                 {roster.changes.length > 0 ? (
                   <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />

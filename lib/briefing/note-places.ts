@@ -18,13 +18,15 @@ export interface NotePlace {
   /** When any of it was last edited, ms; 0 for a place with nothing yet. */
   editedAt: number
   /** The first flight ahead that goes there or leaves it. */
-  next: { date: string; flightNumber: string } | null
+  next: { date: string; outTime?: string; scheduledOut?: string; flightNumber: string } | null
   /** All of its words, for the search. */
   words: string
 }
 
 export interface AheadFlight {
   date: string
+  outTime?: string
+  scheduledOut?: string
   flightNumber: string
   departureIcao: string
   arrivalIcao: string
@@ -73,7 +75,7 @@ export function notePlaces(notes: readonly BriefingNoteRecord[], ahead: readonly
   for (const f of [...ahead].sort((a, b) => a.date.localeCompare(b.date))) {
     if (!f.departureIcao || !f.arrivalIcao) continue
     const place = at(away(f.departureIcao, f.arrivalIcao))
-    place.next ??= { date: f.date, flightNumber: f.flightNumber }
+    place.next ??= { date: f.date, scheduledOut: f.scheduledOut, outTime: f.outTime, flightNumber: f.flightNumber }
     const route = `${f.departureIcao}-${f.arrivalIcao}`
     if (!place.routes.includes(route)) place.routes.push(route)
   }

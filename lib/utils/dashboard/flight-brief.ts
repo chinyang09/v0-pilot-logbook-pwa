@@ -120,7 +120,7 @@ export function crewOnDuty(
 export interface DestinationVisits {
   icao: string
   /** The last flight that ARRIVED there before this duty. */
-  last: { flightId: string; date: string; flightNumber: string; from: string } | null
+  last: { flightId: string; date: string; outTime?: string; flightNumber: string; from: string } | null
   /** Arrivals there in the 365 days before `beforeMs`. */
   year: number
   /** Every arrival there in the logbook. */
@@ -160,7 +160,7 @@ export function destinationVisits(
     const key = `${f.date} ${f.outTime}`
     if (key > (lastKey.get(v.icao) ?? "")) {
       lastKey.set(v.icao, key)
-      v.last = { flightId: f.id, date: f.date, flightNumber: f.flightNumber || "", from: f.departureIcao || f.departureIata || "" }
+      v.last = { flightId: f.id, date: f.date, outTime: f.outTime, flightNumber: f.flightNumber || "", from: f.departureIcao || f.departureIata || "" }
     }
   }
   return wanted.map((icao) => byIcao.get(icao)!)

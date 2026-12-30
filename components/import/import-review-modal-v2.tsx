@@ -15,6 +15,7 @@
 
 "use client";
 
+import { formatInstant } from "@/lib/utils/tz-format";
 import { formatDayAt, formatDayRange } from "@/lib/utils/date";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -352,7 +353,7 @@ export function ImportReviewModalV2({
     .join(" · ");
 
   const generatedDate = plan.generatedAt
-    ? `${formatDayAt(plan.generatedAt, "UTC")} ${new Date(plan.generatedAt).toISOString().slice(11, 16)}Z`
+    ? `${formatDayAt(plan.generatedAt, displayPrefs.useZuluTime ? "UTC" : undefined, { weekday: false })} ${formatInstant(plan.generatedAt, displayPrefs)}`
     : null;
 
   const entries = current ? partitioned[current] : [];

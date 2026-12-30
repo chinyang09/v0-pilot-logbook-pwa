@@ -220,6 +220,7 @@ function DisplaySection({ preferences, updateDisplay }: {
         <SelectRow<"colon" | "none" | "12h">
           label="Clock"
           value={display.timeFormat === "12h" ? "12h" : display.clockSeparator}
+          description={display.timeFormat === "12h" && display.useZuluTime ? "Zulu stays 24-hour" : undefined}
           onValueChange={(value) =>
             updateDisplay(
               value === "12h"
@@ -312,7 +313,7 @@ export default function SettingsPage() {
       appearance: words([mode[0].toUpperCase() + mode.slice(1), display.palette === "custom" ? "Custom" : PALETTE_PRESETS.find((p) => p.id === (display.palette ?? DEFAULT_PALETTE_ID))?.name]),
       logging: words([logging.authority, seat === "captain" ? "Captain" : seat === "first_officer" && "First Officer", airline]),
       navigation: `${normaliseNavTabs(navigation.bottomNavTabs).length} tabs`,
-      display: words([display.useZuluTime ? "Zulu" : "Local", display.timeFormat === "12h" ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
+      display: words([display.useZuluTime ? "Zulu" : "Local", display.timeFormat === "12h" && !display.useZuluTime ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
       autofill: `${TIME_CATEGORIES.filter((c) => autoFill[c.autoFill]).length} of ${TIME_CATEGORIES.length} on`,
       duty: `${times.report} / ${times.debrief} min`,
       storage: describeSync(sync.status, sync.pending),

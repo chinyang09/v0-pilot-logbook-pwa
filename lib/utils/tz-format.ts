@@ -73,7 +73,8 @@ export function tzOffsetName(
  * The separator preference applies only to the 24-hour forms. "0230 PM" is not
  * a thing anybody writes, and the four-figure form is a 24-hour convention.
  *
- * Zulu readings carry the `Z`, which is the whole point of asking for them.
+ * Zulu readings carry the `Z`, which is the whole point of asking for them, and
+ * are 24-hour whatever the setting: "04:35 PM" has no Z and reads as local.
  */
 export function formatInstant(
   atMs: number,
@@ -88,7 +89,7 @@ export function formatInstant(
   // One unreadable time in an answer is dashes, never a page that will not draw.
   if (!Number.isFinite(atMs)) return "--:--"
   const zulu = display?.useZuluTime ?? true
-  const twelve = display?.timeFormat === "12h"
+  const twelve = !zulu && display?.timeFormat === "12h"
   const zone = zulu ? "UTC" : localZone || Intl.DateTimeFormat().resolvedOptions().timeZone
 
   const shape = twelve ? "hm12" : "hm";

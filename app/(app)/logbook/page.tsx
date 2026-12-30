@@ -1,5 +1,6 @@
 "use client"
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { findEntries, flightSearchFields, matchesTerms, prepareTerm, searchMinutes, squashFields, type SearchKnowledge } from "@/lib/utils/logbook-search"
 import { crewCardResolver } from "@/lib/utils/crew-history"
 import { countryName } from "@/lib/utils/country-name"
@@ -264,6 +265,10 @@ export default function LogbookPage() {
   const dualMonth = usePanelDualMonth() && !sideCalendar
   const isSplitLayout = useIsDesktop()
 
+  // The day a card shows, which the calendar over the list goes by.
+  const dayOf = useFlightDay()
+  const zulu = usePreferences().preferences.display.useZuluTime ?? true
+
   // Track the topmost visible flight for calendar sync + date highlighting
   const topFlightIdRef = useRef<string | null>(null)
   const [topFlightDate, setTopFlightDate] = useState<string | null>(null)
@@ -417,7 +422,7 @@ export default function LogbookPage() {
     // Asked of the list as it stands: what it last reported can be missing
     // (a reload that restored its place reported nothing — the calendar opened
     // on the newest month, January, over a list showing 17 December).
-    const topDate = flightListRef.current?.topRow()?.date ?? topFlightDateRef.current ?? flights[0]?.date
+    const topDate = flightListRef.current?.topRow()?.date ?? topFlightDateRef.current ?? (flights[0] && dayOf(flights[0]))
     const targetFlight = topDate ? { date: topDate } : null
     if (targetFlight) {
       const date = parseDateLocal(targetFlight.date)
@@ -432,7 +437,7 @@ export default function LogbookPage() {
       calendarRef.current?.scrollToMonth(year, month)
       syncSourceRef.current = "flights"
     }
-  }, [calendarShown, flights, flightsLoading])
+  }, [calendarShown, flights, flightsLoading, dayOf])
 
   const handleCalendarScrollStart = useCallback(() => {
     syncSourceRef.current = "calendar"
@@ -542,13 +547,14 @@ export default function LogbookPage() {
     const nameOf = new Map(personnel.map((p) => [p.id, p.name]))
     return {
       todayUtc: new Date().toISOString().slice(0, 10),
+      dayOf,
       placesOf: (icao) => {
         const a = airports.get(icao.toUpperCase())
         return a ? [a.name.replace(/\s+(International\s+)?Airport$/i, ""), a.city, placeName(a.icao, a.city), a.state, countryName(a.country)] : []
       },
       cardNameOf: (id, name) => nameOf.get(cardOf(id, name) ?? "") ?? null,
     }
-  }, [showSearch, personnel, airports])
+  }, [showSearch, personnel, airports, dayOf])
   const searchIndex = useMemo(
     () => (showSearch ? flights.map((f) => flightSearchFields(f, searchKnowledge)) : null),
     [showSearch, flights, searchKnowledge]
@@ -856,7 +862,7 @@ export default function LogbookPage() {
         const el = e.target as Element | null
         if (el !== document.body && !el?.closest?.('[data-slot="card"]')) return
         // Through the list as it stands — flights and duties alike.
-        const rows = buildLogbookRows(filteredFlights, filteredDuties)
+        const rows = buildLogbookRows(filteredFlights, filteredDuties, zulu)
         const at = rows.findIndex((r) => r.key === selectedFlightId)
         const next = rows[at + (e.key === "ArrowDown" ? 1 : -1)]
         if (at === -1 || !next) return
@@ -868,7 +874,7 @@ export default function LogbookPage() {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [hiddenRef, showSearch, toggleSearch, handleAddFlight, selectedFlightId, filteredFlights, filteredDuties, setSelectedFlightId, isSplitLayout])
+  }, [hiddenRef, showSearch, toggleSearch, handleAddFlight, selectedFlightId, filteredFlights, filteredDuties, zulu, setSelectedFlightId, isSplitLayout])
 
   const logbookActions = useMemo(() => (
     <>
