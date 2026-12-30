@@ -60,6 +60,14 @@ export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCa
       saving={isSaving}
       status={canSave ? null : "A name is needed to save."}
       onSave={() => void form.handleSave()}
+      unsaved={isDirty ? (isNew ? "New crew member" : crew?.name || "Crew member") : null}
+      onKeep={
+        isNew
+          ? undefined
+          : async () => {
+              if (!(await form.handleSave())) throw new Error("Not saved")
+            }
+      }
       // In new-entry mode Cancel dismisses the create form; otherwise it
       // puts the card back the way it is stored.
       onCancel={isNew ? (onCancelNew ?? (() => {})) : form.resetForm}

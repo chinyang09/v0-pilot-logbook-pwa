@@ -661,7 +661,7 @@ function StartFrom({
       onClick={onClick}
       disabled={busy}
       aria-pressed={active}
-      className="row-divider flex w-full items-center px-4 py-3.5 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+      className="row-divider flex w-full items-center px-4 py-4 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
     >
       {icon ?? <History className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0 flex-1">

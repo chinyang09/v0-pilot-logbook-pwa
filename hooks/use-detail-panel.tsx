@@ -54,6 +54,13 @@ const DetailPanelContext = createContext<DetailPanelContextType | null>(null)
  * at 4× on closing a Settings section, Dec 2026 audit).
  */
 const DetailContentContext = createContext<ReactNode | null>(null)
+
+/**
+ * The panel beside a list with nothing in it: blank. The list's own empty state
+ * says so and offers the way in; "Select a deleted item" beside "Nothing
+ * Deleted" asked for what could not be done. No record, so nothing to Expand.
+ */
+export const NOTHING_TO_SELECT: ReactNode = <div className="h-full" />
 /** Every route's selection, for `KeepAliveDetailPanel` to read its own page's. */
 type Selections = { selections: Record<string, string | null>; explicitBases: Record<string, boolean> }
 const DetailSelectionsContext = createContext<Selections | null>(null)

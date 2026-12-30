@@ -13,12 +13,14 @@
  * line the sheets carried beside their buttons.
  */
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { HeaderTextButton } from "@/components/ui/header-controls"
 import { useRegisterDetailActions } from "@/hooks/use-page-actions"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
+import { showActionToast, showToast } from "@/lib/utils/undo-toast"
+import { useFlatGround } from "@/lib/layout/flat-ground"
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
 
 export function DetailFormPanel({
@@ -32,6 +34,8 @@ export function DetailFormPanel({
   onCancel,
   saveLabel = "Save",
   description,
+  unsaved,
+  onKeep,
   children,
 }: {
   /** What the pane is — "New Currency", "Medical". */
@@ -49,23 +53,47 @@ export function DetailFormPanel({
   onCancel: () => void
   /** The commit's verb, where "Save" is not it ("Resolve"). */
   saveLabel?: string
+  /**
+   * What would be lost ("Medical"), while something has been CHANGED here. A
+   * flight saves itself as it is typed, so a pilot leaves a form by its Back:
+   * a new expiry date went with it, and nothing said so. Left unsaved, however
+   * it was left, it says so and offers to keep it.
+   */
+  unsaved?: string | null
+  /** Writes it after the form has gone: the record alone, nothing opened or selected. */
+  onKeep?: () => Promise<unknown>
   children: ReactNode
 }) {
+  useFlatGround("detail")
   // The header's buttons are memoised; they call the latest handlers by ref,
   // kept current after each commit (not during render).
   const saveRef = useRef(onSave)
   const cancelRef = useRef(onCancel)
+  const leftRef = useRef<{ what: string; keep?: () => Promise<unknown> } | null>(null)
+  const settledRef = useRef(false)
   useLayoutEffect(() => {
     saveRef.current = onSave
     cancelRef.current = onCancel
+    leftRef.current = unsaved ? { what: unsaved, keep: canSave ? onKeep : undefined } : null
+    // Saved or cancelled is settled, until it failed or there is something new.
+    if (!dirty || error) settledRef.current = false
   })
+  useEffect(
+    () => () => {
+      const left = leftRef.current
+      if (!left || settledRef.current) return
+      if (left.keep) showActionToast(`${left.what} not saved`, "Save", left.keep, "Couldn’t save it")
+      else showToast(`${left.what} not saved`)
+    },
+    [],
+  )
 
   const actions = useMemo(
     () =>
       dirty ? (
         <>
-          <HeaderTextButton onClick={() => cancelRef.current()}>Cancel</HeaderTextButton>
-          <HeaderTextButton primary disabled={!canSave || saving} onClick={() => saveRef.current()}>
+          <HeaderTextButton onClick={() => ((settledRef.current = true), cancelRef.current())}>Cancel</HeaderTextButton>
+          <HeaderTextButton primary disabled={!canSave || saving} onClick={() => ((settledRef.current = true), saveRef.current())}>
             {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : saveLabel}
           </HeaderTextButton>
         </>
@@ -84,7 +112,7 @@ export function DetailFormPanel({
 
   return (
     <div className="relative flex h-full flex-col">
-      <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         {/* The title on the header band's colour, the form a rounded sheet
             under it. A form that overflows is given room for its title to
@@ -114,7 +142,7 @@ export function DetailFormPanel({
             (description || heldLine) && <p className="mt-1 min-h-5 px-1 text-sm text-muted-foreground">{description}</p>
           )}
         </div>
-        <div className="page-sheet space-y-4 px-panel pt-4">
+        <div className="page-sheet space-y-6 px-panel pt-3">
           {children}
           <div className="h-chrome-bottom" />
         </div>

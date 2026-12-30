@@ -18,6 +18,7 @@ import { Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
 import { landingsOf, type BroughtForward, type Experience } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory } from "@/lib/utils/logbook-rules"
@@ -71,9 +72,9 @@ export function ExperienceSummary({
   const p1WithCertified = authority === "CAAS" && supervised.certified > 0 ? total.hours.picTime + supervised.certified : 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className="@container rounded-xl border border-border bg-card p-4" aria-label="Total time">
-        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">To {formatDay(today, { weekday: false })}</p>
+    <div className="flex flex-col gap-6">
+      <section className="@container tile-group p-4" aria-label="Total time">
+        <p className="truncate text-[13px] font-medium text-muted-foreground">To {formatDay(today, { weekday: false })}</p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div className="flex items-baseline gap-1.5">
             <span className="text-[2.75rem] font-semibold leading-[0.9] @[24rem]:text-[3.25rem] tracking-tight text-foreground">{hours(total.hours.block)}</span>
@@ -119,7 +120,7 @@ export function ExperienceSummary({
         <FormSection>
           <PlainRow
             label={`${picusName} Not Signed Yet`}
-            sub={`${supervised.groups.reduce((n, g) => n + g.flights.length, 0)} sectors`}
+            sub={plural(supervised.groups.reduce((n, g) => n + g.flights.length, 0), "sector")}
             value={hours(supervised.unsigned)}
             onOpen={() => onSelect(UNSIGNED_KEY)}
             selected={selectedId === UNSIGNED_KEY}

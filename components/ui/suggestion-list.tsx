@@ -33,7 +33,7 @@ export function SuggestionList({
 }) {
   if (items.length === 0) return null
   return (
-    <div role="listbox" aria-label={label} className="mt-2 max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted/40">
+    <div role="listbox" aria-label={label} className="tile-inset mt-2 max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted/40">
       {items.map((item) => (
         <button
           key={item.key}

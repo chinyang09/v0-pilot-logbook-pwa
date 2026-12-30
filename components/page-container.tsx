@@ -6,6 +6,7 @@ import { useScrollRestoration } from "@/hooks/use-scroll-restoration"
 import { cn } from "@/lib/utils"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
+import { useFlatGround } from "@/lib/layout/flat-ground"
 import { useKeepAlivePageKey } from "@/hooks/use-page-active"
 
 interface PageContainerProps {
@@ -43,6 +44,8 @@ interface PageContainerProps {
    * bottom clearance.
    */
   fill?: boolean
+  /** A menu or a form: its tiles stand on the band's colour, with no sheet (`lib/layout/flat-ground.ts`). */
+  flat?: boolean
 }
 
 /**
@@ -65,7 +68,8 @@ function RoutedPageContainer(props: PageContainerProps) {
   return <PageContainerAt {...props} mountPathname={mountPathname} />
 }
 
-function PageContainerAt({ children, header, className, rightContent, mainRef, scrollRestoreKey, title, fill, mountPathname }: PageContainerProps & { mountPathname: string }) {
+function PageContainerAt({ children, header, className, rightContent, mainRef, scrollRestoreKey, title, fill, flat = false, mountPathname }: PageContainerProps & { mountPathname: string }) {
+  useFlatGround("main", flat)
 
   // Remember/restore this page's scroll position across navigation (resets on PWA close).
   const restoreKey = scrollRestoreKey === undefined ? mountPathname : scrollRestoreKey
@@ -102,7 +106,7 @@ function PageContainerAt({ children, header, className, rightContent, mainRef, s
         // buttons like a native scroll view's. overflow-x-hidden: a panel never
         // scrolls sideways, and nothing inside one may give it sideways play under
         // a thumb (glass edge margins once did, 14px on Discrepancies).
-        className={cn("flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide", title && "chrome-ground", className)}
+        className={cn("flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide", title && "chrome-ground", flat && "page-flat", className)}
       >
         <ScrollIndicator />
         {/* Spacers, not padding on the scroller. A scroll container's

@@ -99,15 +99,15 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
 
   if (isLoading) {
     return (
-      <PageContainer>
+      <PageContainer flat>
         <PageLoading />
       </PageContainer>
     );
   }
 
   return (
-    <PageContainer title="New Crew Member">
-      <div className="space-y-4 px-panel pt-4">
+    <PageContainer flat title="New Crew Member">
+      <div className="space-y-6 px-panel pt-3">
         <CrewFormBody
           formData={formData}
           mayBeMe={form.mayBeMe}

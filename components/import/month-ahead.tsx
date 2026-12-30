@@ -20,6 +20,7 @@ import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { MONTHS } from "@/lib/utils/calendar-period"
+import { plural } from "@/lib/utils/string"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { currencyLapses, type CurrencyLapse } from "@/lib/utils/roster/currency-lapses"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
@@ -32,7 +33,6 @@ const HOME_ZONE = "Asia/Singapore"
 const short = { weekday: false, year: false } as const
 /** A name, a place or a date wraps whole. */
 const whole = (text: string) => text.replace(/ /g, "\u00a0")
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 export function MonthAhead() {
   const { display } = usePreferences().preferences
@@ -111,7 +111,7 @@ function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: 
         <ReadOnlyRow label="Legality" value="Nothing found" />
       ) : (
         findings.map((f) => (
-          <Link key={f.key} href="/fdp" scroll={false} className="row-divider flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/50 active:bg-secondary/50">
+          <Link key={f.key} href="/fdp" scroll={false} className="row-divider flex items-center gap-3 px-4 py-4 transition-colors hover:bg-secondary/50 active:bg-secondary/50">
             <AlertTriangle className={cn("h-4 w-4 shrink-0", f.severity === "violation" ? "text-status-error" : "text-status-warning")} aria-hidden />
             <span className="min-w-0 flex-1">
               <span className={cn("block font-medium tabular-nums", f.severity === "violation" ? "text-status-error" : "text-status-warning")}>

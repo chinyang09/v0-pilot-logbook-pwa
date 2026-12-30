@@ -1,5 +1,6 @@
 "use client"
 
+import { useFlatGround } from "@/lib/layout/flat-ground"
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -324,7 +325,7 @@ export function AirportNewForm({
   const formContent = (
     <div className="container mx-auto px-panel pt-4">
       {/* Main Info Card */}
-      <FormSection title="Details" className="mb-4">
+      <FormSection title="Details" className="mb-6">
         <div>
           <SettingsRow
             label="ICAO Code"
@@ -463,7 +464,7 @@ export function AirportNewForm({
 
       {/* Location Card — read-only when FR24 found, editable when FR24 failed */}
       {fr24Found && fr24Data && (
-        <FormSection title="Position" className="mb-4">
+        <FormSection title="Position" className="mb-6">
           <div>
             <ReadOnlyRow label="Latitude" value={fr24Data.latitude ? String(fr24Data.latitude) : "-"} />
             <ReadOnlyRow label="Longitude" value={fr24Data.longitude ? String(fr24Data.longitude) : "-"} />
@@ -474,7 +475,7 @@ export function AirportNewForm({
       )}
 
       {showManualFields && (
-        <FormSection title="Position" className="mb-4">
+        <FormSection title="Position" className="mb-6">
           <div>
             <SettingsRow
               label="Latitude"
@@ -497,7 +498,7 @@ export function AirportNewForm({
               placeholder="40"
               inputMode="numeric"
             />
-            <div className="flex items-center justify-between px-4 py-3.5 row-divider">
+            <div className="flex items-center justify-between px-4 py-4 row-divider">
               <span className="text-foreground">Timezone</span>
               <div className="flex items-center gap-2">
                 {tzLoading && (
@@ -531,7 +532,7 @@ export function AirportNewForm({
   }
 
   return (
-    <PageContainer title="New Airport">
+    <PageContainer flat title="New Airport">
       {formContent}
     </PageContainer>
   )
@@ -545,10 +546,11 @@ export function AirportNewForm({
  * (registered by the form), which is why it is not a `DetailFormPanel`.
  */
 function NewAirportPanel({ children }: { children: React.ReactNode }) {
+  useFlatGround("detail")
   const { titleRef, spacerRef, onScroll } = useCollapsingTitle(DETAIL_TITLE_KEY, "New Airport")
   return (
     <div className="relative flex h-full flex-col">
-      <div className="chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
+      <div className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
         <ScrollIndicator />
         <div data-title-room className="flex min-h-full flex-col">
           <div ref={spacerRef} className="h-chrome-top" />

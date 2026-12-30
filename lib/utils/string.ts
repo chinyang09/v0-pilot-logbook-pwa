@@ -21,6 +21,9 @@ export function normalizeRegistration(reg: string): string {
   return reg ? reg.toUpperCase().replace(/[^A-Z0-9]/g, "") : ""
 }
 
+/** "1 sector", "3 sectors". */
+export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
 /**
  * A currency's own description earns a line only when it is not just the code
  * spelled out. Compared on alphanumerics alone, so "OPC 320" and "OPC320" are

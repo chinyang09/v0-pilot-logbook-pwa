@@ -72,7 +72,7 @@ export function UndoToastHost() {
     } catch (error) {
       console.error("[Undo] Restore failed:", error)
       // Replaces this one — the pilot must not believe the flight is back.
-      showToast("Couldn’t restore. It’s still in the Bin.")
+      showToast(toast.failed ?? "Couldn’t restore. It’s still in the Bin.")
     } finally {
       setBusy(false)
     }
@@ -118,7 +118,7 @@ export function UndoToastHost() {
                 disabled={busy}
                 className="h-9 shrink-0 rounded-full px-3 font-semibold text-primary transition-colors hover:bg-secondary disabled:opacity-60"
               >
-                Undo
+                {toast.label ?? "Undo"}
               </button>
             )}
           </motion.div>

@@ -154,8 +154,8 @@ export default function CurrenciesPage() {
     )
 
   return (
-    <PageContainer title="Currencies">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Currencies">
+      <div className="px-panel pt-3 space-y-6">
         {/* First-load skeleton */}
         {isLoading && currencies.length === 0 && (
           <Skeleton className="h-64 w-full rounded-xl" />

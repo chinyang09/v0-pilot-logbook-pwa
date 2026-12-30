@@ -36,6 +36,8 @@ import { useSessionState } from "@/hooks/use-session-state"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { useParentBack } from "@/hooks/use-parent-back"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
@@ -53,7 +55,7 @@ import { DiscrepancyDetailPanel, DiscrepancyRow } from "@/components/roster"
 import { FlightForm } from "@/components/flight-form"
 import { FormSection } from "@/components/ui/form-section"
 import { PanelLoading } from "@/components/ui/page-loading"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { syncService } from "@/lib/sync"
 import {
@@ -127,6 +129,7 @@ function coerce(field: string, value: string): string | number | boolean {
 }
 
 export default function DiscrepanciesPage() {
+  const router = useRouter()
   const { discrepancies, isLoading, refresh } = useDiscrepancies()
   const { flights } = useFlights()
   const { preferences } = usePreferences()
@@ -301,6 +304,13 @@ export default function DiscrepanciesPage() {
   const selectedFlightId =
     selectedId && !selectedNote && flightsById.has(selectedId) ? selectedId : null
 
+  const showing =
+    filterType === "comparisons"
+      ? groups.length
+      : filterType === "accepted"
+        ? acceptedGroups.length
+        : checks.length + notes.length + handledNotes.length
+
   useEffect(() => {
     if (selectedNote) {
       setDetailContent(
@@ -330,9 +340,10 @@ export default function DiscrepanciesPage() {
     } else if (selectedId && isLoading && discrepancies.length === 0) {
       setDetailContent(<PanelLoading />)
     } else {
-      setDetailContent(null)
+      setDetailContent(showing || isLoading ? null : NOTHING_TO_SELECT)
     }
   }, [
+    showing,
     selectedNote,
     selectedFlightId,
     flightsById,
@@ -351,18 +362,12 @@ export default function DiscrepanciesPage() {
   useRegisterMainActions(null, true)
   useParentBack("/discrepancies")
 
-  const showing =
-    filterType === "comparisons"
-      ? groups.length
-      : filterType === "accepted"
-        ? acceptedGroups.length
-        : checks.length + notes.length + handledNotes.length
 
   const cardGroups = filterType === "accepted" ? acceptedGroups : groups
 
   return (
-    <PageContainer title="Discrepancies">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Discrepancies">
+      <div className="px-panel pt-3 space-y-6">
         {/* Three views of one page — a segmented choice, like the Quick
             Check's and the import dialogs'. It was a strip of ~28px chips
             used nowhere else, under the 36px a thumb needs. */}
@@ -498,6 +503,13 @@ export default function DiscrepanciesPage() {
               filterType === "comparisons" && !compared
                 ? "Import a report first."
                 : EMPTY_STATES[filterType].description
+            }
+            action={
+              filterType === "comparisons" && !compared ? (
+                <Button size="sm" onClick={() => router.push("/import")}>
+                  Import
+                </Button>
+              ) : undefined
             }
           />
         )}

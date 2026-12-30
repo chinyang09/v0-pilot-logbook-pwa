@@ -354,7 +354,7 @@ const CHANGE_GROUPS: { title: string; kinds: BriefingChange["kind"][] }[] = [
   { title: "Schedule", kinds: ["schedule"] },
   { title: "Route", kinds: ["route", "runway", "procedure", "level"] },
   { title: "Fuel", kinds: ["fuel"] },
-  { title: "Weights · Take-Off", kinds: ["weight"] },
+  { title: "Weights · Takeoff", kinds: ["weight"] },
   { title: "Alternates", kinds: ["alternate"] },
   { title: "NOTAMs", kinds: ["notam"] },
   { title: "INTAMs", kinds: ["intam"] },

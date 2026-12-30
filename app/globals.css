@@ -1088,7 +1088,8 @@ textarea:focus-within {
   .control-surface {
     position: relative;
     isolation: isolate;
-    background-color: var(--control);
+    /* A button on the band itself (a flat page) is the header's tone, one on a tile the card's. */
+    background-color: var(--control-face, var(--control));
     color: var(--foreground);
     transition: background-color 120ms ease;
   }
@@ -1107,7 +1108,7 @@ textarea:focus-within {
     box-shadow: var(--surface-shadow);
   }
   .control-surface:active:not(:disabled) {
-    background-color: color-mix(in oklab, var(--control), var(--foreground) 12%);
+    background-color: color-mix(in oklab, var(--control-face, var(--control)), var(--foreground) 12%);
   }
   /* A MENU hung off a control — the option picker (`OptionMenu`). A SURFACE,
      not a button: `.control-surface:active` would darken the whole panel on
@@ -1683,6 +1684,86 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   display: none;
 }
 
+/* TILES — the rows of a menu or a form (`FormSection`), measured off the Claude
+   app's settings (the owner, 30 Dec 2026): each row its own tile, 2px of the
+   GROUND showing between two, the group's corners 16px and a tile's inner ones
+   2px; no border and no line. A row with something under it carries the gap as
+   its own border, so a swiped or a conditional row needs to know nothing.
+   `--tile-gap` is whatever the group stands on: the band's colour on a flat
+   page (`.page-flat`), else the sheet — where a white tile on the light theme's
+   near-white sheet would show no gap at all, so there it is a step darker and
+   the group has a hairline round it. */
+:root {
+  --tile-gap: color-mix(in oklab, var(--background) 93%, var(--foreground));
+  --tile-ring: var(--border);
+}
+.dark {
+  --tile-gap: var(--background);
+  --tile-ring: transparent;
+}
+.page-flat {
+  --control-face: var(--chrome-control);
+  --tile-gap: var(--chrome);
+  --tile-ring: transparent;
+}
+.tile-group,
+.page-flat .brief-card,
+.page-flat [data-slot="card"] {
+  --control-face: var(--control);
+}
+.tile-group {
+  overflow: hidden;
+  border-radius: 1rem;
+  background-color: var(--card);
+  box-shadow: 0 0 0 1px var(--tile-ring);
+}
+.tile-group .row-divider {
+  border-bottom: 2px solid var(--tile-gap);
+}
+.tile-group .row-divider:last-child {
+  border-bottom-width: 0;
+}
+/* The inner corners: the ground, in the four corners where two tiles meet. */
+.tile-group .row-divider::after {
+  inset-inline: 0;
+  bottom: -4px;
+  height: 6px;
+  background:
+    radial-gradient(circle at 100% 0, transparent 1.6px, var(--tile-gap) 2px) 0 0 / 2px 2px no-repeat,
+    radial-gradient(circle at 0 0, transparent 1.6px, var(--tile-gap) 2px) 100% 0 / 2px 2px no-repeat,
+    radial-gradient(circle at 100% 100%, transparent 1.6px, var(--tile-gap) 2px) 0 100% / 2px 2px no-repeat,
+    radial-gradient(circle at 0 100%, transparent 1.6px, var(--tile-gap) 2px) 100% 100% / 2px 2px no-repeat;
+}
+/* A list in a well inside a tile (the suggestions under a field) keeps the inset line. */
+.tile-group .tile-inset .row-divider {
+  border-bottom-width: 0;
+}
+.tile-group .tile-inset .row-divider::after {
+  inset-inline: 1rem;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+}
+/* A menu or a form stands on the band's own colour, with no sheet under it. */
+.page-flat,
+.page-flat.chrome-ground {
+  background: var(--chrome);
+}
+.page-flat .page-sheet {
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.page-flat .brief-card,
+.page-flat [data-slot="card"] {
+  border-color: transparent;
+  border-radius: 1rem;
+}
+html[data-flat-main] .sheet-corners[data-slot="main"],
+html[data-flat-detail] .sheet-corners[data-slot="detail"] {
+  visibility: hidden;
+}
+
 /* Swipe-to-reveal: when a row morphs into a card on swipe, hide the dividers
    directly above and below it so the morphed card looks detached. The active
    row hides its own divider; the immediately-preceding row hides its divider
@@ -1690,6 +1771,10 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 [data-swipe-active="true"].row-divider::after,
 .row-divider:has(+ [data-swipe-active="true"])::after {
   background: transparent;
+}
+.tile-group [data-swipe-active="true"].row-divider,
+.tile-group .row-divider:has(+ [data-swipe-active="true"]) {
+  border-bottom-color: transparent;
 }
 
 /* Swipeable rows manage focus on tap (see SwipeableCard), so inputs inside them

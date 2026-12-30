@@ -323,7 +323,7 @@ export function FlightContextPreview({
                 <Row label="IFR" value={dur(flight.ifrTime)} />
                 <Row label="Role" value={flight.pilotRole && !isPositioningEntry(flight) ? roleLabel(flight.pilotRole, authority) : "—"} />
                 <Row label="Reg" value={flight.aircraftReg || "—"} />
-                <Row label="Take-off" value={dayNight(flight.dayTakeoffs, flight.nightTakeoffs)} />
+                <Row label="Takeoff" value={dayNight(flight.dayTakeoffs, flight.nightTakeoffs)} />
                 <Row label="Landing" value={dayNight(flight.dayLandings, flight.nightLandings)} />
               </div>
 

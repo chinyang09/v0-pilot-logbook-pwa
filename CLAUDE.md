@@ -5516,12 +5516,22 @@ requirement to have glass buttons and surface anymore."
 Flight, crew, and aircraft detail/forms share one visual system so they look
 identical:
 
-- **`components/ui/form-section.tsx`** — `FormSection` renders the grouped card
-  (`rounded-xl bg-card border`) with an optional uppercase section header. Rows
-  go directly inside and bring their own `px-4` (so dividers/actions span the
-  full card width).
+- **TILES on a flat ground** (30 Dec 2026, the owner on the Claude app's settings:
+  "reconstruct the looks like for like"), measured off that screenshot: a row is
+  56px, 2px of the GROUND shows between two, groups stand 24px apart
+  (`space-y-6`), a group's corners are 16px and a tile's inner ones 2px, no
+  border, no divider line, 12px in from the screen's edge.
+
+  | | |
+  |---|---|
+  | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
+  | a row | anything carrying `row-divider`: inside a `.tile-group` that is the 2px gap under it (a border in `--tile-gap`) with its corners; elsewhere (a list in a well, `.tile-inset`; a dialog; the brief) still the inset 1px line |
+  | `MenuRow` (`settings-row.tsx`) | a destination: a 22px icon in ink, the name, and at the end what it is SET to, which gives way to the name; no chevron. Settings, Account, Import & Export |
+  | the ground | `PageContainer`'s `flat` and every `DetailFormPanel`, the flight form too: the BAND's colour (`--chrome`) with no sheet, told to the shell by `useFlatGround` (`lib/layout/flat-ground.ts`, `html[data-flat-main|detail]`), or its rounded mouth is drawn over it. White tiles then stand apart in the light theme as well |
+  | keep the sheet | pages of cards, charts and lists: the Flight Deck, Summary, Logbook, Aircraft, Airports, Crew, FDP, the brief |
+  | a button on the ground itself | `--control-face`: the header's tone there, `--control` on a tile |
 - **`components/ui/settings-row.tsx`** — shared `SettingsRow` / `ToggleRow` /
-  `ReadOnlyRow` (`px-4 py-3.5`, inset `row-divider`). Editable `SettingsRow`s are
+  `ReadOnlyRow` (`px-4 py-4`, `row-divider`). Editable `SettingsRow`s are
   swipe-to-clear (wrapped in `SwipeableCard variant="row" separated`). Inline
   inputs are styled to **blend** like the flight form's "Flight #" field —
   `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none
@@ -8084,6 +8094,19 @@ edits: on about half the flights OUT, OFF, ON and IN went in one at a time.
 | a flight worked out again where an airport is not on the device yet (a new phone's first seconds) or has no position had its logged landing written to ZERO, by the Undo, a picker or NOW on the deck | what is logged at that end stands, and its night with it (`calculateTakeoffsLandings`'s `logged`) |
 | a reload with a new duty on screen opened the logbook at the far end of the roster | at now: only a selection the list HOLDS keeps it from there |
 
+### Left unsaved, and first days (30 Dec 2026)
+
+Walked as a pilot in a first week, not only on the owner's full logbook.
+
+| Was | Is |
+|---|---|
+| a flight saves itself as it is typed, so a pilot leaves by Back; a new expiry date or a captain's changed card, which have a Save, went with it, unsaid | "Medical not saved · **Save**" (`DetailFormPanel`'s `unsaved` / `onKeep`, `showActionToast`), however it was left: Back, a tab, another row. Nothing after Cancel, a save, or a form not touched. `onKeep` writes the record and opens nothing |
+| "No Crew Yet" under three crew, all of them in Recent | nothing: everyone is above |
+| "Select a deleted item" beside "Nothing Deleted" on a tablet | blank (`NOTHING_TO_SELECT`), and no Expand |
+| "Import a report first", "Import your roster", "Search an airport's code to start" with no button | the button |
+| Notes started by a code alone; "Hong Kong" was "Nothing Found" | the airports it could be (`AirportMatches`) |
+| Leave's code with "SBYC" for an example; "Pick a runway" with none to pick; "1 sectors"; an airports list opening on 00AK | an example of its own kind; "Runways not loaded"; `plural`; numbered strips after Z |
+
 ### Helper words — only when necessary (the owner, 25 Dec 2026)
 
 "You don't like that much helper words, only when necessary." Every sentence the
@@ -8098,7 +8121,7 @@ app can show was listed off its source and judged by one rule:
 
 - **A row that opens a section shows what it is SET TO**, never what it is for:
   Settings reads "Dark · Graphite", "CAAS · First Officer · TR", "8 of 12 on",
-  "Report 60 min · Debrief 30 min" (`summary` in `settings/page.tsx`).
+  "60 / 30 min" (`summary` in `settings/page.tsx`).
 - A placeholder is "Add" for a note, "Optional" for a field that may stay blank,
   an example only where the FORMAT is the question.
 - An empty state is its title and its button; one line under it only if it says
@@ -8613,7 +8636,7 @@ When making changes, be aware of these high-impact files:
 - Do not hard-delete a roster duty, and do not let a binned one be matched by `bulkUpsertScheduleEntries` — updating a deleted row silently resurrects a duty the user deleted, the same rule the flight reconciler follows. Every read filters `isLiveEntity`
 - Do not open what is behind a row in a sheet, a dialog or an in-list expansion on a page with a detail panel — it opens IN the detail panel (see "Main / Detail on every page"). The discrepancy resolution was a sheet over the list it was chosen from; account was one long scroll with accordions
 - Do not open anything tapped on the FDP timeline in the detail panel — a tap on it is part of reading it, and on a phone the overlay covered the chart on every one. The page takes the full width instead (`useMainPanelFullWidth`) and gives the panel back only to the Legality Check
-- Do not start a `PageContainer` page's content closer than `pt-4` under its title — every page is `px-panel pt-4 space-y-4`; the FDP page's `pt-2 space-y-2` put its card hard under the header once its title had gone up into the bar (the owner, Dec 2026: "card is too close to button. Not like the other pages"). Every sheet: the Summary's content sat on the sheet's top edge with no gap, the briefing's 4px under it, New Airport's 20px (the owner, Dec 2026: "ensure uniformity for all sheet") — all `pt-4` now, the Flight Deck's too
+- Do not start a `PageContainer` page's content closer than `pt-4` under its title (`pt-3` on a flat page, which has no sheet edge between) — every page on a sheet is `px-panel pt-4 space-y-4`; the FDP page's `pt-2 space-y-2` put its card hard under the header once its title had gone up into the bar (the owner, Dec 2026: "card is too close to button. Not like the other pages"). Every sheet: the Summary's content sat on the sheet's top edge with no gap, the briefing's 4px under it, New Airport's 20px (the owner, Dec 2026: "ensure uniformity for all sheet") — all `pt-4` now, the Flight Deck's too
 - Do not let an app scroller scroll SIDEWAYS — `PageContainer`, `DetailFormPanel` and the dialog scrollers carry `overflow-x-hidden`. Glass inside one reaches past its own box by its edge-blur margin (`.GlassEdgeReflection`'s negative margin), so a segmented control on Discrepancies gave the page 14px of sideways play. Clip at the scroller, never on the glass, which would cut its shadow
 - Do not listen for `beforeinstallprompt` in a component — the install banner's module captures and spends it at page load, before any page mounts. Read the offer through `useInstallOffer()` (`pwa-install-prompt.tsx`); the account page's own listener never saw an offer, so its Install button only ever showed manual steps
 - Do not put the duty or currency form back in a sheet over the page — a selected duty or currency opens in the DETAIL panel (`DutyDetailPanel` / `CurrencyDetailPanel` on `DetailFormPanel`), beside its list on a tablet and as the overlay on a phone, like a flight or a crew member; a sheet covered the very list it was chosen from. And keep their forms a DRAFT over the live record (`useDraft`), never a copy seeded once — a copy goes stale at the next pull and saving it reverts another device's edit
@@ -8845,7 +8868,7 @@ When making changes, be aware of these high-impact files:
 - Do not reintroduce a second typeface — Inter is the single app font (`--font-sans` and `--font-mono` both resolve to Inter); use `tabular-nums` for aligned numbers, never a `font-mono` class or a new Google-Fonts `<link>`
 - Do not give `register/complete`, `add-passkey`, the callsign change, or the TOTP-reveal routes a path that skips `verifyAuthenticationResponse`/`verifyStepUpAssertion` — the TOTP seed must never be revealed without a fresh passkey step-up
 - Do not give `SwipeableCard` action panels horizontal padding — the panel must collapse to 0 width when closed (the left gap comes from `openWidth`/`justify-end`), otherwise a sliver of the action button peeks at the card edge
-- Do not put row dividers as a full-width `border-b` — use the inset `.row-divider` class so the line aligns with the `px-4` text
+- Do not draw a line, a border or a shadow between or round the tiles of a menu or form, put a caption inside its group or in capitals, or space groups by less than `space-y-6` — `FormSection` and `row-divider` are the look; and do not give a new page of rows a sheet (`flat`), or a page of cards none
 - Do not give inline form inputs a visible box — keep `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none` so they blend with the row (and `md:text-base` so the font doesn't shrink in edit mode)
 - Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
 - Do not fetch anything to choose, edit or restore a palette, and do not apply the stored palette before the preferences row has loaded — the boot script has already painted it from localStorage, and applying the in-memory default first flashes Graphite on every launch
@@ -9350,3 +9373,7 @@ When making changes, be aware of these high-impact files:
 - Do not read a closure's hours off its text unless they stand beside it, or call one shut all day whose hours are there; and run a new wording over every closure in the register, at an hour it is shut and one it is not
 - Do not offer or list a runway without `useRunwaysShut`, or say one is OPEN: the register is as old as its last bulletin
 - Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)
+- Do not add a form with a Save without `unsaved` (and `onKeep`, writing the record alone): what was typed must not go with the panel unsaid; and do not pass it for a form that has only been opened
+- Do not show "none yet" off the rows left under the pinned ones, a "Select a …" beside an empty list, or an empty page that names a thing to do without its button
+- Do not cut a menu row's name for its value, or give it a chevron
+- Do not make one reading on a page wait for another that may be slow (Last Sync stood blank behind the photo reader's check)

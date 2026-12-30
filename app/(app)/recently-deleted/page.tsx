@@ -44,7 +44,7 @@ import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { formatDay, formatStamp, formatYMDMedium } from "@/lib/utils/date"
 import { showToast } from "@/lib/utils/undo-toast"
@@ -378,13 +378,15 @@ export default function RecentlyDeletedPage() {
             <ActionRow label="Delete Forever" destructive onClick={() => destroySelected(selected)} />
           </ActionStack>
         </ReadingPanel>
+      ) : isEmpty ? (
+        NOTHING_TO_SELECT
       ) : null
     )
-  }, [selected, preferences.display, restoreSelected, destroySelected, setDetailContent])
+  }, [selected, isEmpty, preferences.display, restoreSelected, destroySelected, setDetailContent])
 
   return (
-    <PageContainer title="Bin">
-      <div className="px-panel pt-4 space-y-3">
+    <PageContainer flat title="Bin">
+      <div className="px-panel pt-3 space-y-4">
         {!isLoading && !isEmpty && (
           <p className="px-1 text-xs text-muted-foreground">
             Kept 30 days

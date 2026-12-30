@@ -19,7 +19,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { DateRow } from "@/components/ui/date-row"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { ReadOnlyRow, SelectRow, SettingsRow, ToggleRow } from "@/components/ui/settings-row"
-import { useScheduleEntries } from "@/hooks/data"
+import { refreshAllData, useScheduleEntries } from "@/hooks/data"
 import { useDayKey } from "@/hooks/use-day-key"
 import { useDraft } from "@/hooks/use-draft"
 import { addCurrency, updateCurrency } from "@/lib/db"
@@ -136,27 +136,30 @@ export function CurrencyDetailPanel({
     [entries, today, values.expiryDate],
   )
 
+  const write = async () => {
+    const data = {
+      code: values.code,
+      description: description.trim(),
+      expiryDate: values.expiryDate,
+      warningDays: parseInt(values.warningDays) || 30,
+      criticalDays: parseInt(values.criticalDays) || 7,
+      autoUpdate: values.autoUpdate,
+      documentNumber: values.documentNumber.trim() || undefined,
+      notes: values.notes.trim() || undefined,
+      // "By hand" is about the DATE — it keeps a later one from the next
+      // report. A longer warning alone must not claim the date as typed.
+      ...(isNew || values.expiryDate !== currency.expiryDate ? { lastUpdatedFrom: "manual" as const } : {}),
+    }
+    const saved = currency ? await updateCurrency(currency.id, data) : await addCurrency(data)
+    if (!saved) throw new Error("Currency not found")
+    return saved
+  }
   const save = async () => {
     if (blockedReason || saving) return
     setSaving(true)
     setError(null)
     try {
-      const data = {
-        code: values.code,
-        description: description.trim(),
-        expiryDate: values.expiryDate,
-        warningDays: parseInt(values.warningDays) || 30,
-        criticalDays: parseInt(values.criticalDays) || 7,
-        autoUpdate: values.autoUpdate,
-        documentNumber: values.documentNumber.trim() || undefined,
-        notes: values.notes.trim() || undefined,
-        // "By hand" is about the DATE — it keeps a later one from the next
-        // report. A longer warning alone must not claim the date as typed.
-        ...(isNew || values.expiryDate !== currency.expiryDate ? { lastUpdatedFrom: "manual" as const } : {}),
-      }
-      const saved = currency ? await updateCurrency(currency.id, data) : await addCurrency(data)
-      if (!saved) throw new Error("Currency not found")
-      await onSaved(saved)
+      await onSaved(await write())
       reset()
     } catch (err) {
       console.error("Failed to save currency:", err)
@@ -174,6 +177,11 @@ export function CurrencyDetailPanel({
       saving={saving}
       status={blockedReason}
       error={error}
+      unsaved={dirty ? (isNew ? "New currency" : currency.description) : null}
+      onKeep={async () => {
+        await write()
+        await refreshAllData()
+      }}
       onSave={save}
       onCancel={() => {
         setError(null)
@@ -239,7 +247,7 @@ export function CurrencyDetailPanel({
         />
         <SettingsRow label="Notes" value={values.notes} onChange={(v) => set("notes", v)} placeholder="Optional" />
         <ToggleRow
-          label="Update From Schedule"
+          label="Update From Roster"
           checked={values.autoUpdate}
           onCheckedChange={(v) => set("autoUpdate", v)}
         />

@@ -10,7 +10,9 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { ChevronRight, NotebookPen } from "lucide-react"
 import { PageContainer } from "@/components/page-container"
+import { AirportMatches } from "@/components/airport-field"
 import { PlaceNotesPanel } from "@/components/briefing/place-notes"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { FormSection } from "@/components/ui/form-section"
 import { HeaderSearch } from "@/components/ui/header-search"
@@ -20,7 +22,7 @@ import { usePlaceNotes } from "@/hooks/data/use-briefings"
 import { useFlights } from "@/hooks/data/use-flights"
 import { useAirportByIcao } from "@/hooks/data"
 import { useDayKey } from "@/hooks/use-day-key"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { placeName } from "@/lib/airports/place-name"
@@ -76,7 +78,7 @@ function NotesPage() {
     else if (isDesktop && listed.length) {
       // Not off the notes alone: the next place flown leads only once the flights are read.
       if (!flightsLoading) setSelectedId(listed[0].icao, { explicit: false })
-    } else setDetailContent(null)
+    } else setDetailContent(listed.length || flightsLoading ? null : NOTHING_TO_SELECT)
   }, [notes, flightsLoading, selected, isDesktop, listed, setDetailContent, setSelectedId])
 
   const actions = useMemo(
@@ -111,11 +113,11 @@ function NotesPage() {
   const next = found.filter((f) => f.place.next)
   const rest = found.filter((f) => !f.place.next)
   return (
-    <PageContainer title="Notes">
+    <PageContainer flat title="Notes">
       {notes === undefined ? (
         <PageLoading />
       ) : (
-        <div className="space-y-4 px-panel pt-4">
+        <div className="space-y-6 px-panel pt-3">
           {next.length > 0 && <FormSection title="Coming Up">{next.map((f) => row(f.place, f.line))}</FormSection>}
           {rest.length > 0 && <FormSection title={next.length || query ? "Kept" : undefined}>{rest.map((f) => row(f.place, f.line))}</FormSection>}
           {other && (
@@ -129,8 +131,26 @@ function NotesPage() {
               </button>
             </FormSection>
           )}
-          {found.length === 0 && !other && (
-            <EmptyState icon={NotebookPen} title={query ? "Nothing Found" : "No Notes Yet"} description={query ? "An airport's code starts new notes." : "Search an airport's code to start."} />
+          {/* No code, and nothing kept by that name: the airports it could be ("Hong Kong", "Bali"). */}
+          {found.length === 0 && !other && typed.length > 2 && (
+            <FormSection title="Start Notes">
+              <div className="pt-3">
+                <AirportMatches query={query} onPick={setSelectedId} />
+              </div>
+            </FormSection>
+          )}
+          {found.length === 0 && !other && typed.length < 3 && (
+            <EmptyState
+              icon={NotebookPen}
+              title={query ? "Nothing Found" : "No Notes Yet"}
+              action={
+                query ? undefined : (
+                  <Button size="sm" onClick={() => setSearching(true)}>
+                    Find an Airport
+                  </Button>
+                )
+              }
+            />
           )}
         </div>
       )}

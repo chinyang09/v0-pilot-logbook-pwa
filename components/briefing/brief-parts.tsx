@@ -10,7 +10,7 @@ import { kg } from "./parts"
 
 export function BriefCard({ title, aside, children, className }: { title?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section aria-label={title} className={cn("overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5", className)}>
+    <section aria-label={title} className={cn("brief-card overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5", className)}>
       {(title || aside) && (
         <div className="mb-2 flex min-h-5 items-center justify-between gap-3">
           <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>

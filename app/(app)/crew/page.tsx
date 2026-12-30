@@ -9,6 +9,7 @@ import { PageContainer } from "@/components/page-container";
 import { useDebounce } from "@/hooks/use-debounce";
 import { Button } from "@/components/ui/button";
 import { usePersonnel, useFlights, useCrewHistory } from "@/hooks/data";
+import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date";
 import { deletePersonnel, restorePersonnel, updatePersonnel, type Personnel } from "@/lib/db";
 import { showUndoToast } from "@/lib/utils/undo-toast";
@@ -32,7 +33,7 @@ import { FastScroll, generateAlphabetItemsFromList } from "@/components/ui/fast-
 import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
-import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
+import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
@@ -75,7 +76,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
   isFavorite?: boolean;
   onToggleFavorite?: (crewId: string) => void;
 }) {
-  const displayName = crew.isMe ? "Self" : crew.name;
+  const displayName = crew.name || "Self";
   const secondaryParts: string[] = [];
   // When we last flew together leads: it is what a pilot looks a name up for.
   if (lastFlown) secondaryParts.push(`Flew ${formatDay(lastFlown, { weekday: false })}`);
@@ -395,7 +396,7 @@ export default function CrewPage() {
     if (sortedPersonnel.length === 0) {
       // Blank: the list's own empty state already says there is nothing and
       // offers the way to add one. The panel said it again, in other words.
-      setDetailContent(<div className="h-full" />);
+      setDetailContent(NOTHING_TO_SELECT);
       return;
     }
 
@@ -544,7 +545,7 @@ export default function CrewPage() {
       }`
     : "Crew";
 
-  const showFastScroll = !debouncedSearchQuery && fastScrollItems.length > 1;
+  const showFastScroll = !debouncedSearchQuery && fastScrollItems.length > 1 && displayPersonnel.length > 0;
 
   // The header's actions — the search and +
   const crewActions = useMemo(() => (
@@ -654,7 +655,7 @@ export default function CrewPage() {
             {debouncedSearchQuery.trim() && (
               <div className="space-y-3">
                 <h2 className="text-xs font-semibold text-muted-foreground uppercase px-1">
-                  {filteredPersonnel.length} results
+                  {plural(filteredPersonnel.length, "result")}
                 </h2>
               </div>
             )}
@@ -679,7 +680,8 @@ export default function CrewPage() {
                   </Button>
                 }
               />
-            ) : (
+            ) : personnel.length > 0 ? null : (
+              // Everyone already stands above, under Recent or Favorites: not "No Crew Yet".
               <EmptyState
                 icon={User}
                 title="No Crew Yet"

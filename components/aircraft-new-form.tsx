@@ -427,7 +427,7 @@ export function AircraftNewForm({
 
           {showManualTypeField && (
             <>
-              <div className="px-4 py-3.5 row-divider">
+              <div className="px-4 py-4 row-divider">
                 <div className="flex items-center justify-between">
                   <span className="text-foreground">Type Code</span>
                   <div className="flex items-center gap-2">
@@ -503,7 +503,7 @@ export function AircraftNewForm({
   }
 
   return (
-    <PageContainer title="New Aircraft">
+    <PageContainer flat title="New Aircraft">
       <div className="px-panel pt-4">{formContent}</div>
     </PageContainer>
   )

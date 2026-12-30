@@ -89,7 +89,7 @@ export function SettingsRow({
   const inner = (
     <div
       className={cn(
-        "flex items-center justify-between px-4 py-3.5",
+        "flex items-center justify-between px-4 py-4",
         !wrapped && "row-divider"
       )}
     >
@@ -174,7 +174,7 @@ export function ToggleRow({
     <label
       htmlFor={id}
       className={cn(
-        "flex items-center justify-between gap-3 px-4 py-3.5 row-divider",
+        "flex items-center justify-between gap-3 px-4 py-4 row-divider",
         !inert && "cursor-pointer active:bg-secondary/50",
       )}
     >
@@ -223,7 +223,7 @@ export function SelectRow<T extends string>({
       options={options}
       onValueChange={onValueChange}
       disabled={disabled}
-      className="row-divider relative flex w-full items-center justify-between px-4 py-3.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-default"
+      className="row-divider relative flex w-full items-center justify-between px-4 py-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-default"
     >
       <RowLabel label={label} description={description} disabled={disabled} wraps />
       <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
@@ -239,7 +239,7 @@ export function SelectRow<T extends string>({
  */
 export function ReadOnlyRow({ label, value, over = false }: { label: string; value: string; /** Past its limit. */ over?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
+    <div className="flex items-center justify-between gap-3 px-4 py-4 row-divider">
       <span className="shrink-0 text-foreground">{label}</span>
       <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
     </div>
@@ -253,7 +253,7 @@ export function FoldRow({ label, held, open, onToggle }: { label: string; held?:
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors active:bg-secondary/50"
+      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors active:bg-secondary/50"
     >
       <span className="flex min-w-0 flex-col">
         <span className="text-foreground">{label}</span>
@@ -261,6 +261,58 @@ export function FoldRow({ label, held, open, onToggle }: { label: string; held?:
       </span>
       <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
     </button>
+  )
+}
+
+/**
+ * A destination in a menu, as the Claude app's settings draw one: the icon in
+ * ink, the name, and at the end what it is SET to. No chevron: every row of a
+ * menu opens. `active` is the one the panel beside a tablet's list is showing.
+ */
+export function MenuRow({
+  icon,
+  label,
+  value,
+  description,
+  descriptionTone,
+  end,
+  active = false,
+  disabled,
+  onClick,
+}: MenuRowFace & { active?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50")}>
+      <MenuRowFace icon={icon} label={label} value={value} description={description} descriptionTone={descriptionTone} end={end} />
+    </button>
+  )
+}
+
+/** A menu row's own box, for a control that is not a plain button (`ChoicePicker`). */
+export const MENU_ROW = "row-divider flex min-h-[58px] w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors last:min-h-14 disabled:opacity-60"
+
+interface MenuRowFace {
+  icon: React.ReactNode
+  label: string
+  value?: React.ReactNode
+  description?: string
+  descriptionTone?: "warning"
+  /** In the value's place: a spinner, a figure. */
+  end?: React.ReactNode
+}
+
+export function MenuRowFace({ icon, label, value, description, descriptionTone, end }: MenuRowFace) {
+  return (
+    <>
+      <span className="flex h-6 w-[22px] shrink-0 items-center justify-center [&_svg]:size-[22px] [&_svg]:stroke-[1.75]" aria-hidden>
+        {icon}
+      </span>
+      {/* The name is never cut for its value; a line under it takes the row. */}
+      <span className={description ? "min-w-0 grow" : "shrink-0 whitespace-nowrap"}>
+        <span className="block truncate">{label}</span>
+        {description && <span className={cn("block truncate text-xs", descriptionTone === "warning" ? "text-status-warning" : "text-muted-foreground")}>{description}</span>}
+      </span>
+      {end ?? (value ? <span className="ml-auto min-w-0 truncate pl-3 text-right text-[15px] tabular-nums text-muted-foreground">{value}</span> : null)}
+    </>
   )
 }
 
@@ -277,7 +329,7 @@ export function ValueRow({
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3.5 row-divider">
+    <div className="flex items-center justify-between gap-3 px-4 py-4 row-divider">
       <span className="flex min-w-0 flex-col">
         <span className="text-foreground">{label}</span>
         {description && <span className="text-xs text-muted-foreground">{description}</span>}

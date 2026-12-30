@@ -26,7 +26,7 @@ import { ReadOnlyRow, SelectRow, SettingsRow } from "@/components/ui/settings-ro
 import { PanelLoading } from "@/components/ui/page-loading"
 import { useAuth } from "@/components/providers/auth-provider"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
-import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { formatStamp } from "@/lib/utils/date"
@@ -70,8 +70,10 @@ const KIND_ICON: Record<FeedbackKind, typeof Bug> = {
 function areaOf(route: string): FeedbackArea {
   const first = route.split("/")[1] ?? ""
   const byPath: Record<string, FeedbackArea> = {
-    "": "Dashboard",
-    summary: "Dashboard",
+    "": "Flight Deck",
+    summary: "Summary",
+    experience: "Experience",
+    notes: "Notes",
     logbook: "Logbook",
     flights: "Flight Form",
     import: "Import",
@@ -168,9 +170,9 @@ export default function FeedbackPage() {
       return
     }
     setDetailContent(
-      selected ? <FeedbackDetail key={selected.id} report={selected} onUpdated={replaceItem} onRemove={(i) => removeRef.current(i)} /> : null,
+      selected ? <FeedbackDetail key={selected.id} report={selected} onUpdated={replaceItem} onRemove={(i) => removeRef.current(i)} /> : items.length || waiting.length ? null : NOTHING_TO_SELECT,
     )
-  }, [selectedId, selected, items, setDetailContent, replaceItem])
+  }, [selectedId, selected, items, waiting.length, setDetailContent, replaceItem])
 
   useEffect(() => {
     syncDetailPanel()
@@ -250,8 +252,8 @@ export default function FeedbackPage() {
   }, [remove])
 
   return (
-    <PageContainer title="Feedback">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="Feedback">
+      <div className="px-panel pt-3 space-y-6">
         {items === null && <Skeleton className="h-40 w-full rounded-xl" />}
 
         {loadError && (sent.length > 0 || waiting.length > 0) && (

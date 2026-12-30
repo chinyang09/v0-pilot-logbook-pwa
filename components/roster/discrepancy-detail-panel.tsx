@@ -106,7 +106,7 @@ export function DiscrepancyDetailPanel({
       onCancel={onClose}
     >
       <FormSection title="Note">
-        <p className="row-divider px-4 py-3.5 text-sm text-foreground">
+        <p className="row-divider px-4 py-4 text-sm text-foreground">
           {discrepancy.message || type.description}
         </p>
         <ReadOnlyRow label="Severity" value={severity.label} />

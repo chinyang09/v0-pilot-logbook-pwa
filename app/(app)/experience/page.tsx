@@ -170,10 +170,10 @@ export default function ExperiencePage() {
   if (!isAuthenticated) return null
 
   return (
-    <PageContainer title="Experience">
+    <PageContainer flat title="Experience">
       <div className="mx-auto max-w-[1600px] px-panel pt-4">
         {isLoading ? (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
             <Skeleton className="h-44 rounded-xl" />
             <Skeleton className="h-48 rounded-xl" />
             <Skeleton className="h-48 rounded-xl" />

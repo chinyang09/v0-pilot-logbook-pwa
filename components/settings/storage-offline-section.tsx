@@ -48,13 +48,17 @@ export function StorageOfflineSection() {
     setStorage(await readStorage(persisted))
     const { allCached } = await checkOCRModelsCached()
     setOcr((s) => (s === "downloading" ? s : allCached ? "ready" : "missing"))
+  }, [])
+  // On its own: the photo reader's check asks the service worker, and a slow answer left this blank.
+  const readSync = useCallback(async () => {
     const { getLastSyncTime } = await import("@/lib/db")
     setLastSync(await getLastSyncTime().catch(() => null))
   }, [])
 
   useEffect(() => {
     void readAll()
-  }, [readAll, status])
+    void readSync()
+  }, [readAll, readSync, status])
 
   const download = useCallback(async () => {
     setOcr("downloading")

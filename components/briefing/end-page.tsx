@@ -132,7 +132,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-muted-foreground">{codes.code(icao)}</p>
-          <p className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", runway ? "text-[3.6rem] max-[350px]:text-[3rem]" : "py-3 text-[1.35rem]")}>{runway ?? "Pick a runway"}</p>
+          <p className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", runway ? "text-[3.6rem] max-[350px]:text-[3rem]" : "py-3 text-[1.35rem]")}>{runway ?? (e.options.length ? "Pick a runway" : "Runways not loaded")}</p>
           {flown && <p className="mt-1 text-[1.3rem] font-semibold leading-tight tabular-nums text-primary">{flown}</p>}
           {closed && <p className="mt-1 text-[14px] font-semibold tabular-nums text-status-warning first-letter:uppercase">{e.shutWords(closed)}</p>}
           {source && <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">{source}</p>}
@@ -323,7 +323,7 @@ function TakeOffAndClimb({ m }: { m: BriefModel }) {
   const max = Math.min(b.weights.tow.max ?? Infinity, rtow?.rtowKg ?? Infinity)
   return (
     <>
-      <Step title="Take-Off">
+      <Step title="Takeoff">
         {rtow && (rtow.flaps || rtow.rating) && <StepValue>{[rtow.flaps && `Flaps ${rtow.flaps}`, sentence(rtow.rating)].filter(Boolean).join(" · ")}</StepValue>}
         <LimitBar label="TOW" value={a.plan.towKg} max={Number.isFinite(max) ? max : null} />
         {rtow?.eosid && (

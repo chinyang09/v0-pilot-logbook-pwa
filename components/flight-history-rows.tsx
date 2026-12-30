@@ -20,7 +20,7 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
   return (
     <Link
       href={`/logbook?selected=${encodeURIComponent(flight.flightId)}`}
-      className="row-divider relative flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-secondary/50"
+      className="row-divider relative flex items-center justify-between gap-3 px-4 py-4 hover:bg-secondary/50"
     >
       <span className="text-foreground">{label}</span>
       <span className="flex min-w-0 items-center gap-2 text-right">
@@ -41,7 +41,7 @@ export function AllFlightsLink({ search, label = "All Flights", value }: { searc
   return (
     <Link
       href={`/logbook?q=${encodeURIComponent(search)}`}
-      className="row-divider relative flex items-center justify-between gap-3 px-4 py-3.5 text-foreground hover:bg-secondary/50"
+      className="row-divider relative flex items-center justify-between gap-3 px-4 py-4 text-foreground hover:bg-secondary/50"
     >
       {label}
       <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
