@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react"
 import useSWR, { mutate } from "swr"
 import { fetchSignRequests, isOut, knowOf, readSeen } from "@/lib/signing/client"
-import type { SignRequest } from "@/lib/signing/types"
-import type { FlightLog } from "@/types/entities/flight.types"
+import type { RoleNames, SignChanges } from "@/lib/signing/amend"
+import type { Amendment, SignRequest } from "@/lib/signing/types"
+import type { FlightLog, FlightSignature, SignedFigures } from "@/types/entities/flight.types"
 import { useFlights } from "./use-flights"
 
 const KEY = "signatures"
@@ -37,7 +38,7 @@ export function useSignRequests(ask = false): SignRequest[] {
 /** The newest link that still has any of these flights on it, unsigned. */
 export function linkFor(requests: readonly SignRequest[], flightIds: readonly string[]): SignRequest | null {
   const ids = new Set(flightIds)
-  const on = requests.filter((r) => r.state !== "cancelled" && r.state !== "signed" && r.flightIds.some((id) => ids.has(id) && !r.signedIds.includes(id)))
+  const on = requests.filter((r) => r.state !== "cancelled" && r.state !== "signed" && r.flightIds.some((id) => ids.has(id) && !r.signedIds.includes(id) && !r.amended.some((a) => a.flights.some((f) => f.flightId === id))))
   return on.find(isOut) ?? on[0] ?? null
 }
 
@@ -64,5 +65,35 @@ export function useSentBack(): SentBack[] {
         return [{ requestId: r.id, flight, by: r.signer.name, text: n.text }]
       }),
     )
+  }, [requests, flights])
+}
+
+export interface Amended {
+  requestId: string
+  flight: FlightLog
+  by: string
+  signature: FlightSignature
+  /** The flight as they were shown it, and what they put in its place. */
+  entry: Amendment["flights"][number]["entry"]
+  base: SignedFigures
+  changes: SignChanges
+  roles: RoleNames
+}
+
+/** Flights signed with changes the pilot has not decided on: the newest word on each. Off the list once it carries a signature, however it got there. */
+export function useAmended(): Amended[] {
+  const requests = useSignRequests()
+  const { flights } = useFlights()
+  return useMemo(() => {
+    if (!requests.some((r) => r.amended.length)) return []
+    const byId = new Map(flights.map((f) => [f.id, f]))
+    const all = requests.flatMap((r) => r.amended.flatMap((a) => a.flights.map((f) => ({ r, a, f })))).sort((x, y) => y.a.at - x.a.at)
+    const seen = new Set<string>()
+    return all.flatMap(({ r, a, f }) => {
+      const flight = byId.get(f.flightId)
+      if (!flight || flight.signature || seen.has(f.flightId)) return []
+      seen.add(f.flightId)
+      return [{ requestId: r.id, flight, by: a.signature.signerName || r.signer.name, signature: a.signature, entry: f.entry, base: f.base, changes: f.changes, roles: r.roles }]
+    })
   }, [requests, flights])
 }

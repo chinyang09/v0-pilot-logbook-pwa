@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next"
 
-// What a message app shows for the link. It says nothing of whose it is: the
-// secret after the `#` never reaches us from a preview.
+// What a message app shows for the link. It says nothing of whose it is.
 const title = "Check & Sign Flights"
 const description = "A pilot has asked you to check flights in their logbook and sign them."
 

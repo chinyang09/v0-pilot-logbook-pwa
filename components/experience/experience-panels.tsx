@@ -17,7 +17,7 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { SignSet, signable } from "./sign-set"
 import { LinkStatus } from "@/components/signing/link-status"
 import { SendToSign, type SendTo } from "@/components/signing/send-to-sign"
-import { linkFor, useSignRequests } from "@/hooks/data/use-sign-requests"
+import { linkFor, useAmended, useSignRequests } from "@/hooks/data/use-sign-requests"
 import { useCrewHistory } from "@/hooks/data"
 import { useDraft } from "@/hooks/use-draft"
 import { monthName } from "@/lib/utils/calendar-period"
@@ -91,6 +91,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const [signing, setSigning] = useState<UnsignedGroup | null>(null)
   const [sending, setSending] = useState<SendTo | null>(null)
   const links = useSignRequests(true)
+  const amended = new Set(useAmended().map((a) => a.flight.id))
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
   const { groups, unsigned } = experience.supervised
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
@@ -99,7 +100,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
     <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${plural(groups.reduce((n, g) => n + g.flights.length, 0), "sector")} · ${hours(unsigned)}` : "All signed"}>
       {groups.map((g) => {
         const next = g.picId ? history.get(g.picId)?.next : null
-        const open = signable(g)
+        const open = signable(g).filter((f) => !amended.has(f.id))
         const link = linkFor(links, open.map((f) => f.id))
         return (
           <FormSection key={g.picId || g.picName || "none"} title={g.picName || "No PIC Named"} action={<span className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-foreground">{hours(g.minutes)}</span>}>
@@ -120,6 +121,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 <span className="shrink-0 font-medium text-foreground">{f.flightNumber || "—"}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground/80">
                   {code(f.departureIcao, f.departureIata)}–{code(f.arrivalIcao, f.arrivalIata)}
+                  {amended.has(f.id) && <span className="text-status-warning"> · to accept</span>}
                 </span>
                 <span className="shrink-0 tabular-nums text-foreground">{formatMinutesDisplay(minutesOf(f.picusTime), preferences.display.timeFormat)}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

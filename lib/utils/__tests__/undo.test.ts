@@ -15,6 +15,8 @@ import { recordDiversion } from "@/lib/utils/divert-flight"
 import { createEmptyFlightLog } from "@/lib/utils/flight-calculations"
 import { nowStampPatch, undoStampPatch } from "@/lib/utils/oooi-now"
 import { recalculateStoredFlight } from "@/lib/utils/recalculate-stored-flight"
+import { acceptAmendment } from "@/lib/signing/accept"
+import { figuresToSign } from "@/lib/utils/signed-figures"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 const airport = (icao: string, iata: string, latitude: number, longitude: number, tz: string) => ({ icao, iata, name: icao, city: "", state: "", country: "", latitude, longitude, altitude: 0, elevation: 0, tz, timezone: tz })
@@ -91,5 +93,29 @@ describe("Undo", () => {
     await done!.undo()
     expect(said(await userDb.flights.get(id))).toEqual(was)
     expect(await userDb.scheduleEntries.count()).toBe(0)
+  })
+
+  it("of a signer's changes accepted: the figures, what follows them and the signature", async () => {
+    // The night is the pilot's own figure, not the one worked out.
+    const flown = { outTime: "22:55", offTime: "23:10", onTime: "00:58", inTime: "01:04", blockTime: "02:09", flightTime: "01:48", picusTime: "02:09", nightTime: "00:07", dayTakeoffs: 1, dayLandings: 1 }
+    for (const changes of [{ in: "01:20", landing: "night" }, { flying: false }, { out: "00:05" }, { reg: "9V-TNB", flightNumber: "TR636" }] as const) {
+      const { id } = await leg(flown)
+      const before = (await userDb.flights.get(id))!
+      const undo = await acceptAmendment(id, { signature: { strokes: [], capturedAt: 5, signerName: "CAPT" }, base: figuresToSign(before), changes })
+      const now = (await userDb.flights.get(id))!
+      expect(now.signature).toMatchObject({ signerName: "CAPT", certified: figuresToSign(now) })
+      if ("in" in changes) expect(now).toMatchObject({ inTime: "01:20", blockTime: "02:25", picusTime: "02:25", dayLandings: 0, nightLandings: 1 })
+      if ("flying" in changes) expect(now).toMatchObject({ pilotRole: "SIC", picusTime: "00:00", sicTime: "02:09", dayTakeoffs: 0, dayLandings: 0 })
+      if ("out" in changes) expect(now).toMatchObject({ date: "2026-12-27", blockTime: "00:59" })
+      if ("reg" in changes) expect(now).toMatchObject({ aircraftReg: "9V-TNB", aircraftType: "", flightNumber: "TR636" })
+      await undo!()
+      expect(said(await userDb.flights.get(id)), JSON.stringify(changes)).toEqual(said(before))
+    }
+    // Signed, locked or changed under it since: not taken.
+    const { id } = await leg({ ...flown, isLocked: true })
+    const locked = (await userDb.flights.get(id))!
+    expect(await acceptAmendment(id, { signature: { strokes: [], capturedAt: 5 }, base: figuresToSign(locked), changes: { in: "01:20" } })).toBeNull()
+    await updateFlight(id, { isLocked: false, outTime: "22:30" })
+    expect(await acceptAmendment(id, { signature: { strokes: [], capturedAt: 5 }, base: figuresToSign(locked), changes: { in: "01:20" } })).toBeNull()
   })
 })

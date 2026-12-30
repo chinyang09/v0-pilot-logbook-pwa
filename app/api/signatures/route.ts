@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 import { assertSameOrigin, validateSession } from "@/lib/auth/server/session"
 import { getMongoClient } from "@/lib/mongodb/client"
-import { cancelSignRequest, createSignRequest, listSignRequests, settleNote } from "@/lib/signing/server"
+import { cancelSignRequest, createSignRequest, listSignRequests, settleFlight } from "@/lib/signing/server"
 import { SYNC_DB } from "@/lib/sync/server/engine"
 
 /**
  * The links a signed-in pilot has out for signature. POST makes one and answers
  * with its secret, ONCE; GET lists them as they stand; DELETE takes one back,
- * or (`flight=`) settles one flight that was sent back on it.
+ * or (`flight=`) settles one flight that came back on it: a note done with, an amendment declined.
  */
 
 const headers = { "Cache-Control": "no-store" }
@@ -43,7 +43,7 @@ export async function DELETE(request: Request) {
   const id = params.get("id") ?? ""
   const flight = params.get("flight")
   if (!/^[a-z0-9]{8,64}$/.test(id)) return NextResponse.json({ error: "Invalid request" }, { status: 400 })
-  if (flight) await settleNote(db, session.userId, id, flight)
+  if (flight) await settleFlight(db, session.userId, id, flight)
   else await cancelSignRequest(db, session.userId, id)
   return NextResponse.json({ ok: true }, { headers })
 }

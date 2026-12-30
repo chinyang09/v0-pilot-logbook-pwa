@@ -621,6 +621,9 @@ self.addEventListener("fetch", (event) => {
     return
   }
 
+  // A signing link (`/sign/<secret>`) is the network's alone: never kept here.
+  if (new URL(url).pathname.split("/")[1] === "sign") return
+
   // Strategy 1: CDN resources - Cache first with background update
   if (isCDNRequest(url)) {
     event.respondWith(

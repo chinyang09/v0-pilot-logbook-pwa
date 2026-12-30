@@ -3,7 +3,8 @@
  * signs them (the owner, 30 Dec 2026). The shapes the two ends share.
  */
 
-import type { FlightSignature, SignerRole } from "@/types/entities/flight.types"
+import type { FlightSignature, SignedFigures, SignerRole } from "@/types/entities/flight.types"
+import type { RoleNames, SignChanges } from "./amend"
 
 /** What opens a link besides the link itself: something the signer knows, or a code sent apart from it. */
 export type CheckKind = "staff" | "code"
@@ -18,7 +19,8 @@ export interface SignEntry {
   flightNumber: string
   from: string
   to: string
-  aircraft: string
+  reg: string
+  type: string
   out: string
   off: string
   on: string
@@ -30,6 +32,9 @@ export interface SignEntry {
   sic: string
   others: string[]
   flying: boolean
+  /** The seat the logbook's own pilot sat in: whose flying `flying` is. */
+  seat: "pic" | "sic" | ""
+  role: string
   /** The pilot's capacity and its hours, named by their own logbook rules: "PIC U/S", "4:52". */
   capacity: string
   capacityTime: string
@@ -52,6 +57,10 @@ export type OpenAnswer =
       entries: SignEntry[]
       /** Already signed on this link. */
       signed: number
+      /** Signed with changes, and with the pilot to accept. */
+      amended: number
+      /** What the pilot's logbook calls the two seats a co-pilot logs. */
+      roles: RoleNames
       expiresAt: number
     }
 
@@ -62,16 +71,26 @@ export interface SignSubmission {
   name: string
   licence: string
   signature: FlightSignature | null
-  sign: { id: string; digest: string }[]
+  sign: { id: string; digest: string; changes?: SignChanges }[]
   notes: { id: string; text: string }[]
 }
 
 export type SubmitAnswer =
-  | { state: "done"; signed: number; returned: number }
+  | { state: "done"; signed: number; amended: number; returned: number }
   /** The pilot corrected a flight while it was being read: look again. */
   | { state: "changed" }
   | { state: "invalid"; reason: string }
   | Extract<OpenAnswer, { state: "closed" | "check" }>
+
+/**
+ * Flights signed WITH changes, kept off the logbook until the pilot accepts
+ * them: one drawing for the lot, and each flight as it was shown.
+ */
+export interface Amendment {
+  at: number
+  signature: FlightSignature
+  flights: { flightId: string; entry: Omit<SignEntry, "digest">; base: SignedFigures; changes: SignChanges }[]
+}
 
 /** A link as the pilot who sent it sees it. */
 export interface SignRequest {
@@ -80,6 +99,8 @@ export interface SignRequest {
   flightIds: string[]
   signedIds: string[]
   notes: { flightId: string; text: string; at: number }[]
+  amended: Amendment[]
+  roles: RoleNames
   createdAt: number
   expiresAt: number
   openedAt: number | null

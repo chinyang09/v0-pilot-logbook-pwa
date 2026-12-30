@@ -10,6 +10,7 @@ import { getEntryType } from "@/lib/utils/entry-type"
 import { formatDay, formatDayRange } from "@/lib/utils/date"
 import { PILOT_ROLES, roleLabel, roleTimeField, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { plural } from "@/lib/utils/string"
+import type { RoleNames } from "./amend"
 import type { CheckKind, SignEntry } from "./types"
 
 /** A fortnight: a captain on leave comes back to it. */
@@ -114,7 +115,8 @@ export function entryOf(f: Partial<FlightLog>, pilot: string, authority: Logbook
     flightNumber: simulator ? f.simSessionCode || "Simulator" : f.flightNumber || "",
     from: f.departureIcao || f.departureIata || "",
     to: f.arrivalIcao || f.arrivalIata || "",
-    aircraft: [f.aircraftReg, f.aircraftType].filter(Boolean).join(" · "),
+    reg: f.aircraftReg ?? "",
+    type: f.aircraftType ?? "",
     out: f.outTime ?? "",
     off: f.offTime ?? "",
     on: f.onTime ?? "",
@@ -126,6 +128,8 @@ export function entryOf(f: Partial<FlightLog>, pilot: string, authority: Logbook
     sic: person(f.sicName),
     others: (f.additionalCrew ?? []).map((c) => `${person(c.name)}${c.role ? ` (${c.role})` : ""}`),
     flying: !!f.pilotFlying,
+    seat: f.picName === "Self" || (!!pilot && f.picName?.trim() === pilot) ? "pic" : f.sicName === "Self" || (!!pilot && f.sicName?.trim() === pilot) ? "sic" : "",
+    role: role ?? "",
     capacity: role ? roleLabel(role, authority) : "",
     capacityTime: role ? hours(f[roleTimeField(role)] as string | undefined) : "",
     dayTakeoffs: f.dayTakeoffs ?? 0,
@@ -135,6 +139,8 @@ export function entryOf(f: Partial<FlightLog>, pilot: string, authority: Logbook
     approaches: (f.approaches ?? []).map((a) => [a.type, a.runway].filter(Boolean).join(" ")),
   }
 }
+
+export const roleNamesOf = (authority: LogbookAuthority): RoleNames => ({ SIC: roleLabel("SIC", authority), PICUS: roleLabel("PICUS", authority) })
 
 /** What the signer puts their name to, in their capacity. */
 export function statementOf(role: SignerRole, n: number): string {
