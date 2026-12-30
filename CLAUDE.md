@@ -92,6 +92,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/flying-time.test.ts`, `as-logged.test.ts`, `auto-category-times.test.ts` | how long a flight takes (brief, taxi, route, block), made up or not, one array for all; what a flight open in its form still stands on; the hour categories the Auto-fill rules make, one rule for form and store |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
+| `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one sent back, a send repeated after a lost answer, a drawing that is not one; what the pilot is told |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
@@ -149,6 +150,7 @@ app/                              # Next.js App Router
 │   ├── enrichment/               #   Background enrichment pipeline
 │   │   └── batch/                #     Cron-triggered batch enrichment
 │   └── timezone/                 #   Coordinate → timezone lookup
+├── sign/                         # Where a captain with no account checks and signs flights
 └── (app)/                        # Authenticated app pages (route group)
     ├── layout.tsx                #   App layout with nav
     ├── logbook/                  #   Main flight logbook
@@ -203,6 +205,7 @@ lib/                              # Core utilities and services
 │           ├── aircraft.store.ts #       Aircraft DB (FR24/MongoDB-synced + custom)
 │           ├── airports.store.ts #       Airport reference data
 │           └── aircraft-types.store.ts # ICAO DOC 8643 type designators
+├── signing/                      # Flights sent to be signed by somebody with no account
 ├── submissions/                  # Client-side submission helpers
 │   ├── submit.ts                 #   Aircraft/airport submissions, in the background
 │   └── outbox.ts                 #   What could not go yet
@@ -2076,6 +2079,26 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
 - **The captain is asked while they are there** (`UnsignedAsk`): under the crew
   on the flight card, within a day of the duty, "4 sectors not signed yet ·
   Sign" — the Experience page's own `SignSet`, `unsignedWith` for that captain.
+
+### Signing by link (`lib/signing/`, 30 Dec 2026)
+
+The owner: "I need to be able to send to people who have yet to sign my logbook …
+they would likely not have an account … secure enough not for anyone to access,
+yet easy enough … they need to add their licence number and sign as well." 104 of
+the owner's PIC U/S sectors, under 50 captains, were unsigned.
+
+| | Rule |
+|---|---|
+| sent from | Experience › Not Signed Yet, each captain (**Send to Sign**), and a flight's own form under its signature row (`SendFlightRow`; not a flight ahead, signed or locked). `SendToSign`: who, which flights, what it opens with, then the message itself before it goes (Copy / Share). Queued edits are pushed first (`makeSignLink`): the server is what the captain reads |
+| the link | `/sign#<192 random bits>`: after the `#`, so in no server log, referrer or message preview; only its SHA-256 is kept (`signatureRequests`), so **Send Again** makes a new one, which takes the place of any it covers. 14 days, **Take Back** at any time |
+| opens with | the signer's STAFF NUMBER, off their crew card (every one of those 50 has it): nothing for the pilot to pass on. A card without one gets a six-digit code, sent apart from the link. Five wrong ones lock it; a try is counted BEFORE it is compared (30 at once: 5 compared), and the hash is salted with the link's own secret |
+| reaches | the flights it was made for, of that pilot, and nothing else; read LIVE, so one put right is signed on the same link. In full (`entryOf`), never the remarks |
+| the page | `app/sign`, `components/signing/sign-page.tsx`: none of the app's machinery runs there (`isSignPath`: no sign-in guard or passkey sheet, no service worker, no database, zoom allowed). What is still needed stands over the button from the start ("Add your licence number, then sign"). **Something Wrong?** on a flight sends it back with a line, unsigned. What is typed or marked is kept for the tab, a reload included |
+| signed | name, licence number (required) and drawing, each checked on the SERVER (`readSignature`: bounded numbers, nothing else of what was sent). The figures shown are the ones signed: a digest a flight, and one changed meanwhile is shown again. Written as an ordinary field patch through `applyPush`, so every device pulls it, with `certified` and `link` (the form says "on a link sent to them"); a blank licence number on their card is filled, never one there |
+| comes back | `SignatureWatch` asks every 3 minutes on screen while this device knows of a link that is out: "2 signed, 1 sent back by …". A flight sent back is on Discrepancies › **To Check**, and in its count, until it is changed, signed or swiped Done |
+
+Whether an authority takes a signature given this way could not be read
+(caas.gov.sg refuses automated reads); it is the owner's to confirm.
 
 ### Ground duties, and a flight cancelled after the report (24 Dec 2026)
 
@@ -6454,6 +6477,8 @@ Notable route groups:
 | `/api/account/totp/reveal` | POST | Yes (passkey step-up) | Reveal the TOTP seed + otpauth URI to re-add an authenticator |
 | `/api/account/callsign` | PUT | Yes (passkey step-up **or** TOTP) | Change callsign |
 | `/api/account/sessions` | GET/DELETE | Yes | List sessions (with device `userAgent`); revoke one (incl. current) or all |
+| `/api/signatures` | GET/POST/DELETE | Yes | The pilot's links out for signature: make one (its secret is answered ONCE), list them, take one back, settle a flight sent back |
+| `/api/sign` | POST | The link's secret + staff number, in the body | The signer's end: open a link, sign or send back its flights. No account, no cookie read |
 | `/api/feedback` | GET/POST/PATCH | Yes | In-app feedback: POST files a report (idempotent on the device's id), GET lists the pilot's own, PATCH adds a follow-up or marks done / reopens |
 
 ### Console Logging
@@ -8308,6 +8333,7 @@ other user collection.
 | `sessions` | User sessions with TTL |
 | `deletions` | Tombstones (TTL 30d) for propagating deletes across devices |
 | `briefings`, `notams`, `briefingNotes` | Synced like every user collection (derived ids, recreatable): a parsed briefing package whole in `data`; the NOTAM register `{key, notamId, location, …, flagged, firstBriefingId, firstSeenAt, lastSeenAt}`; route / airport notes `{scope, ref, procedures, frequencies[{fir, wp, freq}], company, community, notes}` |
+| `signatureRequests` | Flights sent for signature by link (`lib/signing/`): `{id, userId, tokenHash, checkHash, checkKind, pilot, signer, flightIds, signedIds, notes[{flightId, text, at}], tries, createdAt, expiresAt, openedAt, signedAt, signedAs, closed, purgeAt}`; gone 90 days after it runs out (TTL on `purgeAt`) |
 | `feedback` | In-app bug / feature / tweak reports: `{userId, callsign, id, kind, area, title, details, context{route, build, userAgent, viewport, standalone, online}, writtenAt, status, createdAt, updatedAt, messages[{id, from: "pilot"\|"team", text, at, event?}], response? (legacy)}`. The pilot writes follow-ups and done / reopen; triage (`planned` / `wontfix`, replies) is written on the collection and shows in the report's conversation |
 | `runways` | OurAirports' runway geometry, one document per airport: `{_id: ICAO, h: fingerprint, runways: [{id, lengthFt, widthFt, surface, lighted, ends: [{ident, lat, lon, elevFt?, headingDeg, approx?, displacedFt?}, …]}]}`; `~meta` (ETag, Last-Modified, checkedAt, loadedAt, airports, readBy, per-airport fingerprints), `~lock`, and `~listed:<ICAO>` (`{at, ends: [{ident, lengthFt}] \| null}`, what the live source lists) beside them. Refreshed weekly by a conditional GET (`lib/runways/server.ts`) |
 | `weatherCache` | `{_id: "metar" \| "taf", fetchedAt, stations: {ICAO: report}}` — the whole world's current reports (the `taf` one also carries `geo: [[icao, lat, lon]]`, the TAF aerodromes' positions), replaced on demand at most every 10 minutes; `lock:<kind>` rows hold a refresh |
@@ -9417,3 +9443,8 @@ When making changes, be aware of these high-impact files:
 - Do not write a corner on a row of a list: `--tile-corner`, by its place (`tile-stack`, `data-tile-row`); and a preview that grows out of a row starts from the row's own corners (`cornerOf`)
 - Do not animate a pull with anything but the scroller's own transform, or ask the browser's name for it: a bounce of its own shows in `scrollTop`
 - Do not set an attribute on `<html>` for a page by its mount alone: a kept-alive page stays mounted behind every other (`useFlatGround`); and check a look by walking FROM page to page, not by loading each one afresh
+- Do not put a signing link's secret anywhere but after the `#` and in a request's body, keep it or the staff number in the database, or let `/api/sign` read, write or name anything outside that link's own flights; and count a try before comparing it
+- Do not pass on anything from the signer's page unread: `readSignature`, `cleanLine`, on the server
+- Do not sign figures the signer was not shown (`digest`), or drop a flight they marked wrong because the page was reloaded
+- Do not run the app's machinery on `/sign` (`isSignPath`), or lay a full-screen surface there clear of a sidebar that is not there (`SignatureDialog`'s `alone`)
+- Do not refresh `useSignRequests` with a bare `mutate`: it asks whichever reader mounted first, which may only be listening (`refreshSignRequests`)

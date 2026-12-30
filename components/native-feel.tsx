@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { isSignPath } from "@/lib/signing/public-path"
 
 /**
  * The few things the browser does that an app never does — the owner's ask
@@ -19,6 +20,8 @@ import { useEffect } from "react"
  */
 export function NativeFeel() {
   useEffect(() => {
+    // A page somebody was sent, to read figures on: theirs to zoom.
+    if (isSignPath(window.location.pathname)) return
     const stopGesture = (e: Event) => e.preventDefault()
     const editable = (t: EventTarget | null) =>
       t instanceof Element && !!t.closest("input, textarea, [contenteditable='true'], [data-selectable]")

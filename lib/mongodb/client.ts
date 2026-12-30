@@ -138,6 +138,15 @@ function indexSteps(db: Db): IndexStep[] {
       db.collection("feedback").createIndex({ userId: 1, id: 1 }, { unique: true }),
     ),
     step("feedback.triage", () => db.collection("feedback").createIndex({ status: 1, createdAt: -1 })),
+    // Signing by link (lib/signing/): opened by the hash of its secret, listed
+    // for the pilot who sent it, and gone 90 days after it runs out.
+    step("signatureRequests.token", () =>
+      db.collection("signatureRequests").createIndex({ tokenHash: 1 }, { unique: true }),
+    ),
+    step("signatureRequests.user", () => db.collection("signatureRequests").createIndex({ userId: 1, createdAt: -1 })),
+    step("signatureRequests.ttl", () =>
+      db.collection("signatureRequests").createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
+    ),
     // Auth: expire WebAuthn challenges automatically (they are also consumed via
     // findOneAndDelete, but this sweeps abandoned ceremonies). `expiresAt` is a
     // BSON Date, so a 0-second TTL deletes each doc at its own expiry instant.

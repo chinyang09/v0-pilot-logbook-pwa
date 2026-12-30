@@ -62,6 +62,8 @@ export interface FlightSignature {
   signerLicenseNumber?: string  // License number of the signer
   /** What was signed. Absent on a signature from before Dec 2026. */
   certified?: SignedFigures
+  /** Signed by the signer on a link sent to them (`lib/signing/`): the link's id. */
+  link?: string
 }
 
 export interface Approach {

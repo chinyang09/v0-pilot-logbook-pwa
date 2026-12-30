@@ -14,6 +14,7 @@ import { FirstSyncSplash } from "@/components/first-sync-splash"
 import { UndoToastHost } from "@/components/undo-toast"
 import { ElasticPull } from "@/components/elastic-pull"
 import { FeedbackOutbox } from "@/components/feedback-outbox"
+import { SignatureWatch } from "@/components/signing/signature-watch"
 import { StorageNotice } from "@/components/storage-notice"
 import { CacheJanitor } from "@/components/cache-janitor"
 import { OCRModelsPreloader } from "@/components/ocr-models-preloader"
@@ -27,6 +28,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <FirstSyncSplash />
       <UndoToastHost />
       <FeedbackOutbox />
+      <SignatureWatch />
       <StorageNotice />
       <CacheJanitor />
       <OCRModelsPreloader />

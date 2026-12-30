@@ -47,6 +47,7 @@ import { DatePicker } from "@/components/date-picker";
 import type { FlightLog, AdditionalCrew, Approach, FlightSignature } from "@/lib/db";
 import { type SignatureCrewMember } from "@/components/signature-canvas";
 import { SignatureDialog } from "@/components/signature-dialog";
+import { SendFlightRow } from "@/components/signing/send-flight-row";
 import { SignedSince } from "@/components/signed-since";
 import { figuresToSign } from "@/lib/utils/signed-figures";
 import { RunwayChoice } from "@/components/runway-choice";
@@ -3454,7 +3455,7 @@ function FlightFormImpl({
         <button
           type="button"
           onClick={() => setSignatureOpen(true)}
-          className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="row-divider flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {formData.signature ? (
             <span className="min-w-0">
@@ -3469,6 +3470,7 @@ function FlightFormImpl({
               <span className="block text-xs text-muted-foreground">
                 Signed{" "}
                 {formatDayAt(formData.signature.capturedAt)}
+                {formData.signature.link && " · on a link sent to them"}
               </span>
               <SignedSince flight={formData} />
             </span>
@@ -3482,6 +3484,7 @@ function FlightFormImpl({
           <PenLine className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
         </button>
         </SwipeableRow>
+        <SendFlightRow flight={formData} crew={flightCrew} />
         </FormSection>
 
         </>

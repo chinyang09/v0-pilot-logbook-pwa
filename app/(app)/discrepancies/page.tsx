@@ -49,6 +49,8 @@ import { LIST_ITEM_TRANSITION } from "@/lib/motion"
 import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { checkText } from "@/components/flight-checks"
+import { refreshSignRequests, useSentBack } from "@/hooks/data/use-sign-requests"
+import { settleSentBack } from "@/lib/signing/client"
 import { formatDay } from "@/lib/utils/date"
 import { cn } from "@/lib/utils"
 import { DiscrepancyDetailPanel, DiscrepancyRow } from "@/components/roster"
@@ -134,6 +136,7 @@ export default function DiscrepanciesPage() {
   const { flights } = useFlights()
   const { preferences } = usePreferences()
   const checks = useFlightChecks()
+  const sentBack = useSentBack()
   const codes = useAirportCode()
   // `null` until the pilot picks a tab — the page then opens on the first one
   // that HAS something (below).
@@ -202,7 +205,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : checks.length > 0 || notes.length > 0
+      : checks.length > 0 || notes.length > 0 || sentBack.length > 0
         ? "notes"
         : "comparisons"
 
@@ -309,7 +312,7 @@ export default function DiscrepanciesPage() {
       ? groups.length
       : filterType === "accepted"
         ? acceptedGroups.length
-        : checks.length + notes.length + handledNotes.length
+        : checks.length + notes.length + sentBack.length + handledNotes.length
 
   useEffect(() => {
     if (selectedNote) {
@@ -375,7 +378,7 @@ export default function DiscrepanciesPage() {
           value={filterType}
           onChange={setFilterType}
           tabs={[
-            { value: "notes", label: "To Check", count: notes.length + checks.length },
+            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length },
             {
               value: "comparisons",
               label: "Comparisons",
@@ -430,6 +433,44 @@ export default function DiscrepanciesPage() {
 
         {filterType === "notes" && (
           <>
+            {sentBack.length > 0 && (
+              <FormSection title={`Sent Back by the Signer · ${sentBack.length}`}>
+                {sentBack.map((s) => (
+                  <SwipeableCard
+                    key={s.flight.id}
+                    id={`sent-back-${s.flight.id}`}
+                    variant="row"
+                    separated
+                    actions={[
+                      {
+                        label: "Done",
+                        ariaLabel: "Dealt with",
+                        icon: <Check className="h-5 w-5" />,
+                        onClick: () => void settleSentBack(s.requestId, s.flight.id).then(refreshSignRequests).catch(() => showToast("Couldn't save that. Try again.")),
+                      },
+                    ]}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openFlight(s.flight)}
+                      aria-current={(isDesktop && s.flight.id === selectedFlightId) || undefined}
+                      className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && s.flight.id === selectedFlightId && "bg-primary/10")}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
+                          {[s.flight.flightNumber, `${codes.short(s.flight.departureIcao, s.flight.departureIata)}–${codes.short(s.flight.arrivalIcao, s.flight.arrivalIata)}`].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="block text-xs text-status-warning [overflow-wrap:anywhere]">
+                          {s.by}: {s.text ? `“${s.text}”` : "not right, no reason given"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(s.flight.date, { weekday: false })}</span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
+                    </button>
+                  </SwipeableCard>
+                ))}
+              </FormSection>
+            )}
             {checks.length > 0 && (
               <FormSection title={`Flight Details · ${checks.length}`}>
                 {checks.map((c) => {

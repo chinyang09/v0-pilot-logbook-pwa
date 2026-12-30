@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from "react"
-import { ChevronRight, PenLine, Trash2 } from "lucide-react"
+import { ChevronRight, PenLine, Send, Trash2 } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { DateRow } from "@/components/ui/date-row"
 import { DetailFormPanel, ReadingPanel } from "@/components/ui/detail-form-panel"
@@ -15,6 +15,9 @@ import { FormSection } from "@/components/ui/form-section"
 import { SettingsRow } from "@/components/ui/settings-row"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { SignSet, signable } from "./sign-set"
+import { LinkStatus } from "@/components/signing/link-status"
+import { SendToSign, type SendTo } from "@/components/signing/send-to-sign"
+import { linkFor, useSignRequests } from "@/hooks/data/use-sign-requests"
 import { useCrewHistory } from "@/hooks/data"
 import { useDraft } from "@/hooks/use-draft"
 import { monthName } from "@/lib/utils/calendar-period"
@@ -86,6 +89,8 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const { preferences } = usePreferences()
   const history = useCrewHistory()
   const [signing, setSigning] = useState<UnsignedGroup | null>(null)
+  const [sending, setSending] = useState<SendTo | null>(null)
+  const links = useSignRequests(true)
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
   const { groups, unsigned } = experience.supervised
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
@@ -95,6 +100,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
       {groups.map((g) => {
         const next = g.picId ? history.get(g.picId)?.next : null
         const open = signable(g)
+        const link = linkFor(links, open.map((f) => f.id))
         return (
           <FormSection key={g.picId || g.picName || "none"} title={g.picName || "No PIC Named"} action={<span className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-foreground">{hours(g.minutes)}</span>}>
             {next && (
@@ -119,16 +125,25 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
             ))}
-            {/* One is signed on the flight; a set, here. */}
-            {g.picName && open.length > 1 && (
+            {/* One is signed on the flight; a set, here. Or they are sent it. */}
+            {g.picName && open.length > 0 && (
               <div className="p-3">
-                <ActionRow label={`Sign ${open.length} Sectors`} icon={<PenLine aria-hidden />} onClick={() => setSigning(g)} />
+                {link && <LinkStatus request={link} className="px-1 pb-2" />}
+                <div className="flex gap-2">
+                  {open.length > 1 && <ActionRow label={`Sign ${open.length}`} icon={<PenLine aria-hidden />} onClick={() => setSigning(g)} />}
+                  <ActionRow
+                    label={link ? "Send Again" : "Send to Sign"}
+                    icon={<Send aria-hidden />}
+                    onClick={() => setSending({ flights: open, signer: { personId: g.picId, name: g.picName, role: "pic" } })}
+                  />
+                </div>
               </div>
             )}
           </FormSection>
         )
       })}
       {signing && <SignSet key={signing.picId || signing.picName} group={signing} name={name} onClose={() => setSigning(null)} />}
+      <SendToSign to={sending} onClose={() => setSending(null)} />
     </ReadingPanel>
   )
 }
