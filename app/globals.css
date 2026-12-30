@@ -161,38 +161,39 @@ html.dark { color-scheme: dark; }
   --status-info: oklch(0.5 0.1 230);
   --chrome: oklch(0.951 0.002 260);
   --chrome-control: oklch(1 0 260);
+  --tile: oklch(1 0 260);
 }
 
 /* Dark theme — night-adapted: a low ground and a dimmed off-white for text in
    EVERY palette (a large field of #fff is what costs dark adaptation). */
 .dark {
   /* palette:dark */
-  --control: oklch(0.31 0.007 260);
-  --background: oklch(0.19 0.006 260);
+  --control: oklch(0.33 0.007 260);
+  --background: oklch(0.213 0.006 260);
   --foreground: oklch(0.9 0.003 260);
-  --card: oklch(0.245 0.007 260);
+  --card: oklch(0.265 0.007 260);
   --card-foreground: oklch(0.9 0.003 260);
-  --popover: oklch(0.255 0.007 260);
+  --popover: oklch(0.275 0.007 260);
   --popover-foreground: oklch(0.9 0.003 260);
   --primary: oklch(0.74 0.13 258);
   --primary-foreground: oklch(0.16 0.04 258);
   --ring: oklch(0.74 0.13 258);
-  --secondary: oklch(0.29 0.007 260);
+  --secondary: oklch(0.31 0.007 260);
   --secondary-foreground: oklch(0.82 0.003 260);
-  --muted: oklch(0.29 0.007 260);
-  --muted-foreground: oklch(0.68 0.003 260);
-  --accent: oklch(0.29 0.007 260);
+  --muted: oklch(0.31 0.007 260);
+  --muted-foreground: oklch(0.7 0.003 260);
+  --accent: oklch(0.31 0.007 260);
   --accent-foreground: oklch(0.9 0.003 260);
-  --border: oklch(0.33 0.007 260);
-  --input: oklch(0.29 0.007 260);
+  --border: oklch(0.35 0.007 260);
+  --input: oklch(0.31 0.007 260);
   --chart-1: oklch(0.74 0.13 258);
-  --sidebar: oklch(0.21 0.006 260);
+  --sidebar: oklch(0.233 0.006 260);
   --sidebar-foreground: oklch(0.9 0.003 260);
   --sidebar-primary: oklch(0.74 0.13 258);
   --sidebar-primary-foreground: oklch(0.16 0.04 258);
-  --sidebar-accent: oklch(0.29 0.007 260);
+  --sidebar-accent: oklch(0.31 0.007 260);
   --sidebar-accent-foreground: oklch(0.9 0.003 260);
-  --sidebar-border: oklch(0.33 0.007 260);
+  --sidebar-border: oklch(0.35 0.007 260);
   --sidebar-ring: oklch(0.74 0.13 258);
   /* A red FILL dark enough to carry its light label (5.8:1); red TEXT is the
      lighter `--destructive-text` below. At 0.6 the "Sign Out of All Devices"
@@ -216,10 +217,11 @@ html.dark { color-scheme: dark; }
   --status-valid: oklch(0.68 0.15 150);
   --status-warning: oklch(0.8 0.14 85);
   --status-critical: oklch(0.73 0.15 58);
-  --status-error: oklch(0.69 0.18 25);
-  --status-info: oklch(0.68 0.08 230);
+  --status-error: oklch(0.72 0.165 25);
+  --status-info: oklch(0.7 0.08 230);
   --chrome: oklch(0.145 0.006 260);
   --chrome-control: oklch(0.31 0.007 260);
+  --tile: oklch(0.245 0.007 260);
 }
 
 @theme inline {
@@ -1713,6 +1715,17 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   --tile-gap: var(--chrome);
   --tile-ring: transparent;
   --card-edge: transparent;
+}
+/* In the dark a card on the BAND's colour is darker than one on the sheet, as
+   the Claude app's are (#1f1f1f on #0b0b0b, #252525 on #191919), and what
+   stands on it steps up from there. */
+.dark .page-flat {
+  --card: var(--tile);
+  --control: var(--chrome-control);
+  --secondary: color-mix(in oklab, var(--tile), var(--chrome-control) 69%);
+  --muted: var(--secondary);
+  --accent: var(--secondary);
+  --input: var(--secondary);
 }
 .tile-group,
 .page-flat .brief-card,

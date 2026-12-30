@@ -95,18 +95,16 @@ export function resolveSeed(id: string | undefined, custom: PaletteSeed | undefi
 }
 
 /**
- * The dark ground — the SHEET a page is drawn on. Measured off the Claude app
- * (the owner, Dec 2026: the header region "darker compared to the sheet …
- * ours too hard to tell in dark mode"): its sheet is #141414 (L 0.19) under a
- * #0a0a0a band (L 0.145), its controls #2e2e2e (L 0.30). "deep" (the default)
- * is that sheet; the band is `CHROME_STEP` under it. The ground was 0.13 with
- * the band at 0.07 — sRGB 7 against 1, which a phone's panel shows as one
- * black.
+ * The dark ground — the SHEET a page is drawn on. Measured off the Claude app's
+ * own screens (the owner, 30 Dec 2026: "lighten the dark sheet to match
+ * Claude's"): a sheet #191919 (L 0.213) under a #0b0b0b band (0.15), with cards
+ * #252525 (0.265) on it. "deep" (the default) is that sheet. It was 0.19, read
+ * off a video, and 0.13 before that.
  */
-const DEPTH_L: Record<DarkDepth, number> = { dim: 0.23, deep: 0.19, black: 0.075 }
+const DEPTH_L: Record<DarkDepth, number> = { dim: 0.23, deep: 0.213, black: 0.075 }
 /** How far under the ground the header band sits; Night Ops' black ground
  *  takes a true-black band. */
-const CHROME_STEP: Record<DarkDepth, number> = { dim: 0.045, deep: 0.045, black: 0.075 }
+const CHROME_STEP: Record<DarkDepth, number> = { dim: 0.045, deep: 0.068, black: 0.075 }
 /**
  * THREE LAYERS, each a visible step from the one under it (Nov 2026): the
  * ground, the CARD on it, and the CONTROL (a thing you press) on the card.
@@ -115,7 +113,14 @@ const CHROME_STEP: Record<DarkDepth, number> = { dim: 0.045, deep: 0.045, black:
  * noise the owner asked to cut. Cards on a black ground sit a little further
  * above it, or they vanish.
  */
-const DEPTH_CARD_STEP: Record<DarkDepth, number> = { dim: 0.05, deep: 0.055, black: 0.065 }
+const DEPTH_CARD_STEP: Record<DarkDepth, number> = { dim: 0.05, deep: 0.052, black: 0.065 }
+/**
+ * A card that stands on the BAND's colour (a menu, a form: `.page-flat`) is
+ * darker than one on the sheet, as the Claude app's are: #1f1f1f on #0b0b0b,
+ * where a card on its sheet is #252525. One tone for both was right on one
+ * ground and wrong on the other.
+ */
+const TILE_L: Record<DarkDepth, number> = { dim: 0.28, deep: 0.245, black: 0.14 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const wrapHue = (h: number) => ((h % 360) + 360) % 360
@@ -252,6 +257,7 @@ export const PALETTE_TOKENS = [
   "control",
   "chrome",
   "chrome-control",
+  "tile",
 ] as const
 
 export type PaletteToken = (typeof PALETTE_TOKENS)[number]
@@ -270,7 +276,7 @@ export interface GeneratedPalette {
    */
   sheetHex: string
   /** The resolved colours, for previews and tests. */
-  colors: { background: Oklch; card: Oklch; control: Oklch; chrome: Oklch; chromeControl: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
+  colors: { background: Oklch; card: Oklch; tile: Oklch; control: Oklch; chrome: Oklch; chromeControl: Oklch; foreground: Oklch; muted: Oklch; primary: Oklch; primaryForeground: Oklch }
 }
 
 export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedPalette {
@@ -294,6 +300,8 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
   // search field). The Claude app's are a step LIGHTER than the band in both
   // themes: #2e2e2e on #0a0a0a, white on #f0eeec.
   let chromeControl: Oklch
+  // A card on the band's colour (`--tile`, `.page-flat`'s `--card`).
+  let tile: Oklch
   let foreground: Oklch, secondaryForeground: Oklch, muted: Oklch
   if (dark) {
     const base = DEPTH_L[seed.depth]
@@ -307,7 +315,9 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     border = surface(card.l + 0.085, 1.1)
     sidebar = surface(base + 0.02)
     chrome = surface(Math.max(0, base - CHROME_STEP[seed.depth]))
-    chromeControl = control
+    tile = surface(TILE_L[seed.depth], 1.1)
+    // The step above a tile, as a control is above a card.
+    chromeControl = surface(tile.l + 0.065, 1.1)
     // Dimmed off-white: a large field of #fff is what costs dark adaptation.
     foreground = ink(0.9)
     secondaryForeground = ink(0.82)
@@ -329,6 +339,7 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     sidebar = surface(0.99)
     chrome = surface(0.951)
     chromeControl = card
+    tile = card
     foreground = ink(0.22)
     secondaryForeground = ink(0.32)
     muted = ink(0.47)
@@ -397,13 +408,14 @@ export function generatePalette(input: PaletteSeed, mode: ThemeMode): GeneratedP
     control: css(control),
     chrome: css(chrome),
     "chrome-control": css(chromeControl),
+    tile: css(tile),
   }
 
   return {
     tokens,
     groundHex: toHex(chrome),
     sheetHex: toHex(background),
-    colors: { background, card, control, chrome, chromeControl, foreground, muted, primary, primaryForeground },
+    colors: { background, card, tile, control, chrome, chromeControl, foreground, muted, primary, primaryForeground },
   }
 }
 

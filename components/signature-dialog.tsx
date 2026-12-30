@@ -63,6 +63,8 @@ export function SignatureDialog({
   flightCrew,
   title = "Signature",
   covers,
+  saveLabel,
+  alone = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -73,9 +75,14 @@ export function SignatureDialog({
   title?: string;
   /** What one signature is about to stand on, said to whoever signs: "9 sectors · 26:12 PIC U/S". */
   covers?: string;
+  saveLabel?: string;
+  /** On a page with none of the app round it (`/sign`): the screen itself, no sidebar or bar to keep clear of. */
+  alone?: boolean;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const { style: region, isDesktop } = useContentRegionStyle(dialogRef);
+  const inApp = useContentRegionStyle(dialogRef);
+  const region = alone ? { inset: 0 } : inApp.style;
+  const isDesktop = inApp.isDesktop && !alone;
 
   // Escape is the desktop half of "get me out of here"; the system back gesture
   // is the other half, and this is full-screen — it must not be possible to
@@ -146,6 +153,7 @@ export function SignatureDialog({
           onLicenseUpdate={onLicenseUpdate}
           initialSignature={initialSignature}
           flightCrew={flightCrew}
+          saveLabel={saveLabel}
         />
       </div>
     </div>,

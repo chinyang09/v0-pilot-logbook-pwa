@@ -149,6 +149,14 @@ const nextConfig = {
         ],
       },
       {
+        // The signer's page (lib/signing/): nothing it links to learns where from.
+        source: "/sign",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
         // Versioned names (`inter-v21-…`): a new version is a new URL.
         source: "/fonts/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

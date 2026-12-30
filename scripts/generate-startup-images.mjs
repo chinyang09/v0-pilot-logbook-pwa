@@ -22,7 +22,7 @@ import sharp from "sharp"
 import { mkdirSync, writeFileSync } from "node:fs"
 
 const BAND = "#090a0d" // --chrome, dark (lib/theme/apply.ts DEFAULT_GROUND)
-const SHEET = "#121417" // --background, dark
+const SHEET = "#17191c" // --background, dark
 const SHEET_RADIUS = 27 // --sheet-radius
 
 // [CSS width, CSS height, device pixel ratio, top safe-area inset in portrait,

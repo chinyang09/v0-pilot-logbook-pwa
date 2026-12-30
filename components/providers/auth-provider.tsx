@@ -16,6 +16,7 @@ import { everyWhileVisible } from "@/lib/utils/visible-interval"
 import { checkStorageOnLaunch, requestPersistentStorage } from "@/lib/storage/durability"
 import { whenIdle } from "@/lib/utils/idle"
 import { runningBuildId } from "@/hooks/use-service-worker"
+import { isSignPath } from "@/lib/signing/public-path"
 
 /**
  * Ask the server whether the session cookie is still good.
@@ -188,6 +189,12 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  // A captain signing on a link has no account to look for (`lib/signing/`).
+  const signing = isSignPath(usePathname())
+  return signing ? <>{children}</> : <SessionProvider>{children}</SessionProvider>
+}
+
+function SessionProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSession | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isLoggingOut, setIsLoggingOut] = useState(false)

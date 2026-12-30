@@ -48,6 +48,7 @@ interface SignatureCanvasProps {
   canvasHeight?: number;
   /** Fill the parent instead of sitting in a bordered card. */
   fill?: boolean;
+  saveLabel?: string;
 }
 
 export function SignatureCanvas({
@@ -58,6 +59,7 @@ export function SignatureCanvas({
   disabled = false,
   canvasHeight = 120,
   fill = false,
+  saveLabel = "Save Signature",
 }: SignatureCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -483,6 +485,12 @@ export function SignatureCanvas({
     <div className={cn("page-flat flex flex-col gap-3 px-panel pt-3", fill && "h-full pb-chrome sideways:flex-row sideways:pt-2")}>
       <div className={cn("flex-none", fill && "sideways:w-64 sideways:overflow-y-auto")}>
         <div className="tile-group">
+          {flightCrew.length === 1 ? (
+            <div className="row-divider flex min-h-14 items-center gap-3 px-4 py-2">
+              <span className="shrink-0">Signer</span>
+              <span className="ml-auto min-w-0 truncate text-muted-foreground">{`${flightCrew[0].name} · ${flightCrew[0].role.toUpperCase()}`}</span>
+            </div>
+          ) : (
           <ChoicePicker
             label="Signing Crew Member"
             value={selectedCrewId}
@@ -498,6 +506,7 @@ export function SignatureCanvas({
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           </ChoicePicker>
+          )}
           {/* Asked only where their crew card has none. */}
           {selectedCrew && (
             <div className="row-divider flex min-h-14 items-center gap-3 px-4 py-2">
@@ -552,7 +561,7 @@ export function SignatureCanvas({
             </Button>
             <Button variant="default" onClick={handleSave} disabled={disabled || !hasSignature || !hasUnsavedChanges} className="h-11 flex-1">
               <Check className="mr-1.5 h-4 w-4" />
-              Save Signature
+              {saveLabel}
             </Button>
           </div>
         </div>

@@ -38,7 +38,7 @@ export const DEFAULT_GROUND: Record<ThemeMode, string> = { light: "#eeeff0", dar
  * stored palette yet — what the manifest paints the navigation bar with.
  * `boot-script.test.ts` pins them to the generator.
  */
-export const DEFAULT_SHEET: Record<ThemeMode, string> = { light: "#f8f9fb", dark: "#121417" }
+export const DEFAULT_SHEET: Record<ThemeMode, string> = { light: "#f8f9fb", dark: "#17191c" }
 
 /**
  * The cookie the boot script keeps on the sheet colour of the mode on screen

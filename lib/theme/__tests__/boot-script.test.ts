@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { BAR_COOKIE, DEFAULT_GROUND, DEFAULT_SHEET, PALETTE_BOOT_SCRIPT, PALETTE_STORAGE_KEY } from "@/lib/theme/apply"
 import { DEFAULT_PALETTE_ID, paletteGroundHex, paletteSheetHex, resolveSeed } from "@/lib/theme/palette"
@@ -90,6 +92,11 @@ describe("PALETTE_BOOT_SCRIPT — the status bar colour", () => {
 describe("PALETTE_BOOT_SCRIPT — the navigation bar's cookie", () => {
   it("defaults to the default palette's sheets", () => {
     expect(DEFAULT_SHEET).toEqual(paletteSheetHex(resolveSeed(DEFAULT_PALETTE_ID, undefined)))
+    // The pages that render without the stylesheet carry it as a plain value.
+    const offline = readFileSync(join(process.cwd(), "public/offline.html"), "utf8")
+    expect([...offline.matchAll(/--bg: (#[0-9a-f]{6})/g)].map((m) => m[1])).toEqual([DEFAULT_SHEET.dark, DEFAULT_SHEET.light])
+    expect(readFileSync(join(process.cwd(), "app/global-error.tsx"), "utf8")).toContain(DEFAULT_SHEET.dark)
+    expect(readFileSync(join(process.cwd(), "scripts/generate-startup-images.mjs"), "utf8")).toContain(`SHEET = "${DEFAULT_SHEET.dark}"`)
   })
 
   it("keeps the cookie on the sheet of the mode on screen", () => {

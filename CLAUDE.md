@@ -92,6 +92,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/flying-time.test.ts`, `as-logged.test.ts`, `auto-category-times.test.ts` | how long a flight takes (brief, taxi, route, block), made up or not, one array for all; what a flight open in its form still stands on; the hour categories the Auto-fill rules make, one rule for form and store |
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
+| `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one sent back, a send repeated after a lost answer, a drawing that is not one; what the pilot is told |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
@@ -149,6 +150,7 @@ app/                              # Next.js App Router
 │   ├── enrichment/               #   Background enrichment pipeline
 │   │   └── batch/                #     Cron-triggered batch enrichment
 │   └── timezone/                 #   Coordinate → timezone lookup
+├── sign/                         # Where a captain with no account checks and signs flights
 └── (app)/                        # Authenticated app pages (route group)
     ├── layout.tsx                #   App layout with nav
     ├── logbook/                  #   Main flight logbook
@@ -203,6 +205,7 @@ lib/                              # Core utilities and services
 │           ├── aircraft.store.ts #       Aircraft DB (FR24/MongoDB-synced + custom)
 │           ├── airports.store.ts #       Airport reference data
 │           └── aircraft-types.store.ts # ICAO DOC 8643 type designators
+├── signing/                      # Flights sent to be signed by somebody with no account
 ├── submissions/                  # Client-side submission helpers
 │   ├── submit.ts                 #   Aircraft/airport submissions, in the background
 │   └── outbox.ts                 #   What could not go yet
@@ -2076,6 +2079,26 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
 - **The captain is asked while they are there** (`UnsignedAsk`): under the crew
   on the flight card, within a day of the duty, "4 sectors not signed yet ·
   Sign" — the Experience page's own `SignSet`, `unsignedWith` for that captain.
+
+### Signing by link (`lib/signing/`, 30 Dec 2026)
+
+The owner: "I need to be able to send to people who have yet to sign my logbook …
+they would likely not have an account … secure enough not for anyone to access,
+yet easy enough … they need to add their licence number and sign as well." 104 of
+the owner's PIC U/S sectors, under 50 captains, were unsigned.
+
+| | Rule |
+|---|---|
+| sent from | Experience › Not Signed Yet, each captain (**Send to Sign**), and a flight's own form under its signature row (`SendFlightRow`; not a flight ahead, signed or locked). `SendToSign`: who, which flights, what it opens with, then the message itself before it goes (Copy / Share). Queued edits are pushed first (`makeSignLink`): the server is what the captain reads |
+| the link | `/sign#<192 random bits>`: after the `#`, so in no server log, referrer or message preview; only its SHA-256 is kept (`signatureRequests`), so **Send Again** makes a new one, which takes the place of any it covers. 14 days, **Take Back** at any time |
+| opens with | the signer's STAFF NUMBER, off their crew card (every one of those 50 has it): nothing for the pilot to pass on. A card without one gets a six-digit code, sent apart from the link. Five wrong ones lock it; a try is counted BEFORE it is compared (30 at once: 5 compared), and the hash is salted with the link's own secret |
+| reaches | the flights it was made for, of that pilot, and nothing else; read LIVE, so one put right is signed on the same link. In full (`entryOf`), never the remarks |
+| the page | `app/sign`, `components/signing/sign-page.tsx`: none of the app's machinery runs there (`isSignPath`: no sign-in guard or passkey sheet, no service worker, no database, zoom allowed). What is still needed stands over the button from the start ("Add your licence number, then sign"). **Something Wrong?** on a flight sends it back with a line, unsigned. What is typed or marked is kept for the tab, a reload included |
+| signed | name, licence number (required) and drawing, each checked on the SERVER (`readSignature`: bounded numbers, nothing else of what was sent). The figures shown are the ones signed: a digest a flight, and one changed meanwhile is shown again. Written as an ordinary field patch through `applyPush`, so every device pulls it, with `certified` and `link` (the form says "on a link sent to them"); a blank licence number on their card is filled, never one there |
+| comes back | `SignatureWatch` asks every 3 minutes on screen while this device knows of a link that is out: "2 signed, 1 sent back by …". A flight sent back is on Discrepancies › **To Check**, and in its count, until it is changed, signed or swiped Done |
+
+Whether an authority takes a signature given this way could not be read
+(caas.gov.sg refuses automated reads); it is the owner's to confirm.
 
 ### Ground duties, and a flight cancelled after the report (24 Dec 2026)
 
@@ -4580,12 +4603,13 @@ nothing to step aside, and the hook and the mask are gone.
   shell's header and the phone's detail overlay (`desktop-layout.tsx`).
   `--chrome` is a PALETTE token (`lib/theme/palette.ts`): a step DARKER than
   the ground in the dark, the card's white in the light, so the header
-  controls (`--control`) read on it in both. Measured off the owner's video
-  of the Claude app (Dec 2026 — "the header/action bar region color is darker
-  compared to the sheet … ours too hard to tell in dark mode"): band #0a0a0a
-  (L 0.145), sheet #141414 (L 0.19), controls #2e2e2e (L 0.30) — and Graphite
-  is now exactly that (`DEPTH_L` deep 0.19, `CHROME_STEP` 0.045, the control
-  0.31). It was 0.07 on 0.13: sRGB 1 against 7, one black on a phone.
+  controls (`--chrome-control`) read on it in both. Measured off the Claude
+  app's own screens (the owner, 30 Dec 2026: "lighten the dark sheet to match
+  Claude's"): band #0b0b0b (L 0.15), sheet #191919 (0.213), a card on the sheet
+  #252525 (0.265), a tile on the band #1f1f1f (0.24), header buttons #2f2f2f
+  (0.305) — and Graphite is those lightnesses in its own faint blue (band
+  #090a0d, sheet #17191c). The sheet was 0.19, read off a video, and 0.13
+  before that with the band at 0.07: one black on a phone.
   `SheetCorners` (`.sheet-corners`, two radial-gradient fillets of
   `--chrome`, `--sheet-radius` 27px — the reference's corner) sits at
   `--chrome-top` in EACH panel — the main panel (inside the shell's HEADER on
@@ -5461,8 +5485,10 @@ card above it, so the owner could not tell the actions from the card.
   light, 0.03 in the dark), grey controls (#ededea, 0.94) on cards, and the
   header's buttons WHITE on the band (`--chrome-control` — the palette's
   fourth tone: a button on the BAND, a step lighter than it in both themes,
-  #2e2e2e on #0a0a0a in the dark; the owner: "our button is darker while
-  background is lighter"). Cards carry a hairline border and NO
+  #2f2f2f on #0b0b0b in the dark; the owner: "our button is darker while
+  background is lighter"). In the dark a card on the BAND's colour is a tone of
+  its own (`--tile`, which `.dark .page-flat` makes its `--card`, with the
+  controls and raised rows stepping up from it): darker than a card on the sheet. Cards carry a hairline border and NO
   shadow; the dashboard's blocks are solid `bg-card` (they were `bg-card/70`
   with a shadow, which belonged to no layer). The rim and the glass shadow
   stay only where a surface really FLOATS: `-float`, `.menu-surface`, the
@@ -6286,7 +6312,7 @@ sweep of custom seeds across the whole hue circle at every depth.
 
 | What a palette owns | What it does not |
 |---|---|
-| background, cards, popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
+| background, cards, `--tile` (a card on a flat page), popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
 | | the raised surfaces: `--on-surface` / `--on-surface-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
 
 **The header band is a step DARKER than the sheet in both themes, and its
@@ -6451,6 +6477,8 @@ Notable route groups:
 | `/api/account/totp/reveal` | POST | Yes (passkey step-up) | Reveal the TOTP seed + otpauth URI to re-add an authenticator |
 | `/api/account/callsign` | PUT | Yes (passkey step-up **or** TOTP) | Change callsign |
 | `/api/account/sessions` | GET/DELETE | Yes | List sessions (with device `userAgent`); revoke one (incl. current) or all |
+| `/api/signatures` | GET/POST/DELETE | Yes | The pilot's links out for signature: make one (its secret is answered ONCE), list them, take one back, settle a flight sent back |
+| `/api/sign` | POST | The link's secret + staff number, in the body | The signer's end: open a link, sign or send back its flights. No account, no cookie read |
 | `/api/feedback` | GET/POST/PATCH | Yes | In-app feedback: POST files a report (idempotent on the device's id), GET lists the pilot's own, PATCH adds a follow-up or marks done / reopens |
 
 ### Console Logging
@@ -7538,7 +7566,7 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   `lib/pwa/startup-images.ts`, `appleWebApp.startupImage`): the app's EMPTY
   FRAME per device — the header band (`#090a0d`, `--chrome`, the status
   bar's colour) down to where the bar ends (the top inset + `--bar-h`) and
-  the sheet (`#121417`, `--background`) with its rounded top corners — so
+  the sheet (`#17191c`, `--background`) with its rounded top corners — so
   the first paint lands on the same picture rather than after a white
   screen. 22 devices × 2 orientations, ~187KB. The default palette's dark
   half: regenerate after changing it, and add a new iPhone's size to the
@@ -8305,6 +8333,7 @@ other user collection.
 | `sessions` | User sessions with TTL |
 | `deletions` | Tombstones (TTL 30d) for propagating deletes across devices |
 | `briefings`, `notams`, `briefingNotes` | Synced like every user collection (derived ids, recreatable): a parsed briefing package whole in `data`; the NOTAM register `{key, notamId, location, …, flagged, firstBriefingId, firstSeenAt, lastSeenAt}`; route / airport notes `{scope, ref, procedures, frequencies[{fir, wp, freq}], company, community, notes}` |
+| `signatureRequests` | Flights sent for signature by link (`lib/signing/`): `{id, userId, tokenHash, checkHash, checkKind, pilot, signer, flightIds, signedIds, notes[{flightId, text, at}], tries, createdAt, expiresAt, openedAt, signedAt, signedAs, closed, purgeAt}`; gone 90 days after it runs out (TTL on `purgeAt`) |
 | `feedback` | In-app bug / feature / tweak reports: `{userId, callsign, id, kind, area, title, details, context{route, build, userAgent, viewport, standalone, online}, writtenAt, status, createdAt, updatedAt, messages[{id, from: "pilot"\|"team", text, at, event?}], response? (legacy)}`. The pilot writes follow-ups and done / reopen; triage (`planned` / `wontfix`, replies) is written on the collection and shows in the report's conversation |
 | `runways` | OurAirports' runway geometry, one document per airport: `{_id: ICAO, h: fingerprint, runways: [{id, lengthFt, widthFt, surface, lighted, ends: [{ident, lat, lon, elevFt?, headingDeg, approx?, displacedFt?}, …]}]}`; `~meta` (ETag, Last-Modified, checkedAt, loadedAt, airports, readBy, per-airport fingerprints), `~lock`, and `~listed:<ICAO>` (`{at, ends: [{ident, lengthFt}] \| null}`, what the live source lists) beside them. Refreshed weekly by a conditional GET (`lib/runways/server.ts`) |
 | `weatherCache` | `{_id: "metar" \| "taf", fetchedAt, stations: {ICAO: report}}` — the whole world's current reports (the `taf` one also carries `geo: [[icao, lat, lon]]`, the TAF aerodromes' positions), replaced on demand at most every 10 minutes; `lock:<kind>` rows hold a refresh |
@@ -8900,7 +8929,7 @@ When making changes, be aware of these high-impact files:
 - Do not give `SwipeableCard` action panels horizontal padding — the panel must collapse to 0 width when closed (the left gap comes from `openWidth`/`justify-end`), otherwise a sliver of the action button peeks at the card edge
 - Do not draw a line, a border or a shadow between or round the tiles of a menu or form, put a caption inside its group or in capitals, or space groups by less than `space-y-6` — `FormSection` and `row-divider` are the look; and do not give a new page of rows a sheet (`flat`), or a page of cards none
 - Do not give inline form inputs a visible box — keep `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none` so they blend with the row (and `md:text-base` so the font doesn't shrink in edit mode)
-- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
+- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), do not give a card on a flat page and one on the sheet the same dark tone (`--tile`), check the status inks on `--control` as well as the cards when a surface gets lighter, keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
 - Do not fetch anything to choose, edit or restore a palette, and do not apply the stored palette before the preferences row has loaded — the boot script has already painted it from localStorage, and applying the in-memory default first flashes Graphite on every launch
 
 - Do not write hours as a decimal ("71.6h") anywhere — `formatMinutesDisplay`, the pilot's Durations format, for a total and for a row alike
@@ -9414,3 +9443,8 @@ When making changes, be aware of these high-impact files:
 - Do not write a corner on a row of a list: `--tile-corner`, by its place (`tile-stack`, `data-tile-row`); and a preview that grows out of a row starts from the row's own corners (`cornerOf`)
 - Do not animate a pull with anything but the scroller's own transform, or ask the browser's name for it: a bounce of its own shows in `scrollTop`
 - Do not set an attribute on `<html>` for a page by its mount alone: a kept-alive page stays mounted behind every other (`useFlatGround`); and check a look by walking FROM page to page, not by loading each one afresh
+- Do not put a signing link's secret anywhere but after the `#` and in a request's body, keep it or the staff number in the database, or let `/api/sign` read, write or name anything outside that link's own flights; and count a try before comparing it
+- Do not pass on anything from the signer's page unread: `readSignature`, `cleanLine`, on the server
+- Do not sign figures the signer was not shown (`digest`), or drop a flight they marked wrong because the page was reloaded
+- Do not run the app's machinery on `/sign` (`isSignPath`), or lay a full-screen surface there clear of a sidebar that is not there (`SignatureDialog`'s `alone`)
+- Do not refresh `useSignRequests` with a bare `mutate`: it asks whichever reader mounted first, which may only be listening (`refreshSignRequests`)

@@ -37,6 +37,7 @@ function matches(doc: Doc, query: Doc): boolean {
     if (cond && typeof cond === "object" && !(cond instanceof ObjectId) && !(cond instanceof Date)) {
       for (const [op, arg] of Object.entries(cond as Doc)) {
         if (op === "$gt" && !(value !== undefined && cmp(value, arg) > 0)) return false
+        if (op === "$lt" && !(value !== undefined && cmp(value, arg) < 0)) return false
         if (op === "$in" && !(arg as unknown[]).some((a) => eq(a, value))) return false
         if (op === "$ne" && eq(value, arg)) return false
         if (op === "$exists" && (value !== undefined) !== arg) return false
