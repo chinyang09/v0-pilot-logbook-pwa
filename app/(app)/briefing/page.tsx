@@ -43,7 +43,7 @@ import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
 import { useAircraftAnswer, type AircraftQuestion } from "@/components/briefing/answers"
 import { useBriefModel, type BriefInput } from "@/components/briefing/brief-model"
-import { AircraftCard, BriefPage, EndsWeather, FlightCard, type FlightHead } from "@/components/briefing/brief-page"
+import { AircraftCard, BriefPage, BulletinCard, EndsWeather, FlightCard, type FlightHead } from "@/components/briefing/brief-page"
 import { LookUp } from "@/components/briefing/brief-parts"
 import { PageTabs, SwipePages, useBriefPage, type PageKey } from "@/components/briefing/brief-pages"
 import { EndPage } from "@/components/briefing/end-page"
@@ -56,8 +56,8 @@ import { flightClock } from "@/lib/briefing/significant"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { flightProfile } from "@/lib/briefing/profile"
 import { flightProgress } from "@/lib/briefing/progress"
-import { briefingChanges, changesSummary, latestOnRoute, prepBriefing, type PrepFlight } from "@/lib/briefing/prep"
-import { refreshBriefingCaches, useBriefing, useBriefingNote, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
+import { briefingChanges, bulletinFor, changesSummary, freshBulletin, latestOnRoute, prepBriefing, withBulletin, type PrepFlight } from "@/lib/briefing/prep"
+import { refreshBriefingCaches, useBriefing, useBriefingNote, useBriefingsBefore, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
 import { briefingNumberChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
 import { flightsOfBrief, otherNumber, otherSchedule, type OtherSchedule } from "@/lib/briefing/leg-brief"
 import { OfpNote, OfpNumberNote } from "@/components/ofp-note"
@@ -75,7 +75,7 @@ import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useExpectedTimes } from "@/hooks/use-expected-times"
+import { useComingAircraft, useExpectedTimes, type ExpectedTimes } from "@/hooks/use-expected-times"
 import { useMinute } from "@/hooks/use-minute"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
@@ -182,10 +182,10 @@ function BriefingPage() {
     if (picked?.data && picked.id !== id) return picked
     return latest?.data ? latest : null
   }, [id, pick, flown, routeBriefings, offRoute, offRouteRecord, latest])
-  // The starting point dressed as THIS flight's (its date, schedule, aeroplane; NOTAMs still valid).
-  const prepRecord: BriefingRecord | null = useMemo(() => {
-    if (!flight || !startingPoint?.data || !flight.departureIcao || !flight.arrivalIcao) return null
-    const f: PrepFlight = {
+  // What the logbook knows of a flight with no brief yet.
+  const prepFlight = useMemo<PrepFlight | null>(() => {
+    if (!flight || !flight.departureIcao || !flight.arrivalIcao) return null
+    return {
       flightNumber: flight.flightNumber,
       date: dateOfBriefingId(id) || flight.date,
       dep: flight.departureIcao,
@@ -195,8 +195,17 @@ function BriefingPage() {
       aircraftReg: flight.aircraftReg ?? "",
       aircraftType: flight.aircraftType ?? "",
     }
-    return { ...startingPoint, data: prepBriefing(startingPoint.data, f) }
-  }, [flight, startingPoint, id])
+  }, [flight, id])
+  // The way out's bulletin, newer than anything held for the way back.
+  const before = useBriefingsBefore(prepFlight && !flown ? prepFlight.date : null)
+  const fresh = useMemo(() => (prepFlight && id && !flown ? freshBulletin(before, { id, ...prepFlight }, startingPoint?.data) : null), [prepFlight, id, flown, before, startingPoint])
+  // The starting point dressed as THIS flight's (its date, schedule, aeroplane; NOTAMs still valid).
+  const prepRecord: BriefingRecord | null = useMemo(() => {
+    if (!prepFlight || !startingPoint?.data) return null
+    const data = prepBriefing(startingPoint.data, prepFlight)
+    return { ...startingPoint, data: fresh?.data ? withBulletin(data, fresh.data, prepFlight) : data }
+  }, [prepFlight, startingPoint, fresh])
+  const bulletin = useMemo<BriefingRecord | null>(() => (prepFlight && fresh?.data && !prepRecord ? { ...fresh, data: bulletinFor(fresh.data, prepFlight) } : null), [prepFlight, fresh, prepRecord])
   const fromLabel = startingPoint ? briefName(startingPoint) : ""
 
   // Its PDF may be read where there is no signal.
@@ -286,6 +295,12 @@ function BriefingPage() {
 
   const b = briefing?.data
   const expected = useExpectedTimes(self)
+  const coming = useComingAircraft(self)
+  // When it is there, brief or none: as expected, else its schedule.
+  const times = useMemo<Pick<ExpectedTimes, "depMs" | "arrMs"> | null>(() => {
+    const [depMs, arrMs] = self && !expected ? [scheduledOutMs(self), scheduledInMs(self)] : [null, null]
+    return expected ?? (depMs !== null && arrMs !== null ? { depMs, arrMs } : null)
+  }, [self, expected])
   // Which aeroplane, off the logbook and the OFP, and the sector flown before
   // it: on a turnaround the aeroplane is the one the pilot brings in.
   const aircraft = useMemo<AircraftQuestion>(() => {
@@ -299,8 +314,9 @@ function BriefingPage() {
       dep: b?.flight.dep ?? self?.departureIcao ?? "",
       offMs: b ? (flightClock(b)?.depMs ?? null) : self ? scheduledOutMs(self) : null,
       leavesMs: expected?.depMs ?? null,
+      coming,
     }
-  }, [self, flights, b, expected])
+  }, [self, flights, b, expected, coming])
   // The top up: what this flight's brief says differently from the one before it.
   const changes = useMemo(() => (b && startingPoint?.data ? briefingChanges(startingPoint.data, b) : null), [b, startingPoint])
 
@@ -311,7 +327,7 @@ function BriefingPage() {
   // prepared from dressed as it, or — neither — the pilot's notes alone.
   const record = briefing?.data ? briefing : (prepRecord ?? null)
   const from = !briefing && prepRecord ? fromLabel.split(" · ")[0] : undefined
-  const model = useMemo<BriefInput | null>(() => (record ? { record, flight: self, from, flightId: id, expected, aircraft } : null), [record, self, from, id, expected, aircraft])
+  const model = useMemo<BriefInput | null>(() => (record ? { record, flight: self, from, bulletin: from ? fresh?.flightNumber : undefined, flightId: id, expected, aircraft } : null), [record, self, from, fresh, id, expected, aircraft])
   const ends = useMemo(() => (dep && arr ? { dep, arr } : null), [dep, arr])
   const pages = useMemo<PageKey[]>(() => (b ? ALL_PAGES : ALL_PAGES.filter((p) => p !== "mcdu")), [b])
   // The page wanted now, as the flight stood when it was opened: it does not
@@ -320,12 +336,14 @@ function BriefingPage() {
   const phaseKey = loading ? "" : `${id}:${self?.id ?? ""}`
   const phase = useMemo(() => {
     if (!phaseKey || !self || flown) return "brief" as const
-    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, expected ?? (record?.data ? flightClock(record.data) : null), now, expected?.goneMs, expected?.airborneMs).page
+    return flightProgress(withProvisionalTimes([self])[0], record?.data ? flightProfile(record.data) : null, expected ?? (record?.data ? flightClock(record.data) : null), now, expected?.goneMs, expected?.airborneMs, expected?.landed).page
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per flight opened, never as a time is stamped behind it
   }, [phaseKey])
   const [page, setPage] = useBriefPage(`${id}:${phase}`, phase, pages)
   const beside = pages.filter((p) => p !== "brief")
-  const besidePage = page === "brief" ? "departure" : page
+  // In: what is left to write down is how it came in, not how it left.
+  const isIn = !!self && (flown || !!withProvisionalTimes([self])[0].inTime)
+  const besidePage = page === "brief" ? (isIn ? "arrival" : "departure") : page
 
   const open = useCallback((key: ReferenceKey) => setSelectedId(key), [setSelectedId])
   // The detail panel: what is looked up, else — on a tablet — the flight's pages.
@@ -347,10 +365,10 @@ function BriefingPage() {
       setDetailContent(<ReferencePanel record={record} section={want} from={from} changesFrom={startingPoint} tabs={tabs} />)
     } else if (want === "airports" && ends) setDetailContent(<FlightAirportsPanel dep={ends.dep} arr={ends.arr} tabs={tabs} />)
     else if (want) setSelectedId(null, { explicit: false })
-    else if (isDesktop && ends) setDetailContent(<Beside pages={beside} page={besidePage} onPage={setPage} model={model} ends={ends} flightId={id} onOpen={open} />)
+    else if (isDesktop && ends) setDetailContent(<Beside pages={beside} page={besidePage} onPage={setPage} model={model} ends={ends} flightId={id} times={times} onOpen={open} />)
     else setDetailContent(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `beside` is `pages` without the brief
-  }, [loading, isDesktop, selectedId, record, from, startingPoint, ends, model, id, pages, besidePage, setPage, open, setDetailContent, setSelectedId])
+  }, [loading, isDesktop, selectedId, record, from, startingPoint, ends, model, id, times, pages, besidePage, setPage, open, setDetailContent, setSelectedId])
 
   const plane = useAircraftAnswer(aircraft)
   const head: FlightHead | null = b
@@ -359,6 +377,8 @@ function BriefingPage() {
       ? { number: flight.flightNumber, ...ends, depMs: scheduledOutMs(flight), arrMs: scheduledInMs(flight), registration: plane.registration, type: plane.type }
       : null
   if (head?.depMs != null && expected) head.lateMin = Math.round((expected.depMs - head.depMs) / 60_000)
+  if (head) head.expected = expected
+  if (head && plane.expected) head.expectedOn = plane.expected
   // With the duty's sectors in the header each is named there.
   const title = sectors.length > 1 || !head ? "Briefing" : `${head.number} ${codes.route(routeRef(head.dep, head.arr))}`
 
@@ -452,13 +472,13 @@ function BriefingPage() {
         <div className="space-y-3 px-panel pt-3">
           {isDesktop ? (
             <div className="space-y-4 pt-1">
-              <TheBrief key={id} head={head} model={model} aircraft={aircraft} notes={notes} onOpen={open} />
+              <TheBrief key={id} head={head} model={model} aircraft={aircraft} bulletin={bulletin} notes={notes} onOpen={open} />
             </div>
           ) : (
             <>
               <PageTabs pages={pages} value={page} onChange={setPage} />
               <SwipePages key={id} pages={pages} value={page} onChange={setPage}>
-                {page === "brief" ? <TheBrief head={head} model={model} aircraft={aircraft} notes={notes} onOpen={open} /> : <OnePage page={page} model={model} ends={ends} flightId={id} onOpen={open} />}
+                {page === "brief" ? <TheBrief head={head} model={model} aircraft={aircraft} bulletin={bulletin} notes={notes} onOpen={open} /> : <OnePage page={page} model={model} ends={ends} flightId={id} times={times} onOpen={open} />}
               </SwipePages>
             </>
           )}
@@ -506,11 +526,14 @@ interface PageInput {
   model: BriefInput | null
   ends: { dep: string; arr: string }
   flightId: string | null
+  /** When the flight is due out and in, with no brief to say it. */
+  times?: Pick<ExpectedTimes, "depMs" | "arrMs"> | null
   onOpen: (key: ReferenceKey) => void
 }
 
 /** The brief: the flight, what is new about it, then what is said of it. */
-function TheBrief({ head, model, aircraft, notes, onOpen }: { head: FlightHead; model: BriefInput | null; aircraft: AircraftQuestion; notes: ReactNode; onOpen: (key: ReferenceKey) => void }) {
+function TheBrief({ head, model, aircraft, bulletin, notes, onOpen }: { head: FlightHead; model: BriefInput | null; aircraft: AircraftQuestion; /** The flight before's, where there is no brief of any kind. */ bulletin: BriefingRecord | null; notes: ReactNode; onOpen: (key: ReferenceKey) => void }) {
+  const router = useRouter()
   return model ? (
     <BriefOf head={head} input={model} notes={notes} onOpen={onOpen} />
   ) : (
@@ -519,7 +542,13 @@ function TheBrief({ head, model, aircraft, notes, onOpen }: { head: FlightHead; 
       {notes}
       <AircraftCard question={aircraft} />
       <EndsWeather f={head} />
-      <LookUp items={[{ title: "Airports", line: "Your notes", onClick: () => onOpen("airports") }]} />
+      {bulletin && <BulletinCard record={bulletin} from={bulletin.flightNumber} />}
+      <LookUp
+        items={[
+          ...(bulletin ? [{ title: `${bulletin.flightNumber}'s Brief`, line: formatDay(bulletin.date, { weekday: false }), onClick: () => router.push(`/briefing?id=${encodeURIComponent(bulletin.id)}`, { scroll: false }) }] : []),
+          { title: "Airports", line: "Your notes", onClick: () => onOpen("airports") },
+        ]}
+      />
     </>
   )
 }
@@ -548,12 +577,12 @@ function PlannedPage({ page, model, flightId, onOpen }: PageInput & { model: Bri
 }
 
 /** With no brief to lay them along: the route's and each end's own notes. */
-function NotesPage({ page, ends, flightId, onOpen }: PageInput) {
+function NotesPage({ page, ends, flightId, times, onOpen }: PageInput) {
   const route = routeRef(ends.dep, ends.arr)
   const note = useBriefingNote("route", route)
   if (page !== "route") {
     const end = page === "arrival" ? "arr" : "dep"
-    return <EndPage key={end} end={end} route={route} flightId={flightId} />
+    return <EndPage key={end} end={end} route={route} flightId={flightId} atMs={end === "arr" ? times?.arrMs : times?.depMs} />
   }
   return (
     <>

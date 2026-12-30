@@ -1,3 +1,4 @@
+import { noteHeard } from "@/lib/sync/last-heard"
 import {
   getSyncQueue,
   clearSyncQueueItem,
@@ -18,6 +19,9 @@ import {
   bumpSyncAudit,
   getRoundTripSyncState,
   setRoundTripSyncState,
+  getResyncSeen,
+  setResyncSeen,
+  type ResyncSeen,
   requeueOrphanedRecords,
   readSyncSnapshot,
   userDb,
@@ -41,8 +45,9 @@ import { referenceDb } from "@/lib/db/reference-db"
 import type { SyncQueueItem, SyncCollection, CollectionCursor } from "@/types/sync/sync.types"
 import { getSyncTriggerManager } from "./sync-trigger-manager"
 import { compactSyncQueue } from "./compact"
-import { SYNC_COLLECTIONS, SYNC_SCHEMA_VERSION } from "./schema"
+import { approxBytes, SYNC_COLLECTIONS, SYNC_SCHEMA_VERSION } from "./schema"
 import { pendingEdits, planLocalApply, recordKey, takePushBatch } from "./batch"
+import { SyncPace } from "./pace"
 import type { Authored } from "./authorship"
 
 // Max attempts before a per-item sync failure is dead-lettered so a poison item
@@ -60,9 +65,8 @@ const MAX_SYNC_RETRIES = 5
  */
 const SYNC_PROTOCOL = 3
 
-/** Records per round trip, and the request budget a push batch must fit. */
-const PULL_LIMIT = 500
-const PUSH_LIMITS = { maxItems: 200, maxBytes: 1_500_000 }
+/** Records per push; its bytes, and a pull's records, follow the link (`SyncPace`). */
+const PUSH_MAX_ITEMS = 200
 /** `fetch(..., { keepalive })` bodies are capped at 64KB by the browser. */
 const UNLOAD_LIMITS = { maxItems: 100, maxBytes: 60_000 }
 /** A cycle that keeps finding more to do stops here and resumes next trigger. */
@@ -149,6 +153,8 @@ export interface SyncRunResult {
   ok?: boolean
   /** Queue rows still waiting after the cycle (drives retry back-off). */
   remaining?: number
+  /** No server answered: the triggers ask less often until one does. */
+  unreachable?: boolean
   /** Stopped at the round cap with more to fetch — unfinished, not failed. */
   partial?: boolean
 }
@@ -230,6 +236,11 @@ class SyncService {
   // a whole flight without airplane mode (the audit, 21 Dec 2026). It is the
   // same state as airplane mode, and says so: Offline.
   private unreachable = false
+  private pace = new SyncPace()
+  /** The last cycle got no answer: the next is a try, not a sync, until one comes. */
+  private outOfReach = false
+  /** A full resync in progress: the ids it has met so far. What it has not, at the end, is gone. */
+  private resync: ResyncSeen | null = null
   private lastAircraftRefPull = 0
   private lastOrphanScan = 0
   // A sync requested while one is running: run once more when it finishes.
@@ -241,7 +252,10 @@ class SyncService {
   constructor() {
     if (typeof window !== "undefined") {
       this.status = navigator.onLine ? "online" : "offline"
-      window.addEventListener("online", () => this.setStatus("online"))
+      window.addEventListener("online", () => {
+        this.outOfReach = false
+        this.setStatus("online")
+      })
       window.addEventListener("offline", () => this.setStatus("offline"))
       if (typeof BroadcastChannel !== "undefined") {
         this.channel = new BroadcastChannel(BROADCAST_CHANNEL)
@@ -276,6 +290,8 @@ class SyncService {
   }
 
   async forceSyncNow() {
+    // The pilot asked: say it is trying, whatever the last try found.
+    this.outOfReach = false
     await getSyncTriggerManager().forceSyncNow()
   }
 
@@ -372,6 +388,10 @@ class SyncService {
   onDataChanged(callback: DataChangedListener): () => void {
     this.onDataChangedCallbacks.add(callback)
     return () => this.onDataChangedCallbacks.delete(callback)
+  }
+
+  private noteSeen(collection: SyncCollection, ids: string[]) {
+    if (this.resync) (this.resync[collection] ??= []).push(...ids)
   }
 
   private notifyDataChanged(broadcast = true, changed: ReadonlySet<string> | null = null, ids: ChangedIds = new Map()) {
@@ -482,10 +502,12 @@ class SyncService {
       console.error(`[Sync ${correlationId}] error:`, error)
       result = { ...result, ok: false }
     } finally {
-      this.setStatus(!navigator.onLine || (this.unreachable && !result.ok) ? "offline" : result.ok || result.partial ? "online" : "error")
+      this.outOfReach = this.unreachable && !result.ok
+      this.setStatus(!navigator.onLine || this.outOfReach ? "offline" : result.ok || result.partial ? "online" : "error")
     }
 
     result.remaining = await userDb.syncQueue.count().catch(() => 0)
+    result.unreachable = this.outOfReach
     return result
   }
 
@@ -512,6 +534,8 @@ class SyncService {
    */
   private async runCycle(correlationId: string): Promise<SyncRunResult> {
     await this.ensureProtocol(correlationId)
+    // Read each cycle: another tab may have begun or finished it.
+    this.resync = await getResyncSeen()
     // Cheap but not free (an index query per table) — once a minute is plenty
     // for something that only exists after a crash between two writes.
     if (Date.now() - this.lastOrphanScan > ORPHAN_SCAN_INTERVAL_MS) {
@@ -536,8 +560,13 @@ class SyncService {
         await userDb.syncQueue.bulkDelete(queue.map((q) => q.id))
       }
 
-      const pending = compacted.filter((item) => !attempted.has(recordKey(item)))
-      const batch = takePushBatch(pending, PUSH_LIMITS)
+      // The logbook before anything else: on a slow link a time stamped after
+      // two briefings came in waited for both. One item a record, so the order
+      // between records is nobody's.
+      const pending = compacted
+        .filter((item) => !attempted.has(recordKey(item)))
+        .sort((x, y) => Number(y.collection === "flights") - Number(x.collection === "flights"))
+      const batch = takePushBatch(pending, { maxItems: PUSH_MAX_ITEMS, maxBytes: this.pace.pushBytes })
       batch.forEach((item) => attempted.add(recordKey(item)))
 
       const { state, cursors, since } = await readSyncSnapshot(SYNC_COLLECTIONS)
@@ -548,22 +577,29 @@ class SyncService {
       // (an account with nothing on the server never records a seq, and
       // "knownSeq === 0" alone lit the indicator, and redrew the nav, on
       // every 15-second poll for as long as the account stayed empty).
-      if (batch.length > 0 || (state.knownSeq === 0 && since === 0)) this.setStatus("syncing")
+      // Nor is a try at a server that did not answer the last time: on a
+      // network with nothing behind it each took its 30 seconds, so an edit
+      // waiting to go said "Syncing…" for a whole layover. Offline until it answers.
+      if (!this.outOfReach && (batch.length > 0 || (state.knownSeq === 0 && since === 0))) this.setStatus("syncing")
       if (batch.length > 0) await bumpSyncAudit("pushAttempted", batch.length)
 
       let response: { ok: boolean; status: number; data: RoundTripResponse | null; swOffline: boolean }
+      const sentBytes = batch.reduce((sum, item) => sum + approxBytes(item), 0)
+      const askedAt = Date.now()
       try {
         response = await fetchWithTimeout("/api/sync", {
           method: "POST",
           headers: this.getAuthHeaders(),
           body: JSON.stringify({
             schemaVersion: SYNC_SCHEMA_VERSION,
+            // Whose logbook this is: the server refuses it on another account's cookie.
+            userId: (await getUserSession())?.userId,
             items: batch,
             cursors,
             tombSeq: state.tombSeq,
             since,
             knownSeq: state.knownSeq,
-            limit: PULL_LIMIT,
+            limit: this.pace.pullLimit,
           }),
         }, async (res) => ({
           ok: res.ok,
@@ -578,6 +614,7 @@ class SyncService {
         // intact, no retries.
         console.warn(`[Sync ${correlationId}] network error (will retry):`, error)
         this.unreachable = true
+        this.pace.failed(sentBytes)
         return { pushed, pulled, failed: failed + batch.length, ok: false }
       }
 
@@ -610,6 +647,8 @@ class SyncService {
       }
 
       const data = response.data as RoundTripResponse
+      this.outOfReach = false
+      this.pace.answered(Date.now() - askedAt, sentBytes)
 
       if (batch.length > 0) {
         const outcome = await this.processPushResults(queue, batch, data.results ?? [])
@@ -619,9 +658,9 @@ class SyncService {
       }
 
       if (data.requiresFullResync) {
-        console.log(`[Sync ${correlationId}] full resync required - clearing data (queue preserved)`)
-        await userDb.clearDataTablesForResync()
-        this.changed = null
+        console.log(`[Sync ${correlationId}] full resync required - what is here stays until all of it has arrived`)
+        this.resync = {}
+        await setResyncSeen(this.resync)
         await resetAllCollectionCursors(SYNC_COLLECTIONS)
         await setRoundTripSyncState({ tombSeq: 0, knownSeq: 0 })
         await setLastSyncTime(0)
@@ -629,19 +668,32 @@ class SyncService {
       }
 
       if (data.upToDate) {
-        if (isSaneSeq(data.serverNow)) await setLastSyncTime(data.serverNow)
+        if (isSaneSeq(data.serverNow)) {
+          await setLastSyncTime(data.serverNow)
+          noteHeard(data.serverNow)
+        }
         if (pending.length <= batch.length) return { pushed, pulled, failed, ok: true }
         continue
       }
 
       this.setStatus("syncing")
       pulled += await this.applyServerChanges(data.changes ?? {})
+      // Before the cursors move past them, or a closed app would forget them.
+      if (this.resync) await setResyncSeen(this.resync)
       await this.saveCursors(cursors, data)
 
       const morePush = pending.length > batch.length
       if (!data.hasMore && !morePush) {
+        if (this.resync) {
+          await userDb.sweepAfterResync(this.resync)
+          await setResyncSeen((this.resync = null))
+          this.changed = null
+        }
         // Drained cleanly: everything up to headSeq is on this device.
-        if (isSaneSeq(data.serverNow)) await setLastSyncTime(data.serverNow)
+        if (isSaneSeq(data.serverNow)) {
+          await setLastSyncTime(data.serverNow)
+          noteHeard(data.serverNow)
+        }
         if (isSaneSeq(data.headSeq)) await setRoundTripSyncState({ knownSeq: data.headSeq })
         console.log(`[Sync ${correlationId}] done: pushed ${pushed}, pulled ${pulled}, failed ${failed}`)
         return { pushed, pulled, failed, ok: failed === 0 }
@@ -683,6 +735,7 @@ class SyncService {
       const deletions = (change?.deletions ?? []).filter((id) => typeof id === "string")
       if (records.length === 0 && deletions.length === 0) continue
       this.noteChanged(collection, [...records.map((r) => r.id as string), ...deletions])
+      this.noteSeen(collection, records.map((r) => r.id as string))
 
       const normalize = COLLECTION_HANDLERS[collection].normalize as (r: ServerRecord) => ServerRecord
       const table = userDb[collection] as unknown as {
@@ -746,6 +799,9 @@ class SyncService {
         if (itemResult.rejected) {
           // Purged on another device → delete locally and clear its rows.
           await COLLECTION_HANDLERS[original.collection].silentDelete(recordId)
+        } else {
+          // On the server, though the pull of this request leaves it out.
+          this.noteSeen(original.collection, [recordId])
         }
         if (itemResult.record) {
           // The record as it now stands differs from what was pushed — another
@@ -952,7 +1008,7 @@ class SyncService {
         await fetch("/api/sync", {
           method: "POST",
           headers: this.getAuthHeaders(),
-          body: JSON.stringify({ schemaVersion: SYNC_SCHEMA_VERSION, items: batch, pull: false }),
+          body: JSON.stringify({ schemaVersion: SYNC_SCHEMA_VERSION, userId: (await getUserSession())?.userId, items: batch, pull: false }),
           keepalive: true,
         })
       } catch {

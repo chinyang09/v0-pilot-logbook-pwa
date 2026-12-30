@@ -18,6 +18,7 @@
 
 import type { Fr24Flight } from "@/lib/fr24/types"
 import { normalizeFlightNumber } from "./flight-suggest"
+import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map"
 
 /** The least time on the ground a turn is believed at while the aeroplane is still on its way. */
 const LEAST_TURN_MS = 30 * 60_000
@@ -28,7 +29,8 @@ const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN)
 const gateOf = (end: Fr24Flight["origin"]) => (end?.gate ?? "").trim().toUpperCase()
 const airlineOf = (number: string) => normalizeFlightNumber(number).slice(0, 2)
 const cancelled = (f: Fr24Flight) => /cancel/i.test(f.status)
-const sameType = (a: string, b: string) => !a || !b || a === b
+/** One list writes a day ahead's type as "32N", another as "A20N": the same aeroplane. */
+const sameType = (a: string, b: string) => !a || !b || normalizeAircraftType(a) === normalizeAircraftType(b)
 
 /** When a flight leaves: as recorded, else its schedule or a later estimate. */
 const leavesAt = (f: Fr24Flight) => ms(f.actualDeparture) || Math.max(ms(f.scheduledDeparture) || 0, ms(f.estimatedDeparture) || 0) || NaN

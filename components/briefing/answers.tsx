@@ -27,16 +27,19 @@ import { lookup } from "@/lib/lookup/client"
 import { FormSection } from "@/components/ui/form-section"
 import { useAirportByIcao } from "@/hooks/data"
 import { useRunwayLists } from "@/hooks/use-runways"
+import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
+import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { useMinute } from "@/hooks/use-minute"
+import type { ComingAircraft } from "@/hooks/use-expected-times"
 import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
-import { atTimes, flightClock, relevantIntams, significantNotams, type FlightClock, type SignificantNotam } from "@/lib/briefing/significant"
+import { atTimes, flightClock, relevantIntams, shutEnRoute, significantNotams, type FlightClock, type ShutAirport, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
 import { reflowLines } from "@/lib/briefing/notam-text"
-import type { Briefing, Intam } from "@/lib/briefing/types"
+import { stationsOf, type Briefing, type Intam } from "@/lib/briefing/types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { Blocks, Fold, useBriefingWeather } from "./parts"
 import { useAirportCode } from "@/hooks/use-airport-code"
@@ -58,6 +61,8 @@ export interface AircraftQuestion {
   offMs: number | null
   /** When it is now expected to leave, where that is not the schedule. */
   leavesMs: number | null
+  /** None assigned yet: the one it is expected on, and the flight bringing it (`useComingAircraft`). */
+  coming?: ComingAircraft | null
 }
 
 const HOUR = 3_600_000
@@ -69,6 +74,8 @@ export interface AircraftAnswer {
   type: string
   /** The OFP's aeroplane where it is another one than the logbook's. */
   other: string
+  /** None assigned: the one expected ("" where only its flight is known). Null where nothing is. */
+  expected: string | null
   answer: AeroplaneAnswer
   /** Too early to ask, already gone, being asked, no answer, or answered. */
   status: "early" | "gone" | "none" | "loading" | "failed" | "done"
@@ -107,10 +114,13 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
     refreshInterval: 5 * 60_000,
   })
   const refresh = React.useCallback(() => void mutate(), [mutate])
-  const whereabouts = data?.status === "done" ? data.whereabouts : null
+  const coming = !reg ? (q.coming ?? null) : null
+  const whereabouts = data?.status === "done" ? data.whereabouts : (coming?.whereabouts ?? null)
   const answer = React.useMemo(() => aeroplaneAnswer({ whereabouts, own, offMs, leavesMs: q.leavesMs, dep: q.dep, nowMs: now, code: short }), [whereabouts, own, offMs, q.leavesMs, q.dep, now, short])
   const status: AircraftAnswer["status"] = !reg
-    ? "none"
+    ? coming?.whereabouts && !gone && !past
+      ? "done"
+      : "none"
     : gone || past
       ? "gone"
       : own
@@ -124,7 +134,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
               : answer.state === "unknown"
                 ? "none"
                 : "done"
-  return { registration, type, other, answer, status, flown: !!q.flight?.inTime, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
+  return { registration, type, other, expected: coming ? coming.registration : null, answer, status, flown: !!q.flight?.inTime, checkedAt: data?.status === "done" ? data.checkedAt : null, now, refreshing: isValidating, refresh }
 }
 
 export const inOrAgo = (ms: number, now: number) => {
@@ -155,6 +165,8 @@ export interface FlightAnswers {
   verdicts: StationVerdict[]
   sigmets: RouteSigmet[]
   notams: SignificantNotam[]
+  /** Along the way, with no runway open to it as it passes. */
+  shut: ShutAirport[]
   intams: { intam: Intam; why: string }[]
   choice: FuelChoice
   plan: FuelPlan
@@ -184,12 +196,18 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const wx = useBriefingWeather(b)
   const codes = useAirportCode()
   const choice = useFuelChoice(flightId)
-  const ends = React.useMemo(() => [b.flight.dep, b.flight.arr], [b])
-  const runways = useRunwayLists(ends)
+  const enroute = React.useMemo(() => stationsOf(b).filter((s) => s.role === "enroute").map((s) => s.icao), [b])
+  // The runways of every airport it could land at, along the way too: one with all of its shut has none.
+  const landings = React.useMemo(() => [...new Set([b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao), ...enroute])].filter(Boolean), [b, enroute])
+  const lists = useRunwayLists(landings)
+  const runways = React.useMemo(() => Object.fromEntries(Object.entries(lists).map(([id, all]) => [id, all.map((r) => r.id)])), [lists])
+  const places = useAirportsByIcao(enroute)
+  const positions = React.useMemo(() => Object.fromEntries([...places].flatMap(([id, p]) => (hasCoordinates(p) ? [[id, { lat: p.latitude, lon: p.longitude }]] : []))), [places])
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
-  const verdicts = React.useMemo(() => flightWeather(b, wx.briefs), [b, wx.briefs])
-  const notams = React.useMemo(() => significantNotams(b, Object.fromEntries(Object.entries(runways).map(([id, all]) => [id, all.map((r) => r.id)]))), [b, runways])
+  const verdicts = React.useMemo(() => flightWeather(b, wx.briefs, positions), [b, wx.briefs, positions])
+  const notams = React.useMemo(() => significantNotams(b, runways), [b, runways])
+  const shut = React.useMemo(() => shutEnRoute(b, runways, positions), [b, runways, positions])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)
     return t ? routeSigmets(b, t.depMs, t.arrMs) : []
@@ -220,8 +238,8 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
     // The reasons are worked out in ICAO and said in the pilot's own.
     const named = [b.flight.dep, b.flight.arr, ...b.alternates.map((x) => x.icao)]
     const say = (t: string) => codes.text(t, named)
-    return { wx, verdicts, sigmets, notams, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
-  }, [b, codes, over, wx, verdicts, sigmets, notams, intams, choice, plan, reasons, verdict])
+    return { wx, verdicts, sigmets, notams, shut, intams, choice, plan, codes, over, reasons: reasons.map((r) => ({ ...r, about: say(r.about), text: say(r.text) })), verdict: { ...verdict, text: say(verdict.text) } }
+  }, [b, codes, over, wx, verdicts, sigmets, notams, shut, intams, choice, plan, reasons, verdict])
 }
 
 export const toneClass = (t: "stop" | "caution" | "note" | null | undefined) => (t === "stop" ? "text-destructive" : t === "caution" ? "text-status-warning" : undefined)

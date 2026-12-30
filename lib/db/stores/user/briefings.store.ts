@@ -111,6 +111,11 @@ export async function getRouteBriefings(dep: string, arr: string, limit = 12): P
   return rows.slice(0, limit)
 }
 
+/** The packages dated from one day to another. Off the `date` index: a few, never the table. */
+export async function getBriefingsDated(from: string, to: string): Promise<BriefingRecord[]> {
+  return (await userDb.briefings.where("date").between(from, to, true, true).toArray()).filter((r) => !r.deletedAt && !!r.data)
+}
+
 /**
  * Keep a parsed package — the flight's briefing, replaced whole by a newer
  * OFP — and fold its NOTAMs into the register. Answers the record and how
@@ -152,6 +157,11 @@ export async function purgeExpiredBriefings(now = Date.now()): Promise<number> {
 
 export async function getNotamRegister(): Promise<Map<string, NotamRecord>> {
   return new Map((await userDb.notams.toArray()).filter((r) => !r.deletedAt).map((r) => [r.id, r]))
+}
+
+/** One airport's NOTAMs in the register, off the location index. */
+export async function getNotamsAt(icao: string): Promise<NotamRecord[]> {
+  return (await userDb.notams.where("location").equals(icao).toArray()).filter((r) => !r.deletedAt)
 }
 
 async function foldIntoRegister(b: Briefing, id: string, now: number): Promise<number> {

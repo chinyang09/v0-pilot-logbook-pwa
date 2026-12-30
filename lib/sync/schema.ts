@@ -73,8 +73,9 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  * 14 words the settings' engine warm-up as remarks (`duty_warmUpRemark`,
  *   `duty_warmUpFor`, `duty_warmUpCeoRemark`), in place of two figures nobody
  *   had set.
+ * 15 adds the settings' `favoriteAirports` (they were each device's own).
  */
-export const SYNC_SCHEMA_VERSION = 14
+export const SYNC_SCHEMA_VERSION = 15
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never

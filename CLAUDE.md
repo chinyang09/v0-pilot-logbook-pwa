@@ -76,16 +76,16 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/history-markers.test.ts` | overlay marker ordering — which dialog `history.back()` would actually take |
 | `lib/utils/parsers/logten/__tests__/` | the LogTen Pro migration, run against REAL exports in `fixtures/` — value coercion, the three parsers, UTC-vs-local detection + conversion, duplicate detection, and the cross-file pass |
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
-| `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
+| `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the way out's bulletin read for the way back; the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
-| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route |
-| `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, taxi routes and the taxiways closed, OptiClimb against the TOW |
+| `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route, flown either way |
+| `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, a step whose points have no level printed, taxi routes and the taxiways closed (a run of them, a part, and when), OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/utils/__tests__/leg-order.test.ts` | a leg late past the next one's schedule: first on the deck, in the duty, on the timeline and in the list, and the leg still to come in the FDP (13:00, not 9:55 of 10:15) |
 | `lib/lookup/__tests__/live-times.test.ts` | each source read for what it records — the OUT off the status page, a take-off never one, an IN told from a landing over again; a flight still at the gate past its time; a REAL cancelled flight, and one source against another; an airport's delay at the stand |
 | `lib/utils/dashboard/__tests__/estimated-in.test.ts`, `live-schedule.test.ts` | when each leg is expected: a guess is no delay (TR536 / TR537), a real one is never hidden, what a turn hands on; a flight retimed since the roster |
-| `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off |
+| `lib/briefing/__tests__/answers.test.ts` | the brief as ANSWERS off the real packages: EXTRA against the owner's photo of INIT B, the block the pilot sets, the fuel verdict; a NOTAM's schedule against the flight's time, Changi's weekly runway closures, what is picked and what is left out, what is shut for part of the time and when (TR134's Changsha), an airport passed on the way, the route's own airway named, INTAMs that name the flight; the package's SIGMETs over the route; frequencies along the plan; a TAF that does not reach the flight never read as clear; how long the engines will have been off; the hours a runway is shut, off every way the bulletins write them (Hong Kong's programme, over New Year), and which are shut with when each opens |
 | `lib/utils/__tests__/flight-check.test.ts`, `lib/briefing/__tests__/leg-brief.test.ts` | what looks like a slip in a flight, each kind, and what is not one; a brief found by its leg when the OFP and the logbook number it differently (TR553 / TR533) |
 | `lib/utils/__tests__/entry-type-back.test.ts` | a flight's type changed by a stray tap: every figure it took off comes back |
 | `lib/utils/__tests__/flying-time.test.ts`, `as-logged.test.ts`, `auto-category-times.test.ts` | how long a flight takes (brief, taxi, route, block), made up or not, one array for all; what a flight open in its form still stands on; the hour categories the Auto-fill rules make, one rule for form and store |
@@ -110,7 +110,9 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
-| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer |
+| `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
+| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/submissions/__tests__/submit.test.ts`, `lib/airports/__tests__/unknown-airports.test.ts`, `lib/db/stores/user/__tests__/favorite-airports.test.ts` | an aeroplane or airport added with no signal, sent later; an airport only another device knew; favourite airports on the account |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
 | `lib/db/stores/user/__tests__/session-mirror.test.ts` | who is signed in on this device, long after the server was last reached |
@@ -200,7 +202,8 @@ lib/                              # Core utilities and services
 │           ├── airports.store.ts #       Airport reference data
 │           └── aircraft-types.store.ts # ICAO DOC 8643 type designators
 ├── submissions/                  # Client-side submission helpers
-│   └── submit.ts                 #   Fire-and-forget aircraft/airport submissions
+│   ├── submit.ts                 #   Aircraft/airport submissions, in the background
+│   └── outbox.ts                 #   What could not go yet
 ├── sync/                         # Cloud sync engine
 │   ├── sync-service.ts           #   Client orchestration (one round trip per cycle)
 │   ├── sync-trigger-manager.ts   #   When to sync (lifecycle, debounce, poll, retry)
@@ -317,6 +320,13 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   signed flight is tens of KB), a pull page by records AND bytes (Vercel caps a
   response at 4.5MB). Each always takes at least one item so an oversized
   record cannot stall a queue.
+- **Sized to the link** (`SyncPace`, `lib/sync/pace.ts`, 27 Dec 2026). A request
+  is given up after 30 seconds and the next was the same size: at 64 kbps
+  (roaming data, slowed) two imported briefings, 335KB, were sent whole, given
+  up and sent whole again, the day's OUT and IN waiting behind them. One not
+  answered is followed by a quarter of it, in bytes pushed and records asked
+  for, and it grows only as far as the last answer says the link has room for.
+  Flights go first (`runCycle`).
 - **The client heals itself.** Every cycle re-enqueues records marked
   `pending` with no queue row (`requeueOrphanedRecords` — a store writes the
   record and THEN enqueues, so a tab killed between the two used to lose the
@@ -416,9 +426,24 @@ PATCH, not a record:
 - **An orphan is requeued as a field PATCH** of every field against its last
   seq, not a whole record — a stale copy with a newer `updatedAt` used to win
   every field by clock. Enqueueing is ONE transaction (read + write).
-- **A full resync keeps unsynced rows** (`clearDataTablesForResync`): pending,
-  dead-lettered and queued records survive the wipe; the server leaves a record
-  out of the pull of the request that pushed it, so wiping it lost it.
+- **A full resync takes nothing away until all of it has arrived** (27 Dec
+  2026). The tables were emptied first: an iPad opened after a month away on a
+  link that then dropped held part of a logbook in place of an old one. Now the
+  ids met are kept as they come (`syncMeta` "resync", across a closed app) and
+  only at the end do the SYNCED rows the server did not send go
+  (`sweepAfterResync`). Pending, dead-lettered and queued rows survive it, and a
+  record pushed meanwhile counts as met: the server leaves it out of the pull of
+  the request that pushed it.
+- **Part of a logbook is never read as the whole** (`hasWholeLogbook`,
+  `useWholeLogbook`): false while a first download or a full resync is under
+  way. The first download covers the app and counts ("170 flights so far"),
+  offers Try Again / Open Anyway once the server does not answer, and then stays
+  as a notice (`FirstSyncSplash`; it gave up after 15 seconds, and a new phone at
+  64 kbps read "No Flights Logged. Import your reports" while its flights came).
+  The legality model has the logbook `unavailable: "download"`, the logbook opens
+  at now only once it is whole, and an IMPORT is refused
+  (`catchUpBeforeImport`): every flight still to come would have been added a
+  second time. A device merely behind syncs first, 8 seconds at most.
 
 ### The Canonical Document Shape (`lib/sync/schema.ts`)
 
@@ -478,7 +503,7 @@ data loss.
 |---|---|
 | app opened, foregrounded, focused, back online, page restored | sync now (coalesced within 2s) |
 | a local edit | push after 1.5s quiet, never later than 8s |
-| app visible + online | poll every 15s (the cheap `upToDate` request) |
+| app visible + online | poll every 15s (the cheap `upToDate` request); once a minute while no server answers (`pollUnreachableMs`) |
 | a failed cycle with work left | retry, 5s doubling to 5min |
 | app hidden / `pagehide` / unload | keepalive flush (push only, under the 64KB keepalive cap) |
 
@@ -498,6 +523,12 @@ until the next clean cycle. A cycle that
 stopped at the round cap is `partial`, unfinished rather than failed, and
 stays `online`.
 
+**A server that does not answer is Offline until it does** (`outOfReach`, 27 Dec
+2026): on a network with nothing behind it (hotel Wi-Fi) each try took its 30
+seconds, so with an edit waiting the bar said "Syncing…" for a whole layover. The
+strip in the sidebar can still be tapped, and says "Syncing…" from the tap. The
+count of what waits follows each edit (`onLocalEdit`), sent or not.
+
 The "syncing" status is only raised for real work (a push, a first pull, or a
 poll that came back with changes), and `onDataChanged` only fires when
 something changed — a poll every 15s must not flash the indicator or refresh
@@ -507,6 +538,14 @@ A sync requested WHILE one is running (an edit during the initial sync) gets
 ONE shared follow-up run when it finishes (`fullSync`'s `followUp`). Returning
 the running sync's promise instead left the edit for the next poll, because
 that run had already read the queue.
+
+**A flight with no times is only "not logged" as far as THIS device knows**
+(`lib/sync/last-heard.ts`, 29 Dec 2026: an iPad with no Wi-Fi in Xi'an said it of
+TR134, logged on the phone eleven hours before). Nor can it be assumed to be
+logged elsewhere (the owner: "it could be that it is indeed not logged"). So where
+the device has not synced since the flight was due in (`useUnheardSince`), it says
+"not logged here" (the leg, the logbook card, the currency row) and "Log TR134's IN
+or sync", with Last Synced on the duty card. Synced since, "not logged" as before.
 
 **Signing out pushes first and asks before discarding.** Both sign-out paths
 on the account page revoked the session and THEN ran the pre-logout sync, which
@@ -613,6 +652,19 @@ poll it used to raise the passkey sheet repeatedly. The login page returns to
 `/` when the session turns out to be fine, so a pilot sent there by a false
 alarm is not left signing in again.
 
+**A session on this device may be SOMEBODY ELSE'S** (27 Dec 2026, live on a real
+server: a second pilot's sign-in turned back at "Discard unsynced changes?" left
+its cookie, and on the next launch the first pilot's flight was pushed into the
+second one's logbook). Three stops: every sync says whose logbook it is
+(`userId`), and the server refuses it on another account's cookie (401); the
+session check is "valid" only for this device's own pilot (`owner`,
+`classifySessionResponse`); a sign-in turned back gives its session up
+(`dropForeignSession`).
+
+**No signal while the sign-in page is up opens the logbook** (`onOffline`): a
+session found dead at the gate, then airplane mode, kept the brief behind a page
+only the server can answer, until the app was killed.
+
 **One device, one account's data.** `syncMeta.dataOwner` records whose data the
 device holds. Signing in as a DIFFERENT account clears it first (asking if
 anything is unsynced) — it used to push the first account's queued edits into
@@ -635,6 +687,12 @@ it can be reached (`checkSession`, `executeFullSync`).
 **Step-up auth** (`lib/auth/server/step-up.ts`): sensitive account actions are gated behind a fresh passkey assertion. `GET /api/account/step-up` issues a user-bound single-use challenge; `verifyStepUpAssertion` verifies it with the same `verifyAuthenticationResponse` path (and advances the counter). Used to **reveal the TOTP seed/QR** (`/api/account/totp/reveal` — never served without it) so a user who lost their authenticator can re-add it, and as an **alternative to TOTP** for changing the callsign.
 
 **Per-device passkeys:** each passkey stores the registering browser's opaque `deviceId` (`getOrCreateDeviceId`, sent on register/add-passkey). The account page uses it to show "Add passkey for this device" vs "This device already has a passkey" (instead of letting `navigator.credentials.create` throw `InvalidStateError` on a duplicate — which is also caught gracefully everywhere as a no-op).
+
+**An iPad says it is one** (`isIPad`, `DEVICE_HEADER`, `lib/utils/user-agent.ts`,
+27 Dec 2026): its user agent says Mac, so Active Sessions read "Safari on Mac".
+The page sends it with the session check, and the row keeps it (`device`); a
+passkey made on one is named for it. A browser Claude drives reads "Claude on
+Linux".
 
 ### Shared Reference Data System
 
@@ -768,6 +826,16 @@ Aircraft and airport reference data is managed through a multi-tier lookup and e
    enricher, which asks the pool for every code in one request
 4. Manual entry (user types ICAO + details)
 
+**A lookup is waited for 10 seconds in all, 3 once the app knows it is offline**
+(`lookupPatience`, `lib/lookup/patience.ts`, 27 Dec 2026): each step had its own
+timeout, and with a server that never answered an airport's fields came up after
+half a minute. Then "Couldn't be looked up", never "Not found online"
+(`findAirportOnline`'s `asked`). A timezone that cannot be asked for is the
+nearest airport's on the device (`zoneAt`, `nearestZone`: the right offset for 98
+in 100 of the bundled ones, left out one at a time), where it was kept as UTC.
+What the pilot is watching (signing in, a passkey, the account) goes through
+`askServer` (`lib/utils/ask-server.ts`): 20 seconds, then words.
+
 The add-airport form also LISTS what a partial code could be
 (the door's `airport/candidates`, EDGE, `airportCandidates` — the codes read
 off the search hit's label, name matched when the text is no code); choosing
@@ -832,6 +900,7 @@ request is 403), which the owner cleared in Dec 2026.
 | the onward | WORKED OUT (`onwardFlight` in `composite.ts`): the departure from our arrival airport whose record names OURS — number, origin and local date — as its inbound (`isOnwardOf`). Asked of the return an outbound pairs with (TR288 → TR289, on the day it lands and the next); with `onward=1` (the client sends it for the duty's LAST leg only) also of the airline's departures there 20 min – 6 h after we arrive, off the departures board, at most 6 |
 | BEFORE anything names them (`lib/lookup/gate-turn.ts`, 27 Dec 2026) | the record names an inbound, and the registration's list the next flight, only once that flight is GOING: ninety minutes after TR537 parked, neither knew who had 9V-NCE. The GATE does, about six hours ahead: `nextFromGate` (the departure next off the gate ours arrives at) and `lastIntoGate` (the last arrival onto our departure gate). Against a day of Changi's boards and the registrations flown: 165 right of 174 going on (Scoot 26 of 28), 178 of 186 coming in. So it is EXPECTED: "Next off D32 TR698 · crew 0435Z", "Expected, next off D32". Nothing where another aeroplane is on the gate between, or the next off it is another airline's or type; still in the air, not on a turn under 30 minutes. At an outstation the paired return leaving on a turn's time, its record naming nobody, is expected as well ("Next TR135", "Expected, the return"): a layover's aeroplane goes home with another crew. `FlightGates.onwardExpected` / `inboundByGate` (`onward=1` / `inbound=1`) |
 | the aeroplane at OUR gate | names the leg's where nothing else does ("9V-NCH · expected", "TR249 is at C17"); where it is ANOTHER than the one named, the card's Aircraft row says so, unlit ("TR249 at C17 is 9V-NCH"): the first sign of a change, but one in twenty is wrong |
+| the way home from a LAYOVER (`pairedInbound`, 29 Dec 2026, TR135 out of Xi'an) | the crew wait all day for an aeroplane nothing names until it has left Singapore. The outbound theirs pairs with (`outboundOf`: TR134, landing there on a turn's time before) is asked for its own gates: on time or late hours before it goes, on the aeroplane parked at ITS gate (TR289 onto D35: 9V-TNH). `inboundByGate` with `gate` "": "Expected, the outbound", "9V-TNH · expected"; late, it moves our OUT as any inbound does. The brief says the same (`useComingAircraft`), not "Not assigned yet" |
 | where it IS (`standingOf`, `aircraft-whereabouts.ts`) | the last flight on the list is not always the one that brings it: 9V-TNC down at Subang read "On the ground · landed 0506Z" to a crew at Changi, and the day before TR134 9V-NCH's engines were "off about 29:46" with a day's sectors still to fly. `away`: "At WMSA, landed 0506Z". `maybe`: here, with four hours or more before ours (`ROUND_TRIP_MS`, KUL and back) and not on our gate — "may fly again before yours", nothing on the tile, no engines-off time and no warm-up remark. `ours`: the rest. The flight coming onto our gate takes the place of the last on the list where it is the same aeroplane (`withGateInbound`) |
 | used by | `flight/gates`: asked ALONGSIDE the trackers for every leg — its gate, terminal and belt win, and its times lead `FlightGates.times` (`source: "airport"`); `inboundFlight` / `onwardFlight` / `onwardDeparture`; and the typecode where the list had none. When the trackers' list FAILS or lists no such flight that day, the record answers by itself (`recordOnlyGates`, keyed on the scheduled OUT the client sends). `flight/times`: within its reach, between the status page and the tracking page, merged so a recorded time still beats an estimate |
 | refused | asked directly from the door, and through the gateway Worker's `/flight/view` on a refusal (as Vercel's servers were refused the tracking page); the Worker builds the URL from validated parts and passes nothing else through |
@@ -871,7 +940,7 @@ flight-tracking page its take-off and landing further back:
 | asked | `wantsTrackedTimes`: a flight or positioning sector with a number, no IN, not signed / locked / binned, due in (its scheduled IN less 30 min), within TWELVE days. By the sync provider at launch, every 5 min while the app is on screen and online, on coming back to it, and AT ONCE when the Flight Deck sees a leg of its duty land (`requestTrackedTimes`); each flight at most every 5 min, not for 6h after a 404 |
 | held | only once the pages say it LANDED where this flight was going (`hasArrived`; a diverted flight is not), with OUT and IN, its ends matching, the OUT inside the actual-OUT window (`flight-day.ts`) and IN after it: all four into `FlightLog.trackedTimes` (schema 8 — each time, when, the UTC `date` of the OUT, which were ESTIMATES) through `updateFlight`, every device pulls it. The flight's OUT / OFF / ON / IN are NOT written; a blank registration is. Asked no more once a tracked IN is held |
 | in force | `withProvisionalTimes` (one array per input array, the input itself when nothing is held, so memos key on identity): each BLANK time from the held one, the date of the tracked OUT where the OUT is one, a block and flight time where the record has none, `provisional` naming them. ONLY through `useDeckFlights` — the Flight Deck (`flight-dashboard.tsx`, its leg shows "TRK" for such an end), the FDP (`useFDPData`, the FDP page) |
-| the form | a blank row shows the held time MUTED ("Tracked · not confirmed" / "Estimated · …"), its picker starts there; a row still equal to one written before Dec 2026 says "Tracked · check" (`trackedStateOf`). The photo row carries **Confirm** while any wait (`confirmTrackedPatch`: the blanks take the held times, `confirmedAt` ends every mark); a photo read the pilot checks also stamps `confirmedAt`. A logged time `TRACKED_AUDIT_MIN` (60) or more from the tracked one is said on its row, "Tracked 04:55 · 5:02 apart" (`trackedGap`) — never changed. An eCrew report later corrects them as company-owned times, as it would any |
+| the form | a blank row shows the held time MUTED ("Tracked · not confirmed" / "Estimated · …"), its picker starts there; a row still equal to one WRITTEN by a build before 22 Dec 2026 (no `date` on what is held) says "Tracked · check" (`trackedStateOf`). A match since then is the pilot's own OUT and tracking agreeing, and says nothing. The photo row carries **Confirm** while any wait (`confirmTrackedPatch`: the blanks take the held times, `confirmedAt` ends every mark); a photo read the pilot checks also stamps `confirmedAt`. A logged time `TRACKED_AUDIT_MIN` (60) or more from the tracked one is said on its row, "Tracked 04:55 · 5:02 apart" (`trackedGap`) — never changed. An eCrew report later corrects them as company-owned times, as it would any |
 
 **METAR and TAF come from aviationweather.gov's CACHE FILES, refreshed on
 demand** (`lib/weather/`, Nov 2026 — the owner: on demand, inside free
@@ -888,6 +957,12 @@ minute and sends heavy users to those files:
 | route | `GET /api/lookup/weather?ids=WSSS,VTCC[&fresh=1]` — NODE (MongoDB, zlib), a static segment beside the pool, behind a sign-in; up to 24 ids; `no-store` (SWR dedupes). `fresh=1` is the pilot's Refresh: a snapshot over `FRESH_MS` (2 min) is pulled again — it used to revalidate into the browser's 2-minute cache, so Refresh did nothing and said nothing (the owner's report). Callers use `lookup.weather` |
 | shown | the Flight Deck's Airport tile and its card (`flight/airport-tile.tsx`, `flight/weather.tsx`): each airport the duty touches, asked while the page is up WHATEVER the duty's distance (the owner: real-time weather, not only near the duty — the periods are lit only where the TAF reaches), again every 10 minutes; the card's title bar carries a re-check ICON with the status beside it ("Updating…", then "Checked 16:52Z", or that it failed) — no "Refresh" button (the owner, Dec 2026: not apt) |
 | read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else when it is now EXPECTED; arrival the actual IN, else OUT + the PLANNED block (the owner's rule) or a source's estimate once off blocks (`brief.duty.expected`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
+
+**Every word of a TAF is shown** (29 Dec 2026): its temperatures (TX06/2907Z
+TNM06/2923Z) were read past and DROPPED from the text. Kept (`ParsedTaf.temps`;
+all 2,915 in force that day come back word for word), and where it is at or below
+zero over the flight's time at either end the brief says "Below freezing · low −6°
+at 2300Z" (`freezingOver`): in ink, a fact to plan de-icing by, not a warning.
 
 **One source per fact** (the owner, 27 Dec 2026: "I don't want to cross
 supplement so much … I need to know which is accurate"). Measured at 0909Z on
@@ -952,7 +1027,10 @@ never stored. An airport with no placed thresholds falls back to arrivals
 against its reference point (`lib/weather/runway-in-use.ts` `runwaysInUse`).
 `runwayShown` gives the landing and departing runways each with the wind's
 components on them, and the wind's favoured runway only when the traffic has
-said nothing. The TILE shows them in one line ("✈↓ 25L ✈↑ 25R", a tailwind
+said nothing — of parallels, the one the OFP plans (`plannedRunwaysAt`), else
+their DIRECTION alone (`FavouredRunway.ident`: "02", "23/24", an approach drawn
+to each): a wind cannot choose between them, and the first was 23R at Xi'an the
+night it was shut (29 Dec 2026). The TILE shows them in one line ("✈↓ 25L ✈↑ 25R", a tailwind
 amber; the wind's runway with a wind icon); the CARD a row each with head /
 cross components and how many aeroplanes over the 20 minutes, beside the
 runways drawn to scale off their thresholds (landing in the accent,
@@ -983,7 +1061,9 @@ converted a summer-time flight an hour out. The bundled file is fetched at
 stale-while-revalidate, which stamped the new version on the OLD file.
 
 **Enrichment Pipeline:**
-- Custom aircraft/airports are submitted fire-and-forget to `/api/submissions/aircraft` or `/api/submissions/airport`
+- Custom aircraft/airports are submitted in the background to `/api/submissions/aircraft` or `/api/submissions/airport`; what cannot go (no signal) waits in an outbox on the device (`lib/submissions/outbox.ts`) and goes at the next launch or reconnection — it was dropped, so one typed in the air never reached the iPad
+- An airport the logbook names and the device lacks (added by hand on another one) is asked for as an import asks, at launch and when a sync brings flights, at most hourly (`learnUnknownAirports`)
+- Favourite AIRPORTS are the account's (`favoriteAirports`, schema 15), as aeroplanes' are; the mark on the table's row is a copy (`favorite-airports.ts`)
 - Server attempts real-time enrichment (FR24 for aircraft, geo-tz for airports)
 - Failed enrichments are retried by `/api/enrichment/batch` (cron; a widening
   1/2/4/8/16/32-day backoff, because an unknown tail is usually an aeroplane not
@@ -1006,7 +1086,7 @@ stale-while-revalidate, which stamped the new version on the OLD file.
 - `addCustomAircraftToDatabase(record)` — writes to unified IndexedDB table
 - `getAircraftByRegistrationFromDB(reg)` — O(1) lookup via registration map
 - `batchGetAircraftByRegistrations(regs)` — bulk lookup for CSV imports
-- `submitAircraftToServer()` / `submitAirportToServer()` — fire-and-forget enrichment
+- `submitAircraftToServer()` / `submitAirportToServer()` — background enrichment, kept until sent
 - `searchAircraftTypes(query, limit)` — ICAO DOC 8643 type code search
 - `normalizeRegistration(reg)` (`lib/utils/string.ts`) — the **single canonical**
   registration key: uppercases and strips **all** non-alphanumeric characters.
@@ -1079,6 +1159,18 @@ pairs are exchanged wherever that agrees better overall (squared, never one
 already within ten minutes at both ends): on a day running more than half a
 turnaround late the first row is nearer the SECOND leg's schedule.
 
+**A roster's crew member is found by STAFF NUMBER** (`cardForMember`, 29 Dec
+2026), whatever name is on the card; then only a card with no number yet that is
+this name, the name cut, or its first two words. By name first, two captains of
+one name were one card, and a hand-made "Tan" was renamed to the first Tan. A
+seat that changes hands takes the new person's card or NONE, never the old
+one's (`diffCrewSeat`).
+
+**An airport changes whole** (`settleAirports`, `executor.ts`): the reconciler
+compares IATA codes, and a report landing a flight somewhere else changed SIN
+and left WSSS and its offset, which the Flight Deck, weather, brief and night
+time go by. One nobody can look up is blank, never the airport it is not.
+
 **The crew logbook report cuts a name at 20 letters** (`crew-resolver.ts`): the
 pilot's own as well, or a captain with a long one is a stranger in their own
 logbook and every sector goes in P2; and where two cards could be meant it names
@@ -1105,7 +1197,9 @@ carrier and is let through (`flight-number-match.test.ts`).
 | CRITICAL — the pilot's account | `pilotFlying`, `pilotRole`, day/night takeoffs + landings, IATA, reg, type, role times | consulted, and the difference is kept on the record |
 | `TRACKED_FIELDS` | `pilotFlying`, `pilotRole`, day/night TO/LDG | written as a `Discrepancy` whichever way the user decided — a licence submission is checked against these |
 
-**What a report never changes without asking** (Dec 2026 audit): a SIGNED or
+**What a report never changes without asking** (Dec 2026 audit; and, 29 Dec, PF / PM
+and the role on a flight still AHEAD: a P2 set by hand on tomorrow's leg went back to
+PIC U/S with every upload): a SIGNED or
 LOCKED flight, whatever its date and whichever bucket the field is in
 (`edited_conflict`, reason `is_locked`); a sector with an OUT or IN on it —
 "not flown yet" is dated today or later AND holds neither, where it was the
@@ -1168,7 +1262,7 @@ an OLDER report put back what a newer one had withdrawn.
 |---|---|
 | the days a report speaks for | `PlannedImport.rosterDays`: every day of its range with a row that was READ, and the day after a flight row with none of its own (an overnight has one row). A day whose row could not be read is never concluded from (`speaksFor`) |
 | a duty it drops | binned, when an import wrote it (a `duty:` id or a `reportAt`) and nobody has touched it since (`isReportsOwn`). One the pilot added, changed or restored stays |
-| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal |
+| an older report | says nothing about a day a newer one has spoken for — `ScheduleEntry.reportAt` (schema 12), binned rows included, and the flights' `scheduleReportAt`; an entry from before the stamp speaks from its `importedAt` (November's report read again took off the sick leave of the 24th). Nor does it offer a flight a newer report brought for removal. A flight the newest one repeated UNCHANGED keeps the stamp of the one that last changed it, so for a schedule the last roster read here speaks for every day of its range too (`ReconcileInput.heard`, 29 Dec 2026): a report made in between put back what had been undone. The flights left alone are counted in the summary, never a note each |
 | a flight ahead only an OLDER report has | on a day a newer one has spoken for it was swapped or dropped since: under Check, unticked, "A newer roster has changed this day" (`markSuperseded`, 27 Dec 2026: October's report, read again beside a new crew logbook, put TR124 and TR125 back on the 16th, and OPC 320 back to its old date). One it lists as FLOWN is a fact, however old. Whether a report is the older one is read off the synced stamps as well as this device's watermark (`newestScheduleReport`): a new phone or the iPad has none |
 | a flight ahead it drops | offered under Remove already TICKED (`isWithdrawnFlight`: unflown, rostered by an earlier report, no parse error); anything else missing is the pilot's to tick |
 | a simulator session ahead | moves to the report's date and time, or is binned when dropped; one already past is a logbook record and never moves |
@@ -1178,6 +1272,12 @@ Simulator sessions are paired with the logged ones ALL TOGETHER
 (`pairSimSessions`): codes first, start times for what is left. One at a time,
 EBT1 took EBT2 a day later at the same hour for a copy of itself and binned
 it. A session's date is shifted to UTC with its time, as a ground duty's is.
+
+**What a report changed on a flight already held is SAID** (`flight-changes.ts`,
+29 Dec 2026: an OUT went from 1153 to 1154 under "1 updated"). **Flights
+Changed** in the finished import's dialog, kept under Last Roster: each time,
+seat, relief pilot, cabin crew, number or registration written over, the old one
+struck through. A blank filled is no change, nor what the pilot was asked.
 
 **Decision memory** (`lib/utils/roster/import-decisions.ts`). `FlightLog.importDecisions`
 records both directions per field — `declined` (a report value turned down) and
@@ -1220,7 +1320,7 @@ October report):
 | cabin crew (CL, CC, CIC …) | read from the same column (`parseCabinCrew`) onto the flight's `cabinCrew` (schema 6) — company-owned (SAFE), replaced whole when the report's list differs, carried through cross-hydration; NEVER a seat, a crew card or a logbook figure. The Flight Deck's flights card lists them |
 | return to ramp ("627R", BKK-BKK) | its own sector: the flight number keeps its letter (and is never the same leg as the "627" after it — `sameFlightNumber`), and it carries BLOCK time only: `isReturnToRamp` (an R, one airport, no OFF/ON) keeps `airborneTimes` from turning its OUT/IN into flight time, a takeoff and a landing. The company's Block Hours count it; its Landings do not |
 | Report times | the duty's REPORT as the company recorded it — moved when a delay is notified at the place of rest — is read off the column onto the duty's FIRST sector (`ParsedSector.reportTime` → `FlightLog.reportTime`, a company-owned SAFE field). Without it the duty was taken from the actual pushback: 51 minutes of October's duty went missing. A report later in the day than the sector's OUT is the evening before |
-| Total Hours and Statistics | read (`readReportTotals`, by label — the PDF merges cells) into `plan.reportTotals` with the range it covers, and checked once the import is written (`checkReportTotals`: the logbook's own figures through `runFDPPipeline`), shown under the import's summary. Actual + planned: flown sectors at their actual times, the rest at their schedule. Duty = flight duties report → debrief + training days; Time Away = report → debrief per trip off base; Off Days = days off and leave; Flight / Training Days = local-base days a duty of that kind REPORTED on; Landings = sectors that went somewhere. A report is the plan after the day it was generated, so a difference after that is said as such, not called an error |
+| Total Hours and Statistics | read (`readReportTotals`, by label — the PDF merges cells) into `plan.reportTotals` with the range it covers, and checked once the import is written, as at the day the report was generated (what it had ahead then is planned duty in its totals; as at today, October's read in December was 33 hours "short") (`checkReportTotals`: the logbook's own figures through `runFDPPipeline`), shown under the import's summary. Actual + planned: flown sectors at their actual times, the rest at their schedule. Duty = flight duties report → debrief + training days; Time Away = report → debrief per trip off base; Off Days = days off and leave; Flight / Training Days = local-base days a duty of that kind REPORTED on; Landings = sectors that went somewhere. A report is the plan after the day it was generated, so a difference after that is said as such, not called an error |
 
 Known, owner's call: production holds the October EBT sessions at 4 hours
 (an older build took the schedule row's 10:30–14:30), where the current
@@ -1436,8 +1536,41 @@ page says them (below):
 |---|---|---|
 | Aircraft (`aeroplane.ts`) | which one, is it here, how long will its engines have been off at our STD (what the FCOM's warm-up turns on), its defects | our own sector before it on the same tail (its IN, a held tracked one included), else `aircraft/whereabouts`, asked from a day before STD until off blocks. "About" off a landing, exact off our own IN. What the manual asks for then is said under it and edited there (`warm-up.ts`, Settings › Company Rules); a note per TYPE (`note:aircraft:A21N`, shown where one was written) and DEFECTS per registration (`note:aircraft:9V-NCA`, dated, "verify against the tech log"). The logbook's aeroplane is the one asked about; an OFP naming another is said. A flight with no brief has the row too |
 | Weather (`flight-wx.ts`, `sigmet.ts`) | what is forecast over the flight's time at the destination, departure, each alternate (against its minima) and en route (diverts), the reports a tap under each; the package's SIGMETs in force that the TRACK meets (`routeSigmets`, below), or over a FIR of the route where it draws no area | a TAF that does not reach that time is "does not cover", NEVER "nothing significant". Wind or gusts from 25kt are a concern as well. The app has no live SIGMETs: they are said to be the package's |
-| NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — ONE runway left open (`useRunwayLists`), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed, or works that say they affect the runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"). A closure is also "RWY 10R/28L, TWYS … WILL BE UNAVAILABLE" and "CLSD AREAS: - RWY 17L/35R" (TR536's two alternates, 27 Dec 2026: unsaid), never "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" nor an aid's ("ILS RWY 02L NOT AVBL"). Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
+| NOTAMs (`significant.ts`) | the handful that matter, by where they bear, over the whole bulletin | WHERE × WHEN (validity and schedule against the flight's time there) × WHAT: stop — the aerodrome or the PLANNED runway closed, the planned SID / STAR out; caution — any of those that begins after the flight is due there or ends before it, with its hour ("Runway 18L/36R closes 1900Z · planned", `partly`), ONE runway left open (`useRunwayLists`), a NOTAM over a FIR of the route that names one of its AIRWAYS (Bangkok's other frequency on B346), the planned runway's ILS, lights or length, fire cover, fuel, hours, a navaid of the nav log, a CTOT, a planned level; note — another runway closed, the planned runway's approach flown on another aid, or works that say they affect the runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"). A closure is also "RWY 10R/28L, TWYS … WILL BE UNAVAILABLE" and "CLSD AREAS: - RWY 17L/35R" (TR536's two alternates, 27 Dec 2026: unsaid), never "ONLY WHEN RWY 10L/28R IS UNAVAILABLE" nor an aid's ("ILS RWY 02L NOT AVBL"). Changi's weekly programme is read off its AIP supplement ("BTN 1730-2130UTC ON EVERY SUN AND WED"), a superseded annex skipped. Every runway shut at once, on however many NOTAMs, is "All runways closed" (Changsha's two, each of which read as if the other were open). An airport ALONG THE WAY is read over the hour either side of passing it (`enrouteWindow`), its weather too. A schedule it cannot read is "check its times", never clear. Taxiways, stands, cranes and exercise areas stay in the bulletin. INTAMs that name an airport, FIR, country or type of the flight are listed with them. Past 12 new ones the bulletin's sections start folded |
 | Fuel (`fuel.ts`) | how much, what it covers ("Covers WSAP with 0:09 of holding first"), what was found above that bears on it, and the pilot's own block | EXTRA = BLOCK − TAXI − TRIP − RTE RSV − ALTN − FINAL, checked on the owner's photo; its time is the final reserve's holding rate, rounded down. A planned alternate below minima is priced against the next usable one on the OFP. The pilot's block and ZFW (typed in kg or tonnes, or +15 / 30 / 60 min) are kept per flight (`note:flight:<briefing id>`, `blockKg` / `zfwKg`, schema 9) and INIT B follows them, saying so beside the OFP's. It says what the block REACHES, never what the law or the company requires |
+
+**Read against the owner's real TR135 package** (29 Dec 2026, ZLXY–WSSS at three in
+the morning; every figure, all 119 NOTAMs). The figures were right; what the pick
+passed over was not:
+
+| Was | Is |
+|---|---|
+| WSAP, the PLANNED alternate, said nothing: its NOTAM opens on trees, and in its seventh line raises runway 20's decision altitude by 200 ft and bars RNP and VOR | `approachChange`: "Runway 20 minima up 200 ft · planned", "RNP approach runway 02 not allowed · planned" (TR439's own alternate, 23 Nov) — by the runway and the KIND of approach the OFP plans. Whether the OFP's minima already hold the 200 ft is not known, so they are not changed |
+| "20 en route · nothing significant" with five of them shut | **Closed as you pass** in Weather (`shutEnRoute`): the aerodrome closed or outside its hours, or every runway it has, at the minute it is passed, and until when. In ink: a fact for a divert. Only where its runways are known; the fold says "no significant WEATHER" |
+| Chiang Rai's three months of closures, "MONDAY 1500 - 2200" a row a day, read as shut throughout | `weekTable`; "CLOSURE CHG TO 1700-2200" is every day |
+| "ALL ACFT VIA RTE B346 … PRI FREQ" cut on a phone just before the frequency | `contactOn`: "B346: Bangkok ACC 126.5, secondary 122.0" |
+| JTG and BHS in amber for limits by radial | left to the bulletin: a plan on RNAV overflies them. A navaid OUT is still said |
+| not said: which exit, works by the planned runway | notes: "Vacate 02L via W5", "Works near runway 06L/24R · planned" |
+| Singapore on no line of the Route page: its FIR, Jakarta's corner and SANAT within three minutes | `frequencyPlan`: clipped between two waypoints on the way home, the waypoint is home's |
+| no "Below freezing" at −1°, once the newer TAF had dropped the high already past | `freezingOver` takes the METAR as well |
+
+**When a runway is shut** (30 Dec 2026, every closure in the owner's register read
+at known hours). `scheduleTouches` never moved into the next year ("DEC 31
+1300-1700, JAN 01-31 1300-2300": U-Tapao OPEN on New Year's night) and could not
+read "EXC SAT"; and hours in the TEXT were passed over, so Hong Kong ("RWY 07L/25R:
+MAINT 1800-2359 EV TUE AND THU"), Kuching and Penang were "closed, check its times"
+at every hour, and Surabaya, Palembang, Macau and Zhengzhou shut all day for a
+closure of a night. Read only where the hours stand beside the closure (`DAILY_AFTER`,
+`DAYS_BEFORE`) or in a "RUNWAY CLOSURE" programme (`PROGRAMME`, `WEEKLY`).
+
+**A runway that is shut says so wherever one is picked or listed**
+(`runwaysShut`, `lib/briefing/runways-shut.ts`; `useRunwaysShut`): struck through on
+Dep and Arr's chips and the Flight Deck's airport card, "Closed until 15 Apr 27" /
+"2200Z" once picked and on the Airports page. Changi's 02R/20L, shut since October,
+was offered like the others. At the time the flight is there; off its own bulletin,
+else off the last one over that airport in the REGISTER (`lastBulletin`: what it no
+longer carried is cancelled), so a flight with no brief has it too. Never says a
+runway is open.
 
 **The OFP's schedule against the logbook's** (`otherSchedule`, `OfpNote`): a
 retime the plan has first is SAID over the brief ("The OFP lands 1505Z, your
@@ -1465,6 +1598,16 @@ order flown with its time; "All Waypoints" opens the rest. Kept per ROUTE; one
 whose waypoint is not on today's plan is listed under it, never dropped. The
 free, draggable FIR · WP · Freq rows (`frequencies.tsx`) remain only for a flight
 with no brief to lay them along, and on the Notes page.
+
+**A frequency is the one of the sector flown INTO at its waypoint**
+(`frequencyElsewhere`, 29 Dec 2026, off the thirteen the owner wrote on the way up
+to Xi'an). So a route flown the OTHER way offers what was written BEFORE it:
+125.75 at SAGAG and 124.55 at SGM going up is 125.75 at SGM coming home. It
+offered 124.55, the one being left. Which way is told by the ends (`sameWay`), one
+flown the same way first; a departure's own (no waypoint) is never offered as the
+arrival's. A row with an offer is shown, not folded under All Waypoints; three or
+more have **Use All**, with Undo. A waypoint in the FIR departed from, which the
+plan never prints, has that FIR for the offer and for what is saved.
 
 **MAX FUEL AVAIL is without what the OFP has added itself** (26 Dec 2026):
 tankering or company-policy fuel is in the block and not in that figure (on all 21
@@ -1495,6 +1638,12 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
   on 21 packages; said "Climb FL321 · 9,800 m", the metres AS FILED in China
   (`filedMetres`, S0980), never converted. On Route, the picture, the nav log,
   and **Step Alts** on MCDU.
+- **A point whose MSA is 10,000 ft or more lost its MSA, its distance and its
+  level** (28 Dec 2026, TR134 over Sichuan: the descent to 10,700 m at BIDRU and
+  the climb back at VEDPO were on no page; Davao's too). `readNavlog` reads the
+  line by where the distance and level stand, whatever marks the MSA (how the
+  print marks it has not been seen: none of the PDFs held has one), and
+  `withCruiseLevels` gives a brief already saved the level its route files.
 - **The FIR it departs in** is on no line of the plan: `firOfAirport`
   (`firs.ts`, by ICAO region, checked on every leg held). Its **After
   take-off** row is always there to write in, on Route (`withFirstContact`: no
@@ -1518,7 +1667,10 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
 - **It opens on the page wanted now** (`progress.ts`): the brief on the ground, the
   departure off blocks, the route in the air, the arrival from 45 minutes out.
   Decided once as the flight is opened, never turned under the pilot's eyes; a
-  page chosen is kept for that stretch of the flight (`useBriefPage`). Off blocks
+  page chosen is kept for that stretch of the flight (`useBriefPage`). Seen down by
+  a source with no ON logged (`ExpectedTimes.landed`), it is the arrival, with no top
+  of descent still to come; beside the brief on a tablet, a flight that is in has
+  Arrival, not Departure: its notes are what is left to write. Off blocks
   the route's times are the clock's (OFF, else OUT and a taxi, "about"; with
   nothing logged, the OUT a source has seen, `useExpectedTimes`' `goneMs`), the
   contact in use says Now and the next point Next, and it opens scrolled there.
@@ -1546,6 +1698,7 @@ latest is uploaded"):
 | starting point | a flight with no brief shows **Prepare from** as one row, open for the rest: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
 | what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. The same pages, less the MCDU's and the fuel, take-off and climb, which wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
 | said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `BriefInput`) |
+| the bulletin | the NEWEST held over the same two airports, either way round, dated the two days before (`freshBulletin`, 29 Dec 2026): a layover's return has none, and TR134's said 05L/23R at Xi'an was shut until after TR135 left. With a brief to start from it takes that one's place at the airports it covers (`withBulletin`, `BriefInput.bulletin`); with nothing, `BulletinCard` on Brief says it alone: the runways and taxiways at the flight's times, nothing "planned" (`bulletinFor`), named as that flight's, a way to its brief beside Airports |
 | nothing to start from | the same pages from the pilot's notes alone (`NotesPage`), the weather at each end live, and on Brief its forecast at the flight's times (`EndsWeather`): the night before is when it is asked |
 | top up | once the flight's brief is in, a row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
@@ -1751,11 +1904,14 @@ one in the picker (which used to save the card and assign nobody). An eCrew
 schedule import seats the COMMANDER ("CPT - PIC - …", `commander`) as PIC and
 this pilot in their own seat, and lists every other CPT/FO as a relief pilot
 on a CREATED flight (`deriveSectorCrew`). Taking the first CPT and FO blindly
-dropped a second-listed first officer from their own flight. A re-import ADDS the relief pilots
-an EXISTING flight lacks (`mergeReliefCrew` — by crew-card id, else by name;
-never one already in a seat, never removing anyone): the owner's 18 Nov TR696
-was logged before the report listed its SO, and the seats were all a re-import
-compared. The diff is an `additionalCrew` change whose `to` is the list as the
+dropped a second-listed first officer from their own flight. A re-import gives an
+EXISTING flight the report's relief pilots (`mergeReliefCrew` — by crew-card
+id, else by name; never one already in a seat): one it lacks is added (the
+owner's 18 Nov TR696), and one the report no longer lists comes OFF (29 Dec
+2026: a training pilot dropped from TR134 stayed through every later report,
+unsaid), where it lists a captain and a first officer. By itself ahead of the
+flight, and after it where a report put them on (`AdditionalCrew.byReport`);
+else, flown, it is asked. An observer or check airman is never touched. The diff is an `additionalCrew` change whose `to` is the list as the
 review reads it ("Joe Chin Jia Hao (Relief Pilot)") and whose `value` is the
 list the executor writes (`FieldDiff.value`).
 
@@ -4502,6 +4658,9 @@ nothing to step aside, and the hook and the mask are gone.
   the scroll, which is what made it read as a stray line rather than a
   misplaced scrollbar.
 
+  The push is an animation now, which fires no transition event: `onSlide`
+  starts and ends the following, and the thumb is followed until it has faded.
+
   Re-reading on scroll frames alone still leaves a visible flash, because the
   morph takes ~300ms during which there is no scroll at all — so `follow()` is
   a rAF that tracks the box while a `transitionrun` OUTSIDE the scroller is
@@ -4905,10 +5064,13 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   once; no control transitions its `box-shadow` or `border-radius`. The
   desktop sidebar's PUSH is a transform (Dec 2026, `usePushShift`,
   `hooks/use-push-shift.ts`): the spacer takes its width ONCE and the content
-  area (and the signature pad's region) slides — opening, it keeps its old
-  layout and slides across, its far edge passing off the screen as it did,
-  and takes the new layout as the slide ends; closing, it takes the new layout
-  at once and slides home from where it stood. What sits on the SCREEN over
+  area slides from where it stood, in its new layout from the first frame both
+  ways. The sidebar, the content it pushes and the detail expanding move
+  through ONE `slide()` (`lib/layout/slide.ts`, 28 Dec 2026): held on its first
+  keyframe until the commit is drawn, a commit's slides let go in the same
+  frame. Started inside the commit, most of the 200ms was gone before anything
+  was drawn on an iPad, and the sidebar (then a CSS transition) set off frames
+  after the content, which ran well ahead of it. What sits on the SCREEN over
   a pushed box rides the push too: each push is announced (`onPushShift`),
   and the Flight Deck's open card, portalled to the body and placed from the
   grid's LAYOUT box, is moved for the slide by how far the grid is DRAWN from
@@ -6684,10 +6846,13 @@ hours given past the ordinary duties. Both are pinned in
   (hand-entered) is judged on what it did. The window of circadian low reads
   the take-off and landing that HAPPENED. Each sequence wraps its own day, so
   an actual time is never read against a scheduled one.
-- **Gate times stand in for wheels times when a flight records none** — and a
-  BLANK one (`""`, the canonical default) counts as none (`||`, not `??`). Every
-  planned sector and older logbook rows carry out/in only; treating those as "no
-  take-off or landing" would classify all of them as never touching the window.
+- **Where a flight records no wheels time, the gate time and a usual taxi from
+  it BOTH count** (`wheelsInstants`: OUT and OUT + 15, IN − 6 and IN) — every
+  planned sector and older logbook rows carry out/in only, and a BLANK time
+  (`""`, the canonical default) counts as none (`||`, not `??`). By the gate alone
+  TR135, off blocks 0155 local, "never touched" the window it takes off in at
+  0210. On the owner's 193 flown duties the plan now misses 1 that did touch it,
+  where it missed 7, and no rest changed from legal to not (27 Dec 2026).
 
 #### Verified correct
 
@@ -8325,7 +8490,7 @@ When making changes, be aware of these high-impact files:
 - `lib/db/stores/reference/aircraft.store.ts` — unified aircraft reference store (FR24 + custom + MongoDB-synced; no CDN download)
 - `lib/db/stores/reference/airports.store.ts` — Airport reference data, favorites, timezone utilities
 - `lib/db/stores/reference/aircraft-types.store.ts` — ICAO DOC 8643 type designator lookup
-- `lib/submissions/submit.ts` — Fire-and-forget client→server submission with flight reconciliation
+- `lib/submissions/submit.ts` — Client→server submission, kept until sent, with flight reconciliation
 - `lib/utils/aircraft-type-utils.ts` — ICAO type code parsing (description → category/engines)
 - `components/aircraft-new-form.tsx` — Aircraft creation form with FR24 auto-populate
 - `components/airport-new-form.tsx` — Airport creation form with FR24 auto-populate
@@ -8358,6 +8523,11 @@ When making changes, be aware of these high-impact files:
 - Do not build a client normalizer from an explicit field list — spread the server record first. The crew normalizer was a list without `deletedAt`, so binned crew came back on every other device
 - Do not apply pulled records one at a time — `applyServerChanges` does one transaction, one `bulkGet` and one `bulkPut` per collection. The per-record double lookup + put was most of a first sync's cost
 - Do not raise the "syncing" status or fire `onDataChanged` for a poll that found nothing — it runs every 30s while the app is open
+- Do not empty a table before what replaces it has arrived, compare a report with a logbook that is not whole (`hasWholeLogbook`), or show an empty state while one is still downloading
+- Do not drop what a pilot added by hand because it could not be sent (`addWaiting`), or star an airport on the row alone (`toggleAirportFavorite`)
+- Do not send again, whole, a request the link could not carry in time — `SyncPace`; and do not raise "syncing" for a try at a server that did not answer the last one (`outOfReach`)
+- Do not say a thing was "not found" where nothing could be asked, keep the pilot from typing it in while a lookup runs out its time (`lookupPatience`), or store UTC for a timezone nobody answered for (`zoneAt`)
+- Do not call `fetch` bare for something the pilot tapped and is watching — `askServer`; a network can take a request and never answer it
 - Do not delete a record on the server before its tombstone is written (`/api/sync/bulk`) — that order prevents deleted records resurrecting on other devices
 - Do not write or delete a synced record by `{ userId, id }` "first match" — pick the stored copy with `newestCopies` and replace it by `_id`, and purge with `deleteMany`. Until the unique index exists a record can have two copies, and first-match updated the stale one and left a purged record standing
 - Do not make `entryType`/`isSimulator` REQUIRED in the flight field table. The table's default is applied BEFORE `NORMALIZE`, so a required `entryType` would stamp "flight" on an old build's `isSimulator: true` row and turn a simulator into a flight; they are `opt` so the normalizer can still see the legacy flag
@@ -8422,7 +8592,7 @@ When making changes, be aware of these high-impact files:
 - Do not read the window of circadian low against a duty period or a cruise — it is defined "in relation to a **take-off or landing**", 0200–0459. A sector airborne at 2310 and landing at 0650 is over the window for its whole middle and touches neither end of it
 - Do not track paragraph 4 inside `calculateRestPeriod` — 4(2) reacts to the two duties BEFORE the one whose rest is being measured, so neither duty in a pair can see it. `calculateAllRestPeriods` carries a `CircadianState` (`stepCircadian`): two consecutive disruptive FDPs make 24 hours OWED before every disruptive one until a DAY OFF (34h with a local night) ends the series; an ordinary FDP breaks the run but does NOT discharge it, and neither does a 24-hour rest. And do not ask 24 hours before a disruptive duty merely because the one before was ordinary — a series runs between days off (the owner's reading, tested against the owner's rosters), so that rest is paragraph 3's
 - Do not draw an FDP breach to the sign-off, or the FDP maximum round the whole duty — the FDP ends at the last on-blocks (`fdpEndMs`, `fdpLimitMs`), and the post-flight half hour after it is duty. And do not start the rest bar at the sign-off: rest commences an hour later (`RestBefore.startMs`)
-- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate times stand in for them. Silence there is the permissive way to be wrong.
+- Do not treat a flight with no wheels times as never touching the window of circadian low — every PLANNED sector and older logbook rows carry out/in only, so the gate time and a usual taxi from it both stand in for them (`wheelsInstants`). Silence there is the permissive way to be wrong.
 - Do not count only the LONGEST sector for the para 14(2) adjustment — the schedule says long sectorS. Two 8-hour sectors are 4 effective sectors under Table A, not 3, and under-counting raises the FDP maximum. Pass `sectorMinutes: number[]`, and carry `DutyPeriod.sectorMinutes` through `mergeAdjacentDutyPeriods` or a merged overnight silently loses the adjustment
 - Do not apply the para 14(2) long-sector adjustment to an augmented crew or to Table C — it applies where the crew "only consists of 2 pilots", and an augmented crew's ceiling comes from para 15 instead
 - Do not grant the augmented-crew extension without `inFlightRestFacilities === true` — para 15(3)(b) forbids any extension without rest facilities, and UNKNOWN must withhold it rather than assume in favour of a longer duty
@@ -8513,6 +8683,9 @@ When making changes, be aware of these high-impact files:
 - Do not size the airport tile's runway diagram by a fixed number, move it off the tile's centre, or put a line of text across the middle of the tile — the text keeps to the corners and the ring is the largest CENTRED circle clear of each line of them (`centredCircle`, measured in `offset*` layout values in a ResizeObserver) — and of the corners' RESERVED room (`ReservedCorners`), never this airport's text alone, or the ring moves from airport to airport. A corner that can say more needs its reservation widened. And do not name cloud above 3,000ft on the tile (`LOW_CLOUD_FT`): a high layer is no concern on the approach
 - Do not split the airport tile back into a weather tile and a destination tile, or put a TAF line, a "METAR 19:30Z" caption or a VFR label on it — the tile is the station (code, QNH, the category below VFR, the wind, the runway diagram as large as the corners leave room for, the runways in use, the low cloud and the temperature); the card is that airport above its METAR and latest TAF, swiped with the tile. And write a cloud layer as the METAR does, through `cloudLayer` ("BKN011"), never "1,100'" or "1.1k"
 - Do not run the airport card's pager at its tallest page's height — a page with no report left the dots and the en-route list a screen below it; a non-`fill` `Pager` follows the page on show's height
+- Do not call a flight "not logged" flatly, nor "not synced", on a device that has not synced since it was due in: either may be so (`useUnheardSince`)
+- Do not offer "not going?" on a leg an hour past its landing (`unloggedAt`): the flight form still records it
+- Do not name one of several parallels off the wind (`favouredRunway().ident`), nor read a pilot's note for it
 - Do not call a runway "in use" from the wind alone where traffic can be read — `classifyTraffic` on the thresholds is the rule (the reference-point `runwaysInUse` only where none are placed), observations kept 20 minutes, the feed asked only while the page is on screen and for the airport on show. And do not guess a parallel from the side of the airport: the nearest centreline decides
 - Do not list or count an airport's runways but through `useRunwayLists` / `airportRunways`, nor off OurAirports' rows unsettled (`settleRunways`): a row with no thresholds is a runway being built
 - Do not take a METAR from the live flight source (up to two hours old, none at some airports), or a runway from the weather source: one source per fact, and no fallback that has been measured wrong
@@ -8651,6 +8824,9 @@ When making changes, be aware of these high-impact files:
 - Do not slow the route or overlay transitions back down, scale them or put a stage behind them — a push / pop is a 10% shared axis (`--nav-axis-shift`, `--nav-axis-ease`, 240ms arriving and 180ms leaving — the motion rules) under a ~90ms crossfade, a tab a ~60ms crossfade with the header still; keep the overlay's `DETAIL_POP_MS`, its behind-page timer and the keep-alive `TRANSITION_MS` a little over the CSS durations. Do not draw ours after a back the browser animated (`consumeUAVisualTransition` / `peekUAVisualTransition`). And on a phone do not leave the header behind: it travels with its page (`HeaderSnapshot` first in the header, `takeLeavingHeader`, `[data-shell-header]` animated with the page); a new header child that must not be copied goes AFTER `HeaderSnapshot`
 - Do not let flight cards vary in height, and do not put per-row `measureElement` back on the logbook list — the virtualizer corrects the scroll offset when a measured row differs from the estimate, and a programmatic scroll cancels a momentum scroll on touch (that is the "scrolling up stops every row" bug). Keep the optional rows' `min-h`, keep the calibration ONE-SHOT (feeding every row back in is a setState loop that crashes the page), and keep `getItemKey` on the flight id
 - Do not inset the app shell by the safe area — the PWA runs edge to edge and content scrolls UNDER the status bar and Android's gesture pill. The insets belong inside each scroller
+- Do not move the sidebar, what it pushes or the detail expanding with an animation of its own — `slide()`; and do not place anything on the screen over a panel without following `onSlide` (the scroll thumb stood over the figures after Show Both Panels)
+- Do not leave the header's title in place under an open search where the leading slot holds no drawer (`data-no-drawer`, the sidebar open): the ‹ comes where the title starts, and the field does not reach that far
+- Do not show an answer a live query has not given for THIS record yet — `useLiveQuery` keeps the last one while its deps change: key the row by the record and say nothing until it answers (`ReportRow` flashed a report time on return legs)
 - Do not size the app shell with `100%` or with a measured/compensated height, and do not put a `transform` on `body`. The shell is ONE box — `html, body { margin:0; padding:0; overflow:hidden; height:100dvh }`, switched to `100vh` under `@media (display-mode: standalone)`. Each unit is wrong somewhere and the split is the point: `100%` resolves against the initial containing block, which under `viewport-fit=cover` + `black-translucent` EXCLUDES the area behind the status bar, so the shell lands short of the screen; `100dvh` is wrong at COLD START in an installed iOS app and does not reliably settle (it corrects after a portrait→landscape→portrait rotation), so sizing from it — and far worse, MEASURING the shortfall and compensating — is a feedback loop that made the app visibly vibrate; `100vh` is correct from cold start in standalone (no toolbar, so `vh`/`dvh`/`innerHeight`/`screen.height` converge) but is the LARGE viewport in a browser tab, where it would hide the bottom nav behind the URL bar. This is a display-mode split, not a platform one — it reads the same on iOS and Android. `overflow: hidden` propagates to the viewport and is what keeps the document unscrollable. A `transform` on `body` would make it the containing block for every `position: fixed` element, changing what "fixed" means app-wide (and what `100%` resolves against on those elements) for no gain once the shell is sized right. Safe-area padding stays inside the bottom nav (`bottom: 4px + env(...)`), never on `body`
 - Do not derive the sidebar's open height from `window.innerHeight` — use `calc(100% - …)`, which for a fixed element resolves against `body` (its containing block, via the transform above), the compensated shell. The measured version came out taller than the visible page on iPad Safari in portrait and overshot both ends. Subtract BOTH safe-area insets: one morph is top-anchored and the other bottom-anchored, and each still has to clear the other end
 - Do not put the chrome offsets on a SCROLL CONTAINER as padding — use the in-flow `h-chrome-top` / `h-chrome-bottom` spacers. WebKit has long dropped a scroll container's `padding-bottom` from its scrollable area, which strands the last row under the nav pill; an in-flow element is always counted. Padding is fine on a content wrapper that is itself inside a scroller
@@ -8784,11 +8960,16 @@ When making changes, be aware of these high-impact files:
 - Do not size the phone's bottom bar to its tabs, or let it run the full width of a tablet — it is `MOBILE_PILL_WIDTH`, the screen less the panel gutter and 12px more each side (the same proportion of every phone), capped at 25rem so an iPad in portrait keeps a bar rather than a slab. The tabs are EQUAL columns (`grid-flow-col`: `minmax(0, 1fr)` in the fixed-width bar, `1fr` — the widest label — in the desktop pill, whose width is its content), so every tab and the highlight that slides between them is one width and the labels are evenly spaced; sized to their labels, "Dashboard" carried a wider highlight than "Crew". A label too long for its column truncates (an iPad Split View window of 320). The bar's HEIGHT is not scaled: an iPad window at "iPhone size" draws CSS px at ~132 px/inch against a phone's ~150–160, so everything there is physically ~20% larger — that is the device, and sizing per platform would break the one-look rule
 - Do not put per-row `measureElement` on ANY virtualised list of same-height rows (airports, aircraft, crew, logbook) — calibrate once with `useCalibratedRowHeight`, and keep the card one height by construction (truncate, reserve empty lines). And never pass `useVirtualizer` an inline `getItemKey`: its measurements are memoised on that function's identity, so a new arrow per render rebuilds every row's position on every scroll-driven render (29k rows on the airports list)
 - Do not rewrite or shorten any of a pilot's note because of its runway, or hide a line where it cannot be told whose it is — read for one runway a note shows that runway's lines and every runway's, WHOLE where the runway is not in it, and all of it opens to edit
+- Do not offer a waypoint's own frequency to a route flown the other way: it is the sector being left (`frequencyElsewhere`)
+- Do not read a flight with no brief yet off an old bulletin where a newer one covers both its airports (`freshBulletin`), or show one without whose it is
 - Do not copy a note from another route, or put its designator right against the OFP, by yourself — offer it, and say what the OFP has
 - Do not put a column to type the OFP's procedures in back beside the pilot's notes, or put the notes in half a row
 - Do not show a borrowed brief's runway, SID, route or bulletin without the flight it is from, or say "nothing" off a bulletin that is not this flight's
 - Do not read an OFP's SID or STAR name raw — `procedureNamed` to match by, `procedureText` to show ("DCT" is none filed)
 - Do not write a date beside times on another clock: the Flight Deck's leg takes its day from its OUT on the display clock (`displayDayKey`) — "26 DEC" over "06:50 AM" was the 27th at Changi
+- Do not take `relative` off the detail's share of the header (`data-detail-region`), or place anything of its title against the row: the slide back gives that share a transform, which makes it the title's `offsetParent` for as long as it lasts, and the title measured then landed on the LIST's own title ("NOTAMs" over "TR134 WSSS–ZLXY", the owner's iPad, 28 Dec 2026)
+- Do not call shut what is open as the flight is due there, or read an en-route airport over the whole flight (`partly`, `enrouteWindow`); and do not say a runway at an airport is shut without asking whether any is left
+- Do not read a nav log line by how many digits its MSA has
 - Do not lay the main panel out again while the detail is expanded over it, or draw anything portalled over the main panel then (`useIsDetailWide`)
 - Do not take a new way of writing a runway's closure without reading, in the real packages, every line it adds: a condition ("WHEN RWY … UNAVAILABLE") reads like one
 - Do not narrow `ASSET_RE` in sw.js, or store a page or shell but through `storePage`; and do not call `import("unpdf")` anywhere but `loadPdfReader`
@@ -8968,10 +9149,13 @@ When making changes, be aware of these high-impact files:
 - Do not recompute any role time once one of the five (PIC, SIC, PICUS, Dual, Instructor) is pinned
 - Do not treat an hour category set with USE as a pin — an override whose figure equals the block FOLLOWS the block (`categoryState` "block"); only a different figure is the pilot's. And do not write a new block time except through `updateFlight`, or the categories following it are left behind and read as pins
 - Do not mark a session expired on a 401 alone, and do not start a passkey ceremony from a background trigger — probe first, and require user activation
+- Do not send a sync without whose logbook it is (`userId`), or call a session valid without comparing whose it is with this device's (`owner`) — a cookie left by another pilot's cancelled sign-in put one pilot's flights in the other's logbook
+- Do not issue a session without the device's id where it is known (`issueSession`'s `deviceId`) — registering made a second row that signing out left alive
+- Do not let a removal that did not reach the server (a session, a passkey) go unsaid
 - Do not let a sign-in as a different account inherit this device's data — `dataOwner` decides, and the switch clears it
 - Do not compare a pulled record against the local one by clock — rebase it (`planLocalApply`): the server's copy plus whatever this device has pending. Only a pending create or a dead-lettered row falls back to last-write-wins
 - Do not revoke a session before pushing — every sign-out path runs `confirmUnsyncedLoss` FIRST, while the session still works
-- Do not reload a whole reference table on mount to notice a write — `useAirportDatabase` re-read all ~10k airports from IndexedDB every time it mounted, and the flight form mounts on every flight tap. Writers bump `getAirportsRevision()` and the hook reloads only on a mismatch. Every write to `referenceDb.airports` starts in `airports.store.ts` (the seed — which may run in `airport-seed.worker.ts` and bumps the revision when it reports done — addCustom and toggleFavorite) — a NEW writer must bump it too, or a cached copy goes stale. Capture the revision BEFORE the read, so a write landing mid-load leaves the cache looking stale rather than falsely current
+- Do not reload a whole reference table on mount to notice a write — `useAirportDatabase` re-read all ~10k airports from IndexedDB every time it mounted, and the flight form mounts on every flight tap. Writers bump `getAirportsRevision()` and the hook reloads only on a mismatch. Every write to `referenceDb.airports` starts in `airports.store.ts` (the seed — which may run in `airport-seed.worker.ts` and bumps the revision when it reports done — addCustom and markAirportFavorites) — a NEW writer must bump it too, or a cached copy goes stale. Capture the revision BEFORE the read, so a write landing mid-load leaves the cache looking stale rather than falsely current
 - Do not compute a list twice in JSX — `xs.some(p)` for the section guard and `xs.filter(p)` for the rows is two full passes per render, and on the airports page that was two scans of the whole reference table for a handful of pinned entries. Derive it once in a `useMemo` and test `.length`
 - Do not pass a memoized list card an INLINE arrow (`onDelete={() => performDelete(item)}`) — it hands every row new props on each render of the page and defeats the `memo` outright, which is the whole reason the card is memoized. The card takes its own item back (`onDelete: (item) => void`) and the page passes ONE `useCallback`'d handler; a plain function declared in the page body is just as bad as the arrow, so the handler itself has to be stable. This bit the logbook, crew and aircraft lists independently
 - Do not put a `backdrop-filter` (`backdrop-blur-*`) on a surface whose backdrop is a FLAT colour — blurring a uniform field returns that same field, so it is pixel-identical to no filter while still forcing a backdrop root, a readback and a blur pass every frame the layer is painted. The dashboard's widget cards each carried `backdrop-blur-sm` over `bg-background`, which has no gradient and nothing behind it (the blocks are stacked in one column, so they never overlap). Glass surfaces, the chrome fade and the modal backdrops keep theirs — those sit over real, moving content, which is the case the filter exists for
@@ -9113,6 +9297,10 @@ When making changes, be aware of these high-impact files:
 - Do not judge a document by the duty's REPORT alone: a duty that lands after midnight at home on its last valid day is flown on an expired one (`sectorPast`)
 - Do not let the device's own record of who is signed in run out, or delete itself: offline it is all there is
 - Do not put a signature on a flight without the figures it was put to (`figuresToSign`)
+- Do not keep a name of our own for an airline airport: the script takes OurAirports' (Hong Kong was "Chek Lap Kok International"; 996 were old, 27 Dec 2026), less an air base it shares or a note in brackets; what a pilot still calls it goes in `otherNames`. And look at what it ADDS: the source holds a joke row (`XXXX`, North Pole Santa Airport)
+- Do not compare two flights' types as the lists spell them — `normalizeAircraftType`: a day ahead one says "32N", another "A20N"
+- Do not draw a runway with no thresholds while the live list is still out (`settleRunways` leaves it out where the airport has others)
+- Do not draw a row that opens without words in it: a brief's wind row after the flight, with no report held, was an arrow alone (`forecast`, `end-page.tsx`)
 - Do not edit `airports.min.json` by hand for an airport OurAirports has — run `scripts/update-airports.mjs`; and never leave one IATA code on two rows unless it moved on a date (`IATA_REASSIGNMENTS`)
 - Do not add a helper line that explains a label, a control or a calculation — only a figure, a warning, or why something is missing; and do not describe a settings section in its row, show what it is set to
 - Do not date a day off by an instant of it, or in UTC — `DayOff.date`; and do not call `analyseDaysOff` without the pipeline's `heldDates`, or a Backup day is a day off again
@@ -9144,3 +9332,18 @@ When making changes, be aware of these high-impact files:
 - Do not pick between two crew cards a cut name could mean, or match the pilot's own name whole against the crew logbook report
 - Do not show the pilot their own last sector as the aeroplane coming in — on a turn say who takes it on after them; an inbound is for an aeroplane they take over (`inboundLeg` / `handsOver`), the second pair of a four-sector day included
 - Do not turn the Flight Deck to the next duty as the last leg goes on blocks — when the rest from it commences, on the timeline and in the default alike (`choosableOf`, `justFlown`)
+- Do not write one of an airport's codes without the other and the offset, or a crew name without the id that is theirs (blank where there is none)
+- Do not match a roster's crew by name before staff number, or a card by a bare surname (`cardForMember`)
+- Do not drop a token of a METAR or TAF because the app does not read it: it is the pilot's to read (`Raw.said`)
+- Do not say an aeroplane is "Not assigned yet" on one page where another has it expected (`useComingAircraft`); and do not read the weather of a flight with no brief at its schedule where it is known to be late (`FlightHead.expected`)
+- Do not let a report change PF / PM or the role on a flight ahead unasked (`ASKED_AHEAD`): the schedule report says neither
+- Do not file a note for a flight an older report left alone: nothing changed and there is nothing to do
+- Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
+- Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
+- Do not ask a pilot to check a time they stamped because tracking agrees with it (`trackedStateOf`)
+- Do not choose a label for the room it has by the SCREEN where the row can stand in half of one (`@container`, `PhotoTimesRow`): an iPad held upright cut "Read Times from Photo"
+- Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
+- Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
+- Do not read a closure's hours off its text unless they stand beside it, or call one shut all day whose hours are there; and run a new wording over every closure in the register, at an hour it is shut and one it is not
+- Do not offer or list a runway without `useRunwaysShut`, or say one is OPEN: the register is as old as its last bulletin
+- Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)

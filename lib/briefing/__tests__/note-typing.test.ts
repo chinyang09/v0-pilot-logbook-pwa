@@ -62,4 +62,28 @@ describe("a frequency kept on another route", () => {
     expect(frequencyElsewhere(notes, "WSSS-WIII", { wp: "MOXIB", fir: "WMFC" })).toBeNull()
     expect(frequencyElsewhere(notes, "WSSS-WADD", { wp: "HOSBA", fir: "WSJC" })).toBeNull()
   })
+  it("flown the other way, the one of the sector flown into: what was written before it", () => {
+    const up = [
+      route("WSSS-ZLXY", "", 1, [
+        { fir: "WSJC", wp: "", freq: "120.3" },
+        { fir: "WMFC", wp: "MOXIB", freq: "133.8" },
+        { fir: "WMFC", wp: "BIKTA", freq: "133.55" },
+        { fir: "VTBB", wp: "GOLUD", freq: "123.95" },
+        { fir: "VTBB", wp: "PCB", freq: "122.0 (LAST)" },
+        { fir: "VLVT", wp: "YAKUA", freq: "124.1" },
+        { fir: "ZPKM", wp: "SAGAG", freq: "125.75" },
+        { fir: "ZPKM", wp: "SGM", freq: "124.55" },
+        { fir: "ZPKM", wp: "OTBIM", freq: "126.15" },
+      ]),
+    ]
+    const at = (wp: string, fir: string) => frequencyElsewhere(up, "ZLXY-WSSS", { wp, fir })?.freq ?? null
+    expect([at("OTBIM", "ZPKM"), at("SGM", "ZPKM"), at("SAGAG", "VLVT"), at("YAKUA", "VTBB"), at("PCB", "VTBB"), at("GOLUD", "WMFC"), at("BIKTA", "WMFC")]).toEqual(["124.55", "125.75", "124.1", "122.0", "123.95", "133.55", "133.8"])
+    // The departure's own frequency is not the arrival's; a FIR that is not the next one says the plan is another route.
+    expect([at("MOXIB", "WSJC"), at("SAGAG", "ZPKM"), at("GUKRU", "ZPKM")]).toEqual([null, null, null])
+  })
+  it("one flown the same way first, however old; ends that do not say which way, nothing", () => {
+    const both = [route("WSSS-VVTS", "", 9, [{ fir: "WSJC", wp: "ROBMO", freq: "123.7" }, { fir: "WSJC", wp: "EGOLO", freq: "134.9" }]), route("ZGHA-WSSS", "", 1, [{ fir: "WSJC", wp: "EGOLO", freq: "123.75" }])]
+    expect(frequencyElsewhere(both, "VVTS-WSSS", { wp: "EGOLO", fir: "WSJC" })).toEqual({ route: "ZGHA-WSSS", freq: "123.75" })
+    expect(frequencyElsewhere(both.slice(0, 1), "VHHH-RPLL", { wp: "EGOLO", fir: "WSJC" })).toBeNull()
+  })
 })

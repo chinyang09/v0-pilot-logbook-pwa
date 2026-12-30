@@ -24,6 +24,7 @@ import { useReferenceAircraft, useFlights } from "@/hooks/data"
 import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { lookup } from "@/lib/lookup/client"
+import { lookupPatience } from "@/lib/lookup/patience"
 import { syncService } from "@/lib/sync"
 import { assignAircraftToFlight } from "@/lib/utils/assign-to-flight"
 import { Button } from "@/components/ui/button"
@@ -285,7 +286,7 @@ export default function AircraftPage() {
 
     const searchFr24 = async () => {
       try {
-        const answer = await lookup.aircraftCandidates(debouncedSearchQuery)
+        const answer = await lookup.aircraftCandidates(debouncedSearchQuery, lookupPatience())
         if (!cancelled) {
           setFr24Results(answer.ok ? answer.data : [])
         }

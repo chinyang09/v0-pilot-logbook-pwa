@@ -8,16 +8,17 @@
  * | departure | the scheduled off ± 1h |
  * | destination | the scheduled on ± 1h |
  * | alternate | the arrival plus its diversion ± 1h, against its own minima |
- * | en route (diverts) | the whole flight |
+ * | en route (diverts) | an hour either side of passing it (`enrouteWindow`) |
  *
  * A TAF that does not reach that time is said as "not covered" — never as
  * nothing forecast. Pure.
  */
 
 import { alternateConcerns, type AlternateConcern } from "./alternate-wx"
-import { flightClock } from "./significant"
+import { enrouteWindow, flightClock } from "./significant"
 import { stationsOf, type Briefing } from "./types"
-import type { StationBrief } from "@/lib/weather/brief"
+import type { LatLon } from "@/lib/utils/geo"
+import { freezingOver, metarReadings, type StationBrief } from "@/lib/weather/brief"
 
 export type WxRole = "departure" | "destination" | "alternate" | "enroute"
 
@@ -30,15 +31,18 @@ export interface StationVerdict {
   /** `none`: no TAF held. `outside`: the TAF does not cover all of the time. */
   taf: "covers" | "outside" | "none"
   tone: "stop" | "caution" | null
+  /** At or below freezing over that time: the TAF's low, and when (ice on the aeroplane, on the ground). */
+  freezing: { c: number; at: number } | null
 }
 
 const HOUR = 3_600_000
 
 /** One airport's forecast over the time it matters. */
 function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
-  const taf = briefs.find((s) => s.station === icao)?.taf
-  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null }
+  const { taf, metar } = briefs.find((s) => s.station === icao) ?? {}
+  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null, freezing: null }
   const concerns = alternateConcerns(taf, fromMs, toMs, minima)
+  const now = metar ? metarReadings(metar.raw).tempC : null
   return {
     icao,
     role,
@@ -47,6 +51,7 @@ function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, 
     concerns,
     taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
     tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
+    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs, metar && now !== null ? { c: now, at: metar.at } : null) : null,
   }
 }
 
@@ -56,7 +61,7 @@ export const endsWeather = (f: { dep: string; arr: string; depMs: number; arrMs:
   verdictOf(briefs, f.arr, "destination", f.arrMs - HOUR, f.arrMs + HOUR),
 ]
 
-export function flightWeather(b: Briefing, briefs: readonly StationBrief[]): StationVerdict[] {
+export function flightWeather(b: Briefing, briefs: readonly StationBrief[], positions: Readonly<Record<string, LatLon | undefined>> = {}): StationVerdict[] {
   const clock = flightClock(b)
   if (!clock) return []
   const { depMs, arrMs } = clock
@@ -70,7 +75,7 @@ export function flightWeather(b: Briefing, briefs: readonly StationBrief[]): Sta
     const at = arrMs + (m ? (Number(m[1]) * 60 + Number(m[2])) * 60_000 : 0)
     put(a.icao, "alternate", at - HOUR, at + HOUR, a.minima)
   }
-  for (const s of stationsOf(b)) if (s.role === "enroute") put(s.icao, "enroute", depMs, arrMs)
+  for (const s of stationsOf(b)) if (s.role === "enroute") put(s.icao, "enroute", ...enrouteWindow(b, clock, positions[s.icao]))
   return out
 }
 

@@ -14,6 +14,7 @@ import {
   readConditions,
   stationWindows,
   metarReadings,
+  freezingOver,
 } from "../brief"
 
 const xml = readFileSync(path.join(__dirname, "fixtures", "tafs.sample.xml"), "utf8")
@@ -214,5 +215,39 @@ describe("metarReadings", () => {
     expect(metarReadings("METAR WSSS 181430Z 36006KT 9999 FEW020 28/24 Q1009 TEMPO TSRA")).toEqual({ tempC: 28, dewC: 24, qnhHpa: 1009 })
     expect(metarReadings("METAR KSEA 181453Z 18010KT 10SM OVC020 M02/M05 A2992 RMK AO2")).toEqual({ tempC: -2, dewC: -5, qnhHpa: 1013 })
     expect(metarReadings("METAR XXXX 181430Z 36006KT 9999")).toEqual({ tempC: null, dewC: null, qnhHpa: null })
+  })
+})
+
+describe("the TAF's temperatures", () => {
+  // Xi'an on 29 Dec 2026, TR135 off at 1755Z.
+  const raw = "TAF ZLXY 290303Z 2906/3006 06003MPS 3000 HZ NSC TX06/2907Z TNM06/2923Z BECMG 2914/2915 1200 BR"
+  const taf = parseTaf(raw, at("2026-12-29T03:03Z"))
+  const over = (h: string, t = taf) => freezingOver(t, at(`2026-12-${h}Z`) - 3_600_000, at(`2026-12-${h}Z`) + 3_600_000)
+
+  it("are kept in what is shown, and read with their times", () => {
+    expect(taf.periods.map((p) => p.text).join(" ")).toBe(raw)
+    expect(taf.temps).toEqual([{ c: 6, at: at("2026-12-29T07:00Z") }, { c: -6, at: at("2026-12-29T23:00Z") }])
+    expect(taf.periods[0].conditions).toMatchObject({ visM: 3000, weather: ["HZ"] })
+  })
+
+  it("say it freezes only while it does", () => {
+    expect(over("29T17:55")).toEqual({ c: -6, at: at("2026-12-29T23:00Z") })
+    expect(over("29T10:00")).toBeNull()
+    expect(over("30T05:59")).toBeNull()
+    expect(over("29T17:55", parseTaf("TAF WSSS 290500Z 2906/3012 02008KT 9999 FEW015", at("2026-12-29T05:00Z")))).toBeNull()
+    expect(over("29T20:00", parseTaf("TAF XXXX 290500Z 2906/3012 02008KT 9999 FEW015 TX04/2907Z TN01/2923Z", at("2026-12-29T05:00Z")))).toBeNull()
+  })
+
+  it("and with the METAR, where the TAF's high is already past (TR135's, issued at 0902Z)", () => {
+    const later = parseTaf("TAF ZLXY 290902Z 2912/3012 06003MPS 4000 HZ NSC TX07/3007Z TNM06/2923Z", at("2026-12-29T09:02Z"))
+    const [from, to] = [at("2026-12-29T16:55Z"), at("2026-12-29T18:55Z")]
+    const now = (c: number, h = "13:00") => ({ c, at: at(`2026-12-29T${h}Z`) })
+    expect(freezingOver(later, from, to)).toBeNull()
+    expect(freezingOver(later, from, to, now(-1))).toEqual({ c: -6, at: at("2026-12-29T23:00Z") })
+    expect(freezingOver(later, from, to, now(12))).toBeNull()
+    // A TAF with no temperatures: the METAR's own, while it is near.
+    const none = parseTaf("TAF ZGHA 291100Z 2912/3012 36004MPS 9999 NSC", at("2026-12-29T11:00Z"))
+    expect(freezingOver(none, from, to, now(-1, "16:00"))).toEqual({ c: -1, at: at("2026-12-29T16:00Z") })
+    expect(freezingOver(none, from, to, now(-1, "09:00"))).toBeNull()
   })
 })

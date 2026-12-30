@@ -19,6 +19,8 @@ import type { Airport } from "@/types/entities/airport.types"
 import { tzFormatter, tzOffsetName, offsetHoursFromName } from "@/lib/utils/tz-format"
 import { icaoForIataAt } from "@/lib/airports/code-changes"
 import { otherNames } from "@/lib/airports/place-name"
+import { nearestZone } from "@/lib/airports/nearest-zone"
+import type { LatLon } from "@/lib/utils/geo"
 
 // ============================================
 // Configuration
@@ -352,6 +354,17 @@ export async function getAirportByIcao(icao: string): Promise<Airport | undefine
   return referenceDb.airports.get(icao.toUpperCase())
 }
 
+/** The timezone at a position with no server to ask: the nearest airport's (`nearestZone`). Null where the table is empty or cannot be read. */
+export async function zoneAt(at: LatLon): Promise<string | null> {
+  try {
+    const near = nearestZone(at)
+    await referenceDb.airports.each((a) => near.add(a))
+    return near.zone()
+  } catch {
+    return null
+  }
+}
+
 /**
  * Airports already read, by ICAO (`null` — read, and not in the table), for
  * a screen that must DRAW an airport in the frame its code changes. The
@@ -419,16 +432,22 @@ export async function addCustomAirport(airport: Omit<Airport, "id"> & { icao: st
 // ============================================
 
 /**
- * Toggle airport favorite status
+ * Mark the given airports as favourites, and others as not. The list itself is
+ * the pilot's settings (`lib/db/stores/user/favorite-airports.ts`); a row only
+ * carries the mark, so the airports list reads it with everything else.
  */
-export async function toggleAirportFavorite(icao: string): Promise<boolean> {
-  const airport = await referenceDb.airports.get(icao.toUpperCase())
-  if (!airport) return false
-
-  const newStatus = !airport.isFavorite
-  await referenceDb.airports.update(icao.toUpperCase(), { isFavorite: newStatus })
+export async function markAirportFavorites(on: readonly string[], off: readonly string[]): Promise<void> {
+  if (on.length + off.length === 0) return
+  await referenceDb.transaction("rw", referenceDb.airports, async () => {
+    for (const icao of on) await referenceDb.airports.update(icao, { isFavorite: true })
+    for (const icao of off) await referenceDb.airports.update(icao, { isFavorite: false })
+  })
   airportsRevision++
-  return newStatus
+}
+
+/** The rows marked, by reading the table: only for a device that never kept the list. */
+export async function markedAirportFavorites(): Promise<string[]> {
+  return (await referenceDb.airports.filter((a) => a.isFavorite === true).toArray()).map((a) => a.icao)
 }
 
 // ============================================

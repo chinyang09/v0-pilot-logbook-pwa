@@ -354,6 +354,30 @@ describe("flight/suggest and flight/gates", () => {
     }
   })
 
+  it("keeps the aeroplane at the gate once the record names the flight that brought it, and not another's", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-15T04:00:00Z"))
+    try {
+      answers.flight = () => page([flight({ ...dec15, registration: "" })])
+      const at = Date.parse(dec15.scheduledDeparture)
+      const names = (flightNumber: number) =>
+        recordJson("tr288-arrived.json", (f) => {
+          f.previousFlight = { airlineCode: "TR", flightNumber, departureDate: "2026-12-15", departureAirport: "XIY" }
+          ;(f.departure as Record<string, unknown>).gate = "D35"
+        })
+      answers["airport/schedule:arrivals"] = () =>
+        page([flight({ flightNumber: "TR135", registration: "9V-TNH", origin: end("XIY", "ZLXY"), destination: end("", "", { gate: "D35" }), scheduledDeparture: new Date(at - 6 * 3600_000).toISOString(), scheduledArrival: new Date(at - 2 * 3600_000).toISOString() })])
+      answers["api/v2/flight/TR/288"] = names(135)
+      const ask = () => runCompositeRoute("flight/gates", { number: "TR288", date: "2026-12-15", inbound: "1" })
+      expect(await ask()).toMatchObject({ ok: true, data: { inboundFlight: "TR135", inboundByGate: { registration: "9V-TNH" } } })
+      answers["api/v2/flight/TR/288"] = names(280)
+      const other = await ask()
+      expect(other.ok && [other.data.inboundFlight, other.data.inboundByGate]).toEqual(["TR280", undefined])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("takes the return as expected where its record names nobody yet, and not once it names another", async () => {
     // The status before its inbound has flown: TR135 names TR134 only afterwards.
     answers.flight = () => page([flight(dec15)])

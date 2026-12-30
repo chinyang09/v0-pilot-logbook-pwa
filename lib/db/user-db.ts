@@ -208,21 +208,16 @@ class UserDatabase extends Dexie {
   }
 
   /**
-   * Clear data tables for a full resync while PRESERVING the sync queue and
-   * sync metadata (device id, audit counters). Unpushed mutations are retained:
-   * create/update queue rows carry the full record payload, so a record cleared
-   * here is still re-pushed from its queue row and re-pulled from the server —
-   * a full resync therefore never destroys un-synced local edits.
+   * The end of a full resync: drop the SYNCED rows the server no longer has —
+   * those it did not send (`seen`) — and keep everything that is not on the
+   * server yet: a row with a queue entry or a non-"synced" status (pending, or
+   * dead-lettered as "error") is this device's unsynced work.
+   *
+   * It runs only once everything has ARRIVED. The tables used to be emptied
+   * first, so an iPad opened after a month away on a link that then dropped
+   * was left with part of a logbook in place of an old one (27 Dec 2026).
    */
-  /**
-   * Drop every SYNCED row so a full resync can rebuild the tables from the
-   * server — and keep everything that is not on the server yet. A row with a
-   * queue entry or a non-"synced" status (pending, or dead-lettered as
-   * "error") is this device's unsynced work: the resync's later rounds push
-   * it, and the server leaves a record it was just pushed OUT of that
-   * request's pull, so wiping it here deleted it from this device for good.
-   */
-  async clearDataTablesForResync(): Promise<void> {
+  async sweepAfterResync(seen: Readonly<Record<string, readonly string[]>>): Promise<void> {
     const tables = [
       ["flights", this.flights],
       ["aircraft", this.aircraft],
@@ -238,13 +233,14 @@ class UserDatabase extends Dexie {
     await this.transaction("rw", [...tables.map(([, t]) => t), this.syncQueue], async () => {
       const queued = new Set((await this.syncQueue.toArray()).map((q) => `${q.collection}:${q.recordId ?? q.data?.id}`))
       for (const [collection, table] of tables) {
+        const kept = new Set(seen[collection])
         const t = table as unknown as Table<{ id: string; syncStatus?: string }, string>
         await t
-          .filter((row) => (row.syncStatus ?? "synced") === "synced" && !queued.has(`${collection}:${row.id}`))
+          .filter((row) => (row.syncStatus ?? "synced") === "synced" && !kept.has(row.id) && !queued.has(`${collection}:${row.id}`))
           .delete()
       }
     })
-    console.log("[UserDB] Cleared data tables for full resync (queue preserved)")
+    console.log("[UserDB] Full resync complete: rows the server no longer has are gone")
   }
 }
 

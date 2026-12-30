@@ -47,7 +47,7 @@ import { cn } from "@/lib/utils"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { useCardWidth } from "./card-width"
 import { StationWeather, skyOf } from "./weather"
-import { RunwayDiagram, windWords } from "./runway-diagram"
+import { NO_RUNWAYS, RunwayDiagram, windWords } from "./runway-diagram"
 import { AirportPanel } from "./airport"
 import { AirportCardNotes } from "./airport-notes"
 import { EnRoute, useDutyAlternates, type AlternateBrief } from "./alternates"
@@ -245,7 +245,7 @@ function StationFace({
   // temperature goes, and a hazard in the sky is its picture beside the code.
   const narrow = (size?.cols ?? 3) < 1.25
   // The corners' lines are re-observed when what they say changes shape.
-  const { room, height } = useRingRoom(box, `${narrow}:${rwy.landing?.ident}:${rwy.departing?.ident}:${rwy.favoured?.end.ident}`)
+  const { room, height } = useRingRoom(box, `${narrow}:${rwy.landing?.ident}:${rwy.departing?.ident}:${rwy.favoured?.ident}`)
   const tall = (size?.rows ?? 1) >= 2 || height >= RUNWAYS_FROM_PX
   const wind = windWords(c?.windDir, c?.windKt)
   const temp = r?.tempC !== null && r?.tempC !== undefined ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : null
@@ -363,7 +363,7 @@ function StationFace({
             fallback={fallbackRunway(rwy)}
             landing={rwy.landing?.ident ?? null}
             departing={rwy.departing?.ident ?? null}
-            favoured={rwy.favoured?.end.ident ?? null}
+            favoured={rwy.favoured?.any ?? NO_RUNWAYS}
             windDir={c?.windDir}
             windKt={c?.windKt}
             gust={c?.gustKt}
@@ -499,7 +499,7 @@ function RunwaysInUse({ rwy, morph, small = false }: { rwy: AirportRunwayState; 
     <>
       {rwy.landing && item(PlaneLanding, rwy.landing.ident, "land", tail(rwy.landing.wind), "Landing")}
       {rwy.departing && item(PlaneTakeoff, rwy.departing.ident, "dep", tail(rwy.departing.wind), "Departing")}
-      {rwy.favoured && item(Wind, rwy.favoured.end.ident, "fav", false, "Favoured by the wind")}
+      {rwy.favoured && item(Wind, rwy.favoured.ident, "fav", false, "Favoured by the wind")}
     </>
   )
 }
@@ -541,6 +541,7 @@ function CardPage({
         airport={brief.airports.get(icao)}
         metar={b.metar}
         arrivalMs={brief.duty.expected.find((t) => t.arrivalIcao === icao)?.arriveMs ?? null}
+        thereMs={b.windows.find((w) => w.toMs >= brief.now)?.atMs}
         weatherAsked={brief.weather.asked}
         nearby={near}
         nearPending={nearPending}

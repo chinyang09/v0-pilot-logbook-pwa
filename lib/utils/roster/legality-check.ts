@@ -43,6 +43,7 @@ import {
   mergeAdjacentDutyPeriods,
   SCENARIO_DUTY_PREFIX,
   truncateActivatedStandby,
+  wheelsInstants,
 } from "@/lib/utils/roster/fdp-calculator"
 
 const MIN = 60_000
@@ -195,7 +196,7 @@ function askedPeriod(asked: AskedDuty, startOffsetHours: number, timesOn: CheckT
     // the window of circadian low — only the first and last until its sectors are known.
     departureMs: outMs,
     arrivalMs: asked.endMs,
-    takeoffLandingMs: asked.legs?.flatMap((l) => [l.outMs, l.inMs]) ?? [outMs, asked.endMs],
+    takeoffLandingMs: asked.legs?.flatMap((l) => wheelsInstants(l.outMs, l.inMs)) ?? wheelsInstants(outMs, asked.endMs),
     askedSectors: asked.legs ?? (asked.flightMinutes > 0 ? [{ outMs, inMs: outMs + asked.flightMinutes * MIN }] : []),
     source: "schedule",
     isFuture: true,

@@ -9,22 +9,24 @@ import { SettingsRow, ReadOnlyRow } from "@/components/ui/settings-row"
 import { Loader2, AlertCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { addCustomAirport, getAirportByIcao } from "@/lib/db"
+import { zoneAt } from "@/lib/db/stores/reference/airports.store"
 import { syncService } from "@/lib/sync"
 import { assignAirportToFlight } from "@/lib/utils/assign-to-flight"
 import { submitAirportToServer } from "@/lib/submissions/submit"
 import { useRegisterDetailActions, useRegisterMainActions } from "@/hooks/use-page-actions"
-import { lookupAirportOnline } from "@/lib/airports/online-lookup"
+import { findAirportOnline } from "@/lib/airports/online-lookup"
+import { lookupPatience } from "@/lib/lookup/patience"
 import { FormSection } from "@/components/ui/form-section"
 import { SuggestionList } from "@/components/ui/suggestion-list"
-import { lookup } from "@/lib/lookup/client"
+import { lookup, withTimeout } from "@/lib/lookup/client"
 import type { AirportCandidate } from "@/lib/lookup/types"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
 
 /** The airports a code being typed could be. Never throws; empty on any failure. */
-async function fetchAirportCandidates(code: string): Promise<AirportCandidate[]> {
-  const answer = await lookup.airportCandidates(code, AbortSignal.timeout(10000))
+async function fetchAirportCandidates(code: string, signal = lookupPatience()): Promise<AirportCandidate[]> {
+  const answer = await lookup.airportCandidates(code, signal)
   return answer.ok ? answer.data : []
 }
 
@@ -82,6 +84,8 @@ export function AirportNewForm({
   const [isFr24Loading, setIsFr24Loading] = useState(false)
   const [fr24Searched, setFr24Searched] = useState(false)
   const [fr24Found, setFr24Found] = useState(false)
+  // Nothing answered: that is not "not found", and it says so.
+  const [unanswered, setUnanswered] = useState(false)
   // Every airport a code being typed could be — the pilot chooses; only the
   // whole code is looked up and filled in by itself.
   const [candidates, setCandidates] = useState<AirportCandidate[]>([])
@@ -143,9 +147,11 @@ export function AirportNewForm({
       if (code.length >= 4) {
         setIsFr24Loading(true)
         try {
-          const data = await lookupAirportOnline(code)
-          const others = data ? [] : (await fetchAirportCandidates(code)).filter((c) => c.icao !== code)
+          const wait = lookupPatience()
+          const { found: data, asked } = await findAirportOnline(code, wait)
+          const others = data || !asked ? [] : (await fetchAirportCandidates(code, wait)).filter((c) => c.icao !== code)
           if (stale) return
+          setUnanswered(!asked)
           setCandidates(others)
           if (data) {
             setFr24Data(data.result)
@@ -204,10 +210,14 @@ export function AirportNewForm({
 
     setTzLoading(true)
     const timer = setTimeout(async () => {
+      // The nearest airport's at once; the server's answer over it, if one comes.
+      const near = await zoneAt({ lat, lon: lng })
+      if (controller.signal.aborted) return
+      if (near) setTimezone(near)
       try {
         const res = await fetch(
           `/api/timezone?lat=${lat}&lng=${lng}`,
-          { signal: controller.signal }
+          { signal: withTimeout(controller.signal, 10_000) }
         )
         if (!res.ok) throw new Error("Timezone lookup failed")
         const data = await res.json()
@@ -216,7 +226,7 @@ export function AirportNewForm({
         }
       } catch (err: any) {
         if (err?.name !== "AbortError") {
-          console.error("[NewAirport] Timezone lookup failed:", err)
+          console.warn("[NewAirport] Timezone lookup failed:", err)
         }
       } finally {
         if (!controller.signal.aborted) setTzLoading(false)
@@ -404,7 +414,7 @@ export function AirportNewForm({
           {/* No results — editable fields below */}
           {!existingAirport && !isFr24Loading && !fr24Found && fr24Searched && candidates.length === 0 && icao.trim().length >= 4 && (
             <div className="px-4 py-2.5 row-divider text-xs text-muted-foreground">
-              Not found online
+              {unanswered ? "Couldn't be looked up" : "Not found online"}
             </div>
           )}
 

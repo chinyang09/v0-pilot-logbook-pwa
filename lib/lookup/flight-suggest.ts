@@ -20,6 +20,7 @@
 
 import type { AircraftMovement } from "./aircraft-whereabouts"
 import type { Fr24Flight } from "@/lib/fr24/types"
+import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map"
 
 export interface SuggestedAirport {
   icao: string
@@ -72,8 +73,9 @@ export interface FlightGates {
   onwardDeparture?: string | null
   /**
    * Before any source names them: expected, not known. The aeroplane at our
-   * departure gate, and the flight next off our arrival gate (`gate-turn.ts`;
-   * `gate` "" where it is the return ours pairs with).
+   * departure gate, and the flight next off our arrival gate (`gate-turn.ts`).
+   * `gate` is "" where it is the flight ours pairs with: the outbound that
+   * brings it (`pairedInbound`, filled in by the client), the return it goes on to.
    */
   inboundByGate?: { gate: string; registration: string; movement: AircraftMovement }
   onwardExpected?: { gate: string; to: SuggestedAirport | null; estimatedDeparture: string | null }
@@ -153,7 +155,7 @@ function fromRow(f: Fr24Flight, date: string): FlightSuggestion {
     scheduledDeparture: f.scheduledDeparture,
     scheduledArrival: f.scheduledArrival,
     registration: f.registration,
-    typecode: f.typecode,
+    typecode: normalizeAircraftType(f.typecode),
     model: f.model,
   }
 }

@@ -133,7 +133,7 @@ export function McduPage({ m }: { m: BriefModel }) {
   const cell = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
       <p className="text-[12px] text-muted-foreground">{label}</p>
-      <p className="truncate text-[17px] font-semibold tabular-nums text-foreground">{value}</p>
+      <p className="text-[17px] font-semibold leading-tight tabular-nums text-foreground">{value}</p>
     </div>
   )
   return (

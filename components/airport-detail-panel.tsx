@@ -17,6 +17,7 @@ import { briefStations } from "@/lib/weather/brief"
 import { DelayFigures, hasDelays } from "@/components/airport-delays"
 import { useAirportDelays } from "@/hooks/use-airport-delays"
 import { useRunwayLists } from "@/hooks/use-runways"
+import { useRunwaysShut } from "@/hooks/data/use-briefings"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { AirportHistory } from "@/components/flight-history-rows"
 import { AirportNotesSection } from "@/components/briefing/own-notes"
@@ -85,16 +86,18 @@ function WeatherSection({ icao, now }: { icao: string; now: number }) {
 }
 
 /** Its runways, longest first, as the briefing and the airport card list them. */
-function RunwaySection({ icao }: { icao: string }) {
+function RunwaySection({ icao, now }: { icao: string; now: number }) {
   const unit = usePreferences().preferences.display.runwayLength
   const ids = useMemo(() => [icao], [icao])
   const runways = useRunwayLists(ids)[icao] ?? []
+  const { shut, words } = useRunwaysShut(icao, now)
   if (runways.length === 0) return null
   return (
     <FormSection title="Runways">
-      {runways.map((r) => (
-        <ReadOnlyRow key={r.id} label={r.id} value={formatRunwayLength(r.lengthFt ?? 0, unit)} />
-      ))}
+      {runways.map((r) => {
+        const s = shut.get(r.id)
+        return <ReadOnlyRow key={r.id} label={r.id} value={[s ? words(s).replace(/^c/, "C") : "", formatRunwayLength(r.lengthFt ?? 0, unit)].filter(Boolean).join(" · ")} />
+      })}
     </FormSection>
   )
 }
@@ -170,7 +173,7 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
         <ReadOnlyRow label="Local Time" value={timeInfo ?? ""} />
       </FormSection>
       {REPORTS.test(airport.icao) && <WeatherSection key={`wx-${airport.icao}`} icao={airport.icao} now={now} />}
-      {REPORTS.test(airport.icao) && <RunwaySection icao={airport.icao} />}
+      {REPORTS.test(airport.icao) && <RunwaySection icao={airport.icao} now={now} />}
       <AirportHistory icao={airport.icao} />
       <AirportNotesSection icao={airport.icao} />
       <FormSection title="Position">

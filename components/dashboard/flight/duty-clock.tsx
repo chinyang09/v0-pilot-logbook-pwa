@@ -11,7 +11,7 @@
  * | the pointer is | State | Line |
  * |---|---|---|
  * | before the duty (in the rest) | Off Duty | "Next duty in 5:20" — the rest short, or a live delay into the maximum, instead |
- * | a leg due down over an hour ago, no IN | Not Logged | "Log TR134's IN" (`unloggedLegIndex`) — amber, whatever the FDP clock would say |
+ * | a leg due down over an hour ago, no IN | Not Logged | "Log TR134's IN" (`unloggedLegIndex`) — amber, whatever the FDP clock would say. On a device that has not synced since it was due in, Not Logged Here, "… or sync": it may be on another, or on none |
  * | inside its FDP | On Duty | "2:35 FDP left" at that instant; on duty now, a live delay or an exceeded FDP first |
  * | past its last on-blocks | Duty Complete | "7:15 under max FDP" |
  * | a standby | Off Duty / On SBY | "Standby in 5:20", "Not called" |
@@ -321,7 +321,9 @@ export function dutyClockView(brief: FlightBrief, at: number | null = null): Dut
     /* On duty NOW, following the clock: the FDP left — a live delay into the
        maximum, or an FDP already past it, first. */
     if (following && duty.unlogged) {
-      return { state: "Not Logged", stateTone: "warning", headline: `Log ${duty.unlogged.flightNumber || "the leg"}’s IN`, figures, tone: "caution" }
+      // This device has not synced since it was due in: it may be logged on another, or not at all. Both are said.
+      const here = duty.unheardMs !== null
+      return { state: here ? "Not Logged Here" : "Not Logged", stateTone: "warning", headline: `Log ${duty.unlogged.flightNumber || "the leg"}’s IN${here ? " or sync" : ""}`, figures, tone: "caution" }
     }
     if (following && duty.index === 0 && phase === "on_duty" && active) {
       const left = active.maxFdpMinutes - active.fdpElapsedMinutes
@@ -506,7 +508,7 @@ export function DutyClockFace({ brief, inCard = false, size }: { brief: FlightBr
         suppressHydrationWarning
         data-morph="duty-headline"
       >
-        <DutyWord line={cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : cols < 2.5 ? view.headline.replace(ON_DISCRETION, "$1 disc. left").replace(/^Est\. IN (.* past max)$/, "Est. $1") : view.headline} />
+        <DutyWord line={cols < 1.25 ? compactHeadline(view.headline).replace(/^Next duty in /, "Next in ") : cols < 2.5 ? view.headline.replace(/^Log .+ IN or sync$/, "Log IN or sync").replace(ON_DISCRETION, "$1 disc. left").replace(/^Est\. IN (.* past max)$/, "Est. $1") : view.headline} />
       </p>
       {/* A tile with height to spare draws the FDP as a bar between the line
           and the figures, rather than leaving the middle empty (Dec 2026).
@@ -638,6 +640,8 @@ const ON_DISCRETION = /^On discretion · (.+) left$/
 export function compactHeadline(text: string): string {
   return text
     .replace(/^Legal from /, "Legal ")
+    // Which leg is on the tile beside it.
+    .replace(/^Log .+ IN or sync$/, "Log IN or sync")
     .replace(/^Rest short by /, "Short ")
     .replace(/^Rest until /, "Rest ")
     .replace(/ max FDP$/, " max")

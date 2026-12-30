@@ -86,12 +86,14 @@ import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
 import { nonPicPfRoleOf } from "@/lib/utils/roster/pilot-role";
 import type { DocumentChange } from "@/lib/utils/roster/currency-import";
+import type { FlightChange } from "@/lib/utils/roster/flight-changes";
 import type { RosterChange } from "@/lib/utils/roster/roster-diff";
 import { compareWithCompany, logbookRead, type LogbookRead } from "@/lib/utils/roster/logbook-compare";
 import { recordLogbookRead } from "@/lib/utils/roster/report-tracking";
 import { reportSubjects } from "@/lib/utils/parsers/shared/report-subject";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 import { useAirportCode } from "@/hooks/use-airport-code";
+import { catchUpBeforeImport } from "@/lib/sync/before-import";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 
 interface Props {
@@ -135,6 +137,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
   // The report's own totals against the logbook's, once the import is written.
   const [totals, setTotals] = useState<ReportTotalsCheck | null>(null);
   const [changes, setChanges] = useState<RosterChange[]>([]);
+  const [flightsChanged, setFlightsChanged] = useState<FlightChange[]>([]);
   const [documents, setDocuments] = useState<DocumentChange[]>([]);
   // What the parsers could not settle, and what the company's logbook tells differently.
   const [notes, setNotes] = useState<string[]>([]);
@@ -308,6 +311,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         }
         setNotes(said);
         setChanges(result.rosterChanges);
+        setFlightsChanged(result.flightChanges);
         setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
         setErrorMsg(null);
@@ -333,6 +337,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       setSummary(null);
       setTotals(null);
       setChanges([]);
+      setFlightsChanged([]);
       setDocuments([]);
       setNotes([]);
       logbookReadRef.current = null;
@@ -413,7 +418,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         // table, which is otherwise only seeded when an airport list mounts.
         // Loaded alongside the extraction, and awaited before any parse.
         const airportsReady = ensureAirportDatabase();
-        const docs = await extractDocuments(files);
+        const [docs] = await Promise.all([extractDocuments(files), catchUpBeforeImport()]);
 
         // Every sector is logged FROM someone's seat, so the import needs the
         // pilot's own crew card. A new account has none — and importing is the
@@ -812,6 +817,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         summary={summary}
         totals={totals}
         changes={changes}
+        flights={flightsChanged}
         documents={documents}
         notes={notes}
         question={

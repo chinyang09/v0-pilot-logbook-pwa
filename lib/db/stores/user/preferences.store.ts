@@ -63,6 +63,7 @@ export async function getUserPreferences(): Promise<UserPreferences | null> {
     recentlyUsedAirports: synced.recentlyUsedAirports,
     recentlyUsedAircraft: synced.recentlyUsedAircraft,
     favoriteAircraft: synced.favoriteAircraft,
+    favoriteAirports: synced.favoriteAirports,
     ...(synced.draftGenerationConfig && { draftGenerationConfig: synced.draftGenerationConfig }),
     display: { ...synced.display, ...device } as DisplayPreferences,
     autoFill: synced.autoFill,
@@ -105,6 +106,7 @@ export async function saveUserPreferences(prefs: Partial<UserPreferences>): Prom
   if (prefs.fieldOrder) next.fieldOrder = prefs.fieldOrder
   if (prefs.visibleFields) next.visibleFields = prefs.visibleFields
   if (prefs.favoriteAircraft) next.favoriteAircraft = prefs.favoriteAircraft
+  if (prefs.favoriteAirports) next.favoriteAirports = prefs.favoriteAirports
   if (prefs.recentlyUsedAirports) next.recentlyUsedAirports = prefs.recentlyUsedAirports
   if (prefs.recentlyUsedAircraft) next.recentlyUsedAircraft = prefs.recentlyUsedAircraft
   if (prefs.experienceBefore) next.experienceBefore = prefs.experienceBefore

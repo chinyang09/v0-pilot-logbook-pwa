@@ -80,6 +80,11 @@ describe("buildLegalityModel — verdict", () => {
     expect(doc.value).toBe("Today")
   })
 
+  it("says so while the logbook is only part of one", () => {
+    const model = buildLegalityModel({ ...CLEAR, unavailable: ["download"] })
+    expect(model.requirements.find((r) => r.id === "unavailable-download")).toMatchObject({ state: "unknown", action: "Logbook still downloading — check manually" })
+  })
+
   it("never reads a failed duty computation or logbook read as clear", () => {
     const model = buildLegalityModel({ ...CLEAR, unavailable: ["duty", "logbook"] })
     expect(model.verdict).toBe("unknown")
@@ -317,6 +322,11 @@ describe("buildLegalityModel — sectors the logbook is missing", () => {
     expect(r.action).toBe("Log TR491 (7 Nov)")
     expect(r.href).toBe("/logbook?selected=f1")
     expect(m.verdict).toBe("caution")
+  })
+
+  it("says both where the device has not synced since it was due in: here, and that a sync may bring it", () => {
+    const r = buildLegalityModel({ ...base, unlogged: [{ id: "f1", date: "2026-11-07", label: "TR491" }], unloggedUnheard: true }).requirements.find((x) => x.id === "unlogged")!
+    expect([r.label, r.state, r.action]).toEqual(["Not Logged Here", "caution", "Log TR491 (7 Nov) or sync"])
   })
 
   it("counts several, and outranks a document that is only expiring", () => {

@@ -41,9 +41,11 @@ import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { appAlert } from "@/lib/utils/app-alert"
 import { base64URLDecode, base64URLEncode } from "@/lib/auth/server/webauthn"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { parseUserAgent } from "@/lib/utils/user-agent"
+import { askServer } from "@/lib/utils/ask-server"
 import {
   confirmUnsyncedLoss,
   deviceIconFor,
@@ -134,7 +136,7 @@ function ProfileSection() {
     setCallsignSuccess("")
     setIsChangingCallsign(true)
     try {
-      const res = await fetch("/api/account/callsign", {
+      const res = await askServer("/api/account/callsign", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newCallsign: newCallsign.trim(), totpCode }),
@@ -154,7 +156,7 @@ function ProfileSection() {
     try {
       const assertion = await stepUpPasskey()
       if (!assertion) return // user cancelled
-      const res = await fetch("/api/account/callsign", {
+      const res = await askServer("/api/account/callsign", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ newCallsign: newCallsign.trim(), assertion }),
@@ -177,7 +179,7 @@ function ProfileSection() {
     try {
       const assertion = await stepUpPasskey()
       if (!assertion) return
-      const res = await fetch("/api/account/totp/reveal", {
+      const res = await askServer("/api/account/totp/reveal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assertion }),
@@ -409,14 +411,16 @@ function PasskeysSection() {
   const handleRemovePasskey = async (credentialId: string) => {
     setRemovingPasskey(credentialId)
     try {
-      const res = await fetch("/api/account/passkeys", {
+      const res = await askServer("/api/account/passkeys", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ credentialId }),
       })
-      if (res.ok) refresh()
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      refresh()
     } catch (error) {
       console.error("[Account] Failed to remove passkey:", error)
+      void sayNotRemoved("That passkey can still sign in.")
     } finally {
       setRemovingPasskey(null)
     }
@@ -426,7 +430,7 @@ function PasskeysSection() {
     setAddPasskeyError("")
     setIsAddingPasskey(true)
     try {
-      const optionsRes = await fetch("/api/auth/register/add-passkey", { cache: "no-store" })
+      const optionsRes = await askServer("/api/auth/register/add-passkey", { cache: "no-store" })
       if (!optionsRes.ok) {
         const err = await optionsRes.json().catch(() => ({}))
         throw new Error(err.error || "Failed to start passkey setup")
@@ -465,7 +469,7 @@ function PasskeysSection() {
       if (!credential) throw new Error("Passkey setup cancelled")
       const response = credential.response as AuthenticatorAttestationResponse
 
-      const saveRes = await fetch("/api/auth/register/add-passkey", {
+      const saveRes = await askServer("/api/auth/register/add-passkey", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -589,6 +593,10 @@ function PasskeysSection() {
   )
 }
 
+/** A lost phone's session or passkey that did NOT go: said, or it reads as gone (27 Dec 2026). */
+const sayNotRemoved = (still: string) =>
+  appAlert({ title: "Couldn't Remove It", message: `${still} Check your connection and try again.` })
+
 // ─── Sessions ───────────────────────────────────────────────
 
 function SessionsSection() {
@@ -602,27 +610,28 @@ function SessionsSection() {
     setRevokingToken(session.id)
     try {
       if (session.isCurrent && !(await confirmUnsyncedLoss())) return
-      const res = await fetch("/api/account/sessions", {
+      const res = await askServer("/api/account/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
       })
 
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}))
-        // Revoking the current device's session is allowed — when it's the one
-        // backing this request, finish by clearing local data + signing out.
-        if (data.loggedOutCurrent || session.isCurrent) {
-          await logout({ skipSync: true })
-          return
-        }
-        await refresh(
-          (prev) => (prev ? { sessions: prev.sessions.filter((s) => s.id !== session.id) } : prev),
-          { revalidate: true }
-        )
+      // 404: signed out already, elsewhere.
+      if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`)
+      const data = await res.json().catch(() => ({}))
+      // Revoking the current device's session is allowed — when it's the one
+      // backing this request, finish by clearing local data + signing out.
+      if (data.loggedOutCurrent || session.isCurrent) {
+        await logout({ skipSync: true })
+        return
       }
+      await refresh(
+        (prev) => (prev ? { sessions: prev.sessions.filter((s) => s.id !== session.id) } : prev),
+        { revalidate: true }
+      )
     } catch (error) {
       console.error("[Account] Failed to revoke session:", error)
+      void sayNotRemoved("That device is still signed in.")
     } finally {
       setRevokingToken(null)
     }
@@ -642,7 +651,7 @@ function SessionsSection() {
             </div>
           )}
           {sessions.map((session) => {
-            const { deviceName, os } = parseUserAgent(session.userAgent)
+            const { deviceName, os } = parseUserAgent(session.userAgent, session.device)
             const DeviceIcon = deviceIconFor(os)
             return (
               <SwipeableCard

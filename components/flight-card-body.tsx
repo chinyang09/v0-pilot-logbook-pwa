@@ -23,6 +23,8 @@ import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
 import { parseYMDLocal as parseDateLocal, utcDayOfKey } from "@/lib/utils/date";
 import { entryDuration, isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { isUnloggedPast } from "@/lib/utils/logbook-now";
+import { useUnheardSince } from "@/lib/sync/last-heard";
+import { scheduledInMs } from "@/lib/utils/flight-day";
 import { useDayKey } from "@/hooks/use-day-key";
 
 const MONTHS = [
@@ -142,6 +144,8 @@ export function FlightCardBody({
   const dayKey = useDayKey();
   const unlogged =
     showStatusIcons && !diffs && isScheduled && isUnloggedPast(flight, utcDayOfKey(dayKey));
+  // It may be logged on another device this one has not heard from since it was due in, or not at all.
+  const unheard = useUnheardSince(unlogged ? scheduledInMs(flight) : null) !== null;
   const planned = isScheduled && !unlogged;
 
   // A scheduled-time change is drawn in the slot only while the slot SHOWS
@@ -324,7 +328,7 @@ export function FlightCardBody({
                 {blockDiff ? (
                   <Slot diff={blockDiff} />
                 ) : unlogged ? (
-                  <span className="text-status-warning">not logged</span>
+                  <span className="text-status-warning">{unheard ? "not logged here" : "not logged"}</span>
                 ) : (
                   <>
                     {durationInfo.text}

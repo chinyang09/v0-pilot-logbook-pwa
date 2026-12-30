@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import {
   deriveSectorCrew,
+  mergeReliefCrew,
   reconcileRoster,
   type ParsedSector,
 } from "../reconciler";
@@ -477,6 +478,23 @@ describe("reconcileRoster — per-source stale gate", () => {
       logbookGeneratedAt: JUL25, // ...but the pair is judged on this
     });
     expect(ops[0].kind).toBe("update_conflict");
+  });
+
+  it("a report made between two others does not undo what the newest one repeated", () => {
+    // Stamped by the first of the three: the newest found nothing to change.
+    const flight = makeFlight({ scheduleReportAt: JUL24 - 86_400_000, scheduledOut: "04:00" });
+    const input = {
+      sectors: [makeSector()],
+      existingFlights: [flight],
+      csvDateRange: range,
+      reportGeneratedAt: JUL24,
+      scheduleGeneratedAt: JUL24,
+      heard: { generatedAt: JUL25, range },
+    };
+    expect(reconcileRoster({ ...input, reportSource: "schedule" })[0].kind).toBe("skip_stale_report");
+    // Another month's report says nothing of this one, nor a schedule of the crew logbook's rows.
+    expect(reconcileRoster({ ...input, reportSource: "schedule", heard: { generatedAt: JUL25, range: { start: "2026-05-01", end: "2026-05-31" } } })[0].kind).toBe("update_conflict");
+    expect(reconcileRoster({ ...input, reportSource: "logbook" })[0].kind).toBe("update_conflict");
   });
 
   it("still honours the legacy single watermark", () => {
@@ -1080,8 +1098,8 @@ describe("deriveSectorCrew — an augmented crew", () => {
     );
     expect(result).toMatchObject({ picId: "p-cmd", picName: "Commander", sicId: "me", sicName: "Self", isSelfFO: true });
     expect(result.additionalCrew).toEqual([
-      { id: "p-rc", name: "Relief Captain", role: "Relief Pilot" },
-      { id: "p-fo", name: "Other FO", role: "Relief Pilot" },
+      { id: "p-rc", name: "Relief Captain", role: "Relief Pilot", byReport: true },
+      { id: "p-fo", name: "Other FO", role: "Relief Pilot", byReport: true },
     ]);
   });
 
@@ -1095,7 +1113,7 @@ describe("deriveSectorCrew — an augmented crew", () => {
       currentUser
     );
     expect(result.isSelfCPT).toBe(false);
-    expect(result.additionalCrew).toEqual([{ id: "me", name: "Self", role: "Relief Pilot" }]);
+    expect(result.additionalCrew).toEqual([{ id: "me", name: "Self", role: "Relief Pilot", byReport: true }]);
   });
 
   it("puts a second officer on the flight as a relief pilot, never in a seat", () => {
@@ -1108,7 +1126,7 @@ describe("deriveSectorCrew — an augmented crew", () => {
       currentUser
     );
     expect(result).toMatchObject({ picName: "Commander", sicName: "Self" });
-    expect(result.additionalCrew).toEqual([{ id: "p-so", name: "Second Officer", role: "Relief Pilot" }]);
+    expect(result.additionalCrew).toEqual([{ id: "p-so", name: "Second Officer", role: "Relief Pilot", byReport: true }]);
   });
 
   it("adds no relief pilots to an ordinary two-pilot crew", () => {
@@ -1151,7 +1169,7 @@ describe("reconcileRoster — a sector logged as positioning", () => {
 describe("reconcileRoster — relief pilots on an EXISTING flight", () => {
   // The owner's 18 Nov 26 TR696: the flight was logged before the report
   // listed its SO. A re-import diffed the two seats only, so the SO never
-  // reached it. A relief pilot is added; nobody on the flight is removed.
+  // reached it.
   const currentUser = { id: "me", crewId: "9766" };
   const crew = [
     { role: "CPT", crewId: "2599", name: "Woon Kok Heng, Benson", personnelId: "p-cpt", commander: true },
@@ -1177,18 +1195,43 @@ describe("reconcileRoster — relief pilots on an EXISTING flight", () => {
     const ops = reconcile(makeFlight(seated));
     const change = crewChange(ops)!;
     expect(change.to).toBe("Joe Chin Jia Hao (Relief Pilot)");
-    expect(change.value).toEqual([{ id: "p-so", name: "Joe Chin Jia Hao", role: "Relief Pilot" }]);
+    expect(change.value).toEqual([{ id: "p-so", name: "Joe Chin Jia Hao", role: "Relief Pilot", byReport: true }]);
   });
 
   it("keeps whoever the pilot already put on the flight", () => {
     const observer = { name: "A Checker", role: "Observer" as const };
     const change = crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [observer] })))!;
-    expect(change.value).toEqual([observer, { id: "p-so", name: "Joe Chin Jia Hao", role: "Relief Pilot" }]);
+    expect(change.value).toEqual([observer, { id: "p-so", name: "Joe Chin Jia Hao", role: "Relief Pilot", byReport: true }]);
   });
 
   it("raises nothing once the SO is aboard, by id or by name", () => {
-    expect(crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ name: "JOE CHIN JIA HAO", role: "Relief Pilot" }] })))).toBeUndefined();
-    expect(crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ id: "p-so", name: "Joe C.", role: "Relief Pilot" }] })))).toBeUndefined();
+    expect(crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ name: "JOE CHIN JIA HAO", role: "Relief Pilot", byReport: true }] })))).toBeUndefined();
+    expect(crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ id: "p-so", name: "Joe C.", role: "Relief Pilot", byReport: true }] })))).toBeUndefined();
+  });
+
+  // 29 Dec 2026, the owner's TR134: a training pilot on the first roster, gone
+  // from every one since, stayed on the flight and nothing said so.
+  describe("one the report no longer lists", () => {
+    const gone = { id: "p-x", name: "Old Relief", role: "Relief Pilot" as const };
+    const observer = { name: "A Checker", role: "Observer" as const };
+    const kinds = (flight: FlightLog) =>
+      reconcileRoster({ sectors: [sector()], existingFlights: [flight], csvDateRange: { start: "2026-04-01", end: "2026-04-30" }, currentUser, useLegacyUpdateConflict: false })[0].kind;
+
+    it("comes off, the report's own in their place", () => {
+      const change = crewChange(reconcile(makeFlight({ ...seated, additionalCrew: [{ ...gone, byReport: true }] })))!;
+      expect(change.value).toEqual([{ id: "p-so", name: "Joe Chin Jia Hao", role: "Relief Pilot", byReport: true }]);
+      expect(kinds(makeFlight({ ...seated, additionalCrew: [{ ...gone, byReport: true }] }))).toBe("update_safe");
+    });
+
+    it("is asked about on a flown flight where a report is not known to have put them on", () => {
+      expect(kinds(makeFlight({ ...seated, additionalCrew: [gone] }))).toBe("update_consult");
+    });
+
+    it("is never asked for by a list without a captain and a first officer, nor an observer taken off", () => {
+      expect(mergeReliefCrew({ ...seated, additionalCrew: [gone] }, [])).toBeNull();
+      expect(mergeReliefCrew({ ...seated, additionalCrew: [observer] }, [], true)).toBeNull();
+      expect(mergeReliefCrew({ ...seated, additionalCrew: [gone, observer] }, [], true)).toEqual([observer]);
+    });
   });
 });
 

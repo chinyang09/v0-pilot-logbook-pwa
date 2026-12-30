@@ -7,7 +7,7 @@
  */
 
 import { notamTitle } from "./notam-text"
-import { applies } from "./significant"
+import { applies, partly } from "./significant"
 import type { Briefing, Notam } from "./types"
 
 export interface TaxiStep {
@@ -82,13 +82,22 @@ export interface TaxiwayClosure {
   ways: string[]
   /** Its schedule could not be read against the flight's time. */
   check: boolean
+  /** Open as the flight is due there: "closes 1700Z". */
+  when: string | null
 }
 
 const NAME = "(?:[A-Z]{1,2}\\d{1,2}[A-Z]?|[A-Z]{1,2})\\b"
 const PART = new RegExp(
-  `\\b(?:TWYS?|TAXIWAYS?|TXLS?)\\s+(${NAME}(?:\\s*(?:,|/|\\bAND\\b|&)\\s*(?!TWY)${NAME})*)(?:\\s+(?:BTN|BETWEEN)\\s+(?:(?:TWYS?|TXLS?)\\s+)?(${NAME})(?:\\s+(?:NB|SB|EB|WB|\\w+BOUND))?\\s+(?:AND|TO)\\s+(?:(?:TWYS?|TXLS?)\\s+)?(${NAME}|RWY\\s*\\d{2}[LRC]?)|(\\s+(?:FM|FROM|BEHIND|ADJ|ABEAM|NEAR)\\b))?`,
+  `\\b(?:TWYS?|TAXIWAYS?|TXLS?)\\s+(${NAME}(?:\\s*(?:,|/|\\bAND\\b|&)\\s*(?!TWY)${NAME})*)(?:\\s+(?:BTN|BETWEEN)\\s+(?:(?:TWYS?|TXLS?)\\s+)?(${NAME})(?:\\s+(?:NB|SB|EB|WB|\\w+BOUND))?\\s+(?:AND|TO)\\s+(?:(?:TWYS?|TXLS?)\\s+)?(${NAME}|RWY\\s*\\d{2}[LRC]?)|(\\s+(?:PARTLY|FM|FROM|BEHIND|ADJ|ABEAM|NEAR)\\b))?`,
   "g",
 )
+/** "TWY A1-A10": every one of them, not A1. Not the two ends of a stretch ("BTN A1-A10"). */
+const spelledOut = (text: string) =>
+  text.replace(/(?<!(?:BTN|BETWEEN)\s+(?:TWYS?\s+)?)\b([A-Z]{1,2})(\d{1,2})\s?-\s?\1(\d{1,2})\b/g, (all, letter: string, a: string, z: string) =>
+    Number(z) > Number(a) && Number(z) - Number(a) < 40 ? Array.from({ length: Number(z) - Number(a) + 1 }, (_, i) => `${letter}${Number(a) + i}`).join(",") : all,
+  )
+/** "CLSD NORTH OF TWY P1": a part of each, and P1 is where it ends, not one of them. */
+const SIDE_OF = new RegExp(`\\s+(?:(?:IS|ARE)\\s+)?(?:CLSD|CLOSED)?\\s*(?:TO THE\\s+)?(?:NORTH|SOUTH|EAST|WEST)(?:ERN)?(?:\\s+(?:SIDE|PART|PORTION))?\\s+OF\\s+(?:(?:TWYS?|TXLS?|RWYS?)\\s*)?(?:${NAME}|\\d{2}[LRC]?(?:/\\d{2}[LRC]?)?)`, "g")
 const NOT_A_NAME = /^(?:CL|IS|TO|OF|AT|ON|IN|FM|NB|SB|EB|WB|BY)$/
 /** An AIP supplement runs to pages: only what its heading closes is read. */
 const SUPPLEMENT = /AIP SUPPL/
@@ -98,13 +107,13 @@ const HEADING = /CLOSURE OF (?:RAPID EXIT |EXIT )?((?:TWYS?|TAXIWAYS?|TXLS?)\s.*
 export function waysClosed(n: Pick<Notam, "text">): string[] {
   const whole = n.text.replace(/\s+/g, " ").toUpperCase()
   const heading = SUPPLEMENT.test(whole) ? (HEADING.exec(whole.slice(0, 320))?.[1] ?? "").split(/\b(?:ACFT|STAND|DUE|\d\.? )/)[0] : null
-  const text = (heading ?? whole).split(/\b(?:INCLUDING|INCL|EXCEPT|EXC)\b/)[0]
+  const text = spelledOut((heading ?? whole).split(/\b(?:INCLUDING|INCL|EXCEPT|EXC)\b/)[0]).replace(SIDE_OF, " PARTLY")
   const out: string[] = []
   for (const m of text.matchAll(PART)) {
     const names = m[1].split(/\s*(?:,|\/|\bAND\b|&)\s*/).filter((x) => x && !NOT_A_NAME.test(x))
     const portion = m[4] || /PORTION OF\s*$/.test(text.slice(0, m.index))
     // A stretch belongs to the last named: "TWY D BTN D8 AND D9".
-    names.forEach((x, i) => out.push(i < names.length - 1 ? x : m[2] && m[3] ? `${x} (${m[2]}–${m[3].replace(/RWY\s*/, "")})` : portion ? `${x} (part)` : x))
+    names.forEach((x, i) => out.push(m[4]?.trim() === "PARTLY" ? `${x} (part)` : i < names.length - 1 ? x : m[2] && m[3] ? `${x} (${m[2]}–${m[3].replace(/RWY\s*/, "")})` : portion ? `${x} (part)` : x))
     // A heading's first words only; where they are a table under it ("TWY ASSOCIATED WITH RWY02R/20L"), there is more to it.
     if (heading !== null) {
       if (m.index > 0) out.push("…")
@@ -155,7 +164,7 @@ export function taxiwayClosures(b: Briefing, icao: string, fromMs: number, toMs:
     if (!closesTaxiway(n)) continue
     const when = applies(n, fromMs, toMs)
     if (when === "no") later.push(n)
-    else now.push({ notam: n, ways: waysClosed(n), check: when === "check" })
+    else now.push({ notam: n, ways: waysClosed(n), check: when === "check", when: when === "check" ? null : partly((ms) => applies(n, ms, ms + 60_000) === "yes", { fromMs, toMs }) })
   }
   return { now, later }
 }

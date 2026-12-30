@@ -31,6 +31,7 @@ import { confirmUnsyncedLoss, useAccountProfile, useAccountSessions } from "@/co
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { appAlert, appConfirm } from "@/lib/utils/app-alert"
 import { cn } from "@/lib/utils"
+import { askServer } from "@/lib/utils/ask-server"
 
 const SECTION_KEYS: AccountSectionKey[] = ["profile", "passkeys", "sessions", "install"]
 
@@ -90,7 +91,7 @@ export default function AccountPage() {
     setIsLoggingOutAll(true)
     try {
       if (!(await confirmUnsyncedLoss())) return
-      const res = await fetch("/api/account/sessions", {
+      const res = await askServer("/api/account/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ all: true }),

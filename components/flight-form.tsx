@@ -605,19 +605,33 @@ const TIME_ROW_LABEL: Record<string, string> = {
  */
 function ReportRow({ flight, derivedValue, showNow, ...row }: Omit<React.ComponentProps<typeof TimeRow>, "label" | "note"> & { flight: Pick<FlightLog, "id" | "date" | "scheduledOut" | "outTime"> }) {
   const first = useLiveQuery(
-    async () => {
-      if (!flight.id || !flight.date || !(flight.scheduledOut || flight.outTime)) return null;
-      const near = await userDb.flights.where("date").between(utcDay(flight.date, -1), utcDay(flight.date, 1), true, true).toArray();
-      const self = near.find((f) => f.id === flight.id);
-      if (!self || isSimulatorEntry(self)) return null;
-      const lead = dutySectorsOf(near, self)[0];
-      return lead.id === self.id ? null : lead.flightNumber || "the first sector";
+    async (): Promise<string | null> => {
+      const answer = await reportedFor(flight);
+      if (flight.id) reportLeads.set(flight.id, answer);
+      return answer;
     },
     [flight.id, flight.date, flight.scheduledOut, flight.outTime],
-    null,
+    // Not asked yet: blank, or what it answered last time. Taken as the duty's
+    // first sector meanwhile, a return leg opened on a report time it has none
+    // of ("0230"), gone a frame later (the owner's recording, 28 Dec 2026).
+    flight.id ? reportLeads.get(flight.id) : null,
   );
   const later = !row.utcValue && !!first;
-  return <TimeRow label="Report" {...row} derivedValue={later ? "" : derivedValue} showNow={showNow && !later} note={later ? { text: `Reported for ${first}`, quiet: true } : undefined} />;
+  return <TimeRow label="Report" {...row} derivedValue={later || first === undefined ? "" : derivedValue} showNow={showNow && !later && first !== undefined} note={later ? { text: `Reported for ${first}`, quiet: true } : undefined} />;
+}
+
+/** What `ReportRow` last answered for a flight, for the next time it opens. */
+const reportLeads = new Map<string, string | null>();
+
+/** The number of the sector this one's duty reported for, or null where it is
+ *  the duty's own first. */
+async function reportedFor(flight: Pick<FlightLog, "id" | "date" | "scheduledOut" | "outTime">): Promise<string | null> {
+  if (!flight.id || !flight.date || !(flight.scheduledOut || flight.outTime)) return null;
+  const near = await userDb.flights.where("date").between(utcDay(flight.date, -1), utcDay(flight.date, 1), true, true).toArray();
+  const self = near.find((f) => f.id === flight.id);
+  if (!self || isSimulatorEntry(self)) return null;
+  const lead = dutySectorsOf(near, self)[0];
+  return lead.id === self.id ? null : lead.flightNumber || "the first sector";
 }
 
 /** The UTC date `n` days from `ymd`. */
@@ -3151,6 +3165,9 @@ function FlightFormImpl({
           {(!sim || formData.reportTime) && (
           <SwipeableRow onClear={() => withUndo("Report", ["reportTime"], () => clearField("reportTime"))}>
             <ReportRow
+              // Its own per flight: a live query keeps the LAST flight's answer
+              // until the next one's is in.
+              key={formData.id}
               flight={formData as FlightLog}
               utcValue={formData.reportTime || ""}
               derivedValue={rosteredReport}

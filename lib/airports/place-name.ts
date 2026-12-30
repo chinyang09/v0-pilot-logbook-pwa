@@ -31,6 +31,7 @@ const KNOWN: Record<string, string> = {
 /** Other names a place is asked for by. */
 const ALSO: Record<string, string> = {
   VABB: "Bombay",
+  VHHH: "Chek Lap Kok",
   VOMM: "Madras",
   VOTR: "Trichy",
   VVTS: "Saigon",

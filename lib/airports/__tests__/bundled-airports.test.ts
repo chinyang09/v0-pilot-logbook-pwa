@@ -14,6 +14,10 @@ describe("the bundled airports", () => {
     expect(all.WIMM.name).toContain("Kualanamu")
     expect(at("WIMM", 3.638, 98.871)).toBeLessThan(1)
     expect(all.ZPPP.name).toContain("Changshui")
+    expect(all.VHHH.name).toBe("Hong Kong International Airport")
+    expect(all.WSSS.name).toBe("Singapore Changi Airport")
+    // The source's own joke, North Pole Santa Airport.
+    expect(all.XXXX).toBeUndefined()
     expect(at("ZPPP", 25.11, 102.937)).toBeLessThan(1)
     expect(at("ZGOW", 23.552, 116.503)).toBeLessThan(1)
     expect(at("VVPQ", 10.17, 103.994)).toBeLessThan(1)

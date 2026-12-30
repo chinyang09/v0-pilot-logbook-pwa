@@ -522,6 +522,18 @@ describe("the instants reach the classification from the flight rows", () => {
     expect(dp.circadian?.woclOperation).toBe(true)
   })
 
+  it("reads a taxi from the gate where no wheels time is recorded", () => {
+    const wocl = (o: Partial<Parameters<typeof flight>[0]>) =>
+      applyAcclimatisation(createDutyPeriodsFromFlights([flight({ id: "f1", date: "2026-12-29", ...o })]))[0].circadian?.woclOperation
+    // TR135: off blocks 0155 SGT, so off the ground about 0210; in at 0750.
+    expect(wocl({ outTime: "17:55", inTime: "23:50" })).toBe(true)
+    // In at 0502 SGT: on the ground about 0456.
+    expect(wocl({ outTime: "17:20", inTime: "21:02" })).toBe(true)
+    // What it recorded stands: airborne before 0200.
+    expect(wocl({ outTime: "17:40", offTime: "17:52", onTime: "23:30", inTime: "23:40" })).toBe(false)
+    expect(wocl({ outTime: "17:40", inTime: "23:40" })).toBe(false)
+  })
+
   it("reads a late finish off the SCHEDULED arrival — a delay does not make one", () => {
     // Scheduled in 16:20Z = 00:20 SGT; blocked in 17:15Z = 01:15 SGT. The
     // First Schedule's late finish is a SCHEDULED arrival in 0100–0159.

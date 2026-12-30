@@ -4,7 +4,7 @@
  * into `update_safe` vs `update_consult` operations.
  */
 
-import type { FlightLog } from "../../../types/entities/flight.types";
+import type { AdditionalCrew, FlightLog } from "../../../types/entities/flight.types";
 import type { FieldDiff, EditReason, ReconcilerOperation } from "./reconciler";
 import { normalize } from "../parsers/shared/name-normalize";
 
@@ -46,6 +46,16 @@ const SAFE_FIELDS = new Set<keyof FlightLog>([
   "flightTime",
 ]);
 
+/**
+ * A relief pilot taken off a FLOWN flight who may have been put on by hand
+ * (or before `byReport` was kept): asked. One a report put on goes with it.
+ */
+function dropsOwnCrew(change: FieldDiff, flight: FlightLog): boolean {
+  if (change.field !== "additionalCrew" || !Array.isArray(change.value) || !(flight.outTime || flight.inTime)) return false;
+  const left = change.value as AdditionalCrew[];
+  return (flight.additionalCrew ?? []).some((c) => !c.byReport && !left.some((l) => l.name === c.name));
+}
+
 const CRITICAL_FIELDS = new Set<keyof FlightLog>([
   "departureIata",
   "arrivalIata",
@@ -81,6 +91,9 @@ export const TRACKED_FIELDS = new Set<string>([
   "nightLandings",
 ]);
 
+/** Asked about on a flight still ahead, where everything else is the company's plan. */
+const ASKED_AHEAD = new Set<string>(["aircraftReg", "pilotFlying", "pilotRole"]);
+
 const COUNT_FIELDS = new Set<string>(["dayTakeoffs", "nightTakeoffs", "dayLandings", "nightLandings"]);
 
 /** No landings on a flight nobody has logged is a blank, not the pilot's account of it. */
@@ -105,6 +118,8 @@ export function isSafeChange(
   flight: FlightLog
 ): boolean {
   const field = change.field as keyof FlightLog;
+
+  if (dropsOwnCrew(change, flight)) return false;
 
   if (SAFE_FIELDS.has(field)) return true;
 
@@ -171,14 +186,15 @@ export function classifyChanges(
   }
 
   // Not FLOWN yet: the plan is the company's, so its changes are safe — all but
-  // the aeroplane. One already named is never replaced unasked, whoever put it
-  // there (the owner, 23 Dec 2026). "Not flown" is the record's own times, not
+  // the aeroplane, one already named never replaced unasked, whoever put it
+  // there (the owner, 23 Dec 2026), and who flies it and in which role: the
+  // schedule report says neither, so a SIC set by hand on tomorrow's leg went
+  // back to PICUS with every upload. "Not flown" is the record's own times, not
   // the date alone: a sector flown and logged TODAY took every field of a
   // report without asking, the pilot's PF/PM and landings included.
   if (flight.date >= todayUtc && !flight.outTime && !flight.inTime) {
-    return changes.some((c) => c.field === "aircraftReg" && !!c.from) ? "update_consult" : "update_safe";
+    return changes.some((c) => ASKED_AHEAD.has(c.field) && !!c.from) ? "update_consult" : "update_safe";
   }
-
 
   // Only what the record has NOT got: a flight the pilot wrote a remark on
   // before logging its times is no conflict with a report that brings them.

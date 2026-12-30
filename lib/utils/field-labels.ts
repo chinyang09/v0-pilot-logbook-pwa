@@ -37,6 +37,7 @@ const FIELD_LABELS: Record<string, string> = {
   picName: "PIC",
   sicName: "SIC",
   additionalCrew: "Other Crew",
+  cabinCrew: "Cabin Crew",
   remarks: "Remarks",
   diversion: "Diversion",
 }

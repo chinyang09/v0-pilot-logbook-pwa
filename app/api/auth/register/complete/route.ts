@@ -1,3 +1,4 @@
+import { DEVICE_HEADER } from "@/lib/utils/user-agent"
 import { type NextRequest, NextResponse } from "next/server"
 import { getDB } from "@/lib/mongodb"
 import { getRP, getExpectedOrigin, verifyRegistrationAttestation, getDeviceNameFromUA } from "@/lib/auth/server/webauthn"
@@ -67,7 +68,7 @@ export async function POST(request: NextRequest) {
       backedUp: attestation.backedUp,
       transports: attestation.transports,
       createdAt: Date.now(),
-      name: getDeviceNameFromUA(userAgent),
+      name: getDeviceNameFromUA(userAgent, request.headers.get(DEVICE_HEADER)),
       ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}),
     }
 
@@ -102,6 +103,10 @@ export async function POST(request: NextRequest) {
     const { token: sessionId, expiresAt: sessionExpiry } = await issueSession(db, {
       userId,
       callsign: user.identity.callsign,
+      // The device's own row, as every other sign-in writes. Without it the
+      // code typed a moment later made a second row: a new account read "2
+      // signed in", and signing out left the first alive for 30 days.
+      ...(typeof deviceId === "string" && deviceId ? { deviceId } : {}),
       userAgent: request.headers.get("user-agent") || undefined,
     })
     await setSessionCookie(sessionId)

@@ -26,8 +26,13 @@ export async function checkReportTotals(
   generatedAt: number | null,
 ): Promise<ReportTotalsCheck> {
   const [flights, scheduleEntries, preferences] = await Promise.all([getAllFlights(), getAllScheduleEntries(), getUserPreferences()])
+  // As at the day the report was generated: what it still had ahead then is a
+  // planned duty in its totals, flown or logged since or not. Read as at today,
+  // October's report brought in at the end of December was 33 hours of duty
+  // "short" of its own figures (the audit, 27 Dec 2026).
+  const asAt = Math.min(Date.now(), generatedAt ?? Infinity)
   // The roster holds non-flight duties only, so no airport offsets are needed.
-  const fdp = runFDPPipeline(flights, scheduleEntries, new Map(), Date.now(), checkTimesOf(preferences?.dutyTimeDefaults))
+  const fdp = runFDPPipeline(flights, scheduleEntries, new Map(), asAt, checkTimesOf(preferences?.dutyTimeDefaults))
   const ours = logbookTotals({ flights, scheduleEntries, dutyPeriods: fdp.allDutyPeriods, range })
   return { ...compareReportTotals(report, ours), generatedAt, range }
 }

@@ -29,6 +29,8 @@ export interface BriefInput {
   flight: FlightLog | null
   /** `record` is another flight's, to prepare from ("TR552"): what is borrowed names it. */
   from?: string
+  /** Whose bulletin its NOTAMs are, where a newer one than `from`'s is held ("TR134"). */
+  bulletin?: string
   /** The flight's own briefing id — what its runway is kept under. */
   flightId: string | null
   /** When it is now expected out and in, where that is not the plan's (`useExpectedTimes`). */
@@ -63,7 +65,7 @@ export function useBriefModel(input: BriefInput): BriefModel {
   // Late, everything there is read at the time it will be there.
   const times = React.useMemo(() => expected ?? flightClock(b), [b, expected])
   const profile = React.useMemo(() => flightProfile(b), [b])
-  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now, expected?.goneMs, expected?.airborneMs), [flight, profile, times, now, expected?.goneMs, expected?.airborneMs])
+  const progress = React.useMemo(() => flightProgress(flight ? withProvisionalTimes([flight])[0] : null, profile, times, now, expected?.goneMs, expected?.airborneMs, expected?.landed), [flight, profile, times, now, expected?.goneMs, expected?.airborneMs, expected?.landed])
   const route = routeRef(b.flight.dep, b.flight.arr)
   const note = useBriefingNote("route", route)
   const { points, others } = React.useMemo(() => frequencyPlan(b, note?.frequencies ?? []), [b, note?.frequencies])

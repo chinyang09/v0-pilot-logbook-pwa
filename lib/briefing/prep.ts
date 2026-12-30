@@ -10,6 +10,7 @@
  * | step | rule |
  * |---|---|
  * | starting point | the newest briefing on the SAME ROUTE (departure and destination) dated before this flight (`latestOnRoute`), or one the pilot picks — another flight's PDF imported for it included |
+ * | the bulletin | the NEWEST held for the same two airports, either way round, from the two days before (`freshBulletin`): the way up to Xi'an closed 05L/23R until after the way home left, and the way home was read off last month's, or nothing |
  * | what carries | the route and its procedures, the alternates, the NOTAMs still valid at this flight's departure, the INTAMs, the airports (`prepBriefing`). The aeroplane, fuel and weights do NOT — they are this flight's own (Init A, Init B and Perf wait for its brief) |
  * | top up | once this flight's brief is in, what differs from the starting point (`briefingChanges`): the route, runways, SID / STAR, cruise level, alternates, NOTAMs and INTAMs added or gone. NOTAMs the register first saw with this brief already read as NEW in its NOTAM list |
  *
@@ -99,6 +100,53 @@ export function prepBriefing(ref: Briefing, flight: PrepFlight): Briefing {
       schedArr: hhmm(flight.scheduledIn) || ref.route.schedArr,
     },
     notams: { ...ref.notams, items: ref.notams.items.filter((n) => validAt(n, at)) },
+  }
+}
+
+/** How long a bulletin is worth reading for another flight: a layover, not last week. */
+const BULLETIN_DAYS = 2
+
+/**
+ * The newest bulletin held that covers BOTH this flight's airports: the way
+ * out's, on a turnaround or a layover whose return has no brief yet. Newer than
+ * `than`, the brief it is prepared from; never the flight's own.
+ */
+export function freshBulletin<T extends RouteBriefing & { data?: Briefing | null }>(candidates: readonly T[], flight: { id: string; date: string; dep: string; arr: string }, than?: Briefing | null): T | null {
+  const ends = [flight.dep, flight.arr].map((s) => s.toUpperCase()).sort().join()
+  const day = Date.parse(`${flight.date}T00:00:00Z`)
+  const issued = (r: T) => r.data?.flight.generatedAtMs ?? 0
+  return candidates
+    .filter((c) => !!c.data && c.id !== flight.id && [c.dep, c.arr].map((s) => s.toUpperCase()).sort().join() === ends)
+    .filter((c) => c.date <= flight.date && day - Date.parse(`${c.date}T00:00:00Z`) <= BULLETIN_DAYS * 86_400_000)
+    .filter((c) => issued(c) > (than?.flight.generatedAtMs ?? 0))
+    .reduce<T | null>((best, c) => (best && issued(best) >= issued(c) ? best : c), null)
+}
+
+/** The brief it is prepared from with a newer bulletin in it: the old one keeps only the places the new one does not cover. */
+export function withBulletin(prep: Briefing, fresh: Briefing, flight: PrepFlight): Briefing {
+  const at = departureMs(flight)
+  const covers = new Set(fresh.notams.items.map((n) => n.location))
+  return { ...prep, notams: { ...fresh.notams, items: [...fresh.notams.items.filter((n) => validAt(n, at)), ...prep.notams.items.filter((n) => !covers.has(n.location))] } }
+}
+
+/**
+ * A bulletin alone, for a flight with nothing else to go by: what it says of the
+ * two airports at this flight's times. Its plan is not this flight's, so none of
+ * it is here: no runway, procedure, route or alternate is "planned".
+ */
+export function bulletinFor(ref: Briefing, flight: PrepFlight): Briefing {
+  const b = prepBriefing(ref, flight)
+  const ends = [flight.dep, flight.arr].map((s) => s.toUpperCase())
+  return {
+    ...b,
+    flight: { ...b.flight, dep: ends[0], arr: ends[1] },
+    route: { ...b.route, text: "", depRunway: "", arrRunway: "", levels: [] },
+    sid: null,
+    star: null,
+    alternates: [],
+    navlog: [],
+    intams: [],
+    notams: { ...b.notams, items: b.notams.items.filter((n) => ends.includes(n.location)) },
   }
 }
 

@@ -29,7 +29,7 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { cn } from "@/lib/utils"
-import { filedMetres, metresText } from "@/lib/briefing/profile"
+import { filedMetres, metresText, withCruiseLevels } from "@/lib/briefing/profile"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import { IntamRows } from "./answers"
 import { NotamRow } from "./notam-row"
@@ -446,7 +446,7 @@ function ChangeGroups({ changes, b }: { changes: readonly BriefingChange[]; b: B
 /* ── the route as filed, and its nav log ─────────────────────────────────── */
 
 function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
-  const grid = "grid grid-cols-[minmax(0,1fr)_3rem_3rem_3.5rem_3.5rem] gap-x-2 px-4"
+  const grid = "grid grid-cols-[minmax(0,1fr)_2.5rem_2.25rem_3rem_3rem] gap-x-2 px-4"
   const levels = b.route.levels ?? []
   const metres = filedMetres(b.route.atc)
   const inMetres = (at: string) => (metres.has(at) ? ` (${metresText(metres.get(at)!)})` : "")
@@ -474,7 +474,7 @@ function NavLogSection({ b, from }: { b: Briefing; from?: string }) {
           <span className="text-right">Fuel t</span>
         </div>
         <div className="py-1">
-          {b.navlog.map((p, i) => (
+          {withCruiseLevels(b).map((p, i) => (
             <div key={i} className={cn(grid, "py-1 text-[13px] tabular-nums", p.fir ? "text-muted-foreground" : "text-foreground")}>
               <span className="truncate">{p.fir ? `FIR ${p.fir}` : p.name}</span>
               <span className="text-right">

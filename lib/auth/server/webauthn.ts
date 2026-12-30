@@ -1,8 +1,11 @@
+import { IPAD } from "@/lib/utils/user-agent"
 import type { PasskeyCredential, AuthenticatorTransport } from "@/lib/auth/types"
 
 // Friendly default passkey label derived from the request's user-agent. Shared
 // by every registration/add-passkey route so the naming stays consistent.
-export function getDeviceNameFromUA(ua: string): string {
+// `device` is what the page says it is: an iPad's user agent says Mac.
+export function getDeviceNameFromUA(ua: string, device?: string | null): string {
+  if (device === IPAD) return IPAD
   if (ua.includes("iPhone")) return "iPhone"
   if (ua.includes("iPad")) return "iPad"
   if (ua.includes("Macintosh") || ua.includes("Mac OS X")) return "Mac"

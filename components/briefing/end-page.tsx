@@ -14,11 +14,11 @@
 
 import * as React from "react"
 import { ChevronDown, ChevronRight } from "lucide-react"
-import { RunwayDiagram, windWords } from "@/components/dashboard/flight/runway-diagram"
+import { NO_RUNWAYS, RunwayDiagram, windWords } from "@/components/dashboard/flight/runway-diagram"
 import { skyOf, StationWeather } from "@/components/dashboard/flight/weather"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { Disclosure } from "@/components/ui/disclosure"
-import { refreshBriefingCaches, useBriefingNote, useRouteNotes } from "@/hooks/data/use-briefings"
+import { refreshBriefingCaches, useBriefingNote, useRouteNotes, useRunwaysShut } from "@/hooks/data/use-briefings"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
@@ -29,10 +29,11 @@ import { procedureNamed, procedureText } from "@/lib/briefing/procedure"
 import { addForRunway, againstPlan, differsElsewhere, isRunway, noteForRunway, noteFromAnotherRoute, noteRunways, saysRunway } from "@/lib/briefing/runway-notes"
 import { routeNotesText } from "@/lib/briefing/share-notes"
 import { spanText } from "@/lib/briefing/fuel"
-import { taxiwayClosures, waysText } from "@/lib/briefing/taxi"
-import type { Briefing, BriefingAlternate, Notam } from "@/lib/briefing/types"
+import { taxiwayClosures } from "@/lib/briefing/taxi"
+import type { Briefing, BriefingAlternate } from "@/lib/briefing/types"
 import { saveProcedureNote } from "@/lib/db"
 import { runwayEnds } from "@/lib/runways/ends"
+import { shutEnd } from "@/lib/briefing/runways-shut"
 import { cn } from "@/lib/utils"
 import { metarConditions, metarReadings } from "@/lib/weather/brief"
 import { runwayEndsFromGeo, windOn } from "@/lib/weather/runway-wind"
@@ -40,6 +41,7 @@ import { stationLocal } from "@/lib/utils/station-local"
 import type { ProcedureRow } from "@/types/entities/briefing.types"
 import type { BriefModel } from "./brief-model"
 import { BriefCard, LimitBar, OpenRow, Step, StepValue } from "./brief-parts"
+import { Closures } from "./closures"
 import { WxLines } from "./brief-page"
 import { sentence } from "./mcdu-page"
 import { NotamRow } from "./notam-row"
@@ -59,6 +61,8 @@ export interface EndInput {
   flightId?: string | null
   /** The brief, where there is one. */
   m?: BriefModel
+  /** When the flight is due there, where no brief says it. */
+  atMs?: number
   /** The weather there now is asked for (a flight's page; not the Notes page's). */
   live?: boolean
   /** The airport's own notes under it — not where they have a tab of their own. */
@@ -66,7 +70,7 @@ export interface EndInput {
 }
 
 /** One end's runway, and the pilot's notes for it beside what the plan and their other routes say. */
-function useEnd({ end, route, flightId = null, m }: EndInput) {
+function useEnd({ end, route, flightId = null, m, atMs }: EndInput) {
   const b: Briefing | null = m?.b ?? null
   const from = m?.from
   const note = useBriefingNote("route", route)
@@ -89,11 +93,12 @@ function useEnd({ end, route, flightId = null, m }: EndInput) {
   const noted = noteRunways(END_ROWS[end].map(noteOf))
   // Every end of the airport's, and any the notes or the plan name that it does not list.
   const options = [...ends, ...[...noted, ...(planned ? [planned] : []), ...(pick ? [pick] : [])].filter((r, i, all) => all.indexOf(r) === i && !ends.some((e) => isRunway(r, e)))]
+  const { shut, words: shutWords } = useRunwaysShut(icao, (end === "dep" ? m?.times?.depMs : m?.times?.arrMs) ?? atMs, b && !from ? b.notams.items : null)
   const choose = (r: string) => setPick(r === runway && pick ? null : r === planned ? null : r)
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   const plannedName = procedureNamed(end === "dep" ? b?.sid : b?.star)
   const plannedText = end === "dep" ? procedureText(b?.sid, "SID") : procedureText(b?.star, "STAR", true)
-  return { end, route, b, from, note, codes, icao, planned, pick, runway, named, noteOf, elsewhere, sameEnd, geometry, ends, options, choose, save, plannedName, plannedText } as const
+  return { end, route, b, from, note, codes, icao, planned, pick, runway, named, noteOf, elsewhere, sameEnd, geometry, ends, options, shut, shutWords, choose, save, plannedName, plannedText } as const
 }
 type End = ReturnType<typeof useEnd>
 
@@ -117,7 +122,10 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
     : runway === planned
       ? "OFP"
       : [flown ? "from your note" : "your pick", planned ? `OFP has ${planned}${plannedText ? ` · ${plannedText}` : ""}` : ""].filter(Boolean).join(" · ")
+  const closed = runway ? shutEnd(e.shut, runway) : undefined
   const [reports, setReports] = React.useState(false)
+  // The forecast in words: not once flown, and "nothing significant" only where no report stands over it.
+  const forecast = verdict && m && !m.a.over && (verdict.concerns.length > 0 || !!verdict.freezing || verdict.taf !== "covers" || !c) ? verdict : null
   const line = [c && `${windWords(c.windDir, c.windKt) ?? ""}${c.gustKt ? ` G${c.gustKt}` : ""}`, r?.tempC != null ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : "", r?.qnhHpa ? `Q${r.qnhHpa}` : ""].filter(Boolean)
   return (
     <BriefCard>
@@ -126,6 +134,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
           <p className="text-[13px] text-muted-foreground">{codes.code(icao)}</p>
           <p className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", runway ? "text-[3.6rem] max-[350px]:text-[3rem]" : "py-3 text-[1.35rem]")}>{runway ?? "Pick a runway"}</p>
           {flown && <p className="mt-1 text-[1.3rem] font-semibold leading-tight tabular-nums text-primary">{flown}</p>}
+          {closed && <p className="mt-1 text-[14px] font-semibold tabular-nums text-status-warning first-letter:uppercase">{e.shutWords(closed)}</p>}
           {source && <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">{source}</p>}
           {had && (
             <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
@@ -139,7 +148,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
             geometry={e.geometry}
             landing={end === "arr" ? runway : null}
             departing={end === "dep" ? runway : null}
-            favoured={null}
+            favoured={NO_RUNWAYS}
             windDir={c?.windDir}
             windKt={c?.windKt}
             gust={c?.gustKt}
@@ -150,14 +159,17 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
       </div>
       {e.options.length > 1 && (
         <div role="group" aria-label={`${end === "dep" ? "Departure" : "Arrival"} runway`} className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 scrollbar-hide" data-no-swipe>
-          {e.options.map((x) => (
-            <button key={x} type="button" aria-pressed={x === runway} onClick={() => e.choose(x)} className={cn("control-surface h-9 min-w-12 shrink-0 rounded-full px-3 text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary")}>
-              {x}
-            </button>
-          ))}
+          {e.options.map((x) => {
+            const s = shutEnd(e.shut, x)
+            return (
+              <button key={x} type="button" aria-pressed={x === runway} aria-label={s ? `${x}, ${e.shutWords(s)}` : undefined} onClick={() => e.choose(x)} className={cn("control-surface h-9 min-w-12 shrink-0 rounded-full px-3 text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary", s && "line-through", s && x !== runway && "text-muted-foreground")}>
+                {x}
+              </button>
+            )
+          })}
         </div>
       )}
-      {(c || verdict) && (
+      {(c || forecast) && (
         <div className="mt-3 border-t border-border/70 pt-1">
           <button type="button" aria-expanded={reports} disabled={!brief} onClick={() => setReports((o) => !o)} className="flex min-h-11 w-full items-start gap-2 py-1.5 text-left" suppressHydrationWarning>
             <span className="min-w-0 flex-1 tabular-nums">
@@ -174,7 +186,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
                   {on.crossKt > 0 && `Cross ${on.crossKt} from ${on.crossFrom === "R" ? "the right" : "the left"}`}
                 </span>
               )}
-              {verdict && m && !m.a.over && (verdict.concerns.length > 0 || verdict.taf !== "covers") && <WxLines v={verdict} clock={m.clock} loading={m.a.wx.loading} />}
+              {forecast && m && <WxLines v={forecast} clock={m.clock} loading={m.a.wx.loading} />}
             </span>
             {brief && <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", reports && "rotate-180")} aria-hidden />}
           </button>
@@ -233,50 +245,16 @@ function Taxi({ e, m, row, atMs }: { e: End; m?: BriefModel; row: ProcedureRow; 
   return (
     <>
       <OwnNoteFor e={e} row={row} label="Taxi" closed={closed} />
-      {m && shut && <Closures m={m} {...shut} />}
+      {m && shut && <Closures record={m.record} {...shut} />}
     </>
-  )
-}
-
-function Closures({ m, now, later }: { m: BriefModel } & ReturnType<typeof taxiwayClosures>) {
-  const [open, setOpen] = React.useState(false)
-  const views = useNotamViews(m.record)
-  if (now.length === 0 && later.length === 0) return null
-  const ways = [...new Set(now.filter((c) => !c.check).flatMap((c) => c.ways))]
-  const check = now.filter((c) => c.check)
-  const unsaid = now.filter((c) => !c.check && c.ways.length === 0).length
-  const row = (n: Notam) => <NotamRow key={n.key} v={views.of(n)} briefingId={m.record.id} />
-  return (
-    <div className="mt-1.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-9 w-full items-start gap-2 py-1 text-left text-[14px] leading-snug tabular-nums">
-        <span className="min-w-0 flex-1">
-          {now.length > 0 ? (
-            <>
-              <span className="text-muted-foreground">Closed </span>
-              <span className="font-semibold text-status-warning">{waysText(ways) || (check.length ? "" : "see NOTAMs")}</span>
-              {unsaid > 0 && ways.length > 0 && <span className="text-muted-foreground"> and {unsaid} more</span>}
-              {check.length > 0 && (
-                <span className="text-status-warning">
-                  {ways.length ? " · " : ""}check times: {waysText([...new Set(check.flatMap((c) => c.ways))]) || `${check.length}`}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-muted-foreground">No taxiway closed at your time</span>
-          )}
-          {later.length > 0 && <span className="text-muted-foreground"> · {later.length} at other times</span>}
-        </span>
-        <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden />
-      </button>
-      <Disclosure open={open}>{open && <div className="-mx-4 border-t border-border/70">{[...now.map((c) => c.notam), ...later].map(row)}</div>}</Disclosure>
-    </div>
   )
 }
 
 /* ── what the NOTAMs take away there ─────────────────────────────────────── */
 
 function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "notams") => void }) {
-  const { record, from, a } = m
+  const { record, a } = m
+  const from = m.bulletin ?? m.from
   const views = useNotamViews(record)
   const picked = a.notams.filter((n) => n.location === e.icao && n.why === (e.end === "dep" ? "Departure" : "Destination"))
   // The taxiways are under Taxi already.
@@ -404,13 +382,16 @@ function DepartureSteps({ e, m }: { e: End; m?: BriefModel }) {
   )
 }
 
+/** On the ground there: logged ON, or seen down. */
+const isDown = ({ progress: { offMs, elapsedMin, page } }: BriefModel) => offMs !== null && elapsedMin === null && page === "arrival"
+
 /** When it lands, and what the clocks there say then: the PA's, and the pilot's own way home. */
 function Landing({ m }: { m: BriefModel }) {
   const { display } = usePreferences().preferences
   const { short } = useAirportCode()
   const total = m.profile?.total
-  const { offMs, about, elapsedMin, page } = m.progress
-  const down = offMs !== null && elapsedMin === null && page === "arrival"
+  const { offMs, about } = m.progress
+  const down = isDown(m)
   const lands = offMs !== null && total ? offMs + total * 60_000 : null
   const f = m.b.flight
   const at = down ? null : lands ?? m.times?.arrMs ?? null
@@ -438,7 +419,7 @@ function ArrivalSteps({ e, m }: { e: End; m?: BriefModel }) {
   const offMs = m?.progress.offMs ?? null
   return (
     <>
-      {tod && m && (
+      {tod && m && !isDown(m) && (
         <Step title="Top of Descent">
           <StepValue>
             {offMs !== null ? m.clock(offMs + tod.elapsedMin * 60_000) : `${spanText(tod.elapsedMin)} after take-off`}{" "}

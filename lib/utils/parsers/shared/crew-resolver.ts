@@ -157,3 +157,29 @@ export function resolveCrewByName(
     upgradedFromTruncation: false,
   };
 }
+
+const words = (name: string) => name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * The card of somebody the ROSTER lists, who has a staff number: the card with
+ * that number, whatever name is on it; else one with no number yet that is this
+ * name, the name cut by the crew logbook report, or its first words. Never by
+ * name against another number (two of one name are two people), nor by a bare
+ * surname: "Tan" was renamed to the first captain Tan on the roster.
+ */
+export function cardForMember(
+  member: { name: string; crewId: string },
+  cards: readonly Personnel[],
+): Personnel | undefined {
+  const numbered = member.crewId ? cards.find((p) => p.crewId === member.crewId) : undefined;
+  if (numbered) return numbered;
+  const full = normalize(member.name);
+  const said = words(member.name);
+  return cards.find((p) => {
+    if (p.crewId || !normalize(p.name)) return false;
+    if (normalize(p.name) === full) return true;
+    if (p.name.trim().length >= CUT_AT && full.startsWith(normalize(p.name))) return true;
+    const own = words(p.name);
+    return own.length >= 2 && own.every((w, i) => w === said[i]);
+  });
+}

@@ -1,5 +1,6 @@
 "use client"
 
+import { useWholeLogbook } from "@/hooks/use-whole-logbook"
 import { useLiveLandings } from "@/hooks/use-live-landings"
 import { useMemo } from "react"
 
@@ -9,6 +10,8 @@ import { useFlights } from "./use-flights"
 import { withProvisionalTimes } from "@/lib/utils/tracked-times"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
+import { scheduledInMs } from "@/lib/utils/flight-day"
+import { useUnheardSince } from "@/lib/sync/last-heard"
 import { buildLegalityModel } from "@/lib/utils/dashboard/legality"
 import { deriveDutyStatus } from "@/lib/utils/dashboard/duty-status"
 import { buildPilotStatus, type PilotStatus } from "@/lib/utils/dashboard/pilot-status"
@@ -51,15 +54,20 @@ export function usePilotStatus(
     isLoading: fdpLoading,
   } = useFDPData()
   const { currencies, isLoading: currenciesLoading } = useCurrencies()
+  const { whole } = useWholeLogbook()
   const { flights, isLoading: flightsLoading, error: flightsError } = useFlights()
   // Only once the read has landed: an empty array while loading is not an
   // empty logbook, and treating it as one would flash "No flights yet" at a
   // pilot with thousands. Nor is a FAILED read — that comes back as an empty
   // array too, and called a lapsed pilot "NO FLIGHTS YET".
-  const logbookEmpty = !flightsLoading && !flightsError && flights.length === 0
+  const logbookEmpty = whole !== false && !flightsLoading && !flightsError && flights.length === 0
   const unavailable = useMemo(
-    () => [...(fdpFailed ? (["duty"] as const) : []), ...(flightsError ? (["logbook"] as const) : [])],
-    [fdpFailed, flightsError],
+    () => [
+      ...(fdpFailed ? (["duty"] as const) : []),
+      ...(flightsError ? (["logbook"] as const) : []),
+      ...(whole === false ? (["download"] as const) : []),
+    ],
+    [fdpFailed, flightsError, whole],
   )
 
   /**
@@ -121,8 +129,11 @@ export function usePilotStatus(
           f.flightNumber?.trim() ||
           [f.departureIcao, f.arrivalIcao].filter(Boolean).join("–") ||
           "Flight",
+        dueMs: scheduledInMs(f),
       }))
   }, [flights, todayUtc])
+  // The oldest's: heard from since then, one of them is this device's to say.
+  const unloggedUnheard = useUnheardSince(unlogged[0]?.dueMs ?? null) !== null
 
   const forecastBreaches = useMemo(
     () => forecast.exceedances.map((e) => e.limitName),
@@ -206,9 +217,10 @@ export function usePilotStatus(
         logbookEmpty,
         unavailable,
         unlogged,
+        unloggedUnheard,
         now: new Date(nowMinute * 60_000),
       }),
-    [nowMinute, recency, capacity, forecastBreaches, currencies, logbookEmpty, unavailable, unlogged],
+    [nowMinute, recency, capacity, forecastBreaches, currencies, logbookEmpty, unavailable, unlogged, unloggedUnheard],
   )
 
   const status = useMemo(

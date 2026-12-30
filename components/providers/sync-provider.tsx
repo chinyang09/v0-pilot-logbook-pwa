@@ -6,6 +6,7 @@ import { syncService } from "@/lib/sync"
 import { refreshAllData, refreshChangedData } from "@/hooks/data"
 import {
   migrateLegacyPreferences,
+  applyFavoriteAirports,
   repairFlightTimezones,
   repairMissingFlightTimes,
   repairReassignedAirports,
@@ -17,6 +18,7 @@ import { applyRecentBriefingAircraft } from "@/lib/briefing/apply-aircraft"
 import { fillTrackedTimes, onTrackedTimesRequest } from "@/lib/lookup/fill-tracked-times"
 import { useAuth } from "@/components/providers/auth-provider"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
+import { whenIdle } from "@/lib/utils/idle"
 
 /** One pass per sign-in or launch; each repair is idempotent and never fatal. */
 async function repairStoredFlights(): Promise<number> {
@@ -64,6 +66,12 @@ async function closeTrackedFlights(force = false): Promise<void> {
   }
 }
 
+async function learnAirports(): Promise<void> {
+  const { learnUnknownAirports } = await import("@/lib/airports/unknown-airports")
+  const learnt = await learnUnknownAirports()
+  if (learnt.length > 0) console.warn(`[Sync] added ${learnt.length} airports this logbook names`)
+}
+
 /**
  * The moved-airport-code repair, apart from the rest: it waits for the airport
  * table, and after a data change that is a reseed of ~29k rows (~15s) — not
@@ -75,6 +83,8 @@ async function repairAirportCodes(): Promise<void> {
     if (corrected > 0) console.warn(`[Sync] moved ${corrected} flights to the airport their code meant on the day`)
     if (flagged > 0) console.warn(`[Sync] noted ${flagged} signed or locked flights at a moved airport code`)
     if (corrected + flagged > 0) await refreshAllData()
+    await applyFavoriteAirports()
+    await learnAirports()
   } catch (error) {
     console.error("[Sync] airport code repair failed:", error)
   }
@@ -179,6 +189,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       console.log("[App] Data changed - refreshing", changed ? [...changed].join(", ") || "nothing" : "all caches")
       void refreshChangedData(changed, ids)
       void migrateSettings()
+      if (!changed || changed.has("settings")) void applyFavoriteAirports().catch(() => {})
+      if (!changed || changed.has("flights")) whenIdle(() => void learnAirports().catch(() => {}))
     })
     return unsubscribe
   }, [])

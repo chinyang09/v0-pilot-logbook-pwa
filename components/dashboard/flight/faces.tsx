@@ -14,7 +14,7 @@ import { retimedTo } from "@/lib/utils/dashboard/live-schedule"
 import { takeSchedule } from "@/lib/utils/take-schedule"
 import { SegmentedTabs, type SegmentedTab } from "@/components/ui/segmented-tabs"
 import { canSetPilotFlying, useSetPilotFlying } from "@/hooks/use-set-pilot-flying"
-import { runwayEndsAt } from "./runway-state"
+import { plannedRunwaysAt, runwayEndsAt } from "./runway-state"
 import type { ProvisionalFlight } from "@/lib/utils/tracked-times"
 import type { Requirement } from "@/lib/utils/dashboard/legality"
 import type { SectorLeg } from "@/lib/utils/dashboard/duty-status"
@@ -384,7 +384,7 @@ export function legAircraft(
   const parked = g?.status === "done" && !legGone(brief, i) ? g.gates.inboundByGate : undefined
   const atGate = (named: string) =>
     parked?.registration && normalizeRegistration(parked.registration) !== normalizeRegistration(named)
-      ? `${g?.status === "done" ? g.gates.inboundFlight : ""} at ${parked.gate} is ${parked.registration}`
+      ? `${g?.status === "done" ? g.gates.inboundFlight : ""}${parked.gate ? ` at ${parked.gate}` : ""} is ${parked.registration}`
       : undefined
   if (own) {
     const live = g?.status === "done" && g.gates.flight.basis === "scheduled" ? g.gates.flight.registration : ""
@@ -954,7 +954,7 @@ export function LegCardBody({
               data-morph={`fl-blk-${i}`}
               suppressHydrationWarning
             >
-              {unlogged ? <span className="text-status-warning">not logged</span> : block}
+              {unlogged ? <span className="text-status-warning">{brief.duty.unheardMs !== null ? "not logged here" : "not logged"}</span> : block}
             </span>
             <span className="h-px min-w-2 flex-1 rounded-full bg-current opacity-60" />
           </span>
@@ -1504,7 +1504,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     rows.push({
       label: maybe ? "Last Flight" : "Inbound",
       value: line?.kind === "inbound" ? line.text : `${w.flight.split(" ")[0]} · ${w.primary}`,
-      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours"].filter(Boolean).join(" · ") || undefined,
+      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours", gates?.inboundByGate?.gate === "" && "Expected, the outbound"].filter(Boolean).join(" · ") || undefined,
       tone: line?.late ? "caution" : undefined,
       morph: maybe ? undefined : `fl-next-${i}`,
     })
@@ -1787,7 +1787,7 @@ function CancelledLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number;
   const out = f ? scheduledOutMs(f) : null
   if (!f || out === null) return null
   const said = legCancelled(brief, i)
-  const mayRecord = brief.duty.current && canCancel(f) && (said || (i === legNow(brief) && brief.now >= out && !brief.duty.estimate?.legs[i]?.gone))
+  const mayRecord = brief.duty.current && canCancel(f) && (said || (i === legNow(brief) && brief.now >= out && !brief.duty.estimate?.legs[i]?.gone && !unloggedAt(brief, i)))
   const ask = said ? "Live: cancelled" : `${f.flightNumber || "Flight"} not going?`
   if (!mayRecord) return said ? <p className="mt-2 text-[13px] text-status-warning">{ask}</p> : null
   return (
@@ -1937,7 +1937,7 @@ export function favouredAt(brief: FlightBrief, icao: string): WindOnRunway | nul
   const raw = brief.weather.briefs.find((b) => b.station === icao)?.metar?.raw
   if (!raw) return null
   const c = metarConditions(raw)
-  return favouredRunway(runwayEndsAt(brief, icao), c.windDir ?? null, c.windKt)
+  return favouredRunway(runwayEndsAt(brief, icao), c.windDir ?? null, c.windKt, plannedRunwaysAt(brief, icao))
 }
 
 /* ── Currency and limits ─────────────────────────────────────────────────── */

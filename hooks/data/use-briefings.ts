@@ -9,9 +9,14 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
-import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getPlaceNotes, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
+import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getNotamsAt, getPlaceNotes, getBriefingsDated, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
 import { checkDBReady, useDBReady } from "./use-db"
 import { noteId } from "@/lib/briefing/ids"
+import { lastBulletin, runwaysShut, type RunwayShut } from "@/lib/briefing/runways-shut"
+import type { Notam } from "@/lib/briefing/types"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { formatDayAt } from "@/lib/utils/date"
+import { formatInstant } from "@/lib/utils/tz-format"
 import type { BriefTrip } from "@/lib/briefing/brief-trips"
 import type { BriefingNoteRecord, BriefingNoteScope, BriefingRecord, NotamRecord } from "@/types/entities/briefing.types"
 
@@ -50,6 +55,17 @@ export function useRouteBriefings(dep: string | null | undefined, arr: string | 
     OPTS,
   )
   return dep && arr ? data : NO_BRIEFINGS
+}
+
+/** The packages of the days up to a flight's own, for a newer bulletin than it has (`freshBulletin`). Null asks nothing. */
+export function useBriefingsBefore(date: string | null, days = 2): BriefingRecord[] {
+  const { isReady } = useDBReady()
+  const { data } = useSWR(
+    isReady && date ? `idb:briefing:before:${date}:${days}` : null,
+    async () => ((await checkDBReady()) && date ? await getBriefingsDated(new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10), date) : []),
+    OPTS,
+  )
+  return data ?? NO_BRIEFINGS
 }
 
 /*
@@ -142,6 +158,44 @@ export function useNotamRegister(): ReadonlyMap<string, NotamRecord> {
   )
   return useMemo(() => (data ? new Map(data.map((r) => [r.id, r])) : EMPTY_REGISTER), [data])
 }
+
+/** Each airport's records as last read this session, for the render a duty is chosen in (as `briefingSeen`). */
+const notamsSeen = new Map<string, NotamRecord[]>()
+
+/**
+ * The runways shut at an airport at `atMs`, with when each opens and in the
+ * pilot's words: off `own`, the flight's own bulletin, else off the last one
+ * over that airport that any brief brought (`lastBulletin`).
+ */
+export function useRunwaysShut(icao: string | null, atMs: number | null | undefined, own?: readonly Notam[] | null) {
+  const { isReady } = useDBReady()
+  const display = usePreferences().preferences?.display
+  const { data } = useSWR(
+    isReady && icao && !own ? `${BRIEFING_KEYS.register}:at:${icao}` : null,
+    async () => {
+      const rows = (await checkDBReady()) && icao ? await getNotamsAt(icao) : []
+      if (icao) notamsSeen.set(icao, rows)
+      return rows
+    },
+    OPTS,
+  )
+  const rows = own ?? data ?? (icao ? notamsSeen.get(icao) : undefined)
+  // To five minutes: the clock ticks each one, and nothing opens by the minute.
+  const at = atMs == null ? null : Math.floor(atMs / 300_000) * 300_000
+  const shut = useMemo(
+    () => (rows?.length && icao && at !== null ? runwaysShut(own ? rows.filter((n) => n.location === icao) : lastBulletin(rows as NotamRecord[]), at) : NONE_SHUT),
+    [rows, own, icao, at],
+  )
+  const words = useCallback(
+    (s: RunwayShut) =>
+      s.untilMs === null
+        ? "closed"
+        : `closed until ${s.long ? formatDayAt(s.untilMs, display?.useZuluTime === false ? undefined : "UTC", { weekday: false }) : formatInstant(s.untilMs, display)}`,
+    [display],
+  )
+  return { shut, words }
+}
+const NONE_SHUT: ReadonlyMap<string, RunwayShut> = new Map()
 
 export function useBriefingNote(scope: BriefingNoteScope, ref: string | null) {
   const { isReady } = useDBReady()

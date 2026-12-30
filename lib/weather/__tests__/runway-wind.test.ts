@@ -25,6 +25,22 @@ describe("favouredRunway", () => {
     expect(favouredRunway(ends, 190, 12)?.end.ident).toBe("20R")
   })
 
+  it("takes the parallel the OFP plans, and only a parallel", () => {
+    const xian = runwayEndsFromGeo([
+      { ends: [{ ident: "05L", headingDeg: 52 }, { ident: "23R", headingDeg: 232 }] },
+      { ends: [{ ident: "06R", headingDeg: 53 }, { ident: "24L", headingDeg: 233 }] },
+    ])
+    expect(favouredRunway(xian, 100, 4, ["06R"])).toMatchObject({ ident: "06R", any: ["06R"] })
+    // The wind has gone round since the plan: its answer stands.
+    expect(favouredRunway(xian, 230, 12, ["06R"])?.ident).toBe("23/24")
+  })
+
+  it("names no one of parallels nothing tells apart: their direction", () => {
+    const changi = runwayEndsFromGeo(["L/20R", "C/20C", "R/20L"].map((s) => ({ ends: [{ ident: `02${s.split("/")[0]}`, headingDeg: 23 }, { ident: s.split("/")[1], headingDeg: 203 }] as [never, never] })))
+    expect(favouredRunway(changi, 30, 9)).toMatchObject({ ident: "02", any: ["02L", "02C", "02R"], headKt: 9 })
+    expect(favouredRunway(ends, 190, 12)).toMatchObject({ ident: "20R", any: ["20R"] })
+  })
+
   it("says nothing for a calm or variable wind, or no runways", () => {
     expect(favouredRunway(ends, null, 5)).toBeNull()
     expect(favouredRunway(ends, 90, 0)).toBeNull()
