@@ -159,6 +159,11 @@ export async function getNotamRegister(): Promise<Map<string, NotamRecord>> {
   return new Map((await userDb.notams.toArray()).filter((r) => !r.deletedAt).map((r) => [r.id, r]))
 }
 
+/** One airport's NOTAMs in the register, off the location index. */
+export async function getNotamsAt(icao: string): Promise<NotamRecord[]> {
+  return (await userDb.notams.where("location").equals(icao).toArray()).filter((r) => !r.deletedAt)
+}
+
 async function foldIntoRegister(b: Briefing, id: string, now: number): Promise<number> {
   const existing = new Map((await userDb.notams.toArray()).map((r) => [r.id, r]))
   const { create, update, purge } = registerChanges(b.notams.items, existing, id, now, b.flight.generatedAtMs)

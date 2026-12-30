@@ -5,10 +5,11 @@ import { parseBriefing } from "../parse"
 import { procedureNamed, procedureText } from "../procedure"
 import { fuelPlan, fuelReasons, fuelVerdict } from "../fuel"
 import { initB } from "../mcdu"
+import { lastBulletin, runwaysShut, shutEnd } from "../runways-shut"
 import { applies, atTimes, enrouteWindow, flightClock, relevantIntams, runwayClosures, scheduleTouches, shutEnRoute, significantNotams } from "../significant"
 import { routeSigmets, sigmetArea, sigmetDrift } from "../sigmet"
 import { firOfAirport, firsOf } from "../firs"
-import type { Briefing } from "../types"
+import type { Briefing, Notam } from "../types"
 import { frequencyPlan, withFrequency } from "../frequencies"
 import { endsWeather, flightWeather } from "../flight-wx"
 import { aeroplaneAnswer } from "../aeroplane"
@@ -521,5 +522,60 @@ describe("a plan flown late", () => {
     const late = { depMs: planned.depMs + 15 * 3_600_000, arrMs: planned.arrMs + 15 * 3_600_000 }
     expect(flightClock(atTimes(tr124, late))).toEqual(late)
     expect(flightClock(tr124)).toEqual(planned)
+  })
+})
+
+describe("the hours a runway closure is for", () => {
+  const n = (text: string, schedule = "", from = "2026-01-01T00:00", to: string | null = "2027-12-31T00:00") => ({ id: "X", key: "X", location: "XXXX", locationName: "", section: "", category: "RUNWAY", text, schedule, limits: "", toText: "", fromMs: z(from), toMs: to ? z(to) : null }) as Notam
+  const at = (x: Notam, t: string) => runwayClosures(x, z(t), z(t) + 60_000).filter((c) => c.applies !== "no").map((c) => `${c.runway}${c.applies === "check" ? "?" : ""}`)
+  const HKG = n("SX0027/25 AIP SUPPLEMENT\nVHHH/HONG KONG INTL\nRUNWAY CLOSURE PROGRAMME\n2.4 FULL DETAILS OF THE RWY CLOSURE SKED ARE GIVEN BLW.\n- RWY 07L/25R:\nSDBY  1800-2259 EV MON, WED AND SAT\nMAINT 1800-2359 EV TUE AND THU\n- RWY 07C/25C:\nMAINT 1800-2359 EV SUN AND FRI\n- RWY 07R/25L:\nSDBY  1800-2259 EV SUN, TUE, THU AND FRI\nMAINT 1800-2359 EV MON, WED AND SAT\n3 RWY AVAILABILITY DRG CLOSURE PERIODS\n3.1 IN THE EVENT THAT THE OPR RWY BECOMES UNAVAILABLE, THE CLSD\nRWY ON SDBY WILL BE AVBL WI 20 MIN.")
+
+  it("Hong Kong's programme, runway by runway: nothing shut as TR982 lands", () => {
+    expect(at(HKG, "2026-12-31T12:35")).toEqual([])
+    expect(at(HKG, "2026-12-31T14:00")).toEqual([])
+    expect(at(HKG, "2026-12-31T19:00")).toEqual(["07L/25R", "07R/25L"]) // a Thursday
+    expect(at(HKG, "2027-01-01T19:00")).toEqual(["07C/25C", "07R/25L"])
+  })
+  it("a schedule that runs over New Year", () => {
+    const vtbu = n("RWY 18/36 CLSD DUE TO CONST", "DEC 28 1400-2300, DEC 29-30 1300-2300, DEC 31 1300-1700 1800-2300,     JAN 01-31 1300-2300", "2026-12-28T14:00", "2027-01-31T23:00")
+    expect(at(vtbu, "2027-01-01T19:00")).toEqual(["18/36"])
+    expect(at(vtbu, "2027-01-01T06:00")).toEqual([])
+    const days = n("RWY 18/36 CLSD", "29-31 1600-2200, 01-05 1500-2000", "2026-12-29T16:00", "2027-01-05T20:00")
+    expect(at(days, "2027-01-03T17:00")).toEqual(["18/36"])
+  })
+  it("hours given beside the closure", () => {
+    const night = (text: string, shut: string, open: string, name: string) => {
+      expect(at(n(text), shut), text).toEqual([name])
+      expect(at(n(text), open), text).toEqual([])
+    }
+    night("RWY 10/28 CLSD DUE TO WIP DAILY 1700-2159\nRMK:\n- HEAVY EQUIPMENT PRESENT", "2026-12-30T18:00", "2026-12-30T10:00", "10/28")
+    night("THE ACTIVITY OF RUNWAY INSPECTION\nRUNWAY 11/29 IS CLSD DUE TO RUNWAY INSPECTION DAILY AT 0550-0615.", "2026-12-30T06:00", "2026-12-30T10:00", "11/29")
+    night("RUNWAY CLOSURE SCHEDULE\n1.1 THE FLW RWY CLOSURE WILL TAKE PLACE AS FLW:\nI. RWY 07/25. BTN 1700 - 2100 UTC DLY.\nII. CLOSURE IS DUE TO PREVENTIVE MAINT WORK", "2026-12-30T18:00", "2026-12-30T10:00", "07/25")
+    night("RUNWAY CLOSURE SCHEDULE\nI. RWY 04/22\nA)BTN 1800 - 2130 UTC.\nII. CLOSURE IS DUE TO PREVENTIVE MAINTENANCE WORK.", "2026-12-30T18:30", "2026-12-30T10:00", "04/22")
+    night("2.1. RWY 16/34 WILL BE CLSD NGT FM 1600UTC TO 2359UTC DRG THE FLW\nPERIODS (UTC):\n24OCT26-28JAN27 1600 0000 (+1) 8HRS\n3.1. THE RWY 16/34\nWILL BE UNAVAILABLE FOR ALL AIR TFC DRG THE SPECIFIED\nCLOSURE PERIODS.", "2026-12-30T18:00", "2026-12-30T10:00", "16/34")
+    night("EVERY MON TUE WED 1700-2200\nRWY12L/30R CLSD DUE TO MAINT.", "2026-12-30T18:00", "2026-12-31T18:00", "12L/30R")
+  })
+  it("a day left out", () => {
+    const x = n("RWY 04R/22L CLSD DUE WIP", "2230-0830 EXC SAT")
+    expect(at(x, "2026-12-30T23:00")).toEqual(["04R/22L"])
+    expect(at(x, "2027-01-02T23:00")).toEqual([]) // Saturday
+    expect(at(x, "2026-12-30T12:00")).toEqual([])
+  })
+
+  it("which are shut, and when each opens again", () => {
+    const long = n("FULL CLOSURE OF RWY 02R/20L", "", "2026-10-01T00:00", "2027-04-14T23:59")
+    const night = n("RWY 02C/20C CLSD", "DAILY 1730-2130")
+    const shut = runwaysShut([long, night], z("2026-12-30T18:00"))
+    expect(shut.get("02R/20L")).toEqual({ untilMs: z("2027-04-14T23:59"), long: true })
+    expect(shut.get("02C/20C")).toEqual({ untilMs: z("2026-12-30T21:30"), long: false })
+    expect(shutEnd(shut, "20l")?.long).toBe(true)
+    expect(shutEnd(shut, "02L")).toBeUndefined()
+    expect(runwaysShut([night], z("2026-12-30T12:00")).size).toBe(0)
+    // Shut one night after another by two NOTAMs, end to end.
+    expect(runwaysShut([night, n("RWY 02C/20C CLSD", "DAILY 2130-2300")], z("2026-12-30T18:00")).get("02C/20C")?.untilMs).toBe(z("2026-12-30T23:00"))
+  })
+  it("a NOTAM the last bulletin dropped is over", () => {
+    expect(lastBulletin([{ lastSeenAt: 2, id: "a" }, { lastSeenAt: 1, id: "b" }]).map((r) => r.id)).toEqual(["a"])
+    expect(lastBulletin([])).toEqual([])
   })
 })

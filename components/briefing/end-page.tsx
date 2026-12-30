@@ -18,7 +18,7 @@ import { NO_RUNWAYS, RunwayDiagram, windWords } from "@/components/dashboard/fli
 import { skyOf, StationWeather } from "@/components/dashboard/flight/weather"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { Disclosure } from "@/components/ui/disclosure"
-import { refreshBriefingCaches, useBriefingNote, useRouteNotes } from "@/hooks/data/use-briefings"
+import { refreshBriefingCaches, useBriefingNote, useRouteNotes, useRunwaysShut } from "@/hooks/data/use-briefings"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunwayPick, type RunwayEndOf } from "@/hooks/use-runway-pick"
@@ -33,6 +33,7 @@ import { taxiwayClosures } from "@/lib/briefing/taxi"
 import type { Briefing, BriefingAlternate } from "@/lib/briefing/types"
 import { saveProcedureNote } from "@/lib/db"
 import { runwayEnds } from "@/lib/runways/ends"
+import { shutEnd } from "@/lib/briefing/runways-shut"
 import { cn } from "@/lib/utils"
 import { metarConditions, metarReadings } from "@/lib/weather/brief"
 import { runwayEndsFromGeo, windOn } from "@/lib/weather/runway-wind"
@@ -60,6 +61,8 @@ export interface EndInput {
   flightId?: string | null
   /** The brief, where there is one. */
   m?: BriefModel
+  /** When the flight is due there, where no brief says it. */
+  atMs?: number
   /** The weather there now is asked for (a flight's page; not the Notes page's). */
   live?: boolean
   /** The airport's own notes under it — not where they have a tab of their own. */
@@ -67,7 +70,7 @@ export interface EndInput {
 }
 
 /** One end's runway, and the pilot's notes for it beside what the plan and their other routes say. */
-function useEnd({ end, route, flightId = null, m }: EndInput) {
+function useEnd({ end, route, flightId = null, m, atMs }: EndInput) {
   const b: Briefing | null = m?.b ?? null
   const from = m?.from
   const note = useBriefingNote("route", route)
@@ -90,11 +93,12 @@ function useEnd({ end, route, flightId = null, m }: EndInput) {
   const noted = noteRunways(END_ROWS[end].map(noteOf))
   // Every end of the airport's, and any the notes or the plan name that it does not list.
   const options = [...ends, ...[...noted, ...(planned ? [planned] : []), ...(pick ? [pick] : [])].filter((r, i, all) => all.indexOf(r) === i && !ends.some((e) => isRunway(r, e)))]
+  const { shut, words: shutWords } = useRunwaysShut(icao, (end === "dep" ? m?.times?.depMs : m?.times?.arrMs) ?? atMs, b && !from ? b.notams.items : null)
   const choose = (r: string) => setPick(r === runway && pick ? null : r === planned ? null : r)
   const save = (row: ProcedureRow, side: "plan" | "sector", text: string) => void saveProcedureNote(route, row, side, text).then(refreshBriefingCaches)
   const plannedName = procedureNamed(end === "dep" ? b?.sid : b?.star)
   const plannedText = end === "dep" ? procedureText(b?.sid, "SID") : procedureText(b?.star, "STAR", true)
-  return { end, route, b, from, note, codes, icao, planned, pick, runway, named, noteOf, elsewhere, sameEnd, geometry, ends, options, choose, save, plannedName, plannedText } as const
+  return { end, route, b, from, note, codes, icao, planned, pick, runway, named, noteOf, elsewhere, sameEnd, geometry, ends, options, shut, shutWords, choose, save, plannedName, plannedText } as const
 }
 type End = ReturnType<typeof useEnd>
 
@@ -118,6 +122,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
     : runway === planned
       ? "OFP"
       : [flown ? "from your note" : "your pick", planned ? `OFP has ${planned}${plannedText ? ` · ${plannedText}` : ""}` : ""].filter(Boolean).join(" · ")
+  const closed = runway ? shutEnd(e.shut, runway) : undefined
   const [reports, setReports] = React.useState(false)
   // The forecast in words: not once flown, and "nothing significant" only where no report stands over it.
   const forecast = verdict && m && !m.a.over && (verdict.concerns.length > 0 || !!verdict.freezing || verdict.taf !== "covers" || !c) ? verdict : null
@@ -129,6 +134,7 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
           <p className="text-[13px] text-muted-foreground">{codes.code(icao)}</p>
           <p className={cn("font-bold leading-none tracking-tight tabular-nums text-foreground", runway ? "text-[3.6rem] max-[350px]:text-[3rem]" : "py-3 text-[1.35rem]")}>{runway ?? "Pick a runway"}</p>
           {flown && <p className="mt-1 text-[1.3rem] font-semibold leading-tight tabular-nums text-primary">{flown}</p>}
+          {closed && <p className="mt-1 text-[14px] font-semibold tabular-nums text-status-warning first-letter:uppercase">{e.shutWords(closed)}</p>}
           {source && <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">{source}</p>}
           {had && (
             <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
@@ -153,11 +159,14 @@ function Hero({ e, m, metar }: { e: End; m?: BriefModel; metar: string | null })
       </div>
       {e.options.length > 1 && (
         <div role="group" aria-label={`${end === "dep" ? "Departure" : "Arrival"} runway`} className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 scrollbar-hide" data-no-swipe>
-          {e.options.map((x) => (
-            <button key={x} type="button" aria-pressed={x === runway} onClick={() => e.choose(x)} className={cn("control-surface h-9 min-w-12 shrink-0 rounded-full px-3 text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary")}>
-              {x}
-            </button>
-          ))}
+          {e.options.map((x) => {
+            const s = shutEnd(e.shut, x)
+            return (
+              <button key={x} type="button" aria-pressed={x === runway} aria-label={s ? `${x}, ${e.shutWords(s)}` : undefined} onClick={() => e.choose(x)} className={cn("control-surface h-9 min-w-12 shrink-0 rounded-full px-3 text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary", s && "line-through", s && x !== runway && "text-muted-foreground")}>
+                {x}
+              </button>
+            )
+          })}
         </div>
       )}
       {(c || forecast) && (

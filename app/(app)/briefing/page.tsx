@@ -75,7 +75,7 @@ import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
-import { useComingAircraft, useExpectedTimes } from "@/hooks/use-expected-times"
+import { useComingAircraft, useExpectedTimes, type ExpectedTimes } from "@/hooks/use-expected-times"
 import { useMinute } from "@/hooks/use-minute"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { goBackToDeck, useDeckReturn } from "@/hooks/use-deck-return"
@@ -296,6 +296,11 @@ function BriefingPage() {
   const b = briefing?.data
   const expected = useExpectedTimes(self)
   const coming = useComingAircraft(self)
+  // When it is there, brief or none: as expected, else its schedule.
+  const times = useMemo<Pick<ExpectedTimes, "depMs" | "arrMs"> | null>(() => {
+    const [depMs, arrMs] = self && !expected ? [scheduledOutMs(self), scheduledInMs(self)] : [null, null]
+    return expected ?? (depMs !== null && arrMs !== null ? { depMs, arrMs } : null)
+  }, [self, expected])
   // Which aeroplane, off the logbook and the OFP, and the sector flown before
   // it: on a turnaround the aeroplane is the one the pilot brings in.
   const aircraft = useMemo<AircraftQuestion>(() => {
@@ -360,10 +365,10 @@ function BriefingPage() {
       setDetailContent(<ReferencePanel record={record} section={want} from={from} changesFrom={startingPoint} tabs={tabs} />)
     } else if (want === "airports" && ends) setDetailContent(<FlightAirportsPanel dep={ends.dep} arr={ends.arr} tabs={tabs} />)
     else if (want) setSelectedId(null, { explicit: false })
-    else if (isDesktop && ends) setDetailContent(<Beside pages={beside} page={besidePage} onPage={setPage} model={model} ends={ends} flightId={id} onOpen={open} />)
+    else if (isDesktop && ends) setDetailContent(<Beside pages={beside} page={besidePage} onPage={setPage} model={model} ends={ends} flightId={id} times={times} onOpen={open} />)
     else setDetailContent(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `beside` is `pages` without the brief
-  }, [loading, isDesktop, selectedId, record, from, startingPoint, ends, model, id, pages, besidePage, setPage, open, setDetailContent, setSelectedId])
+  }, [loading, isDesktop, selectedId, record, from, startingPoint, ends, model, id, times, pages, besidePage, setPage, open, setDetailContent, setSelectedId])
 
   const plane = useAircraftAnswer(aircraft)
   const head: FlightHead | null = b
@@ -473,7 +478,7 @@ function BriefingPage() {
             <>
               <PageTabs pages={pages} value={page} onChange={setPage} />
               <SwipePages key={id} pages={pages} value={page} onChange={setPage}>
-                {page === "brief" ? <TheBrief head={head} model={model} aircraft={aircraft} bulletin={bulletin} notes={notes} onOpen={open} /> : <OnePage page={page} model={model} ends={ends} flightId={id} onOpen={open} />}
+                {page === "brief" ? <TheBrief head={head} model={model} aircraft={aircraft} bulletin={bulletin} notes={notes} onOpen={open} /> : <OnePage page={page} model={model} ends={ends} flightId={id} times={times} onOpen={open} />}
               </SwipePages>
             </>
           )}
@@ -521,6 +526,8 @@ interface PageInput {
   model: BriefInput | null
   ends: { dep: string; arr: string }
   flightId: string | null
+  /** When the flight is due out and in, with no brief to say it. */
+  times?: Pick<ExpectedTimes, "depMs" | "arrMs"> | null
   onOpen: (key: ReferenceKey) => void
 }
 
@@ -570,12 +577,12 @@ function PlannedPage({ page, model, flightId, onOpen }: PageInput & { model: Bri
 }
 
 /** With no brief to lay them along: the route's and each end's own notes. */
-function NotesPage({ page, ends, flightId, onOpen }: PageInput) {
+function NotesPage({ page, ends, flightId, times, onOpen }: PageInput) {
   const route = routeRef(ends.dep, ends.arr)
   const note = useBriefingNote("route", route)
   if (page !== "route") {
     const end = page === "arrival" ? "arr" : "dep"
-    return <EndPage key={end} end={end} route={route} flightId={flightId} />
+    return <EndPage key={end} end={end} route={route} flightId={flightId} atMs={end === "arr" ? times?.arrMs : times?.depMs} />
   }
   return (
     <>
