@@ -124,7 +124,7 @@ function PhotoSourceMenu({
             className="py-1.5"
             onKeyDown={(e) => e.key === "Escape" && dismiss()}
           >
-            <div className="px-4 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="px-4 pb-1 pt-1.5 text-[13px] font-medium text-muted-foreground">
               Photo
             </div>
             <label id={`${cameraId}-row`} htmlFor={cameraId} role="menuitem" tabIndex={0} className={row} onClick={() => dismiss()} onKeyDown={onKey(cameraId)}>

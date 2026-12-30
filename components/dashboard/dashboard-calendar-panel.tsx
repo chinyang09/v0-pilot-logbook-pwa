@@ -52,6 +52,14 @@ export function DashboardCalendarPanel({
   const dualMonth = usePanelDualMonth()
   const isSplitLayout = useIsDesktop()
 
+  // Over a flat page the calendar meets the bar edge to edge: the page's rounded
+  // mouth would cut the corner off its Duties button.
+  React.useLayoutEffect(() => {
+    if (!showCalendar) return
+    document.documentElement.setAttribute("data-calendar-over", "")
+    return () => document.documentElement.removeAttribute("data-calendar-over")
+  }, [showCalendar])
+
   const [midPickStart, setMidPickStart] = React.useState<string | null>(null)
 
   // Clearing rules:

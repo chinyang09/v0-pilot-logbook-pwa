@@ -358,7 +358,7 @@ export function TimePicker({
         {/* The clock being set, ON the selected row, where the eye is while
             the wheels turn. */}
         {!duration && (
-          <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[11px] font-semibold uppercase tracking-wide text-primary">
+          <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[13px] font-semibold text-primary">
             {local ? "LT" : (zone ?? "UTC")}
           </span>
         )}

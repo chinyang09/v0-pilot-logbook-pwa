@@ -10,10 +10,10 @@ import { kg } from "./parts"
 
 export function BriefCard({ title, aside, children, className }: { title?: string; aside?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section aria-label={title} className={cn("brief-card overflow-hidden rounded-xl border border-border bg-card px-4 py-3.5", className)}>
+    <section aria-label={title} className={cn("brief-card overflow-hidden rounded-xl border border-card-edge bg-card px-4 py-3.5", className)}>
       {(title || aside) && (
         <div className="mb-2 flex min-h-5 items-center justify-between gap-3">
-          <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h2>
+          <h2 className="text-[13px] font-medium text-muted-foreground">{title}</h2>
           {aside}
         </div>
       )}
@@ -79,7 +79,7 @@ export function LookUp({ items }: { items: { title: string; line: React.ReactNod
   return (
     <div className={cn("grid gap-3", items.length > 1 && "grid-cols-2")}>
       {items.map((x) => (
-        <button key={x.title} type="button" onClick={x.onClick} className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors active:bg-secondary/50">
+        <button key={x.title} type="button" onClick={x.onClick} className="flex min-w-0 items-center gap-2 rounded-xl border border-card-edge bg-card px-4 py-3 text-left transition-colors active:bg-secondary/50">
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold text-foreground">{x.title}</span>
             <span className="block text-[13px] leading-snug tabular-nums text-muted-foreground">{x.line}</span>

@@ -128,7 +128,7 @@ export function SunTimeline({
     <div className="w-full">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-baseline gap-1.5 text-[11px]">
-          <span className="font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="font-medium text-muted-foreground">
             {kind === "takeoff" ? "Takeoff" : "Landing"}
           </span>
           {airport && <span className="font-medium">{airport}</span>}

@@ -108,6 +108,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window; the runways an airport HAS (`ends.test.ts`); which there are settled from two sources on real rows of 27 Dec 2026 (`settle.test.ts` — Xi'an's three, Clark's 02/20, Coimbatore's length, Suvarnabhumi against Thailand's AIP, Semarang under WAHS) |
+| `lib/utils/__tests__/elastic.test.ts` | the pull at the end of a page: ever harder, never past its most, nothing for a slow arrival |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
@@ -4092,8 +4093,8 @@ over.
 
 Three things keep the delta at zero:
 
-- **The gap between two cards is `ROW_GAP_PX` (4px)**, the same as every
-  other card list's `pt-1`. It was 8, which read as separate items rather than
+- **The gap between two cards is `ROW_GAP_PX` (2px, the tiles')**, the same as
+  every other card list's `pt-0.5`. It was 8, which read as separate items rather than
   a list. It is the row wrapper's bottom padding, and the list's bottom spacer
   subtracts it, so the last card still rests on the shared line.
 - The two optional rows in `flight-card-body` reserve their line (`min-h-[1.25em]`,
@@ -4139,7 +4140,7 @@ first row, the scroll not moving the lit letter while the rail drives it); its
 `letterOf` is a module-level function per page (`railLetter` of the ICAO, name
 or registration; `null` for a pinned favourite). `PinnedSection`
 (`components/ui/pinned-section.tsx`) is the Favorites / Recent group above the
-alphabet, one rule under each.
+alphabet: a caption and its tiles, as any other group.
 
 ### The month calendar is BARS — one calendar everywhere (Nov 2026)
 
@@ -4652,6 +4653,16 @@ nothing to step aside, and the hook and the mask are gone.
   It replaced `ChromeFade` — a progressive blur under a darkening veil — and
   with it every `backdrop-filter` on the header: a solid band is one paint.
 
+- **`ElasticPull`** (`components/elastic-pull.tsx`, `lib/utils/elastic.ts`; the
+  owner, 30 Dec 2026: "I like the pull elastic feel. If it costs too much
+  resource then we will skip it"). Pulled or thrown past its end a page
+  stretches, about 4% at most, held at the bar's foot (the nav's top for the
+  lower end), and eases back in 260ms: an installed app on Android has none on a
+  scroller of its own. One `scaleY` on the scroller (`data-elastic`), from one set
+  of passive listeners; no React, no layout, nothing between gestures. Measured at
+  4×: about 1.5ms a frame while pulling. Where the engine bounces by itself (a
+  `scrollTop` past the ends) it stands down for good; never on a sideways swipe,
+  two fingers, or under reduced motion. A new page scroller takes `data-elastic`.
 - **`ScrollIndicator`** (`components/ui/scroll-indicator.tsx`) — the app's own
   scroll indicator, because iOS draws its own across the scroller's whole box
   (from the screen edge, over the status bar) and CSS has no
@@ -5541,8 +5552,13 @@ identical:
   | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
   | a row | anything carrying `row-divider`: inside a `.tile-group` that is the 2px gap under it (a border in `--tile-gap`) with its corners; elsewhere (a list in a well, `.tile-inset`; a dialog; the brief) still the inset 1px line |
   | `MenuRow` (`settings-row.tsx`) | a destination: a 22px icon in ink, the name, and at the end what it is SET to, which gives way to the name; no chevron. Settings, Account, Import & Export |
-  | the ground | `PageContainer`'s `flat` and every `DetailFormPanel`, the flight form too: the BAND's colour (`--chrome`) with no sheet, told to the shell by `useFlatGround` (`lib/layout/flat-ground.ts`, `html[data-flat-main|detail]`), or its rounded mouth is drawn over it. White tiles then stand apart in the light theme as well |
-  | keep the sheet | pages of cards, charts and lists: the Flight Deck, Summary, Logbook, Aircraft, Airports, Crew, FDP, the brief |
+  | the ground | `PageContainer`'s `flat` and every `DetailFormPanel`, the flight form too: the BAND's colour (`--chrome`) with no sheet, told to the shell by `useFlatGround` (`lib/layout/flat-ground.ts`, `html[data-flat-main|detail]`). White tiles then stand apart in the light theme as well |
+  | the mouth | what scrolls under the bar on a flat page goes through one of its own: the TILES' width and their 16px corner, no edge (`.sheet-corners` under `data-flat-*`; measured off the owner's video, 30 Dec 2026). None while the Summary's calendar hangs there (`data-calendar-over`) |
+  | keep the sheet | the three surfaces a duty is flown from: the Flight Deck, the Logbook, the brief. "Not [all] pages have the 'card like' sheet": every other page is flat, Summary, FDP, Aircraft, Airports and Crew since 30 Dec 2026 |
+  | a list of rows of their own | `.tile-stack` (its children), or `data-tile-row` with `data-first` / `data-last` on a virtual list's rows: 2px apart, the list's own first and last corners 16px, all others 2px, read by the card as `--tile-corner` (the logbook, Aircraft, Airports, Crew, the import review). Still ONE height a row (`ROW_GAP_PX` 2, `pt-0.5`) |
+  | a card | 16px (`rounded-xl`), its edge `border-card-edge`: nothing in the dark, a hairline in the light on a sheet, nothing on a flat page. A tile's edge that MEANS something (the Flight Deck's amber and red) is then the only one drawn |
+  | captions | no capitals anywhere (13px; 12px on a Flight Deck tile), but for codes, the timelines' dates and the MCDU |
+  | a dialog | the same ground (`page-flat`) with tiles on it: the import's two, LogTen's, the photo check, the signing screen |
   | a button on the ground itself | `--control-face`: the header's tone there, `--control` on a tile |
 - **`components/ui/settings-row.tsx`** — shared `SettingsRow` / `ToggleRow` /
   `ReadOnlyRow` (`px-4 py-4`, `row-divider`). Editable `SettingsRow`s are
@@ -7680,12 +7696,12 @@ refined"). What it settled:
   (`lib/utils/time.ts`), the pilot's Durations format. The Summary read
   "71.6 h block" over a list of 8:00s, and the Legality Check "96.5h / 90h" beside
   a page saying 96:30/90:00. `formatDecimalHours` is gone.
-- **The Summary's blocks are the app's cards** (`rounded-xl`, `FormSection`'s
-  caption), and its flight rows start on the caption's own line.
+- **The Summary's blocks are the app's groups** (`FormSection`, the caption
+  outside), its flights rows of one.
 - **A date is picked as a time is**: the sheet is named for its ROW, and over
   the wheels sit the whole date with its WEEKDAY and a Today capsule.
 - **The first thing under a title starts at 16px on every page** — the reference
-  lists pull up by their rows' own `pt-1` (`-mt-1`), the logbook's empty state
+  lists pull up by their rows' own `pt-0.5` (`-mt-0.5`), the logbook's empty state
   has no gap of its own. Free text between cards is `px-1`, on the title's line.
 - **Not in force yet is `--:--` for every figure**, not Total Time alone: Night,
   Day and the role times on a flight not flown.
@@ -8455,7 +8471,7 @@ When making changes, be aware of these high-impact files:
   frame, `position: fixed` on the held row's box. Two things animate: its
   POSITION (`x`/`y`, from the row to the middle of the screen with its action
   row under it) and a CLIP, `inset(0 0 calc(100% - <row height>px) 0 round
-  12px)` → `inset(0 0 calc(0% - 0px) 0 round 12px)`, that starts as exactly
+  <the row's corners>)` → `inset(0 0 calc(0% - 0px) 0 round 16px)`, that starts as exactly
   the row and opens downward over the detail. So the first frame IS the row,
   and nothing is ever scaled — the header menus' technique (a clip from the
   control's own shape), which the owner judged right. ONE tween for both
@@ -8952,7 +8968,7 @@ When making changes, be aware of these high-impact files:
 - Do not rely on an overlay's event blocking alone to keep cards still — while a menu is open `SwipeableCard` sets `pointer-events: none` on its root and drops `drag` (`lib/utils/menu-lock.ts`). Intercepting events only covers the events you thought of, in the order an engine happens to send them; removing the row as a hit-test target covers all of them, and the touch still reaches the scroller behind it so the list keeps scrolling. The lock is a COUNTED hold (`setMenuOpen(true)` takes one, `false` releases one): with a single flag, whichever overlay's cleanup ran last decided the answer, so a menu closing as another opened could unlock the rows under the one still up
 - Do not move the scroll indicator's thumb back INSIDE the scroller — it is a `position: fixed` element in `document.body`, placed against the scroller's cached box. It lived on a sticky anchor inside the scroller once, with its drift measured and cancelled per frame: that pinned correctly while a finger dragged, but the rubber-band RELEASE is compositor-animated and the correction runs on the main thread from coalesced scroll events, so the track visibly snapped back with the bounce. Nothing inside the scroller can win that race. The zero-height sticky marker that remains is only a rubber-band **sensor** (its drift is the bounce distance for engines that clamp `scrollTop`) and is read at the TOP only — at the bottom it stays pinned, so measuring there returns the whole scrolled distance and collapses the thumb
 - Do not let the logbook's first card butt against the chrome, or start it lower than any other page — `LIST_TOP_GAP` is `--content-top-gap` (16px) under the band (a large title sits closer, 3px under it, as the Claude app's). It is DROPPED while the search or the calendar is open: that panel's own bottom edge is the separation there, and the gap read as slack hanging off the calendar (measured: first card at 415, exactly the calendar's bottom)
-- Do not give a page's content its own bottom padding on top of the shared clearance — one clearance per scroller, from `--chrome-bottom` (`.pb-chrome` / `.h-chrome-bottom`), and a card list's per-row gap belongs on the row's TOP (`pt-1`), never its bottom. A trailing per-row gap stacks on the spacer and lands that panel's last row lower than every other panel's (the logbook, aircraft, airports and crew lists each had one; the logbook's 8px is subtracted from its spacer because its wrapper padding can't move)
+- Do not give a page's content its own bottom padding on top of the shared clearance — one clearance per scroller, from `--chrome-bottom` (`.pb-chrome` / `.h-chrome-bottom`), and a card list's per-row gap belongs on the row's TOP (`pt-0.5`), never its bottom. A trailing per-row gap stacks on the spacer and lands that panel's last row lower than every other panel's (the logbook, aircraft, airports and crew lists each had one; the logbook's 8px is subtracted from its spacer because its wrapper padding can't move)
 - Do not let ANY scroller chain its overscroll to the document — every app scroller carries `overscroll-contain`, so a flick that reaches the end of a list can never reach the page. Together with the clipped shell above that is what removed the "free play" where a page with nothing to scroll still moved and carried the fixed action buttons off screen. Verified by sampling `scrollHeight − clientHeight` on the document continuously through load: 0 on every route, in both axes
 - Do not bleed a row past the panel edge with a hardcoded `-mx-*` — use `.-mx-panel`, the negative of `--panel-gutter`. A `-mx-4` against the 12px gutter pushed the chip strip 4px past both edges, which is horizontal overflow the root no longer clips (that was the left/right jiggle on currencies and discrepancies)
 - Do not pick a `px-*` by hand for a panel's content wrapper — use `.px-panel` (`--panel-gutter`). The logbook and flight form were at 8px, the sidebar at 12px and the reference/settings pages at 16px, so the three panels visibly disagreed at their edges
@@ -9394,3 +9410,6 @@ When making changes, be aware of these high-impact files:
 - Do not take the plan's "TOD" as the start of the descent without `topOfDescent`
 - Do not cut a menu row's name for its value, or give it a chevron
 - Do not make one reading on a page wait for another that may be slow (Last Sync stood blank behind the photo reader's check)
+- Do not put a border back on a card but through `border-card-edge`, a coloured stripe down a card's side, a caption in capitals, or a sheet under a page that is not the Flight Deck, the Logbook or the brief
+- Do not write a corner on a row of a list: `--tile-corner`, by its place (`tile-stack`, `data-tile-row`); and a preview that grows out of a row starts from the row's own corners (`cornerOf`)
+- Do not animate a pull with anything but the scroller's own transform, or ask the browser's name for it: a bounce of its own shows in `scrollTop`

@@ -85,7 +85,7 @@ function HazardChip({ children }: { children: React.ReactNode }) {
 const shortLeg = (label: string) => label.replace(/^[A-Z]{2,3}(?=\d)/, "")
 
 /** A part's caption in the card: "METAR · 06:30Z", "TAF · over this duty". */
-const SECTION = "text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+const SECTION = "text-[12px] font-medium text-muted-foreground"
 
 /**
  * One airport's reports, as the airport card's lower half: the hazards and the

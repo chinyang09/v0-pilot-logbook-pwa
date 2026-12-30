@@ -7,7 +7,7 @@
  * tile prints the date large; nothing else on the deck says WOCL). Pure.
  */
 
-/** Capitals at 11px bold, tracked: what a phone's half row holds beside the gap. */
+/** What a phone's half row holds beside the gap, at 12px (measured in capitals until 30 Dec 2026; small letters are narrower). */
 const NARROW_CHARS = 15
 
 const SHORT: Record<string, string> = { "Duty Complete": "Complete" }

@@ -84,11 +84,11 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
   const schFrom = isLate ? (long ? "hidden @[20rem]/times:inline" : "hidden @[16.5rem]/times:inline") : long ? "hidden @[16.5rem]/times:inline" : "hidden @[13rem]/times:inline"
   const lands = progress?.offMs != null && total ? progress.offMs + total * 60_000 : null
   return (
-    <section aria-label={`${f.number}, ${f.dep} to ${f.arr}`} className="rounded-xl border border-border bg-card px-4 py-3">
+    <section aria-label={`${f.number}, ${f.dep} to ${f.arr}`} className="rounded-xl border border-card-edge bg-card px-4 py-3">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4">
         <div className="text-center" suppressHydrationWarning>
           <p className="text-[3.25rem] font-bold leading-[0.95] tracking-[-0.04em] tabular-nums text-foreground max-[350px]:text-[2.6rem]">{day.padStart(2, "0")}</p>
-          <p className="mt-0.5 text-[13px] uppercase tracking-wide text-muted-foreground">
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             {month} {year}
           </p>
         </div>

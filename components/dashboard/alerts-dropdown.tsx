@@ -129,7 +129,7 @@ export function AlertsDropdown() {
                   className="p-2"
                   onKeyDown={(e) => e.key === "Escape" && dismiss()}
                 >
-                  <div className="px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <div className="px-2 pb-2 pt-1 text-[13px] font-medium text-muted-foreground">
                     To Check
                   </div>
                   {count === 0 ? (

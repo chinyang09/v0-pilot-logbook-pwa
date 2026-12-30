@@ -49,13 +49,13 @@ export function PeriodSummary({
   return (
     <section
       className={cn(
-        "@container rounded-xl border border-border bg-card p-4",
+        "@container rounded-xl border border-card-edge bg-card p-4",
         className,
       )}
       aria-label="Period totals"
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="truncate text-[13px] font-medium text-muted-foreground">
           {resolved.rangeLabel}
         </p>
         <div className="flex shrink-0 items-center gap-4">

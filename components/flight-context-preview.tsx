@@ -64,12 +64,21 @@ export interface PreviewAnchor {
   top: number;
   width: number;
   height: number;
+  /** The row's own four corners ("16px 16px 2px 2px"): a tile's, by its place in the list. */
+  corner: string;
+}
+
+/** A card's four corners as they are drawn. Read as the preview opens, never on a press. */
+export function cornerOf(card: Element): string {
+  const s = getComputedStyle(card);
+  return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(" ");
 }
 
 const MARGIN = 16;
-/** The card's own corner (`rounded-xl`) — the clip keeps it at every frame. */
-const CARD_RADIUS = 12;
-const LIFT_SHADOW = "0px 25px 50px -12px rgba(0,0,0,0.45)";
+/** Open, a card's own corner (`rounded-xl`); it starts from the row's. */
+const CARD_RADIUS = 16;
+const OPEN_CORNER = Array(4).fill(`${CARD_RADIUS}px`).join(" ");
+const LIFT_SHADOW = "0 0 0 1px var(--card-edge), 0px 25px 50px -12px rgba(0,0,0,0.45)";
 /** The gap between the card and its action row. */
 const GAP = 14;
 /**
@@ -103,7 +112,7 @@ function dayNight(day?: number, night?: number): string {
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <span className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-[13px] text-muted-foreground">{label}</span>
       <span className="text-[13px] font-medium tabular-nums text-foreground">{value}</span>
     </div>
   );
@@ -219,8 +228,8 @@ export function FlightContextPreview({
   // The clip's bottom inset against the card's OWN height (`calc`), so the
   // row's box is exact whatever the card's height turns out to be — and the
   // open is the same template, so the two interpolate term by term.
-  const rowClip = `inset(0px 0px calc(100% - ${anchor.height}px) 0px round ${CARD_RADIUS}px)`;
-  const fullClip = `inset(0px 0px calc(0% - 0px) 0px round ${CARD_RADIUS}px)`;
+  const rowClip = `inset(0px 0px calc(100% - ${anchor.height}px) 0px round ${anchor.corner})`;
+  const fullClip = `inset(0px 0px calc(0% - 0px) 0px round ${OPEN_CORNER})`;
   const motionT = closing ? CLOSE : OPEN;
 
   return createPortal(
@@ -268,8 +277,8 @@ export function FlightContextPreview({
           />
           <motion.div
             ref={cardRef}
-            className="relative overflow-y-auto overscroll-contain border border-border bg-card"
-            style={{ borderRadius: CARD_RADIUS, maxHeight: maxCard }}
+            className="relative overflow-y-auto overscroll-contain border border-transparent bg-card"
+            style={{ maxHeight: maxCard }}
             initial={{ clipPath: rowClip }}
             animate={{ clipPath: open ? fullClip : rowClip }}
             transition={motionT}
@@ -298,7 +307,7 @@ export function FlightContextPreview({
                     <span className="truncate text-[13px] font-medium text-foreground">
                       {flight.signature.signerName || "Signed"}
                       {flight.signature.signerRole ? (
-                        <span className="ml-1.5 text-[11px] uppercase tracking-wider text-muted-foreground">
+                        <span className="ml-1.5 text-[13px] text-muted-foreground">
                           {flight.signature.signerRole}
                         </span>
                       ) : null}

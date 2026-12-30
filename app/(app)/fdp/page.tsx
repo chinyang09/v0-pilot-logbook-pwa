@@ -258,8 +258,8 @@ export default function FDPPage() {
   useRegisterMainActions(fdpActions, true)
 
   return (
-    <PageContainer title="FDP">
-      <div className="px-panel pt-4 space-y-4">
+    <PageContainer flat title="FDP">
+      <div className="px-panel pt-4 space-y-6">
         {/* The rolling limits and the duties that make them, on one time
             axis, read at one pointer. */}
         {dutyBlocks.length > 0 ? (

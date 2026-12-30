@@ -444,7 +444,7 @@ export function DutyBand({
   return (
     <section aria-label="Duty and rest">
       <div className="flex items-center justify-between gap-2">
-        <p className={cn("flex shrink-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em]", tone.text)}>
+        <p className={cn("flex shrink-0 items-center gap-1.5 text-[12px] font-semibold", tone.text)}>
           {view.state}
         </p>
         {view.chip && (
@@ -585,7 +585,7 @@ export function Scale({ slots }: { slots: Slot[] }) {
           >
             <FigureOf value={slot.value} />
           </span>
-          <span className="block truncate text-[11px] font-medium uppercase leading-tight tracking-wider text-muted-foreground" data-morph={`slot-${i}-l`}>
+          <span className="block truncate text-[12px] font-medium leading-tight text-muted-foreground" data-morph={`slot-${i}-l`}>
             {slot.label}
           </span>
         </div>

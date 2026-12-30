@@ -626,7 +626,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
   const barH = Math.min(60, Math.max(22, Math.round(stripH * 0.82)))
 
   return (
-    <div className="relative shrink-0 overflow-hidden rounded-2xl border border-border bg-card" style={{ height }} aria-label="Duty timeline">
+    <div className="relative shrink-0 overflow-hidden rounded-2xl border border-card-edge bg-card" style={{ height }} aria-label="Duty timeline">
       {/* A LAYOUT BOUNDARY round everything on the strip (absolute, so not a
           flex item, which Chrome never takes as one): the pointer's label rolls
           its digits on every frame of a scroll, and each roll laid out the

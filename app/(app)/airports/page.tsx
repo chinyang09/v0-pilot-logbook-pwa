@@ -49,7 +49,6 @@ import { usePreferences } from "@/components/providers/preferences-provider";
 // Memoized airport card to prevent unnecessary re-renders during virtualization
 interface AirportCardProps {
   airport: AirportListRow;
-  isRecent?: boolean;
   isSelected?: boolean;
   /** Its code as the pilot reads airports. */
   code: string;
@@ -66,7 +65,6 @@ interface AirportCardProps {
 
 const AirportCard = memo(function AirportCard({
   airport,
-  isRecent = false,
   isSelected = false,
   code,
   otherEnd,
@@ -82,10 +80,8 @@ const AirportCard = memo(function AirportCard({
         // OVER bg-card. The old ternary dropped bg-card for recent rows, so
         // the gradient sat on the darker page background and recent airports
         // rendered a different shade from recent aircraft/crew.
-        "w-full text-left rounded-lg py-2 pl-3 pr-6 transition-colors cursor-pointer bg-card border border-border hover:bg-accent",
-        isRecent &&
-          "bg-gradient-to-r from-primary/10 to-primary/5 border-primary/20 hover:bg-transparent",
-        isSelected && "bg-primary/20 border-primary hover:bg-primary/20",
+        "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer",
+        isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
         otherEnd && "opacity-55"
       )}
     >
@@ -684,6 +680,7 @@ export default function AirportsPage() {
 
   return (
     <PageContainer
+      flat
       title={picking ? (fieldType === "arrivalIcao" ? "Choose Arrival" : "Choose Departure") : "Airports"}
       rightContent={
         showFastScroll ? (
@@ -700,9 +697,9 @@ export default function AirportsPage() {
       <div>
         <div className="px-panel pt-4">
           {/* Non-virtualized content above the virtual list */}
-          <div ref={aboveVirtualRef}>
+          <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (favoriteAirports.length > 0 || recentAirports.length > 0) ? "pb-6" : undefined}>
             {!debouncedSearchQuery.trim() && (
-              <div className={`space-y-3 `}>
+              <div className="space-y-6">
                 {/* Favorites Section */}
                 {favoriteAirports.length > 0 && (
                   <PinnedSection kind="favorites">
@@ -728,7 +725,6 @@ export default function AirportsPage() {
                         <AirportCard
                           key={a.icao}
                           airport={a}
-                          isRecent
                           isSelected={!fieldType && selectedAirportIcao === a.icao}
                           code={codes.code(a.icao, a.iata)}
                           otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
@@ -765,7 +761,7 @@ export default function AirportsPage() {
             )}
 
             {debouncedSearchQuery.trim() && (
-              <div className="space-y-3">
+              <div className="space-y-6">
                 {/* FR24 result — shown at top when no exact ICAO/IATA match in local DB */}
                 {/* A table still loading (or, on a new install, still filling)
                     has not said "no such airport" — it offered to ADD one the
@@ -778,7 +774,7 @@ export default function AirportsPage() {
                 )}
 
                 {!hasExactMatch && !isFr24Loading && fr24Result && (
-                  <div className="space-y-1">
+                  <div className="tile-stack">
                     <div
                       onClick={() => handleSelectFr24Airport(fr24Result)}
                       role="button"
@@ -786,7 +782,7 @@ export default function AirportsPage() {
                       onKeyDown={(e: React.KeyboardEvent) => {
                         if (e.key === "Enter" || e.key === " ") handleSelectFr24Airport(fr24Result);
                       }}
-                      className="w-full text-left rounded-lg py-2 pl-3 pr-6 transition-colors cursor-pointer bg-card border border-border hover:bg-accent"
+                      className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">{codes.code(fr24Result.icao, fr24Result.iata)}</span>
@@ -818,8 +814,8 @@ export default function AirportsPage() {
             )}
           </div>
 
-          {/* Virtualized airport list — each row carries its gap on TOP (pt-1); pulled up by it, the first card starts where every page's first card does. */}
-          <div className="-mt-1">
+          {/* Virtualized airport list — each row carries its gap on TOP (pt-0.5); pulled up by it, the first card starts where every page's first card does. */}
+          <div className="-mt-0.5">
             <div
               style={{
                 height: `${rowVirtualizer.getTotalSize()}px`,
@@ -843,9 +839,12 @@ export default function AirportsPage() {
                     // What the fast-scroll rail finds the row by (`scrollToIndexSettled`)
                     // — an attribute only; nothing measures it.
                     data-index={virtualRow.index}
+                    data-tile-row
+                    data-first={virtualRow.index === 0 || undefined}
+                    data-last={virtualRow.index === rowVirtualizer.options.count - 1 || undefined}
                     ref={measureRow}
                   >
-                    <div className="pt-1">
+                    <div className="pt-0.5">
                       <AirportCard
                         airport={airport}
                         isSelected={!fieldType && selectedAirportIcao === airport.icao}

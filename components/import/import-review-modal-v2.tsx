@@ -367,7 +367,7 @@ export function ImportReviewModalV2({
         // isn't hidden behind it. Constrain to the visible viewport with
         // safe-area insets top + bottom so it never extends under the nav
         // pill or the mobile bottom nav.
-        className="z-[110] flex flex-col max-w-[calc(100%-2rem)] sm:max-w-3xl gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-0 shadow-2xl h-[calc(100dvh-7rem-var(--install-banner-height))] max-h-[46rem] top-[calc(var(--install-banner-height)+var(--top-inset)+4.5rem)] translate-y-0 sm:top-[50%] sm:-translate-y-1/2"
+        className="z-[110] flex flex-col max-w-[calc(100%-2rem)] sm:max-w-3xl gap-0 page-flat overflow-hidden rounded-3xl border-border p-0 shadow-2xl h-[calc(100dvh-7rem-var(--install-banner-height))] max-h-[46rem] top-[calc(var(--install-banner-height)+var(--top-inset)+4.5rem)] translate-y-0 sm:top-[50%] sm:-translate-y-1/2"
         // The scrim is heaviest around the dialog and clears toward the
         // screen edges, so the app stays readable behind it.
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
@@ -383,7 +383,7 @@ export function ImportReviewModalV2({
             short scroll at 4× (550ms worst) against 2 without them — and on a
             phone the cards faded out under ~300px of blur before they reached
             the title. On a card the list simply scrolls between two edges. */}
-        <div className="shrink-0 border-b border-border/60">
+        <div className="shrink-0">
           {/* Title and report meta share one row — stacked, the meta wrapped
               to two lines and pushed the tabs (and the whole list) down. */}
           <DialogHeader className="flex-row items-baseline gap-x-3 gap-y-0 space-y-0 px-4 pt-4 pr-12 sm:px-6 sm:pt-5 sm:pr-12">
@@ -410,9 +410,9 @@ export function ImportReviewModalV2({
 
         {/* `overscroll-contain` stops the scroll chaining into the page behind
             the dialog once this list hits its end. */}
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-3 sm:px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-3 pt-1 sm:px-5">
           {meta && (
-            <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="mb-3 flex items-start justify-between gap-3 px-1">
               {meta.hint && <p className="text-xs text-muted-foreground">{meta.hint}</p>}
               {meta.selectable && entries.length > 1 && (
                 <button
@@ -420,7 +420,7 @@ export function ImportReviewModalV2({
                   onClick={() => setBucketAccept(current!, selectedInTab === 0)}
                   className="shrink-0 text-xs font-medium text-primary hover:underline"
                 >
-                  {selectedInTab === 0 ? "Select all" : "Clear all"}
+                  {selectedInTab === 0 ? "Select All" : "Clear All"}
                 </button>
               )}
             </div>
@@ -428,7 +428,7 @@ export function ImportReviewModalV2({
 
           <div
             key={current ?? "empty"}
-            className="space-y-2 duration-200 animate-in fade-in-0"
+            className="tile-stack duration-200 animate-in fade-in-0"
           >
             {shown.map(({ op, index }) => (
               <ImportFlightCard
@@ -473,7 +473,7 @@ export function ImportReviewModalV2({
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-3 border-t border-border/60 px-4 py-3 sm:px-6">
+        <DialogFooter className="shrink-0 flex-row items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
             {breakdown || "No changes selected"}
           </p>

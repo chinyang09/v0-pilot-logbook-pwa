@@ -243,6 +243,7 @@ html.dark { color-scheme: dark; }
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-control: var(--control);
+  --color-chrome: var(--chrome);
   --color-chrome-control: var(--chrome-control);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -257,7 +258,9 @@ html.dark { color-scheme: dark; }
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* A card's corner, the tiles' own (30 Dec 2026). */
+  --radius-xl: 1rem;
+  --color-card-edge: var(--card-edge);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -1696,15 +1699,20 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 :root {
   --tile-gap: color-mix(in oklab, var(--background) 93%, var(--foreground));
   --tile-ring: var(--border);
+  /* The hairline of a card that stands on the SHEET. In the dark its own tone
+     tells it apart; in the light a white card on the near-white sheet needs it. */
+  --card-edge: var(--border);
 }
 .dark {
   --tile-gap: var(--background);
   --tile-ring: transparent;
+  --card-edge: transparent;
 }
 .page-flat {
   --control-face: var(--chrome-control);
   --tile-gap: var(--chrome);
   --tile-ring: transparent;
+  --card-edge: transparent;
 }
 .tile-group,
 .page-flat .brief-card,
@@ -1744,6 +1752,40 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   height: 1px;
   background: var(--border);
 }
+/* A LIST of the same tiles, each row a card of its own (a swipeable row, a row of
+   a virtualised list): 2px apart, the list's first and last corners 16px and all
+   the others 2px. The row says which it is (`data-first` / `data-last`, a virtual
+   list) or is told by its place (`.tile-stack`'s own children); its card reads
+   `--tile-corner`. */
+.tile-stack {
+  display: flex;
+  flex-direction: column;
+  row-gap: 2px;
+}
+.tile-stack > *,
+[data-tile-row] {
+  --tile-corner: 2px;
+}
+.tile-stack > :first-child:not(:last-child),
+[data-tile-row][data-first]:not([data-last]) {
+  --tile-corner: 1rem 1rem 2px 2px;
+}
+.tile-stack > :last-child:not(:first-child),
+[data-tile-row][data-last]:not([data-first]) {
+  --tile-corner: 2px 2px 1rem 1rem;
+}
+.tile-stack > :only-child,
+[data-tile-row][data-first][data-last] {
+  --tile-corner: 1rem;
+}
+/* On the sheet, in the light, the tiles of such a list are told apart by a ring
+   each: two of them fill the gap between two rows, one runs round the list. */
+[data-tile-row] [data-swipe-card] {
+  box-shadow: 0 0 0 1px var(--tile-ring);
+}
+[data-tile-row] [data-slot="card"] {
+  border-color: transparent;
+}
 /* A menu or a form stands on the band's own colour, with no sheet under it. */
 .page-flat,
 .page-flat.chrome-ground {
@@ -1759,9 +1801,39 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   border-color: transparent;
   border-radius: 1rem;
 }
+/* What scrolls under the bar on a flat page goes through a mouth of its own: the
+   tiles' width, their corner, and no edge (measured off the Claude app's
+   settings, the owner's video of 30 Dec 2026). */
 html[data-flat-main] .sheet-corners[data-slot="main"],
 html[data-flat-detail] .sheet-corners[data-slot="detail"] {
+  visibility: visible;
+  inset-inline: var(--panel-gutter);
+  height: 1rem;
+}
+/* The second pair outranks the sidebar's slide, which leaves a sheet's corner out;
+   the ground a flat panel is carried on over is the band's own colour. */
+html[data-flat-main] .sheet-corners[data-slot="main"],
+html[data-flat-detail] .sheet-corners[data-slot="detail"],
+html[data-flat-main] .header-regions[data-push-reveal][data-push-edge="main"] .split-main .sheet-corners,
+html[data-flat-detail] .header-regions[data-push-reveal][data-push-edge="detail"] .split-detail .sheet-corners {
+  background:
+    radial-gradient(circle at 100% 100%, transparent calc(1rem - 0.5px), var(--chrome) 1rem) top left / 1rem 1rem no-repeat,
+    radial-gradient(circle at 0 100%, transparent calc(1rem - 0.5px), var(--chrome) 1rem) top right / 1rem 1rem no-repeat;
+}
+html[data-flat-main] .header-regions[data-push-reveal][data-push-edge="main"]::after,
+html[data-flat-detail] .header-regions[data-push-reveal][data-push-edge="detail"]::after {
+  background: var(--chrome);
+}
+html[data-flat-main] .sheet-corners[data-slot="main"]::after,
+html[data-flat-detail] .sheet-corners[data-slot="detail"]::after {
+  content: none;
+}
+html[data-flat-main][data-calendar-over] .sheet-corners[data-slot="main"] {
   visibility: hidden;
+}
+/* The calendar over a flat page (the Summary) is that page's own colour. */
+html[data-flat-main] .calendar-sheet {
+  --on-surface: var(--chrome);
 }
 
 /* Swipe-to-reveal: when a row morphs into a card on swipe, hide the dividers

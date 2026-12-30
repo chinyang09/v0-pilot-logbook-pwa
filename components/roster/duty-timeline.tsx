@@ -716,6 +716,7 @@ export function DutyTimeline({
 
   return (
     <RouteTextContext.Provider value={routeText}>
+    <div className="space-y-6">
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -751,7 +752,7 @@ export function DutyTimeline({
           </div>
         )}
 
-        <div className="relative overflow-hidden rounded-lg border border-border/60 bg-card">
+        <div className="relative overflow-hidden rounded-lg bg-muted/30">
           <div
             ref={scrollerRef}
             onScroll={handleScroll}
@@ -930,12 +931,13 @@ export function DutyTimeline({
           <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: hatch(FDP_COLORS.duty) }} />} label="Standby / Ground" />
           {scenario && <Key swatch={<span className="h-2.5 w-3.5 rounded-sm" style={{ background: tint(FDP_COLORS.scenario, 45) }} />} label="What-If" />}
         </ChartKey>
-
+      </div>
+    </FormSection>
         {/* What the schedule is heading for — a rolling breach, a pattern of
             days off it breaks (para 5). One row shape for both; a tap brings
             it to the pointer. */}
         {findings.length > 0 && (
-          <div className="space-y-1">
+          <div className="tile-group">
             {findings.map((f) => (
               <FindingRow key={f.key} severity={f.severity} text={`${fmt.dayMonth(f.atMs)} · ${f.text}`} source={f.source} onClick={() => openFinding(f)} />
             ))}
@@ -966,8 +968,7 @@ export function DutyTimeline({
             onClose={() => setSelection(null)}
           />
         )}
-      </div>
-    </FormSection>
+    </div>
     </RouteTextContext.Provider>
   )
 }
@@ -989,15 +990,15 @@ function FindingRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex min-h-9 w-full items-center justify-between gap-3 rounded-md px-3 py-1.5 text-left text-xs",
-        severity === "violation" ? "bg-status-error/10 text-status-error" : "bg-status-warning/10 text-status-warning",
+        "row-divider flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] transition-colors active:bg-secondary/50",
+        severity === "violation" ? "text-status-error" : "text-status-warning",
       )}
     >
-      <span className="flex min-w-0 items-center gap-1.5 font-semibold">
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span className="flex min-w-0 items-center gap-2 font-medium">
+        <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
         <span className="tabular-nums">{text}</span>
       </span>
-      {source && <span className="shrink-0 opacity-80">{source}</span>}
+      {source && <span className="shrink-0 text-muted-foreground">{source}</span>}
     </button>
   )
 }
@@ -1489,7 +1490,7 @@ function OpenRestDetail({
         onClose={onClose}
         closeLabel="Close rest details"
       />
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="tile-group">
         {sofar > 0 && <ReadOnlyRow label="Rest So Far" value={formatRestSpan(sofar, duration)} />}
         <ReadOnlyRow label="Minimum" value={minimumOf(rest, duration)} />
         <ReadOnlyRow label="Legal From" value={clock(rest.minimumEndMs)} />
@@ -1497,7 +1498,7 @@ function OpenRestDetail({
         <ReadOnlyRow label="Signed Off" value={clock(rest.signOffMs)} />
         <ReadOnlyRow label="Rest Commenced" value={clock(rest.startMs)} />
       </div>
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="tile-group">
         <NeighbourRow caption="Before" block={block} when={`Sign-off ${clock(block.endMs)}`} onSelect={() => onDuty(block)} />
       </div>
     </div>
@@ -1664,7 +1665,7 @@ function DutyDetail({
         onClose={onClose}
         closeLabel="Close duty details"
       />
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="tile-group">
         <ReadOnlyRow label="Sign-On" value={withScheduled(b.startMs, b.planned?.startMs, clock)} />
         <ReadOnlyRow label="Sign-Off" value={withScheduled(b.endMs, b.planned?.endMs, clock)} />
         <ReadOnlyRow label="Duty" value={duration(b.dutyMinutes)} />
@@ -1690,7 +1691,7 @@ function DutyDetail({
       </div>
       {recordOn && <ActionRow label={note ? "Change Discretion" : "Record Discretion"} onClick={() => onRecord!(extendKey(recordOn))} />}
       {b.sectors.length > 0 && (
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="tile-group">
           {b.sectors.map((s) => (
             <div key={s.id} className="row-divider flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
@@ -1774,7 +1775,7 @@ function RestDetail({
         onClose={onClose}
         closeLabel="Close rest details"
       />
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="tile-group">
         <VerdictRow label="Rest" value={formatRestSpan(rest.minutes, duration)} tone={short && !rest.reduced ? "over" : short || rest.status === "tight" ? "near" : null} />
         {rest.requiredMinutes != null && <ReadOnlyRow label="Minimum" value={minimumOf(rest, duration)} />}
         {rest.minimumEndMs != null && <ReadOnlyRow label="Legal From" value={clock(rest.minimumEndMs)} />}
@@ -1788,7 +1789,7 @@ function RestDetail({
         <ReadOnlyRow label="Rest Commenced" value={clock(rest.startMs)} />
       </div>
       {recordOn && <ActionRow label={note ? "Change Discretion" : "Record Discretion"} onClick={() => onRecord!(shortenKey(recordOn))} />}
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="tile-group">
         {before && <NeighbourRow caption="Before" block={before} when={`Sign-off ${clock(before.endMs)}`} onSelect={() => onDuty(before)} />}
         <NeighbourRow caption="After" block={after} when={`Sign-on ${clock(after.startMs)}`} onSelect={() => onDuty(after)} />
       </div>
@@ -1802,7 +1803,7 @@ function NeighbourRow({ caption, block: b, when, onSelect }: { caption: string; 
   return (
     <button type="button" onClick={onSelect} className="row-divider flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
       <div className="min-w-0">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{caption}</p>
+        <p className="text-[13px] font-medium text-muted-foreground">{caption}</p>
         <p className="truncate text-sm font-medium">{name}</p>
       </div>
       <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground tabular-nums">

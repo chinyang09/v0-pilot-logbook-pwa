@@ -11,6 +11,7 @@ import {
   type DashboardAggregates,
 } from "@/lib/utils/dashboard-aggregate"
 import { cn } from "@/lib/utils"
+import { FormSection } from "@/components/ui/form-section"
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { TIME_CATEGORIES, categoryLabel } from "@/lib/utils/logbook-rules"
 import { Key } from "@/components/dashboard/period-summary"
@@ -90,22 +91,13 @@ export function BreakdownPanel({
   if (roles.length === 0 && !showEngineSplit && topTypes.length === 0) return null
 
   return (
-    <section
-      className={cn(
-        "@container rounded-xl border border-border bg-card p-4",
-        className,
-      )}
-      aria-label="Period breakdown"
-    >
+    <section className={cn("@container", className)} aria-label="Period breakdown">
       {/* One column on a phone, two side by side once there is room — the same
           two blocks in the same order either way. */}
-      <div className="grid gap-x-6 gap-y-4 @[34rem]:grid-cols-2">
+      <div className="grid items-start gap-x-4 gap-y-6 @[34rem]:grid-cols-2">
         {roles.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Role &amp; Conditions
-            </p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 @[26rem]:grid-cols-3 @[34rem]:grid-cols-2">
+          <FormSection title="Role & Conditions">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 @[26rem]:grid-cols-3 @[34rem]:grid-cols-2">
               {roles.map((r) => (
                 <MagnitudeRow
                   key={r.key}
@@ -115,22 +107,23 @@ export function BreakdownPanel({
                 />
               ))}
             </div>
-          </div>
+          </FormSection>
         )}
 
         {(showEngineSplit || topTypes.length > 0) && (
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Aircraft</p>
+          <FormSection
+            title="Aircraft"
+            action={
               <Link
                 href="/aircraft"
-                className="relative inline-flex items-center gap-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+                className="relative inline-flex items-center gap-0.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
               >
                 Fleet
                 <ArrowUpRight className="h-3 w-3" aria-hidden />
               </Link>
-            </div>
-
+            }
+          >
+            <div className="p-4">
             {showEngineSplit && (
               <>
                 {/* Part-to-whole. The 2px surface gaps separate the segments —
@@ -154,7 +147,7 @@ export function BreakdownPanel({
             )}
 
             {topTypes.length > 0 && (
-              <div className={cn("space-y-1.5", showEngineSplit && "mt-3")}>
+              <div className={cn("space-y-2.5", showEngineSplit && "mt-3")}>
                 {topTypes.map((t) => (
                   <MagnitudeRow
                     key={t.type}
@@ -166,7 +159,8 @@ export function BreakdownPanel({
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          </FormSection>
         )}
       </div>
     </section>
@@ -207,11 +201,11 @@ function MagnitudeRow({
   if (inline) {
     return (
       <div className="flex items-center gap-2">
-        <span className="w-11 shrink-0 truncate text-[11px] font-medium text-foreground">
+        <span className="w-12 shrink-0 truncate text-[13px] font-medium text-foreground">
           {label}
         </span>
         <div className="min-w-0 flex-1">{bar}</div>
-        <span className="min-w-11 shrink-0 text-right text-[11px] font-semibold tabular-nums text-foreground">
+        <span className="min-w-12 shrink-0 text-right text-[13px] font-semibold tabular-nums text-foreground">
           {value}
         </span>
       </div>
@@ -221,12 +215,12 @@ function MagnitudeRow({
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-1.5">
-        <span className="truncate text-[11px] text-muted-foreground">{label}</span>
-        <span className="shrink-0 text-[11px] font-semibold tabular-nums text-foreground">
+        <span className="truncate text-[13px] text-muted-foreground">{label}</span>
+        <span className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">
           {value}
         </span>
       </div>
-      <div className="mt-0.5">{bar}</div>
+      <div className="mt-1">{bar}</div>
     </div>
   )
 }

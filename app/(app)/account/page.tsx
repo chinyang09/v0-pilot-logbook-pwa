@@ -26,7 +26,6 @@ import { useParentBack } from "@/hooks/use-parent-back"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { FormSection } from "@/components/ui/form-section"
-import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { AccountSection, deviceHasPasskey, type AccountSectionKey } from "@/components/account/account-sections"
 import { confirmUnsyncedLoss, useAccountProfile, useAccountSessions } from "@/components/account/account-data"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
@@ -167,12 +166,13 @@ export default function AccountPage() {
           })}
         </FormSection>
 
-        <ActionStack>
+        <FormSection>
           {/* Neutral: signing out of THIS device loses nothing (unsynced
               edits are pushed first, and asked about if they cannot be), so
               it does not share the red of the one action here with no way
-              back. Two red capsules stacked read as two alarms. */}
-          <ActionRow
+              back. Rows of the menu, as the rest of the page (30 Dec 2026):
+              a solid red bar was the loudest thing in the app. */}
+          <MenuRow
             icon={<LogOut />}
             label={isSigningOut ? "Signing Out…" : "Sign Out"}
             disabled={isSigningOut || isLoggingOutAll}
@@ -183,7 +183,7 @@ export default function AccountPage() {
               cancelled — the one place in the app that asked you to wait out
               a timer. There is still no undo once it runs: every device has
               to sign in again, so the alert says so and starts on Cancel. */}
-          <ActionRow
+          <MenuRow
             destructive
             icon={<LogOut />}
             label={isLoggingOutAll ? "Signing Out…" : "Sign Out of All Devices"}
@@ -198,7 +198,7 @@ export default function AccountPage() {
               if (confirmed) handleLogoutAll()
             }}
           />
-        </ActionStack>
+        </FormSection>
       </div>
     </PageContainer>
   )

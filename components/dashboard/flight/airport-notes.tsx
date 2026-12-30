@@ -79,7 +79,7 @@ export function AirportCardNotes({ brief, icao, rwy }: { brief: FlightBrief; ica
             <div className="space-y-2 pt-2">
               {NOTE_FIELDS.map(([field, label, prompt]) => (
                 <div key={`${icao}:${field}`}>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
+                  <p className="text-[12px] font-semibold text-muted-foreground">{label}</p>
                   <NoteText
                     label={`${brief.code(icao)} ${label.toLowerCase()} notes`}
                     value={own?.[field] ?? ""}
@@ -128,7 +128,7 @@ function EndNotes({ brief, leg, index, end, rwy }: { brief: FlightBrief; leg: Fl
           const stale = planned && runway === planned ? staleProcedure(text, planned, name) : null
           return (
             <div key={row} className="flex items-baseline gap-2 text-[13px] leading-snug">
-              <span className="w-9 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+              <span className="w-9 shrink-0 text-[12px] font-semibold text-muted-foreground">{label}</span>
               <span className="min-w-0 flex-1 whitespace-pre-line break-words text-foreground">
                 {read ?? text}
                 {stale && <span className="font-medium text-status-warning"> OFP has {stale}</span>}

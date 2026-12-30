@@ -12,6 +12,7 @@ import type { DisplayPreferences } from "@/types/db/stores.types"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatYMDShort } from "@/lib/utils/date"
 import { cn } from "@/lib/utils"
+import { FormSection } from "@/components/ui/form-section"
 
 /**
  * The flights that make up the period's numbers.
@@ -36,7 +37,7 @@ const MAX_ROWS = 60
 
 /** The list's own scroll box. About eight rows — enough to read a working week
  *  without the block taking over the page. */
-const LIST_MAX_HEIGHT = 320
+const LIST_MAX_HEIGHT = 366
 
 export function PeriodFlights({
   flights,
@@ -52,30 +53,21 @@ export function PeriodFlights({
   const shown = flights.slice(0, MAX_ROWS)
   // "16 Apr", and room for "16 Apr 25" where one is not this year's.
   const days = shown.map((f) => formatYMDShort(f.date))
-  const dayWidth = days.some((d) => d.length > 6) ? "w-14" : "w-11"
+  const dayWidth = days.some((d) => d.length > 6) ? "w-16" : "w-12"
 
   return (
-    <section
-      className={cn(
-        "@container flex min-h-0 flex-col rounded-xl border border-border bg-card p-4",
-        className,
-      )}
-      aria-label="Flights in period"
+    <FormSection
+      title="Flights"
+      className={cn("@container", className)}
+      action={<span className="text-[13px] tabular-nums text-muted-foreground">{flights.length}</span>}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Flights</p>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
-          {flights.length}
-        </span>
-      </div>
-
       {flights.length === 0 ? (
-        <p className="py-6 text-center text-xs text-muted-foreground">
+        <p className="py-6 text-center text-[13px] text-muted-foreground">
           No flights in this period
         </p>
       ) : (
         <ul
-          className="-mx-2 mt-1 overflow-y-auto overscroll-contain scrollbar-hide"
+          className="overflow-y-auto overscroll-contain scrollbar-hide"
           style={{ maxHeight: LIST_MAX_HEIGHT }}
         >
           {shown.map((f, i) => (
@@ -97,13 +89,13 @@ export function PeriodFlights({
       {flights.length > MAX_ROWS && (
         <Link
           href="/logbook"
-          className="mt-1 inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] text-primary transition-colors hover:bg-[var(--on-surface-fill-soft)]"
+          className="flex min-h-11 items-center justify-center gap-1 border-t-2 border-[var(--tile-gap)] text-[13px] text-primary transition-colors hover:bg-secondary/50"
         >
           All {flights.length} in logbook
           <ArrowUpRight className="h-3 w-3" />
         </Link>
       )}
-    </section>
+    </FormSection>
   )
 }
 
@@ -128,18 +120,18 @@ function FlightRow({
   const arr = getAirportDisplayCode(flight.arrivalIcao, flight.arrivalIata, airportPref)
 
   return (
-    <li className="mx-2 border-b border-border/60 last:border-b-0">
+    <li className="row-divider">
       <button
         type="button"
         onClick={() => onOpen(flight.id)}
         aria-current={selected || undefined}
         className={cn(
-          "-mx-2 flex min-h-10 w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-[var(--on-surface-fill-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex min-h-11 w-full items-center gap-2 px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-secondary/50 active:bg-secondary/50",
           selected && "bg-primary/10",
         )}
       >
         <span className={cn(dayWidth, "shrink-0 whitespace-nowrap tabular-nums text-muted-foreground")}>{day}</span>
-        <span className="w-12 shrink-0 truncate font-medium text-foreground">
+        <span className="w-13 shrink-0 truncate font-medium text-foreground">
           {flight.flightNumber || "—"}
         </span>
         {/* First column to go when the panel is narrow: at a 360px split it can

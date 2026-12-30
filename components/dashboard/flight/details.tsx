@@ -651,7 +651,7 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
       </div>
       {cabin.length > 0 && (
         <div className="@[44rem]/card:border-l @[44rem]/card:border-border/60 @[44rem]/card:pl-5">
-          <p className="mt-1.5 border-t border-border/70 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground @[44rem]/card:border-t-0">Cabin</p>
+          <p className="mt-1.5 border-t border-border/70 pt-2 text-[12px] font-medium text-muted-foreground @[44rem]/card:border-t-0">Cabin</p>
           <div className="[column-gap:2rem] [columns:17rem_2] [&>*]:break-inside-avoid">{cabin.map(line)}</div>
         </div>
       )}

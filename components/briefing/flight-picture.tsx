@@ -65,6 +65,16 @@ export function FlightPicture({ m }: { m: BriefModel }) {
   // One under the finger's line steps to the side of it.
   const cursor = x(here.min)
   const clear = (at: number) => (Math.abs(at - cursor) >= 15 ? at : at < cursor && cursor > 40 ? cursor - 15 : cursor + 15)
+  // Over the line all along its own width: beside a step the next level's line ran through it.
+  const above = (at: number) => {
+    const near = p.line.map((q) => [x(q.min), y(q.fl)] as const)
+    let top = Infinity
+    for (let i = 1; i < near.length; i++) {
+      const [x0, y0] = near[i - 1], [x1, y1] = near[i]
+      for (const px of [Math.max(x0, at - 13), Math.min(x1, at + 13)]) if (px >= x0 && px <= x1) top = Math.min(top, x1 === x0 ? Math.min(y0, y1) : y0 + ((px - x0) / (x1 - x0)) * (y1 - y0))
+    }
+    return top
+  }
   const step = p.total > 300 ? 120 : p.total > 90 ? 60 : 15
   const hours = Array.from({ length: Math.floor(p.total / step) + 1 }, (_, i) => i * step).filter((t) => x(t) < width - 18)
   const find = (clientX: number) => {
@@ -149,7 +159,7 @@ export function FlightPicture({ m }: { m: BriefModel }) {
             <path d={`M${line}L${width},${TOP + HIGH}L0,${TOP + HIGH}Z`} style={{ fill: "var(--foreground)" }} opacity={0.07} />
             <path d={`M${line}`} fill="none" strokeWidth={2.5} strokeLinejoin="round" style={{ stroke: "var(--foreground)" }} />
             {levels.map((l) => (
-              <text key={`${l.fl}:${l.at}`} x={clear(l.at)} y={y(l.fl) - 7} textAnchor="middle" className="fill-muted-foreground">
+              <text key={`${l.fl}:${l.at}`} x={clear(l.at)} y={Math.min(y(l.fl), above(clear(l.at))) - 7} textAnchor="middle" className="fill-muted-foreground">
                 {l.fl}
               </text>
             ))}

@@ -102,7 +102,7 @@ export function LogtenReviewDialog({
           the panel — the logbook's empty state sat legibly between the rows —
           and at /95 it still ghosted behind the title. */}
       <DialogContent
-        className="z-[110] flex max-h-[85vh] max-w-[calc(100%-2rem)] sm:max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-white/10 bg-card p-5 shadow-2xl sm:p-6"
+        className="z-[110] flex max-h-[85vh] max-w-[calc(100%-2rem)] sm:max-w-md flex-col gap-0 page-flat overflow-hidden rounded-3xl border-border p-5 shadow-2xl sm:p-6"
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
         backdropSlot={<RadialBlurBackdrop className="fixed inset-0 z-[106]" />}
         showCloseButton={false}
@@ -210,7 +210,7 @@ export function LogtenReviewDialog({
                   {issues.slice(0, ISSUE_PREVIEW).map((issue, index) => (
                     <li
                       key={`${issue.line}-${index}`}
-                      className="rounded-xl bg-foreground/[0.04] px-3 py-2 text-xs text-muted-foreground"
+                      className="rounded-xl bg-card px-3 py-2 text-xs text-muted-foreground"
                     >
                       {issue.line > 0 && (
                         <span className="mr-1.5 font-medium tabular-nums text-foreground/70">

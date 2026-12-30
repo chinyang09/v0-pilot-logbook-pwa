@@ -115,8 +115,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
   return (
     <div
       className={cn(
-        "rounded-xl border border-l-2 bg-card px-3 py-2 transition-colors",
-        holdsOwn ? "border-l-status-warning" : "border-l-border",
+        "rounded-xl bg-card px-3 py-2 transition-colors",
         selected && "bg-primary/10"
       )}
     >
@@ -147,9 +146,9 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
           return (
             <div
               key={row.id}
-              className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/30 px-2 py-1.5"
+              className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1.5"
             >
-              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="shrink-0 text-[13px] font-medium text-muted-foreground">
                 {flightFieldLabel(row.field ?? "")}
               </span>
               <OptionPair
