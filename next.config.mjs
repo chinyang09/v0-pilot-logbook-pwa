@@ -79,12 +79,7 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
-  eslint: {
-    // Lint is run explicitly via `pnpm lint` (CI/local), not during the
-    // production build — mirrors typescript.ignoreBuildErrors so a lint warning
-    // never blocks a deploy.
-    ignoreDuringBuilds: true,
-  },
+  agentRules: false,
   images: {
     unoptimized: true,
   },
@@ -96,6 +91,9 @@ const nextConfig = {
   // had gone to sleep in the background. Kept for the life of the page; a new
   // build arrives with the reload the update banner asks for.
   experimental: {
+    // `next dev` writes an AGENTS.md of its own into the project; CLAUDE.md is
+    // the one guide here. (With `agentRules` below.)
+    agentUpgrade: false,
     staleTimes: { dynamic: 60 * 60 * 24, static: 60 * 60 * 24 * 30 },
   },
   // PROFILE_BUILD=1 only: ship source maps so a CPU profile names functions.
@@ -228,8 +226,8 @@ const nextConfig = {
     ],
   },
   // What the tracer cannot see: the models are opened by a path computed at
-  // runtime (`@gutenye/ocr-models/node`), and the native library is loaded by
-  // the binding rather than imported.
+  // runtime (`@gutenye/ocr-models/node`), the native library is loaded by the
+  // binding rather than imported, and geo-tz opens its zone data the same way.
   outputFileTracingIncludes: {
     "/api/ocr": [
       "node_modules/.pnpm/@gutenye+ocr-models@*/node_modules/@gutenye/ocr-models/assets/ch_PP-OCRv4_det_infer.onnx",
@@ -237,9 +235,17 @@ const nextConfig = {
       "node_modules/.pnpm/@gutenye+ocr-models@*/node_modules/@gutenye/ocr-models/assets/ppocr_keys_v1.txt",
       "node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/**/*",
     ],
+    ...Object.fromEntries(
+      ["/api/timezone", "/api/submissions/airport", "/api/enrichment/batch"].map((route) => [
+        route,
+        ["node_modules/.pnpm/geo-tz@*/node_modules/geo-tz/data/timezones.geojson.geo.dat"],
+      ]),
+    ),
   },
   // Native modules and runtime-resolved model paths: loaded by Node, not bundled.
-  serverExternalPackages: ["@gutenye/ocr-models", "onnxruntime-node", "sharp"],
+  // geo-tz opens its zone data beside its own file: bundled, it looked for it
+  // in the build's folder and answered "" for every zone with a border in it.
+  serverExternalPackages: ["@gutenye/ocr-models", "geo-tz", "onnxruntime-node", "sharp"],
 };
 
 export default nextConfig;

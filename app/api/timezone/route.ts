@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server"
-import { find } from "geo-tz"
+import { find } from "geo-tz/all"
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
