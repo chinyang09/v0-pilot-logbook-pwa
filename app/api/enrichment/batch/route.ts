@@ -19,7 +19,7 @@
 import { NextResponse } from "next/server"
 import { getMongoClient } from "@/lib/mongodb"
 import { enrichAircraftFromFR24 } from "@/lib/enrichment/aircraft-enrichment"
-import { find } from "geo-tz"
+import { find } from "geo-tz/all"
 
 // Bound the function's wall clock (each FR24 call can take up to 8s).
 export const maxDuration = 60

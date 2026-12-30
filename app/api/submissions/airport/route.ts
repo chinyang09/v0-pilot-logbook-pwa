@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server"
 import { getMongoClient } from "@/lib/mongodb"
 import { validateRequestSession, assertSameOrigin } from "@/lib/auth/server/session"
-import { find } from "geo-tz"
+import { find } from "geo-tz/all"
 
 export async function POST(request: Request) {
   if (!assertSameOrigin(request)) {

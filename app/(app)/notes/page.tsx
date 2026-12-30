@@ -37,7 +37,7 @@ const blank = (icao: string): NotePlace => ({ icao, routes: [`${DEFAULT_HOME_BAS
 
 function NotesPage() {
   const notes = usePlaceNotes()
-  const { flights } = useFlights()
+  const { flights, isLoading: flightsLoading } = useFlights()
   const today = utcDayOfKey(useDayKey())
   const { selectedId, setSelectedId, setDetailContent } = useDetailPanel()
   const isDesktop = useIsDesktop()
@@ -73,9 +73,11 @@ function NotesPage() {
   useEffect(() => {
     if (!notes) return
     if (selected) setDetailContent(<PlaceNotesPanel key={selected.icao} place={selected} />)
-    else if (isDesktop && listed.length) setSelectedId(listed[0].icao, { explicit: false })
-    else setDetailContent(null)
-  }, [notes, selected, isDesktop, listed, setDetailContent, setSelectedId])
+    else if (isDesktop && listed.length) {
+      // Not off the notes alone: the next place flown leads only once the flights are read.
+      if (!flightsLoading) setSelectedId(listed[0].icao, { explicit: false })
+    } else setDetailContent(null)
+  }, [notes, flightsLoading, selected, isDesktop, listed, setDetailContent, setSelectedId])
 
   const actions = useMemo(
     () => <HeaderSearch isOpen={searching} onToggle={() => setSearching((s) => !s)} value={query} onChange={setQuery} placeholder="Place, runway, frequency…" />,

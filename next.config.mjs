@@ -226,8 +226,8 @@ const nextConfig = {
     ],
   },
   // What the tracer cannot see: the models are opened by a path computed at
-  // runtime (`@gutenye/ocr-models/node`), and the native library is loaded by
-  // the binding rather than imported.
+  // runtime (`@gutenye/ocr-models/node`), the native library is loaded by the
+  // binding rather than imported, and geo-tz opens its zone data the same way.
   outputFileTracingIncludes: {
     "/api/ocr": [
       "node_modules/.pnpm/@gutenye+ocr-models@*/node_modules/@gutenye/ocr-models/assets/ch_PP-OCRv4_det_infer.onnx",
@@ -235,9 +235,17 @@ const nextConfig = {
       "node_modules/.pnpm/@gutenye+ocr-models@*/node_modules/@gutenye/ocr-models/assets/ppocr_keys_v1.txt",
       "node_modules/.pnpm/onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-v*/linux/x64/**/*",
     ],
+    ...Object.fromEntries(
+      ["/api/timezone", "/api/submissions/airport", "/api/enrichment/batch"].map((route) => [
+        route,
+        ["node_modules/.pnpm/geo-tz@*/node_modules/geo-tz/data/timezones.geojson.geo.dat"],
+      ]),
+    ),
   },
   // Native modules and runtime-resolved model paths: loaded by Node, not bundled.
-  serverExternalPackages: ["@gutenye/ocr-models", "onnxruntime-node", "sharp"],
+  // geo-tz opens its zone data beside its own file: bundled, it looked for it
+  // in the build's folder and answered "" for every zone with a border in it.
+  serverExternalPackages: ["@gutenye/ocr-models", "geo-tz", "onnxruntime-node", "sharp"],
 };
 
 export default nextConfig;
