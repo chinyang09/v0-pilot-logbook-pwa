@@ -59,10 +59,10 @@ import { flightProgress } from "@/lib/briefing/progress"
 import { briefingChanges, bulletinFor, changesSummary, freshBulletin, latestOnRoute, prepBriefing, withBulletin, type PrepFlight } from "@/lib/briefing/prep"
 import { refreshBriefingCaches, useBriefing, useBriefingNote, useBriefingsBefore, useRouteBriefings, useStartingPick } from "@/hooks/data/use-briefings"
 import { briefingNumberChanges, confirmNumberChanges } from "@/lib/briefing/apply-aircraft"
-import { flightsOfBrief, otherNumber, otherSchedule, type OtherSchedule } from "@/lib/briefing/leg-brief"
+import { flightAhead, flightsOfBrief, otherNumber, otherSchedule, type OtherSchedule } from "@/lib/briefing/leg-brief"
 import { OfpNote, OfpNumberNote } from "@/components/ofp-note"
-import { importBriefingFiles } from "@/lib/briefing/import-files"
-import { aircraftChange, importsMessage, nextToFly, revisionSummary } from "@/lib/briefing/revision"
+import { afterImport, importBriefingFiles } from "@/lib/briefing/import-files"
+import { aircraftChange, importsMessage, revisionSummary } from "@/lib/briefing/revision"
 import { warmPdfReader } from "@/lib/utils/pdf-reader"
 import { showToast } from "@/lib/utils/undo-toast"
 import { takeSchedule } from "@/lib/utils/take-schedule"
@@ -230,11 +230,12 @@ function BriefingPage() {
         showToast(`${record.flightNumber} ${codes.route(routeRef(record.dep, record.arr))} · ${formatDay(record.date, { weekday: false })} saved · preparing from it`)
         return
       }
-      if (!failed.length) showToast(codes.text(importsMessage(saved)))
+      // Another day's packages: this flight, or the pilot's own on that route, is prepared from them.
+      const after = mine ? { id, message: importsMessage(saved) } : await afterImport(saved, id)
+      if (!failed.length) showToast(codes.text(after.message))
       // A new plan over this one: beside the list, straight to what it changed.
       if (mine?.kind === "revised" && isDesktop) setSelectedId("revision", { explicit: false })
-      const next = mine ? null : nextToFly(saved, Date.now())
-      if (next) router.replace(`/briefing?id=${encodeURIComponent(next.record.id)}`, { scroll: false })
+      if (after.id && after.id !== id) router.replace(`/briefing?id=${encodeURIComponent(after.id)}`, { scroll: false })
     } catch (e) {
       void appAlert({ title: "Briefing Not Imported", message: e instanceof Error ? e.message : "This PDF could not be read as a briefing package." })
     } finally {
@@ -383,10 +384,21 @@ function BriefingPage() {
   const title = sectors.length > 1 || !head ? "Briefing" : `${head.number} ${codes.route(routeRef(head.dep, head.arr))}`
 
   const { display } = usePreferences().preferences
+  // Another crew's, or another day's: the pilot's own on the route is a tap away.
+  const ahead = useMemo(() => (briefing && !self && !flightsLoading ? flightAhead(briefing, flights, now) : null), [briefing, self, flightsLoading, flights, now])
   const retimed = b && self && briefing ? otherSchedule(self, briefing) : null
 
   const notes = (
     <>
+      {ahead && (
+        <FormSection>
+          <NoticeRow
+            title={`Yours is ${ahead.flightNumber}, ${formatDay(dateOfBriefingId(flightBriefingId(ahead)), { weekday: false })}`}
+            line="This one is not in your logbook"
+            onClick={() => router.replace(`/briefing?id=${encodeURIComponent(flightBriefingId(ahead))}`, { scroll: false })}
+          />
+        </FormSection>
+      )}
       {b && briefing && self && otherNumber(self, briefing) && (
         <FormSection>
           <OfpNumberNote
@@ -447,6 +459,7 @@ function BriefingPage() {
               busy={busy}
               onChoose={(r) => setPick(r === "none" ? "none" : r.id === latest?.id ? null : r.id)}
               onImport={pickStart}
+              onOpen={(r) => router.push(`/briefing?id=${encodeURIComponent(r.id)}`, { scroll: false })}
             />
           )}
         </FormSection>
@@ -637,6 +650,7 @@ function StartFrom({
   busy,
   onChoose,
   onImport,
+  onOpen,
 }: {
   options: BriefingRecord[]
   /** A pick on another route, kept by id. */
@@ -647,6 +661,8 @@ function StartFrom({
   busy: boolean
   onChoose: (r: BriefingRecord | "none") => void
   onImport: () => void
+  /** The brief itself: its fuel and MCDU pages are that flight's, and not carried over. */
+  onOpen: (r: BriefingRecord) => void
 }) {
   // The last four on the route, and the chosen one wherever it is.
   const shown = options.slice(0, 4)
@@ -701,6 +717,7 @@ function StartFrom({
         onImport,
         <FileUp className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />,
       )}
+      {chosen && row("open", false, `Open ${chosen.flightNumber}'s Brief`, "Its fuel, weights and MCDU", () => onOpen(chosen), <ChevronRight className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />)}
       {row(
         "none",
         none || !chosen,

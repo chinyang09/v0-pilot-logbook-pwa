@@ -105,6 +105,8 @@ export function prepBriefing(ref: Briefing, flight: PrepFlight): Briefing {
 
 /** How long a bulletin is worth reading for another flight: a layover, not last week. */
 const BULLETIN_DAYS = 2
+/** One printed with the other, a minute apart, is the same news: the flight's own stays. */
+const NEWER_BY_MS = 3_600_000
 
 /**
  * The newest bulletin held that covers BOTH this flight's airports: the way
@@ -118,7 +120,7 @@ export function freshBulletin<T extends RouteBriefing & { data?: Briefing | null
   return candidates
     .filter((c) => !!c.data && c.id !== flight.id && [c.dep, c.arr].map((s) => s.toUpperCase()).sort().join() === ends)
     .filter((c) => c.date <= flight.date && day - Date.parse(`${c.date}T00:00:00Z`) <= BULLETIN_DAYS * 86_400_000)
-    .filter((c) => issued(c) > (than?.flight.generatedAtMs ?? 0))
+    .filter((c) => issued(c) > (than ? (than.flight.generatedAtMs ?? 0) + NEWER_BY_MS : 0))
     .reduce<T | null>((best, c) => (best && issued(best) >= issued(c) ? best : c), null)
 }
 

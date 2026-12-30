@@ -42,6 +42,27 @@ export function legBrief<T extends LegBrief>(f: LegFlight, briefs: readonly T[],
   return briefs.find((r) => sameLeg(r, f) && !flights.some((o) => numbered(o) && flightBriefingId(o) === r.id)) ?? null
 }
 
+/** This far ahead another day's package is worth preparing from by itself. */
+const AHEAD_MS = 7 * 86_400_000
+
+/**
+ * The pilot's own flight a package of ANOTHER day's is meant for: nobody in the
+ * logbook flew its leg, and the same route is ahead. The owner, 30 Dec 2026, took
+ * that day's TR982 and TR983 to prepare the next day's, and was left on a
+ * flight that is not theirs, with theirs nowhere on the page. The same number
+ * before another one on the route, then the soonest.
+ */
+export function flightAhead<T extends LegFlight>(r: LegBrief & Pick<BriefingRecord, "flightNumber">, flights: readonly T[], nowMs: number): T | null {
+  if (flightsOfBrief(r, flights).length) return null
+  const same = (f: T) => flightDigits(f.flightNumber.toUpperCase()) === flightDigits(r.flightNumber.toUpperCase())
+  const out = (f: T) => scheduledOutMs(f) ?? 0
+  return (
+    flights
+      .filter((f) => numbered(f) && !f.outTime && r.dep === f.departureIcao?.toUpperCase() && r.arr === f.arrivalIcao?.toUpperCase() && out(f) > nowMs && out(f) - nowMs < AHEAD_MS)
+      .sort((x, y) => Number(same(y)) - Number(same(x)) || out(x) - out(y))[0] ?? null
+  )
+}
+
 /** The OFP's flight number where the logbook has another for the same leg, else null. */
 export function otherNumber(f: Pick<LegFlight, "flightNumber">, r: Pick<BriefingRecord, "flightNumber"> | null | undefined): string | null {
   return r?.flightNumber && f.flightNumber && flightDigits(r.flightNumber.toUpperCase()) !== flightDigits(f.flightNumber.toUpperCase()) ? r.flightNumber : null

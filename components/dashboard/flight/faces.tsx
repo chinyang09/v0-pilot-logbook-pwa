@@ -2351,7 +2351,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           <span />
         )}
         <p className="flex shrink-0 items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
-          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)]")}>{limitSpan(r.usedMinutes)}</span>
+          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)] max-[350px]:text-[18px]")}>{limitSpan(r.usedMinutes)}</span>
           <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
         </p>
       </div>

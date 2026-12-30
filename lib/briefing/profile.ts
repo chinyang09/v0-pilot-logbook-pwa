@@ -148,6 +148,28 @@ export function flightProfile(b: Briefing): FlightProfile | null {
   return { points, line: known, firs, cruise, total, topFl: Math.max(...known.map((k) => k.fl)) }
 }
 
+/** A step this deep on the way to the top of descent is the descent begun, not a change of level (hundreds of feet). */
+const DESCENT_STEP_FL = 40
+const DESCENT_WITHIN_MIN = 40
+
+/**
+ * Where the way down begins. The plan's own top of descent, unless it files the
+ * last of the cruise as steps down to it: into Hong Kong TR982 leaves FL340 at
+ * SUKER for FL260 and FL170, and its "TOD" is seventeen minutes later at 17,000
+ * ft, which is no time to be setting up the approach (30 Dec 2026).
+ */
+export function topOfDescent(b: Briefing, p: FlightProfile | null): { min: number; toGoNm: number | null; at: string } | null {
+  const tod = b.navlog.find((x) => x.name === "TOD")
+  if (!tod) return null
+  const steps = p?.cruise ?? []
+  let i = steps.length
+  while (i > 1 && steps[i - 2].fl - steps[i - 1].fl >= DESCENT_STEP_FL) i--
+  const first = steps[i]
+  const at = first?.at ? b.navlog.find((x) => x.name === first.at) : undefined
+  // Held low for an hour is a level, not the way down.
+  return at && tod.elapsedMin - first.from <= DESCENT_WITHIN_MIN ? { min: first.from, toGoNm: at.toGoNm, at: first.at } : { min: tod.elapsedMin, toGoNm: tod.toGoNm, at: "" }
+}
+
 /**
  * The levels the plan files in METRES, by the waypoint each is taken up at (""
  * for the first): "K0828S0750 … NNX/K0848S0980" is 7,500 m, then 9,800 m at

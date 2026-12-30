@@ -80,6 +80,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route, flown either way |
+| `lib/briefing/__tests__/another-day.test.ts` | another day's package and whose flight it prepares, what there is on one runway, the descent where the filed steps begin, the call after take-off |
 | `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, a step whose points have no level printed, taxi routes and the taxiways closed (a run of them, a part, and when), OptiClimb against the TOW |
 | `lib/briefing/__tests__/runway-notes.test.ts`, `share-notes.test.ts` | the owner's own route notes read by runway: every character kept, what is no runway, the note for one runway, a designator the OFP no longer plans, the same procedure from another route; notes as a message |
 | `lib/utils/__tests__/leg-order.test.ts` | a leg late past the next one's schedule: first on the deck, in the duty, on the timeline and in the list, and the leg still to come in the FDP (13:00, not 9:55 of 10:15) |
@@ -1554,6 +1555,19 @@ passed over was not:
 | Singapore on no line of the Route page: its FIR, Jakarta's corner and SANAT within three minutes | `frequencyPlan`: clipped between two waypoints on the way home, the waypoint is home's |
 | no "Below freezing" at −1°, once the newer TAF had dropped the high already past | `freezingOver` takes the METAR as well |
 
+**Another day's packages, taken to prepare one's own** (30 Dec 2026: the owner put
+in that day's TR982 and TR983, another captain's, for theirs of the 31st).
+
+| Was | Is |
+|---|---|
+| the import opened the package's own flight, which is in nobody's logbook: no way to the pilot's own, no sectors in the header | `afterImport` (`import-files.ts`) goes to the pilot's flight on that route (`flightAhead`, `leg-brief.ts`: the same number first, a week ahead at most) and says so, "TR982, TR983 of 30 Dec saved · yours is 31 Dec". On such a brief, "Yours is TR982, 31 Dec 26"; under Preparing From, Open TR982's Brief for its fuel and MCDU |
+| three circulars on how the ILS 25R may be flown, and a company bulletin that changes a waypoint in the FMS for it, only in the ninety rows: the OFP had 07R | **On 25R** (`aboutRunway`, `significant.ts`) on Dep and Arr: the NOTAMs of the runway shown or an approach to it, and the INTAMs that name it, whichever runway the pilot takes. `relevantIntams` knows an end by its IATA code too ("IN HKG") |
+| the wind on the runway NOW, the evening before | "Forecast 1235Z: 320° 10kt · Head 4", or "favours 25" with none picked (`windAt`, the TAF's prevailing wind; from an hour ahead) |
+| top of descent at 3:10, at 17,000 ft: the plan's TOD after two filed steps down | `topOfDescent` (`profile.ts`): where those steps begin, SUKER at 2:53. A step under 4,000 ft is a change of level |
+| After take-off blank, with 120.3 kept on two routes out of Changi | `firstContactElsewhere`: what most routes out of the same airport have |
+| "DUE TO TRAFFIC, FLIGHTS TRANSITING HONG KONG FIR," in amber, for airways not flown; a chart's correction ("NOTE 1 SHOULD READ") | neither is picked (`othersFlow`) |
+| an approach drawn onto Changi's 02R on a wind alone, shut since October | `runwayShown`'s `open` |
+
 **When a runway is shut** (30 Dec 2026, every closure in the owner's register read
 at known hours). `scheduleTouches` never moved into the next year ("DEC 31
 1300-1700, JAN 01-31 1300-2300": U-Tapao OPEN on New Year's night) and could not
@@ -1698,7 +1712,7 @@ latest is uploaded"):
 | starting point | a flight with no brief shows **Prepare from** as one row, open for the rest: the briefs kept for its ROUTE (`getRouteBriefings`, off the `dep` index, newest first), the newest dated BEFORE the flight ticked by default and marked "Last flown" (`latestOnRoute` — never its own, never a later one unless picked), **Another Flight's Briefing** (imports a PDF as THAT flight's record, NOTAMs into the register, and stays on this flight), or **Nothing**. The pick is per DEVICE, in localStorage by the flight's briefing id (`useStartingPick`, `ooo:brief-from:<id>`); unpicked follows the newest |
 | what carries | `prepBriefing`: the starting brief dressed as THIS flight's — its number, date, schedule and aeroplane from the logbook, so the live weather is read over this flight's times — with the NOTAMs that ended before its scheduled OUT dropped. The same pages, less the MCDU's and the fuel, take-off and climb, which wait for this flight's brief (its aeroplane and load). The notes written there are the ROUTE's and AIRPORT's, and a NOTAM flagged there is flagged in the register, so all of it is there when the brief comes |
 | said as that flight's | everything borrowed names its owner ("TR552 had 02C · VMR6A", "From TR552's bulletin", "Route · as TR552"): it read "OFP VMR6A" and, worse, "Nothing that affects this flight" off a month-old bulletin. An old bulletin can warn, never clear: with nothing found the answer is "Not in yet" (`from` on `BriefInput`) |
-| the bulletin | the NEWEST held over the same two airports, either way round, dated the two days before (`freshBulletin`, 29 Dec 2026): a layover's return has none, and TR134's said 05L/23R at Xi'an was shut until after TR135 left. With a brief to start from it takes that one's place at the airports it covers (`withBulletin`, `BriefInput.bulletin`); with nothing, `BulletinCard` on Brief says it alone: the runways and taxiways at the flight's times, nothing "planned" (`bulletinFor`), named as that flight's, a way to its brief beside Airports |
+| the bulletin | the NEWEST by an hour or more held over the same two airports, either way round, dated the two days before (`freshBulletin`, 29 Dec 2026): a layover's return has none, and TR134's said 05L/23R at Xi'an was shut until after TR135 left. With a brief to start from it takes that one's place at the airports it covers (`withBulletin`, `BriefInput.bulletin`); with nothing, `BulletinCard` on Brief says it alone: the runways and taxiways at the flight's times, nothing "planned" (`bulletinFor`), named as that flight's, a way to its brief beside Airports |
 | nothing to start from | the same pages from the pilot's notes alone (`NotesPage`), the weather at each end live, and on Brief its forecast at the flight's times (`EndsWeather`): the night before is when it is asked |
 | top up | once the flight's brief is in, a row leads the page: "Since TR438 · 22 Nov • …" (`changesSummary`), its Changes section (`briefingChanges`) listing what differs from the starting point — route, runways, SID / STAR, cruise level, alternates, NOTAMs (by key) and INTAMs new, changed or gone. The aeroplane, fuel, weights and winds are not compared. NOTAMs the register first saw with the new brief already read NEW in its NOTAM list |
 
@@ -9375,5 +9389,8 @@ When making changes, be aware of these high-impact files:
 - Do not cut a NOTAM's headline before the thing to do in it: a frequency, an exit (`contactOn`)
 - Do not add a form with a Save without `unsaved` (and `onKeep`, writing the record alone): what was typed must not go with the panel unsaid; and do not pass it for a form that has only been opened
 - Do not show "none yet" off the rows left under the pinned ones, a "Select a …" beside an empty list, or an empty page that names a thing to do without its button
+- Do not leave a pilot on a flight that is not theirs after an import where theirs is ahead on that route (`afterImport`); and do not open a brief's own flight from an import by hand
+- Do not hold what a NOTAM or INTAM says of a runway to the one the OFP plans — `aboutRunway` for the one shown; and do not let the wind favour a runway that is shut
+- Do not take the plan's "TOD" as the start of the descent without `topOfDescent`
 - Do not cut a menu row's name for its value, or give it a chevron
 - Do not make one reading on a page wait for another that may be slow (Last Sync stood blank behind the photo reader's check)

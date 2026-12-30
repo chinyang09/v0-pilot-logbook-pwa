@@ -79,8 +79,7 @@ import { appAlert, appConfirm } from "@/lib/utils/app-alert";
 import { formatDayAt } from "@/lib/utils/date";
 import { showToast } from "@/lib/utils/undo-toast";
 import { isBriefingFile } from "@/lib/briefing/import";
-import { importBriefingFiles } from "@/lib/briefing/import-files";
-import { importsMessage, nextToFly } from "@/lib/briefing/revision";
+import { afterImport, importBriefingFiles } from "@/lib/briefing/import-files";
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings";
 import { refreshAllData } from "@/hooks/data/use-db";
 import type { Personnel } from "@/types/entities/crew.types";
@@ -399,13 +398,13 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
           onResetPicker();
           return;
         }
-        const r = nextToFly(saved, Date.now())!.record;
-        showToast(codes.text(importsMessage(saved)));
+        const { id, message } = await afterImport(saved);
+        showToast(codes.text(message));
         if (files.length === 0) {
           setBusy(false);
           onResetPicker();
           setNextPageTransition("push");
-          router.push(`/briefing?id=${encodeURIComponent(r.id)}`);
+          router.push(`/briefing?id=${encodeURIComponent(id)}`);
           return;
         }
       }

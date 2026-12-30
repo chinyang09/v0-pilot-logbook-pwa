@@ -7,6 +7,7 @@
  * them up to date with what another device wrote.
  */
 
+import { keepStartingPick, onStartingPick, startingPick } from "@/lib/briefing/starting-pick"
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 import useSWR, { mutate as globalMutate } from "swr"
 import { getBriefingNote, getFlightBriefing, getBriefingNotesByIds, getNotamRegister, getNotamsAt, getPlaceNotes, getBriefingsDated, getRouteBriefings, getRouteNotes, getBriefTrips } from "@/lib/db"
@@ -68,46 +69,16 @@ export function useBriefingsBefore(date: string | null, days = 2): BriefingRecor
   return data ?? NO_BRIEFINGS
 }
 
-/*
- * The brief a flight is prepared from, when the pilot PICKED one (another
- * flight's, or "none") — per device, by the flight's briefing id. Unpicked,
- * the page takes the last one on the route (`latestOnRoute`). "none" = start
- * from nothing.
- */
-const PICK_PREFIX = "ooo:brief-from:"
-const pickListeners = new Set<() => void>()
-const readPick = (flightId: string): string | null => {
-  if (typeof window === "undefined") return null
-  try {
-    return window.localStorage.getItem(PICK_PREFIX + flightId)
-  } catch {
-    return null
-  }
-}
-
 /** The starting point the pilot picked for this flight — a briefing id, "none", or null (not picked). */
 export function useStartingPick(flightId: string | null): [string | null, (pick: string | null) => void] {
-  const subscribe = useCallback((cb: () => void) => {
-    pickListeners.add(cb)
-    return () => {
-      pickListeners.delete(cb)
-    }
-  }, [])
   const pick = useSyncExternalStore(
-    subscribe,
-    () => (flightId ? readPick(flightId) : null),
+    onStartingPick,
+    () => (flightId ? startingPick(flightId) : null),
     () => null,
   )
   const set = useCallback(
     (next: string | null) => {
-      if (!flightId) return
-      try {
-        if (next === null) window.localStorage.removeItem(PICK_PREFIX + flightId)
-        else window.localStorage.setItem(PICK_PREFIX + flightId, next)
-      } catch {
-        // Private mode: the pick lasts as long as the page does not re-read it.
-      }
-      pickListeners.forEach((l) => l())
+      if (flightId) keepStartingPick(flightId, next)
     },
     [flightId],
   )
