@@ -11,14 +11,14 @@
  * ── Which day does an item belong to ────────────────────────────────────────
  *
  * Both tables key a row on the UTC date of its start. A pilot reads a roster in
- * the clock they have set: with Zulu on that IS the UTC date, but in local time
+ * the clock they have set: with Zulu on that IS the UTC date, but on home base's
  * a 06:00 standby in Singapore starts at 22:00Z the day before and used to sit
  * on the wrong square. So when an item has a start time, its day is the day
  * that instant falls on in the display zone; with no time (leave, a day off)
  * the stored date is the only fact there is.
  *
  * Pure: no IndexedDB, no React, and the zone is a parameter — the calendar
- * passes the device's, the tests pass their own.
+ * takes home base's, the tests pass their own.
  */
 
 import { expectedIn } from "@/lib/utils/flight-day"
@@ -27,6 +27,7 @@ import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 import { tzFormatter } from "@/lib/utils/tz-format"
+import { ymdOn } from "@/lib/utils/home-clock"
 
 export type RosterItem =
   | {
@@ -51,7 +52,7 @@ export type RosterItem =
 export interface RosterDisplayZone {
   /** Show UTC days (the app's Zulu setting). */
   zulu: boolean
-  /** IANA zone for "local"; defaults to the device's. */
+  /** IANA zone when not Zulu; home base's unless said. */
   zone?: string
 }
 
@@ -78,18 +79,10 @@ function endAfter(startMs: number | null, date: string, time: string | undefined
 
 /** YYYY-MM-DD of an instant in the display zone. */
 export function dayKeyAt(ms: number, display: RosterDisplayZone): string {
-  // UTC and the DEVICE's zone are what `Date` already computes, with no Intl
-  // formatter in the way — and this runs once per flight in the logbook when
-  // the roster first opens, where `formatToParts` per item was the largest
-  // single cost. Only a named zone needs the formatter.
-  if (display.zulu || !display.zone) {
-    const d = new Date(ms)
-    if (Number.isNaN(d.getTime())) return ""
-    const [y, m, day] = display.zulu
-      ? [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()]
-      : [d.getFullYear(), d.getMonth() + 1, d.getDate()]
-    return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-  }
+  // UTC and home base are plain arithmetic, with no Intl formatter in the way:
+  // this runs once per flight in the logbook when the roster first opens.
+  // Only another named zone needs the formatter.
+  if (display.zulu || !display.zone) return ymdOn(ms, display.zulu)
   const zone = display.zone
   const parts = tzFormatter(
     zone,

@@ -6,6 +6,7 @@
  * on the right. Shown once an import is written, and kept on the Import page.
  */
 
+import { zoneOf } from "@/lib/utils/home-clock"
 import { shownClock } from "@/lib/utils/shown-time"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { cn } from "@/lib/utils"
@@ -19,7 +20,7 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 
 function useTimes(day: string) {
   const { display } = usePreferences().preferences
-  const zone = (display?.useZuluTime ?? true) ? "UTC" : undefined
+  const zone = zoneOf(display?.useZuluTime ?? true)
   const short = { weekday: false, year: false }
   /** The start on the pilot's clock, with its day where it is not the row's (an 0600 standby starts the evening before in UTC). */
   const start = ({ startMs }: RosterItem) => {

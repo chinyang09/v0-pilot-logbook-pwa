@@ -1,9 +1,15 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
 import { buildLogbookRows, rowCoversDate } from "../logbook-rows"
 import { flightSearchFields, matchesTerms, prepareTerm } from "../logbook-search"
 import { sortFlights } from "../flight-sort"
+import { displayDayKey } from "../dashboard/currency-dots"
+import { dayKeyOfDate } from "../date"
+import { fromWall, HOME_ZONE, midnightOf, wall, ymdOn } from "../home-clock"
+import { formatInstant } from "../tz-format"
 import { shownClock, shownDay, shownHours, storedHours } from "../shown-time"
 
 const TZ = process.env.TZ
@@ -32,8 +38,6 @@ describe("a stored time and its day, on the pilot's clock", () => {
     expect(shownClock(early.date, early.outTime, local)).toBe("0635")
     expect(shownClock(early.date, early.inTime, local, early.outTime)).toBe("1041")
     expect(shownDay({ date: "2026-12-31", scheduledOut: "23:55" }, false)).toBe("2027-01-01")
-    at("America/New_York")
-    expect(shownDay({ date: "2026-12-31", outTime: "02:10" }, false)).toBe("2026-12-30")
   })
 
   it("follows the 12-hour clock, and keeps the date where no time says otherwise", () => {
@@ -45,11 +49,23 @@ describe("a stored time and its day, on the pilot's clock", () => {
     expect(shownClock("", "07:05", local)).toBe("0705")
   })
 
-  it("reads each end by its own side of a clock change", () => {
-    at("Europe/London")
-    // 25 Oct 2026: summer time ends at 0100Z.
-    expect(shownClock("2026-10-24", "23:30", local)).toBe("0030")
-    expect(shownClock("2026-10-24", "03:30", local, "23:30")).toBe("0330")
+  // "I don't need the local phone time … jumping different time zone" (31 Dec 2026).
+  it("is the same wherever the phone has landed", () => {
+    for (const zone of ["Asia/Singapore", "Asia/Seoul", "Asia/Kolkata", "America/New_York", "Pacific/Auckland", "UTC"]) {
+      at(zone)
+      expect(shownDay(early, false), zone).toBe("2026-12-31")
+      expect(shownClock(early.date, early.outTime, local), zone).toBe("0635")
+      expect(shownClock(early.date, early.inTime, { useZuluTime: false, timeFormat: "12h" }, early.outTime), zone).toBe("10:41 AM")
+      expect(formatInstant(Date.UTC(2026, 11, 30, 22, 35), local), zone).toBe("0635")
+      expect(dayKeyOfDate(new Date(Date.UTC(2026, 11, 30, 22, 35))), zone).toBe("2026-12-31|2026-12-30")
+      expect(displayDayKey(Date.UTC(2026, 11, 30, 22, 35), false), zone).toBe("2026-12-31")
+    }
+  })
+
+  it("takes an airport's own clock only where it is asked for", () => {
+    // 25 Oct 2026: summer time ends in London at 0100Z.
+    expect(shownClock("2026-10-24", "23:30", local, null, "Europe/London")).toBe("0030")
+    expect(shownClock("2026-10-24", "03:30", local, "23:30", "Europe/London")).toBe("0330")
   })
 })
 
@@ -117,5 +133,37 @@ describe("a duty edited on the pilot's own clock", () => {
         expect(storedHours(shownHours(h, false), false), `${zone} ${start}-${end}`).toEqual(h)
       }
     }
+  })
+})
+
+describe("home base's clock", () => {
+  const H = 3_600_000
+  it("reads as the zone's own rules do, back before 1982", () => {
+    const zone = new Intl.DateTimeFormat("en-GB", { timeZone: HOME_ZONE, dateStyle: "short", timeStyle: "short" })
+    const utc = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", dateStyle: "short", timeStyle: "short" })
+    for (let ms = Date.UTC(1970, 0, 1, 3); ms < Date.UTC(2040, 0, 1); ms += 211.3 * 24 * H) expect(utc.format(wall(ms, false))).toBe(zone.format(ms))
+    for (const ms of [Date.UTC(1981, 11, 31, 15, 59), Date.UTC(1981, 11, 31, 16)]) expect(utc.format(wall(ms, false))).toBe(zone.format(ms))
+  })
+  it("comes back to the instant, and opens each day at its midnight", () => {
+    for (const ms of [Date.UTC(2026, 11, 30, 16), Date.UTC(2026, 11, 30, 15, 59), Date.UTC(1975, 5, 1, 12)]) {
+      expect(fromWall(wall(ms, false).getTime(), false)).toBe(ms)
+      expect(ymdOn(midnightOf(ms, false), false)).toBe(ymdOn(ms, false))
+      expect(ymdOn(midnightOf(ms, false) - 1, false)).not.toBe(ymdOn(ms, false))
+    }
+    expect(midnightOf(Date.UTC(2026, 11, 30, 16), false)).toBe(Date.UTC(2026, 11, 30, 16))
+    expect(midnightOf(Date.UTC(2026, 11, 30, 16), true)).toBe(Date.UTC(2026, 11, 30))
+  })
+})
+
+describe("the phone's own clock", () => {
+  // Two clocks, UTC and home base's: a calendar cell is a plain local Date, an INSTANT is never read by one.
+  it("is asked for by nothing in the app", () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.name === "__tests__" || e.name === "node_modules" ? [] : e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
+      )
+    const asks = /resolvedOptions\(\)\.timeZone|\.(?:getHours|getMinutes|getTimezoneOffset|setHours|toLocaleTimeString|toLocaleDateString)\(/
+    const found = ["app", "components", "hooks", "lib"].flatMap(files).filter((f) => asks.test(readFileSync(f, "utf8")))
+    expect(found).toEqual([])
   })
 })

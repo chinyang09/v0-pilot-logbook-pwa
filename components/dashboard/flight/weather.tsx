@@ -15,6 +15,7 @@ import type * as React from "react"
 import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PlaneLanding, PlaneTakeoff, Sun } from "lucide-react"
 import { ageText, cloudLayer } from "@/lib/weather/format"
 import { hazardLine, metarConditions, type StationBrief, type StationWindow } from "@/lib/weather/brief"
+import { HOME_CLOCK, ymdOn } from "@/lib/utils/home-clock"
 import { cn } from "@/lib/utils"
 
 export interface WeatherState {
@@ -111,7 +112,7 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
       {b.metar ? (
         <>
           <p className={cn(SECTION, "flex items-baseline justify-between gap-2")} suppressHydrationWarning>
-            <span>METAR · {clock(b.metar.at)}</span>
+            <span>METAR · {named(clock(b.metar.at))}</span>
             <span className="font-medium normal-case tracking-normal">{ageText(b.metar.at, now)}</span>
           </p>
           <p className="break-words text-[12px] leading-snug text-foreground/80 tabular-nums">{b.metar.raw.replace(/^METAR /, "")}</p>
@@ -123,7 +124,7 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
         <p className={cn(SECTION, "pt-1")} suppressHydrationWarning>
           {/* With its DAYS, as the TAF writes its validity (2106/2212): a 24-hour
               TAF read "0600–0600Z", which looked like no time at all (the audit). */}
-          TAF · {tafDay(b.taf.from, clock)}/{clock(b.taf.from).replace(/Z$/, "")}–{tafDay(b.taf.to, clock)}/{clock(b.taf.to)}
+          TAF · {tafDay(b.taf.from, clock)}/{clock(b.taf.from).replace(/Z$/, "")}–{tafDay(b.taf.to, clock)}/{named(clock(b.taf.to))}
         </p>
       )}
       <div className="space-y-0.5">
@@ -168,10 +169,12 @@ export function StationWeather({ b, clock, now }: { b: StationBrief; clock: (ms:
   )
 }
 
+/** Over the report's own Zulu text, home base's clock says whose it is. */
+const named = (text: string): string => (text.endsWith("Z") ? text : `${text} ${HOME_CLOCK}`)
+
 /** The day of the month of `ms`, two digits, on the same clock as `clock` (UTC where it writes "Z"). */
 export function tafDay(ms: number, clock: (ms: number) => string): string {
-  const d = new Date(ms)
-  return String(clock(ms).endsWith("Z") ? d.getUTCDate() : d.getDate()).padStart(2, "0")
+  return ymdOn(ms, clock(ms).endsWith("Z")).slice(8)
 }
 
 /** Where the weather stands: updating, failed, or when it was last checked. */

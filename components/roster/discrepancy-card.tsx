@@ -10,7 +10,7 @@
  * (`DiscrepancyDetailPanel`).
  */
 
-import { formatDayAt, formatStamp } from "@/lib/utils/date"
+import { formatDayAt } from "@/lib/utils/date"
 import { memo } from "react"
 import type { Discrepancy, DiscrepancyType } from "@/types/entities/roster.types"
 import {
@@ -28,9 +28,6 @@ import {
   Plane,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-
-/** A card's timestamp, the app's way (`formatStamp`). */
-export const STAMP = { format: (at: Date) => formatStamp(at) }
 
 export const DISCREPANCY_TYPE_CONFIG: Record<
   DiscrepancyType,

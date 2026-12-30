@@ -6,7 +6,8 @@
  * whatever Settings › Display said: with Zulu off the calendar over it, the
  * Flight Deck and the FDP page all read 0630 on the 31st (the owner, 31 Dec
  * 2026). A time moved to another clock takes its day with it, so the two are
- * worked out together, here.
+ * worked out together, here. The other clock is HOME BASE's, never the phone's
+ * (`home-clock.ts`).
  *
  * What a day COUNTS toward (a period, a limit, a total, an export) stays on
  * the UTC date the logbook is kept by. Pure.
@@ -16,6 +17,7 @@ import type { DisplayPreferences } from "@/types/db/stores.types"
 import { formatClockDisplay, hhmmToMinutes, isValidHHMM } from "@/lib/utils/time"
 import { addDays, daysBetween } from "@/lib/utils/dashboard/currency-dots"
 import { formatInstant } from "@/lib/utils/tz-format"
+import { fromWall, wall } from "@/lib/utils/home-clock"
 import { dayKeyAt, utcInstant } from "@/lib/utils/roster/roster-days"
 
 export type ShownClock = Partial<Pick<DisplayPreferences, "useZuluTime" | "timeFormat" | "clockSeparator">>
@@ -38,7 +40,7 @@ export function shownDay(row: DatedRow, zulu: boolean): string {
  * One stored UTC time on the pilot's clock: "0435Z", "12:35", "12:35 PM"; ""
  * for a blank. `from` is the time the row's date belongs to (its OUT, a duty's
  * report): one earlier in the day than that is the next day's, which matters
- * only where the clocks change in between. `zone`: where local is, when not here.
+ * only where the clocks change in between. `zone`: an airport's own clock, where that is what is asked.
  */
 export function shownClock(date: string, hhmm: string | null | undefined, display?: ShownClock, from?: string | null, zone?: string): string {
   if (!hhmm) return ""
@@ -58,10 +60,7 @@ export interface DutyHours {
 }
 
 const DAY_MS = 86_400_000
-const localHHMM = (ms: number) => {
-  const d = new Date(ms)
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
-}
+const homeHHMM = (ms: number) => wall(ms, false).toISOString().slice(11, 16)
 
 /** The same duty read by another clock: its start moved, its days with it, its end after it. */
 function moveHours(h: DutyHours, startMs: number, endMs: number | null, day: (ms: number) => string, clock: (ms: number) => string): DutyHours {
@@ -76,7 +75,7 @@ export function shownHours(h: DutyHours, zulu: boolean): DutyHours {
   if (zulu || !isTimed(h)) return h
   const start = utcInstant(h.from, h.start)!
   const end = isValidHHMM(h.end) ? utcInstant(h.from, h.end)! + (h.end <= h.start ? DAY_MS : 0) : null
-  return moveHours(h, start, end, (ms) => dayKeyAt(ms, { zulu: false }), localHHMM)
+  return moveHours(h, start, end, (ms) => dayKeyAt(ms, { zulu: false }), homeHHMM)
 }
 
 /** What `shownHours` gave, or the pilot typed over it, back as it is stored. */
@@ -84,8 +83,18 @@ export function storedHours(h: DutyHours, zulu: boolean): DutyHours {
   if (zulu || !isTimed(h)) return h
   const at = (time: string, days: number) => {
     const [y, m, d] = h.from.split("-").map(Number)
-    return new Date(y, m - 1, d + days, Number(time.slice(0, 2)), Number(time.slice(3, 5))).getTime()
+    return fromWall(Date.UTC(y, m - 1, d + days, Number(time.slice(0, 2)), Number(time.slice(3, 5))), false)
   }
   const iso = (ms: number) => new Date(ms).toISOString()
   return moveHours(h, at(h.start, 0), isValidHHMM(h.end) ? at(h.end, h.end <= h.start ? 1 : 0) : null, (ms) => iso(ms).slice(0, 10), (ms) => iso(ms).slice(11, 16))
+}
+
+/**
+ * The UTC date to keep for a flight leaving at `out` (UTC) on `day` of the
+ * pilot's clock: 2235Z of the 31st at home is the 30th's. The day itself on
+ * Zulu, or while there is no time to move it.
+ */
+export function dateOn(day: string, out: string | null | undefined, zulu: boolean): string {
+  if (zulu || !day) return day
+  return addDays(day, daysBetween(shownDay({ date: day, outTime: out }, false), day))
 }

@@ -33,6 +33,7 @@ import { useCheckTimes } from "@/hooks/use-check-times";
 import { addScheduleEntry, deleteFlight, deleteScheduleEntry, restoreFlight, restoreScheduleEntry, updateScheduleEntry } from "@/lib/db";
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types";
 import { cn } from "@/lib/utils";
+import { HOME_CLOCK } from "@/lib/utils/home-clock";
 import { isValidHHMM } from "@/lib/utils/time";
 import { formatDay, formatDayRange, formatLocalYMD, parseYMDLocal } from "@/lib/utils/date";
 import { shownHours, storedHours } from "@/lib/utils/shown-time";
@@ -375,13 +376,13 @@ export function DutyDetailPanel({
       )}
 
       {wantsWindow && (
-        <FormSection title={`${dayCount > 1 ? "Window Each Day" : "Window"}${zulu ? " (UTC)" : ""}`}>
-          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} zone={zulu ? "UTC" : "Local"} description={atHome(utc.start, false)} required={!HOURS_OPTIONAL.has(dutyType)} />
+        <FormSection title={`${dayCount > 1 ? "Window Each Day" : "Window"}${zulu ? " (UTC)" : ` (${HOME_CLOCK})`}`}>
+          <TimeRow label="Start" value={start} onChange={(v) => set("start", v)} zone={zulu ? "UTC" : HOME_CLOCK} description={atHome(utc.start, false)} required={!HOURS_OPTIONAL.has(dutyType)} />
           <TimeRow
             label="End"
             value={end}
             onChange={(v) => set("end", v)}
-            zone={zulu ? "UTC" : "Local"}
+            zone={zulu ? "UTC" : HOME_CLOCK}
             description={atHome(utc.end, isValidHHMM(utc.start) && utc.end <= utc.start)}
             required={!HOURS_OPTIONAL.has(dutyType)}
           />

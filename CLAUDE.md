@@ -105,7 +105,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/roster/__tests__/accepted-duty.test.ts`, `lib/utils/__tests__/add-to-roster.test.ts` | a duty accepted by phone: its sectors guessed, chained and numbered, the company's code for its hours, the report kept; through the real stores — the swap, its undo, nothing written over a flown duty, the next roster's copy taking its place |
 | `lib/utils/roster/__tests__/stand-down.test.ts`, `lib/utils/__tests__/sector-picks.test.ts`, `calendar-period.test.ts` | leave onto a rostered day, on the owner's own roster: the day at HOME, a trip taken whole, never a sector flown, signed or locked; the company's codes by use; a standby's UTC date; a captain or aeroplane picked for one sector and which others are offered it, through the real stores; a calendar month or year, running and over, across New Year |
 | `lib/utils/roster/__tests__/share-roster.test.ts` | the roster for home, word for word: home's clock and today, nights away (one that lands after midnight too), unknown days, no names |
-| `lib/utils/__tests__/shown-time.test.ts` | a stored time and its day on the pilot's own clock, over midnight, New Year and a clock change; the logbook's rows and search by the day shown; a duty edited in local time stored as it was, in five zones |
+| `lib/utils/__tests__/shown-time.test.ts` | a stored time and its day on the pilot's own clock, over midnight and New Year, the same with the phone in six zones; the logbook's rows and search by the day shown; a duty edited at home base's clock stored as it was; home base's clock against the zone's own rules back to 1970; that no source file asks the phone what zone it is in |
 | `lib/utils/__tests__/logbook-search.test.ts`, `remarks.test.ts` | a search as a pilot asks it: places, approaches, what is unsigned, a day of the month, exact before contained, the hours found; the app's own bookkeeping left out of remarks |
 | `lib/utils/__tests__/station-local.test.ts`, `flight-history.test.ts`, `lib/utils/roster/__tests__/free-days.test.ts` | a report on the clock and day of where it is; what the logbook says of an airport and an aeroplane; the days off before a document goes |
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
@@ -2643,7 +2643,7 @@ and time to be more obvious … larger yet look more minimalist and classy";
 `TOP_PX` 22, `FOOT_PX` 16). The POINTER's label is one 12px line read
 time-first: the day muted ("Now" in the accent), the time in ink and bold,
 then after a hairline the OTHER clock muted — home base ("10:00 SGT") beside
-Zulu, Zulu beside local (`otherClock`, the FDP page's rule; the owner:
+Zulu, Zulu beside SGT (`otherClock`, the FDP page's rule; the owner:
 "include local base time"). The figures are graded — midnight's
 "00" in ink, the six-hourly ones firmer than the rest — and at a day a major
 there are none (the dates say it). The intervals ADAPT to the scale
@@ -5686,22 +5686,21 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   day that is not the UTC one). Five NOW buttons stood down a flight from
   last March, each offering to stamp this minute onto it. Five NOW buttons ran
   down an empty form. An empty row keeps its two columns, and where NOW is
-  offered it stands OVER THE LOCAL COLUMN (the owner's choice, Nov 2026) —
+  offered it stands OVER THE SECOND COLUMN (the owner's choice, Nov 2026) —
   the zone caption still under it, the row's height unchanged — so the
-  picker's UTC | Local switch is how an empty row is started from local
+  picker's UTC | SGT switch is how an empty row is started from home base's
   time. The two columns are one fixed width (`CLOCK_COLUMN`) with a rule
   between them: side by side at 12px a thumb meant for one landed on the
   other. The column a tap lands on LIGHTS (`data-open`, for as long as its
   picker is up), and a NOW stamp lights both columns for a moment
   (`[data-stamped]`, `clock-stamp`), so a wrong row or a wrong clock is seen
-  at once. Until the row's airport is known (`zoneKnown`) the local column is
-  captioned "Local", not a second "UTC".
+  at once.
 - **The time picker says which clock it sets, in the largest type on the
-  sheet.** A `SegmentedTabs` UTC | Local UTC+7 under the row's own name
-  ("Off"), the other clock beneath it ("= 17:00 UTC"), and the frame on the
-  selected wheel row itself (UTC / LT). Switching keeps the INSTANT (00:00
-  LT becomes 17:00 UTC) and reports back (`onFrameChange`) so the row's lit
-  column follows. With no offset there is one clock and no switch.
+  sheet.** A `SegmentedTabs` UTC | SGT under the row's own name ("Off"), the
+  other clock beneath it ("= 17:00 UTC"), and the clock on the selected wheel
+  row itself. Switching keeps the INSTANT (01:00 SGT becomes 17:00 UTC) and
+  reports back (`onFrameChange`) so the row's lit column follows. A form with a
+  clock of its own (`zone`) has the one, and no switch.
 - **Every new record names itself the same way**: New Aircraft is a
   `DetailFormPanel` like New Duty and New Currency (it was a bare scroller with
   no title), and New Airport carries the same title (`NewAirportPanel` —
@@ -5719,18 +5718,13 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   `role="button"`, `tabIndex`, Enter/Space, an accessible name), so the form
   can be driven from a keyboard. A row with its own inner button (NOW, USE)
   stops that button's keydown from bubbling to the row.
-- **A time row edits EITHER clock.** The UTC column (and the rest of the
-  row) opens the picker in UTC; the local column opens it in the airport's
-  time (`TimePicker`'s `frame`). The picker always takes and returns UTC
-  (`utcToLocal` / `localToUTC`, exact inverses at every offset, half hours
-  included) and shows the other clock live under NOW, so each checks the
-  other. Clock only — the flight's date is not moved by a local edit, the same
-  as a UTC edit. `formatTimezoneOffset` names a half-hour zone `UTC+5:30`.
-- **A time row's local column falls back to the offset the flight STORES**
-  until the airport lookup lands. Defaulting to 0 while it was pending — every
-  open on a new install, while the airport table seeds — drew the local column
-  as a second copy of UTC, and a local edit made then was stored as if it
-  were UTC.
+- **A time row has the app's TWO clocks, UTC and SGT, and edits either** (31 Dec
+  2026). The second column was each airport's own zone, so one form changed
+  clock between Out and In, and no figure on it was the one on the card. A tap
+  on the row opens the picker in the clock of Settings, on a column in that
+  column's. The picker takes and returns UTC (`utcToLocal` / `localToUTC` at
+  `HOME_OFFSET_HOURS`). "+1" stands on each column by its own midnight
+  (`nextDay`, `nextDayHome`).
 - **The form's overrides are STATE, and they follow the row.** Saves and every
   recalculation read the `manualOverrides` state, never the copy on the form
   data — so anything that changes a pin (the entry-type switch, a pin made on
@@ -6220,8 +6214,8 @@ reaches the others' screens, and skips that while its own save is pending.
 
 Every date a pilot reads is **`Fri, 27 Nov 26`** — weekday, day, month, two-
 digit year (the owner's choice, Nov 2026) — through `formatDay` (a stored
-"YYYY-MM-DD"), `formatDayAt` (an instant, on the calendar of a zone or the
-device) or `formatStamp` (when something happened: `Fri, 27 Nov 26 14:05`). Half
+"YYYY-MM-DD"), `formatDayAt` (an instant, on the calendar of a zone, home base's
+unless said) or `useStamp` (when something happened: `Fri, 27 Nov 26 0605Z`). Half
 the app read "Nov 27" and half "27 Nov": the flight form, the roster, the FDP
 page, the dashboard and the Bin each built their own `Intl.DateTimeFormat`, in
 `en-US` or `en-GB` or the device's locale.
@@ -6270,6 +6264,21 @@ Two of them are easy to conflate:
 A duration always keeps its colon regardless of the setting, because `400`
 cannot be read as four hours.
 
+**TWO CLOCKS: UTC and HOME BASE's** (`lib/utils/home-clock.ts`, 31 Dec 2026; the
+owner: "I don't need the local phone time. It will be too prone to error for
+pilot, jumping different time zone … WSSS is the home base hence SGT. And UTC").
+With Zulu off every page read the PHONE's zone, which is wherever it last landed.
+
+| | |
+|---|---|
+| Settings › Display › Time Zone | UTC (Zulu) or Home Base (SGT); stored as `useZuluTime` still |
+| `HOME_ZONE`, `HOME_CLOCK`, `HOME_OFFSET_HOURS` | the one place home is; `zoneOf(zulu)` for a formatter |
+| `wall` / `fromWall` / `midnightOf` / `ymdOn` | an instant's parts, midnight and day on the pilot's clock, and back. Never `getHours()`: a test reads the source for it |
+| named | Zulu has its Z. Home base's is said once a screen, on the timeline's pointer ("0610 SGT"), over a METAR's and TAF's own Zulu text, and in a form's title; the times under it are bare |
+| `formatInstant`, `formatDayAt`, `dayKeyAt`, `useDayKey` | home base where no zone is given |
+| a new flight's date | on SGT the Date row is the day at home, "Date (SGT)" with the UTC one under it where that differs. Its FIRST time keeps that day: 0635 on the 31st is stored 2235Z on the 30th (`dateOn`), by hand, a photo and Lookup alike (which then asks for that UTC date's flight) |
+| an airport's own time | only where it is said with the airport: "0815 at ROAH", the airport's page and card, the brief's arrival |
+
 **A stored time is SHOWN on the pilot's clock, its day with it**
 (`lib/utils/shown-time.ts`, 31 Dec 2026; the owner: "Logbook is not follow
 setting preferences. Tried changing to not using Zulu time, it stayed on Zulu").
@@ -6278,11 +6287,11 @@ had the same flight on its local day.
 
 | | |
 |---|---|
-| `shownClock(date, hhmm, display, from?)` | one stored "HH:MM" as Settings has it: Zulu, local (the phone's zone, as the Flight Deck's), 24 or 12 hours, colon or none |
+| `shownClock(date, hhmm, display, from?)` | one stored "HH:MM" as Settings has it: Zulu or home base's, 24 or 12 hours, colon or none |
 | `shownDay(row, zulu)`, `useFlightDay()` | the day a flight is ON: TR135, off blocks 1740Z on the 29th, is the 30th at 0140. Every page that names a flight's day asks it: the card, its history, crew, aircraft, Summary's list, Discrepancies, Notes, the import |
 | the list | a row's `date` is the day its card shows (`buildLogbookRows(…, zulu)`), so the calendar, a tap on a day, the year rail and the search ("31 Dec") agree with what is printed |
 | a duty's form | is in that clock too (`shownHours` / `storedHours`): 0600 on the 30th is edited so, and stored 2200Z on the 29th. "+1" is the day after on the clock it is read in |
-| stays UTC | what is stored; what a day COUNTS toward (a period, a limit, a year's total); the exports, a flight shared as text and the signer's page, which say so; the flight form, which has both clocks a row |
+| stays UTC | what is stored; what a day COUNTS toward (a period, a limit, a year's total); the exports, a flight shared as text and the signer's page, which say so; the photo check, read against a screen in UTC |
 | Zulu | 24-hour with its Z whatever the 12-hour setting (`formatInstant`): "04:35 PM" has no Z and reads as local. Settings says so |
 
 `runwayLength` (`ft` / `m`, Settings › Display › Runway Length, schema 7)
@@ -7179,7 +7188,8 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   the pointer (`legAt`: the one in progress, else the next, else the last); a
   standby or ground duty its code ("SBYC"). At rest, the next duty and its FDP
   are DIMMED — what it will ask, not a clock running now. The header carries
-  the other clock under the pointer's: SGT beside Zulu, Zulu beside local.
+  the other clock under the pointer's: SGT beside Zulu, Zulu beside SGT (which
+  the pointer names).
   Axis labels are centred ON their gridline, which starts as a tick under it. Labels are "used/limit" in the pilot's duration
   format — a duty its FDP against its maximum, a rest against its minimum —
   and only where the label FITS its own bar or rest (`fits`): zoomed out, one
@@ -7881,7 +7891,7 @@ UTC date. Three places did not know:
 | the form | a new Scheduled Out takes the date with it, the short way round the clock (`dateForRetime`; not off blocks, not a first schedule), and says so, as a typed OUT across midnight now does. It stood a day EARLIER, and the duty with it. The store does not: a lookup writes a schedule for the date it asked about |
 | what stayed behind | `RetimeNote` under Scheduled Out (`lib/utils/retime.ts`): "Report, Scheduled In and TR537 are on the old times · **Move +2:00**", Undo. Later sectors of the duty AS IT WAS, never one flown, signed, locked or moved since. The report had stood three hours before the departure, and the FDP ran from it |
 | an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. A FLOWN row prints its actual times alone, so with no schedule on both sides it is judged by when it left; with no number (the crew logbook report), by its route within three hours. `crossHydrate` pairs the two reports the same way. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
-| Date (UTC) | the day where it leaves, under it, where that is another ("Sun, 27 Dec at WSSS") |
+| Date (UTC) | the day on the other clock, under it, where that is another ("Sun, 27 Dec SGT") |
 
 ### Company Rules (Settings, 24 Dec 2026)
 
@@ -9003,7 +9013,7 @@ When making changes, be aware of these high-impact files:
 - Do not make `values.ts` throw. A corrupt cell degrades to a blank and the row parser decides whether that is fatal — that is what stops one bad line taking down a 4,000-flight migration. Keep `toDuration` and `toClock` separate too: a duration may exceed 24h, a clock time may not, and a four-figure totals row wrapping into a plausible departure time is a silent error
 
 **Formatting & chrome:**
-- Do not build a date with `toLocaleDateString` or an `Intl.DateTimeFormat` of your own — every day a pilot reads is `formatDay` / `formatDayAt` / `formatStamp` (`Fri, 27 Nov 26`), with parts dropped where there is no room, never reordered. Month-first crept back in one page at a time, through `en-US` formatters and the device locale
+- Do not build a date with `toLocaleDateString` or an `Intl.DateTimeFormat` of your own — every day a pilot reads is `formatDay` / `formatDayAt` / `useStamp` (`Fri, 27 Nov 26`), with parts dropped where there is no room, never reordered. Month-first crept back in one page at a time, through `en-US` formatters and the device locale
 - Do not drop the year of a past day because the last one flown was recent — `formatYMDShort`; and do not call twelve months "this year"
 - Do not format a clock time with `formatHHMMDisplay` — that is for durations (which always keep their colon). A point in time goes through `shownClock` / `formatInstant`; `formatClockDisplay` is only for a clock already settled (a UTC column, a wheel)
 - Do not print a stored time with a "Z" typed after it, or a flight's stored `date` as the day it was flown — `shownClock`, `shownDay`; the two together, or a local 0140 stands under the day before
@@ -9209,7 +9219,7 @@ When making changes, be aware of these high-impact files:
 - Do not parse or write the airport dataset on the main thread when a worker can — `seedFromSource` runs `airport-seed.worker.ts` (the 5.7MB `response.json()` alone was a ~500ms task on a new install's first flight open) and falls back to the page only when no worker starts. Keep `writeAirportRows` the ONE implementation both call, keep its chunking and its version-stamped-LAST rule, and keep the revision bump on the PAGE side when the worker reports done — the worker's module copy of the counter is not the one anything reads
 - Do not mount a Radix Accordion/Collapsible OPEN in a screen that opens on a tap — its content measures itself with `getBoundingClientRect` in a layout effect, which is a forced layout of the whole app in the middle of that commit (~100ms at 4× on every signed flight). A disclosure that opens with a `grid-template-rows` 0fr→1fr transition needs no measurement
 - Do not slow down `hhmmToMinutes` — it is called inside every flight sort comparator and every duty-period loop. The `H:MM`/`HH:MM` fast path reads character codes; anything else falls through to the general parse, and `hhmm-to-minutes.test.ts` pins the two to each other
-- Do not call `toLocaleDateString`/`toLocaleTimeString` per cell or per row — each call builds a new `Intl.DateTimeFormat`. Hoist a formatter to module scope (`CELL_DATE` in the roster month, `DAY_HEADING` in the agenda) or go through `tz-format.ts`. And for the device's own zone or UTC, `Date`'s getters ARE the answer — `dayKeyAt` only reaches for a formatter for a NAMED zone
+- Do not call `toLocaleDateString`/`toLocaleTimeString` per cell or per row — each call builds a new `Intl.DateTimeFormat`. Hoist a formatter to module scope (`CELL_DATE` in the roster month, `DAY_HEADING` in the agenda) or go through `tz-format.ts`. And for UTC or home base the arithmetic IS the answer (`wall`, `ymdOn`) — `dayKeyAt` only reaches for a formatter for another NAMED zone
 - Do not let a digit read from a blank (`----`) slot reach the extractors — `dropDashReads` drops a digit-bearing read below 0.75 confidence or 0.55 of the median line height. On the device engine photo 3's empty IN read as "1000"; the `device` fixtures pin it
 - Do not swap the OCR models for dynamically quantized int8 ones — measured in onnxruntime-web, recognition got slower and read none of the seven photos correctly
 - Do not recognise every detected box — the OCR pipeline reads top to bottom and STOPS at the MCDU screen's last line (`MCDU_STOP`), so the keypad (half the boxes) never reaches the recognition model. A change that sorts, filters or batches the boxes must keep that order and the drop of anything read past the stop
@@ -9456,6 +9466,9 @@ When making changes, be aware of these high-impact files:
 - Do not take the plan's "TOD" as the start of the descent without `topOfDescent`
 - Do not cut a menu row's name for its value, or give it a chevron
 - Do not make one reading on a page wait for another that may be slow (Last Sync stood blank behind the photo reader's check)
+- Do not read the phone's zone for anything a pilot reads (`getHours`, `getDate` of an INSTANT, `resolvedOptions().timeZone`, a formatter with no `timeZone`) — UTC or home base's, `home-clock.ts`; a calendar cell's plain local `Date` is not an instant. And do not put an airport's zone back as a column of the flight form
+- Do not leave an SGT time unnamed beside text that is in Zulu
+- Do not zoom the FDP timeline about its `scrollLeft` — off `centreRef`: a whole pixel is hours of a zoomed-out chart, and nine presses of − read 1810 at 1520, "On Duty" in another leg
 - Do not put a border back on a card but through `border-card-edge`, a coloured stripe down a card's side, a caption in capitals, or a sheet under a page that is not the Flight Deck, the Logbook or the brief
 - Do not write a corner on a row of a list: `--tile-corner`, by its place (`tile-stack`, `data-tile-row`); and a preview that grows out of a row starts from the row's own corners (`cornerOf`)
 - Do not animate a pull with anything but the scroller's own transform, or ask the browser's name for it: a bounce of its own shows in `scrollTop`

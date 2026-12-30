@@ -1,6 +1,7 @@
 "use client"
 
 import { useFlightDay } from "@/hooks/use-flight-day"
+import { wall } from "@/lib/utils/home-clock"
 import { findEntries, flightSearchFields, matchesTerms, prepareTerm, searchMinutes, squashFields, type SearchKnowledge } from "@/lib/utils/logbook-search"
 import { crewCardResolver } from "@/lib/utils/crew-history"
 import { countryName } from "@/lib/utils/country-name"
@@ -146,8 +147,8 @@ export default function LogbookPage() {
     window.history.replaceState({}, "", url.toString())
   }, [])
   const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date()
-    return { year: now.getFullYear(), month: now.getMonth() }
+    const now = wall(Date.now(), false)
+    return { year: now.getUTCFullYear(), month: now.getUTCMonth() }
   })
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")

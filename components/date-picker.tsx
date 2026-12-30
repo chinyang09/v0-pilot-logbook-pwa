@@ -7,6 +7,7 @@ import { WheelSheet } from "@/components/ui/wheel-sheet"
 import { WHEEL_FILL, wheelClassNames } from "@/components/ui/wheel-styles"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useLeaveThen } from "@/hooks/use-exit-presence"
+import { wall } from "@/lib/utils/home-clock"
 import { formatDay } from "@/lib/utils/date"
 
 interface DatePickerProps {
@@ -36,10 +37,10 @@ function toYMD(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
 }
 
-/** Today, on the device's calendar — or in UTC, for a date that is kept in UTC (a flight's). */
+/** Today at home base — or in UTC, for a date that is kept in UTC (a flight's). */
 function todayParts(utc: boolean): [number, number, number] {
-  const now = new Date()
-  return utc ? [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()] : [now.getFullYear(), now.getMonth(), now.getDate()]
+  const now = wall(Date.now(), utc)
+  return [now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()]
 }
 
 // Generate month options
@@ -65,7 +66,7 @@ export function DatePicker({
 }: DatePickerProps) {
   const [day, setDay] = useState(1)
   const [month, setMonth] = useState(0)
-  const [year, setYear] = useState(new Date().getFullYear())
+  const [year, setYear] = useState(() => todayParts(utc)[0])
 
   // The wheel spans the window around THIS year AND the year being edited. A
   // fixed five-back/four-ahead window had no row for a migrated 2011 flight's
@@ -73,7 +74,7 @@ export function DatePicker({
   // passport expiring in 2034. Back, it reaches a whole career (70 years):
   // a pilot back-filling a paper logbook enters flights from decades ago, and
   // five years left them no way to type one in at all.
-  const currentYear = new Date().getFullYear()
+  const currentYear = todayParts(utc)[0]
   const initialYear = Number.parseInt(initialDate.slice(0, 4), 10)
   const years = useMemo(() => {
     const from = Math.min(currentYear, Number.isNaN(initialYear) ? currentYear : initialYear) - pastYears

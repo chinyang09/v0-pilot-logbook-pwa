@@ -148,10 +148,9 @@ export function usePilotStatus(
   // ticking in the countdown are read straight off `now` by the component.
   const nowMinute = Math.floor(now / 60_000)
 
-  const zone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
   const formatClock = useMemo(
-    () => (ms: number) => formatInstant(ms, display, zone),
-    [display, zone],
+    () => (ms: number) => formatInstant(ms, display),
+    [display],
   )
 
   // Rest belongs to the DUTY state, not the currency grid — it is a property

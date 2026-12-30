@@ -15,6 +15,8 @@
  * Nothing here stops a save — a pilot can be mid-entry, and the record is theirs.
  */
 
+import { HOME_OFFSET_HOURS } from "@/lib/utils/home-clock"
+
 export type OooiField = "outTime" | "offTime" | "onTime" | "inTime"
 
 export const OOOI_FIELDS: readonly OooiField[] = ["outTime", "offTime", "onTime", "inTime"]
@@ -36,6 +38,8 @@ const clock = (t?: string | null): number | null => {
 export interface OooiCheck {
   /** Times that fall on the day AFTER the first time entered (OUT, as a rule). */
   nextDay: Partial<Record<OooiField, true>>
+  /** The same at home base, whose midnight is another. */
+  nextDayHome: Partial<Record<OooiField, true>>
   /** The first time out of order, and the time it should follow. */
   outOfOrder: { field: OooiField; after: OooiField; message: string } | null
   /** OUT to IN, in minutes, when both are in. */
@@ -54,7 +58,7 @@ export function checkOooi(times: Partial<Record<OooiField, string | null | undef
   const present = OOOI_FIELDS.map((f) => ({ f, m: clock(times[f]) })).filter(
     (x): x is { f: OooiField; m: number } => x.m !== null,
   )
-  const result: OooiCheck = { nextDay: {}, outOfOrder: null, blockMinutes: null, longBlock: false }
+  const result: OooiCheck = { nextDay: {}, nextDayHome: {}, outOfOrder: null, blockMinutes: null, longBlock: false }
   if (present.length === 0) return result
   const anchor = present[0].m
   let prev: { f: OooiField; rel: number } | null = null
@@ -63,6 +67,7 @@ export function checkOooi(times: Partial<Record<OooiField, string | null | undef
     const r = (m - anchor + DAY) % DAY
     rel[f] = r
     if (anchor + r >= DAY) result.nextDay[f] = true
+    if (((anchor + HOME_OFFSET_HOURS * 60) % DAY) + r >= DAY) result.nextDayHome[f] = true
     if (prev && r < prev.rel && !result.outOfOrder) {
       result.outOfOrder = { field: f, after: prev.f, message: `Before ${LABEL[prev.f]} · check` }
     }

@@ -29,7 +29,7 @@ import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
-import { formatStamp } from "@/lib/utils/date"
+import { useStamp } from "@/hooks/use-stamp"
 import { cn } from "@/lib/utils"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import {
@@ -339,6 +339,7 @@ const FeedbackRow = memo(function FeedbackRow({
   /** A sent report swipes away (`remove`); one still waiting to send does not. */
   onRemove?: (report: FeedbackItem) => void
 }) {
+  const stamp = useStamp()
   const Icon = KIND_ICON[report.kind] ?? Bug
   const replied = "messages" in report && hasUnansweredReply(report)
   // The section already says Open or Done; the row says only what it does not.
@@ -366,7 +367,7 @@ const FeedbackRow = memo(function FeedbackRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-medium leading-snug text-foreground">{report.title}</span>
         <span className="block truncate text-xs text-muted-foreground">
-          {FEEDBACK_KIND_LABEL[report.kind]} · {report.area} · {formatStamp(report.writtenAt)}
+          {FEEDBACK_KIND_LABEL[report.kind]} · {report.area} · {stamp(report.writtenAt)}
         </span>
       </span>
       <span
@@ -410,6 +411,7 @@ function FeedbackDetail({
   onRemove: (item: FeedbackItem) => void
 }) {
   const sentItem = "status" in report ? report : null
+  const stamp = useStamp()
   const [followUp, setFollowUp] = useState("")
   const [busy, setBusy] = useState<null | "message" | "complete" | "reopen">(null)
   const [error, setError] = useState<string | null>(null)
@@ -442,9 +444,9 @@ function FeedbackDetail({
             ? FEEDBACK_STATUS_MEANING[sentItem.status]
             : "Sends once you're online."}
         </p>
-        <ReadOnlyRow label="Written" value={formatStamp(report.writtenAt)} />
+        <ReadOnlyRow label="Written" value={stamp(report.writtenAt)} />
         {sentItem && sentItem.updatedAt > sentItem.createdAt + 60_000 && (
-          <ReadOnlyRow label="Last Activity" value={formatStamp(sentItem.updatedAt)} />
+          <ReadOnlyRow label="Last Activity" value={stamp(sentItem.updatedAt)} />
         )}
       </FormSection>
 
@@ -459,12 +461,12 @@ function FeedbackDetail({
           {sentItem.messages.map((m) =>
             m.event ? (
               <p key={m.id} className="row-divider relative px-4 py-2.5 text-xs text-muted-foreground">
-                {m.from === "pilot" ? "You" : "Updated"}: {m.text} · {formatStamp(m.at)}
+                {m.from === "pilot" ? "You" : "Updated"}: {m.text} · {stamp(m.at)}
               </p>
             ) : (
               <div key={m.id} className="row-divider relative px-4 py-3">
                 <p className={cn("text-xs font-medium", m.from === "team" ? "text-primary" : "text-muted-foreground")}>
-                  {m.from === "team" ? "Reply" : "You"} · {formatStamp(m.at)}
+                  {m.from === "team" ? "Reply" : "You"} · {stamp(m.at)}
                 </p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-foreground">{m.text}</p>
               </div>

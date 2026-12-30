@@ -14,6 +14,7 @@
 "use client"
 
 import { useState } from "react"
+import { useStamp } from "@/hooks/use-stamp"
 import { useRouter } from "next/navigation"
 import { Check } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
@@ -34,7 +35,6 @@ import {
   DISCREPANCY_TYPE_CONFIG,
   RESOLUTION_LABELS,
   SEVERITY_CONFIG,
-  STAMP,
 } from "./discrepancy-card"
 
 /** Key the panel on the note's id, so a different note starts a fresh form. */
@@ -53,6 +53,7 @@ export function DiscrepancyDetailPanel({
   onClose: () => void
 }) {
   const router = useRouter()
+  const stamp = useStamp()
   const choices = noteChoices(discrepancy, flight)
   // The first stands until another is chosen — and again if the one chosen
   // stops being offered (the flight was signed or changed under the panel).
@@ -113,7 +114,7 @@ export function DiscrepancyDetailPanel({
         {discrepancy.field && <ReadOnlyRow label="Field" value={flightFieldLabel(discrepancy.field)} />}
         {discrepancy.scheduleValue && <ReadOnlyRow label="Company" value={String(discrepancy.scheduleValue)} />}
         {discrepancy.logbookValue && <ReadOnlyRow label="Logbook" value={String(discrepancy.logbookValue)} />}
-        <ReadOnlyRow label="Noted" value={STAMP.format(new Date(discrepancy.createdAt))} />
+        <ReadOnlyRow label="Noted" value={stamp(discrepancy.createdAt)} />
       </FormSection>
 
       {discrepancy.flightLogId && (
@@ -163,7 +164,7 @@ export function DiscrepancyDetailPanel({
             value={discrepancy.resolvedBy ? RESOLUTION_LABELS[discrepancy.resolvedBy] : "Resolved"}
           />
           {discrepancy.resolvedAt != null && (
-            <ReadOnlyRow label="On" value={STAMP.format(new Date(discrepancy.resolvedAt))} />
+            <ReadOnlyRow label="On" value={stamp(discrepancy.resolvedAt)} />
           )}
           {discrepancy.resolutionNotes && <ReadOnlyRow label="Notes" value={discrepancy.resolutionNotes} />}
         </FormSection>

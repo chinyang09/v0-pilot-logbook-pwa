@@ -14,6 +14,7 @@
 import type { LegalityModel, Requirement, RequirementState } from "./legality"
 import type { DutyStatus } from "./duty-status"
 import { PIC_FDP_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
+import { HOME_ZONE } from "@/lib/utils/home-clock"
 import { tzFormatter } from "@/lib/utils/tz-format"
 
 /**
@@ -83,18 +84,12 @@ function hoursMinutes(minutes: number): string {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`
 }
 
-let localZone: string | undefined
-/** The device's zone, resolved once (resolving it builds a formatter). */
-function deviceZone(): string {
-  return (localZone ??= Intl.DateTimeFormat().resolvedOptions().timeZone)
-}
-
 function clock(ms: number, tz?: string): string {
   const d = new Date(ms)
   try {
     // One cached formatter per zone (`tz-format`): this runs for every
     // headline the model builds, once a minute.
-    return tzFormatter(tz ?? deviceZone(), {
+    return tzFormatter(tz ?? HOME_ZONE, {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",

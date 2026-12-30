@@ -1,6 +1,8 @@
 "use client";
 
-import { shownClock, type ShownClock } from "@/lib/utils/shown-time";
+import { HOME_CLOCK, HOME_OFFSET_HOURS, ymdOn } from "@/lib/utils/home-clock";
+import { dateOn, shownClock, shownDay, type ShownClock } from "@/lib/utils/shown-time";
+import { utcInstant } from "@/lib/utils/roster/roster-days";
 import { ClockText } from "@/components/ui/clock-text";
 import { formatInstant } from "@/lib/utils/tz-format";
 import { useFlightDay } from "@/hooks/use-flight-day";
@@ -99,7 +101,6 @@ import {
   formatClockDisplay,
   formatTimeShort,
   utcToLocal,
-  formatTimezoneOffset,
   getCurrentTimeUTC,
   isValidHHMM,
   hhmmToMinutes,
@@ -432,7 +433,6 @@ const PILOT_ROLE_OPTIONS = (authority: Parameters<typeof roleLabel>[1]): Array<M
   PILOT_ROLES.map((role) => ({ value: role, label: roleLabel(role, authority) }));
 
 /** Where a simulator session is taken to be: its record names no place. */
-const HOME_ZONE = "Asia/Singapore";
 
 const APPROACH_TYPES = ["ILS", "LOC", "VOR", "NDB", "RNAV", "RNP", "GLS", "Visual", "Circling"];
 
@@ -641,23 +641,29 @@ async function reportedFor(flight: Pick<FlightLog, "id" | "date" | "scheduledOut
   return lead.id === self.id ? null : lead.flightNumber || "the first sector";
 }
 
+/** Beside a time that is the day after the OUT's, on the clock of its column. */
+const NEXT_DAY = (
+  <span aria-hidden className="pointer-events-none absolute -right-1.5 top-0 text-[11px] font-semibold leading-none text-primary">
+    +1
+  </span>
+);
+
 /** The UTC date `n` days from `ymd`. */
 const utcDay = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 function TimeRow({
   label,
   utcValue,
-  timezoneOffset,
   onTap,
   onNow,
   showNow = true,
   nextUp = false,
   clockSeparator = "colon",
   derivedValue,
-  zoneKnown = true,
   openFrame = null,
   tracked,
   nextDay = false,
+  nextDayHome = false,
   note,
 }: {
   label: string;
@@ -667,6 +673,8 @@ function TimeRow({
    * block with nothing on screen to say why).
    */
   nextDay?: boolean;
+  /** The same at home base, over the second column. */
+  nextDayHome?: boolean;
   /**
    * A line under the label that asks for a look: a time out of order
    * ("Before Off · check", a warning) or one a photo read was unsure of
@@ -683,14 +691,7 @@ function TimeRow({
    */
   tracked?: TrackedState;
   utcValue: string;
-  timezoneOffset: number;
-  /**
-   * The airport is known. Before it is, the offset is a 0 that means nothing,
-   * and the local column would read "UTC" beside the UTC one — two identical
-   * columns. It says "Local" instead.
-   */
-  zoneKnown?: boolean;
-  onTap: (frame: "utc" | "local") => void;
+  onTap: (frame: "utc" | "home") => void;
   onNow?: () => void;
   showNow?: boolean;
   /**
@@ -707,21 +708,20 @@ function TimeRow({
    */
   derivedValue?: string;
   /** This row's picker is open, in that clock: its column stays lit. */
-  openFrame?: "utc" | "local" | null;
+  openFrame?: "utc" | "home" | null;
 }) {
-  const tzLabel = zoneKnown ? formatTimezoneOffset(timezoneOffset) : "Local";
   // A tracked time held back stands in the row, muted, as a derived one does.
   const derived = derivedValue || (tracked?.state === "pending" ? tracked.value : undefined);
   const hasValue = isValidHHMM(utcValue);
   const hasDerived = !hasValue && isValidHHMM(derived || "");
-  // A derived value is in force, so its local time is shown beside it (muted,
+  // A derived value is in force, so its time at home base is shown beside it (muted,
   // like the UTC) rather than NOW — the Report row read "20:55 UTC | NOW"
   // under rows that each carried both clocks.
   const { display } = usePreferences().preferences;
-  const localValue = utcToLocal(hasValue ? utcValue : hasDerived ? derived! : "", timezoneOffset);
-  // NOW sits OVER the local column while the row is empty (the owner's
+  const homeValue = utcToLocal(hasValue ? utcValue : hasDerived ? derived! : "", HOME_OFFSET_HOURS);
+  // NOW sits OVER the second column while the row is empty (the owner's
   // choice): the row keeps its height and its two columns, and the picker's
-  // UTC | Local switch is how an empty row is started from local time.
+  // UTC | SGT switch is how an empty row is started from home base's.
   const nowInPlace = showNow && !hasValue && !hasDerived;
   // A stamp lights both columns for a moment, so it is plain WHICH row took
   // the time — four rows of clocks, and a NOW tapped on the wrong one looked
@@ -739,7 +739,7 @@ function TimeRow({
     // the same action from a keyboard.
     <div
       className="flex items-center justify-between py-3 px-4 row-divider cursor-pointer"
-      onClick={() => onTap("utc")}
+      onClick={() => onTap(display.useZuluTime ? "utc" : "home")}
     >
       {note ? (
         <span className="flex flex-col">
@@ -771,11 +771,7 @@ function TimeRow({
           {...clockColumn(() => onTap("utc"), `${label}, ${shown} UTC${hasValue && nextDay ? ", next day" : ""}`, openFrame === "utc")}
           {...(stamped ? { "data-stamped": "" } : {})}
         >
-          {hasValue && nextDay && (
-            <span aria-hidden className="pointer-events-none absolute -right-1.5 top-0 text-[11px] font-semibold leading-none text-primary">
-              +1
-            </span>
-          )}
+          {hasValue && nextDay && NEXT_DAY}
           <span className={valueClass}>
             {hasValue
               ? formatClockDisplay(utcValue, clockSeparator)
@@ -805,24 +801,25 @@ function TimeRow({
             >
               NOW
             </Button>
-            <span className="text-xs text-muted-foreground">{tzLabel}</span>
+            <span className="text-xs text-muted-foreground">{HOME_CLOCK}</span>
           </div>
         ) : (
           <div
             key={`l${stamped}`}
             {...clockColumn(
-              () => onTap("local"),
-              `${label}, ${hasValue || hasDerived ? localValue : "not set"} ${tzLabel}`,
-              openFrame === "local",
+              () => onTap("home"),
+              `${label}, ${hasValue || hasDerived ? homeValue : "not set"} ${HOME_CLOCK}${hasValue && nextDayHome ? ", next day" : ""}`,
+              openFrame === "home",
             )}
             {...(stamped ? { "data-stamped": "" } : {})}
           >
+            {hasValue && nextDayHome && NEXT_DAY}
             <span className={valueClass}>
               {hasValue || hasDerived
-                ? <ClockText text={shownClock("2000-01-01", localValue, { ...display, useZuluTime: false }, null, "UTC")} />
+                ? <ClockText text={shownClock("2000-01-01", homeValue, { ...display, useZuluTime: false }, null, "UTC")} />
                 : formatClockDisplay("--:--", clockSeparator, "--:--")}
             </span>
-            <span className="text-xs text-muted-foreground">{tzLabel}</span>
+            <span className="text-xs text-muted-foreground">{HOME_CLOCK}</span>
           </div>
         )}
       </div>
@@ -1091,8 +1088,8 @@ function FlightFormImpl({
   const [, setIsSubmitting] = useState(false);
   const [activeTimePicker, setActiveTimePicker] = useState<string | null>(null);
   // Which clock the picker edits — the row's UTC column or its local one.
-  const [timePickerFrame, setTimePickerFrame] = useState<"utc" | "local">("utc");
-  const openTimePicker = useCallback((field: keyof FlightLog, frame: "utc" | "local") => {
+  const [timePickerFrame, setTimePickerFrame] = useState<"utc" | "home">("utc");
+  const openTimePicker = useCallback((field: keyof FlightLog, frame: "utc" | "home") => {
     setTimePickerFrame(frame);
     setActiveTimePicker(field);
   }, []);
@@ -1265,33 +1262,16 @@ function FlightFormImpl({
     formData.outTime || formData.scheduledOut
   );
 
-  // The airport's zone when it is known; until then the offset the flight
-  // already carries. Defaulting to 0 while the lookup was pending — every
-  // open on a new install, while the airport table seeds — showed the local
-  // column as a second copy of UTC, and a local edit made then was stored as
-  // if it were UTC.
-  // A simulator session names no airport, and its stored offset is the 0 that
-  // stands for none: its local column read 02:30 for a 10:30 start, and a time
-  // set in local was stored as if it were UTC (Dec 2026). It is at base.
-  const atBase = isSimulatorEntry(formData) && !formData.departureIcao && !formData.arrivalIcao;
-  const depTimezone = useMemo(
-    () => (depAirport?.tz ? offsetOn(depAirport.tz, depInstant) : atBase ? offsetOn(HOME_ZONE, depInstant) : formData.departureTimezone ?? 0),
-    [depAirport, depInstant, formData.departureTimezone, atBase]
-  );
-  // The day it leaves where it leaves from, when that is not the UTC one: a
-  // morning departure entered in local time on the local date is a day out, and
-  // nothing on the form said so.
-  const localDay = useMemo(() => {
-    const at = flightInstantMs(formData.date || "", formData.outTime || formData.scheduledOut);
-    if (at === null || !formData.departureIcao || !(formData.outTime || formData.scheduledOut)) return undefined;
-    const there = at + depTimezone * 3_600_000;
-    if (new Date(there).toISOString().slice(0, 10) === formData.date) return undefined;
-    return `${formatDayAt(there, "UTC", { year: false })} at ${getAirportDisplayCode(formData.departureIcao, formData.departureIata, preferences.display.airportIdentifier)}`;
-  }, [formData.date, formData.outTime, formData.scheduledOut, formData.departureIcao, formData.departureIata, depTimezone, preferences.display.airportIdentifier]);
-  const arrTimezone = useMemo(
-    () => (arrAirport?.tz ? offsetOn(arrAirport.tz, arrInstant) : atBase ? offsetOn(HOME_ZONE, arrInstant) : formData.arrivalTimezone ?? 0),
-    [arrAirport, arrInstant, formData.arrivalTimezone, atBase]
-  );
+  // Its day on the OTHER of the two clocks, where that is another day: 2235Z
+  // on the 30th is the 31st at home, and nothing on the form said so.
+  const zulu = preferences.display.useZuluTime;
+  const shownDate = shownDay(formData as FlightLog, zulu);
+  const otherDay = useMemo(() => {
+    const at = utcInstant(formData.date || "", formData.outTime || formData.scheduledOut);
+    if (at === null) return undefined;
+    const other = ymdOn(at, !zulu);
+    return other === shownDate ? undefined : `${formatDay(other, { year: false })} ${zulu ? HOME_CLOCK : "UTC"}`;
+  }, [formData.date, formData.outTime, formData.scheduledOut, shownDate, zulu]);
   // For the effect that names a newly chosen airport: it runs on the airport, not on every time typed.
   const depInstantRef = useRef(depInstant);
   const arrInstantRef = useRef(arrInstant);
@@ -1909,15 +1889,17 @@ function FlightFormImpl({
     owned: {},
   }));
   const applyLookup = useCallback(
-    (s: FlightSuggestion, overwrite = false) => {
+    (s: FlightSuggestion, asked = s.date, overwrite = false) => {
       const prev = formDataRef.current;
       // An answer that lands after the pilot moved on — another number,
       // another date, another flight open — is not about this record.
-      if (prev.date !== s.date || !sameFlightNumber(prev.flightNumber, s.flightNumber, airline)) return;
+      if (prev.date !== asked || !sameFlightNumber(prev.flightNumber, s.flightNumber, airline)) return;
       const previous = lookupOwned.id === prev.id ? lookupOwned.owned : EMPTY_OWNED;
-      const { patch } = lookupPatch(prev, s, previous, { overwrite });
-      setLookupOwned({ id: prev.id, owned: ownedAfter(prev, previous, patch) });
-      if (Object.keys(patch).length) setFormData((current) => ({ ...current, ...patch }));
+      // Its own UTC date: on SGT the day asked can be the one before (`dateOn`).
+      const dated = { ...prev, date: s.date };
+      const { patch } = lookupPatch(dated, s, previous, { overwrite });
+      setLookupOwned({ id: prev.id, owned: ownedAfter(dated, previous, patch) });
+      if (Object.keys(patch).length || asked !== s.date) setFormData((current) => ({ ...current, ...patch, date: s.date }));
     },
     [lookupOwned, airline]
   );
@@ -1937,8 +1919,10 @@ function FlightFormImpl({
     // the previous lookup wrote belongs to the previous number, not this one.
     const ownOut =
       lookupOwned.id === formData.id && lookupOwned.owned.scheduledOut === formData.scheduledOut ? undefined : formData.scheduledOut;
-    void flightLookup.run(number, formData.date || "", ownOut);
-  }, [airline, flightLookup, formData.date, formData.flightNumber, formData.id, formData.scheduledOut, lookupOwned, updateField]);
+    // With no time on it yet the date is the day at home: 2235Z on it is the UTC day before's flight.
+    const untimed = !formData.outTime && !formData.scheduledOut;
+    void flightLookup.run(number, formData.date || "", ownOut, untimed ? (day, out) => dateOn(day, out, zulu) : undefined);
+  }, [zulu, formData.outTime, airline, flightLookup, formData.date, formData.flightNumber, formData.id, formData.scheduledOut, lookupOwned, updateField]);
   // The status line speaks for the number and date it was asked about; once
   // either changes it has nothing to say until the pilot asks again.
   const lookupState =
@@ -2023,6 +2007,12 @@ function FlightFormImpl({
     if (data.outTime) {
       updateField("outTime", data.outTime);
     }
+    // Its first time: the date so far is the day at home the pilot chose.
+    const first = schedule.scheduledOut || data.outTime;
+    if (first && !prev.outTime && !prev.scheduledOut) {
+      const day = dateOn(prev.date || "", first, zulu);
+      updateField("date", schedule.scheduledOut && data.outTime ? dateForOut({ date: day, scheduledOut: schedule.scheduledOut }, data.outTime) : day);
+    }
     if (data.offTime) {
       updateField("offTime", data.offTime);
     }
@@ -2043,7 +2033,7 @@ function FlightFormImpl({
     if (timesCount > 0) {
       setFormData((cur) => ({ ...cur, ...(markTrackedConfirmed(cur as FlightLog, Date.now()) ?? {}) }));
     }
-  }, [updateField]);
+  }, [updateField, zulu]);
 
   // Mark manual override
   const markManualOverride = useCallback(
@@ -2066,7 +2056,7 @@ function FlightFormImpl({
         x.departureIcao && x.arrivalIcao
           ? `${getAirportDisplayCode(x.departureIcao, x.departureIata, airportPref)}–${getAirportDisplayCode(x.arrivalIcao, x.arrivalIata, airportPref)}`
           : "",
-        x.date ? formatDay(x.date) : "",
+        x.date ? formatDay(shownDay(x, zulu)) : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -2081,12 +2071,13 @@ function FlightFormImpl({
       title: title(f),
       tracked: t ? { outTime: t.outTime, offTime: t.offTime, onTime: t.onTime, inTime: t.inTime } : undefined,
       movesTo: (out) => {
-        const d = dateForOut(f, out, read.scheduledOut || f.scheduledOut);
-        return d && d !== f.date ? formatDay(d) : null;
+        const sched = read.scheduledOut || f.scheduledOut;
+        const d = shownDay({ date: f.outTime || sched ? dateForOut(f, out, sched) : dateOn(f.date, out, zulu), outTime: out }, zulu);
+        return d && d !== shownDay(f, zulu) ? formatDay(d) : null;
       },
       other: other ? { id: other.id, name: other.flightNumber || "another flight", title: title(other) } : undefined,
     };
-  }, [airportPref]);
+  }, [airportPref, zulu]);
   // The photo is of another flight: handed to that one's form, which the check
   // opens (`photo-review.tsx`), to be checked there.
   const photoToOther = useCallback((flightId: string, read: ReadPhoto) => askPhotoFor(flightId, null, Date.now(), read), []);
@@ -2561,12 +2552,17 @@ function FlightFormImpl({
         // the flight's date with it — said, as NOW says it.
         const row = formDataRef.current as FlightLog;
         if (activeTimePicker === "scheduledOut" && time !== row.scheduledOut) rememberTimes(row);
+        // Said where the day the pilot READS moved: 0750 to 0810 at home is
+        // two UTC dates and one morning.
         const onDay = (day: string) => {
           if (!day || day === row.date) return;
           updateField("date", day);
-          showToast(`Flight date is now ${formatDay(day)}`);
+          const now = shownDay({ date: day, outTime: activeTimePicker === "outTime" ? time : row.outTime, scheduledOut: activeTimePicker === "scheduledOut" ? time : row.scheduledOut }, zulu);
+          if (now !== shownDay(row, zulu)) showToast(`Flight date is now ${formatDay(now)}`);
         };
-        if (activeTimePicker === "outTime") onDay(dateForOut(row, time));
+        // The flight's first time: the date so far is the day the pilot chose.
+        if ((activeTimePicker === "outTime" || activeTimePicker === "scheduledOut") && !row.outTime && !row.scheduledOut) onDay(dateOn(row.date, time, zulu));
+        else if (activeTimePicker === "outTime") onDay(dateForOut(row, time));
         // A way back is never retimed to before its way out was in.
         else if (activeTimePicker === "scheduledOut")
           void userDb.flights
@@ -2587,7 +2583,7 @@ function FlightFormImpl({
         if (next) setActiveTimePicker(next);
       }
     },
-    [activeTimePicker, updateField, markManualOverride]
+    [activeTimePicker, updateField, markManualOverride, zulu]
   );
 
   // NOW stamps the clock as it reads this minute, so it belongs to a flight
@@ -2616,12 +2612,13 @@ function FlightFormImpl({
       // date (`nowStampPatch`, the Flight Deck's own rule), and a day that
       // moves under a tap is said, never silent.
       const today = new Date().toISOString().slice(0, 10);
-      const was = formDataRef.current.date;
-      if (was === today) return;
+      const row = formDataRef.current as FlightLog;
+      if (row.date === today) return;
       updateField("date", today);
-      if (was) showToast(`Flight date is now ${formatDay(today)}`);
+      const day = shownDay({ date: today, outTime: now }, zulu);
+      if (row.date && day !== shownDay(row, zulu)) showToast(`Flight date is now ${formatDay(day)}`);
     },
-    [updateField]
+    [updateField, zulu]
   );
   // The form knows where the flight is in its own sequence: the first of
   // OUT / OFF / ON / IN still blank is the one that happens next.
@@ -2835,20 +2832,6 @@ function FlightFormImpl({
     []
   );
 
-  // Get active time picker timezone
-  const getTimePickerTimezone = useCallback(() => {
-    if (!activeTimePicker) return 0;
-    if (
-      activeTimePicker === "outTime" ||
-      activeTimePicker === "offTime" ||
-      activeTimePicker === "scheduledOut" ||
-      activeTimePicker === "reportTime"
-    ) {
-      return depTimezone;
-    }
-    return arrTimezone;
-  }, [activeTimePicker, depTimezone, arrTimezone]);
-
   const pickerNext = activeTimePicker ? nextTimeField(formData, activeTimePicker, wheels) : null;
   const pickerLabel = (field: string) => (sim ? SESSION_ROW_LABEL[field] : undefined) ?? TIME_ROW_LABEL[field] ?? flightFieldLabel(field);
 
@@ -2972,14 +2955,13 @@ function FlightFormImpl({
 
           {/* No Clear: a flight always has a day. Without one it fell to the
               foot of the logbook, out of every total by date (Dec 2026). */}
-            {/* "Date (UTC)": a UTC logbook dates a flight by its UTC day, which
-                between 0000 and 0800 in Singapore is yesterday's — say so
-                (the audit, 21 Dec 2026). */}
+            {/* The day on the pilot's clock, NAMED: a UTC day between 0000 and
+                0800 in Singapore is yesterday's (the audit, 21 Dec 2026). */}
             <SettingsRow
-              label="Date (UTC)"
-              description={localDay}
+              label={`Date (${zulu ? "UTC" : HOME_CLOCK})`}
+              description={otherDay}
               value={
-                formData.date ? formatDay(formData.date) : undefined
+                shownDate ? formatDay(shownDate) : undefined
               }
               onClick={() => setDatePickerOpen(true)}
             />
@@ -3086,7 +3068,7 @@ function FlightFormImpl({
                     size="sm"
                     variant="outline"
                     className="shrink-0"
-                    onClick={() => lookupState?.status === "found" && applyLookup(lookupState.suggestion, true)}
+                    onClick={() => lookupState?.status === "found" && applyLookup(lookupState.suggestion, undefined, true)}
                   >
                     Replace
                   </Button>
@@ -3176,8 +3158,6 @@ function FlightFormImpl({
               flight={formData as FlightLog}
               utcValue={formData.reportTime || ""}
               derivedValue={rosteredReport}
-              timezoneOffset={depTimezone}
-              zoneKnown={!!formData.departureIcao}
               onTap={(frame) => openTimePicker("reportTime", frame)}
               openFrame={activeTimePicker === "reportTime" ? timePickerFrame : null}
               onNow={() => setNowTime("reportTime")}
@@ -3192,8 +3172,6 @@ function FlightFormImpl({
             <TimeRow
               label="Scheduled Out"
               utcValue={formData.scheduledOut || ""}
-              timezoneOffset={depTimezone}
-              zoneKnown={!!formData.departureIcao}
               onTap={(frame) => openTimePicker("scheduledOut", frame)}
               openFrame={activeTimePicker === "scheduledOut" ? timePickerFrame : null}
               onNow={() => setNowTime("scheduledOut")}
@@ -3212,8 +3190,6 @@ function FlightFormImpl({
             <TimeRow
               label="Scheduled In"
               utcValue={formData.scheduledIn || ""}
-              timezoneOffset={arrTimezone}
-              zoneKnown={!!formData.arrivalIcao}
               onTap={(frame) => openTimePicker("scheduledIn", frame)}
               openFrame={activeTimePicker === "scheduledIn" ? timePickerFrame : null}
               onNow={() => setNowTime("scheduledIn")}
@@ -3246,8 +3222,6 @@ function FlightFormImpl({
             <TimeRow
               label={sim ? "Start" : "Out"}
               utcValue={formData.outTime || ""}
-              timezoneOffset={depTimezone}
-              zoneKnown={atBase || !!formData.departureIcao}
               onTap={(frame) => openTimePicker("outTime", frame)}
               openFrame={activeTimePicker === "outTime" ? timePickerFrame : null}
               onNow={() => setNowTime("outTime")}
@@ -3255,6 +3229,7 @@ function FlightFormImpl({
               nextUp={nextStamp === "outTime"}
               tracked={trackedFields.get("outTime")}
               nextDay={!!oooi.nextDay.outTime}
+              nextDayHome={!!oooi.nextDayHome.outTime}
               note={timeNote("outTime")}
             clockSeparator={clockSeparator}
             />
@@ -3265,8 +3240,6 @@ function FlightFormImpl({
             <TimeRow
               label="Off"
               utcValue={formData.offTime || ""}
-              timezoneOffset={depTimezone}
-              zoneKnown={!!formData.departureIcao}
               onTap={(frame) => openTimePicker("offTime", frame)}
               openFrame={activeTimePicker === "offTime" ? timePickerFrame : null}
               onNow={() => setNowTime("offTime")}
@@ -3274,6 +3247,7 @@ function FlightFormImpl({
               nextUp={nextStamp === "offTime"}
               tracked={trackedFields.get("offTime")}
               nextDay={!!oooi.nextDay.offTime}
+              nextDayHome={!!oooi.nextDayHome.offTime}
               note={timeNote("offTime")}
             clockSeparator={clockSeparator}
             />
@@ -3285,8 +3259,6 @@ function FlightFormImpl({
             <TimeRow
               label="On"
               utcValue={formData.onTime || ""}
-              timezoneOffset={arrTimezone}
-              zoneKnown={!!formData.arrivalIcao}
               onTap={(frame) => openTimePicker("onTime", frame)}
               openFrame={activeTimePicker === "onTime" ? timePickerFrame : null}
               onNow={() => setNowTime("onTime")}
@@ -3294,6 +3266,7 @@ function FlightFormImpl({
               nextUp={nextStamp === "onTime"}
               tracked={trackedFields.get("onTime")}
               nextDay={!!oooi.nextDay.onTime}
+              nextDayHome={!!oooi.nextDayHome.onTime}
               note={timeNote("onTime")}
             clockSeparator={clockSeparator}
             />
@@ -3304,8 +3277,6 @@ function FlightFormImpl({
             <TimeRow
               label={sim ? "End" : "In"}
               utcValue={formData.inTime || ""}
-              timezoneOffset={arrTimezone}
-              zoneKnown={atBase || !!formData.arrivalIcao}
               onTap={(frame) => openTimePicker("inTime", frame)}
               openFrame={activeTimePicker === "inTime" ? timePickerFrame : null}
               onNow={() => setNowTime("inTime")}
@@ -3313,6 +3284,7 @@ function FlightFormImpl({
               nextUp={nextStamp === "inTime"}
               tracked={trackedFields.get("inTime")}
               nextDay={!!oooi.nextDay.inTime}
+              nextDayHome={!!oooi.nextDayHome.inTime}
               note={timeNote("inTime")}
             clockSeparator={clockSeparator}
             />
@@ -3841,7 +3813,6 @@ function FlightFormImpl({
           next={pickerNext ? { label: pickerLabel(pickerNext), onNext: (time) => handleTimeSelect(time, pickerNext) } : undefined}
           onClose={() => setActiveTimePicker(null)}
           label={pickerLabel(activeTimePicker)}
-          timezoneOffset={getTimePickerTimezone()}
           duration={isBlockFollowingField(activeTimePicker)}
           frame={timePickerFrame}
           onFrameChange={setTimePickerFrame}
@@ -3851,13 +3822,13 @@ function FlightFormImpl({
       {datePickerOpen && (
         <DatePicker
           isOpen={datePickerOpen}
-          initialDate={formData.date}
+          initialDate={shownDate}
           onSelect={(value) => {
-            updateField("date", value);
+            updateField("date", dateOn(value, formData.outTime || formData.scheduledOut, zulu));
           }}
           onClose={() => setDatePickerOpen(false)}
-          label="Date (UTC)"
-          utc
+          label={`Date (${zulu ? "UTC" : HOME_CLOCK})`}
+          utc={zulu}
         />
       )}
 

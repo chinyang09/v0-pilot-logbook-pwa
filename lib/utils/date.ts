@@ -8,6 +8,8 @@
  * per-file copies (the audit found 7+ drifting variants, some UTC, some local).
  */
 
+import { HOME_ZONE, wall, ymdOn } from "@/lib/utils/home-clock"
+
 /** Parse "YYYY-MM-DD" (2- or 4-digit year) as a local calendar date. */
 export function parseYMDLocal(dateStr: string): Date {
   if (!dateStr || typeof dateStr !== "string") {
@@ -80,7 +82,7 @@ const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 /** Year, month (0–11) and day of a CALENDAR date, written the app's way. */
 export function formatDayParts(year: number, month0: number, day: number, opts: DayFormat = {}): string {
   const { weekday = true, year: wanted = true } = opts
-  const withYear = wanted === "other" ? year !== new Date().getFullYear() : wanted
+  const withYear = wanted === "other" ? year !== wall(Date.now(), false).getUTCFullYear() : wanted
   const body = `${day} ${MON[month0]}${withYear ? ` ${String(((year % 100) + 100) % 100).padStart(2, "0")}` : ""}`
   if (!weekday) return body
   return `${WD[new Date(Date.UTC(year, month0, day)).getUTCDay()]}, ${body}`
@@ -109,14 +111,16 @@ export function formatDayRange(start: string, end: string): string {
 }
 
 /**
- * The day an INSTANT falls on in `timeZone` ("UTC", an IANA zone), or on the
- * device's own calendar when omitted.
+ * The day an INSTANT falls on in `timeZone` ("UTC", an IANA zone), or at home
+ * base when omitted.
  */
 export function formatDayAt(at: number | Date, timeZone?: string, opts?: DayFormat): string {
   const date = typeof at === "number" ? new Date(at) : at
   if (!Number.isFinite(date.getTime())) return ""
-  if (!timeZone) return formatDayParts(date.getFullYear(), date.getMonth(), date.getDate(), opts)
-  if (timeZone === "UTC") return formatDayParts(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), opts)
+  if (!timeZone || timeZone === HOME_ZONE || timeZone === "UTC") {
+    const d = wall(date.getTime(), timeZone === "UTC")
+    return formatDayParts(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), opts)
+  }
   let fmt = zoneDay.get(timeZone)
   if (!fmt) {
     fmt = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" })
@@ -132,16 +136,6 @@ export function formatDayAt(at: number | Date, timeZone?: string, opts?: DayForm
 }
 const zoneDay = new Map<string, Intl.DateTimeFormat>()
 
-const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-
-/** A moment something HAPPENED on this device — signed, deleted, noted:
- *  `Fri, 27 Nov 26 14:05`, in the device's own clock. */
-export function formatStamp(at: number | string | Date): string {
-  const date = at instanceof Date ? at : new Date(at)
-  if (!Number.isFinite(date.getTime())) return ""
-  return `${formatDayAt(date)} ${CLOCK.format(date)}`
-}
-
 /** "16 Apr", "16 Apr 25" where it is not this year's. */
 export function formatYMDShort(ymd: string): string {
   return formatDay(ymd, { weekday: false, year: "other" })
@@ -153,17 +147,14 @@ export function formatYMDMedium(ymd: string): string {
 }
 
 /**
- * `useDayKey()`'s key at an instant: "YYYY-MM-DD|YYYY-MM-DD", the device's
- * local date then the UTC date, ZERO-PADDED. Every reader compares the halves
+ * `useDayKey()`'s key at an instant: "YYYY-MM-DD|YYYY-MM-DD", the date at
+ * home base then the UTC date, ZERO-PADDED. Every reader compares the halves
  * as strings against a stored "YYYY-MM-DD", so an unpadded "2026-12-3" sorted
  * after "2026-12-22": for the first nine days of every month the 10th–29th
  * read as past, and the logbook called a whole roster "not logged".
  */
 export function dayKeyOfDate(now: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0")
-  const local = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
-  const utc = `${now.getUTCFullYear()}-${p(now.getUTCMonth() + 1)}-${p(now.getUTCDate())}`
-  return `${local}|${utc}`
+  return `${ymdOn(now.getTime(), false)}|${ymdOn(now.getTime(), true)}`
 }
 
 /**
@@ -205,7 +196,7 @@ export function utcDayOfKey(dayKey: string): string {
 /**
  * Is a stored "YYYY-MM-DD" (UTC) date today, or a day either side of it?
  *
- * `dayKey` is `useDayKey()`'s "local|utc" key, so a caller re-renders when the
+ * `dayKey` is `useDayKey()`'s "home|utc" key, so a caller re-renders when the
  * date turns without reading the clock in render. An unreadable date or key
  * answers true: the caller is deciding whether to OFFER something, and a blank
  * new flight must not lose the offer.

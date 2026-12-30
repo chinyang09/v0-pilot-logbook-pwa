@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { formatRestSpan } from "../dashboard/duty-status"
-import { formatDay, formatDayAt, formatDayParts, formatStamp, formatYMDMedium, formatYMDShort, formatDayRange, isWithinADayOfToday, dayKeyOfDate, utcDayOfKey } from "../date"
+import { formatDay, formatDayAt, formatDayParts, formatYMDMedium, formatYMDShort, formatDayRange, isWithinADayOfToday, dayKeyOfDate, utcDayOfKey } from "../date"
 import { isUnloggedPast } from "../logbook-now"
 
 describe("the app's day: Ddd, d Mmm yy", () => {
@@ -46,10 +46,10 @@ describe("the app's day: Ddd, d Mmm yy", () => {
     expect(formatDayAt(at, "America/New_York", { weekday: false, year: false })).toBe("5 Nov")
   })
 
-  it("agrees with the part-built form on the device's calendar", () => {
-    const d = new Date(2026, 10, 27, 14, 5)
-    expect(formatDayAt(d)).toBe(formatDayParts(2026, 10, 27))
-    expect(formatStamp(d)).toBe("Fri, 27 Nov 26 14:05")
+  it("is home base's calendar where no zone is asked, wherever the phone is", () => {
+    const at = Date.UTC(2026, 10, 26, 16, 5) // 0005 on the 27th at Changi
+    expect(formatDayAt(at)).toBe(formatDayParts(2026, 10, 27))
+    expect(formatDayAt(at - 6 * 60_000)).toBe(formatDayParts(2026, 10, 26))
   })
 })
 

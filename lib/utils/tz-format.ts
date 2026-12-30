@@ -25,6 +25,9 @@
  * timezone throws out of the constructor and is deliberately NOT cached — the
  * caller's own `try` still sees it.
  */
+
+import { HOME_ZONE } from "@/lib/utils/home-clock"
+
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 export function tzFormatter(
@@ -66,7 +69,7 @@ export function tzOffsetName(
  *
  * | | setting |
  * |---|---|
- * | which zone | `useZuluTime` — UTC, or the device's own |
+ * | which zone | `useZuluTime` — UTC, or home base's (`home-clock.ts`; never the device's) |
  * | 12 or 24 hour | `timeFormat` |
  * | punctuation | `clockSeparator` — `02:30` vs `0230` |
  *
@@ -83,14 +86,14 @@ export function formatInstant(
     timeFormat?: "24h" | "24h-padded" | "12h"
     clockSeparator?: "colon" | "none"
   },
-  /** Where "local" means, when not showing Zulu. Defaults to the device. */
-  localZone?: string,
+  /** An airport's own clock, where the time is said beside the airport. Else home base's. */
+  localZone: string = HOME_ZONE,
 ): string {
   // One unreadable time in an answer is dashes, never a page that will not draw.
   if (!Number.isFinite(atMs)) return "--:--"
   const zulu = display?.useZuluTime ?? true
   const twelve = !zulu && display?.timeFormat === "12h"
-  const zone = zulu ? "UTC" : localZone || Intl.DateTimeFormat().resolvedOptions().timeZone
+  const zone = zulu ? "UTC" : localZone
 
   const shape = twelve ? "hm12" : "hm";
   const text = tzFormatter(

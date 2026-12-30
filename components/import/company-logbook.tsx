@@ -19,6 +19,7 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 import { useDBReady } from "@/hooks/data/use-db"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { compareWithCompany, correctionsText, differenceText, type FlightDifference } from "@/lib/utils/roster/logbook-compare"
 import { getLastLogbookRead } from "@/lib/utils/roster/report-tracking"
@@ -74,7 +75,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
 
   return (
     <FormSection title="Company Logbook">
-      {read.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(read.generatedAt, display.useZuluTime ? "UTC" : undefined)} ${formatInstant(read.generatedAt, display)}`} />}
+      {read.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(read.generatedAt, zoneOf(display.useZuluTime))} ${formatInstant(read.generatedAt, display)}`} />}
       <table className="row-divider w-full text-sm tabular-nums">
         <thead>
           <tr className="text-[13px] text-muted-foreground">

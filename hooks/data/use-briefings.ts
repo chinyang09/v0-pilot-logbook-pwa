@@ -16,6 +16,7 @@ import { noteId } from "@/lib/briefing/ids"
 import { lastBulletin, runwaysShut, type RunwayShut } from "@/lib/briefing/runways-shut"
 import type { Notam } from "@/lib/briefing/types"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDayAt } from "@/lib/utils/date"
 import { formatInstant } from "@/lib/utils/tz-format"
 import type { BriefTrip } from "@/lib/briefing/brief-trips"
@@ -161,7 +162,7 @@ export function useRunwaysShut(icao: string | null, atMs: number | null | undefi
     (s: RunwayShut) =>
       s.untilMs === null
         ? "closed"
-        : `closed until ${s.long ? formatDayAt(s.untilMs, display?.useZuluTime === false ? undefined : "UTC", { weekday: false }) : formatInstant(s.untilMs, display)}`,
+        : `closed until ${s.long ? formatDayAt(s.untilMs, zoneOf(display?.useZuluTime !== false), { weekday: false }) : formatInstant(s.untilMs, display)}`,
     [display],
   )
   return { shut, words }

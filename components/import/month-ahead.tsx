@@ -19,6 +19,7 @@ import { useFDPData } from "@/hooks/data/use-fdp-data"
 import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { cn } from "@/lib/utils"
+import { HOME_ZONE } from "@/lib/utils/home-clock"
 import { MONTHS } from "@/lib/utils/calendar-period"
 import { plural } from "@/lib/utils/string"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
@@ -29,7 +30,6 @@ import { rosterFindings, type RosterFinding } from "@/lib/utils/roster/roster-fi
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { formatInstant } from "@/lib/utils/tz-format"
 
-const HOME_ZONE = "Asia/Singapore"
 const short = { weekday: false, year: false } as const
 /** A name, a place or a date wraps whole. */
 const whole = (text: string) => text.replace(/ /g, "\u00a0")

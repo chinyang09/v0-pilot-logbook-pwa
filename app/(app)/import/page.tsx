@@ -32,6 +32,7 @@ import { CompanyLogbook } from "@/components/import/company-logbook"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { useDiscrepancies, useFlightChecks, usePersonnel } from "@/hooks/data"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { discrepancyLine, isComparison } from "@/lib/utils/roster/discrepancy-kinds"
 import { useExperience } from "@/hooks/data/use-experience"
 import { resolveSpan } from "@/lib/utils/calendar-period"
@@ -247,7 +248,7 @@ export default function ImportPage() {
             <MonthAhead />
             {roster && (
               <FormSection title="Last Roster">
-                {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, preferences.display.useZuluTime ? "UTC" : undefined)} ${formatInstant(roster.generatedAt, preferences.display)}`} />}
+                {roster.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(roster.generatedAt, zoneOf(preferences.display.useZuluTime))} ${formatInstant(roster.generatedAt, preferences.display)}`} />}
                 <ReadOnlyRow label="Covers" value={formatDayRange(roster.range.start, roster.range.end)} />
                 {roster.changes.length > 0 ? (
                   <RosterChangesList changes={roster.changes} rowClassName="row-divider px-4 py-3" />

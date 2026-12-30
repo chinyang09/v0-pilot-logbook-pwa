@@ -12,6 +12,7 @@
  * own Reg 14 figure, never a default.
  */
 
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDayAt } from "@/lib/utils/date"
 import * as React from "react"
 import { usePageHiddenRef } from "@/hooks/use-page-active"
@@ -255,12 +256,11 @@ export function DutyBand({
 }) {
   const { phase, active, lastDuty, next, rest, standby } = status.duty
 
-  const zone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
-  const clockAt = (ms: number) => formatInstant(ms, display, zone)
+  const clockAt = (ms: number) => formatInstant(ms, display)
   // "6 NOV" — the app's day (`formatDay`), less the weekday and year a
   // caption has no room for.
   const dayAt = (ms: number) =>
-    formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { weekday: false, year: false }).toUpperCase()
+    formatDayAt(ms, zoneOf(display?.useZuluTime !== false), { weekday: false, year: false }).toUpperCase()
   // ONE clock per cell. The figure above it is when rest COMMENCED, so the
   // caption says that and which day — it read "08:05Z" over "ENDED 07:05Z",
   // two clocks an hour apart with nothing saying which was which, and no day

@@ -41,7 +41,8 @@ import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { diversionDuty } from "@/lib/utils/dashboard/diversion-duty"
 import { recordDiversion, undoDiversion } from "@/lib/utils/divert-flight"
 import { canDivert, clockAfter, divertedInMs, onwardGuess, onwardLeg } from "@/lib/utils/diversion"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { HOME_CLOCK } from "@/lib/utils/home-clock"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -261,7 +262,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
           </button>
         </FormSection>
       ) : (
-        <FormSection title="Onward Leg (UTC)">
+        <FormSection title={`Onward Leg (${preferences.display.useZuluTime ? "UTC" : HOME_CLOCK})`}>
           <ToggleRow
             label={`Fly On to ${plannedName}`}
             checked={flyOn}
@@ -286,8 +287,8 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
             sub={left < 0 ? `${formatDutyClock(-left)} past the maximum` : `${formatDutyClock(left)} to spare`}
             tone={left < 0 ? "fail" : left < 60 ? "caution" : undefined}
           />
-          {/* Zulu, like the expected times above it that it is read against. */}
-          <DutyRow label="Latest In" value={formatZulu(duty.latestMs, preferences.display)} />
+          {/* On the clock of the expected times above it, that it is read against. */}
+          <DutyRow label="Latest In" value={formatInstant(duty.latestMs, preferences.display)} />
         </FormSection>
       )}
 

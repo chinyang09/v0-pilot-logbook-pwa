@@ -29,6 +29,7 @@ import { flushSync } from "react-dom"
  * duties on one axis.
  */
 
+import { fromWall, HOME_CLOCK, midnightOf, wall, zoneOf } from "@/lib/utils/home-clock"
 import { PIC_FDP_DISCRETION_MIN, PIC_REST_DISCRETION_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { extendKey, shortenKey } from "@/lib/utils/divert-key"
 import { ActionRow } from "@/components/ui/action-row"
@@ -104,7 +105,6 @@ const WHEEL_ZOOM = 0.004
 const NOT_FDP: Record<string, string | undefined> = { SIM: "Simulator", POS: "Positioning" }
 
 const OVER = "var(--status-error)"
-const SGT_ZONE = "Asia/Singapore"
 const REST = "var(--muted-foreground)"
 const NEAR_LIMIT = "var(--status-warning)"
 
@@ -152,29 +152,10 @@ interface RollingView {
 /** "after": the open rest after the last duty, keyed on that duty. */
 type Selection = { kind: "duty" | "rest" | "after"; id: string } | null
 
-function localZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone
-}
-
-function startOfDay(ms: number, zulu: boolean): number {
-  if (zulu) return Math.floor(ms / DAY) * DAY
-  const d = new Date(ms)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
-}
-
 /** Day starts from `from` to `to` in the display clock (UTC when Zulu). */
 function dayStarts(from: number, to: number, zulu: boolean): number[] {
   const out: number[] = []
-  if (zulu) {
-    for (let t = startOfDay(from, true); t <= to; t += DAY) out.push(t)
-    return out
-  }
-  const d = new Date(startOfDay(from, false))
-  while (d.getTime() <= to) {
-    out.push(d.getTime())
-    d.setDate(d.getDate() + 1) // calendar days, so a DST change is still one day
-  }
+  for (let t = midnightOf(from, zulu); t <= to; t += DAY) out.push(t)
   return out
 }
 
@@ -203,11 +184,11 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** The first of each month from `from` to `to`, every `n`th by its number since year 0, in the display clock. */
 function monthStarts(from: number, to: number, zulu: boolean, n: number): { ms: number; label: string }[] {
   const out: { ms: number; label: string }[] = []
-  const f = new Date(from)
-  let y = zulu ? f.getUTCFullYear() : f.getFullYear()
-  let m = zulu ? f.getUTCMonth() : f.getMonth()
+  const f = wall(from, zulu)
+  let y = f.getUTCFullYear()
+  let m = f.getUTCMonth()
   for (;;) {
-    const ms = zulu ? Date.UTC(y, m, 1) : new Date(y, m, 1).getTime()
+    const ms = fromWall(Date.UTC(y, m, 1), zulu)
     if (ms > to) break
     if (ms >= from && (y * 12 + m) % n === 0) {
       // "Nov 26" — the app's day, less the day; January carries the year's turn.
@@ -274,14 +255,14 @@ export function DutyTimeline({
   const { route: routeText } = useAirportCode()
   const display = preferences.display
   const zulu = display.useZuluTime ?? true
-  const zone = zulu ? "UTC" : localZone()
+  const zone = zoneOf(zulu)
   const clock = useCallback((ms: number) => formatInstant(ms, display, zone), [display, zone])
-  // The other clock beside the pointer's: Singapore time beside Zulu (the
-  // home base, and the clock local nights are read in), Zulu beside local.
+  // The other clock beside the pointer's: home base's beside Zulu (and
+  // the clock local nights are read in), Zulu beside home base's.
   const otherClock = useCallback(
     (ms: number) =>
       zulu
-        ? `${formatInstant(ms, { ...display, useZuluTime: false }, SGT_ZONE)} SGT`
+        ? `${formatInstant(ms, { ...display, useZuluTime: false })} ${HOME_CLOCK}`
         : formatZulu(ms, display),
     [display, zulu],
   )
@@ -353,7 +334,7 @@ export function DutyTimeline({
       a = Math.max(a, nowMs - half)
       z = Math.min(z, nowMs + half)
     }
-    return { rangeStart: startOfDay(a, zulu), rangeEnd: z }
+    return { rangeStart: midnightOf(a, zulu), rangeEnd: z }
   }, [blocks, nowMs, pxPerMs, zulu])
   const xOf = useCallback((ms: number) => (ms - rangeStart) * pxPerMs, [rangeStart, pxPerMs])
   const wOf = useCallback((a: number, b: number) => Math.max(2, (b - a) * pxPerMs), [pxPerMs])
@@ -454,18 +435,20 @@ export function DutyTimeline({
       const clamped = Math.min(maxSpan, Math.max(MIN_SPAN, next))
       if (el && pxPerMs > 0) {
         const at = x ?? width / 2
-        anchorRef.current = { ms: heldMs ?? rangeStart + (el.scrollLeft + at) / pxPerMs, x: at }
+        // Off the exact centre, never the scroll offset: that is a whole pixel,
+        // hours of a zoomed-out chart, and each press of − moved the pointer on.
+        anchorRef.current = { ms: heldMs ?? centreRef.current + (at - width / 2) / pxPerMs, x: at }
       }
       setSpan(clamped)
     },
-    [pxPerMs, rangeStart, width, maxSpan],
+    [pxPerMs, width, maxSpan],
   )
   // Read by the native gesture listeners. Written in the LAYOUT phase, beside
   // the scroll it pairs with — a passive effect left a frame in which the
   // new scrollLeft met the old scale, and a pinch held the wrong time still.
-  const latest = useRef({ span, zoomTo, scrollToTime, pxPerMs, rangeStart, maxSpan })
+  const latest = useRef({ span, zoomTo, scrollToTime, pxPerMs, width, maxSpan })
   useLayoutEffect(() => {
-    latest.current = { span, zoomTo, scrollToTime, pxPerMs, rangeStart, maxSpan }
+    latest.current = { span, zoomTo, scrollToTime, pxPerMs, width, maxSpan }
   })
 
   // A new what-if is shown where it changed the roster — once per what-if,
@@ -504,8 +487,8 @@ export function DutyTimeline({
     const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
     const midX = (t: TouchList) => (t[0].clientX + t[1].clientX) / 2 - el.getBoundingClientRect().left
     const msAt = (x: number) => {
-      const { pxPerMs: k, rangeStart: r } = latest.current
-      return k > 0 ? r + (el.scrollLeft + x) / k : 0
+      const { pxPerMs: k, width: w } = latest.current
+      return k > 0 ? centreRef.current + (x - w / 2) / k : 0
     }
     const onStart = (e: TouchEvent) => {
       if (e.touches.length === 2) pinch = { spread: spread(e.touches), span: latest.current.span, ms: msAt(midX(e.touches)) }
@@ -720,7 +703,7 @@ export function DutyTimeline({
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
-          <PointerClock store={pointer} clock={clock} otherClock={otherClock} dayMonth={fmt.dayAt} />
+          <PointerClock store={pointer} clock={clock} named={!zulu} otherClock={otherClock} dayMonth={fmt.dayAt} />
           <div className="flex shrink-0 items-center gap-1.5">
             <button type="button" onClick={() => zoomTo(span * 1.6)} aria-label="Zoom out" className="control-surface flex h-9 w-9 items-center justify-center rounded-full">
               <Minus className="h-4 w-4" />
@@ -1019,10 +1002,13 @@ interface Label {
 function PointerClock({
   store,
   clock,
+  named,
   otherClock,
   dayMonth,
 }: {
   store: PointerStore
+  /** Say whose clock it is: Zulu has its Z. */
+  named: boolean
   clock: (ms: number) => string
   otherClock: (ms: number) => string
   dayMonth: (ms: number) => string
@@ -1036,6 +1022,7 @@ function PointerClock({
       <span className="truncate text-[13px] min-[350px]:text-base min-[400px]:text-lg font-semibold leading-tight">
         {day}
         {year && <span className="max-[350px]:hidden"> {year}</span>} {clock(t)}
+        {named && <span className="max-[350px]:hidden"> {HOME_CLOCK}</span>}
       </span>
       <span className="truncate text-xs font-medium leading-tight text-muted-foreground">{otherClock(t)}</span>
     </p>
