@@ -42,6 +42,11 @@ function expectReadable(seed: PaletteSeed, mode: ThemeMode) {
   expect(contrast(colors.muted, colors.chrome), `muted/chrome ${ctx}`).toBeGreaterThanOrEqual(4.5)
   expect(contrast(colors.primary, colors.chrome), `primary/chrome ${ctx}`).toBeGreaterThanOrEqual(4.5)
   expect(Math.abs(colors.card.l - colors.chrome.l), `card/chrome ${ctx}`).toBeGreaterThanOrEqual(0.045)
+  // …and its tiles (`--tile`), with a header-toned button on them.
+  expect(Math.abs(colors.tile.l - colors.chrome.l), `tile/chrome ${ctx}`).toBeGreaterThanOrEqual(0.045)
+  if (mode === "dark") expect(colors.chromeControl.l - colors.tile.l, `chrome-control/tile ${ctx}`).toBeGreaterThanOrEqual(0.06)
+  expect(contrast(colors.muted, colors.tile), `muted/tile ${ctx}`).toBeGreaterThanOrEqual(4.5)
+  expect(contrast(colors.primary, colors.tile), `primary/tile ${ctx}`).toBeGreaterThanOrEqual(4.5)
   // Text on a control is the body text, at full reading contrast.
   expect(contrast(colors.foreground, colors.control), `fg/control ${ctx}`).toBeGreaterThanOrEqual(7)
 }
@@ -68,10 +73,14 @@ describe("palette presets", () => {
     }
   })
 
-  it("draw the dark header band a visible step under the sheet (the Claude app's 0.145 / 0.19)", () => {
+  it("draw the dark header band a visible step under the sheet (the Claude app's #0b0b0b / #191919)", () => {
     const { colors } = generatePalette(presetById(DEFAULT_PALETTE_ID)!.seed, "dark")
     expect(colors.chrome.l).toBeCloseTo(0.145, 2)
-    expect(colors.background.l).toBeCloseTo(0.19, 2)
+    expect(colors.background.l).toBeCloseTo(0.213, 2)
+    // A card is #252525 on the sheet and #1f1f1f on the band (a menu, a form).
+    expect(colors.card.l).toBeCloseTo(0.265, 2)
+    expect(colors.tile.l).toBeCloseTo(0.24, 1)
+    expect(colors.tile.l).toBeLessThan(colors.card.l)
     for (const preset of PALETTE_PRESETS) {
       const { colors: c } = generatePalette(preset.seed, "dark")
       expect(c.background.l - c.chrome.l).toBeGreaterThanOrEqual(0.0449)

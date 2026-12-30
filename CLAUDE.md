@@ -4580,12 +4580,13 @@ nothing to step aside, and the hook and the mask are gone.
   shell's header and the phone's detail overlay (`desktop-layout.tsx`).
   `--chrome` is a PALETTE token (`lib/theme/palette.ts`): a step DARKER than
   the ground in the dark, the card's white in the light, so the header
-  controls (`--control`) read on it in both. Measured off the owner's video
-  of the Claude app (Dec 2026 — "the header/action bar region color is darker
-  compared to the sheet … ours too hard to tell in dark mode"): band #0a0a0a
-  (L 0.145), sheet #141414 (L 0.19), controls #2e2e2e (L 0.30) — and Graphite
-  is now exactly that (`DEPTH_L` deep 0.19, `CHROME_STEP` 0.045, the control
-  0.31). It was 0.07 on 0.13: sRGB 1 against 7, one black on a phone.
+  controls (`--chrome-control`) read on it in both. Measured off the Claude
+  app's own screens (the owner, 30 Dec 2026: "lighten the dark sheet to match
+  Claude's"): band #0b0b0b (L 0.15), sheet #191919 (0.213), a card on the sheet
+  #252525 (0.265), a tile on the band #1f1f1f (0.24), header buttons #2f2f2f
+  (0.305) — and Graphite is those lightnesses in its own faint blue (band
+  #090a0d, sheet #17191c). The sheet was 0.19, read off a video, and 0.13
+  before that with the band at 0.07: one black on a phone.
   `SheetCorners` (`.sheet-corners`, two radial-gradient fillets of
   `--chrome`, `--sheet-radius` 27px — the reference's corner) sits at
   `--chrome-top` in EACH panel — the main panel (inside the shell's HEADER on
@@ -5461,8 +5462,10 @@ card above it, so the owner could not tell the actions from the card.
   light, 0.03 in the dark), grey controls (#ededea, 0.94) on cards, and the
   header's buttons WHITE on the band (`--chrome-control` — the palette's
   fourth tone: a button on the BAND, a step lighter than it in both themes,
-  #2e2e2e on #0a0a0a in the dark; the owner: "our button is darker while
-  background is lighter"). Cards carry a hairline border and NO
+  #2f2f2f on #0b0b0b in the dark; the owner: "our button is darker while
+  background is lighter"). In the dark a card on the BAND's colour is a tone of
+  its own (`--tile`, which `.dark .page-flat` makes its `--card`, with the
+  controls and raised rows stepping up from it): darker than a card on the sheet. Cards carry a hairline border and NO
   shadow; the dashboard's blocks are solid `bg-card` (they were `bg-card/70`
   with a shadow, which belonged to no layer). The rim and the glass shadow
   stay only where a surface really FLOATS: `-float`, `.menu-surface`, the
@@ -6286,7 +6289,7 @@ sweep of custom seeds across the whole hue circle at every depth.
 
 | What a palette owns | What it does not |
 |---|---|
-| background, cards, popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
+| background, cards, `--tile` (a card on a flat page), popovers, secondary/muted/input/border, the sidebar, foregrounds, `--primary`, `--ring`, `--chart-1` | the status ramp (met/close/caution/not met mean the same in every palette), `--destructive`, the other chart series |
 | | the raised surfaces: `--on-surface` / `--on-surface-active-fg` are DERIVED from `--card` / `--primary` with `color-mix`, so they follow any palette |
 
 **The header band is a step DARKER than the sheet in both themes, and its
@@ -7538,7 +7541,7 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   `lib/pwa/startup-images.ts`, `appleWebApp.startupImage`): the app's EMPTY
   FRAME per device — the header band (`#090a0d`, `--chrome`, the status
   bar's colour) down to where the bar ends (the top inset + `--bar-h`) and
-  the sheet (`#121417`, `--background`) with its rounded top corners — so
+  the sheet (`#17191c`, `--background`) with its rounded top corners — so
   the first paint lands on the same picture rather than after a white
   screen. 22 devices × 2 orientations, ~187KB. The default palette's dark
   half: regenerate after changing it, and add a new iPhone's size to the
@@ -8900,7 +8903,7 @@ When making changes, be aware of these high-impact files:
 - Do not give `SwipeableCard` action panels horizontal padding — the panel must collapse to 0 width when closed (the left gap comes from `openWidth`/`justify-end`), otherwise a sliver of the action button peeks at the card edge
 - Do not draw a line, a border or a shadow between or round the tiles of a menu or form, put a caption inside its group or in capitals, or space groups by less than `space-y-6` — `FormSection` and `row-divider` are the look; and do not give a new page of rows a sheet (`flat`), or a page of cards none
 - Do not give inline form inputs a visible box — keep `border-0 bg-transparent dark:bg-transparent shadow-none rounded-none` so they blend with the row (and `md:text-base` so the font doesn't shrink in edit mode)
-- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
+- Do not hardcode a surface or accent colour, and do not hand-edit the `palette:light` / `palette:dark` blocks in globals.css — colour is generated from a `PaletteSeed` (`lib/theme/palette.ts`), and those blocks are the default palette's output, pinned by `palette.test.ts`. A new preset is a new SEED; a rule about colour goes into the generator, where every preset and every custom palette gets it. Keep every dark half night-adapted (the band ≤ L 0.19 and the ground ≤ 0.23, text never `#fff`), and the band a visible step under the ground (`CHROME_STEP`, ≥ 0.045 — at 0.07 on 0.13 a phone showed one black), do not give a card on a flat page and one on the sheet the same dark tone (`--tile`), check the status inks on `--control` as well as the cards when a surface gets lighter, keep the palette off the status ramp and `--destructive`, and keep a scheduled (unflown) flight in the accent
 - Do not fetch anything to choose, edit or restore a palette, and do not apply the stored palette before the preferences row has loaded — the boot script has already painted it from localStorage, and applying the in-memory default first flashes Graphite on every launch
 
 - Do not write hours as a decimal ("71.6h") anywhere — `formatMinutesDisplay`, the pilot's Durations format, for a total and for a row alike
