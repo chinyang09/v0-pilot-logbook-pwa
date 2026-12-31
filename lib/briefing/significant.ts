@@ -21,11 +21,12 @@
  * is said as "check times" — never as clear. Pure.
  */
 
-import { firsOf } from "./firs"
+import { firName, firOfAirport, firsOf } from "./firs"
 import { procedureNamed } from "./procedure"
 import type { Briefing, Intam, Notam } from "./types"
 import { greatCircleNm, type LatLon } from "@/lib/utils/geo"
 import { notamTitle } from "./notam-text"
+import { namesOf, notamAsks, plainWords, type Ask } from "./plain"
 
 /** The printer's line breaks joined, for matching across them. */
 const reflowText = (s: string) => s.replace(/\s+/g, " ").trim()
@@ -46,6 +47,10 @@ export interface SignificantNotam {
   checkTimes: boolean
   /** Bears on the fuel: a runway or approach at the destination, a slot, a level. */
   fuel: boolean
+  /** What it asks of the crew, where that is not the headline already (`plain.ts`). */
+  asks?: Ask
+  /** A take-off slot: over with once the flight has left. */
+  slot?: boolean
   notam: Notam
 }
 
@@ -148,7 +153,7 @@ export function applies(n: Notam, fromMs: number, toMs: number): "yes" | "no" | 
 
 /* ── runways ─────────────────────────────────────────────────────────────── */
 
-const RWY = /\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?)(?:\s*\/\s*(\d{2}[LCR]?))?/g
+const RWY = /\bR(?:WY|UNWAY)S?\s*(\d{2}[LCR]?)(?:\s*\/\s*(\d{2}[LCR]?|[LCR]\b))?/g
 
 export const reciprocal = (id: string): string => {
   const m = id.match(/^(\d{2})([LCR]?)$/)
@@ -360,14 +365,16 @@ function placesOf(b: Briefing, clock: FlightClock): Map<string, Place[]> {
 }
 
 const OUT = /U\/S|UNSERVICEABLE|OUT OF SERVICE|NOT AVBL|NOT AVAILABLE|UNAVAILABLE|WITHDRAWN|SUSPEN(?:DED|SION)|UNUSABLE|NOT (?:TO BE )?USED?\b|AWAITING FL(?:IGH)?T CHECK/
+/** The hours an airport of the flight keeps, and whose: "AD OPR 2300 - 1300", "ATS HR SER CHANGED TO 2130-1430", "OPERATIONS HOURS ARE BETWEEN 2200 - 1400". */
+const HOURS_THERE = /\b(AERODROME OPERATION|AD OPR|ATS HR(?: SER)?|(?<!\b(?:FUEL(?:L?ING)?|REFUELL?ING|CUSTOMS|IMMIGRATION|QUARANTINE|CIQ|LGTS?|LIGHTING|APRON|APN|CARGO|MET|TERMINAL|TWR|TOWER|RFF|OFFICE|SERVICE|SER|FAC|EQPT)\s)(?:OPS?|OPR|OPERATI(?:ONS?|NG))\s+(?:HRS?|HOURS?))\s*(?::|CHANGED TO|ARE BETWEEN|ARE|FROM)?\s*(\d{4})\s*(?:UTC)?\s*-\s*(\d{4})\b/g
 const APPROACH_AID = /\b(ILS|LOC|GP|GS|RNP|RNAV|VOR|DVOR)\b/
 const LIGHTS = /\b(ALS|APPROACH LGT|APCH LGT|APPROACH LIGHT\w*|PAPI|REDL|RWY EDGE LIGHTS?|RUNWAY EDGE LIGHTS?|LGT SYSTEM|HIRL|RCLL|TDZ|HUD)\b/
 
 /** The aerodrome itself, to everyone: not a taxiway of it, nor "CLSD TO VFR". */
 const AERODROME_CLOSED = /^(?:[A-Z]{4}\s+)?(?:AD|AERODROME|AIRPORT|AP)\s+(?:IS\s+|WILL BE\s+|TEMPO(?:RARILY)?\s+)*(?:CLSD|CLOSED)\b(?!\s+(?:TO|FOR)\s+(?:VFR|NON|GA\b|TRAINING|GENERAL|HEL|LIGHT|STUDENT))/
 
-/** The runway idents a text names; "RWY 02C/20C" gives both. */
-const runwaysIn = (text: string) => new Set([...text.matchAll(RWY)].flatMap((m) => [m[1], m[2]].filter((x): x is string => !!x)))
+/** The runway idents a text names; "RWY 02C/20C" gives both, and "RWY 25L/R". */
+const runwaysIn = (text: string) => new Set([...text.matchAll(RWY)].flatMap((m) => [m[1], m[2] && (/^\d/.test(m[2]) ? m[2] : m[1].slice(0, 2) + m[2])].filter((x): x is string => !!x)))
 const namesRunway = (text: string, id: string) => {
   if (!id) return false
   const ids = runwaysIn(text)
@@ -462,6 +469,43 @@ export function partly(shut: (ms: number) => boolean, p: Pick<Place, "fromMs" | 
   return null
 }
 
+/** When what is shut as the flight is due opens again: ", opens 2100Z", nothing past half a day. */
+function opens(shut: (ms: number) => boolean, due: number): string {
+  const STEP = 5 * MINUTE
+  for (let t = due + STEP; t <= due + 12 * HOUR; t += STEP) {
+    if (shut(t)) continue
+    while (t > due && !shut(t - MINUTE)) t -= MINUTE
+    return `, opens ${zulu(t)}`
+  }
+  return ""
+}
+
+/** An ILS, or one part of it, out: "ILS 04 glide path out". Null where it is only limited, or it is its CAT II. */
+function ilsOut(title: string, runway: string): { text: string; glideOnly: boolean } | null {
+  const t = title.toUpperCase()
+  if (/\bBEYOND\b|RADIAL|\bBELOW\b|\bBLW\b|PARTIAL|\bCAT[ -]?(?:II|III|2|3)\b|\d\s?DEG|\bPROC/.test(t)) return null
+  const part = /\bLOC\b/.test(t) ? "" : /\bG[PS]\b|GLIDE/.test(t) ? " glide path" : /^DME\b/.test(t) ? " DME" : ""
+  return { text: `ILS ${runway}${part} out`, glideOnly: part === " glide path" }
+}
+
+/** A slot scheme for flights from another FIR: Kuala Lumpur's is for departures from Kota Kinabalu's, and was "CTOT applies" on every flight there (31 Dec 2026). */
+function slotForOthers(text: string, dep: string): boolean {
+  const from = text.match(/\bDEP(?:ARTURES?|ARTING)?(?:\s+(?:TFC|FLIGHTS?|FLT|ACFT))?\s+(?:FM|FROM)\s+([A-Z() ]{3,60}?)\s*\b(?:FIR|TO)\b/)?.[1]
+  const fir = firOfAirport(dep)
+  const name = firName(fir).toUpperCase()
+  return !!from && !!name && !from.includes(name) && !from.includes(dep) && !from.includes(fir)
+}
+
+/** What a caution beside a runway is about. */
+const HAZARDS: readonly [RegExp, string][] = [
+  [/CRANE/, "Crane"],
+  [/OBST/, "Obstacle"],
+  [/PAVEMENT|SURFACE|\bDTRT\b/, "Broken pavement"],
+  [/\bWIP\b|WORKS?\b|CONSTRUCTION|\bCONST\b/, "Works"],
+  [/BIRD/, "Birds"],
+  [/LASER/, "Lasers"],
+]
+
 /* ── the pick ────────────────────────────────────────────────────────────── */
 
 /**
@@ -478,13 +522,19 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
   const firs = firsOf(b)
   const airways = new Set(b.route.text.split(/\s+/).filter((t) => /^[A-Z]{1,2}\d{1,4}$/.test(t)))
   const levels = new Set([b.route.cruiseFl, ...(b.route.levels ?? []).map((l) => l.fl)])
+  const ils = new Map<string, { place: Place; notams: { n: Notam; title: string; check: boolean }[] }>()
   const closed = new Map<string, { why: string; place: Place; runways: Map<string, RunwayClosure["applies"]>; notams: Notam[]; planned: boolean }>()
-  const add = (n: Notam, why: string, headline: string, severity: Severity, check: boolean, fuel = false) => {
+  const names = namesOf(b)
+  const add = (n: Notam, why: string, headline: string, severity: Severity, check: boolean, fuel = false, slot = false) => {
     // One line per NOTAM per place, its first (most serious) reason.
     const k = `${n.key}|${why}`
     if (seen.has(k)) return
     seen.add(k)
-    out.push({ key: k, id: n.id, location: n.location, headline, why, severity, checkTimes: check, fuel, notam: n })
+    const p = places.get(n.location)?.find((x) => x.why === why)
+    // (Which exit to take is the headline itself.)
+    const asks = p && !headline.startsWith("Vacate ") ? notamAsks(n, p.runway, names) : null
+    const said = asks && !headline.toUpperCase().includes(asks.text.toUpperCase()) ? asks : null
+    out.push({ key: k, id: n.id, location: n.location, headline, why, severity, checkTimes: check, fuel, ...(said && { asks: said }), ...(slot && { slot }), notam: n })
   }
 
   /** A flow restriction on airways this flight is not on ("VIA THE FOLLOWING ROUTE … A461 NOMAN - DOTMI A470", to TR982 on M771). */
@@ -498,6 +548,8 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     const text = reflowText(n.text).toUpperCase()
     const title = notamTitle(n)
     const upperTitle = title.toUpperCase()
+    // Its frequency and channel are the bulletin's to give.
+    const plain = plainWords(title.replace(/\s+(?:FREQ\s*)?\d{3}(?:\.\d+)?\s?MHZ(?:\s?\/\s?CH\s?\d+[XY]?)?/g, ""), names).replace(/\.$/, "")
     const here = places.get(n.location)
     if (here) {
       for (const p of here) {
@@ -506,8 +558,9 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         const check = when === "check"
         const arrival = p.role === "destination" || p.role === "alternate"
         if (AERODROME_CLOSED.test(upperTitle)) {
-          const part = check ? null : partly((ms) => applies(n, ms, ms + MINUTE) === "yes", p)
-          add(n, p.why, part ? `Aerodrome ${part}` : "Aerodrome closed", part ? "caution" : "stop", check, arrival)
+          const shut = (ms: number) => applies(n, ms, ms + MINUTE) === "yes"
+          const part = check ? null : partly(shut, p)
+          add(n, p.why, `Aerodrome ${part ?? `closed${check ? "" : opens(shut, (p.fromMs + p.toMs) / 2)}`}`, part ? "caution" : "stop", check, arrival)
           continue
         }
         const closures = runwayClosures(n, p.fromMs, p.toMs).filter((c) => c.applies !== "no")
@@ -515,8 +568,9 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
           const planned = p.runway ? runwayName(p.runway) : ""
           const mine = closures.find((c) => c.runway === planned)
           if (mine) {
-            const part = mine.applies === "check" ? null : partly((ms) => runwayClosures(n, ms, ms + MINUTE).some((c) => c.runway === planned && c.applies === "yes"), p)
-            add(n, p.why, `Runway ${mine.runway} ${part ?? "closed"} · planned`, part ? "caution" : "stop", mine.applies === "check", arrival)
+            const shut = (ms: number) => runwayClosures(n, ms, ms + MINUTE).some((c) => c.runway === planned && c.applies === "yes")
+            const part = mine.applies === "check" ? null : partly(shut, p)
+            add(n, p.why, `Runway ${mine.runway} ${part ?? `closed${mine.applies === "check" ? "" : opens(shut, (p.fromMs + p.toMs) / 2)}`} · planned`, part ? "caution" : "stop", mine.applies === "check", arrival)
           }
           // The others are one line for the airport, however many NOTAMs say them.
           const place = `${n.location}|${p.why}`
@@ -532,6 +586,17 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         const proc = p.role === "departure" ? procedureNamed(b.sid) : p.role === "destination" ? procedureNamed(b.star) : ""
         if (proc && OUT.test(text) && text.replace(/[\s-]/g, "").includes(proc.toUpperCase())) {
           add(n, p.why, `${proc} not available · planned`, "stop", check)
+          continue
+        }
+        // Its hours, against the flight's: Subang's jets, 2200 to 1400, were amber at 0230.
+        const hours = [...text.matchAll(HOURS_THERE)]
+        if (new Set(hours.map((h) => `${h[2]}${h[3]}`)).size === 1) {
+          const [, whose, from, to] = hours[0]
+          const shut = (ms: number) => scheduleTouches(`${from}-${to}`, n, ms, ms + MINUTE) === false
+          const part = partly(shut, p)
+          const what = /JET/.test(text) ? "Jet operations" : /^ATS/.test(whose) ? "Tower" : "Aerodrome"
+          if (part) add(n, p.why, `${what} ${what === "Jet operations" ? part.replace(/^closes/, "end").replace(/^closed/, "closed") : part}`, "caution", check, arrival)
+          else if (shut((p.fromMs + p.toMs) / 2)) add(n, p.why, `${what} closed${opens(shut, (p.fromMs + p.toMs) / 2)}`, "stop", check, arrival)
           continue
         }
         const change = arrival ? approachChange(text, p.runway, p.approach) : null
@@ -555,31 +620,53 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         const planned = p.approach.replace(/^CAT\d?/, "ILS ").replace(/DME/, " DME ").split(/[^A-Z0-9]+/).filter((w) => /[A-Z]/.test(w) && w !== "DME" && w !== "GPS")
         const mineNamed = namesRunway(text, p.runway) || (!runwaysIn(text).size && planned.some((w) => new RegExp(`\\b${w}\\b`).test(upperTitle)))
         if (arrival && (APPROACH_AID.test(upperTitle) || (/\bDME\b/.test(upperTitle) && namesRunway(text, p.runway))) && OUT.test(upperTitle) && mineNamed && !/HUD/.test(upperTitle)) {
+          // One ILS out on three NOTAMs (its localiser, glide path and DME) is one line, below.
+          if (/\bILS\b/.test(upperTitle) && p.runway) {
+            const place = `${n.location}|${p.why}`
+            ;(ils.get(place) ?? ils.set(place, { place: p, notams: [] }).get(place)!).notams.push({ n, title, check })
+            continue
+          }
           // The ILS out costs an approach; its DME alone, a setting.
-          add(n, p.why, title, "caution", check, p.role === "destination" && APPROACH_AID.test(upperTitle))
+          add(n, p.why, plain, "caution", check, p.role === "destination" && APPROACH_AID.test(upperTitle))
           continue
         }
         // Its approach flown another way ("ILS/DME Y RWY06R … USE LONGZAOCUN DME"): what is set up for it.
-        if (p.role === "destination" && n.category === "APPROACH PROCEDURE" && namesRunway(upperTitle, p.runway) && APPROACH_AID.test(upperTitle) && !/HUD|\bCAT[ -]?I|\bSHOULD READ\b/.test(upperTitle)) {
-          add(n, p.why, title, "note", check)
+        if (p.role === "destination" && n.category === "APPROACH PROCEDURE" && namesRunway(upperTitle, p.runway) && APPROACH_AID.test(upperTitle) && !/HUD|\bCAT[ -]?I|\bSHOULD READ\b|^REF\b/.test(upperTitle)) {
+          add(n, p.why, plain, "note", check)
           continue
         }
         if (namesRunway(upperTitle, p.runway) && LIGHTS.test(upperTitle) && OUT.test(upperTitle) && !/HUD/.test(upperTitle)) {
-          add(n, p.why, title, "caution", check)
+          add(n, p.why, plain, "caution", check)
           continue
         }
         // Its length or its surface: in a NOTAM about that, not a supplement that mentions it.
         if (namesRunway(text, p.runway) && text.length < 700 && /\b(TORA|LDA|TODA|ASDA)\b|DISPLACED|DECLARED DIST|PAVEMENT DISTRESS|LIMITED DUE/.test(text) && !/OBST|TREES|CRANE|^(?:TWY|TAXIWAY)/.test(upperTitle)) {
-          add(n, p.why, title, "caution", check)
+          // An alternate's worn surface with its length whole asks for care, not for another plan.
+          add(n, p.why, plain, p.role === "alternate" && !/\b(TORA|LDA|TODA|ASDA)\b|DISPLACED|DECLARED DIST/.test(text) ? "note" : "caution", check)
+          continue
+        }
+        // A caution given for the runway planned, wherever in the text: Davao's crane, "EXER EXTREME CTN DRG LDG/TKOF RWY 05/23", under a title of coordinates.
+        const care = p.role !== "alternate" ? text.match(p.role === "departure" ? /EXER(?:CISE)?\s+(EXTREME\s+)?(?:CTN|CAUTION)\b[^.]{0,40}?\b(?:TKOF|TAKE-?OFF)\b[^.]*/ : /EXER(?:CISE)?\s+(EXTREME\s+)?(?:CTN|CAUTION)\b[^.]{0,40}?\b(?:LDG|LANDING)\b[^.]*/) : null
+        if (care && namesRunway(care[0], p.runway)) {
+          const what = HAZARDS.find(([re]) => re.test(text))?.[1]
+          add(n, p.why, `${what ?? "Caution"} ${what ? "by" : "on"} runway ${runwayName(p.runway)} · planned`, care[1] ? "caution" : "note", check)
+          continue
+        }
+        // Near the climb-out: Ho Chi Minh City's cranes are close-in obstacles for a take-off from the 25s, and the climb gradient is to be worked out.
+        if (p.role === "departure" && /\bPDG\b|CLIMB GRADIENT/.test(text) && namesRunway(text, p.runway)) {
+          add(n, p.why, `${HAZARDS.find(([re]) => re.test(text))?.[1] ?? "Obstacle"} off runway ${p.runway} · climb gradient`, "note", check)
           continue
         }
         // Works that say they affect the very runway planned ("CRANE ERECTION AFFECTING OPERATIONS OF RWY 07L THR"): worth a line, asking for nothing.
         if (/AFFECT(?:ING|S)?\b[^.]{0,30}\bR(?:WY|UNWAY)\b/.test(upperTitle) && namesRunway(upperTitle, p.runway)) {
-          add(n, p.why, title, "note", check)
+          add(n, p.why, plain, "note", check)
           continue
         }
+        // A slot is a take-off time, given to those it is for.
+        const slot = /\bCTOT\b/.test(text)
+        if (slot && (p.role === "alternate" || slotForOthers(text, b.flight.dep))) continue
         if (/\bRFF\b|FIRE ?FIGHTING CAT|\bFUEL(?:L?ING)?\b[^.]{0,30}(?:NOT AV|UNAV|SHORT|LTD|LIMITED)|\bCURFEW\b|\bCTOT\b|\bFLOW CONTROL\b/.test(text) || /OPR HR|OPERATI?(?:ONS?|NG) HOURS|HOURS OF OPERATION/.test(upperTitle)) {
-          add(n, p.why, /\bCTOT\b/.test(text) ? "CTOT applies" : title, "caution", check, /FUEL|CTOT|FLOW/.test(text))
+          add(n, p.why, slot ? "CTOT applies" : plain, "caution", check, /FUEL|CTOT|FLOW/.test(text), slot)
         }
       }
       continue
@@ -594,19 +681,22 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     const overhead = firs.has(n.location)
     // Out, not limited by radial or distance: a plan on RNAV overflies it all the same.
     if (aid && OUT.test(text)) {
-      if (!/LIMITATION/.test(upperTitle)) add(n, "On route", title, "caution", check)
+      if (!/LIMITATION/.test(upperTitle)) add(n, "On route", plain, "caution", check)
     }
-    else if (/\b(GPS|GNSS)\b[^.]{0,60}(INTERFER|JAMM|UNRELIABLE|UNUSABLE|SPOOF)/.test(text)) add(n, "On route", title, "caution", check)
+    else if (/\b(GPS|GNSS)\b[^.]{0,60}(INTERFER|JAMM|UNRELIABLE|UNUSABLE|SPOOF)/.test(text)) add(n, "On route", plain, "caution", check)
     else if (!overhead) continue
     else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text) && othersFlow(text)) continue
-    else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text)) add(n, "On route", /\bCTOT\b/.test(text) ? "CTOT applies over this FIR" : title, "caution", check, true)
+    else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text)) add(n, "On route", /\bCTOT\b/.test(text) ? `CTOT applies · ${firName(n.location) || "this FIR"}` : plain, "caution", check, true, true)
     // A level this flight plans, not any level.
-    else if ([...text.matchAll(/FL\s?(\d{3})[^.]{0,30}(?:NOT AVBL|NOT AVAILABLE)/g)].some((m) => levels.has(Number(m[1])))) add(n, "On route", title, "caution", check, true)
+    else if ([...text.matchAll(/FL\s?(\d{3})[^.]{0,30}(?:NOT AVBL|NOT AVAILABLE)/g)].some((m) => levels.has(Number(m[1])))) add(n, "On route", plain, "caution", check, true)
     // An airway of the route, named: TR134 flies B346, whose traffic Bangkok had on another frequency.
     else {
       const mine = [...text.matchAll(/\b[A-Z]{1,2}\d{1,4}\b/g)].map(([w]) => w).find((w) => airways.has(w))
-      if (mine) add(n, "On route", contactOn(text, mine) ?? title, "caution", check)
-      else if (/AIRSPACE[^.]{0,30}(CLSD|CLOSED|PROHIBITED)/.test(text)) add(n, "On route", title, "stop", check, true)
+      const carry = text.match(/WITHOUT (?:AN )?OPERABLE ([A-Z0-9 -]+?) (?:EQUIPAGE|EQUIPMENT|CAPABILITY)\b.*?\bNOT (?:PERMITTED|ALLOWED)/)?.[1]
+      if (mine) add(n, "On route", contactOn(text, mine) ?? plain, "caution", check)
+      // What an aeroplane must carry there, a defect away from mattering: Hong Kong's ADS-B, for a day (31 Dec 2026).
+      else if (carry) add(n, "On route", `${plainWords(carry, names)} required${firName(n.location) ? ` · ${firName(n.location)}` : ""}`, "note", check)
+      else if (/AIRSPACE[^.]{0,30}(CLSD|CLOSED|PROHIBITED)/.test(text)) add(n, "On route", plain, "stop", check, true)
     }
   }
 
@@ -632,7 +722,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
       const mine = part || !open(due) ? out.findIndex((s) => s.location === icao && s.why === g.why && s.headline.endsWith("· planned")) : -1
       const n = mine >= 0 ? out[mine].notam : (part || !open(due)) ? g.notams[0] : undefined
       if (n) {
-        const line: SignificantNotam = { key: `${n.key}|${g.why}`, id: n.id, location: icao, headline: part ? `All runways ${part.replace(/^closes/, "close")}` : "All runways closed", why: g.why, severity: part ? "caution" : "stop", checkTimes: false, fuel: g.why !== "Departure", notam: n }
+        const line: SignificantNotam = { key: `${n.key}|${g.why}`, id: n.id, location: icao, headline: `All runways ${part ? part.replace(/^closes/, "close") : `closed${opens((ms) => !open(ms), due).replace("opens", "open")}`}`, why: g.why, severity: part ? "caution" : "stop", checkTimes: false, fuel: g.why !== "Departure", notam: n }
         if (mine >= 0) out[mine] = line
         else out.push(line)
         continue
@@ -647,6 +737,21 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     // Open as the flight is due there, all of them: when that ends.
     const part = [...g.runways.values()].includes("yes") ? partly((ms) => g.notams.some((x) => runwayClosures(x, ms, ms + MINUTE).some((c) => c.applies === "yes" && g.runways.has(c.runway))), g.place) : null
     add(n, g.why, `Runway ${names} ${part && g.runways.size > 1 ? part.replace(/^closes/, "close") : (part ?? "closed")}${alone ? ` · only ${left[0]} open` : ""}`, alone && g.why !== "Alternate" ? "caution" : "note", ![...g.runways.values()].includes("yes"), alone && g.why === "Destination")
+  }
+
+  // An ILS out, however many NOTAMs say so. Where the plan is already on another
+  // aid (Macau's RNAV GPS, 31 Dec 2026) it asks for nothing.
+  for (const { place: p, notams } of ils.values()) {
+    const fuel = p.role === "destination" && notams.some((x) => APPROACH_AID.test(x.title.toUpperCase()))
+    // Its localiser is the approach: the others go with it.
+    const main = notams.find((x) => /\bLOC\b/.test(x.title.toUpperCase())) ?? notams.find((x) => !/\b(?:GP|GS|DME)\b/.test(x.title.toUpperCase()))
+    const lead = main ?? notams[0]
+    const one = notams.length === 1 ? ilsOut(lead.title, p.runway) : { text: `ILS ${p.runway} ${main ? "out" : "partly out"}`, glideOnly: false }
+    // A localiser approach does without the glide path.
+    const kind = approachKind(p.approach)
+    const other = ["RNP", "VOR", "NDB"].includes(kind) || (kind === "LOC" && !!one?.glideOnly)
+    const text = `${one?.text ?? plainWords(lead.title, names).replace(/\.$/, "")}${other ? ` · ${kind === "LOC" ? "LOC" : p.approach} planned` : ""}`
+    add(lead.n, p.why, text, other ? "note" : "caution", notams.every((x) => x.check), fuel)
   }
 
   const rank = (s: SignificantNotam) => ({ stop: 0, caution: 10, note: 20 })[s.severity] + ["Departure", "Destination", "Alternate", "On route"].indexOf(s.why)
@@ -664,7 +769,7 @@ export interface ShutAirport {
 }
 
 /** "AERODROME OPERATION: 2330 UTC - 1430 UTC", "AD OPS HR CHANGED TO 2300 - 1000 UTC", "OPERATIONS HOURS ARE BETWEEN 2200 - 1400". */
-const OPEN_HOURS = /\b(?:AERODROME OPERATION|(?:OPS?|OPR|OPERATI(?:ONS?|NG))\s+(?:HRS?|HOURS?))\s*(?::|CHANGED TO|ARE BETWEEN|ARE|FROM)\s*(\d{4})\s*(?:UTC)?\s*-\s*(\d{4})\b/
+const OPEN_HOURS = /\b(?:AERODROME OPERATION|AD OPR|(?<!\b(?:FUEL(?:L?ING)?|REFUELL?ING|CUSTOMS|IMMIGRATION|QUARANTINE|CIQ|LGTS?|LIGHTING|APRON|APN|CARGO|MET|TERMINAL|TWR|TOWER|RFF|OFFICE|SERVICE|SER|FAC|EQPT)\s)(?:OPS?|OPR|OPERATI(?:ONS?|NG))\s+(?:HRS?|HOURS?))\s*(?::|CHANGED TO|ARE BETWEEN|ARE|FROM)?\s*(\d{4})\s*(?:UTC)?\s*-\s*(\d{4})\b/
 
 /**
  * The airports along the way that could not take the flight as it passes them:
@@ -773,6 +878,10 @@ export function relevantIntams(b: Briefing): { intam: Intam; why: string }[] {
     // "ILS 25R APPROACH IN HKG": by the other code, where it stands as a place (CAN is a word as well).
     const byIata = ([[b.flight.dep, b.flight.depIata], [b.flight.arr, b.flight.arrIata]] as const).find(([icao, iata]) => !!iata && away.includes(icao) && has(`(?:IN|AT|TO|FROM|INTO|EX)[ -]${iata}`))?.[0]
     const place = [b.flight.dep, b.flight.arr].find((a) => has(a)) ?? byIata ?? away.find((a) => has(countryOf(a)))
+    // Only of the other end's work: taking off from Hong Kong's 07L is nothing to a flight arriving there, nor docking in Vietnam to one leaving.
+    const leaving = /TAK(?:E|ING)[ -]?OFF|\bDEPART(?:URE|ING)\b|PUSH ?-?BACK/.test(text)
+    const arriving = /\bLANDING\b|\bAPPROACH\b|\bARRIV(?:AL|ING)\b|TAXIING IN|DOCKING|PARKING/.test(text)
+    if (place && ((place === b.flight.arr && place !== b.flight.dep && leaving && !arriving) || (place === b.flight.dep && arriving && !leaving))) continue
     const fir = firs.find((f) => has(f, title))
     if (place) out.push({ intam: i, why: place })
     else if (fir) out.push({ intam: i, why: `${fir} FIR` })

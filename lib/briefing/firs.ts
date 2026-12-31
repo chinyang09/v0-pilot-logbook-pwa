@@ -34,3 +34,12 @@ export function firsOf(b: Briefing): Set<string> {
   for (const f of named) if (f.length === 4 && f !== b.flight.dep && f.startsWith(region)) firs.add(f)
   return firs
 }
+
+/** FIRs by the name a pilot says; the code stands alone for one not here. */
+const FIR_NAMES: Record<string, string> = {
+  WSJC: "Singapore", WMFC: "Kuala Lumpur", WBFC: "Kota Kinabalu", WIIF: "Jakarta", WAAF: "Ujung Pandang", VTBB: "Bangkok", VDPF: "Phnom Penh", VLVT: "Vientiane",
+  VVHM: "Ho Chi Minh", VVHN: "Hanoi", VYYF: "Yangon", RPHI: "Manila", ZJSA: "Sanya", VHHK: "Hong Kong", ZGZU: "Guangzhou", ZHWH: "Wuhan", ZSHA: "Shanghai", ZPKM: "Kunming",
+  ZBPE: "Beijing", ZLHW: "Lanzhou", ZYSH: "Shenyang", RCAA: "Taipei", RKRR: "Incheon", RJJJ: "Fukuoka", VOMF: "Chennai", VECF: "Kolkata", VABF: "Mumbai", VIDF: "Delhi",
+  VCCF: "Colombo", VRMF: "Male", VGFR: "Dhaka", VNSM: "Kathmandu", YBBB: "Brisbane", YMMM: "Melbourne",
+}
+export const firName = (fir: string): string => FIR_NAMES[fir] ?? ""

@@ -49,6 +49,7 @@ import { Closures } from "./closures"
 import { WxLines } from "./brief-page"
 import { sentence } from "./mcdu-page"
 import { IntamRows } from "./answers"
+import { namesOf, notamAsks, plainLine } from "@/lib/briefing/plain"
 import { NotamRow } from "./notam-row"
 import { useNotamViews } from "./notam-views"
 import { NoteText } from "./note-text"
@@ -291,6 +292,7 @@ function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "not
   const flagged = views.all.filter((v) => v.status === "flagged" && v.notam.location === e.icao && !ways.has(v.key) && !picked.some((n) => n.notam.key === v.key))
   // What there is on the runway shown: the plan's, or the one the pilot takes off the ATIS.
   const about = React.useMemo(() => (e.runway && atMs !== null ? aboutRunway(m.b, e.end, e.runway, atMs - 3_600_000, atMs + 3_600_000) : null), [m.b, e.end, e.runway, atMs])
+  const names = React.useMemo(() => namesOf(m.b), [m.b])
   const named = (about?.notams ?? []).filter((n) => !ways.has(n.key) && !picked.some((x) => x.notam.key === n.key) && !flagged.some((v) => v.key === n.key))
   const rest = views.all.filter((v) => v.notam.location === e.icao && !ways.has(v.key)).length - picked.length - flagged.length - named.length
   const shown = picked.length + flagged.length + named.length
@@ -298,7 +300,7 @@ function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "not
     <BriefCard title={from ? `NOTAMs · ${from}'s Bulletin` : "NOTAMs"} className="pb-0">
       <div className="-mx-4">
         {picked.map((n) => (
-          <NotamRow key={n.key} v={views.of(n.notam)} briefingId={record.id} lead={{ headline: n.headline, why: "", severity: n.severity, checkTimes: n.checkTimes }} />
+          <NotamRow key={n.key} v={views.of(n.notam)} briefingId={record.id} lead={{ headline: n.headline, why: "", severity: n.severity, checkTimes: n.checkTimes, asks: n.asks }} />
         ))}
         {flagged.map((v) => (
           <NotamRow key={v.key} v={v} briefingId={record.id} />
@@ -308,7 +310,7 @@ function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "not
             <p className="px-4 pb-1 pt-3 text-[13px] text-muted-foreground">On {e.runway}</p>
             {!!about?.intams.length && <IntamRows bare list={about.intams.map((intam) => ({ intam, why: "INTAM" }))} />}
             {named.map((n) => (
-              <NotamRow key={n.key} v={views.of(n)} briefingId={record.id} />
+              <NotamRow key={n.key} v={views.of(n)} briefingId={record.id} lead={{ headline: plainLine(n, names), why: "", severity: "note", checkTimes: false, asks: notamAsks(n, e.runway ?? "", names) }} />
             ))}
           </>
         )}

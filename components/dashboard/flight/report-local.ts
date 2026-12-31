@@ -17,6 +17,15 @@ export function reportLocal(brief: FlightBrief, ms: number): string | null {
   return stationLocal(ms, { offsetHours, code: brief.code(leg.departureIcao, leg.departureIata), home }, brief.display)
 }
 
+/** Leg `i`'s arrival on the clock of where it lands. */
+export function arrivalLocal(brief: FlightBrief, i: number, ms: number): string | null {
+  const leg = brief.duty.legs[i]
+  const home = DEFAULT_HOME_BASE.includes((leg.arrivalIcao || leg.arrivalIata || "").toUpperCase())
+  const offsetHours = leg.arrivalTimezone ?? (home ? HOME_OFFSET_HOURS : null)
+  if (offsetHours === null || !leg.arrivalIcao) return null
+  return stationLocal(ms, { offsetHours, code: brief.code(leg.arrivalIcao, leg.arrivalIata), home }, brief.display)
+}
+
 /** The same for a standby or a day at base. */
 export const homeLocal = (brief: FlightBrief, ms: number): string | null =>
   stationLocal(ms, { offsetHours: HOME_OFFSET_HOURS, code: DEFAULT_HOME_BASE[0], home: true }, brief.display)

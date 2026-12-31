@@ -79,6 +79,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the way out's bulletin read for the way back; the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
 | `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
+| `lib/briefing/__tests__/plain.test.ts` | a bulletin in plain words, no figure of a real package lost; what it asks of the crew, never a list of what not to use without its NOT; a slot, opening hours, a runway's opening, a caution for the runway planned; an airport shut when the flight is now expected there |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route, flown either way |
 | `lib/briefing/__tests__/another-day.test.ts` | another day's package and whose flight it prepares, what there is on one runway, the descent where the filed steps begin, the call after take-off |
 | `lib/briefing/__tests__/note-lines.test.ts`, `brief-pages.test.ts` | a note as lines and back to the character, a line split, joined, numbered, pasted, added for a runway; the flight as a picture off the real packages (FIRs, levels, fuel), which page is wanted when, a step whose points have no level printed, taxi routes and the taxiways closed (a run of them, a part, and when), OptiClimb against the TOW |
@@ -1573,6 +1574,33 @@ in that day's TR982 and TR983, another captain's, for theirs of the 31st).
 | "DUE TO TRAFFIC, FLIGHTS TRANSITING HONG KONG FIR," in amber, for airways not flown; a chart's correction ("NOTE 1 SHOULD READ") | neither is picked (`othersFlow`) |
 | an approach drawn onto Changi's 02R on a wind alone, shut since October | `runwayShown`'s `open` |
 
+**Read against the owner's real TR982 / TR983** (31 Dec 2026, an A320ceo to Hong Kong
+and back, with the notes written for it the night before; every figure, all 194 NOTAMs).
+
+| Was | Is |
+|---|---|
+| Macau, the planned alternate, "Nothing significant" with 1800 m REPORTED against its 3700 m minima: the forecast for the evening was good, and older than the mist | `StationVerdict.reported` (`belowMinima`, `flight-wx.ts`): "1800m, minima 3700m · reported 0400Z", in ink; amber once the report is within two hours of being there. Alternates alone have minima on the OFP; the only word there is where there is no TAF |
+| its ILS out as three amber lines (localiser, glide path, DME), under a plan already on the RNAV | one: "ILS 34 out · RNAV GPS planned", a note (`ils`, `significant.ts`). "Partly out" where the localiser is not among them; a single NOTAM is the part it names, "ILS 04 glide path out" (`ilsOut`) |
+| MCDU › Step Alts listed the descent (FL260 / SUKER, FL170 / CYBER) | `cruiseSteps` (`profile.ts`): it stops at `topOfDescent` |
+| the slot over Sanya amber on the picture, the Route page and the fuel all the way to Hong Kong | a CTOT is a take-off time: gone from the brief once the flight has left (`SignificantNotam.slot`, `left` on `useFlightAnswers`); it stays in the bulletin |
+| the Flight Deck's leg said "Report 0700Z" in the cruise | "Lands 1154Z" (`landingOf`, `landsAt`: the IN as now expected less the taxi, "about" off an OUT alone), before the turn and the report, after the flight that takes the aeroplane on; in the card a Landing row with the clock and day there, in the Report row's place |
+
+**Deciphered, not only picked** (31 Dec 2026; the owner: "a smart PWA that is able to
+decipher briefs well to inform user well"). The NOTAMs of 19 airports and the 13
+bulletins of all thirty packages held, read line by line against what the brief said:
+
+| Was | Is |
+|---|---|
+| what a NOTAM or bulletin ASKS stood under its title: "POTENTIAL FOR MISSED ALTITUDE CONSTRAINTS DURING ILS 25R APPROACH", and nine lines down, VH515 to be set to 4500 ft | `notamAsks` and `intamAsks` (`plain.ts`, drawn by `AskLine`): the one sentence that asks something of THIS crew, under the line, "· 4 more" where there are others. Not what is said to operators, wide-bodies, another runway or only of the paper. A "DO NOT USE …:" is kept over its list, always |
+| headlines in the bulletin's own code ("ILS/GP RWY 04 FREQ 334.4MHZ U/S") | `plainWords`: ICAO's abbreviations spelled out, codes, waypoints and figures as printed, a name it does not know left in capitals. The text as issued is under it, and the whole bulletin untouched |
+| "CTOT applies" on every flight to Kuala Lumpur, off a trial for departures from Kota Kinabalu's FIR, and on alternates | `slotForOthers`; never on an alternate |
+| Subang's jet hours (2200–1400) amber at 0230Z; Lombok, an alternate, shut from 1300Z and unsaid | an airport's hours read against the flight's (`HOURS_THERE`): nothing, "closed until 2200Z", or "Aerodrome closed, opens 2300Z". Not the fuel's or the customs' |
+| "Runway 05/23 closed · planned" for TR560, due at Davao five minutes before it opened | when it opens, within half a day (`opens`): "closed, opens 2100Z" |
+| Davao's crane ("EXER EXTREME CTN DRG LDG/TKOF RWY 05/23") under a title of coordinates: unsaid. Ho Chi Minh City's cranes, close-in obstacles off the 25s, the same | "Crane by runway 05/23 · planned"; "Crane off runway 25R · climb gradient" |
+| Batam's worn pavement amber on nearly every flight, as the alternate | a note there, with what to do on it; amber where the runway is ours |
+| a bulletin of taking off from Hong Kong's 07L on the flight ARRIVING there | the end it is about (`relevantIntams`) |
+| all of it only while the brief is open | the Flight Deck's airport tile: "25R shut", and the line in its card, at the time the leg is now EXPECTED (`fieldsShut`, `brief.shut`). Red with nowhere to use there, amber where another runway is open |
+
 **When a runway is shut** (30 Dec 2026, every closure in the owner's register read
 at known hours). `scheduleTouches` never moved into the next year ("DEC 31
 1300-1700, JAN 01-31 1300-2300": U-Tapao OPEN on New Year's night) and could not
@@ -2092,6 +2120,7 @@ the owner's PIC U/S sectors, under 50 captains, were unsigned.
 |---|---|
 | sent from | Experience › Not Signed Yet, each captain (**Send to Sign**), and a flight's own form under its signature row (`SendFlightRow`; not a flight ahead, signed or locked). `SendToSign`: who, which flights, what it opens with, then the message itself before it goes (Copy / Share). Queued edits are pushed first (`makeSignLink`): the server is what the captain reads |
 | the link | `/sign/<192 random bits>` (`signPath`, one page by a rewrite). It stood after a `#` until 31 Dec 2026: Telegram's preview card opens the address its own server was answered at, which never has the `#`, so the card said "Nothing to Open" and only the text above it worked (links sent that way still open: `tokenOf`). So it is in our request log; by itself it opens nothing, sends no referrer, and the worker never keeps it. Only its SHA-256 is kept (`signatureRequests`), so **Send Again** makes a new one, which takes the place of any it covers. 14 days, **Take Back** at any time |
+| in person | the licence number is needed there too (the owner, 31 Dec 2026): Save asks for it and keeps what is drawn (`licenceProblem`, `signature-canvas.tsx`); it goes on their card, so once |
 | opens with | the signer's STAFF NUMBER, off their crew card (every one of those 50 has it): nothing for the pilot to pass on. A card without one gets a six-digit code, sent apart from the link. Five wrong ones lock it; a try is counted BEFORE it is compared (30 at once: 5 compared), and the hash is salted with the link's own secret |
 | reaches | the flights it was made for, of that pilot, and nothing else; read LIVE, so one put right is signed on the same link. In full (`entryOf`), never the remarks |
 | the page | `app/sign`, `components/signing/sign-page.tsx`, a flight a card (`entry-card.tsx`): none of the app's machinery runs there (`isSignPath`: no sign-in guard or passkey sheet, no service worker, no database, zoom allowed). A card is in PAIRS, left and right: Out and In large, the two pilots with PF / PM beside their names, takeoff and landing, the role and the night. What is still needed stands over the button from the start ("Add your licence number, then sign"). Android draws its keyboard over the page: the page is made as tall as what is left and the field brought into it (`useOverKeyboard`). What is typed or marked is kept for the tab, a reload included |
@@ -8842,7 +8871,7 @@ When making changes, be aware of these high-impact files:
 - Do not draw the duty tile's or card's FDP bar in any other look than the timeline's (`FdpBar` on the shared `DUTY_FILL` / `FDP_FILL`: duty box, dashed maximum, FDP box, legs flown in ink and to fly in the accent, the pointer reaching past)
 - Do not show a card without its tile's edge — the sheet keeps `TONE_BORDER` open and closed alike
 - Do not let a card line appear only away from now (the currency card's "As at …" is always said, "today, 8 Dec 26" at now), and do not lay the currency dots from the grid's left edge: centre the columns the start fills (`CurrencyDots`' `shift`)
-- Do not leave a duty's report time out of the first leg — the tile's foot line says it where a later leg says its turn (`legFootLine`), and the card's first leg leads with a Report row
+- Do not leave a duty's report time out of the first leg — the tile's foot line says it where a later leg says its turn (`legFootLine`), and the card's first leg leads with a Report row. In the air both are the LANDING (`landingOf`)
 - Do not ask aviationweather.gov for alternates: they come from the TAF snapshot's own position index
 - Do not light a rest that will be done before the next report — "Legal from 22:00Z" is nominal (dark cockpit); only a report inside the rest is red
 - Do not push a tile past the deck's room to make room for a drop or a resize — refuse it (`placeTileOnScreen` with `deckCapacity`); and do not measure the deck's rows off its own height (it grows with its tiles) — off the scroller less `[data-deck-probe]`
@@ -9471,6 +9500,8 @@ When making changes, be aware of these high-impact files:
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
 - Do not ask a pilot to check a time they stamped because tracking agrees with it (`trackedStateOf`)
 - Do not choose a label for the room it has by the SCREEN where the row can stand in half of one (`@container`, `PhotoTimesRow`): an iPad held upright cut "Read Times from Photo"
+- Do not call an alternate's weather nothing where its own report is below its minima (`reported`), or show a take-off slot on a flight that has left (`slot`)
+- Do not give one ILS a line for each part of it, or light it where the plan is on another aid; and do not list the way down under Step Alts (`cruiseSteps`)
 - Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
 - Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
 - Do not read a closure's hours off its text unless they stand beside it, or call one shut all day whose hours are there; and run a new wording over every closure in the register, at an hour it is shut and one it is not
@@ -9498,3 +9529,7 @@ When making changes, be aware of these high-impact files:
 - Do not focus a field with `preventScroll` on a page of its own scroller without bringing it over the keyboard
 - Do not run the app's machinery on `/sign` (`isSignPath`), or lay a full-screen surface there clear of a sidebar that is not there (`SignatureDialog`'s `alone`)
 - Do not refresh `useSignRequests` with a bare `mutate`: it asks whichever reader mounted first, which may only be listening (`refreshSignRequests`)
+- Do not save a signature without a licence number, in person or by link; and do not lose the drawing to ask for one
+- Do not show what a NOTAM asks without its NOT, reword it beyond its abbreviations, or show one ask as if it were all of them (`more`); run a change to `plain.ts` over the real packages and read every line it makes
+- Do not raise a slot for an alternate or for another FIR's departures, or an airport's hours without reading them against the flight's
+- Do not say what is shut when the flight is due without when it opens, where that is within half a day

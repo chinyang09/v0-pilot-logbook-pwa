@@ -32,6 +32,7 @@ import * as React from "react"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Moon, PlaneLanding, PlaneTakeoff, Sun, Wind } from "lucide-react"
+import type { FieldShut } from "@/lib/briefing/field-shut"
 import { DelayFigures, hasDelays } from "@/components/airport-delays"
 import type { Fr24AirportDelays } from "@/lib/fr24/types"
 import type { Airport } from "@/types/entities/airport.types"
@@ -151,6 +152,7 @@ export function AirportPanel({
   rwy,
   now,
   delays,
+  shut: fieldShut,
   morph = true,
   sticky = false,
   children,
@@ -167,6 +169,8 @@ export function AirportPanel({
   sticky?: boolean
   /** How late it is running now; undefined while not asked or not answered. */
   delays?: Fr24AirportDelays
+  /** Shut when the duty is due there, by its briefing. */
+  shut?: Pick<FieldShut, "text" | "stop"> & { flight: string }
   /** The page's minute clock, for the local time there. */
   now: number
   /** Whether this is the airport on show — the shared morph's keys go on it only. */
@@ -297,6 +301,11 @@ export function AirportPanel({
 
       <div>
         <div ref={infoRef}>
+          {fieldShut && (
+            <p className={cn("mt-2 text-[14px] font-semibold leading-snug", fieldShut.stop ? "text-destructive" : "text-status-warning")}>
+              {fieldShut.text} <span className="font-normal text-muted-foreground">· {fieldShut.flight}</span>
+            </p>
+          )}
           {/* The weather there, as a picture. */}
           {c ? (
             <div className="mt-2 flex items-center gap-3 border-t border-border/70 pt-2.5">

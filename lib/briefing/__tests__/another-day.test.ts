@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { firstContactElsewhere } from "../frequencies"
 import { flightAhead } from "../leg-brief"
 import { aboutRunway, relevantIntams, significantNotams } from "../significant"
-import { flightProfile, topOfDescent } from "../profile"
+import { cruiseSteps, flightProfile, topOfDescent } from "../profile"
 import type { Briefing, NavPoint, Notam } from "../types"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -78,7 +78,10 @@ const [from, to] = [DAY + 11.5 * 3_600_000, DAY + 13.5 * 3_600_000]
 
 describe("one runway there", () => {
   it("has its circulars and the company's bulletin, by whichever code it names the airport", () => {
-    expect(relevantIntams(tr982).map((x) => [x.intam.id, x.why])).toEqual([["26025", "VHHH"], ["25114", "VHHH"]])
+    expect(relevantIntams(tr982).map((x) => [x.intam.id, x.why])).toEqual([["26025", "VHHH"]])
+    // The way back: what is said of taking off there, and not of the approach.
+    const back = { ...tr982, flight: { ...tr982.flight, dep: tr982.flight.arr, arr: tr982.flight.dep, depIata: tr982.flight.arrIata, arrIata: tr982.flight.depIata } } as Briefing
+    expect(relevantIntams(back).map((x) => x.intam.id)).toEqual(["25114"])
     const about = aboutRunway(tr982, "arr", "25R", from, to)
     expect(about.notams.map((n) => n.id)).toEqual(["AX30/24"])
     expect(about.intams.map((i) => i.id)).toEqual(["26025"])
@@ -96,6 +99,8 @@ describe("one runway there", () => {
 describe("the top of descent", () => {
   it("is where the filed steps down begin, not the last of them", () => {
     expect(topOfDescent(tr982, flightProfile(tr982))).toEqual({ min: 173, toGoNm: 188, at: "SUKER" })
+    // What is keyed on STEP ALTS stops where the way down starts.
+    expect(cruiseSteps(tr982, flightProfile(tr982)).map((c) => c.at)).not.toContain("SUKER")
   })
   it("the plan's own where the last step is a change of level", () => {
     const b = { ...tr982, navlog: tr982.navlog.map((p) => (/^(260|170)$/.test(p.level) ? { ...p, level: "340" } : p)) } as Briefing

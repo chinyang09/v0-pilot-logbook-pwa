@@ -22,6 +22,7 @@ import {
   migrateToVectorSignature,
   isVectorSignature,
 } from "@/lib/utils/signature-vector";
+import { cleanLine, licenceProblem } from "@/lib/signing/rules";
 
 // Crew member available for selection in signature
 export interface SignatureCrewMember {
@@ -109,6 +110,9 @@ export function SignatureCanvas({
     initialSignature?.signerId || likelySigner(flightCrew)?.id || ""
   );
   const [licenseInput, setLicenseInput] = useState<string>("");
+  // Save tapped without one: said on the row from then on, until it is right.
+  const [licenceAsked, setLicenceAsked] = useState(false);
+  const licenceRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
 
   const selectedCrew = flightCrew.find((c) => c.id === selectedCrewId);
@@ -371,11 +375,18 @@ export function SignatureCanvas({
   const handleSave = useCallback(() => {
     if (strokes.length === 0 || !selectedCrewId) return;
 
-    const licenseNumber =
-      selectedCrew?.licenseNumber || licenseInput || undefined;
+    // No signature without one (the owner, 31 Dec 2026), as on a link. What is
+    // drawn stays; the field takes the tap.
+    const typed = cleanLine(licenseInput, 40);
+    const licenseNumber = selectedCrew?.licenseNumber || typed;
+    if (!selectedCrew?.licenseNumber && licenceProblem(typed)) {
+      setLicenceAsked(true);
+      licenceRef.current?.focus();
+      return;
+    }
 
-    if (licenseInput && selectedCrewId && onLicenseUpdate) {
-      onLicenseUpdate(selectedCrewId, licenseInput);
+    if (!selectedCrew?.licenseNumber && onLicenseUpdate) {
+      onLicenseUpdate(selectedCrewId, typed);
     }
 
     // Prepare signature with vector normalization
@@ -426,15 +437,18 @@ export function SignatureCanvas({
     setIsLocked(false);
     setSelectedCrewId(likelySigner(flightCrew)?.id ?? "");
     setLicenseInput("");
+    setLicenceAsked(false);
   }, [flightCrew]);
 
   const handleCrewChange = useCallback((crewId: string) => {
     setSelectedCrewId(crewId);
     setLicenseInput("");
+    setLicenceAsked(false);
   }, []);
 
   const hasSignature = strokes.length > 0;
   const showLicenseInput = selectedCrew && !selectedCrew.licenseNumber;
+  const licenceBad = licenceAsked && showLicenseInput ? licenceProblem(cleanLine(licenseInput, 40)) : null;
   const canSign = selectedCrewId && !isLocked;
 
   // Locked state - show saved signature with signer details
@@ -515,12 +529,20 @@ export function SignatureCanvas({
             <div className="row-divider flex min-h-14 items-center gap-3 px-4 py-2">
               <Label htmlFor={`${fieldId}-license`} className="shrink-0 text-base font-normal">
                 Licence #
+                {licenceBad && <span id={`${fieldId}-licence-bad`} role="alert" className="block text-xs text-destructive">{licenceBad}</span>}
               </Label>
               {showLicenseInput ? (
                 <Input
                   id={`${fieldId}-license`}
+                  ref={licenceRef}
                   type="text"
-                  placeholder="Optional"
+                  placeholder="Needed"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  aria-invalid={!!licenceBad}
+                  aria-describedby={licenceBad ? `${fieldId}-licence-bad` : undefined}
                   value={licenseInput}
                   onChange={(e) => setLicenseInput(e.target.value)}
                   disabled={disabled}

@@ -73,6 +73,17 @@ export interface LegEstimate {
   dueMs?: number | null
 }
 
+/**
+ * When a leg in the air is expected DOWN: its IN as now expected, less the taxi
+ * in — the time the cabin is told. Null on the ground, once it has landed or
+ * been logged, and where the estimate has gone by. `about`: worked from the
+ * OUT, no take-off known.
+ */
+export function landsAt(e: LegEstimate | undefined, taxiInMin: number = TAXI_IN_MIN): { ms: number; about: boolean } | null {
+  if (!e?.gone || e.overdue || e.inMs === null || e.inKind === "actual" || e.onMs !== undefined) return null
+  return { ms: e.inMs - taxiInMin * MIN, about: e.offMs === undefined }
+}
+
 export interface DutyInEstimate {
   /** The last leg's estimated on-blocks, ms. */
   ms: number

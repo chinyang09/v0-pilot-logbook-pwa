@@ -170,6 +170,12 @@ export function topOfDescent(b: Briefing, p: FlightProfile | null): { min: numbe
   return at && tod.elapsedMin - first.from <= DESCENT_WITHIN_MIN ? { min: first.from, toGoNm: at.toGoNm, at: first.at } : { min: tod.elapsedMin, toGoNm: tod.toGoNm, at: "" }
 }
 
+/** The cruise's own changes of level, for STEP ALTS: the levels filed on the way down (SUKER FL260, CYBER FL170 into Hong Kong) are the descent's. */
+export function cruiseSteps(b: Briefing, p: FlightProfile | null): FlightProfile["cruise"] {
+  const down = topOfDescent(b, p)
+  return (p?.cruise ?? []).filter((c) => c.at && (!down || c.from < down.min))
+}
+
 /**
  * The levels the plan files in METRES, by the waypoint each is taken up at (""
  * for the first): "K0828S0750 … NNX/K0848S0980" is 7,500 m, then 9,800 m at
@@ -196,12 +202,3 @@ export function contactsOf(points: readonly FrequencyPoint[]): { min: number; fr
     return p.freq ? [{ min, freq: p.freq }] : []
   })
 }
-
-/** FIRs by the name a pilot says; the code stands alone for one not here. */
-const FIR_NAMES: Record<string, string> = {
-  WSJC: "Singapore", WMFC: "Kuala Lumpur", WBFC: "Kota Kinabalu", WIIF: "Jakarta", WAAF: "Ujung Pandang", VTBB: "Bangkok", VDPF: "Phnom Penh", VLVT: "Vientiane",
-  VVHM: "Ho Chi Minh", VVHN: "Hanoi", VYYF: "Yangon", RPHI: "Manila", ZJSA: "Sanya", VHHK: "Hong Kong", ZGZU: "Guangzhou", ZHWH: "Wuhan", ZSHA: "Shanghai", ZPKM: "Kunming",
-  ZBPE: "Beijing", ZLHW: "Lanzhou", ZYSH: "Shenyang", RCAA: "Taipei", RKRR: "Incheon", RJJJ: "Fukuoka", VOMF: "Chennai", VECF: "Kolkata", VABF: "Mumbai", VIDF: "Delhi",
-  VCCF: "Colombo", VRMF: "Male", VGFR: "Dhaka", VNSM: "Kathmandu", YBBB: "Brisbane", YMMM: "Melbourne",
-}
-export const firName = (fir: string): string => FIR_NAMES[fir] ?? ""

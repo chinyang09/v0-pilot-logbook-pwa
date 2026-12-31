@@ -65,7 +65,8 @@ export function PagerDots({
   count: number
   page: number
   morph?: string
-  tone?: (page: number) => boolean
+  /** A page asking for a look, or for something to be done ("fail"). */
+  tone?: (page: number) => boolean | "fail"
   /**
    * A tap on the dots' row moves to the next page, wrapping at the end
    * (design audit, Dec 2026): the dots were the only sign of a second page
@@ -97,7 +98,7 @@ export function PagerDots({
             key={i}
             className={cn(
               "h-1.5 w-1.5 rounded-full transition-colors",
-              amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
+              amber === "fail" ? (i === page ? "bg-destructive" : "bg-destructive/60") : amber ? (i === page ? "bg-status-warning" : "bg-status-warning/60") : i === page ? "bg-foreground" : "bg-foreground/25",
             )}
           />
         )
@@ -158,7 +159,7 @@ export function Pager({
    * An item whose dot is AMBER — the reason a tile's edge is amber, on a page
    * not on show (the owner: "make the amber border explain why"). In items.
    */
-  dotTone?: (item: number) => "caution" | undefined
+  dotTone?: (item: number) => "caution" | "fail" | undefined
   /**
    * Items side by side on a page (a WIDE tile — every leg of a short duty,
    * two airports): `count`, `page` and `onPage` are then in ITEMS, the page
@@ -215,7 +216,14 @@ export function Pager({
     ro.observe(el)
     return () => ro.disconnect()
   }, [fill, count, page])
-  const dotsOf = () => <PagerDots count={count} page={page} morph={morph} onStep={() => settle((page + 1) % count)} tone={dotTone ? (i) => Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j)).some(Boolean) : undefined} />
+  const dotsOf = () => <PagerDots count={count} page={page} morph={morph} onStep={() => settle((page + 1) % count)} tone={
+        dotTone
+          ? (i) => {
+              const tones = Array.from({ length: Math.min(per, items - i * per) }, (_, j) => dotTone(i * per + j))
+              return tones.includes("fail") ? "fail" : tones.some(Boolean)
+            }
+          : undefined
+      } />
   const footRow = (dotsNode: React.ReactNode) => {
     const right = fill && foot ? foot(Math.min(items - 1, page * per)) : null
     const left = fill && footLeft ? footLeft(Math.min(items - 1, page * per)) : null

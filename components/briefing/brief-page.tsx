@@ -242,7 +242,13 @@ export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict
           <span className="text-muted-foreground">{` · low ${String(v.freezing.c).replace("-", "−")}° at ${clock(v.freezing.at)}`}</span>
         </span>
       )}
-      {((v.concerns.length === 0 && !v.freezing) || v.taf === "outside") && (
+      {v.reported && (
+        <span className={cn("block text-[14px] leading-snug tabular-nums", v.reported.close ? "font-medium text-status-warning" : "text-foreground")}>
+          {v.reported.text}
+          <span className="font-normal text-muted-foreground">{` · reported ${clock(v.reported.at)}`}</span>
+        </span>
+      )}
+      {((v.concerns.length === 0 && !v.freezing && !v.reported) || v.taf !== "covers") && (
         <span className="block text-[14px] leading-snug tabular-nums text-muted-foreground">
           {v.taf === "none" ? (loading ? "Getting the TAF…" : "No TAF") : v.taf === "outside" ? `TAF does not cover ${clock(v.fromMs)}–${clock(v.toMs)}` : "Nothing significant"}
         </span>
@@ -392,7 +398,7 @@ function NotamsCard({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "in
         {picked.length > 0 && (
           <div className="-mx-4">
             {picked.map((n) => (
-              <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+              <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes, asks: n.asks }} />
             ))}
           </div>
         )}
@@ -442,7 +448,7 @@ export function BulletinCard({ record, from }: { record: BriefingRecord; from: s
       {picked.length > 0 && (
         <div className="-mx-4">
           {picked.map((n) => (
-            <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+            <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes, asks: n.asks }} />
           ))}
         </div>
       )}

@@ -61,7 +61,8 @@ export function useBriefModel(input: BriefInput): BriefModel {
   const display = preferences.display
   const clock = React.useCallback((ms: number) => formatInstant(ms, display), [display])
   const now = useMinute()
-  const a = useFlightAnswers(b, from ? null : record.id, expected)
+  const left = !from && !!(flight?.outTime || expected?.goneMs)
+  const a = useFlightAnswers(b, from ? null : record.id, expected, left)
   // Late, everything there is read at the time it will be there.
   const times = React.useMemo(() => expected ?? flightClock(b), [b, expected])
   const profile = React.useMemo(() => flightProfile(b), [b])

@@ -36,6 +36,8 @@ import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
+import { intamAsks, plainWords } from "@/lib/briefing/plain"
+import { AskLine } from "./notam-row"
 import { atTimes, flightClock, relevantIntams, shutEnRoute, significantNotams, type FlightClock, type ShutAirport, type SignificantNotam } from "@/lib/briefing/significant"
 import { routeSigmets, type RouteSigmet } from "@/lib/briefing/sigmet"
 import { reflowLines } from "@/lib/briefing/notam-text"
@@ -190,7 +192,8 @@ function useFuelChoice(flightId: string | null): FuelChoice {
 }
 
 /** @param flightId the briefing's id, whose own block and ZFW are kept under it; null for one prepared from another flight's. */
-export function useFlightAnswers(plan0: Briefing, flightId: string | null, expected: FlightClock | null): FlightAnswers {
+/** @param left it has gone: a take-off slot is behind it. */
+export function useFlightAnswers(plan0: Briefing, flightId: string | null, expected: FlightClock | null, left = false): FlightAnswers {
   // The plan at the hours it will be flown: its forecasts, NOTAMs and SIGMETs are read there.
   const b = React.useMemo(() => (expected ? atTimes(plan0, expected) : plan0), [plan0, expected])
   const wx = useBriefingWeather(b)
@@ -206,7 +209,7 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs, positions), [b, wx.briefs, positions])
-  const notams = React.useMemo(() => significantNotams(b, runways), [b, runways])
+  const notams = React.useMemo(() => significantNotams(b, runways).filter((n) => !(left && n.slot)), [b, runways, left])
   const shut = React.useMemo(() => shutEnRoute(b, runways, positions), [b, runways, positions])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)
@@ -256,6 +259,7 @@ export const notForecast = (a: FlightAnswers): string[] => {
 /** `bare`: rows of a card that has others. */
 export function IntamRows({ list, bare = false }: { bare?: boolean; list: readonly { intam: Intam; why?: string }[] }) {
   const [open, setOpen] = React.useState<string | null>(null)
+  const asks = React.useMemo(() => new Map(list.map(({ intam }) => [intam.id, intamAsks(intam)])), [list])
   const rows = (
     <>
       {list.map(({ intam: i, why }) => (
@@ -263,7 +267,8 @@ export function IntamRows({ list, bare = false }: { bare?: boolean; list: readon
           <button type="button" aria-expanded={open === i.id} onClick={() => setOpen((o) => (o === i.id ? null : i.id))} className="flex min-h-12 w-full items-start gap-3 px-4 py-2.5 text-left">
             <span className="min-w-0 flex-1">
               <span className="block text-[11px] font-semibold tabular-nums text-muted-foreground">{[i.id, why].filter(Boolean).join(" · ")}</span>
-              <span className={cn("block text-[15px] leading-snug text-foreground", open !== i.id && "line-clamp-2")}>{i.title}</span>
+              <span className={cn("block text-[15px] leading-snug text-foreground", open !== i.id && "line-clamp-2")}>{plainWords(i.title)}</span>
+              {asks.get(i.id) && <AskLine ask={asks.get(i.id)!} open={open === i.id} />}
             </span>
             <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open === i.id && "rotate-180")} aria-hidden />
           </button>

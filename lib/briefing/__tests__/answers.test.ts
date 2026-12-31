@@ -109,7 +109,7 @@ describe("what matters to the flight", () => {
     const dest = list.filter((s) => s.why === "Destination")
     expect(dest[0].headline).toContain("only 02C/20C open")
     expect(dest[0].fuel).toBe(true)
-    expect(list.some((s) => /CTOT/.test(s.notam.text) && s.why === "On route")).toBe(true)
+    expect(list.some((s) => /CTOT/.test(s.notam.text) && s.why === "On route" && s.slot)).toBe(true)
     expect(list.some((s) => s.location === "WYN")).toBe(true)
     // Seventy-odd in the bulletin; a list to read, not another bulletin.
     expect(list.length).toBeLessThanOrEqual(14)
@@ -139,14 +139,14 @@ describe("what matters to the flight", () => {
   it("says works that affect the runway planned, asking for nothing", () => {
     const crane = { ...tr125.notams.items[0], key: "c", id: "SX25/26", location: "WSSS", text: "SX0025/26 AIP SUPPLEMENT\nWSSS/SINGAPORE CHANGI\nVALIDITY: 01APR26 1701UTC - 15JAN27 1659UTC\nCRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR", schedule: "", fromMs: 0, toMs: null }
     const one = (rwy: string) => significantNotams({ ...tr125, route: { ...tr125.route, arrRunway: rwy }, notams: { ...tr125.notams, items: [crane] } })
-    expect(one("02C")).toMatchObject([{ severity: "note", why: "Destination", headline: "CRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR" }])
+    expect(one("02C")).toMatchObject([{ severity: "note", why: "Destination", headline: "Crane erection affecting operations of runway 02C threshold" }])
     expect(one("20R")).toEqual([])
   })
 
   it("calls the planned runway closed a stop", () => {
     const friday = { ...tr125, flight: { ...tr125.flight, date: "2026-12-25" } }
     expect(significantNotams(friday).find((s) => s.why === "Destination")).toMatchObject({ severity: "stop" })
-    expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toContain("Runway 02C/20C closed · planned")
+    expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toBe("Runway 02C/20C closed, opens 2130Z · planned")
   })
 
   it("says when it shuts, where it is open as the flight is due there (TR134's Changsha)", () => {
@@ -157,12 +157,12 @@ describe("what matters to the flight", () => {
     const C = "RWY 02C/20C CLSD DUE TO MAINT."
     expect(at([item("1", "WSSS", C, "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Runway 02C/20C closes 2115Z · planned", "caution"]])
     expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T20:32")])).toEqual([["Runway 02C/20C closed until 2032Z · planned", "caution"]])
-    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T21:15")])).toEqual([["Runway 02C/20C closed · planned", "stop"]])
+    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T21:15")])).toEqual([["Runway 02C/20C closed, opens 2115Z · planned", "stop"]])
     expect(at([item("1", "WSSS", "AD CLSD DUE WIP", "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Aerodrome closes 2115Z", "caution"]])
     // Two NOTAMs, a runway each, the same hour: there is nowhere left, and either alone never said so.
     const both = (from: string) => [item("1", "WSSS", C, from, "2026-12-24T01:00"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", from, "2026-12-24T01:00")]
     expect(at(both("2026-12-23T21:15"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways close 2115Z", "caution"]])
-    expect(at(both("2026-12-23T18:00"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways closed", "stop"]])
+    expect(at(both("2026-12-23T18:00"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways closed, open 0100Z", "stop"]])
     // In turns there is always one.
     const turns = [item("1", "WSSS", C, "2026-12-23T18:00", "2026-12-23T20:10"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", "2026-12-23T21:15", "2026-12-24T01:00")]
     expect(at(turns, { WSSS: ["02L/20R", "02C/20C"] }).map((x) => x[1])).not.toContain("stop")
@@ -180,7 +180,7 @@ describe("what matters to the flight", () => {
     // The frequency itself, not a sentence cut before it.
     const said = (text: string) => significantNotams({ ...tr125, notams: { ...tr125.notams, items: [{ ...base, key: "k", id: "1A1/26", location: over, category: "", text, schedule: "", fromMs: 0, toMs: null }] } })[0].headline
     expect(said(`ALL ACFT VIA RTE ${airway}, R474, W21 AND G473\nADZ CTC BANGKOK ACC PRI FREQ 126.500MHZ AND SRY FREQ 122.000MHZ\nDUE TO RADIO FREQ INTERFERENCE`)).toBe(`${airway}: Bangkok ACC 126.5, secondary 122.0`)
-    expect(said(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)).toBe(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)
+    expect(said(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)).toBe(`Airway ${airway} segment closed below FL200`)
     expect(one("RPHI", call(airway))).toEqual([])
     // The planned runway's DME out, and the approach flown on another: not the other runway's.
     const AP = "APPROACH PROCEDURE"
@@ -237,6 +237,20 @@ describe("what matters to the flight", () => {
     expect(at("20", "RNAV GPS")).toEqual([["RNP approach runway 20 not allowed · planned", "caution"]])
     expect(at("02", "RNAV GPS")).toEqual([["RNP approach runway 02 not allowed · planned", "caution"]])
     expect(at("02", "VORDME")).toEqual([])
+  })
+
+  it("says one ILS out on three NOTAMs once, and asks for nothing where the plan is on another aid (Macau, 31 Dec 2026)", () => {
+    const texts = ["LOC ILS RWY34 MCN 109.700MHZ U/S DUE TO WIP.", "GP ILS RWY34 MCN 333.200MHZ U/S DUE TO WIP.", "DME ASSOCIATED WITH ILS RWY34 MCN CH34X U/S DUE TO WIP."]
+    const at = (approach: string, said = texts) =>
+      significantNotams({ ...tr125, alternates: [{ ...tr125.alternates[0], icao: "VMMC", runway: "34", approach }], notams: { ...tr125.notams, items: said.map((text, i) => ({ ...tr125.notams.items[0], key: `k${i}`, id: `1A39${i}/26`, location: "VMMC", category: "APPROACH PROCEDURE", text, schedule: "", fromMs: 0, toMs: null })) } }).map((s) => [s.id, s.headline, s.severity])
+    expect(at("RNAV GPS")).toEqual([["1A390/26", "ILS 34 out · RNAV GPS planned", "note"]])
+    expect(at("CAT1")).toEqual([["1A390/26", "ILS 34 out", "caution"]])
+    expect(at("LOCDME", texts.slice(1))).toEqual([["1A390/26", "ILS 34 partly out", "caution"]])
+    // One NOTAM is the part it names; a localiser approach does without the glide path.
+    expect(at("CAT1", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS 34 glide path out", "caution"]])
+    expect(at("LOCDME", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS 34 glide path out · LOC planned", "note"]])
+    // Limited, or its CAT II, is not out.
+    expect(at("CAT1", ["ILS GP RWY 34 U/S BEYOND 8DEG RIGHT OF RCL"])[0][1]).toBe("ILS glide path runway 34 out of service beyond 8 deg right of centreline")
   })
 
   it("says how to leave the runway landed on, and works beside the one planned", () => {
@@ -431,6 +445,20 @@ describe("the weather and the fuel together", () => {
     const ends = flightWeather(tr125, storm).filter((x) => x.role === "departure" || x.role === "destination")
     const at = (role: string) => ends.find((x) => x.role === role)!.fromMs + 3_600_000
     expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm)).toEqual(ends)
+  })
+  it("says a planned alternate whose own report is below its minima, whatever is forecast", () => {
+    const alt = { ...tr125.alternates[0], minima: "720FT/3700M" }
+    const b = { ...tr125, alternates: [alt] }
+    const read = (raw: string, at: string, taf = true) =>
+      flightWeather(b, briefStations([alt.icao], [], { fetchedAt: 0, checkedAt: 0, stale: false, metar: { [alt.icao]: { raw, at: z(at), category: "" } }, taf: taf ? { [alt.icao]: { raw: `TAF ${alt.icao} 231700Z 2318/2424 VRB03KT 8000 SCT015`, issued: z("2026-12-23T17:00") } } : {} } as never)).find((v) => v.role === "alternate")!
+    const mist = `METAR ${alt.icao} 231200Z 36005KT 1800 BR FEW009 SCT020 20/18 Q1016`
+    expect(read(mist, "2026-12-23T12:00")).toMatchObject({ concerns: [], tone: null, reported: { text: "1800m, minima 3700m", close: false } })
+    // Close to being there, it is a reason to look again.
+    expect(read(mist, "2026-12-23T19:00")).toMatchObject({ tone: "caution", reported: { close: true } })
+    // With no TAF it is all there is.
+    expect(read(mist, "2026-12-23T12:00", false)).toMatchObject({ taf: "none", reported: { text: "1800m, minima 3700m" } })
+    expect(read(`METAR ${alt.icao} 231200Z 36005KT 9999 BKN006 20/18 Q1016`, "2026-12-23T12:00").reported?.text).toBe("Ceiling 600ft, minima 720ft")
+    expect(read(`METAR ${alt.icao} 231200Z 36005KT CAVOK 20/18 Q1016`, "2026-12-23T12:00").reported).toBeNull()
   })
   it("prices the next alternate when the planned one cannot be used", () => {
     const r = fuelReasons(tr125, fuelPlan(tr125), {
