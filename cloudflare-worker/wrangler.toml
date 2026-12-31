@@ -11,6 +11,14 @@ preview_urls = false
 # variable with Encrypt on) survive a deploy either way; keep it one.
 keep_vars = true
 
+# The clock of the app's notifications (`scheduled` in worker.js): every five
+# minutes it calls APP_URL/api/alerts/run with PROXY_SECRET.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+APP_URL = "https://000i.vercel.app"
+
 # Workers Logs. The dashboard had this on; a deploy from a config without it
 # turns it off.
 [observability]

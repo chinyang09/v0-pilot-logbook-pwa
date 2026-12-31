@@ -17,6 +17,7 @@ import { FeedbackOutbox } from "@/components/feedback-outbox"
 import { SignatureWatch } from "@/components/signing/signature-watch"
 import { StorageNotice } from "@/components/storage-notice"
 import { CacheJanitor } from "@/components/cache-janitor"
+import { PushKeeper } from "@/components/push-keeper"
 import { OCRModelsPreloader } from "@/components/ocr-models-preloader"
 import { BlankFlightJanitor } from "@/components/blank-flight-janitor"
 import { DocumentTitle } from "@/components/document-title"
@@ -32,6 +33,7 @@ function AppLayoutContent({ children }: { children: React.ReactNode }) {
       <StorageNotice />
       <CacheJanitor />
       <OCRModelsPreloader />
+      <PushKeeper />
       <BlankFlightJanitor />
       <ElasticPull />
       <DocumentTitle />

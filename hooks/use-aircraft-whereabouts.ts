@@ -10,24 +10,14 @@
 
 import { useCallback, useState } from "react"
 import { lookup } from "@/lib/lookup/client"
-import { whereaboutsLines, type AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"
-import type { Fr24Result } from "@/lib/fr24/types"
+import { whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
+import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/lib/lookup/duty-lookups"
 import { normalizeRegistration } from "@/lib/utils/string"
 import type { AirportCodes } from "@/lib/airports/airport-codes"
 
-/** A whereabouts answer as it is shown: found, nothing found (404), or not asked (anything else). */
-export type WhereaboutsAnswer =
-  | { status: "done"; whereabouts: AircraftWhereabouts; checkedAt: number }
-  | { status: "missing" }
-  | { status: "failed" }
+export type { WhereaboutsAnswer }
 
 export type WhereaboutsState = { status: "loading" } | WhereaboutsAnswer
-
-/** The answer kept with the instant it landed, so "30m ago" is said relative to the check. */
-export function whereaboutsAnswer(answer: Fr24Result<AircraftWhereabouts>): WhereaboutsAnswer {
-  if (answer.ok) return { status: "done", whereabouts: answer.data, checkedAt: Date.now() }
-  return { status: answer.status === 404 ? "missing" : "failed" }
-}
 
 export function useAircraftWhereabouts(registration: string | undefined, atIso?: string | null) {
   const key = `${normalizeRegistration(registration || "")}|${atIso || ""}`

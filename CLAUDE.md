@@ -94,6 +94,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
 | `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one left unsigned, a send repeated after a lost answer, a drawing that is not one; one signed with changes kept off the flight, declined, what is no figure refused, what follows a change; what the pilot is told |
+| `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
@@ -114,7 +115,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/elastic.test.ts` | the pull at the end of a page: ever harder, never past its most, nothing for a slow arrival |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
-| `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
+| `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, the notifications' clock, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
 | `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
 | `lib/submissions/__tests__/submit.test.ts`, `lib/airports/__tests__/unknown-airports.test.ts`, `lib/db/stores/user/__tests__/favorite-airports.test.ts` | an aeroplane or airport added with no signal, sent later; an airport only another device knew; favourite airports on the account |
@@ -2132,6 +2133,29 @@ the owner's PIC U/S sectors, under 50 captains, were unsigned.
 Whether an authority takes a signature given this way could not be read
 (caas.gov.sg refuses automated reads); it is the owner's to confirm.
 
+### Notifications (`lib/alerts/`, 31 Dec 2026)
+
+The owner, an hour before TR982 with its aeroplane still on its way in from
+Haikou: "I will need a notification if aircraft doesn't land about 45mins before
+our report time". A push, so it comes with the app closed.
+
+| | Rule |
+|---|---|
+| 45 minutes | checked on 244 of the airline's turns at Changi that week (`lib/utils/dashboard/turn.ts`): landing to OUT takes 84 minutes at the quickest twentieth, 52 away. Taxi in 6 (the owner's 88 landings), passengers off about 15, the cabin about 25 (both estimates: no published figure found) make it ready about 45 after landing, so down 45 before the report is ready AT the report. Down 30 or less before it, 94% left ten minutes late or more; 30 to 45 before, 45% |
+| line | `duty_aircraftAlertMin` (schema 16), Settings › Notifications: 30 to 90. Away from home the aeroplane is DUE about when its next crew report, so there it is told only once it is ten minutes late as well (`alertLineMs`) |
+| told | `alertStep`: not landed at the line, once; again only where the landing slips by 15 minutes more; then that it has landed (one that was in time is never mentioned). No answer three rounds running is told too: silence means it has landed. `alertWords`: when it lands, when it is ready, and the OUT if that is late. Same tag, so each takes the last one's place |
+| asked | the Flight Deck's own reading, `fetchDutyLookups` (`lib/lookup/duty-lookups.ts`), through the Edge door: the two cannot disagree |
+| the list is LATE | TR119 was down at 0650Z by its own record and still in the air on its aeroplane's list at 0653. `seenDown` asks the record too, once it is within ten minutes: deck, brief and notification alike |
+| clock | the host's plan runs a schedule once a day. The gateway Worker's cron, every five minutes, POSTs `/api/alerts/run` with the shared secret; everything else is the app's |
+| device | on and off is each device's (`pushSubscriptions`, one row an address; `keepPush` registers it again once a day), off at sign-out, and dropped when its session is ended from another. Only the browsers' own push hosts are posted to (`PUSH_HOSTS`). The signing key is made on first use and kept in `appSecrets` |
+| the worker | `push` and `notificationclick` in `sw.js`; a tap brings the app forward as it stands. An older worker cannot show one, so turning them on asks it first (`CAN_NOTIFY`: "Update the app first"). On an iPhone or iPad only the installed app has them |
+
+**A late inbound is read by the same turn** (`turnAt`): the deck gave an
+aeroplane 30 minutes from landing to OUT, so TR119 down at 0651 for 0800 was "on
+time". Now 85 at home and 55 away: "+0:16", amber, the reason beside the report
+on the tile ("Report 07:00Z · TR119 · Landed 06:51Z") and "ready about 07:36Z" on
+the card. A crew staying aboard needs 40 (`MIN_TURN_MIN`, 182 of the owner's).
+
 ### Ground duties, and a flight cancelled after the report (24 Dec 2026)
 
 The owner's rulings: "if I have reported then it counts as duty"; a ground
@@ -2785,7 +2809,7 @@ estimated and actual times at any airport, else the tracker's), and `estimateDut
 (`lib/utils/dashboard/estimated-in.ts`, tested) walks the legs in order — the
 logbook's OUT / IN, else the source's actual, else its estimate, else the
 schedule moved by the delay the leg before hands on or by the INBOUND
-aeroplane's arrival plus `MIN_TURN_MIN` (30) — to the duty's ESTIMATED IN.
+aeroplane's landing and its turn (`turnAt`) — to the duty's ESTIMATED IN.
 What an estimate is worth (26 Dec 2026, the owner's TR537: "flight yet to be
 flown but showing +24mins and giving me an amber caution"):
 
@@ -6532,6 +6556,8 @@ Notable route groups:
 | `/api/account/callsign` | PUT | Yes (passkey step-up **or** TOTP) | Change callsign |
 | `/api/account/sessions` | GET/DELETE | Yes | List sessions (with device `userAgent`); revoke one (incl. current) or all |
 | `/api/signatures` | GET/POST/DELETE | Yes | The pilot's links out for signature: make one (its secret is answered ONCE), list them, take one back, settle a flight left unsigned or decline its changes |
+| `/api/alerts` | GET/POST/DELETE | Yes | This device's notifications: the key to register with, its push address (or a test sent to it), off |
+| `/api/alerts/run` | POST | `x-lookup-secret` | One round of the notifications' clock, from the gateway Worker every five minutes |
 | `/api/sign` | POST | The link's secret + staff number, in the body | The signer's end: open a link, sign its flights, with changes or without, or leave one unsigned. No account, no cookie read |
 | `/api/feedback` | GET/POST/PATCH | Yes | In-app feedback: POST files a report (idempotent on the device's id), GET lists the pilot's own, PATCH adds a follow-up or marks done / reopens |
 
@@ -8404,6 +8430,7 @@ other user collection.
 | `deletions` | Tombstones (TTL 30d) for propagating deletes across devices |
 | `briefings`, `notams`, `briefingNotes` | Synced like every user collection (derived ids, recreatable): a parsed briefing package whole in `data`; the NOTAM register `{key, notamId, location, …, flagged, firstBriefingId, firstSeenAt, lastSeenAt}`; route / airport notes `{scope, ref, procedures, frequencies[{fir, wp, freq}], company, community, notes}` |
 | `signatureRequests` | Flights sent for signature by link (`lib/signing/`): `{id, userId, tokenHash, checkHash, checkKind, pilot, signer, flightIds, signedIds, notes[{flightId, text, at}], amended[{at, signature, flights[{flightId, entry, base, changes}]}], roles, tries, createdAt, expiresAt, openedAt, signedAt, signedAs, closed, purgeAt}`; gone 90 days after it runs out (TTL on `purgeAt`) |
+| `pushSubscriptions`, `alertLog`, `appSecrets` | Notifications (`lib/alerts/server.ts`): `{userId, deviceId, endpoint, keys, createdAt}`; what was told of a flight, gone a week after it (TTL on `purgeAt`); the push signing key |
 | `feedback` | In-app bug / feature / tweak reports: `{userId, callsign, id, kind, area, title, details, context{route, build, userAgent, viewport, standalone, online}, writtenAt, status, createdAt, updatedAt, messages[{id, from: "pilot"\|"team", text, at, event?}], response? (legacy)}`. The pilot writes follow-ups and done / reopen; triage (`planned` / `wontfix`, replies) is written on the collection and shows in the report's conversation |
 | `runways` | OurAirports' runway geometry, one document per airport: `{_id: ICAO, h: fingerprint, runways: [{id, lengthFt, widthFt, surface, lighted, ends: [{ident, lat, lon, elevFt?, headingDeg, approx?, displacedFt?}, …]}]}`; `~meta` (ETag, Last-Modified, checkedAt, loadedAt, airports, readBy, per-airport fingerprints), `~lock`, and `~listed:<ICAO>` (`{at, ends: [{ident, lengthFt}] \| null}`, what the live source lists) beside them. Refreshed weekly by a conditional GET (`lib/runways/server.ts`) |
 | `weatherCache` | `{_id: "metar" \| "taf", fetchedAt, stations: {ICAO: report}}` — the whole world's current reports (the `taf` one also carries `geo: [[icao, lat, lon]]`, the TAF aerodromes' positions), replaced on demand at most every 10 minutes; `lock:<kind>` rows hold a refresh |
@@ -9533,3 +9560,6 @@ When making changes, be aware of these high-impact files:
 - Do not show what a NOTAM asks without its NOT, reword it beyond its abbreviations, or show one ask as if it were all of them (`more`); run a change to `plain.ts` over the real packages and read every line it makes
 - Do not raise a slot for an alternate or for another FIR's departures, or an airport's hours without reading them against the flight's
 - Do not say what is shut when the flight is due without when it opens, where that is within half a day
+- Do not read an aeroplane as still in the air off its list alone once it is due: `seenDown`; and do not give a turn a length anywhere but `turn.ts`
+- Do not let a notification be about nothing the pilot must act on, say one thing twice, or go quiet because nothing could be asked: no answer is told
+- Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out

@@ -269,6 +269,9 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // The next person on this device is not told of this one's flights.
+    void import("@/lib/alerts/client").then((m) => m.turnOffPush()).catch(() => undefined)
+
     // Clear server session cookie
     try {
       await authFetch("/api/auth/session", { method: "DELETE" }, async () => undefined)

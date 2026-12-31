@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { validateSession, assertSameOrigin, isSessionRowFor } from "@/lib/auth/server/session"
 import { getDB } from "@/lib/mongodb/client"
+import { dropSubscriptions } from "@/lib/alerts/server"
 import { cookies } from "next/headers"
 import { ObjectId } from "mongodb"
 
@@ -61,6 +62,8 @@ export async function DELETE(request: Request) {
   // current one). The client clears its local cookie/data via the logout flow.
   if (all === true) {
     await db.collection("sessions").deleteMany({ userId: session.userId })
+    // A device signed out from here is told nothing more either.
+    await dropSubscriptions(db, session.userId)
     return NextResponse.json({ success: true, loggedOutCurrent: true })
   }
 
@@ -84,6 +87,7 @@ export async function DELETE(request: Request) {
   }
 
   await db.collection("sessions").deleteOne({ _id: objectId, userId: session.userId })
+  if (typeof target.deviceId === "string" && target.deviceId) await dropSubscriptions(db, session.userId, target.deviceId)
 
   const loggedOutCurrent = isSessionRowFor(target, currentToken)
   return NextResponse.json({ success: true, loggedOutCurrent })

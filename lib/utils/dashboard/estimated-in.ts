@@ -10,7 +10,7 @@
  * | 1 | the logbook's OUT (the pilot stamped it) | the logbook's IN |
  * | 2 | the source's OUT; its take-off less a taxi (`TAXI_OUT_MIN`) where it gives no OUT | the source's IN; its landing and a taxi (`TAXI_IN_MIN`) |
  * | 3 | the source's estimated departure, where it says anything but the schedule and the aeroplane can make it | the source's estimated arrival — only once it is OFF BLOCKS; until the source itself has seen it go, only if LATER than the OUT + the flying |
- * | 4 | the schedule, moved by the delay the leg before brings (a turnaround is not shortened) — or by the INBOUND aeroplane's arrival plus a turnaround (`MIN_TURN_MIN`), whichever is later | off blocks, the OUT (the take-off, once there is one) + the flying: the brief's flight time and the taxi at each end (`flying-time.ts`), else the planned block. Before that its schedule while the flying can make it (`plannedArrivalMs`) |
+ * | 4 | the schedule, moved by the delay the leg before brings (a turnaround is not shortened) — or by the INBOUND aeroplane's landing and its turn (`turnAt`), whichever is later | off blocks, the OUT (the take-off, once there is one) + the flying: the brief's flight time and the taxi at each end (`flying-time.ts`), else the planned block. Before that its schedule while the flying can make it (`plannedArrivalMs`) |
  *
  * Before a flight has left, a source's arrival is its own guess at the flying
  * time, not a delay: on 26 Dec 26 TR536, eight hours from pushing back and
@@ -32,6 +32,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 import { TAXI_IN_MIN, TAXI_OUT_MIN } from "@/lib/lookup/taxi"
 import { flightInstantMs } from "@/lib/airports/code-changes"
+import { MIN_TURN_MIN, turnAt } from "@/lib/utils/dashboard/turn"
 import { UNLOGGED_AFTER_MIN, delayHandedOn } from "@/lib/utils/roster/running-duty"
 import { outAfterReportMs, plannedArrivalMs, scheduledInMs, scheduledOutMs, type FlyingTime } from "@/lib/utils/flight-day"
 
@@ -41,13 +42,6 @@ const isoMs = (iso: string | null | undefined) => {
   const ms = iso ? Date.parse(iso) : NaN
   return Number.isFinite(ms) ? ms : null
 }
-
-/**
- * The shortest turnaround assumed for a late inbound aeroplane — a rough
- * figure for a narrowbody on a quick turn, used ONLY to say "it cannot leave
- * before this", never to plan by.
- */
-export const MIN_TURN_MIN = 30
 
 /** A delay under this is not said: a few minutes either way is the schedule. */
 export const DELAY_SAID_MIN = 10
@@ -104,8 +98,8 @@ export interface DutyInEstimate {
 export function estimateDutyIn(
   legs: readonly (FlightLog & { flying?: FlyingTime })[],
   live: Readonly<Record<string, FlightTimesLive | null | undefined>>,
-  /** The aeroplane coming in for a leg not yet flown: its arrival, ms. */
-  inbound: { legId: string; arrivalMs: number } | null = null,
+  /** The aeroplane coming in for a leg not yet flown: when it is down, ms. */
+  inbound: { legId: string; landMs: number } | null = null,
   /**
    * The clock, for the duty IN PROGRESS only: a leg that is off blocks and
    * not down yet cannot land in the past, so its IN is held at now and the
@@ -154,7 +148,7 @@ export function estimateDutyIn(
       outKind = said || schedOut === null ? "estimated" : handed > 0 ? carriedKind : "scheduled"
       // A late aeroplane cannot leave before it has turned round — whether it
       // is ours from the leg before, or the inbound landing from elsewhere.
-      const turned = inbound?.legId === f.id ? inbound.arrivalMs + MIN_TURN_MIN * MIN : null
+      const turned = inbound?.legId === f.id ? inbound.landMs + turnAt(f.departureIcao).outMin * MIN : null
       if (turned !== null && turned > outMs) {
         outMs = turned
         outKind = "estimated"

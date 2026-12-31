@@ -17,6 +17,7 @@
 
 import { readEnvelope, setQuery } from "@/lib/fr24/envelope"
 import type { Fr24Result } from "@/lib/fr24/types"
+import { flightAsks } from "./duty-lookups"
 import type { EnrichedAirport, LookupRoute, LookupRoutes, PooledAircraft } from "./types"
 import type { WeatherAnswer } from "@/lib/weather/types"
 import type { RunwayGeo } from "@/lib/runways/parse"
@@ -107,6 +108,8 @@ async function nodeGet<T>(url: string, signal?: AbortSignal): Promise<Fr24Result
 
 const latLon = (ps: readonly { lat: number; lon: number }[]) => ps.map((p) => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`).join(";")
 
+const asks = flightAsks(lookupGet)
+
 export const lookup = {
   /** METAR and TAF for up to 24 stations (ICAO). */
   weather: weatherGet,
@@ -159,8 +162,7 @@ export const lookup = {
    * never carries an aeroplane. Asked only when the pilot asks (the flight
    * form's Lookup) — `lookupPatch` decides what it may write.
    */
-  flightSuggest: (number: string, date: string, out?: string, signal?: AbortSignal) =>
-    lookupGet("flight/suggest", { number, date, out }, signal),
+  flightSuggest: asks.flightSuggest,
   /**
    * A flight's actual OUT / OFF / ON / IN — `date` and `out` its UTC date and
    * scheduled OUT, `dep` its departure code, `tz` that airport's offset in
@@ -179,17 +181,13 @@ export const lookup = {
    * outbound pairs with is tried. `inbound` reads the aeroplane at our
    * departure gate off the arrivals there.
    */
-  flightGates: (
-    q: { number: string; date: string; out?: string; dep?: string; tz?: number; onward?: boolean; inbound?: boolean },
-    signal?: AbortSignal
-  ) => lookupGet("flight/gates", { ...q, tz: q.tz === undefined ? undefined : String(q.tz), onward: q.onward ? "1" : undefined, inbound: q.inbound ? "1" : undefined }, signal),
+  flightGates: asks.flightGates,
   /**
    * Where an aeroplane is before `at` (ISO UTC; now when omitted): the flight
    * bringing it in — landed, airborne or not yet left, and its arrival gate —
    * and the one it flies after that.
    */
-  aircraftWhereabouts: (reg: string, at?: string, own: { before?: string; after?: string } = {}, signal?: AbortSignal) =>
-    lookupGet("aircraft/whereabouts", { reg, at, before: own.before || undefined, after: own.after || undefined }, signal),
+  aircraftWhereabouts: asks.aircraftWhereabouts,
   /** Every airline the source keeps, for the ones the app's own list lacks (`lib/airlines/airlines.ts`). */
   airlines: (signal?: AbortSignal) => lookupGet("airlines", {}, signal),
   /** An airline's fleet by type (`airlineCodes` gives both its designators). */

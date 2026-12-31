@@ -940,11 +940,47 @@ async function notifyClientsToSync() {
   })
 }
 
+// A notification from the server (lib/alerts/server.ts), the app open or not.
+// The same tag takes the last one's place: "not landed", then "landed".
+self.addEventListener("push", (event) => {
+  let told = {}
+  try {
+    told = event.data?.json() ?? {}
+  } catch {
+    // Shown all the same: a push with nothing shown costs the permission.
+  }
+  event.waitUntil(
+    self.registration.showNotification(told.title || "OOOI", {
+      body: told.body || "",
+      tag: told.tag || "oooi",
+      renotify: true,
+      icon: "/icon-192.png",
+      badge: "/badge-96.png",
+    }),
+  )
+})
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      // The app as it stands comes forward: a form half filled in is not navigated away from.
+      const app = open.find((c) => c.visibilityState === "visible") || open[0]
+      if (app) return app.focus()
+      return self.clients.openWindow("/")
+    })(),
+  )
+})
+
 // Listen for messages from clients
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") {
     self.skipWaiting()
   }
+
+  // Asked before a device is registered: a build before this one shows nothing of ours.
+  if (event.data?.type === "CAN_NOTIFY") event.ports[0]?.postMessage(true)
 
   // The files the page loaded before this worker controlled it (the first
   // visit) or from the browser's own cache: kept so its cached page can start.

@@ -147,6 +147,10 @@ function indexSteps(db: Db): IndexStep[] {
     step("signatureRequests.ttl", () =>
       db.collection("signatureRequests").createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }),
     ),
+    // Notifications (lib/alerts/): one row a push address; what was told goes a week after the flight.
+    step("pushSubscriptions.endpoint", () => db.collection("pushSubscriptions").createIndex({ endpoint: 1 }, { unique: true })),
+    step("pushSubscriptions.user", () => db.collection("pushSubscriptions").createIndex({ userId: 1 })),
+    step("alertLog.ttl", () => db.collection("alertLog").createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 })),
     // Auth: expire WebAuthn challenges automatically (they are also consumed via
     // findOneAndDelete, but this sweeps abandoned ceremonies). `expiresAt` is a
     // BSON Date, so a 0-second TTL deletes each doc at its own expiry instant.
