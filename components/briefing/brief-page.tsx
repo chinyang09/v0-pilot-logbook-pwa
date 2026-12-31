@@ -27,6 +27,7 @@ import { taxiwayClosures } from "@/lib/briefing/taxi"
 import type { FlightProgress } from "@/lib/briefing/progress"
 import { warmUpAnswer, warmUpRuleOf } from "@/lib/briefing/warm-up"
 import { saveBriefingNote } from "@/lib/db"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDayAt } from "@/lib/utils/date"
 import { formatInstant } from "@/lib/utils/tz-format"
 import { briefStations, stationWindows } from "@/lib/weather/brief"
@@ -73,7 +74,7 @@ export function FlightCard({ f, progress, total }: { f: FlightHead; progress?: F
     const a = airports.get(icao)
     return a ? placeName(icao, a.city, a.name) : ""
   }
-  const zone = (display?.useZuluTime ?? true) ? "UTC" : undefined
+  const zone = zoneOf(display?.useZuluTime ?? true)
   const [day, month, year] = f.depMs === null ? ["—", "", ""] : formatDayAt(f.depMs, zone, { weekday: false }).split(" ")
   const clock = (ms: number | null) => (ms === null ? "" : formatInstant(ms, display))
   // The block gives way to the times and how late: on an iPad held upright the

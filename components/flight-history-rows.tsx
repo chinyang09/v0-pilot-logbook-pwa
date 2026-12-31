@@ -1,5 +1,6 @@
 "use client"
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import * as React from "react"
 import Link from "next/link"
 import { ChevronRight } from "lucide-react"
@@ -17,6 +18,7 @@ import type { FlightTogether } from "@/lib/utils/crew-history"
 /** One flight of a history — its day over its number and route — opening it in the logbook. */
 export function FlightLink({ label, flight }: { label: string; flight: FlightTogether }) {
   const { route } = useAirportCode()
+  const dayOf = useFlightDay()
   return (
     <Link
       href={`/logbook?selected=${encodeURIComponent(flight.flightId)}`}
@@ -25,7 +27,7 @@ export function FlightLink({ label, flight }: { label: string; flight: FlightTog
       <span className="text-foreground">{label}</span>
       <span className="flex min-w-0 items-center gap-2 text-right">
         <span className="min-w-0">
-          <span className="block truncate text-foreground">{formatDay(flight.date)}</span>
+          <span className="block truncate text-foreground">{formatDay(dayOf(flight))}</span>
           <span className="block truncate text-xs text-muted-foreground">
             {[flight.flightNumber, route(flight.route)].filter(Boolean).join(" · ")}
           </span>

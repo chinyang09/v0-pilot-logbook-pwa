@@ -67,11 +67,8 @@ export interface SunTimelineProps {
   /** UTC HH:MM of the sun crossings at that airport, same day. */
   sunriseUtc?: string | null;
   sunsetUtc?: string | null;
-  /** Zulu display (adds "Z"); otherwise shifted to the airport's local clock. */
-  zulu?: boolean;
-  /** Clock punctuation preference — "02:30" vs "0230". */
-  clockSeparator?: "colon" | "none";
-  tzOffsetHours?: number;
+  /** A UTC "HH:MM" of that day as the pilot reads it, as the card above writes it (`shownClock`). */
+  clock: (utc: string) => string;
   /** Rendered on the header row, opposite the title. */
   action?: React.ReactNode;
 }
@@ -82,9 +79,7 @@ export function SunTimeline({
   eventUtc,
   sunriseUtc,
   sunsetUtc,
-  zulu = true,
-  clockSeparator = "colon",
-  tzOffsetHours = 0,
+  clock: fmt,
   action,
 }: SunTimelineProps) {
   const gradId = useId().replace(/:/g, "");
@@ -108,21 +103,6 @@ export function SunTimeline({
   const isNight = eventElev !== null && eventElev < 0;
 
   const Icon = kind === "takeoff" ? PlaneTakeoff : PlaneLanding;
-
-  // Times follow the user's display preference. The curve stays plotted in
-  // UTC — shifting it would move the sun, not the labels.
-  const fmt = (utc: string): string => {
-    if (zulu) return `${formatClockDisplay(utc, clockSeparator)}Z`;
-    const mins = toMinutes(utc);
-    if (mins === null) return utc;
-    const shifted =
-      ((mins + Math.round(tzOffsetHours * 60)) % DAY_MINUTES + DAY_MINUTES) %
-      DAY_MINUTES;
-    const local = `${String(Math.floor(shifted / 60)).padStart(2, "0")}:${String(
-      shifted % 60
-    ).padStart(2, "0")}`;
-    return formatClockDisplay(local, clockSeparator);
-  };
 
   return (
     <div className="w-full">

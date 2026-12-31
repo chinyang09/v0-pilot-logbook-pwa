@@ -7,6 +7,7 @@
  * the flight itself, and shows what the duty comes to before it is written.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { DutyRow } from "@/components/divert-panel"
@@ -26,7 +27,8 @@ import { formatDay } from "@/lib/utils/date"
 import { clockAfter } from "@/lib/utils/diversion"
 import { fdpMinutesOf, isFlightDutyPeriod } from "@/lib/utils/roster/fdp-calculator"
 import { runFDPPipeline } from "@/lib/utils/roster/fdp-pipeline"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { HOME_CLOCK } from "@/lib/utils/home-clock"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { showUndoToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
@@ -50,6 +52,7 @@ export function CancelledPanel({ flightId, onSaved, onCancel }: { flightId: stri
 
 function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSaved: () => void; onCancel: () => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const { flights } = useDeckFlights()
   const { scheduleEntries } = useScheduleEntries()
   const timesOn = useCheckTimes()
@@ -110,7 +113,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
   return (
     <DetailFormPanel
       title={`${name} Cancelled`}
-      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${code(flight.arrivalIcao, flight.arrivalIata) || "—"} · ${formatDay(dayOf(flight))}`}
       dirty
       canSave={!blocked && !!entry}
       saving={saving}
@@ -119,9 +122,9 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
       onSave={() => void save()}
       onCancel={onCancel}
     >
-      <FormSection title="Duty (UTC)">
+      <FormSection title={`Duty (${preferences.display.useZuluTime ? "UTC" : HOME_CLOCK})`}>
         {duty?.after ? (
-          <ReadOnlyRow label="On Duty Since" value={`${duty.after.flightNumber || "The last sector"} in ${hhmm(duty.startMs)}`} />
+          <ReadOnlyRow label="On Duty Since" value={`${duty.after.flightNumber || "The last sector"} in ${formatInstant(duty.startMs, preferences.display)}`} />
         ) : (
           <TimeRow label="Reported" value={startMs === null ? "" : hhmm(startMs)} onChange={setReported} />
         )}
@@ -159,7 +162,7 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
             value={result.fdp ? `${formatDutyClock(result.fdp.min)} of ${formatDutyClock(result.fdp.max)}` : "None"}
             tone={result.fdp && result.fdp.min > result.fdp.max ? "fail" : undefined}
           />
-          {result.legalMs !== null && <DutyRow label="Legal From" value={formatZulu(result.legalMs, preferences.display)} />}
+          {result.legalMs !== null && <DutyRow label="Legal From" value={formatInstant(result.legalMs, preferences.display)} />}
           <DutyRow label="Logbook" value={legs.length > 1 ? "Flights to the Bin" : "Flight to the Bin"} />
         </FormSection>
       )}

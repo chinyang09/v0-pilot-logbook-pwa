@@ -12,6 +12,7 @@
 
 "use client";
 
+import * as React from "react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Sun, Moon, Pen, Lock, MonitorPlay, Ticket } from "lucide-react";
@@ -19,7 +20,9 @@ import type { FlightLog } from "@/types/entities/flight.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
 import { getDepartureDisplay, getArrivalDisplay } from "@/lib/utils/airport-display";
-import { formatClockDisplay, formatHHMMDisplay } from "@/lib/utils/time";
+import { formatHHMMDisplay } from "@/lib/utils/time";
+import { shownClock, shownDay } from "@/lib/utils/shown-time";
+import { ClockText } from "@/components/ui/clock-text";
 import { parseYMDLocal as parseDateLocal, utcDayOfKey } from "@/lib/utils/date";
 import { entryDuration, isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { isUnloggedPast } from "@/lib/utils/logbook-now";
@@ -63,7 +66,7 @@ function Slot({
 }: {
   diff?: FieldDiff;
   current?: string;
-  format?: (v: string) => string;
+  format?: (v: string) => React.ReactNode;
   placeholder?: string;
   className?: string;
   /** Words that may run onto a second line, not a figure. */
@@ -89,6 +92,9 @@ function Slot({
 }
 
 
+
+/** Two clocks with their AM and PM, and the length between them, on a phone zoomed for reading. */
+export const NARROW_CLOCKS = "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]";
 
 /** Stored pilotFlying is a boolean string; pilots read it as PF / PM. */
 const pfLabel = (v: string) => (v === "true" ? "PF" : "PM");
@@ -126,10 +132,19 @@ export function FlightCardBody({
   showPilotRole = false,
 }: FlightCardBodyProps) {
   const d = (field: string) => diffs?.get(field);
-  // Clock times (out/in) follow the user's separator preference; the duration
-  // in the middle always keeps its colon.
-  const clock = (v: string) =>
-    formatClockDisplay(v, displayPrefs?.clockSeparator);
+  // OUT and IN on the pilot's own clock (Zulu or local, 12 or 24 hours), and
+  // the day with them (`shown-time.ts`); the duration in the middle always
+  // keeps its colon. Beside a struck-out time the Z has no room.
+  const clock = (v: string, diff?: FieldDiff) => {
+    const text = shownClock(flight.date, v, displayPrefs, flight.outTime || flight.scheduledOut);
+    const zulu = text.endsWith("Z");
+    return (
+      <>
+        <ClockText text={zulu ? text.slice(0, -1) : text} />
+        {zulu && !diff && <span className="ml-px text-[11px] font-medium leading-tight text-muted-foreground">Z</span>}
+      </>
+    );
+  };
 
   const isLocked = flight.isLocked || false;
   const hasOut = !!flight.outTime;
@@ -207,7 +222,7 @@ export function FlightCardBody({
     displayOut || displayIn || durationInfo.text || outDiff || inDiff || d("blockTime") || unlogged
   );
 
-  const flightDate = parseDateLocal(flight.date);
+  const flightDate = parseDateLocal(shownDay(flight, displayPrefs?.useZuluTime ?? true));
   const day = flightDate.getDate().toString().padStart(2, "0");
   const month = MONTHS[flightDate.getMonth()];
   const year = flightDate.getFullYear().toString().slice(2);
@@ -305,17 +320,14 @@ export function FlightCardBody({
               must therefore never depend on its content: empty Slots collapse
               to 0, and an icon or a span without its own `leading` inherits a
               taller line box than its neighbours. */}
-          <div className={cn("flex h-6 items-center justify-between gap-1 text-base leading-tight", diffs && "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]", crowded && "[&>div>span]:text-[13px] [&>span]:text-[13px]")}>
+          <div className={cn("flex h-6 items-center justify-between gap-1 text-base leading-tight", diffs && "max-[350px]:[&>div>span]:text-[13px] max-[350px]:[&>span]:text-[13px]", crowded && "[&>div>span]:text-[13px] [&>span]:text-[13px]", !(displayPrefs?.useZuluTime ?? true) && displayPrefs?.timeFormat === "12h" && NARROW_CLOCKS)}>
             <span
               className={cn(
                 "text-base font-semibold leading-tight",
                 planned && hasOut && "text-foreground"
               )}
             >
-              <Slot diff={outDiff} current={displayOut} format={clock} />
-              {/* The logbook keeps UTC, and says so as the Flight Deck does
-                  ("0435Z") — the two screens disagreed (the audit, 21 Dec 2026). */}
-              {displayOut && !outDiff && <span className="ml-px text-[11px] font-medium leading-tight text-muted-foreground">Z</span>}
+              <Slot diff={outDiff} current={displayOut} format={(v) => clock(v, outDiff)} />
             </span>
             <div className="flex items-center gap-1 flex-1 justify-center">
               <div
@@ -349,8 +361,7 @@ export function FlightCardBody({
                 planned && hasIn && "text-foreground"
               )}
             >
-              <Slot diff={inDiff} current={displayIn} format={clock} />
-              {displayIn && !inDiff && <span className="ml-px text-[11px] font-medium leading-tight text-muted-foreground">Z</span>}
+              <Slot diff={inDiff} current={displayIn} format={(v) => clock(v, inDiff)} />
             </span>
           </div>
 

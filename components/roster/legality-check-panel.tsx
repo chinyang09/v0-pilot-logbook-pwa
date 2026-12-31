@@ -28,6 +28,7 @@ import { AddToRosterPanel } from "@/components/roster/add-to-roster-panel"
 import { LegalityAnswer, type AnswerWords } from "@/components/roster/legality-answer"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useCheckTimes } from "@/hooks/use-check-times"
+import { HOME_ZONE } from "@/lib/utils/home-clock"
 import { formatDayAt } from "@/lib/utils/date"
 import { dutyWindow } from "@/lib/utils/dashboard/duty-status"
 import {
@@ -46,7 +47,6 @@ import type { FlightLog } from "@/types/entities/flight.types"
 const MIN = 60_000
 const DAY = 86_400_000
 const SGT_MS = 8 * 60 * MIN
-const SGT_ZONE = "Asia/Singapore"
 
 type Frame = "sgt" | "utc"
 const FRAMES: SegmentedTab<Frame>[] = [
@@ -168,9 +168,9 @@ export function LegalityCheckPanel({
     } catch {}
   }
 
-  const clockIn = (ms: number, f: Frame) => formatInstant(ms, { ...display, useZuluTime: f === "utc", timeFormat: f === "utc" ? "24h" : display.timeFormat }, SGT_ZONE)
+  const clockIn = (ms: number, f: Frame) => formatInstant(ms, { ...display, useZuluTime: f === "utc", timeFormat: f === "utc" ? "24h" : display.timeFormat }, HOME_ZONE)
   const clock = (ms: number) => clockIn(ms, frame)
-  const dayIn = (ms: number, f: Frame) => formatDayAt(ms, f === "utc" ? "UTC" : SGT_ZONE, { year: false })
+  const dayIn = (ms: number, f: Frame) => formatDayAt(ms, f === "utc" ? "UTC" : HOME_ZONE, { year: false })
   const span = (minutes: number) => formatMinutesDisplay(Math.round(minutes), display.timeFormat)
   const other: Frame = frame === "sgt" ? "utc" : "sgt"
   /** The time in the other clock, with its day where that is another day. */
@@ -220,7 +220,7 @@ export function LegalityCheckPanel({
     onResult(null)
   }
 
-  const dutyLabel = (b: DutyBlock) => `${formatDayAt(b.startMs, frame === "utc" ? "UTC" : SGT_ZONE, { weekday: false, year: false })} · ${dutyName(b)}`
+  const dutyLabel = (b: DutyBlock) => `${formatDayAt(b.startMs, frame === "utc" ? "UTC" : HOME_ZONE, { weekday: false, year: false })} · ${dutyName(b)}`
 
   const words: AnswerWords = {
     clock,

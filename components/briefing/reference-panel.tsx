@@ -24,6 +24,7 @@ import { notamCounts, type NotamGroup, type NotamView } from "@/lib/briefing/not
 import { briefingChanges, type BriefingChange } from "@/lib/briefing/prep"
 import { flightClock } from "@/lib/briefing/significant"
 import { stationsOf, type Briefing, type BriefingRevision, type BriefingStation } from "@/lib/briefing/types"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { formatRunwayLength } from "@/lib/utils/runway-length"
@@ -499,7 +500,7 @@ export function ReferencePanel({ record, section, from, changesFrom, tabs }: { r
   const { display } = usePreferences().preferences
   const at = flightClock(b)
   // Its day on the clock its times are shown in: an evening off in UTC is the next morning's at Changi.
-  const day = at ? formatDayAt(at.depMs, (display?.useZuluTime ?? true) ? "UTC" : undefined, { weekday: false }) : formatDay(b.flight.date, { weekday: false })
+  const day = at ? formatDayAt(at.depMs, zoneOf(display?.useZuluTime ?? true), { weekday: false }) : formatDay(b.flight.date, { weekday: false })
   return (
     <ReadingPanel title={TITLES[section]} description={`${b.flight.number} ${route(routeRef(b.flight.dep, b.flight.arr))} · ${day} · ${from ? `from ${from}` : `OFP ${b.flight.ofpVersion}`}`}>
       {tabs}

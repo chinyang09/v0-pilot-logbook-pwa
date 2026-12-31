@@ -22,6 +22,7 @@
  */
 
 import * as React from "react"
+import { HOME_CLOCK, zoneOf } from "@/lib/utils/home-clock"
 import { whenIdle } from "@/lib/utils/idle"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useAircraftRecords } from "@/hooks/data/use-aircraft-records"
@@ -808,13 +809,12 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const extras = React.useMemo(() => ({ sun, daysOff, ofp, logbook }), [sun, daysOff, ofp, logbook])
 
   /* ── Formatting ──────────────────────────────────────────────────────── */
-  const zone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
   // The timeline pointer's second clock (the owner, Dec 2026: "include local
-  // base time"): home base beside Zulu, Zulu beside local — the FDP page's rule.
+  // base time"): home base beside Zulu, Zulu beside home base — the FDP page's rule.
   const otherClock = React.useCallback(
     (ms: number) =>
       display?.useZuluTime !== false
-        ? `${formatInstant(ms, { ...display, useZuluTime: false }, "Asia/Singapore")} SGT`
+        ? `${formatInstant(ms, { ...display, useZuluTime: false })} ${HOME_CLOCK}`
         : formatZulu(ms, display),
     [display],
   )
@@ -822,10 +822,10 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   // and made inside `brief` they were new functions every time ANY of its
   // inputs moved — a lookup answering redrew the timeline and its rolling
   // digits along with the tiles.
-  const clock = React.useCallback((ms: number) => formatInstant(ms, display, zone), [display, zone])
+  const clock = React.useCallback((ms: number) => formatInstant(ms, display), [display])
   const day = React.useCallback(
-    (ms: number) => formatDayAt(ms, display?.useZuluTime === false ? zone : "UTC", { year: false }),
-    [display, zone],
+    (ms: number) => formatDayAt(ms, zoneOf(display?.useZuluTime !== false), { year: false }),
+    [display],
   )
   const brief: FlightBrief = React.useMemo(
     () => ({

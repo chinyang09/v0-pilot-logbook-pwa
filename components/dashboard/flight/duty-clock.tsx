@@ -25,6 +25,7 @@
  */
 
 import { cn } from "@/lib/utils"
+import { wall } from "@/lib/utils/home-clock"
 import { isOvernight } from "@/lib/utils/roster/month-ahead"
 import { stateLine } from "@/lib/utils/dashboard/state-line"
 import { dutyWindow, formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
@@ -33,7 +34,7 @@ import { discretionOf, isCovered } from "@/lib/utils/roster/discretion"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { scheduledInMs } from "@/lib/utils/flight-day"
 import * as React from "react"
-import { ClockText } from "./clock-text"
+import { ClockText } from "@/components/ui/clock-text"
 import { DutyBand, RAMP, TONE, type Ramp } from "./instruments"
 import { useDeckPointerMinute } from "@/hooks/use-deck-pointer"
 import type { FlightBrief } from "./model"
@@ -577,7 +578,7 @@ export function FdpBar({ brief, at, className, axis = false }: { brief: FlightBr
   // whatever the clock format — "02" after "12" read as a 12-hour clock's two
   // in the morning or afternoon (Dec 2026 audit) — and the multiples counted
   // on it, so the figures are the timeline's (06, 09, 12 …) in local time too.
-  const hourOf = (ms: number) => (brief.sources?.zulu !== false ? new Date(ms).getUTCHours() : new Date(ms).getHours())
+  const hourOf = (ms: number) => wall(ms, brief.sources?.zulu !== false).getUTCHours()
   const figures = axis ? hours.filter((h) => hourOf(h) % every === 0 && pct(h) > 3 && pct(h) < 97) : []
   const bar = (
     <div aria-hidden className={cn("relative h-6 w-full", axis ? undefined : (className ?? "my-auto"))}>

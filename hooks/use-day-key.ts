@@ -2,9 +2,10 @@
 
 import { useSyncExternalStore } from "react"
 import { dayKeyOfDate } from "@/lib/utils/date"
+import { midnightOf } from "@/lib/utils/home-clock"
 
 /**
- * A key that changes when the DATE changes — local or UTC, whichever turns
+ * A key that changes when the DATE changes — home base's or UTC, whichever turns
  * first — for memos that read "today" but are otherwise keyed only on data.
  *
  * The dashboard stays mounted for the whole session and a sync that brings
@@ -24,10 +25,8 @@ function currentKey(now = new Date()): string {
 }
 
 function msToNextBoundary(now = new Date()): number {
-  const localMidnight = new Date(now)
-  localMidnight.setHours(24, 0, 0, 0)
-  const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
-  return Math.max(1_000, Math.min(localMidnight.getTime(), utcMidnight) - now.getTime() + 1_000)
+  const next = Math.min(midnightOf(now.getTime(), false), midnightOf(now.getTime(), true)) + 86_400_000
+  return Math.max(1_000, next - now.getTime() + 1_000)
 }
 
 let key = typeof window === "undefined" ? "" : currentKey()

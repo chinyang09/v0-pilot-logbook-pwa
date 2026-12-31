@@ -6,6 +6,7 @@
  * this logbook.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
 import { ChevronRight, PenLine, Send, Trash2 } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
@@ -87,6 +88,7 @@ export function YearPanel({ year, onOpen }: { year: Experience["years"][number];
  */
 export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experience; onOpenFlight: (id: string) => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const history = useCrewHistory()
   const [signing, setSigning] = useState<UnsignedGroup | null>(null)
   const [sending, setSending] = useState<SendTo | null>(null)
@@ -106,7 +108,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
           <FormSection key={g.picId || g.picName || "none"} title={g.picName || "No PIC Named"} action={<span className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-foreground">{hours(g.minutes)}</span>}>
             {next && (
               <p className="row-divider px-4 py-2.5 text-sm text-muted-foreground">
-                Next together {formatDay(next.date)}
+                Next together {formatDay(dayOf(next))}
                 {next.flightNumber && ` · ${next.flightNumber}`}
               </p>
             )}
@@ -117,7 +119,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 onClick={() => onOpenFlight(f.id)}
                 className="row-divider flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="w-[4.75rem] shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
+                <span className="w-[4.75rem] shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
                 <span className="shrink-0 font-medium text-foreground">{f.flightNumber || "—"}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground/80">
                   {code(f.departureIcao, f.departureIata)}–{code(f.arrivalIcao, f.arrivalIata)}

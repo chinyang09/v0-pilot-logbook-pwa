@@ -15,6 +15,7 @@
  * | Logbook | the duty's month: block, sectors, landings, night; what is still to log | the same as rows; each sector not logged opens its flight |
  */
 
+import { shownDay } from "@/lib/utils/shown-time"
 import { Moon, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
@@ -446,7 +447,7 @@ export function LogbookBody({ brief, openFlight }: { brief: FlightBrief; openFli
               <li key={u.id}>
                 <button type="button" onClick={() => openFlight(u.id)} className="flex w-full items-baseline justify-between gap-3 py-1.5 text-left text-[13px]">
                   <span className="font-semibold text-foreground">{u.flight || "Flight"}</span>
-                  <span className="text-muted-foreground">{formatDay(u.date, { year: false })} ›</span>
+                  <span className="text-muted-foreground">{formatDay(shownDay(u, brief.display?.useZuluTime ?? true), { year: false })} ›</span>
                 </button>
               </li>
             ))}

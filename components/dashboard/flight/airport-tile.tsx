@@ -38,6 +38,7 @@
  * temperature fly from the tile into their places.
  */
 
+import { shownDay } from "@/lib/utils/shown-time"
 import * as React from "react"
 import { WidgetLabel } from "./widget"
 import { PlaneLanding, PlaneTakeoff, Thermometer, Wind } from "lucide-react"
@@ -532,7 +533,7 @@ function CardPage({
   const icao = b.station
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
   const d = brief.destinations.find((x) => x.icao === icao)
-  const lastLine = d ? [d.last ? `Last there ${shortDay(d.last.date)}` : "First time", d.year ? `${d.year}× in 12 months` : null].filter(Boolean).join(" · ") : ""
+  const lastLine = d ? [d.last ? `Last there ${shortDay(shownDay(d.last, brief.display?.useZuluTime ?? true))}` : "First time", d.year ? `${d.year}× in 12 months` : null].filter(Boolean).join(" · ") : ""
   return (
     <div className="pr-px">
       <AirportPanel

@@ -30,6 +30,7 @@
  * used to be a sheet over the whole content region, covering the list.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useCallback, useEffect } from "react"
 import { mutate } from "swr"
 import { useSessionState } from "@/hooks/use-session-state"
@@ -140,6 +141,7 @@ export default function DiscrepanciesPage() {
   const sentBack = useSentBack()
   const amended = useAmended()
   const codes = useAirportCode()
+  const dayOf = useFlightDay()
   // `null` until the pilot picks a tab — the page then opens on the first one
   // that HAS something (below).
   const [storedFilter, setFilterType] = useSessionState<FilterType | null>(
@@ -473,7 +475,7 @@ export default function DiscrepanciesPage() {
                           {s.by}: {s.text ? `“${s.text}”` : "not right, no reason given"}
                         </span>
                       </span>
-                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(s.flight.date, { weekday: false })}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(dayOf(s.flight), { weekday: false })}</span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
                     </button>
                   </SwipeableCard>
@@ -505,7 +507,7 @@ export default function DiscrepanciesPage() {
                           </span>
                           <span className="block text-xs text-status-warning">{checkText(c, codes)}</span>
                         </span>
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
                       </button>
                     </SwipeableCard>

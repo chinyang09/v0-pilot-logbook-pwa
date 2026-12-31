@@ -36,6 +36,7 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 import { RollingText } from "@/components/ui/rolling-text"
+import { HOME_CLOCK, midnightOf, wall } from "@/lib/utils/home-clock"
 import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import {
@@ -77,7 +78,7 @@ export interface DeckTimelineProps {
   /** A point in time as the app writes one, and a day. */
   clock: (ms: number) => string
   day: (ms: number) => string
-  /** The OTHER clock at an instant — home base (SGT) beside Zulu, Zulu beside local — for the pointer's label. */
+  /** The OTHER clock at an instant — home base (SGT) beside Zulu, Zulu beside home base — for the pointer's label. */
   otherClock?: (ms: number) => string
   /** Its height, px — one row of the deck's grid. */
   height: number
@@ -112,22 +113,20 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
   const [zoom, setZoom] = React.useState<number | null>(null)
   const pxH = zoom ?? pxPerHourFor(width || 360)
   const midnight = React.useCallback(
-    (ms: number) => {
-      const d = new Date(ms)
-      if (zulu) return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-      d.setHours(0, 0, 0, 0)
-      return d.getTime()
-    },
+    (ms: number) => midnightOf(ms, zulu),
     [zulu],
   )
   const minuteOfDay = React.useCallback((ms: number) => {
-    const d = new Date(ms)
-    return zulu ? d.getUTCHours() * 60 + d.getUTCMinutes() : d.getHours() * 60 + d.getMinutes()
+    const d = wall(ms, zulu)
+    return d.getUTCHours() * 60 + d.getUTCMinutes()
   }, [zulu])
+  // The one place on the deck that names the clock everything under it is in:
+  // Zulu has its Z, home base's is said.
+  const pointerClock = React.useMemo(() => (zulu ? clock : (ms: number) => `${clock(ms)} ${HOME_CLOCK}`), [zulu, clock])
   // A day as the strip writes it: the pilot's day, and its two-digit year
   // whenever it is not this year's (the owner, Nov 2026: "there is no way to
   // tell which year it is") — "3 Jan 27", in the dates and the pointer's label.
-  const yearOf = React.useCallback((ms: number) => (zulu ? new Date(ms).getUTCFullYear() : new Date(ms).getFullYear()), [zulu])
+  const yearOf = React.useCallback((ms: number) => wall(ms, zulu).getUTCFullYear(), [zulu])
   const thisYear = yearOf(now)
   const dayY = React.useCallback(
     (ms: number) => {
@@ -138,8 +137,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
   )
   // A day's number on the display clock — so "every second day" is the same days at every scroll.
   const dayNumber = React.useCallback((midnightMs: number) => {
-    const d = new Date(midnightMs + 12 * H)
-    return Math.floor((zulu ? Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) : Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / (24 * H))
+    return Math.floor(wall(midnightMs + 12 * H, zulu).getTime() / (24 * H))
   }, [zulu])
   // The window laid out: the span a browser can lay out at this scale, round
   // an anchor DAY — today's until the window has to move on, so a minute's
@@ -703,7 +701,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
         >
           <div className="absolute inset-y-0" style={{ left: pad, width: inner }}>
             {/* The days, at their midnights. */}
-            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={clock} otherClock={otherClock} now={now} half={pad} />
+            <DayLabels midnights={days} xOf={xOf} day={dayY} clock={pointerClock} otherClock={otherClock} now={now} half={pad} />
             {/* What is past is faintly shaded, so the strip reads which side
                 of now it is on without hunting for the line. */}
             {now > fromMs && (
@@ -811,7 +809,7 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
         className="pointer-events-none absolute w-0.5 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_0_1px_var(--card)]"
         style={{ left: pad, top: TOP_PX + Math.round((stripH - barH) / 2) - POINTER_REACH_PX, height: barH + 2 * POINTER_REACH_PX }}
       />
-      <PointerLabel clock={clock} otherClock={otherClock} day={dayY} now={now} left={pad} />
+      <PointerLabel clock={pointerClock} otherClock={otherClock} day={dayY} now={now} left={pad} />
       {/* The duty before and after the chosen one. */}
       <JumpButtons choosable={choosable} now={now} day={dayY} onStep={step} top={TOP_PX + stripH / 2} />
       {/* Back to now, in the strip itself on now's side — over the tiles and

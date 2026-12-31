@@ -303,7 +303,7 @@ function TotalsCheck({ check }: { check: ReportTotalsCheck }) {
         {check.matches
           ? "Every figure agrees"
           : generatedBeforeEnd
-            ? `Report of ${formatDayAt(check.generatedAt!, "Asia/Singapore", { weekday: false })}, the schedule after that`
+            ? `Report of ${formatDayAt(check.generatedAt!, undefined, { weekday: false })}, the schedule after that`
             : "The logbook differs from the report where marked."}
       </p>
     </section>

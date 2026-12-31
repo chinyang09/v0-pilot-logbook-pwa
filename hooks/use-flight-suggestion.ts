@@ -26,7 +26,7 @@ export function canLookUp(number: string | undefined, date: string | undefined):
   return normalizeFlightNumber(number || "").length >= 3 && /^\d{4}-\d{2}-\d{2}$/.test(date || "")
 }
 
-export function useFlightLookup(onAnswer: (suggestion: FlightSuggestion) => void) {
+export function useFlightLookup(onAnswer: (suggestion: FlightSuggestion, asked: string) => void) {
   const [state, setState] = useState<FlightLookupState | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const onAnswerRef = useRef(onAnswer)
@@ -35,18 +35,35 @@ export function useFlightLookup(onAnswer: (suggestion: FlightSuggestion) => void
   })
   useEffect(() => () => controllerRef.current?.abort(), [])
 
-  const run = useCallback(async (flightNumber: string, date: string, out?: string) => {
+  const run = useCallback(async (
+    flightNumber: string,
+    date: string,
+    out?: string,
+    /** The UTC date the pilot means by `date`, once the flight's own time is known. */
+    dateFor?: (date: string, out: string | undefined) => string,
+  ) => {
     if (!canLookUp(flightNumber, date)) return
     const number = normalizeFlightNumber(flightNumber)
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     setState({ status: "loading", number, date })
-    const answer = await lookup.flightSuggest(number, date, out || undefined, controller.signal)
+    let answer = await lookup.flightSuggest(number, date, out || undefined, controller.signal)
     if (controller.signal.aborted) return
+    const meant = answer.ok ? (dateFor?.(date, answer.data.scheduledDeparture?.slice(11, 16)) ?? date) : date
+    if (answer.ok && meant !== date) {
+      const first = answer.data
+      const own = await lookup.flightSuggest(number, meant, out || undefined, controller.signal)
+      if (controller.signal.aborted) return
+      // That day not to be had: the times of the day asked, and nobody's aeroplane.
+      const moved = (iso: string | null) => iso && new Date(Date.parse(iso) + (Date.parse(meant) - Date.parse(date))).toISOString()
+      answer = own.ok
+        ? own
+        : { ...answer, data: { ...first, date: meant, basis: "usual", basedOn: date, registration: "", scheduledDeparture: moved(first.scheduledDeparture), scheduledArrival: moved(first.scheduledArrival) } }
+    }
     if (answer.ok) {
-      setState({ status: "found", number, date, suggestion: answer.data })
-      onAnswerRef.current(answer.data)
+      setState({ status: "found", number, date: meant, suggestion: answer.data })
+      onAnswerRef.current(answer.data, date)
     } else {
       setState({ status: answer.status === 404 ? "missing" : "failed", number, date })
     }

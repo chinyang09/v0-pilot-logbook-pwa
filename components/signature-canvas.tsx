@@ -1,6 +1,6 @@
 "use client";
 
-import { formatStamp } from "@/lib/utils/date"
+import { formatDayAt } from "@/lib/utils/date"
 import { useRef, useState, useEffect, useCallback, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -446,7 +446,7 @@ export function SignatureCanvas({
                 {initialSignature.signerRole && <span className="ml-1.5 text-[13px] text-muted-foreground">{initialSignature.signerRole.toUpperCase()}</span>}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {[initialSignature.signerLicenseNumber && `Licence ${initialSignature.signerLicenseNumber}`, formatStamp(initialSignature.capturedAt)].filter(Boolean).join(" · ")}
+                {[initialSignature.signerLicenseNumber && `Licence ${initialSignature.signerLicenseNumber}`, formatDayAt(initialSignature.capturedAt)].filter(Boolean).join(" · ")}
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={handleResign} disabled={disabled}>

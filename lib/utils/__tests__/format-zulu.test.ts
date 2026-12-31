@@ -6,7 +6,7 @@ describe("formatZulu", () => {
 
   it("is a 24-hour clock with its Z whatever the 12-hour setting", () => {
     // The pilot's own clock in 12-hour form carries no Z: beside "07:38 PM" it read as local.
-    expect(formatInstant(at, { useZuluTime: true, timeFormat: "12h" })).not.toMatch(/Z$/)
+    expect(formatInstant(at, { useZuluTime: true, timeFormat: "12h" })).toBe("11:38Z")
     expect(formatZulu(at, { timeFormat: "12h" })).toBe("11:38Z")
     expect(formatZulu(at)).toBe("11:38Z")
   })

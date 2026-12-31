@@ -17,6 +17,13 @@ describe("how the four times sit against each other", () => {
     expect(c.blockMinutes).toBe(130)
   })
 
+  it("turns the day at home base's midnight in home base's column", () => {
+    // Out 2235Z, in 0241Z: the next UTC day, one morning at home.
+    expect(checkOooi({ outTime: "22:35", inTime: "02:41" })).toMatchObject({ nextDay: { inTime: true }, nextDayHome: {} })
+    // Out 2130 at home, in 0110: one UTC day.
+    expect(checkOooi({ outTime: "13:30", inTime: "17:10" })).toMatchObject({ nextDay: {}, nextDayHome: { inTime: true } })
+  })
+
   it("counts IN at midnight after a late OUT as the next day", () => {
     expect(checkOooi({ outTime: "23:00", inTime: "00:00" }).nextDay).toEqual({ inTime: true })
   })
@@ -45,6 +52,7 @@ describe("how the four times sit against each other", () => {
   it("ignores blanks and anything that is not a clock time", () => {
     expect(checkOooi({ outTime: "", offTime: "--:--", onTime: undefined, inTime: null })).toEqual({
       nextDay: {},
+      nextDayHome: {},
       outOfOrder: null,
       blockMinutes: null,
       longBlock: false,

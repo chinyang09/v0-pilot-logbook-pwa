@@ -44,7 +44,7 @@ describe("when the pilot last flew with each crew member", () => {
   const history = crewFlyingHistory(flights, crew, "2026-11-18")
 
   it("takes the latest flight flown together, by date and OUT", () => {
-    expect(history.get("woon")?.last).toEqual({ flightId: "697", date: "2026-11-18", flightNumber: "TR697", route: "VTCC-WSSS" })
+    expect(history.get("woon")?.last).toEqual({ flightId: "697", date: "2026-11-18", outTime: "05:13", flightNumber: "TR697", route: "VTCC-WSSS" })
     expect(history.get("woon")?.count).toBe(2)
   })
 

@@ -6,6 +6,7 @@
  * what is written here is there on the day.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import * as React from "react"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
@@ -23,6 +24,7 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 export function PlaceNotesPanel({ place }: { place: NotePlace }) {
   const name = useAirportByIcao(place.icao)?.name ?? ""
   const codes = useAirportCode()
+  const dayOf = useFlightDay()
   // Home base is nobody's way out: its own notes alone.
   const home = DEFAULT_HOME_BASE.includes(place.icao)
   const base = DEFAULT_HOME_BASE[0]
@@ -32,7 +34,7 @@ export function PlaceNotesPanel({ place }: { place: NotePlace }) {
   return (
     <ReadingPanel
       title={codes.code(place.icao)}
-      description={[name, place.next ? `${place.next.flightNumber} on ${formatDay(place.next.date, { weekday: false })}` : ""].filter(Boolean).join(" · ")}
+      description={[name, place.next ? `${place.next.flightNumber} on ${formatDay(dayOf(place.next), { weekday: false })}` : ""].filter(Boolean).join(" · ")}
     >
       {routes.length > 0 && (
         <SegmentedTabs tabs={[...routes.map((r) => ({ value: r, label: codes.route(r) })), { value: place.icao, label: "Airport" }]} value={tab} onChange={setTab} dense={routes.length > 2} />

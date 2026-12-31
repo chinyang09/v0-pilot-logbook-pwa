@@ -11,6 +11,8 @@
  */
 
 import { useState } from "react"
+import { usePreferences } from "@/components/providers/preferences-provider"
+import { shownClock } from "@/lib/utils/shown-time"
 import { TimePicker } from "@/components/time-picker"
 
 export function TimeRow({
@@ -21,11 +23,11 @@ export function TimeRow({
   description,
   placeholder = "Select",
   duration = false,
-  shown = value,
+  shown: says,
   zone,
 }: {
   label: string
-  /** HH:MM in UTC, or "" when unset. */
+  /** HH:MM in UTC (in `zone`'s clock where one is given), or "" when unset. */
   value: string
   onChange: (value: string) => void
   required?: boolean
@@ -35,10 +37,17 @@ export function TimeRow({
   duration?: boolean
   /** The value as the pilot writes it, where that is not how it is stored. */
   shown?: string
-  /** The clock the value is in, where the form has its own ("SGT") — else UTC. */
+  /**
+   * The clock the value is in, where the form has its own ("SGT"). Without
+   * one it is a stored UTC time, written and set on the pilot's own clock.
+   */
   zone?: string
 }) {
   const [open, setOpen] = useState(false)
+  const { display } = usePreferences().preferences
+  // Written as every other clock is; the wheels and what is stored stay 24-hour.
+  const home = zone ? zone !== "UTC" : !display.useZuluTime
+  const shown = says ?? (duration ? value : shownClock("2000-01-01", value, { ...display, useZuluTime: false, timeFormat: home ? display.timeFormat : "24h" }, null, zone || !home ? "UTC" : undefined))
   return (
     <>
       <button
@@ -59,7 +68,7 @@ export function TimeRow({
         </span>
       </button>
       {open && (
-        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} duration={duration} zone={zone} />
+        <TimePicker initialTime={value} onSelect={onChange} onClose={() => setOpen(false)} label={label} duration={duration} zone={zone} frame={home ? "home" : "utc"} />
       )}
     </>
   )

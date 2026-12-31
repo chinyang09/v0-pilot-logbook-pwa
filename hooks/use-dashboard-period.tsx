@@ -1,5 +1,6 @@
 "use client"
 
+import { wall } from "@/lib/utils/home-clock"
 import { formatDay } from "@/lib/utils/date"
 import { resolveSpan, spanShort, type CalendarSpan } from "@/lib/utils/calendar-period"
 import * as React from "react"
@@ -110,8 +111,8 @@ export function resolvePeriod(period: DashboardPeriod): ResolvedPeriod {
 }
 
 function thisMonth(): { year: number; month: number } {
-  const d = new Date()
-  return { year: d.getFullYear(), month: d.getMonth() }
+  const d = wall(Date.now(), false)
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() }
 }
 
 export function DashboardPeriodProvider({

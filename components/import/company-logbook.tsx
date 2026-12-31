@@ -6,6 +6,7 @@
  * The day and night ones go to crew records as a message, to be put right there.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { Fragment, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import useSWR from "swr"
@@ -18,12 +19,13 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 import { useDBReady } from "@/hooks/data/use-db"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
+import { zoneOf } from "@/lib/utils/home-clock"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { compareWithCompany, correctionsText, differenceText, type FlightDifference } from "@/lib/utils/roster/logbook-compare"
 import { getLastLogbookRead } from "@/lib/utils/roster/report-tracking"
 import { shareText } from "@/lib/utils/share-flight"
 import { formatMinutesDisplay } from "@/lib/utils/time"
-import { formatInstant, formatZulu } from "@/lib/utils/tz-format"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { showToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -35,6 +37,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
   const { data: read } = useSWR(isReady ? "idb:logbook-read" : null, getLastLogbookRead)
   const { display } = usePreferences().preferences
   const codes = useAirportCode()
+  const dayOf = useFlightDay()
   const router = useRouter()
   const [open, setOpen] = useState<string | null>(null)
   const compared = useMemo(() => (read ? compareWithCompany(read, flights) : null), [read, flights])
@@ -64,15 +67,15 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
     ["Times Differ", compared.times],
   ]
   const alone: [string, { key: string; date: string; label: string; id?: string }[]][] = [
-    ["Not in Your Logbook", compared.onlyCompany.map((c) => ({ key: `${c.date}${c.out}`, date: c.date, label: `${short(c.depIcao, c.dep)}–${short(c.arrIcao, c.arr)} ${clock(c.date, c.out)}` }))],
-    ["Not in the Company's", compared.onlyMine.map((f) => ({ key: f.id, id: f.id, date: f.date, label: `${f.flightNumber} ${short(f.departureIcao, f.departureIata)}–${short(f.arrivalIcao, f.arrivalIata)}`.trim() }))],
+    ["Not in Your Logbook", compared.onlyCompany.map((c) => ({ key: `${c.date}${c.out}`, date: dayOf({ date: c.date, outTime: c.out }), label: `${short(c.depIcao, c.dep)}–${short(c.arrIcao, c.arr)} ${clock(c.date, c.out)}` }))],
+    ["Not in the Company's", compared.onlyMine.map((f) => ({ key: f.id, id: f.id, date: dayOf(f), label: `${f.flightNumber} ${short(f.departureIcao, f.departureIata)}–${short(f.arrivalIcao, f.arrivalIata)}`.trim() }))],
   ]
   const same = [...lists, ...alone].every(([, l]) => l.length === 0)
   const row = "flex w-full items-center gap-3 px-4 py-2.5 text-left"
 
   return (
     <FormSection title="Company Logbook">
-      {read.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(read.generatedAt, "UTC")} ${formatZulu(read.generatedAt, display)}`} />}
+      {read.generatedAt !== null && <ReadOnlyRow label="Report Generated" value={`${formatDayAt(read.generatedAt, zoneOf(display.useZuluTime))} ${formatInstant(read.generatedAt, display)}`} />}
       <table className="row-divider w-full text-sm tabular-nums">
         <thead>
           <tr className="text-[13px] text-muted-foreground">
@@ -109,7 +112,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
                       <button type="button" onClick={() => go(d.flight.id)} className={cn(row, "transition-colors hover:bg-secondary/50 active:bg-secondary/50")}>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">
-                            {d.flight.flightNumber} {route(d)} <span className="text-muted-foreground">{formatDay(d.flight.date, { weekday: false })}</span>
+                            {d.flight.flightNumber} {route(d)} <span className="text-muted-foreground">{formatDay(dayOf(d.flight), { weekday: false })}</span>
                           </span>
                           {differenceText(d, clock).map((line) => (
                             <span key={line} className="block text-xs tabular-nums text-muted-foreground">{line}</span>

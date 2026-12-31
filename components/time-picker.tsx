@@ -12,33 +12,33 @@ import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { cn } from "@/lib/utils"
 import { haptic } from "@/lib/utils/haptics"
 import { typeDigit, typedTime, untypeDigit } from "@/lib/utils/time-entry"
-import { formatTimezoneOffset, getCurrentTimeUTC, isValidHHMM, localToUTC, utcToLocal } from "@/lib/utils/time"
+import { getCurrentTimeUTC, isValidHHMM, localToUTC, utcToLocal } from "@/lib/utils/time"
+import { HOME_CLOCK, HOME_OFFSET_HOURS } from "@/lib/utils/home-clock"
 
 interface TimePickerProps {
   isOpen?: boolean
   /** HH:MM, in UTC — whichever frame the wheels show. */
   initialTime?: string
-  /** Always UTC: a local edit is converted back before it is handed over. */
+  /** Always UTC: an edit at home base's clock is converted back before it is handed over. */
   onSelect?: (value: string) => void
   onClose: () => void
   label?: string
-  timezoneOffset?: number // In hours for local time display
-  /** A length of time rather than a point in time: no NOW, no local clock. */
+  /** A length of time rather than a point in time: no NOW, no second clock. */
   duration?: boolean
   /**
-   * Which clock the wheels show. "local" edits the time at `timezoneOffset`
-   * — the row's local column — and the other clock is shown beneath NOW, so
+   * Which clock the wheels show. "home" edits the time at home base
+   * — the row's second column — and the other clock is shown beneath NOW, so
    * each one is checked against the other while it is being set.
    */
-  frame?: "utc" | "local"
+  frame?: "utc" | "home"
   /**
    * The one clock being set, by name ("SGT") — for a form that chooses its
    * clock itself. The value is taken and returned as it stands, and there is
    * no Now: it asks about a duty to come.
    */
   zone?: string
-  /** The pilot switched clocks inside the picker (the UTC | Local tabs). */
-  onFrameChange?: (frame: "utc" | "local") => void
+  /** The pilot switched clocks inside the picker (the UTC | SGT tabs). */
+  onFrameChange?: (frame: "utc" | "home") => void
   /** Where the wheels start on a time not entered yet (`startOf`, UTC). */
   startAt?: string
   /**
@@ -71,6 +71,9 @@ function parseClock(hhmm: string): { hours: number; minutes: number } {
   return { hours: h, minutes: m }
 }
 
+const toHome = (hhmm: string) => utcToLocal(hhmm, HOME_OFFSET_HOURS)
+const fromHome = (hhmm: string) => localToUTC(hhmm, HOME_OFFSET_HOURS)
+
 const pad = (n: number) => n.toString().padStart(2, "0")
 
 // Generate options for hours (0-23) and minutes (0-59)
@@ -94,7 +97,6 @@ export function TimePicker({
   onSelect,
   onClose,
   label,
-  timezoneOffset = 0,
   duration = false,
   frame: initialFrame = "utc",
   onFrameChange,
@@ -104,18 +106,18 @@ export function TimePicker({
   step = "",
 }: TimePickerProps) {
   // The clock the wheels show is switchable INSIDE the picker: on an empty
-  // row NOW stands where the local column would be, so this is how an empty
-  // row is started from local time — and the switch says, in the largest
+  // row NOW stands where the second column would be, so this is how an empty
+  // row is started from home base's time — and the switch says, in the largest
   // type on the sheet, which clock is being set (a tap on UTC meant for
-  // Local used to be noticed only once the wheels had been turned).
-  const [frame, setFrame] = useState<"utc" | "local">(initialFrame)
-  const local = frame === "local" && !duration
+  // SGT used to be noticed only once the wheels had been turned).
+  const [frame, setFrame] = useState<"utc" | "home">(initialFrame)
+  const atHome = frame === "home" && !duration && !zone
   // Seeded once per open — the sheet mounts each time it opens (and the form
   // keys it on the field and frame), so a sync landing underneath an open
   // picker cannot move the wheels out from under the finger.
   const seed = () => {
     const from = initialTime || startAt
-    return parseClock(local && from ? utcToLocal(from, timezoneOffset) : from)
+    return parseClock(atHome && from ? toHome(from) : from)
   }
   const [initial] = useState(seed)
   const [hours, setHours] = useState(initial.hours)
@@ -157,7 +159,7 @@ export function TimePicker({
 
   const canSave = digits !== null ? digits.length === 4 : !(keys && unset)
 
-  const value = local ? localToUTC(shown, timezoneOffset) : shown
+  const value = atHome ? fromHome(shown) : shown
   const handleConfirm = useCallback(() => {
     if (!canSave) return
     onSelect?.(value)
@@ -222,36 +224,33 @@ export function TimePicker({
 
   const handleSetNow = useCallback(() => {
     const utcNow = getCurrentTimeUTC()
-    const now = parseClock(local ? utcToLocal(utcNow, timezoneOffset) : utcNow)
+    const now = parseClock(atHome ? toHome(utcNow) : utcNow)
     setHours(now.hours)
     setMinutes(now.minutes)
     setDigits(null)
     setUnset(false)
-  }, [local, timezoneOffset])
+  }, [atHome])
 
-  // The OTHER clock, read live off the wheels, so a local edit shows the UTC
-  // it will store and a UTC edit the local time it means.
-  const otherClock = local
-    ? { label: "UTC", value: localToUTC(shown, timezoneOffset) }
-    : { label: "Local", value: utcToLocal(shown, timezoneOffset) }
-  const zoneLabel = formatTimezoneOffset(timezoneOffset)
-  // With no offset the two clocks are one, and a switch between them would
-  // be a choice that changes nothing.
-  const switchable = !duration && timezoneOffset !== 0
+  // The OTHER clock, read live off the wheels, so an edit at home base's shows the
+  // UTC it will store, and a UTC edit what it is at home.
+  const otherClock = atHome
+    ? { label: "UTC", value: fromHome(shown) }
+    : { label: HOME_CLOCK, value: toHome(shown) }
+  const switchable = !duration && !zone
 
   const switchFrame = useCallback(
-    (next: "utc" | "local") => {
+    (next: "utc" | "home") => {
       if (next === frame) return
       // The wheels keep the INSTANT: 14:30 UTC becomes 22:30 at UTC+8.
-      const utc = frame === "local" ? localToUTC(shown, timezoneOffset) : shown
-      const moved = parseClock(next === "local" ? utcToLocal(utc, timezoneOffset) : utc)
+      const utc = frame === "home" ? fromHome(shown) : shown
+      const moved = parseClock(next === "home" ? toHome(utc) : utc)
       setHours(moved.hours)
       setMinutes(moved.minutes)
       setDigits(null)
       setFrame(next)
       onFrameChange?.(next)
     },
-    [frame, shown, timezoneOffset, onFrameChange],
+    [frame, shown, onFrameChange],
   )
 
   const keysButton = (
@@ -290,7 +289,7 @@ export function TimePicker({
               className="flex-1"
               tabs={[
                 { value: "utc", label: "UTC" },
-                { value: "local", label: `Local ${zoneLabel}` },
+                { value: "home", label: HOME_CLOCK },
               ]}
               value={frame}
               onChange={switchFrame}
@@ -309,7 +308,7 @@ export function TimePicker({
       {(duration || zone) && <div className="flex justify-end px-4 pt-3">{keysButton}</div>}
       {switchable && (
         <p className="px-4 pt-2 text-center text-xs text-muted-foreground tabular-nums">
-          = {canSave ? otherClock.value : "--:--"} {local ? "UTC" : `Local ${zoneLabel}`}
+          = {canSave ? otherClock.value : "--:--"} {otherClock.label}
         </p>
       )}
 
@@ -325,7 +324,7 @@ export function TimePicker({
                 {c}
               </span>
             ))}
-            {!duration && <span className="ml-2 text-xs font-semibold text-primary">{local ? "LT" : (zone ?? "UTC")}</span>}
+            {!duration && <span className="ml-2 text-xs font-semibold text-primary">{atHome ? HOME_CLOCK : (zone ?? "UTC")}</span>}
           </p>
           <div className="mx-auto grid max-w-xs grid-cols-3 gap-2">
             {KEYPAD.map((k) =>
@@ -359,7 +358,7 @@ export function TimePicker({
             the wheels turn. */}
         {!duration && (
           <span className="pointer-events-none absolute right-10 top-1/2 z-10 -translate-y-1/2 text-[13px] font-semibold text-primary">
-            {local ? "LT" : (zone ?? "UTC")}
+            {atHome ? HOME_CLOCK : (zone ?? "UTC")}
           </span>
         )}
         <div className="relative mx-auto w-full max-w-[11rem]">

@@ -13,6 +13,7 @@
  * maximum FDP, is shown under them before anything is written.
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useCallback, useMemo, useState } from "react"
 import { ChevronRight, Undo2 } from "lucide-react"
 import { AirportMatches } from "@/components/airport-field"
@@ -40,7 +41,8 @@ import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { diversionDuty } from "@/lib/utils/dashboard/diversion-duty"
 import { recordDiversion, undoDiversion } from "@/lib/utils/divert-flight"
 import { canDivert, clockAfter, divertedInMs, onwardGuess, onwardLeg } from "@/lib/utils/diversion"
-import { formatZulu } from "@/lib/utils/tz-format"
+import { HOME_CLOCK } from "@/lib/utils/home-clock"
+import { formatInstant } from "@/lib/utils/tz-format"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -83,6 +85,7 @@ export function DivertPanel({ flightId, onDone, onOpenFlight }: { flightId: stri
 
 function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDone: () => void; onOpenFlight: (id: string) => void }) {
   const { preferences } = usePreferences()
+  const dayOf = useFlightDay()
   const diverted = flight.diversion ?? null
   const plannedIcao = diverted?.icao || flight.arrivalIcao
   const { code, short } = useAirportCode()
@@ -195,7 +198,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
   return (
     <DetailFormPanel
       title={diverted ? `${name} Diverted` : `Divert ${name}`}
-      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${plannedName} · ${formatDay(flight.date)}`}
+      description={`${code(flight.departureIcao, flight.departureIata) || "—"}–${plannedName} · ${formatDay(dayOf(flight))}`}
       dirty={!diverted || changed}
       canSave={!blocked}
       saving={saving}
@@ -259,7 +262,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
           </button>
         </FormSection>
       ) : (
-        <FormSection title="Onward Leg (UTC)">
+        <FormSection title={`Onward Leg (${preferences.display.useZuluTime ? "UTC" : HOME_CLOCK})`}>
           <ToggleRow
             label={`Fly On to ${plannedName}`}
             checked={flyOn}
@@ -284,8 +287,8 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
             sub={left < 0 ? `${formatDutyClock(-left)} past the maximum` : `${formatDutyClock(left)} to spare`}
             tone={left < 0 ? "fail" : left < 60 ? "caution" : undefined}
           />
-          {/* Zulu, like the expected times above it that it is read against. */}
-          <DutyRow label="Latest In" value={formatZulu(duty.latestMs, preferences.display)} />
+          {/* On the clock of the expected times above it, that it is read against. */}
+          <DutyRow label="Latest In" value={formatInstant(duty.latestMs, preferences.display)} />
         </FormSection>
       )}
 

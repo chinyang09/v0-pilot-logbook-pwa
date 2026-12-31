@@ -11,6 +11,7 @@
  */
 
 import { formatDayAt } from "@/lib/utils/date"
+import { HOME_CLOCK, HOME_OFFSET_HOURS } from "@/lib/utils/home-clock"
 import { formatInstant } from "@/lib/utils/tz-format"
 
 export interface StationClock {
@@ -27,12 +28,10 @@ export function stationLocal(
   ms: number,
   at: StationClock,
   display: { useZuluTime?: boolean; timeFormat?: "24h" | "24h-padded" | "12h"; clockSeparator?: "colon" | "none" } | undefined,
-  /** The device's own offset then, in hours. */
-  deviceOffsetHours = -new Date(ms).getTimezoneOffset() / 60,
 ): string | null {
   const zulu = display?.useZuluTime ?? true
-  if ((zulu ? 0 : deviceOffsetHours) === at.offsetHours) return null
+  if ((zulu ? 0 : HOME_OFFSET_HOURS) === at.offsetHours) return null
   const there = ms + at.offsetHours * 3_600_000
   const clock = formatInstant(there, { ...display, useZuluTime: false }, "UTC")
-  return `${clock} ${at.home ? "SGT" : `at ${at.code}`} · ${formatDayAt(there, "UTC", { year: false })}`
+  return `${clock} ${at.home ? HOME_CLOCK : `at ${at.code}`} · ${formatDayAt(there, "UTC", { year: false })}`
 }

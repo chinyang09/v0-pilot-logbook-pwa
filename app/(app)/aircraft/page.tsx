@@ -1,5 +1,6 @@
 "use client"
 
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react"
 import { recentlyFlownKeys } from "@/lib/utils/recently-used"
 import type React from "react"
@@ -181,6 +182,7 @@ export default function AircraftPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [desktopSearchOpen, setDesktopSearchOpen] = useState(false)
   const debouncedSearchQuery = useDebounce(searchQuery, 150)
+  const dayOf = useFlightDay()
 
   // SWR hook for reference aircraft (same pattern as useFlights in logbook)
   const { aircraft: allAircraft, isLoading, refresh: refreshAircraft } = useReferenceAircraft()
@@ -304,7 +306,7 @@ export default function AircraftPage() {
   }, [allSortedAircraft, favoriteRegs])
 
   /** "Flown 8× · 23 Dec 26" by registration: what a pilot asks of a tail, where the row said its wake category. */
-  const flown = useMemo(() => flownByAircraft(flights), [flights])
+  const flown = useMemo(() => flownByAircraft(flights, dayOf), [flights, dayOf])
 
   // Set of recently used registrations for fast lookup
   const recentRegistrations = useMemo(() => {

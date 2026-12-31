@@ -726,7 +726,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
     const calendarToday = useCalendarToday();
     useDayKey();
     const today = calendarToday();
-    const nowYear = new Date().getFullYear();
+    const nowYear = Number(today.slice(0, 4));
 
     // ─── Month/Year picker view ───────────────────────────────
     //
@@ -1191,7 +1191,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
             )}
           >
             <Briefcase className="size-3.5" aria-hidden />
-            Duties
+            <span className="max-[350px]:hidden">Duties</span>
           </ChoicePicker>
         </div>
       </div>

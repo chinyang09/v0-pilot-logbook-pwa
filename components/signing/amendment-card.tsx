@@ -6,6 +6,8 @@
  * do (`lib/signing/accept.ts`).
  */
 
+import { useFlightDay } from "@/hooks/use-flight-day"
+import { shownClock } from "@/lib/utils/shown-time"
 import { useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -20,18 +22,18 @@ import { cn } from "@/lib/utils"
 import { appConfirm } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { flightFieldLabel } from "@/lib/utils/field-labels"
-import { formatClockDisplay } from "@/lib/utils/time"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 
 /** `onOpen` heads it with the flight, where it is not already on that flight's own form. */
 export function AmendmentCard({ a, onOpen, selected }: { a: Amended; onOpen?: () => void; selected?: boolean }) {
   const { display } = usePreferences().preferences
+  const dayOf = useFlightDay()
   const codes = useAirportCode()
   const [busy, setBusy] = useState(false)
   const f = a.flight
-  const name = f.flightNumber || formatDay(f.date, { weekday: false })
+  const name = f.flightNumber || formatDay(dayOf(f), { weekday: false })
   const moved = movedSince(f, a.base, a.changes)
-  const lines = changeLines(a.entry, a.changes, a.roles, (t) => formatClockDisplay(t, display.clockSeparator))
+  const lines = changeLines(a.entry, a.changes, a.roles, (t) => shownClock(a.entry.date, t, display, a.entry.out))
   const stuck = f.isLocked ? "Locked. Unlock it to accept." : moved.length ? `You changed ${moved.map((m) => flightFieldLabel(m.field)).join(", ")} after they signed. Send it again.` : null
 
   const accept = async () => {
@@ -75,7 +77,7 @@ export function AmendmentCard({ a, onOpen, selected }: { a: Amended; onOpen?: ()
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-snug">
             {[f.flightNumber, `${codes.short(f.departureIcao, f.departureIata)}–${codes.short(f.arrivalIcao, f.arrivalIata)}`].filter(Boolean).join(" · ")}
           </span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-hidden />
         </button>
       )}

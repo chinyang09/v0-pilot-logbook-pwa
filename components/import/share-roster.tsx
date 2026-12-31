@@ -18,6 +18,7 @@ import { placeName } from "@/lib/airports/place-name"
 import { ensureAirportDatabase } from "@/lib/db"
 import { useAirportsByIcao } from "@/hooks/data/use-airports-by-icao"
 import { useCheckTimes } from "@/hooks/use-check-times"
+import { HOME_ZONE } from "@/lib/utils/home-clock"
 import { rosterPlaces, rosterShareText } from "@/lib/utils/roster/share-roster"
 import { shareText } from "@/lib/utils/share-flight"
 import { formatInstant } from "@/lib/utils/tz-format"
@@ -30,7 +31,6 @@ const DAYS = [
 ] as const
 type Days = (typeof DAYS)[number]["value"]
 const DAYS_KEY = "ooo:share-roster-days"
-const HOME_ZONE = "Asia/Singapore"
 
 function savedDays(): Days {
   try {

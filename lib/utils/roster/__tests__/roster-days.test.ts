@@ -90,11 +90,10 @@ describe("roster days", () => {
   })
 })
 
-describe("dayKeyAt — the Date fast path agrees with the zone formatter", () => {
-  it("for the device zone and for UTC, across DST changes and midnights", () => {
-    const device = Intl.DateTimeFormat().resolvedOptions().timeZone
+describe("dayKeyAt — the arithmetic agrees with the zone formatter", () => {
+  it("for home base and for UTC, across midnights", () => {
     for (let ms = Date.UTC(2025, 0, 1); ms < Date.UTC(2027, 0, 1); ms += 37 * 60_000 * 13) {
-      expect(dayKeyAt(ms, { zulu: false })).toBe(dayKeyAt(ms, { zulu: false, zone: device }))
+      expect(dayKeyAt(ms, { zulu: false })).toBe(dayKeyAt(ms, { zulu: false, zone: "Asia/Singapore" }))
       expect(dayKeyAt(ms, { zulu: true })).toBe(dayKeyAt(ms, { zulu: false, zone: "UTC" }))
     }
   })

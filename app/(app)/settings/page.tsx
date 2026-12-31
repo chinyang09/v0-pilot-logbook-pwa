@@ -29,6 +29,7 @@ import { DEFAULT_PALETTE_ID, PALETTE_PRESETS } from "@/lib/theme/palette"
 import { checkTimesOf } from "@/lib/utils/roster/duty-times"
 import { useDayKey } from "@/hooks/use-day-key"
 import { utcDayOfKey } from "@/lib/utils/date"
+import { HOME_CLOCK } from "@/lib/utils/home-clock"
 import { StorageOfflineSection } from "@/components/settings/storage-offline-section"
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
@@ -211,6 +212,16 @@ function DisplaySection({ preferences, updateDisplay }: {
     <ReadingPanel title="Display Options">
 
       <FormSection>
+        {/* The app's two clocks (`home-clock.ts`): never the phone's own, which is wherever it last landed. */}
+        <SelectRow<"utc" | "home">
+          label="Time Zone"
+          value={display.useZuluTime ? "utc" : "home"}
+          onValueChange={(value) => updateDisplay({ useZuluTime: value === "utc" })}
+          options={[
+            { value: "utc", label: "UTC (Zulu)" },
+            { value: "home", label: `Home Base (${HOME_CLOCK})` },
+          ]}
+        />
         {/* Two questions, one row each: how a TIME OF DAY is written and how
             a DURATION is. The stored settings split them differently —
             `timeFormat` holds both the 12-hour clock and padded durations,
@@ -220,6 +231,7 @@ function DisplaySection({ preferences, updateDisplay }: {
         <SelectRow<"colon" | "none" | "12h">
           label="Clock"
           value={display.timeFormat === "12h" ? "12h" : display.clockSeparator}
+          description={display.timeFormat === "12h" && display.useZuluTime ? "UTC stays 24-hour" : undefined}
           onValueChange={(value) =>
             updateDisplay(
               value === "12h"
@@ -243,11 +255,6 @@ function DisplaySection({ preferences, updateDisplay }: {
             { value: "24h", label: "2:30" },
             { value: "24h-padded", label: "02:30" },
           ]}
-        />
-        <ToggleRow
-          label="Use Zulu Time (UTC)"
-          checked={preferences.display.useZuluTime}
-          onCheckedChange={(checked) => updateDisplay({ useZuluTime: checked })}
         />
         <SelectRow<DisplayPreferences["airportIdentifier"]>
           label="Airport Identifier"
@@ -312,7 +319,7 @@ export default function SettingsPage() {
       appearance: words([mode[0].toUpperCase() + mode.slice(1), display.palette === "custom" ? "Custom" : PALETTE_PRESETS.find((p) => p.id === (display.palette ?? DEFAULT_PALETTE_ID))?.name]),
       logging: words([logging.authority, seat === "captain" ? "Captain" : seat === "first_officer" && "First Officer", airline]),
       navigation: `${normaliseNavTabs(navigation.bottomNavTabs).length} tabs`,
-      display: words([display.useZuluTime ? "Zulu" : "Local", display.timeFormat === "12h" ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
+      display: words([display.useZuluTime ? "UTC" : HOME_CLOCK, display.timeFormat === "12h" && !display.useZuluTime ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
       autofill: `${TIME_CATEGORIES.filter((c) => autoFill[c.autoFill]).length} of ${TIME_CATEGORIES.length} on`,
       duty: `${times.report} / ${times.debrief} min`,
       storage: describeSync(sync.status, sync.pending),

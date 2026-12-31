@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react"
 import useSWR from "swr"
 import { useDayKey } from "@/hooks/use-day-key"
+import { useFlightDay } from "@/hooks/use-flight-day"
 import { getUserPreferences, saveUserPreferences } from "@/lib/db"
 import { getAircraftTypeIndex } from "@/lib/db/stores/reference/aircraft.store"
 import { aircraftTypeResolver } from "@/lib/utils/dashboard-aggregate"
@@ -28,8 +29,9 @@ export function useExperience() {
   )
   const before = data ?? NONE
   const today = utcDayOfKey(useDayKey())
+  const dayOf = useFlightDay()
   const typeOf = useMemo(() => aircraftTypeResolver(aircraft, referenceTypes), [aircraft, referenceTypes])
-  const experience = useMemo(() => experienceOf(flights, before, today, typeOf), [flights, before, today, typeOf])
+  const experience = useMemo(() => experienceOf(flights, before, today, typeOf, dayOf), [flights, before, today, typeOf, dayOf])
 
   /** Written over what is stored NOW, not the list this render holds: another device may have added one. */
   const saveBefore = useCallback(

@@ -18,6 +18,7 @@ import { buildPilotStatus, type PilotStatus } from "@/lib/utils/dashboard/pilot-
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { calculateRestUntilLegal } from "@/lib/utils/roster/fdp-calculator"
 import { formatInstant } from "@/lib/utils/tz-format"
+import { shownDay } from "@/lib/utils/shown-time"
 import type { NinetyDayCurrency } from "@/lib/utils/dashboard-aggregate"
 import type { DisplayPreferences } from "@/types/db/stores.types"
 
@@ -116,6 +117,7 @@ export function usePilotStatus(
   // Past sectors in the recency window still without times, oldest first —
   // keyed on the UTC DAY, so it is recomputed once a day, not every minute.
   const todayUtc = new Date(Math.floor(now / 86_400_000) * 86_400_000).toISOString().slice(0, 10)
+  const zulu = display?.useZuluTime ?? true
   const unlogged = useMemo(() => {
     const [y, m, d] = todayUtc.split("-").map(Number)
     const from = new Date(Date.UTC(y, m - 1, d - 90)).toISOString().slice(0, 10)
@@ -124,14 +126,14 @@ export function usePilotStatus(
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
       .map((f) => ({
         id: f.id,
-        date: f.date,
+        date: shownDay(f, zulu),
         label:
           f.flightNumber?.trim() ||
           [f.departureIcao, f.arrivalIcao].filter(Boolean).join("–") ||
           "Flight",
         dueMs: scheduledInMs(f),
       }))
-  }, [flights, todayUtc])
+  }, [flights, todayUtc, zulu])
   // The oldest's: heard from since then, one of them is this device's to say.
   const unloggedUnheard = useUnheardSince(unlogged[0]?.dueMs ?? null) !== null
 
@@ -146,10 +148,9 @@ export function usePilotStatus(
   // ticking in the countdown are read straight off `now` by the component.
   const nowMinute = Math.floor(now / 60_000)
 
-  const zone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
   const formatClock = useMemo(
-    () => (ms: number) => formatInstant(ms, display, zone),
-    [display, zone],
+    () => (ms: number) => formatInstant(ms, display),
+    [display],
   )
 
   // Rest belongs to the DUTY state, not the currency grid — it is a property

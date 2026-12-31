@@ -22,6 +22,7 @@
 
 "use client";
 
+import { shownDay } from "@/lib/utils/shown-time";
 import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { flightFieldLabel } from "@/lib/utils/field-labels";
@@ -127,7 +128,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
         onClick={() => onOpen?.(flight)}
         disabled={!onOpen}
         aria-current={selected || undefined}
-        aria-label={`Open ${flight.flightNumber || "flight"} ${formatDay(flight.date)}`}
+        aria-label={`Open ${flight.flightNumber || "flight"} ${formatDay(shownDay(flight, displayPrefs?.useZuluTime ?? true))}`}
         className="block w-full rounded-lg text-left active:bg-muted/40 disabled:pointer-events-none"
       >
         <FlightCardBody
