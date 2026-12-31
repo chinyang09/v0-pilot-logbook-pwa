@@ -225,14 +225,14 @@ export function CurrencyDetailPanel({
         <SettingsRow
           label="Warning"
           value={values.warningDays}
-          onChange={(v) => set("warningDays", v)}
+          onChange={(v) => set("warningDays", v.replace(/\D/g, ""))}
           inputMode="numeric"
           placeholder="30"
         />
         <SettingsRow
           label="Critical"
           value={values.criticalDays}
-          onChange={(v) => set("criticalDays", v)}
+          onChange={(v) => set("criticalDays", v.replace(/\D/g, ""))}
           inputMode="numeric"
           placeholder="7"
         />

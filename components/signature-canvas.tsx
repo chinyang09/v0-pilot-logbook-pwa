@@ -2,6 +2,7 @@
 
 import { formatDayAt } from "@/lib/utils/date"
 import { useRef, useState, useEffect, useCallback, useId } from "react";
+import { holdUnsaved } from "@/lib/utils/unsaved";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,6 +98,8 @@ export function SignatureCanvas({
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const sizeRef = useRef({ width: 0, height: 0 });
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // A captain's signature is not lost to a tap on the update banner over it.
+  useEffect(() => (hasUnsavedChanges ? holdUnsaved("Signature") : undefined), [hasUnsavedChanges]);
   const [isLocked, setIsLocked] = useState(
     !!(initialSignature?.strokes && initialSignature.strokes.length > 0)
   );

@@ -958,23 +958,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   }, [])
   const open = React.useCallback(
     (id: WidgetId, tile: WidgetAnchor) => {
-      // A card hangs from the bar, as the Summary's calendar and the header
-      // search do, so the timeline goes to where it sticks first, in the tap,
-      // and the tile's box moves with it — the card still grows out of its
-      // tile. With no large title (Dec 2026) it is there already; this holds
-      // for any page that starts it lower.
-      let anchor = tile
-      const scroller = deckRef.current?.closest("main")
-      const head = deckRef.current?.querySelector<HTMLElement>("[data-deck-head]")
-      if (scroller && head) {
-        // Docked is where the timeline sticks: how far it still is from there.
-        const by = head.getBoundingClientRect().top - (parseFloat(getComputedStyle(head).top) || 0)
-        if (by > 0.5) {
-          scroller.scrollTop += by
-          anchor = { ...tile, top: tile.top - by }
-        }
-      }
-      setSheet({ id, anchor, size: placedSizes.get(id) ?? CARD_SIZE, region: gridBoxNow() })
+      // The tile is where it was tapped, and nothing scrolls. (The timeline was
+      // brought to where it sticks first, from when the page had a large title;
+      // measured down the SCREEN, it threw the deck down by the height of the
+      // update banner on every card opened under one: the owner, Dec 2026.)
+      setSheet({ id, anchor: tile, size: placedSizes.get(id) ?? CARD_SIZE, region: gridBoxNow() })
       nav.prefetchSection(id)
     },
     [placedSizes, nav, gridBoxNow],
@@ -1133,10 +1121,15 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
             first = false
             return
           }
-          onResize()
+          // In THIS frame: a frame later the card was seen over the timeline
+          // as the update banner came and went.
+          flushSync(remeasure)
         })
       : null
-    if (deck) ro?.observe(deck)
+    // The page's own box and its clearance too: a banner coming or going above
+    // the app MOVES the deck, whether or not its size changes with it.
+    const probe = deck?.querySelector("[data-deck-probe]")
+    for (const el of [deck, scroller, probe]) if (el) ro?.observe(el)
     return () => {
       window.removeEventListener("resize", onResize)
       vv?.removeEventListener("resize", onResize)
