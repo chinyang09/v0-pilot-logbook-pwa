@@ -8,7 +8,6 @@ export const MAX_NAV_TABS = 4
 const KNOWN: ReadonlySet<string> = new Set<NavTab>([
   "dashboard",
   "summary",
-  "experience",
   "logbook",
   "aircraft",
   "crew",
@@ -22,10 +21,11 @@ const KNOWN: ReadonlySet<string> = new Set<NavTab>([
   "import",
 ])
 
-/** Tabs that are now part of another page: the roster is the logbook with its duties on, the account a row in Settings. */
+/** Tabs that are now part of another page: the roster is the logbook with its duties on, the account a row in Settings, a career's totals the Summary's own column. */
 const FOLDED: Partial<Record<BottomNavTab, NavTab>> = {
   roster: "logbook",
   account: "settings",
+  experience: "summary",
 }
 
 /** Who fills a slot when fewer than two tabs survive. */

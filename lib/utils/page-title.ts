@@ -11,7 +11,6 @@ const APP = "OOOI"
 const EXACT: Record<string, string> = {
   "/": "Flight Deck",
   "/summary": "Summary",
-  "/experience": "Experience",
   "/logbook": "Logbook",
   "/roster": "Logbook",
   "/aircraft": "Aircraft",

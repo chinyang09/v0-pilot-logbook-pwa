@@ -1,13 +1,14 @@
 /**
- * EXPERIENCE — a whole career in the shapes a licence form, an airline
- * application or an insurer asks for it: total time by what the pilot did, the
- * conditions, each type, the last twelve months; takeoffs and landings;
+ * EXPERIENCE — what was flown, over a PERIOD and in all, in the shapes a
+ * licence form, an airline application or an insurer asks for it: by what the
+ * pilot did, the conditions, each type; takeoffs and landings;
  * PIC-under-supervision hours that still need the captain's signature. PURE.
  *
- * The Summary answers "what did this period come to". This has no period: it
- * is the total carried forward, so it also takes the hours flown BEFORE this
- * logbook (`BroughtForward`), which the pilot enters once per type — the line
- * at the top of a new paper logbook.
+ * Every figure comes twice (31 Dec 2026, the owner: "Summary and experience
+ * seem to be an overlap"): in the period asked about, and the total carried
+ * forward, which also takes the hours flown BEFORE this logbook
+ * (`BroughtForward`), entered once per type — the line at the top of a new
+ * paper logbook. Those have no dates, so they are in no period.
  *
  * Every hour is BLOCK time, the clock the rest of the app adds up. A
  * positioning sector is nothing here, and a simulator session only its own
@@ -19,6 +20,7 @@ import { getEntryType } from "@/lib/utils/entry-type"
 import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { TIME_CATEGORIES, type TimeField } from "@/lib/utils/logbook-rules"
 import { hhmmToMinutes } from "@/lib/utils/time"
+import type { EngineClass } from "@/lib/utils/dashboard-aggregate"
 
 /** Hours held: block, every logbook category, and simulator sessions. */
 export type HourField = "block" | "sim" | TimeField
@@ -51,8 +53,8 @@ export interface BroughtForward {
 
 export interface TypeExperience extends Sum {
   type: string
-  /** Block in the last twelve months. */
-  recentBlock: number
+  /** Block in the period. */
+  periodBlock: number
   /** The last day flown on it in this logbook. */
   last: string | null
 }
@@ -80,16 +82,17 @@ export interface Experience {
   /** In this logbook alone; the rest was brought forward. */
   logged: Sum
   before: Sum
-  /** The same, over the last twelve months of this logbook. */
-  year: Sum
-  recent: { label: string; block: number; landings: number }[]
+  /** The same, in the period asked about: the last twelve months unless one is given. */
+  period: Sum
+  recent: { window: RecentWindow; label: string; block: number; landings: number }[]
   types: TypeExperience[]
   /** PIC under supervision in this logbook, by whether the captain has signed for it. */
   supervised: { certified: number; unsigned: number; groups: UnsignedGroup[] }
   /** The approaches logged on flights of this logbook, by type, most flown first. */
-  approaches: { type: string; total: number; year: number; last: string }[]
+  approaches: { type: string; total: number; period: number; last: string }[]
+  /** Block of this logbook by engine class, where the fleet says; only the classes flown. */
+  engines: { engine: EngineClass; period: number; total: number }[]
   lastAutoland: string | null
-  lastLanding: string | null
 }
 
 export function emptySum(): Sum {
@@ -152,6 +155,21 @@ export function monthsBefore(day: string, months: number): string {
   return `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`
 }
 
+/** The rolling windows a form or a limit asks about, as the Summary's periods name them. */
+export type RecentWindow = "28d" | "90d" | "6m" | "12m"
+export const RECENT_WINDOWS: readonly { window: RecentWindow; label: string }[] = [
+  { window: "28d", label: "28 Days" },
+  { window: "90d", label: "90 Days" },
+  { window: "6m", label: "6 Months" },
+  { window: "12m", label: "12 Months" },
+]
+
+/** The FIRST day of the window ending on `today`: 28 days ending on the 24th begin on the 27th. */
+export function windowFrom(window: RecentWindow | "7d", today: string): string {
+  const n = parseInt(window, 10)
+  return window.endsWith("d") ? shiftDays(today, 1 - n) : shiftDays(monthsBefore(today, n), 1)
+}
+
 /** What one flown entry adds; null for an entry that adds nothing. */
 export function entrySum(f: FlightLog): Sum | null {
   const kind = getEntryType(f)
@@ -177,23 +195,29 @@ export function experienceOf(
   before: readonly BroughtForward[],
   today: string,
   typeOf: (f: FlightLog) => string,
-  /** The day a flight is SAID to be on (`shownDay`); what it counts toward is its UTC date. */
-  dayOf: (f: FlightLog) => string = (f) => f.date,
+  {
+    dayOf = (f) => f.date,
+    engineOf = () => null,
+    from = windowFrom("12m", today),
+    to = today,
+  }: {
+    /** The day a flight is SAID to be on (`shownDay`); what it counts toward is its UTC date. */
+    dayOf?: (f: FlightLog) => string
+    engineOf?: (f: FlightLog) => EngineClass | null
+    /** The period, both days in it. */
+    from?: string
+    to?: string
+  } = {},
 ): Experience {
   const logged = emptySum()
-  const year = emptySum()
+  const period = emptySum()
   const brought = emptySum()
-  const yearFrom = monthsBefore(today, 12)
-  const windows = [
-    { label: "28 Days", from: shiftDays(today, -28) },
-    { label: "90 Days", from: shiftDays(today, -90) },
-    { label: "6 Months", from: monthsBefore(today, 6) },
-    { label: "12 Months", from: yearFrom },
-  ].map((w) => ({ ...w, block: 0, landings: 0 }))
+  const windows = RECENT_WINDOWS.map((w) => ({ ...w, from: windowFrom(w.window, today), block: 0, landings: 0 }))
+  const engines = new Map<EngineClass, Experience["engines"][number]>()
   const types = new Map<string, TypeExperience>()
   const typeRow = (type: string) => {
     let t = types.get(type)
-    if (!t) types.set(type, (t = { type, ...emptySum(), recentBlock: 0, last: null }))
+    if (!t) types.set(type, (t = { type, ...emptySum(), periodBlock: 0, last: null }))
     return t
   }
   // By type however it is spelled ("Visual", LogTen's "VISUAL").
@@ -210,7 +234,6 @@ export function experienceOf(
   let certified = 0
   let unsigned = 0
   let lastAutoland: string | null = null
-  let lastLanding: string | null = null
   const later = (a: string | null, b: string) => (a === null || b > a ? b : a)
 
   for (const f of flights) {
@@ -218,33 +241,39 @@ export function experienceOf(
     const sum = entrySum(f)
     if (!sum) continue
     addSum(logged, sum)
-    const inYear = f.date > yearFrom && f.date <= today
-    if (inYear) addSum(year, sum)
+    const inPeriod = f.date >= from && f.date <= to
+    if (inPeriod) addSum(period, sum)
     if (sum.counts.sectors === 0) continue
     const landings = landingsOf(sum.counts)
     addTo(f.date.slice(0, 4), sum.hours.block, landings)
     addTo(f.date.slice(0, 7), sum.hours.block, landings)
     for (const w of windows) {
-      if (f.date <= w.from || f.date > today) continue
+      if (f.date < w.from || f.date > today) continue
       w.block += sum.hours.block
       w.landings += landings
+    }
+    const engine = engineOf(f)
+    if (engine) {
+      const e = engines.get(engine) ?? { engine, period: 0, total: 0 }
+      engines.set(engine, e)
+      e.total += sum.hours.block
+      if (inPeriod) e.period += sum.hours.block
     }
     for (const { type } of f.approaches ?? []) {
       if (!type) continue
       const key = type.toUpperCase()
       let a = approaches.get(key)
-      if (!a) approaches.set(key, (a = { type, total: 0, year: 0, last: dayOf(f) }))
+      if (!a) approaches.set(key, (a = { type, total: 0, period: 0, last: dayOf(f) }))
       a.total++
-      if (inYear) a.year++
+      if (inPeriod) a.period++
       a.last = later(a.last, dayOf(f))
     }
-    if (landings > 0) lastLanding = later(lastLanding, f.date)
     if (sum.counts.autolands > 0) lastAutoland = later(lastAutoland, dayOf(f))
     const type = typeOf(f)
     if (type) {
       const t = typeRow(type)
       addSum(t, sum)
-      if (inYear) t.recentBlock += sum.hours.block
+      if (inPeriod) t.periodBlock += sum.hours.block
       t.last = later(t.last, dayOf(f))
     }
     const picus = sum.hours.picusTime
@@ -275,13 +304,13 @@ export function experienceOf(
     total,
     logged,
     before: brought,
-    year,
-    recent: windows.map(({ label, block, landings }) => ({ label, block, landings })),
+    period,
+    recent: windows.map(({ window, label, block, landings }) => ({ window, label, block, landings })),
     types: [...types.values()].sort((a, b) => b.hours.block - a.hours.block || a.type.localeCompare(b.type)),
     supervised: { certified, unsigned, groups: [...groups.values()].sort((a, b) => b.minutes - a.minutes) },
     approaches: [...approaches.values()].sort((a, b) => b.total - a.total || a.type.localeCompare(b.type)),
+    engines: [...engines.values()].sort((a, b) => b.total - a.total),
     lastAutoland,
-    lastLanding,
   }
 }
 

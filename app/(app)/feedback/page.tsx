@@ -72,7 +72,6 @@ function areaOf(route: string): FeedbackArea {
   const byPath: Record<string, FeedbackArea> = {
     "": "Flight Deck",
     summary: "Summary",
-    experience: "Experience",
     notes: "Notes",
     logbook: "Logbook",
     flights: "Flight Form",

@@ -137,7 +137,7 @@ export function SummaryActions() {
   const options = React.useMemo<Array<MenuOption<string>>>(() => {
     void dayKey
     const spans = spanChoices(todayIso())
-    // One opened from the Experience page may be none of the four.
+    // One opened from Years may be none of the four.
     if (period.kind === "calendar" && !spans.some((s) => s.span === period.span)) spans.push({ span: period.span, hint: "" })
     return [...PERIOD_OPTIONS, ...spans.map((s) => ({ value: s.span, label: spanShort(s.span) }))]
   }, [dayKey, period])

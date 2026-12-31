@@ -1,26 +1,34 @@
 "use client"
 
 /**
- * The Experience page's blocks, top to bottom in the order a form asks: the
- * total, how recent it is, what it was flown as and in, takeoffs and landings,
- * the types — then the two things the pilot has to DO something about: PIC
- * under supervision nobody has signed for, and the hours from before this
- * logbook.
+ * The SUMMARY's blocks: what the period came to, what waits for a captain's
+ * signature, the period's flights, then every figure twice, in the period and
+ * in all (31 Dec 2026, the owner: "Summary and experience seem to be an
+ * overlap" — they were two pages with the same sections, one with a total).
+ * Then the years, and the hours from before this logbook.
  *
- * Written the way the app already writes these: the hero figure is the
- * Summary's, the rows are a grouped list's. Every category is named by the
- * pilot's logbook rules (`TIME_CATEGORIES`), and one that holds nothing is
- * not shown.
+ * Every category is named by the pilot's logbook rules (`TIME_CATEGORIES`),
+ * and one that holds nothing is not shown. The rows are those of the TOTAL, so
+ * the page keeps its shape from one period to the next.
  */
 
+import { useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { Plus } from "lucide-react"
+import { Plus, Share } from "lucide-react"
+import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
+import { PeriodFlights } from "@/components/dashboard/period-flights"
+import { PeriodSummary } from "@/components/dashboard/period-summary"
 import { usePreferences } from "@/components/providers/preferences-provider"
+import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
+import type { FlightLog } from "@/types/entities/flight.types"
+import type { EngineClass } from "@/lib/utils/dashboard-aggregate"
+import { isOperatedFlight } from "@/lib/utils/entry-type"
+import { isFlownFlight } from "@/lib/utils/flight-calculations"
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
-import { landingsOf, type BroughtForward, type Experience } from "@/lib/utils/experience"
+import type { BroughtForward, Experience } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory } from "@/lib/utils/logbook-rules"
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { FigureRow, FigureSection, PlainRow } from "./figures"
@@ -30,28 +38,41 @@ export const yearKey = (year: string) => `year:${year}`
 export const beforeKey = (id: string) => `before:${id}`
 export const UNSIGNED_KEY = "unsigned"
 
+const ENGINE: Record<EngineClass, string> = { se: "Single-Engine", me: "Multi-Engine", jet: "Jet" }
+
 export function ExperienceSummary({
   experience,
+  flights,
   before,
-  today,
   selectedId,
   onSelect,
   onAddBefore,
+  onShare,
 }: {
   experience: Experience
+  /** The whole logbook, newest first. */
+  flights: readonly FlightLog[]
   before: readonly BroughtForward[]
-  /** UTC day the figures run to. */
-  today: string
   /** Lit only where the panel beside the list shows it. */
   selectedId: string | null
   onSelect: (key: string) => void
   onAddBefore: () => void
+  onShare: () => void
 }) {
   const router = useRouter()
+  const { resolved } = useDashboardPeriod()
   const { preferences } = usePreferences()
   const { authority } = preferences.logging
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
-  const { total, year, logged, supervised } = experience
+  const { total, period, supervised } = experience
+  // All time beside itself says nothing: its other column is the last year.
+  const all = !resolved.columnLabel
+  const columns = [all ? "12 Months" : resolved.columnLabel, "Total"] as const
+  const { fromIso, toIso } = resolved
+  const flown = useMemo(
+    () => (all ? [] : flights.filter((f) => f.date >= fromIso && f.date <= toIso && isOperatedFlight(f) && isFlownFlight(f))),
+    [all, flights, fromIso, toIso],
+  )
   const broughtMin = experience.before.hours.block
 
   const functions = TIME_CATEGORIES.filter((c) => c.kind === "function" && total.hours[c.field] > 0)
@@ -73,48 +94,7 @@ export function ExperienceSummary({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="@container tile-group p-4" aria-label="Total time">
-        <p className="truncate text-[13px] font-medium text-muted-foreground">To {formatDay(today, { weekday: false })}</p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[2.75rem] font-semibold leading-[0.9] @[24rem]:text-[3.25rem] tracking-tight text-foreground">{hours(total.hours.block)}</span>
-            <span className="text-sm font-medium text-muted-foreground">total</span>
-          </div>
-          <div className="ml-auto flex items-end gap-4">
-            <Stat label="Sectors" value={String(total.counts.sectors)} />
-            <Stat label="Landings" value={String(landingsOf(total.counts))} />
-          </div>
-        </div>
-        {broughtMin > 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {hours(logged.hours.block)} in this logbook, {hours(broughtMin)} before it
-          </p>
-        )}
-        {/* How recent it is: the four windows a form asks about. */}
-        <div className="mt-3 grid grid-cols-4 gap-2 border-t border-border/60 pt-3">
-          {experience.recent.map((w) => (
-            <div key={w.label} className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-muted-foreground">{w.label}</p>
-              <p className="text-[15px] font-semibold leading-tight tabular-nums text-foreground">{hours(w.block)}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {functions.length > 0 && (
-        <FigureSection title="Flown As">
-          {functions.map((c) => (
-            <FigureRow
-              key={c.field}
-              label={categoryLabel(c, authority).label}
-              sub={c === picus && supervised.certified > 0 ? `${hours(supervised.certified)} signed` : undefined}
-              year={hours(year.hours[c.field])}
-              total={hours(total.hours[c.field])}
-            />
-          ))}
-          {p1WithCertified > 0 && <FigureRow label="P1 + Signed PIC U/S" total={hours(p1WithCertified)} />}
-        </FigureSection>
-      )}
+      <PeriodSummary experience={experience} />
 
       {supervised.unsigned > 0 && (
         <FormSection>
@@ -128,19 +108,36 @@ export function ExperienceSummary({
         </FormSection>
       )}
 
-      {(conditions.length > 0 || total.hours.sim > 0) && (
-        <FigureSection title="Conditions">
-          {conditions.map((c) => (
-            <FigureRow key={c.field} label={categoryLabel(c, authority).label} year={hours(year.hours[c.field])} total={hours(total.hours[c.field])} />
+      {!all && <PeriodFlights flights={flown} />}
+
+      {functions.length > 0 && (
+        <FigureSection title="Flown As" columns={columns}>
+          {functions.map((c) => (
+            <FigureRow
+              key={c.field}
+              label={categoryLabel(c, authority).label}
+              sub={c === picus && supervised.certified > 0 ? `${hours(supervised.certified)} signed` : undefined}
+              period={hours(period.hours[c.field])}
+              total={hours(total.hours[c.field])}
+            />
           ))}
-          {total.hours.sim > 0 && <FigureRow label="Simulator" year={hours(year.hours.sim)} total={hours(total.hours.sim)} />}
+          {p1WithCertified > 0 && <FigureRow label="P1 + Signed PIC U/S" total={hours(p1WithCertified)} />}
+        </FigureSection>
+      )}
+
+      {(conditions.length > 0 || total.hours.sim > 0) && (
+        <FigureSection title="Conditions" columns={columns}>
+          {conditions.map((c) => (
+            <FigureRow key={c.field} label={categoryLabel(c, authority).label} period={hours(period.hours[c.field])} total={hours(total.hours[c.field])} />
+          ))}
+          {total.hours.sim > 0 && <FigureRow label="Simulator" period={hours(period.hours.sim)} total={hours(total.hours.sim)} />}
         </FigureSection>
       )}
 
       {counts.length > 0 && (
-        <FigureSection title="Takeoffs & Landings">
+        <FigureSection title="Takeoffs & Landings" columns={columns}>
           {counts.map(([label, key, sub]) => (
-            <FigureRow key={key} label={label} sub={sub || undefined} year={String(year.counts[key])} total={String(total.counts[key])} />
+            <FigureRow key={key} label={label} sub={sub || undefined} period={String(period.counts[key])} total={String(total.counts[key])} />
           ))}
         </FigureSection>
       )}
@@ -148,13 +145,13 @@ export function ExperienceSummary({
       {/* What the pilot has been logging leg by leg and never saw again: a
           simulator check asks what was flown and when. Each opens its flights. */}
       {experience.approaches.length > 0 && (
-        <FigureSection title="Approaches" opens>
+        <FigureSection title="Approaches" columns={columns} opens>
           {experience.approaches.map((a) => (
             <FigureRow
               key={a.type}
               label={a.type}
               sub={`Last ${formatDay(a.last, { weekday: false })}`}
-              year={String(a.year)}
+              period={String(a.period)}
               total={String(a.total)}
               onOpen={() => router.push(`/logbook?q=${encodeURIComponent(a.type)}`)}
             />
@@ -163,13 +160,13 @@ export function ExperienceSummary({
       )}
 
       {experience.types.length > 0 && (
-        <FigureSection title="Types" opens>
+        <FigureSection title="Types" columns={columns} opens>
           {experience.types.map((t) => (
             <FigureRow
               key={t.type}
               label={t.type}
               sub={t.last ? `Last ${formatDay(t.last, { weekday: false })}` : undefined}
-              year={hours(t.recentBlock)}
+              period={hours(t.periodBlock)}
               total={hours(t.hours.block)}
               onOpen={() => onSelect(typeKey(t.type))}
               selected={selectedId === typeKey(t.type)}
@@ -178,15 +175,24 @@ export function ExperienceSummary({
         </FigureSection>
       )}
 
+      {/* A split only where there is one: an airline pilot flies one class. */}
+      {experience.engines.length > 1 && (
+        <FigureSection title="Engines" columns={columns}>
+          {experience.engines.map((e) => (
+            <FigureRow key={e.engine} label={ENGINE[e.engine]} period={hours(e.period)} total={hours(e.total)} />
+          ))}
+        </FigureSection>
+      )}
+
       {/* The calendar's own totals: what a form asks year by year, and a month
           to hold against the company's. */}
       {experience.years.length > 0 && (
-        <FigureSection title={broughtMin > 0 ? "Years in This Logbook" : "Years"} columns={["Sectors", "Block"]} opens>
+        <FigureSection title={broughtMin > 0 ? "Logbook Years" : "Years"} columns={["Sectors", "Block"]} opens>
           {experience.years.map((y) => (
             <FigureRow
               key={y.span}
               label={y.span}
-              year={String(y.sectors)}
+              period={String(y.sectors)}
               total={hours(y.block)}
               onOpen={() => onSelect(yearKey(y.span))}
               selected={selectedId === yearKey(y.span)}
@@ -213,15 +219,12 @@ export function ExperienceSummary({
           </Button>
         </div>
       </FormSection>
-    </div>
-  )
-}
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="text-right">
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
-      <p className="text-lg font-semibold leading-tight text-foreground">{value}</p>
+      {(total.hours.block > 0 || total.hours.sim > 0) && (
+        <ActionStack>
+          <ActionRow label="Share Experience" icon={<Share aria-hidden />} onClick={onShare} />
+        </ActionStack>
+      )}
     </div>
   )
 }

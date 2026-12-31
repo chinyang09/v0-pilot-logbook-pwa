@@ -48,7 +48,7 @@ export function FastScroll({
 
   const currentKey = hoveredKey || activeKey
 
-  // A tick per year passed — through `haptic()`, whose 14ms a Pixel can feel
+  // A tick per year passed — through `haptic()`, whose lengths a Pixel can feel
   // (a bare 5ms barely started the motor).
   const triggerHaptic = React.useCallback(() => haptic("tick"), [])
 

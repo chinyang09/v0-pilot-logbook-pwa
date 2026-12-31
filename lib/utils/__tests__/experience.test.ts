@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { experienceOf, isCertified, monthsBefore, overlapOf, parseHours, readBroughtForward, unsignedWith, type BroughtForward } from "../experience"
+import { experienceOf, isCertified, monthsBefore, overlapOf, parseHours, readBroughtForward, unsignedWith, windowFrom, type BroughtForward } from "../experience"
 import { experienceText } from "../share-experience"
 
 const flight = (o: Partial<FlightLog>): FlightLog =>
@@ -35,9 +35,9 @@ describe("experienceOf", () => {
       flight({ id: "plan", date: "2026-12-30", outTime: "", inTime: "", approaches: ap("RNP") }),
     ])
     expect(e.approaches).toEqual([
-      { type: "ILS", total: 2, year: 2, last: "2026-12-10" },
-      { type: "Visual", total: 2, year: 1, last: "2026-12-10" },
-      { type: "RNP", total: 1, year: 0, last: "2025-06-19" },
+      { type: "ILS", total: 2, period: 2, last: "2026-12-10" },
+      { type: "Visual", total: 2, period: 1, last: "2026-12-10" },
+      { type: "RNP", total: 1, period: 0, last: "2025-06-19" },
     ])
   })
 
@@ -48,10 +48,10 @@ describe("experienceOf", () => {
     ])
     expect(e.total.hours.block).toBe(120 + 60_600)
     expect(e.logged.hours.block).toBe(120)
-    expect(e.year.hours.block).toBe(120)
+    expect(e.period.hours.block).toBe(120)
     expect(e.recent.map((w) => w.block)).toEqual([120, 120, 120, 120])
     expect(e.types).toHaveLength(1)
-    expect(e.types[0]).toMatchObject({ type: "A20N", recentBlock: 120, last: "2026-12-01" })
+    expect(e.types[0]).toMatchObject({ type: "A20N", periodBlock: 120, last: "2026-12-01" })
     expect(e.types[0].hours.block).toBe(60_120)
   })
 
@@ -86,6 +86,30 @@ describe("experienceOf", () => {
     expect(e.recent.map((w) => w.block / 120)).toEqual([1, 2, 2, 3])
     expect(e.logged.counts.sectors).toBe(4)
     expect(monthsBefore("2026-08-31", 6)).toBe("2026-02-28")
+  })
+
+  it("counts the period asked about beside the total, both its days in it", () => {
+    const fs = [
+      flight({ id: "1", date: "2026-11-30", blockTime: "01:00" }),
+      flight({ id: "2", date: "2026-12-01", blockTime: "02:00" }),
+      flight({ id: "3", date: "2026-12-31", blockTime: "04:00", aircraftType: "A21N" }),
+      flight({ id: "4", date: "2027-01-01", blockTime: "08:00" }),
+      flight({ id: "s", date: "2026-12-05", entryType: "simulator", isSimulator: true, simulatedInstrumentTime: "04:00" }),
+    ]
+    const before = [{ id: "b", type: "A20N", until: "", hours: { block: 6000 }, counts: {} }]
+    const e = experienceOf(fs, before, "2027-01-02", typeOf, { from: "2026-12-01", to: "2026-12-31" })
+    expect(e.period.hours).toMatchObject({ block: 360, sim: 240 })
+    expect(e.period.counts.sectors).toBe(2)
+    expect(e.total.hours.block).toBe(900 + 6000)
+    expect(e.types.map((t) => [t.type, t.periodBlock, t.hours.block])).toEqual([["A20N", 120, 6660], ["A21N", 240, 240]])
+  })
+
+  it("does not call hood time on a flight a simulator", () => {
+    expect(run([flight({ simulatedInstrumentTime: "00:30" })]).period.hours).toMatchObject({ sim: 0, simulatedInstrumentTime: 30 })
+  })
+
+  it("begins each window on the day the Summary's period does", () => {
+    expect((["7d", "28d", "90d", "6m", "12m"] as const).map((w) => windowFrom(w, TODAY))).toEqual(["2026-12-18", "2026-11-27", "2026-09-26", "2026-06-25", "2025-12-25"])
   })
 
   it("splits PIC under supervision by the captain's signature, the unsigned by captain", () => {

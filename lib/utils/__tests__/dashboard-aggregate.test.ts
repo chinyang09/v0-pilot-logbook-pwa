@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { aggregateDashboard } from "../dashboard-aggregate"
+import { aircraftTypeResolver, engineResolver, ninetyDayRecency, type ReferenceTypeInfo } from "../dashboard-aggregate"
+import { experienceOf } from "../experience"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Aircraft } from "@/types/entities/aircraft.types"
 
@@ -43,13 +44,23 @@ function aircraft(over: Partial<Aircraft>): Aircraft {
 
 const RANGE = { fromIso: "2026-08-01", toIso: "2026-08-31" }
 
-describe("aggregateDashboard — aircraft join", () => {
+/** The Summary's figures for a period, as the page reads them. */
+function summarise({ flights, aircraft, referenceTypes, fromIso, toIso }: { flights: FlightLog[]; aircraft: Aircraft[]; referenceTypes?: Map<string, ReferenceTypeInfo>; fromIso: string; toIso: string }) {
+  const e = experienceOf(flights, [], toIso, aircraftTypeResolver(aircraft, referenceTypes), { engineOf: engineResolver(aircraft, referenceTypes), from: fromIso, to: toIso })
+  return {
+    block: e.period.hours.block,
+    topTypes: e.types.map((t) => ({ type: t.type, minutes: t.periodBlock })),
+    jet: e.engines.find((x) => x.engine === "jet")?.period ?? 0,
+  }
+}
+
+describe("the Summary — aircraft join", () => {
   it("merges a carrier type code into its ICAO designator instead of listing both", () => {
     // The same physical fleet, recorded two ways: one aircraft record kept the
     // eCrew carrier code for the A320neo ("32N"), the other the ICAO designator
     // ("A20N"). Unnormalized these were two rows, so the type breakdown named a
     // "32N" the pilot has never logged and its hours went missing from A20N.
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [
         flight({ id: "a", aircraftReg: "9V-TNA" }),
         flight({ id: "b", aircraftReg: "9V-TNB" }),
@@ -66,7 +77,7 @@ describe("aggregateDashboard — aircraft join", () => {
   })
 
   it("leaves an unmapped type as its own row", () => {
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [flight({ aircraftReg: "9V-SKU" })],
       aircraft: [aircraft({ registration: "9V-SKU", typeDesignator: "A388" })],
       ...RANGE,
@@ -80,7 +91,7 @@ describe("aggregateDashboard — aircraft join", () => {
     // says "9V-NCE". An exact-string join missed, and the flight then counted
     // toward the flight ring while contributing nothing to the engine split —
     // which is why Jet read lower than the total flight hours beside it.
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [flight({ aircraftReg: "9VNCE" })],
       aircraft: [
         aircraft({ registration: "9V-NCE", typeDesignator: "A21N", engineType: "JET" }),
@@ -88,13 +99,13 @@ describe("aggregateDashboard — aircraft join", () => {
       ...RANGE,
     })
 
-    expect(result.byEngine.jet).toBe(120)
-    expect(result.byEngine.jet).toBe(result.totals.flightMinutes)
+    expect(result.jet).toBe(120)
+    expect(result.jet).toBe(result.block)
     expect(result.topTypes).toEqual([{ type: "A21N", minutes: 120 }])
   })
 
   it("attributes every flown minute to an engine class when the fleet resolves", () => {
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [
         flight({ id: "a", aircraftReg: "9V-TNA" }),
         flight({ id: "b", aircraftReg: "9vtnb" }),
@@ -107,8 +118,8 @@ describe("aggregateDashboard — aircraft join", () => {
       ...RANGE,
     })
 
-    expect(result.totals.blockMinutes).toBe(360)
-    expect(result.byEngine.jet).toBe(360)
+    expect(result.block).toBe(360)
+    expect(result.jet).toBe(360)
   })
 
   it("types a tail from the reference database when the pilot never added it by hand", () => {
@@ -116,7 +127,7 @@ describe("aggregateDashboard — aircraft join", () => {
     // database tags every registration the app has resolved. Without the second
     // lookup this flight counted toward the total and produced no type row,
     // so the breakdown came up short against the ring above it.
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [flight({ aircraftReg: "9V-TNC" })],
       aircraft: [],
       referenceTypes: new Map([
@@ -126,11 +137,11 @@ describe("aggregateDashboard — aircraft join", () => {
     })
 
     expect(result.topTypes).toEqual([{ type: "A20N", minutes: 120 }])
-    expect(result.byEngine.jet).toBe(120)
+    expect(result.jet).toBe(120)
   })
 
   it("prefers the pilot's own ICAO designator over the reference typecode", () => {
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [flight({ aircraftReg: "9V-TNC" })],
       aircraft: [aircraft({ registration: "9V-TNC", typeDesignator: "A21N" })],
       referenceTypes: new Map([["9VTNC", { typecode: "A20N" }]]),
@@ -143,7 +154,7 @@ describe("aggregateDashboard — aircraft join", () => {
   it("prefers the reference typecode over a loose free-text type", () => {
     // `type` and `flight.aircraftType` are free text that can still hold a
     // carrier code; the reference table is an ICAO designator by construction.
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [flight({ aircraftReg: "9V-TNC", aircraftType: "32N" })],
       aircraft: [aircraft({ registration: "9V-TNC", type: "320neo" })],
       referenceTypes: new Map([["9VTNC", { typecode: "A20N" }]]),
@@ -154,7 +165,7 @@ describe("aggregateDashboard — aircraft join", () => {
   })
 })
 
-describe("aggregateDashboard — block time is the one clock", () => {
+describe("the Summary — block time is the one clock", () => {
   // The hero ring, the day/night tiles and the per-flight list are all block
   // time (chocks-off to chocks-on), which is what an airline logbook records.
   // The aircraft breakdowns used to accumulate FLIGHT time (off→on, i.e. block
@@ -167,24 +178,22 @@ describe("aggregateDashboard — block time is the one clock", () => {
   const fleet = [aircraft({ registration: "9V-TNA", typeDesignator: "A20N", engineType: "JET" })]
 
   it("attributes type hours in block time, not flight time", () => {
-    const result = aggregateDashboard({ flights: taxiing, aircraft: fleet, ...RANGE })
+    const result = summarise({ flights: taxiing, aircraft: fleet, ...RANGE })
 
-    expect(result.totals.blockMinutes).toBe(300)
-    expect(result.totals.flightMinutes).toBe(250)
+    expect(result.block).toBe(300)
     expect(result.topTypes).toEqual([{ type: "A20N", minutes: 300 }])
   })
 
-  it("attributes engine and category hours in block time", () => {
-    const result = aggregateDashboard({ flights: taxiing, aircraft: fleet, ...RANGE })
+  it("attributes engine hours in block time", () => {
+    const result = summarise({ flights: taxiing, aircraft: fleet, ...RANGE })
 
-    expect(result.byEngine.jet).toBe(300)
-    expect(result.byCategory.airplane).toBe(300)
+    expect(result.jet).toBe(300)
   })
 
   it("reconciles the type breakdown against the headline total", () => {
     // The whole complaint, stated as an invariant: with every tail resolved,
     // the type rows sum to exactly the number in the ring.
-    const result = aggregateDashboard({
+    const result = summarise({
       flights: [
         flight({ id: "a", aircraftReg: "9V-TNA", blockTime: "02:00", flightTime: "01:40" }),
         flight({ id: "b", aircraftReg: "9V-TNB", blockTime: "03:00", flightTime: "02:30" }),
@@ -199,12 +208,12 @@ describe("aggregateDashboard — block time is the one clock", () => {
     })
 
     const summed = result.topTypes.reduce((n, t) => n + t.minutes, 0)
-    expect(summed).toBe(result.totals.blockMinutes)
+    expect(summed).toBe(result.block)
     expect(result.topTypes.map((t) => t.type).sort()).toEqual(["A20N", "A21N", "A320"])
   })
 })
 
-describe("aggregateDashboard — 90-day recency", () => {
+describe("90-day recency", () => {
   const NOW = new Date("2026-08-13T00:00:00Z")
 
   function landing(date: string, count: number): FlightLog {
@@ -221,95 +230,59 @@ describe("aggregateDashboard — 90-day recency", () => {
     // pilot who flew three sectors in May and one yesterday is current until 90
     // days after MAY, and reading the lapse off the most recent flight would
     // promise them another three months they do not have.
-    const result = aggregateDashboard({
-      flights: [
-        landing("2026-08-12", 1), // 1st
-        landing("2026-06-02", 1), // 2nd
-        landing("2026-06-01", 1), // 3rd — the binding one
-        landing("2026-05-20", 1), // surplus
-      ],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
+    const result = ninetyDayRecency([
+      landing("2026-08-12", 1), // 1st
+      landing("2026-06-02", 1), // 2nd
+      landing("2026-06-01", 1), // 3rd — the binding one
+      landing("2026-05-20", 1), // surplus
+    ], NOW)
 
-    expect(result.ninetyDayCurrency.current).toBe(true)
-    expect(result.ninetyDayCurrency.lapseIso).toBe("2026-08-30")
+    expect(result.current).toBe(true)
+    expect(result.lapseIso).toBe("2026-08-30")
   })
 
   it("counts every event on a multi-sector day toward the three", () => {
     // One flight can carry several takeoffs. Counting flights rather than
     // events would call this pilot un-current with six landings in the window.
-    const result = aggregateDashboard({
-      flights: [landing("2026-08-10", 3)],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
+    const result = ninetyDayRecency([landing("2026-08-10", 3)], NOW)
 
-    expect(result.ninetyDayCurrency.takeoffs).toBe(3)
-    expect(result.ninetyDayCurrency.current).toBe(true)
-    expect(result.ninetyDayCurrency.lapseIso).toBe("2026-11-08")
+    expect(result.takeoffs).toBe(3)
+    expect(result.current).toBe(true)
+    expect(result.lapseIso).toBe("2026-11-08")
   })
 
   it("reports no lapse date when recency is not met", () => {
-    const result = aggregateDashboard({
-      flights: [landing("2026-08-10", 2)],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
+    const result = ninetyDayRecency([landing("2026-08-10", 2)], NOW)
 
-    expect(result.ninetyDayCurrency.current).toBe(false)
-    expect(result.ninetyDayCurrency.lapseIso).toBeNull()
+    expect(result.current).toBe(false)
+    expect(result.lapseIso).toBeNull()
   })
 
   it("ignores events that have already aged out of the window", () => {
-    const result = aggregateDashboard({
-      flights: [landing("2026-08-12", 1), landing("2026-01-01", 5)],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
+    const result = ninetyDayRecency([landing("2026-08-12", 1), landing("2026-01-01", 5)], NOW)
 
-    expect(result.ninetyDayCurrency.landings).toBe(1)
-    expect(result.ninetyDayCurrency.current).toBe(false)
+    expect(result.landings).toBe(1)
+    expect(result.current).toBe(false)
   })
 
   it("drops a flight on the day its lapse falls — the window is 90 days, not 91", () => {
     // NOW is 2026-08-13; 2026-05-15 + 90 = 2026-08-13, the first day it no
     // longer counts.
-    const result = aggregateDashboard({
-      flights: [landing("2026-05-15", 3), landing("2026-05-16", 0)],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
-    expect(result.ninetyDayCurrency.landings).toBe(0)
-    expect(result.ninetyDayCurrency.current).toBe(false)
+    const result = ninetyDayRecency([landing("2026-05-15", 3), landing("2026-05-16", 0)], NOW)
+    expect(result.landings).toBe(0)
+    expect(result.current).toBe(false)
   })
 
   it("takes the EARLIER of the takeoff and landing lapses", () => {
     // A pilot can be current on landings longer than takeoffs (a sector flown
     // as PM lands but does not take off). Recency ends with whichever runs out
     // first, so reporting the later one would overstate it.
-    const result = aggregateDashboard({
-      flights: [
-        flight({ id: "n", date: "2026-08-12", dayTakeoffs: 1, dayLandings: 3 }),
-        flight({ id: "o", date: "2026-06-15", dayTakeoffs: 2, dayLandings: 0 }),
-      ],
-      aircraft: [],
-      fromIso: "2026-08-01",
-      toIso: "2026-08-31",
-      now: NOW,
-    })
+    const result = ninetyDayRecency([
+      flight({ id: "n", date: "2026-08-12", dayTakeoffs: 1, dayLandings: 3 }),
+      flight({ id: "o", date: "2026-06-15", dayTakeoffs: 2, dayLandings: 0 }),
+    ], NOW)
 
     // Landings hit three on 08-12 → lapse 11-10. Takeoffs need 06-15 → 09-13.
-    expect(result.ninetyDayCurrency.lapseIso).toBe("2026-09-13")
+    expect(result.lapseIso).toBe("2026-09-13")
   })
 })

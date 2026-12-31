@@ -12,6 +12,7 @@ import {
   type PanInfo,
 } from "framer-motion"
 import { cn } from "@/lib/utils"
+import { haptic } from "@/lib/utils/haptics"
 import { EXIT, SPRING } from "@/lib/motion"
 import { isMenuOpen, useMenuOpen } from "@/lib/utils/menu-lock"
 
@@ -252,6 +253,7 @@ function SwipeActionButton({
         pressedRef.current = false
         if (!onLift || !pressed || action.disabled) return
         e.stopPropagation()
+        haptic("tick")
         action.onClick(e.currentTarget.getBoundingClientRect())
         onClose()
       }}

@@ -1,4 +1,4 @@
-/** The Experience page as plain text, for a form, an email or a note — the same figures under the same names. */
+/** The career's figures as plain text, for a form, an email or a note — the same figures under the same names. */
 
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"

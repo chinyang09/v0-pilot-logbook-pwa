@@ -194,7 +194,7 @@ export type BottomNavTab =
   | "fdp" | "discrepancies" | "bin" | "summary" | "import" | "experience" | "notes"
 
 /** The tabs a bar can carry today; the others are only ever read from an older bar and folded (`normaliseNavTabs`). */
-export type NavTab = Exclude<BottomNavTab, "roster" | "account">
+export type NavTab = Exclude<BottomNavTab, "roster" | "account" | "experience">
 
 export interface NavigationPreferences {
   /** Two to four tabs, in the bar's order (`normaliseNavTabs`). */
