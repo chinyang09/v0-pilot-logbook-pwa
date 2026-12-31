@@ -40,6 +40,9 @@ import { dutyEstimate, useDutyLookups } from "@/hooks/use-duty-lookups"
 import { LOOKUP_WINDOW_MS } from "@/hooks/use-expected-times"
 import { useAirportWeather } from "@/hooks/use-airport-weather"
 import { useRunways } from "@/hooks/use-runways"
+import { fieldsShut, type FieldShut } from "@/lib/briefing/field-shut"
+import { atTimes } from "@/lib/briefing/significant"
+import { airportRunways } from "@/lib/runways/ends"
 import { useAirportDelays } from "@/hooks/use-airport-delays"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -130,7 +133,7 @@ function tileTones(brief: FlightBrief): Partial<Record<WidgetId, RequirementStat
   return {
     duty: dutyTone(brief),
     flight: flightLate ? "caution" : null,
-    airport: airportPoor ? "caution" : null,
+    airport: [...(brief.shut?.values() ?? [])].some((x) => x.stop) ? "fail" : airportPoor || brief.shut?.size ? "caution" : null,
     currency: worstOf(currencyRows(brief).map((r) => r.state)),
     // The limits as the timeline's pointer reads them (`limitsAt`), once it has come to rest.
     limits: limitsTone(limitsAt(brief.rolling, brief.pointerMs ?? brief.now)),
@@ -743,6 +746,20 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       return d ? { depRunway: d.route.depRunway, arrRunway: d.route.arrRunway, sid: procedureNamed(d.sid), star: procedureNamed(d.star) } : null
     })
   }, [legs, planRecords])
+  // What those briefings have shut at the hours the legs are now expected, to
+  // five minutes: a delay can run a flight into a closure it was planned clear of.
+  const dueKey = expected.map((t) => [t.departMs, t.arriveMs].map((ms) => (ms === null ? "" : Math.round(ms / 300_000))).join("/")).join("|")
+  const shut = React.useMemo(() => {
+    const names = Object.fromEntries(Object.entries(runways).map(([id, geo]) => [id, airportRunways(geo).map((r) => r.id)]))
+    const out = new Map<string, FieldShut & { flight: string }>()
+    legs.forEach((l, i) => {
+      const d = l.flightNumber ? planRecords.get(flightBriefingId(l))?.data : undefined
+      const [depMs, arrMs] = (dueKey.split("|")[i] ?? "").split("/").map((v) => (v ? Number(v) * 300_000 : null))
+      if (!d || depMs == null || arrMs == null || l.inTime) return
+      for (const f of fieldsShut(atTimes(d, { depMs, arrMs }), names, { dep: !!l.outTime, arr: false })) if (!out.get(f.icao)?.stop) out.set(f.icao, { ...f, flight: l.flightNumber })
+    })
+    return out
+  }, [legs, planRecords, dueKey, runways])
   const noteIds = React.useMemo(
     () => [
       ...legs.filter((l) => l.departureIcao && l.arrivalIcao).map((l) => noteId("route", routeRef(l.departureIcao, l.arrivalIcao))),
@@ -872,6 +889,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       loggedTypes,
       planned,
       plannedRoutes,
+      shut,
       notes,
       delays,
       runways,
@@ -882,7 +900,7 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
       clock,
       day,
     }),
-    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, unheardMs, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, notes, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
+    [status, now, display, authority, dutyAtMs, dutyInMs, current, choices, index, period, fdp, restAfter, legs, times, expected, lookupsClose, lookups.lookups, info, lookups.loading, lookups.refresh, estimate, unlogged, unheardMs, standby, heldDates, limitDetail, recency.lapseIso, currencyAsOfMs, todayKey, dayKeyOf, crew, legCrew, currency, destinations, airports, fleet, loggedTypes, planned, plannedRoutes, shut, notes, delays, runways, weather, weatherStation, codes, clock, day, rolling, pointerMs, extras, currencies, flights, zulu],
   )
   // The airport card's alternates, asked while the page is up (the route reads
   // the stored TAF snapshot — no request to the source): asked only when the

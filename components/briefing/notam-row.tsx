@@ -6,9 +6,20 @@ import { cn } from "@/lib/utils"
 import { setNotamFlag } from "@/lib/db"
 import { refreshBriefingCaches } from "@/hooks/data/use-briefings"
 import { notamBody, notamTitle, type TextBlock } from "@/lib/briefing/notam-text"
+import type { Ask } from "@/lib/briefing/plain"
 import type { NotamView } from "@/lib/briefing/notams"
 import type { Severity } from "@/lib/briefing/significant"
 import { Blocks, Fold, Marked, validity } from "./parts"
+
+/** The one thing it asks, in plain words, and how many more there are under it. */
+export function AskLine({ ask, open = false }: { ask: Ask; open?: boolean }) {
+  return (
+    <span className="mt-0.5 block text-[13px] leading-snug text-foreground">
+      {ask.text}
+      {ask.more > 0 && !open ? <span className="text-muted-foreground"> · {ask.more} more</span> : null}
+    </span>
+  )
+}
 
 /** What a NOTAM means to this flight: the line in place of its title, and where it bears. */
 export interface NotamLead {
@@ -17,6 +28,8 @@ export interface NotamLead {
   severity: Severity
   /** Its schedule could not be read against the flight's time. */
   checkTimes: boolean
+  /** What it asks of the crew. */
+  asks?: Ask | null
 }
 
 /**
@@ -33,6 +46,8 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
   const flagged = v.status === "flagged"
   const title = notamTitle(n)
   const said = lead?.headline ?? title
+  // "Do not use …: SID MATGI 7A" is the line itself, not said again under it.
+  const asks = lead?.asks && !lead.asks.text.toUpperCase().startsWith(said.toUpperCase().slice(0, 40)) ? lead.asks : null
   const body = React.useMemo<TextBlock[]>(() => (lead && lead.headline !== title ? [{ kind: "para", text: title }, ...notamBody(n)] : notamBody(n)), [n, lead, title])
   // "FLW TWY CLSD DUE TO MAINT:" says nothing until what follows it is read.
   const follows = !lead && !open && /:$/.test(title.trim()) ? body.filter((b) => b.kind !== "rule").slice(0, 3).map((b) => b.text).join(" ") : ""
@@ -73,6 +88,7 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
               )}
               {lead?.checkTimes ? <span className="text-muted-foreground"> · check its times</span> : null}
             </span>
+            {asks && <AskLine ask={asks} open={open} />}
           </span>
           {more && <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-180")} aria-hidden />}
         </button>

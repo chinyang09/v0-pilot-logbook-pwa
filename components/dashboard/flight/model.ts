@@ -4,6 +4,7 @@
  * answer and nothing queries twice.
  */
 
+import type { FieldShut } from "@/lib/briefing/field-shut"
 import type { BriefingNoteRecord } from "@/types/entities/briefing.types"
 import type { LoggedType } from "@/lib/utils/dashboard/logged-type"
 import type { AircraftName } from "@/hooks/data/use-aircraft-records"
@@ -136,6 +137,8 @@ export interface FlightBrief {
   planned?: ({ registration: string; aircraftType: string; ofp: string } | null)[]
   /** Each leg's imported briefing's runways, SID and STAR, by leg; null without one. */
   plannedRoutes?: ({ depRunway: string; arrRunway: string; sid?: string; star?: string } | null)[]
+  /** An end of the duty its briefing has shut at the time it is now expected there (`fieldsShut`), by airport. */
+  shut?: ReadonlyMap<string, FieldShut & { flight: string }>
   /** The pilot's own route and airport notes for the duty, by record id (`noteId`). */
   notes?: ReadonlyMap<string, BriefingNoteRecord>
   /** How late each is running now, near the duty only; one not answered is left out. */

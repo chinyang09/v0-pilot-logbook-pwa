@@ -398,7 +398,7 @@ function NotamsCard({ m, onOpen }: { m: BriefModel; onOpen: (key: "notams" | "in
         {picked.length > 0 && (
           <div className="-mx-4">
             {picked.map((n) => (
-              <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+              <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${a.codes.short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes, asks: n.asks }} />
             ))}
           </div>
         )}
@@ -448,7 +448,7 @@ export function BulletinCard({ record, from }: { record: BriefingRecord; from: s
       {picked.length > 0 && (
         <div className="-mx-4">
           {picked.map((n) => (
-            <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes }} />
+            <NotamRow key={n.key} v={of(n.notam)} briefingId={record.id} lead={{ headline: `${short(n.location)} ${n.headline}`, why: n.why, severity: n.severity, checkTimes: n.checkTimes, asks: n.asks }} />
           ))}
         </div>
       )}

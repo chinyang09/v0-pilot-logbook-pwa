@@ -83,7 +83,7 @@ export function stationPoor(b: StationBrief): boolean {
  */
 export function stationConcern(brief: FlightBrief, b: StationBrief | undefined): boolean {
   if (!b) return false
-  if (stationPoor(b)) return true
+  if (stationPoor(b) || brief.shut?.has(b.station)) return true
   return brief.destinations.some((d) => d.icao === b.station) && (favouredAt(brief, b.station)?.headKt ?? 0) < 0
 }
 
@@ -133,7 +133,7 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
         }
       : undefined
   return (
-    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft} dotTone={(i) => (stationConcern(brief, stations[i]) ? "caution" : undefined)}>
+    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft} dotTone={(i) => (brief.shut?.get(stations[i]?.station)?.stop ? "fail" : stationConcern(brief, stations[i]) ? "caution" : undefined)}>
       {(i) => (
         <StationFace
           brief={brief}
@@ -239,6 +239,9 @@ function StationFace({
   const r = b.metar ? metarReadings(b.metar.raw) : null
   // The sky's own hazard (TS, FG…) — the wind's is on the dial.
   const sky = skyOf(c, b.metar?.hazards.find((h) => !/KT$/.test(h)))
+  // Shut when we would be there: that before the sky.
+  const field = brief.shut?.get(icao)
+  const shutLine = field && <p className={cn("whitespace-nowrap font-semibold leading-none", field.stop ? "text-destructive" : "text-status-warning", windInFoot ? "text-[11px]" : "text-[12px]")}>{field.short}</p>
   const box = React.useRef<HTMLDivElement>(null)
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
   // A third of a phone's row (two cells): four corners of text do not fit
@@ -276,7 +279,9 @@ function StationFace({
             </p>
           </div>
           <div data-corner className="absolute right-0 top-0 text-right">
-            {status ? (
+            {shutLine ? (
+              shutLine
+            ) : status ? (
               <p className="leading-none text-muted-foreground">{status}</p>
             ) : sky ? (
               <p className={cn("flex items-center gap-0.5 whitespace-nowrap text-[11px] leading-none", sky.warn ? "font-semibold text-status-warning" : "text-foreground")}>
@@ -324,7 +329,9 @@ function StationFace({
       </div>
       {/* Bottom left: the low cloud, or why there is no report. */}
       <div data-corner className="absolute bottom-0 left-0">
-        {status ? (
+        {shutLine ? (
+          shutLine
+        ) : status ? (
           <p className="text-muted-foreground">{status}</p>
         ) : narrow ? (
           c?.windKt !== undefined && c?.windKt !== null ? (
@@ -532,6 +539,7 @@ function CardPage({
 }) {
   const icao = b.station
   const rwy = useAirportRunways(brief, icao, b.metar?.raw, lead)
+  const field = brief.shut?.get(icao)
   const d = brief.destinations.find((x) => x.icao === icao)
   const lastLine = d ? [d.last ? `Last there ${shortDay(shownDay(d.last, brief.display?.useZuluTime ?? true))}` : "First time", d.year ? `${d.year}× in 12 months` : null].filter(Boolean).join(" · ") : ""
   return (
@@ -552,6 +560,7 @@ function CardPage({
         rwy={rwy}
         now={brief.now}
         delays={brief.delays[icao]}
+        shut={field && { ...field, text: field.atMs === null ? field.text : `${field.text} ${brief.clock(field.atMs)}` }}
         morph={lead}
         sticky
       >
@@ -604,5 +613,8 @@ export function AirportCardDots({ brief }: { brief: FlightBrief }) {
   const stations = airportsOf(brief)
   const [page] = useAirportPage(brief, stations)
   const per = useCardStations(stations.length)
-  return <PagerDots count={Math.ceil(stations.length / per)} page={Math.floor(page / per)} morph="ap" tone={(g) => stations.slice(g * per, (g + 1) * per).some((s) => stationConcern(brief, s))} />
+  return <PagerDots count={Math.ceil(stations.length / per)} page={Math.floor(page / per)} morph="ap" tone={(g) => {
+    const here = stations.slice(g * per, (g + 1) * per)
+    return here.some((s) => brief.shut?.get(s.station)?.stop) ? "fail" : here.some((s) => stationConcern(brief, s))
+  }} />
 }

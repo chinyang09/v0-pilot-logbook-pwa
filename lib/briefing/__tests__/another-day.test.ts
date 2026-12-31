@@ -78,7 +78,10 @@ const [from, to] = [DAY + 11.5 * 3_600_000, DAY + 13.5 * 3_600_000]
 
 describe("one runway there", () => {
   it("has its circulars and the company's bulletin, by whichever code it names the airport", () => {
-    expect(relevantIntams(tr982).map((x) => [x.intam.id, x.why])).toEqual([["26025", "VHHH"], ["25114", "VHHH"]])
+    expect(relevantIntams(tr982).map((x) => [x.intam.id, x.why])).toEqual([["26025", "VHHH"]])
+    // The way back: what is said of taking off there, and not of the approach.
+    const back = { ...tr982, flight: { ...tr982.flight, dep: tr982.flight.arr, arr: tr982.flight.dep, depIata: tr982.flight.arrIata, arrIata: tr982.flight.depIata } } as Briefing
+    expect(relevantIntams(back).map((x) => x.intam.id)).toEqual(["25114"])
     const about = aboutRunway(tr982, "arr", "25R", from, to)
     expect(about.notams.map((n) => n.id)).toEqual(["AX30/24"])
     expect(about.intams.map((i) => i.id)).toEqual(["26025"])

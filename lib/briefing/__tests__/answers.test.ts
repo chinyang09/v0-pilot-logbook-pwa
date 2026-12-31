@@ -139,14 +139,14 @@ describe("what matters to the flight", () => {
   it("says works that affect the runway planned, asking for nothing", () => {
     const crane = { ...tr125.notams.items[0], key: "c", id: "SX25/26", location: "WSSS", text: "SX0025/26 AIP SUPPLEMENT\nWSSS/SINGAPORE CHANGI\nVALIDITY: 01APR26 1701UTC - 15JAN27 1659UTC\nCRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR", schedule: "", fromMs: 0, toMs: null }
     const one = (rwy: string) => significantNotams({ ...tr125, route: { ...tr125.route, arrRunway: rwy }, notams: { ...tr125.notams, items: [crane] } })
-    expect(one("02C")).toMatchObject([{ severity: "note", why: "Destination", headline: "CRANE ERECTION AFFECTING OPERATIONS OF RWY 02C THR" }])
+    expect(one("02C")).toMatchObject([{ severity: "note", why: "Destination", headline: "Crane erection affecting operations of runway 02C threshold" }])
     expect(one("20R")).toEqual([])
   })
 
   it("calls the planned runway closed a stop", () => {
     const friday = { ...tr125, flight: { ...tr125.flight, date: "2026-12-25" } }
     expect(significantNotams(friday).find((s) => s.why === "Destination")).toMatchObject({ severity: "stop" })
-    expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toContain("Runway 02C/20C closed · planned")
+    expect(significantNotams(friday).find((s) => s.why === "Destination")!.headline).toBe("Runway 02C/20C closed, opens 2130Z · planned")
   })
 
   it("says when it shuts, where it is open as the flight is due there (TR134's Changsha)", () => {
@@ -157,12 +157,12 @@ describe("what matters to the flight", () => {
     const C = "RWY 02C/20C CLSD DUE TO MAINT."
     expect(at([item("1", "WSSS", C, "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Runway 02C/20C closes 2115Z · planned", "caution"]])
     expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T20:32")])).toEqual([["Runway 02C/20C closed until 2032Z · planned", "caution"]])
-    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T21:15")])).toEqual([["Runway 02C/20C closed · planned", "stop"]])
+    expect(at([item("1", "WSSS", C, "2026-12-23T12:00", "2026-12-23T21:15")])).toEqual([["Runway 02C/20C closed, opens 2115Z · planned", "stop"]])
     expect(at([item("1", "WSSS", "AD CLSD DUE WIP", "2026-12-23T21:15", "2026-12-24T01:00")])).toEqual([["Aerodrome closes 2115Z", "caution"]])
     // Two NOTAMs, a runway each, the same hour: there is nowhere left, and either alone never said so.
     const both = (from: string) => [item("1", "WSSS", C, from, "2026-12-24T01:00"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", from, "2026-12-24T01:00")]
     expect(at(both("2026-12-23T21:15"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways close 2115Z", "caution"]])
-    expect(at(both("2026-12-23T18:00"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways closed", "stop"]])
+    expect(at(both("2026-12-23T18:00"), { WSSS: ["02L/20R", "02C/20C"] })).toEqual([["All runways closed, open 0100Z", "stop"]])
     // In turns there is always one.
     const turns = [item("1", "WSSS", C, "2026-12-23T18:00", "2026-12-23T20:10"), item("2", "WSSS", "RWY 02L/20R CLSD DUE TO MAINT.", "2026-12-23T21:15", "2026-12-24T01:00")]
     expect(at(turns, { WSSS: ["02L/20R", "02C/20C"] }).map((x) => x[1])).not.toContain("stop")
@@ -180,7 +180,7 @@ describe("what matters to the flight", () => {
     // The frequency itself, not a sentence cut before it.
     const said = (text: string) => significantNotams({ ...tr125, notams: { ...tr125.notams, items: [{ ...base, key: "k", id: "1A1/26", location: over, category: "", text, schedule: "", fromMs: 0, toMs: null }] } })[0].headline
     expect(said(`ALL ACFT VIA RTE ${airway}, R474, W21 AND G473\nADZ CTC BANGKOK ACC PRI FREQ 126.500MHZ AND SRY FREQ 122.000MHZ\nDUE TO RADIO FREQ INTERFERENCE`)).toBe(`${airway}: Bangkok ACC 126.5, secondary 122.0`)
-    expect(said(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)).toBe(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)
+    expect(said(`AIRWAY ${airway} SEGMENT CLSD BLW FL200`)).toBe(`Airway ${airway} segment closed below FL200`)
     expect(one("RPHI", call(airway))).toEqual([])
     // The planned runway's DME out, and the approach flown on another: not the other runway's.
     const AP = "APPROACH PROCEDURE"
@@ -246,8 +246,11 @@ describe("what matters to the flight", () => {
     expect(at("RNAV GPS")).toEqual([["1A390/26", "ILS 34 out · RNAV GPS planned", "note"]])
     expect(at("CAT1")).toEqual([["1A390/26", "ILS 34 out", "caution"]])
     expect(at("LOCDME", texts.slice(1))).toEqual([["1A390/26", "ILS 34 partly out", "caution"]])
-    // One NOTAM says it in its own words.
-    expect(at("CAT1", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS/GP RWY 34 FREQ 334.4MHZ U/S", "caution"]])
+    // One NOTAM is the part it names; a localiser approach does without the glide path.
+    expect(at("CAT1", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS 34 glide path out", "caution"]])
+    expect(at("LOCDME", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS 34 glide path out · LOC planned", "note"]])
+    // Limited, or its CAT II, is not out.
+    expect(at("CAT1", ["ILS GP RWY 34 U/S BEYOND 8DEG RIGHT OF RCL"])[0][1]).toBe("ILS glide path runway 34 out of service beyond 8 deg right of centreline")
   })
 
   it("says how to leave the runway landed on, and works beside the one planned", () => {
