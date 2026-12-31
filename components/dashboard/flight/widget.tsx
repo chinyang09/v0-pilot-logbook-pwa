@@ -25,7 +25,7 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import { createPortal } from "react-dom"
-import { motion } from "framer-motion"
+import { motion, useMotionValue } from "framer-motion"
 import { EXIT_MS, PANEL_EASE, PANEL_EASE_CSS } from "@/lib/motion"
 import { useBackDismiss } from "@/hooks/use-back-dismiss"
 import { useDialogFocus } from "@/hooks/use-dialog-focus"
@@ -735,13 +735,26 @@ export function WidgetSheet({
     setPlaceSeen({ region, anchor })
     setReplace(settled)
   }
-
   const [closing, setClosing] = React.useState(false)
   // Closing because something in the card LEADS somewhere: the card fades
   // where it is while the next page appears under it, rather than shrinking
   // back onto a tile that is no longer on screen.
   const [leaving, setLeaving] = React.useState(false)
   const closingRef = React.useRef(false)
+  // The surface's box as values of its own, so a NEW PLACE is written in the
+  // frame the deck itself moves. Left to `animate` it came a frame or two on,
+  // and as the update banner came or went the card was seen over the timeline.
+  const left = useMotionValue(anchor.left)
+  const top = useMotionValue(anchor.top)
+  const boxW = useMotionValue(anchor.width)
+  const boxH = useMotionValue(anchor.height)
+  React.useLayoutEffect(() => {
+    if (!region || !replace || closingRef.current) return
+    left.jump(region.left)
+    top.jump(region.top)
+    boxW.jump(region.width)
+    boxH.jump(region.height)
+  }, [region, replace, left, top, boxW, boxH])
   // A card that LEADS somewhere stays where it is — the scrim under it, the
   // tile still hidden — until the route has actually changed, and only then
   // fades onto the page. It used to fade at once and close when the fade
@@ -1008,7 +1021,7 @@ export function WidgetSheet({
           }
           // Leaving fades on the compositor: the card goes where it is while
           // the next page comes up under it.
-          style={fading ? { opacity: 0, transition: `opacity ${EXIT_MS}ms ${PANEL_EASE_CSS}` } : undefined}
+          style={{ left, top, width: boxW, height: boxH, ...(fading ? { opacity: 0, transition: `opacity ${EXIT_MS}ms ${PANEL_EASE_CSS}` } : null) }}
           transition={leaving ? LEAVE : replace && !closing ? REPLACE : t}
           onAnimationComplete={() => {
             if (closingRef.current) finishClose()

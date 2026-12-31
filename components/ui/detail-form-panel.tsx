@@ -20,6 +20,7 @@ import { HeaderTextButton } from "@/components/ui/header-controls"
 import { useRegisterDetailActions } from "@/hooks/use-page-actions"
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
 import { showActionToast, showToast } from "@/lib/utils/undo-toast"
+import { holdUnsaved } from "@/lib/utils/unsaved"
 import { useFlatGround } from "@/lib/layout/flat-ground"
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
 
@@ -87,6 +88,8 @@ export function DetailFormPanel({
     },
     [],
   )
+  // And a reload asked for over the form (the update banner) asks first.
+  useEffect(() => (unsaved ? holdUnsaved(unsaved) : undefined), [unsaved])
 
   const actions = useMemo(
     () =>

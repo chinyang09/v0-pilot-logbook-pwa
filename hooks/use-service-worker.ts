@@ -2,14 +2,13 @@
 
 import { useSyncExternalStore } from "react"
 import { everyWhileVisible } from "@/lib/utils/visible-interval"
+import { unsavedNow } from "@/lib/utils/unsaved"
 
 // Module-level singleton state
 let updateAvailable = false
 let registration: ServiceWorkerRegistration | null = null
 let listeners = new Set<() => void>()
 let initialized = false
-// Set only by `applyServiceWorkerUpdate` — the one takeover worth a reload.
-let reloadOnTakeover = false
 
 function notify() {
   listeners.forEach((l) => l())
@@ -51,12 +50,6 @@ export function initServiceWorker() {
   if (initialized || typeof window === "undefined" || !("serviceWorker" in navigator)) return
   initialized = true
   announceUpdated()
-
-  // Whether a worker controlled this page when it loaded. The FIRST install
-  // takes control mid-visit (`clients.claim`), which fires `controllerchange`
-  // too — reloading on that restarted a brand-new user's registration or
-  // passkey ceremony 10–60s in, once the OCR models had downloaded.
-  const hadController = !!navigator.serviceWorker.controller
 
   navigator.serviceWorker
     .register("/sw.js")
@@ -163,14 +156,9 @@ export function initServiceWorker() {
     }
   })
 
-  // Reload only for an update the user ASKED for. Any other takeover — the
-  // first install, or a worker activated by another tab — keeps this page as
-  // it is: a reload here lands mid-edit with no warning.
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadController || !reloadOnTakeover) return
-    reloadOnTakeover = false
-    reloadIntoUpdate()
-  })
+  // A takeover the pilot did not ask for (the first install, a worker activated
+  // by another tab) keeps this page as it is: a reload here lands mid-edit with
+  // no warning. The one they ask for is `applyServiceWorkerUpdate`'s own.
 
   // Note: Online event handling is now primarily managed by SyncTriggerManager
   // This is kept for backward compatibility with background sync registration
@@ -192,6 +180,8 @@ export function initServiceWorker() {
 const UPDATED_KEY = "ooo:sw-updated"
 /** How long a tapped Update waits for the new worker before reloading anyway. */
 const UPDATE_FALLBACK_MS = 4000
+/** A flight's own auto-save (half a second) and its write, before the reload. */
+const SETTLE_MS = 1000
 
 function reloadIntoUpdate() {
   try {
@@ -213,10 +203,20 @@ function reloadIntoUpdate() {
  * no worker waiting the page reloads straight away — the newer build is the
  * one the active worker already serves. After the reload a toast says it is
  * done (`announceUpdated`).
+ *
+ * The reload takes the screen with it: a form not saved, or a signature drawn,
+ * is asked about first, with the banner still there; and it never comes within
+ * `SETTLE_MS` of the tap, so a flight edited just before has saved itself.
  */
 export async function applyServiceWorkerUpdate() {
+  const what = unsavedNow()
+  if (what) {
+    const { appConfirm } = await import("@/lib/utils/app-alert")
+    if (!(await appConfirm({ title: `${what} not saved`, message: "Updating reloads the app.", confirmLabel: "Update Anyway", destructive: true }))) return
+  }
   updateAvailable = false
   notify()
+  const settled = new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS))
   const { showToast } = await import("@/lib/utils/undo-toast")
   showToast("Updating…")
   let reg = registration
@@ -227,6 +227,7 @@ export async function applyServiceWorkerUpdate() {
   }
   const waiting = reg?.waiting ?? reg?.installing ?? null
   if (!waiting) {
+    await settled
     reloadIntoUpdate()
     return
   }
@@ -234,9 +235,8 @@ export async function applyServiceWorkerUpdate() {
   const finish = () => {
     if (done) return
     done = true
-    reloadIntoUpdate()
+    void settled.then(reloadIntoUpdate)
   }
-  reloadOnTakeover = true
   navigator.serviceWorker.addEventListener("controllerchange", finish, { once: true })
   waiting.addEventListener("statechange", () => {
     if (waiting.state === "activated" || waiting.state === "redundant") finish()

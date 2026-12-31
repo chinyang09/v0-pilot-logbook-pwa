@@ -2392,8 +2392,8 @@ covered once docked (`[data-sheet-docked] [data-deck-head]::before`). One
 screen is measured off the page's scroller less the probe
 (`[data-deck-probe]`: the bar, the page gap, `--deck-bottom`), never off the
 deck's own height, which grows with its tiles. A card takes the grid's
-visible place under the timeline (`gridBoxNow`) and docks the title first, to
-where the timeline sticks. A tile carried (or an edge pulled) near the
+visible place under the timeline (`gridBoxNow`); opening one scrolls nothing.
+A tile carried (or an edge pulled) near the
 screen's foot or the timeline scrolls the page (`edgeScroll`, up to 14px a
 frame), the drop read against the scroll since. A LONG PRESS on any tile
 (450ms held still — the owner: "similar to how Android and Apple do it"; there
@@ -7450,8 +7450,8 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 - **A new service worker WAITS.** `install` no longer calls `skipWaiting()`:
   it activated under every open tab and the page reloads on
   `controllerchange`, so a deploy reloaded the app mid-edit. The page reloads
-  only for an update the user asked for (`applyServiceWorkerUpdate` sets
-  `reloadOnTakeover`), never on the FIRST install's `clients.claim` — that
+  only for an update the user asked for (`applyServiceWorkerUpdate`'s own
+  listener), never on the FIRST install's `clients.claim` — that
   restarted a new user's registration or passkey ceremony once the OCR models
   had downloaded. A worker already waiting at load shows the update banner.
 - **Update answers the TAP** (`applyServiceWorkerUpdate`; the owner, Dec 2026:
@@ -7461,7 +7461,22 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   its `activated`, or after 4s, whichever is first — and straight away when
   no worker is waiting (another tab already activated it, which is what left
   the tap doing nothing). After the reload, "Updated to the latest version"
-  (`announceUpdated`, a sessionStorage flag).
+  (`announceUpdated`, a sessionStorage flag). The reload takes the screen with
+  it (31 Dec 2026), so a form not saved or a signature drawn is asked about
+  first, "Medical not saved · Update Anyway" (`holdUnsaved` / `unsavedNow`,
+  `lib/utils/unsaved.ts`), and it never comes within a second of the tap: a
+  flight edited just before has saved itself.
+- **The update banner MOVES the whole app down** (31 Dec 2026, the owner: "with
+  the "upgrade" banner flight deck expanded card "broke""). Opening a card
+  measured how far the timeline was from where it sticks down the SCREEN, so
+  under the banner it scrolled the deck down by the banner's height each time
+  and grew the card from the wrong place. A position is compared within the
+  scroller (its own rect taken off), never with the screen's top. An open card
+  follows the banner in the same frame: the page's box and the deck's probe are
+  observed as well as the deck (`flushSync(remeasure)`), and the surface's box is
+  motion values set by `jump` (`WidgetSheet`; left to `animate` it was over the
+  timeline for two frames). Check: a page drawn under the banner on a screen that
+  much taller is the page without it, pixel for pixel (23 phone screens were).
 - **`/_next/static` chunks live in `ASSET_CACHE`, apart from the 150-entry
   dynamic FIFO.** A hit never re-puts, so the oldest entries were the
   framework and main-app chunks, and a month of per-flight pages evicted them:
@@ -9240,7 +9255,9 @@ When making changes, be aware of these high-impact files:
 - Do not leave a `setInterval` running while the app is hidden — `everyWhileVisible`; and stop a page clock with the document's visibility as well as the page's
 - Do not re-fetch every offline page on launch, or an OCR model the cache holds unchanged — `HEAL_CACHES` puts back only what is missing or of another build, `refreshModel` asks with the ETag
 - Do not change the default dark palette's band or sheet without regenerating the iOS launch images (`scripts/generate-startup-images.mjs`)
-- Do not open a Flight Deck card over an undocked title, or let the page scroll under an open card — `open` docks the title first and moves the tile's anchor with it, and the scroller is held while a card is up
+- Do not scroll the deck to open a card, or let the page scroll under an open one (the scroller is held while a card is up)
+- Do not compare `getBoundingClientRect().top` with a `top` or `--chrome-top` without taking the scroller's own top off: a banner over the app moves the scroller
+- Do not reload the app on a tap without asking `unsavedNow()`; and a form with a Save of its own outside `DetailFormPanel` holds itself (`holdUnsaved`)
 - Do not give the manifest a `theme_color` while the theme follows the phone — Chrome takes it only at its daily update check, and a phone switched dark kept a light bar under a dark app until then; without one the phone colours the bar at once. And do not put a static manifest back in `public/`, give it a fixed `theme_color`, change its URL, or drop `crossOrigin="use-credentials"` from its link — `/api/manifest` answers each device's sheet colour from the boot script's `oooi-bar` cookie, which is what colours Android's navigation bar; and keep the worker's manifest network-first
 - Do not read `usePathname()` in a component every kept-alive page renders (`PageContainer`) — inside a kept-alive page the route is `useKeepAlivePageKey()`; and do not register a kept-alive page's header Back or actions on `usePageActive()`'s boolean — `useRegisterHeaderBackWhileShown` / `useRegisterMainActionsWhileShown`
 - Do not record which route a detail content belongs to in a LAYOUT effect of the provider — a page sets its panel from the route store's callback, a child layout effect that runs first; `baseRef` is an insertion effect
