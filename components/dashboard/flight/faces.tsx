@@ -37,6 +37,8 @@ import { metarConditions } from "@/lib/weather/brief"
 import { favouredRunway, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { FlightBrief } from "./model"
 import { arrivalLocal, reportLocal } from "./report-local"
+import { AlertLeg } from "./alert-leg"
+import { LegQuestion } from "./leg-question"
 import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
@@ -1436,6 +1438,9 @@ export interface CardRow {
   at?: number | null
 }
 
+/** "TR119 · Landing 06:52Z · in 1h 42m" breaks between its parts, never inside one. */
+const wholeParts = (text: string) => (text.includes(" · ") ? text.split(" · ").map((p) => p.replace(/ /g, "\u00a0")).join(" · ") : text)
+
 /**
  * The rows as a two-column table — the duty card's shape, shared.
  * `inlineSub`: each row's helper sits on the value's line, before it ("Today
@@ -1462,7 +1467,7 @@ export function CardTable({ rows, inlineSub = false }: { rows: CardRow[]; inline
                 suppressHydrationWarning
                 data-morph={r.morph}
               >
-                {r.value}
+                {typeof r.value === "string" ? wholeParts(r.value) : r.value}
               </span>
             </TimeTap>
             {!inlineSub && r.sub && <span className="block text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
@@ -1651,6 +1656,7 @@ function CardLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number; open
           <CardTable rows={rows} />
         </div>
       )}
+      <AlertLeg brief={brief} i={i} reportMs={reportOf(brief, i)?.ms ?? null} />
     </>
   )
 }
@@ -1823,24 +1829,6 @@ function CancelledLeg({ brief, i, openFlight }: { brief: FlightBrief; i: number;
       label={`Record ${f.flightNumber || "this flight"} as cancelled`}
       onClick={() => openFlight(cancelKey(f.id))}
     />
-  )
-}
-
-/** What may have happened to a leg, and the capsule that records it. */
-export function LegQuestion({ ask, action, label, onClick, warn }: { ask: string; action: string; label: string; onClick: () => void; warn?: boolean }) {
-  return (
-    <div className="mt-2 flex items-center justify-between gap-4">
-      <span className={cn("min-w-0 truncate text-[13px]", warn ? "text-status-warning" : "text-muted-foreground")}>{ask}</span>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={label}
-        className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
-      >
-        {action}
-        <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-      </button>
-    </div>
   )
 }
 
