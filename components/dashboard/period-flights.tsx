@@ -7,8 +7,8 @@ import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 
 import { usePreferences } from "@/components/providers/preferences-provider"
-import type { PeriodFlight } from "@/lib/utils/dashboard-aggregate"
-import { formatMinutesDisplay } from "@/lib/utils/time"
+import type { FlightLog } from "@/types/entities/flight.types"
+import { formatMinutesDisplay, hhmmToMinutes } from "@/lib/utils/time"
 import type { DisplayPreferences } from "@/types/db/stores.types"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatYMDShort } from "@/lib/utils/date"
@@ -44,7 +44,7 @@ export function PeriodFlights({
   flights,
   className,
 }: {
-  flights: PeriodFlight[]
+  flights: FlightLog[]
   className?: string
 }) {
   const { preferences } = usePreferences()
@@ -110,7 +110,7 @@ function FlightRow({
   airportPref,
   timeFormat,
 }: {
-  flight: PeriodFlight
+  flight: FlightLog
   day: string
   dayWidth: string
   selected: boolean
@@ -143,7 +143,7 @@ function FlightRow({
           {dep || "—"}–{arr || "—"}
         </span>
         <span className="ml-auto shrink-0 tabular-nums text-foreground">
-          {formatMinutesDisplay(flight.blockMinutes, timeFormat)}
+          {formatMinutesDisplay(hhmmToMinutes(flight.blockTime), timeFormat)}
         </span>
         <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>

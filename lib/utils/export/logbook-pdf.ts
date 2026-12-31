@@ -159,14 +159,14 @@ function summaryPage(input: LogbookPdfInput, sofar: readonly FlightLog[], range:
 
   const mid = W / 2 + 12
   const width = W / 2 - M - 12
-  const of = (field: HourField) => [hours(e.year.hours[field]), hours(e.total.hours[field])]
+  const of = (field: HourField) => [hours(e.period.hours[field]), hours(e.total.hours[field])]
   const both = ["12 months", "Total"]
 
   let y = 62
   y = block(page, "Total Time", M, y, width, both, [
     ["Block", ...of("block")],
     ...(e.before.hours.block > 0 ? [["Of it, before this logbook", "", hours(e.before.hours.block)]] : []),
-    ["Sectors", count(e.year.counts.sectors), count(e.total.counts.sectors)],
+    ["Sectors", count(e.period.counts.sectors), count(e.total.counts.sectors)],
     ...(e.total.hours.sim > 0 ? [["Simulator", ...of("sim")]] : []),
   ])
   const rowsOf = (kind: "function" | "condition") => usedCategories(e.total).filter((c) => c.kind === kind).map((c) => [categoryLabel(c, authority).label, ...of(c.field as HourField)])
@@ -186,19 +186,19 @@ function summaryPage(input: LogbookPdfInput, sofar: readonly FlightLog[], range:
 
   let r = 62
   r = block(page, "Takeoffs & Landings", mid, r, width, both, [
-    ["Day takeoffs", count(e.year.counts.dayTakeoffs), count(e.total.counts.dayTakeoffs)],
-    ["Night takeoffs", count(e.year.counts.nightTakeoffs), count(e.total.counts.nightTakeoffs)],
-    ["Day landings", count(e.year.counts.dayLandings), count(e.total.counts.dayLandings)],
-    ["Night landings", count(e.year.counts.nightLandings), count(e.total.counts.nightLandings)],
-    ...(e.total.counts.autolands > 0 ? [["Autolands", count(e.year.counts.autolands), count(e.total.counts.autolands)]] : []),
+    ["Day takeoffs", count(e.period.counts.dayTakeoffs), count(e.total.counts.dayTakeoffs)],
+    ["Night takeoffs", count(e.period.counts.nightTakeoffs), count(e.total.counts.nightTakeoffs)],
+    ["Day landings", count(e.period.counts.dayLandings), count(e.total.counts.dayLandings)],
+    ["Night landings", count(e.period.counts.nightLandings), count(e.total.counts.nightLandings)],
+    ...(e.total.counts.autolands > 0 ? [["Autolands", count(e.period.counts.autolands), count(e.total.counts.autolands)]] : []),
   ])
   r = block(page, "Recent", mid, r, width, ["Block", "Landings"], e.recent.map((w) => [`Last ${w.label.toLowerCase()}`, hours(w.block), count(w.landings)]))
   // As many types as there is paper for, the most flown first; the rest together.
   const room = Math.max(1, Math.floor((H - 70 - r - 16) / 13))
-  const types = e.types.slice(0, e.types.length > room ? room - 1 : room).map((t) => [t.type, hours(t.recentBlock), hours(t.hours.block), count(landingsOf(t.counts))])
+  const types = e.types.slice(0, e.types.length > room ? room - 1 : room).map((t) => [t.type, hours(t.periodBlock), hours(t.hours.block), count(landingsOf(t.counts))])
   if (e.types.length > room) {
     const rest = e.types.slice(room - 1)
-    types.push([`${rest.length} other types`, hours(rest.reduce((a, t) => a + t.recentBlock, 0)), hours(rest.reduce((a, t) => a + t.hours.block, 0)), count(rest.reduce((a, t) => a + landingsOf(t.counts), 0))])
+    types.push([`${rest.length} other types`, hours(rest.reduce((a, t) => a + t.periodBlock, 0)), hours(rest.reduce((a, t) => a + t.hours.block, 0)), count(rest.reduce((a, t) => a + landingsOf(t.counts), 0))])
   }
   if (types.length > 0) block(page, "By Type", mid, r, width, ["12 months", "Total", "Landings"], types)
 

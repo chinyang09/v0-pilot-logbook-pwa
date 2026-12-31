@@ -1,117 +1,13 @@
 /**
- * Pure aggregation utilities for the dashboard.
- *
- * Computes period-bounded totals from FlightLog + Aircraft arrays.
- * Decoupled from React for predictability and easy testing.
- *
- * Only flown flights (both outTime + inTime set) are counted — scheduled
- * placeholders in the logbook are excluded so the dashboard reflects
- * actually-flown activity.
+ * What is worked out of the logbook for more than one page: the 90-day
+ * recency, and what a flight's aeroplane is (its type, its engine class). PURE.
  */
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Aircraft } from "@/types/entities/aircraft.types"
-import type { AutoFillPreferences } from "@/types/db/stores.types"
-import { hhmmToMinutes } from "./time"
 import { isFlownFlight } from "./flight-calculations"
-import { isPositioningEntry } from "./entry-type"
-import { sortFlights } from "./flight-sort"
 import { normalizeRegistration } from "./string"
 import { normalizeAircraftType } from "./parsers/shared/aircraft-type-map"
-import { TIME_CATEGORIES } from "./logbook-rules"
-
-export type AutoFillKey = keyof AutoFillPreferences
-
-/**
- * Maps each AutoFill key to the FlightLog field that stores its time — read
- * off the one category table (`lib/utils/logbook-rules.ts`), so a category
- * added there is totalled here too.
- */
-const AUTO_FILL_FIELD_MAP: Partial<Record<AutoFillKey, keyof FlightLog>> = Object.fromEntries(
-  TIME_CATEGORIES.map((c) => [c.autoFill, c.field]),
-)
-
-export type AutoFillMinutes = Record<AutoFillKey, number>
-
-function emptyAutoFillMinutes(): AutoFillMinutes {
-  return {
-    night: 0, pic: 0, sic: 0, p1us: 0,
-    dualRcvd: 0, dualGiven: 0, xc: 0, ifr: 0,
-    actualInst: 0, simInst: 0, multiPilot: 0, solo: 0,
-  }
-}
-
-export interface DashboardAggregates {
-  totals: {
-    flightMinutes: number
-    simMinutes: number
-    blockMinutes: number
-    flightCount: number
-  }
-  dayMinutes: number
-  nightMinutes: number
-  xcMinutes: number
-  actualIRMinutes: number
-  simIRMinutes: number
-  dualMinutes: number
-  instructorMinutes: number
-  picMinutes: number
-  sicMinutes: number
-  takeoffs: number
-  landings: number
-  byCategory: {
-    airplane: number
-    rotorcraft: number
-    glider: number
-    other: number
-  }
-  byEngine: {
-    se: number
-    me: number
-    jet: number
-  }
-  byAutoFillField: AutoFillMinutes
-  topTypes: Array<{ type: string; minutes: number }>
-  /** Rolling 90-day takeoff + landing recency (3 of each).
-   *  Always computed against the full flight history, NOT the period filter. */
-  ninetyDayCurrency: NinetyDayCurrency
-  /** Flown flights inside the period filter, newest first. */
-  periodFlights: PeriodFlight[]
-}
-
-/**
- * A flight in the period, carrying enough to answer "what was this flight?"
- * without leaving the dashboard.
- *
- * The dashboard row shows date / number / route / block; expanding it shows the
- * rest. Everything here is already in hand while the aggregator walks the
- * flights, so the detail costs a few field copies rather than a second pass or
- * a per-row read when a row opens.
- */
-export interface PeriodFlight {
-  id: string
-  date: string
-  flightNumber: string
-  departureIcao: string
-  arrivalIcao: string
-  departureIata: string
-  arrivalIata: string
-  blockMinutes: number
-  /** OOOI, verbatim — formatted by the consumer through `formatClockDisplay`
-   *  so the user's `clockSeparator` governs them. */
-  outTime: string
-  offTime: string
-  onTime: string
-  inTime: string
-  flightMinutes: number
-  nightMinutes: number
-  aircraftReg: string
-  aircraftType: string
-  pilotRole: string
-  pilotFlying: boolean
-  takeoffs: number
-  landings: number
-}
 
 export interface NinetyDayCurrency {
   takeoffs: number
@@ -129,31 +25,6 @@ export interface NinetyDayCurrency {
   lapseIso: string | null
 }
 
-/** Every total at zero — a fresh object each time, since the aggregate fills it in place. */
-function emptyAggregates(): DashboardAggregates {
-  return {
-    totals: { flightMinutes: 0, simMinutes: 0, blockMinutes: 0, flightCount: 0 },
-    dayMinutes: 0,
-    nightMinutes: 0,
-    xcMinutes: 0,
-    actualIRMinutes: 0,
-    simIRMinutes: 0,
-    dualMinutes: 0,
-    instructorMinutes: 0,
-    picMinutes: 0,
-    sicMinutes: 0,
-    takeoffs: 0,
-    landings: 0,
-    byCategory: { airplane: 0, rotorcraft: 0, glider: 0, other: 0 },
-    byEngine: { se: 0, me: 0, jet: 0 },
-    byAutoFillField: emptyAutoFillMinutes(),
-    topTypes: [],
-    ninetyDayCurrency: { takeoffs: 0, landings: 0, current: false, lapseIso: null },
-    periodFlights: [],
-  }
-}
-const EMPTY = emptyAggregates()
-
 /** Days a takeoff/landing counts toward recency. */
 const RECENCY_DAYS = 90
 /** Takeoffs (and landings) required inside that window. */
@@ -165,16 +36,9 @@ function isoPlusDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function classifyCategory(category: string | undefined): keyof DashboardAggregates["byCategory"] {
-  if (!category) return "other"
-  const c = category.toLowerCase()
-  if (c.includes("airplane") || c.includes("aeroplane") || c.includes("fixed")) return "airplane"
-  if (c.includes("rotor") || c.includes("helicopter")) return "rotorcraft"
-  if (c.includes("glider") || c.includes("sailplane")) return "glider"
-  return "other"
-}
+export type EngineClass = "se" | "me" | "jet"
 
-function classifyEngine(engineType: string | undefined): keyof DashboardAggregates["byEngine"] | null {
+function classifyEngine(engineType: string | undefined): EngineClass | null {
   if (!engineType) return null
   switch (engineType) {
     case "SEP":
@@ -198,24 +62,6 @@ export interface ReferenceTypeInfo {
   shortDescription?: string
 }
 
-export interface AggregateInput {
-  flights: FlightLog[]
-  aircraft: Aircraft[]
-  /**
-   * The reference fleet, keyed on the CANONICAL registration.
-   *
-   * `aircraft` above is only what the pilot has created by hand in their own
-   * aircraft list; the reference database tags every registration the app has
-   * ever resolved with its ICAO type. Without this second lookup a flight on a
-   * tail that was never added by hand produced no type row at all, so the type
-   * breakdown silently came up short against the total beside it.
-   */
-  referenceTypes?: Map<string, ReferenceTypeInfo>
-  fromIso: string
-  toIso: string
-  now?: Date
-}
-
 /**
  * Engine class from an ICAO DOC 8643 description code ("L2J" → jet).
  *
@@ -226,7 +72,7 @@ export interface AggregateInput {
  */
 function engineFromDescription(
   desc: string | undefined,
-): keyof DashboardAggregates["byEngine"] | null {
+): EngineClass | null {
   if (!desc || desc.length !== 3) return null
   const count = Number.parseInt(desc[1], 10)
   const engine = desc[2]
@@ -234,6 +80,28 @@ function engineFromDescription(
   if (!Number.isFinite(count) || count < 1) return null
   if (engine === "P" || engine === "T") return count > 1 ? "me" : "se"
   return null
+}
+
+/** By the CANONICAL registration: a tail is "9V-NCE" by one source and "9VNCE" by another. */
+function byRegistration(aircraft: readonly Aircraft[]): Map<string, Aircraft> {
+  const out = new Map<string, Aircraft>()
+  for (const a of aircraft) {
+    const key = normalizeRegistration(a.registration || "")
+    if (key) out.set(key, a)
+  }
+  return out
+}
+
+/** A flight's engine class: the pilot's own aircraft record, else the reference database's description. */
+export function engineResolver(
+  aircraft: readonly Aircraft[],
+  referenceTypes?: Map<string, ReferenceTypeInfo>,
+): (flight: Pick<FlightLog, "aircraftReg">) => EngineClass | null {
+  const byReg = byRegistration(aircraft)
+  return (flight) => {
+    const reg = normalizeRegistration(flight.aircraftReg || "")
+    return classifyEngine(byReg.get(reg)?.engineType) ?? engineFromDescription(referenceTypes?.get(reg)?.shortDescription)
+  }
 }
 
 /**
@@ -310,7 +178,7 @@ export function ninetyDayRecency(
 
 /**
  * A flight's aircraft TYPE, as one ICAO designator — the one answer for every
- * breakdown by type (the Summary's, Experience's).
+ * breakdown by type.
  *
  * ONE vocabulary for the type key. The candidate fields are not written by
  * the same producer: `typeDesignator` and the reference `typecode` are ICAO
@@ -331,11 +199,7 @@ export function aircraftTypeResolver(
   aircraft: readonly Aircraft[],
   referenceTypes?: Map<string, ReferenceTypeInfo>,
 ): (flight: Pick<FlightLog, "aircraftReg" | "aircraftType">) => string {
-  const byReg = new Map<string, Aircraft>()
-  for (const a of aircraft) {
-    const key = normalizeRegistration(a.registration || "")
-    if (key) byReg.set(key, a)
-  }
+  const byReg = byRegistration(aircraft)
   return (flight) => {
     const reg = normalizeRegistration(flight.aircraftReg || "")
     const ac = byReg.get(reg)
@@ -343,163 +207,3 @@ export function aircraftTypeResolver(
     return normalizeAircraftType(raw || "")
   }
 }
-
-export function aggregateDashboard({
-  flights,
-  aircraft,
-  referenceTypes,
-  fromIso,
-  toIso,
-  now = new Date(),
-}: AggregateInput): DashboardAggregates {
-  if (!flights.length) return EMPTY
-
-  // Keyed on the CANONICAL registration (`normalizeRegistration`: uppercase,
-  // all non-alphanumerics stripped), not a bare `.toUpperCase()`. A tail is
-  // spelled "9V-NCE" by one source and "9VNCE" by another — an eCrew import, a
-  // LogTen migration, OCR, a manual entry — and an exact-string map silently
-  // missed every flight whose spelling differed from its aircraft record's.
-  // A miss costs the flight its engine class (so the SE/ME/Jet split under-counts
-  // against the flight total) AND its type row.
-  const regToAircraft = new Map<string, Aircraft>()
-  for (const a of aircraft) {
-    const key = normalizeRegistration(a.registration || "")
-    if (key) regToAircraft.set(key, a)
-  }
-
-  const typeOf = aircraftTypeResolver(aircraft, referenceTypes)
-
-  const result = emptyAggregates()
-
-  // Recency is computed against the full flown history, independent of the
-  // period filter — a 7-day period does not make a pilot un-current.
-  result.ninetyDayCurrency = ninetyDayRecency(flights, now)
-
-  const typeMinutes = new Map<string, number>()
-
-  for (const flight of flights) {
-    if (!flight.date) continue
-
-    // Simulator sessions are logged as flight entries but must NOT count as
-    // flown flights (no flight/block hours, no landings). They contribute
-    // only their simulator-instrument time to the sim totals.
-    if (flight.isSimulator) {
-      if (flight.date >= fromIso && flight.date <= toIso) {
-        const simM = hhmmToMinutes(flight.simulatedInstrumentTime)
-        result.totals.simMinutes += simM
-        result.simIRMinutes += simM
-        result.byAutoFillField.simInst += simM
-      }
-      continue
-    }
-
-    // A positioning sector is duty, not flying: no hours, no landings, and not
-    // one of the period's flights.
-    if (isPositioningEntry(flight)) continue
-
-    // Exclude scheduled / not-yet-flown placeholders.
-    if (!isFlownFlight(flight)) continue
-
-    const inRange = flight.date >= fromIso && flight.date <= toIso
-    if (!inRange) continue
-
-    const blockM = hhmmToMinutes(flight.blockTime)
-    const flightM = hhmmToMinutes(flight.flightTime) || blockM
-    const simM = hhmmToMinutes(flight.simulatedInstrumentTime)
-
-    result.totals.flightMinutes += flightM
-    result.totals.simMinutes += simM
-    result.totals.blockMinutes += blockM
-    result.totals.flightCount += 1
-
-    // Day IS the block less the night (`calculateDayTime`), worked out here
-    // rather than read off the stored figure: an entry that never had it
-    // written (an import, a night figure typed in) drew the bar all night.
-    const nightM = hhmmToMinutes(flight.nightTime)
-    result.dayMinutes += Math.max(0, blockM - nightM)
-    result.nightMinutes += nightM
-    result.xcMinutes += hhmmToMinutes(flight.crossCountryTime)
-    result.actualIRMinutes += hhmmToMinutes(flight.actualInstrumentTime)
-    result.simIRMinutes += simM
-    result.dualMinutes += hhmmToMinutes(flight.dualTime)
-    result.instructorMinutes += hhmmToMinutes(flight.instructorTime)
-    result.picMinutes += hhmmToMinutes(flight.picTime)
-    result.sicMinutes += hhmmToMinutes(flight.sicTime)
-    result.takeoffs += (flight.dayTakeoffs || 0) + (flight.nightTakeoffs || 0)
-    result.landings += (flight.dayLandings || 0) + (flight.nightLandings || 0)
-
-    result.periodFlights.push({
-      id: flight.id,
-      date: flight.date,
-      flightNumber: flight.flightNumber || "",
-      departureIcao: flight.departureIcao || "",
-      arrivalIcao: flight.arrivalIcao || "",
-      departureIata: flight.departureIata || "",
-      arrivalIata: flight.arrivalIata || "",
-      blockMinutes: blockM,
-      outTime: flight.outTime || "",
-      offTime: flight.offTime || "",
-      onTime: flight.onTime || "",
-      inTime: flight.inTime || "",
-      flightMinutes: flightM,
-      nightMinutes: hhmmToMinutes(flight.nightTime),
-      aircraftReg: flight.aircraftReg || "",
-      aircraftType: flight.aircraftType || "",
-      pilotRole: flight.pilotRole || "",
-      pilotFlying: Boolean(flight.pilotFlying),
-      takeoffs: (flight.dayTakeoffs || 0) + (flight.nightTakeoffs || 0),
-      landings: (flight.dayLandings || 0) + (flight.nightLandings || 0),
-    })
-
-    for (const key of Object.keys(AUTO_FILL_FIELD_MAP) as AutoFillKey[]) {
-      const field = AUTO_FILL_FIELD_MAP[key]
-      if (!field) continue
-      const value = flight[field]
-      if (typeof value === "string") {
-        result.byAutoFillField[key] += hhmmToMinutes(value)
-      }
-    }
-
-    // Everything attributed to an aircraft is attributed in BLOCK minutes.
-    //
-    // This widget's headline ring, the day/night tiles beside it and the
-    // per-flight list are all block time — chocks-off to chocks-on, which is
-    // what an airline logbook records — but the category, engine and type
-    // breakdowns used to accumulate FLIGHT time (off→on, i.e. block minus
-    // taxi). Two clocks under one heading: the engine split read ~8 hours
-    // lower than the total directly above it, and the type rows could never
-    // sum to it however well the join worked.
-    const attributedM = blockM
-
-    const reg = normalizeRegistration(flight.aircraftReg || "")
-    const ac = regToAircraft.get(reg)
-    // The reference database is consulted whenever the pilot's own aircraft
-    // list has no answer — see `referenceTypes` above.
-    const ref = referenceTypes?.get(reg)
-
-    const cat = classifyCategory(ac?.category)
-    result.byCategory[cat] += attributedM
-
-    const eng = classifyEngine(ac?.engineType) ?? engineFromDescription(ref?.shortDescription)
-    if (eng) result.byEngine[eng] += attributedM
-
-    const typeKey = typeOf(flight)
-    if (typeKey) {
-      typeMinutes.set(typeKey, (typeMinutes.get(typeKey) ?? 0) + attributedM)
-    }
-  }
-
-  result.topTypes = Array.from(typeMinutes.entries())
-    .map(([type, minutes]) => ({ type, minutes }))
-    .sort((a, b) => b.minutes - a.minutes)
-    .slice(0, 3)
-
-  // The ONE list order (date, out time, departure, id) — the same comparator the
-  // logbook uses. Sorting on the date alone left same-day sectors in whatever
-  // order the table returned them, so a day's legs could swap places between
-  // renders and read in a different order here than in the logbook.
-  result.periodFlights = sortFlights(result.periodFlights)
-
-  return result
-}
-

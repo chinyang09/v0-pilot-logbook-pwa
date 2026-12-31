@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * What an Experience row opens, in the detail panel: one TYPE in full, the PIC
+ * What a row of the Summary opens, in the detail panel: one TYPE in full, the PIC
  * under supervision nobody has signed for, or an entry of hours from before
  * this logbook.
  */
@@ -40,7 +40,7 @@ const COUNT_LABEL: Record<CountField, string> = {
   autolands: "Autolands",
 }
 
-export function TypePanel({ type }: { type: TypeExperience }) {
+export function TypePanel({ type, period }: { type: TypeExperience; /** The page's period, by name. */ period: string }) {
   const { preferences } = usePreferences()
   const { authority } = preferences.logging
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
@@ -49,7 +49,7 @@ export function TypePanel({ type }: { type: TypeExperience }) {
     <ReadingPanel title={type.type} description={type.last ? `Last flown ${formatDay(type.last)}` : undefined}>
       <FormSection title="Hours">
         <PlainRow label="Total" value={hours(type.hours.block)} />
-        <PlainRow label="Last 12 Months" value={hours(type.recentBlock)} />
+        <PlainRow label={period} value={hours(type.periodBlock)} />
         {held.map((c) => (
           <PlainRow key={c.field} label={categoryLabel(c, authority).label} value={hours(type.hours[c.field])} />
         ))}
@@ -63,7 +63,7 @@ export function TypePanel({ type }: { type: TypeExperience }) {
   )
 }
 
-/** A calendar year, month by month; each opens the Summary on it, where its flights are. */
+/** A calendar year, month by month; each makes the page that month, where its flights are. */
 export function YearPanel({ year, onOpen }: { year: Experience["years"][number]; onOpen: (span: string) => void }) {
   const { preferences } = usePreferences()
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
@@ -71,9 +71,9 @@ export function YearPanel({ year, onOpen }: { year: Experience["years"][number];
     <ReadingPanel title={year.span}>
       <FigureSection title="Months" columns={["Sectors", "Block"]} opens>
         {year.months.map((m) => (
-          <FigureRow key={m.span} label={monthName(m.span)} year={String(m.sectors)} total={hours(m.block)} onOpen={() => onOpen(m.span)} />
+          <FigureRow key={m.span} label={monthName(m.span)} period={String(m.sectors)} total={hours(m.block)} onOpen={() => onOpen(m.span)} />
         ))}
-        <FigureRow label={`All of ${year.span}`} year={String(year.sectors)} total={hours(year.block)} onOpen={() => onOpen(year.span)} />
+        <FigureRow label={`All of ${year.span}`} period={String(year.sectors)} total={hours(year.block)} onOpen={() => onOpen(year.span)} />
       </FigureSection>
     </ReadingPanel>
   )

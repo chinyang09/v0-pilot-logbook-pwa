@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { isSignPath } from "@/lib/signing/public-path"
+import { answerPresses } from "@/lib/utils/haptics"
 
 /**
  * The few things the browser does that an app never does — the owner's ask
@@ -15,8 +16,9 @@ import { isSignPath } from "@/lib/signing/public-path"
  *   a text field or anything marked `data-selectable` — a press-and-hold is
  *   the app's own gesture (the flight card's preview, the nav's lens). A mouse
  *   keeps its right-click.
+ * - **A press is FELT** (`answerPresses`), where the device can.
  *
- * Both are listeners on `document`, so nothing here renders.
+ * All are listeners on `document`, so nothing here renders.
  */
 export function NativeFeel() {
   useEffect(() => {
@@ -33,7 +35,9 @@ export function NativeFeel() {
     document.addEventListener("gesturestart", stopGesture, { passive: false })
     document.addEventListener("gesturechange", stopGesture, { passive: false })
     document.addEventListener("contextmenu", stopMenu)
+    const stopAnswering = answerPresses()
     return () => {
+      stopAnswering()
       document.removeEventListener("gesturestart", stopGesture)
       document.removeEventListener("gesturechange", stopGesture)
       document.removeEventListener("contextmenu", stopMenu)

@@ -1,26 +1,26 @@
 "use client"
 
-/** The Experience page's rows: what it is on the left, the last twelve months and the total on the right. */
+/** The Summary's rows: what it is on the left, the period and the total on the right. */
 
 import type { ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { FormSection } from "@/components/ui/form-section"
 import { cn } from "@/lib/utils"
 
-const YEAR_COL = "w-[4.25rem] shrink-0 text-right"
-const TOTAL_COL = "w-[5rem] shrink-0 text-right"
+const PERIOD_COL = "w-[4.25rem] shrink-0 text-right max-[350px]:w-14"
+const TOTAL_COL = "w-[5rem] shrink-0 text-right max-[350px]:w-[4.25rem]"
 
 /** A section whose rows carry two figures, its columns named once in the header band. */
 export function FigureSection({
   title,
   opens = false,
-  columns = ["12 Months", "Total"],
+  columns,
   children,
 }: {
   title: string
   /** Its rows open something: the columns keep the chevron's room. */
   opens?: boolean
-  columns?: readonly [string, string]
+  columns: readonly [string, string]
   children: ReactNode
 }) {
   return (
@@ -28,7 +28,7 @@ export function FigureSection({
       title={title}
       action={
         <span className={cn("flex text-[11px] text-muted-foreground", opens && "pr-6")}>
-          <span className={YEAR_COL}>{columns[0]}</span>
+          <span className={PERIOD_COL}>{columns[0]}</span>
           <span className={TOTAL_COL}>{columns[1]}</span>
         </span>
       }
@@ -41,14 +41,14 @@ export function FigureSection({
 export function FigureRow({
   label,
   sub,
-  year,
+  period,
   total,
   onOpen,
   selected = false,
 }: {
   label: string
   sub?: string
-  year?: string
+  period?: string
   total: string
   onOpen?: () => void
   selected?: boolean
@@ -59,7 +59,7 @@ export function FigureRow({
         <span className="block text-[15px] leading-tight text-foreground">{label}</span>
         {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
       </span>
-      <span className={cn(YEAR_COL, "text-[15px] tabular-nums text-muted-foreground")}>{year ?? ""}</span>
+      <span className={cn(PERIOD_COL, "text-[15px] tabular-nums text-muted-foreground")}>{period ?? ""}</span>
       <span className={cn(TOTAL_COL, "text-[15px] font-semibold tabular-nums text-foreground")}>{total}</span>
       {onOpen && <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
     </>

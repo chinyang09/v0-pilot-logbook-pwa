@@ -60,7 +60,6 @@ interface AppShellProps {
 const DETAIL_PLACEHOLDER: Record<string, string> = {
   "/": "Select a tile",
   "/summary": "Select a flight",
-  "/experience": "Select a type",
   "/logbook": "Select a flight or a duty",
   "/aircraft": "Select an aircraft",
   "/airports": "Select an airport",

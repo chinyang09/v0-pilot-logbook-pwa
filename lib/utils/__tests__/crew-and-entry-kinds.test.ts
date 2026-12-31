@@ -13,7 +13,7 @@ import { additionalCrewField, minimumPilots, parseAdditionalCrewField, requiresT
 import { isSoloFlight, soloConflict } from "../flight-evidence"
 import { entryDuration, gateSpan, positioningPatch } from "../entry-type"
 import { recalculateFlightFields } from "../flight-calculations"
-import { aggregateDashboard } from "../dashboard-aggregate"
+import { experienceOf } from "../experience"
 import { createDutyPeriodsFromFlights } from "../roster/fdp-calculator"
 import { DEFAULT_AUTO_FILL_PREFERENCES } from "@/types/db/stores.types"
 import type { FlightLog } from "@/types/entities/flight.types"
@@ -125,18 +125,18 @@ describe("positioning", () => {
     expect(duty.reportTime).toBe("00:00")
   })
 
-  it("is not one of the dashboard's flights", () => {
-    const result = aggregateDashboard({
-      flights: [
+  it("is not one of the Summary's flights", () => {
+    const result = experienceOf(
+      [
         { id: "a", date: "2026-10-05", outTime: "01:00", inTime: "03:00", blockTime: "02:00", flightTime: "02:00" },
         { id: "b", date: "2026-10-05", entryType: "positioning", outTime: "04:00", inTime: "06:00", blockTime: "00:00" },
       ] as FlightLog[],
-      aircraft: [],
-      fromIso: "2026-10-01",
-      toIso: "2026-10-31",
-    })
-    expect(result.totals.flightCount).toBe(1)
-    expect(result.periodFlights.map((f) => f.id)).toEqual(["a"])
+      [],
+      "2026-10-31",
+      () => "",
+    )
+    expect(result.total.counts.sectors).toBe(1)
+    expect(result.total.hours.block).toBe(120)
   })
 })
 

@@ -34,6 +34,10 @@ describe("normaliseNavTabs", () => {
     expect(normaliseNavTabs(["dashboard", "discrepancies", "settings", "account"])).toEqual(["dashboard", "discrepancies", "settings", "aircraft"])
   })
 
+  it("folds Experience into the Summary", () => {
+    expect(normaliseNavTabs(["dashboard", "experience", "logbook"])).toEqual(["dashboard", "summary", "logbook"])
+  })
+
   it("drops duplicates and tabs it does not know", () => {
     expect(normaliseNavTabs(["crew", "crew", "nope" as never, "logbook"])).toEqual(["crew", "logbook"])
   })

@@ -35,7 +35,6 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Flight Deck", href: "/", glyph: "dashboard" },
       { label: "Summary", href: "/summary", glyph: "summary" },
-      { label: "Experience", href: "/experience", glyph: "experience" },
       { label: "Logbook", href: "/logbook", glyph: "logbook" },
     ],
   },

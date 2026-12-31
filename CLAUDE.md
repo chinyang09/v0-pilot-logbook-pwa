@@ -96,6 +96,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one left unsigned, a send repeated after a lost answer, a drawing that is not one; one signed with changes kept off the flight, declined, what is no figure refused, what follows a change; what the pilot is told |
 | `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
+| `lib/utils/__tests__/haptics.test.ts`, `dashboard-aggregate.test.ts` | a press felt once, on the lift where the page may not vibrate yet, the pilot's level, the test; the 90-day recency, a type and an engine class however the tail is spelled |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
 | `lib/utils/roster/__tests__/ground-duty.test.ts` | ground duties through the real pipeline: counted whole, no FDP, rested either side, one duty with a flight they run into, never twice with the logbook's; a flight cancelled after the report — outbound, return only, which sectors go, the release guessed only while fresh |
 | `lib/utils/roster/__tests__/duty-times.test.ts`, `lib/briefing/__tests__/warm-up.test.ts` | the company's report and debrief by date (a duty before the change identical to the figure, one after it moved: report, FDP, table entry, timeline); the engine warm-up line, its minutes never made up |
@@ -163,7 +164,7 @@ app/                              # Next.js App Router
     ├── crew/                     #   Personnel management
     ├── notes/                    #   The pilot's route and airport notes, by place
     ├── roster/                   #   Schedule management
-    ├── experience/               #   Career totals (lib/utils/experience.ts)
+    ├── summary/                  #   What was flown: a period, and in all (lib/utils/experience.ts)
     ├── currencies/               #   Certificate tracking
     ├── discrepancies/            #   Pilot-vs-company comparisons + import notes
     ├── recently-deleted/         #   Deleted records, restorable for 30 days
@@ -2108,7 +2109,7 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
   where it is agreed; the role and the counts follow as in the form.
 - **The captain is asked while they are there** (`UnsignedAsk`): under the crew
   on the flight card, within a day of the duty, "4 sectors not signed yet ·
-  Sign" — the Experience page's own `SignSet`, `unsignedWith` for that captain.
+  Sign" — the Summary's own `SignSet`, `unsignedWith` for that captain.
 
 ### Signing by link (`lib/signing/`, 30 Dec 2026)
 
@@ -2119,7 +2120,7 @@ the owner's PIC U/S sectors, under 50 captains, were unsigned.
 
 | | Rule |
 |---|---|
-| sent from | Experience › Not Signed Yet, each captain (**Send to Sign**), and a flight's own form under its signature row (`SendFlightRow`; not a flight ahead, signed or locked). `SendToSign`: who, which flights, what it opens with, then the message itself before it goes (Copy / Share). Queued edits are pushed first (`makeSignLink`): the server is what the captain reads |
+| sent from | Summary › Not Signed Yet, each captain (**Send to Sign**), and a flight's own form under its signature row (`SendFlightRow`; not a flight ahead, signed or locked). `SendToSign`: who, which flights, what it opens with, then the message itself before it goes (Copy / Share). Queued edits are pushed first (`makeSignLink`): the server is what the captain reads |
 | the link | `/sign/<192 random bits>` (`signPath`, one page by a rewrite). It stood after a `#` until 31 Dec 2026: Telegram's preview card opens the address its own server was answered at, which never has the `#`, so the card said "Nothing to Open" and only the text above it worked (links sent that way still open: `tokenOf`). So it is in our request log; by itself it opens nothing, sends no referrer, and the worker never keeps it. Only its SHA-256 is kept (`signatureRequests`), so **Send Again** makes a new one, which takes the place of any it covers. 14 days, **Take Back** at any time |
 | in person | the licence number is needed there too (the owner, 31 Dec 2026): Save asks for it and keeps what is drawn (`licenceProblem`, `signature-canvas.tsx`); it goes on their card, so once |
 | opens with | the signer's STAFF NUMBER, off their crew card (every one of those 50 has it): nothing for the pilot to pass on. A card without one gets a six-digit code, sent apart from the link. Five wrong ones lock it; a try is counted BEFORE it is compared (30 at once: 5 compared), and the hash is salted with the link's own secret |
@@ -2172,19 +2173,21 @@ timeline and counted ZERO, and no rest was measured from them.
 | offered | in the flight form under In, once the report has passed and no time is on it (`CancelledNote` — under the four times, never above: it goes when an Out is stamped); on the Flight Deck's leg from its STD while still on blocks (`CancelledLeg`, the Divert line's place). `cancel:<flight>` opens `CancelledPanel`: Reported, Released (now, while it is fresh), and what counts — duty, no FDP, legal from — before it is saved. Undo in the toast |
 | the Flight Deck | a ground duty is chosen and read as a simulator day is (`brief.duty.standby` with `sessions: []` and `about`) |
 
-### Experience — the career's total (`/experience`, `lib/utils/experience.ts`, Dec 2026)
+### Experience is the Summary's TOTAL column (`lib/utils/experience.ts`, 31 Dec 2026)
 
-The Summary answers "what did this period come to"; a licence form, an
-application or an insurer asks for the total carried forward. Sidebar › under
-Summary, a tab choice, and Career ↗ on the Summary's first block.
+It was a page of its own for a week. The owner: "Summary and experience seem to
+be an overlap" — hero, role, conditions, types, all twice, one over a period and
+one in all (and not agreeing: the Summary called hood time on a flight a
+simulator). ONE page now, ONE calculation (`experienceOf`, its `from` / `to` the
+period), and every row says both: **the period · Total**. `/experience`
+redirects; a tab chosen for it becomes the Summary's (`FOLDED`).
 
 | | |
 |---|---|
-| total | BLOCK, sectors, landings; the last 28 days, 90 days, 6 and 12 months. A positioning sector is nothing, a simulator session its own line |
-| Flown As / Conditions / Takeoffs & Landings / Types | two figures a row, 12 months and total (`FigureSection`), every category named by `TIME_CATEGORIES`, one holding nothing not shown; a type opens its own panel. Types resolve as the Summary's do (`aircraftTypeResolver`) |
-| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet opens the sectors by captain, with the next flight rostered together, each opening its flight to be signed. Under CAAS "P1 + Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
-| Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the totals and on their type, NEVER in a recent window. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
-| share | the figures as text (`experienceText`), off the header |
+| figures | BLOCK, sectors, landings. A positioning sector is nothing, a simulator session its own line. Categories named by `TIME_CATEGORIES`, one holding nothing not shown, engines only where there is more than one class (`engineResolver`) |
+| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet, right under the hero, opens the sectors by captain, with the next flight rostered together. Under CAAS "P1 + Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
+| Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the Total and on their type, NEVER in a period: they have no dates. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
+| Share Experience | the figures as text (`experienceText`), at the page's foot |
 
 ### The Dashboard — TWO pages, two routes
 
@@ -3079,7 +3082,8 @@ all. On the summary page the period is a MENU that grows out of its button
 pills that EXPANDED inline, and the left action group, anchored to the
 viewport edge, then grew under the centred nav pill (the owner's iPad
 screenshot: 7d / 28d / 1y running into Dashboard). A menu keeps the bar one
-width whatever is open.
+width whatever is open. The windows are also ON the page since 31 Dec 2026
+(the hero's strip).
 
 #### The legal page is ONE CONTINUOUS SURFACE
 
@@ -3516,23 +3520,19 @@ the clock by the component.
 
 ### The Summary Page
 
-Three blocks, one column, in the order the questions get asked:
+One column at every width, in the order the questions get asked
+(`components/experience/experience-summary.tsx`):
 
-| | Block | Answers |
+| | Block | |
 |---|---|---|
-| 1 | `PeriodSummary` | what the selected period came to |
-| 2 | `PeriodFlights` | which flights those were, and what each one was |
-| 3 | `BreakdownPanel` | how the hours split by role and by fleet |
+| 1 | `PeriodSummary` | what the period came to, large; day / night; then **28d · 90d · 6m · 12m · Total** with what each holds, which ARE the period control (a tap makes the page that window). The header's menu has these, 7 days and months and years by name; the calendar any range |
+| 2 | Not Signed Yet | the one thing here to do |
+| 3 | `PeriodFlights` | the period's flights, each opening beside it. Not under Total: that is the logbook |
+| 4 | Flown As, Conditions, Takeoffs & Landings, Approaches, Types, Engines | `FigureSection`: the period and the Total. Under Total the other column is the last twelve months |
+| 5 | Logbook Years, Before This Logbook, Share | a year opens its months, a month becomes the period, seen from the top |
 
-**ONE COLUMN AT EVERY WIDTH.** The blocks stack in that order on a 390px phone
-and in the same order on a 1400px desktop: nothing moves, nothing is reordered.
-What a wider screen buys is DENSITY INSIDE each block — the breakdown goes
-stacked → side by side.
-
-Every one of those steps is a **container query, never a viewport breakpoint**.
-The page renders inside a resizable split panel, so the window's width says
-nothing about the room a block actually has; a panel dragged to 360px is a phone
-and lays out like one.
+A period is worked out once (`windowFrom`), for the strip, the page and the
+totals alike.
 
 #### No repetition — what was removed and where it went
 
@@ -3544,7 +3544,6 @@ The old dashboard printed several things twice. Each now has exactly one home:
 | FDP utilisation | the limits stack **and** the bell | the limits band only — the duty band's copy was removed |
 | Rest until legal | a pill in the limits stack **and** the bell | the duty band's timeline; the annunciator states the imperative, not a second copy of the figure |
 | Currency expiries | the bell only | document requirement cells |
-| Night / Sim hours | the hero **and** again as rings in the auto-fill grid | the period summary only (`SHOWN_ELSEWHERE`) |
 | Recent T/O–LDG events | its own list under the flight list | gone — it was the flight list |
 
 The bell (`AlertsDropdown`) is therefore scoped to **import notes only** — the
@@ -3573,16 +3572,9 @@ note is named by its type's label (`DISCREPANCY_TYPE_CONFIG`), never the code
   denominator. Two fills with a **2px surface gap** between them; no stroke is
   drawn around either, and the two keys beside it are the legend (identity is
   never colour alone).
-- **The engine split is drawn only when there is a split** (`showEngineSplit`,
-  ≥2 non-zero classes). An airline pilot flies one class, and a single-series
-  "part-to-whole" bar is a full-width fill at 100% under a one-item legend,
-  restating the hero figure.
-- **The status ramp is RESERVED.** Requirement cells use green/amber/red because
-  the colour means met/close/not-met. Role and type meters are magnitudes —
-  forty hours of SIC is neither good nor bad — so they use ONE hue
-  (`MagnitudeRow`, primary on a lighter step of itself). Painting them with the
-  status ramp would teach the reader that the colour means the same thing there
-  as on the legal page, where it means whether they can legally fly.
+- **The status ramp is RESERVED**: green / amber / red mean met / close / not met.
+  Role and type hours are quantities: plain figures, no bars (the bars went with
+  the merge; a figure beside its total says the share).
 
 #### A flight row opens the flight in the detail panel
 
@@ -3592,11 +3584,6 @@ way a flight opens anywhere else, with the period still in place beside it or
 under the overlay. It used to unfold eight fields under itself; the panel has
 the whole record. The dashboard page owns that half of the panel and the
 clearing; the legal page writes its own `req:` selections.
-
-`periodFlights` is ordered by **`sortFlights`**, the one comparator — sorting on
-the date alone left same-day sectors in table order, so they could read in a
-different order here than in the logbook. `SortableFlight`'s `scheduledOut` is
-optional so a projection of a flown flight can use it.
 
 ### Smoothness — the Oct 2026 performance pass
 
@@ -3687,7 +3674,7 @@ found the work that RECURS rather than the work that is merely large:
 - **The gravity blob never reads style back** — an interrupted move's position
   is computed from its own samples and the animation's `currentTime`.
 - **The legal page reads recency with `ninetyDayRecency`**, not the period
-  aggregate, which built a totals breakdown and a detail row per flight ever
+  aggregate (since gone), which built a totals breakdown and a detail row per flight ever
   logged to supply that one figure. `usePilotStatus` memoises the duty and
   legality halves SEPARATELY, so currencies landing do not rebuild the duty model.
 - **A calibrated row height is remembered per list** (`useCalibratedRowHeight`'s
@@ -4140,21 +4127,25 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
 - A keep-alive page listens only while it is the ACTIVE route.
 - The arrows stand down when focus is inside the open flight — there they
   scroll the panel and turn a wheel.
-- **`haptic(weight)`** is the one way to vibrate: `tick` (14ms — a nav tab, a
-  menu choice), `tap` (20 — NOW), `thud` (30 — a delete, from
-  `showUndoToast`, where every delete ends). They were 6 / 10 / 18, and a
-  Pixel's motor barely starts under ~10ms: the tick per tab while sliding
-  along the bar was not felt (the owner, Dec 2026). Android has `navigator.vibrate`
-  and iOS does not; nothing looks or behaves differently without it, so it is
-  not a platform branch. Only ever inside the gesture that caused it. (The
-  older direct `navigator.vibrate` calls — the year rail at 5ms, the preview at
-  8 and the `…` at 6 — went through `haptic()` in the design audit, Dec 2026.)
-  A wheel row ticks while a finger turns it (`useWheelTicks` in
-  `wheel-sheet.tsx`, read off the highlight list's transform — the library
-  reports a value only on settle), Save taps, and a switch taps on change.
-  One result taps too: a photo's times landing in the form (the re-audit, Dec
-  2026 — the pilot is waiting on it, phone in hand). A limit appearing does
-  NOT buzz: nothing vibrates on its own.
+- **`haptic(weight)`** is the one way to vibrate: `tick` (moving between things,
+  any press), `tap` (NOW, a switch, Save), `thud` (a delete). Only ever inside
+  the gesture that caused it, and one result the pilot waits on: a photo's times
+  landing in the form. Nothing buzzes on its own.
+- **Why nothing was felt** (31 Dec 2026, the owner's second report; read off
+  Chromium's and Android's own source). The page can only ask for LENGTH: one
+  pulse at the phone's default strength, tagged as MEDIA. A Pixel's motor takes
+  6–8 ms to start and turns about once every 6 ms, so 14 ms was two turns. Now
+  30 / 45 / 70, or Light (14 / 20 / 30) or Strong (50 / 70 / 110: past 50 ms the
+  Pixel plays its long effect).
+- **The phone can refuse, and does not say so** (`vibrate()` still answers
+  true): ringer on Silent (Chrome's rule: a native app still ticks), Battery
+  Saver, Media vibration off. So Settings › Display Options › On This Device has
+  **Vibration** (Off / Light / Medium / Strong, per device: motors differ) and
+  **Test Vibration**, a buzz nobody could miss, which then says what blocks it.
+  Not shown where there is no motor to ask (an iPad, a desktop).
+- **Every control answers a press** (`answerPresses`, from `NativeFeel`): a tick
+  on the click of any button, link, tab or menu row, unless what it did has been
+  felt already in that press. A finger only. A swipe's action ticks on its lift.
 
 ### The Logbook's Virtualized List
 
@@ -4506,7 +4497,7 @@ comparisons.
 | a date | "7 Nov" is that day: it matched 17 and 27 Nov (`DAY_FIRST`) |
 | what it came to | "6 flights · 11:32" (`searchMinutes`: block flown; for a search of simulators alone, theirs) over the list, STICKY under the header (`headerContent`). It was a count inside the field, which on a phone left no room for the text |
 | scroll | the results start at their top; cleared, the list goes back to where it was read |
-| `?q=` | the same search from elsewhere, applied with no keyboard: All Flights on a crew card, an airport and an aeroplane (`AllFlightsLink`), a type of approach on Experience |
+| `?q=` | the same search from elsewhere, applied with no keyboard: All Flights on a crew card, an airport and an aeroplane (`AllFlightsLink`), a type of approach on the Summary |
 
 The category tabs (Flight / Aircraft / Airport / Crew) are **gone**. They were
 a precondition rather than a refinement — with none active `filteredFlights`
@@ -5343,7 +5334,7 @@ variables on `:root` (`--panel-ease`/`--panel-ms`, `--tap-ease`/`--tap-ms`,
   accessible name carries the state ("Open sidebar · Offline"). The queue
   count is ONE module store for every reader (both bars are mounted).
 - **The sidebar's sections** (`components/nav-sections.tsx`, the owner's
-  structure, Nov 2026): Flight Deck, Summary, Experience and Logbook at the top as
+  structure, Nov 2026): Flight Deck, Summary and Logbook at the top as
   rows of their own under no heading (the owner: "each its own" — they were
   under DASHBOARD), then DATABASE (Aircraft, Airports, Crew, Notes), DUTY &
   COMPLIANCE (Currencies, FDP, Discrepancies) and SYSTEM (Settings, Import & Export, Bin,
@@ -7911,13 +7902,13 @@ writes and their undo `lib/utils/add-to-roster.ts`):
   never "Off". A standby called out is the flight it became.
 - **Logbook as PDF** (`logbook-pdf.ts` on `pdf.ts`, a PDF written by hand —
   Helvetica, lines, fixed pages: no library, no font file, offline). First page
-  the totals (as Experience has them), then the entries oldest first in UTC,
+  the totals (as the Summary has them), then the entries oldest first in UTC,
   only the hour columns the book has ever used, named by its rules; every
   page's foot This Page / Brought Forward / Total to Date; the captain's
   signature drawn from its strokes; a line for the pilot's own. Whole, This
   Year or Last 12 Months — what came before the part printed is brought
   forward, hours from before this logbook too. Figures are `entrySum`'s, the
-  Experience page's own. Positioning is not an entry. A name or remark too
+  Summary's own. Positioning is not an entry. A name or remark too
   long goes over two smaller lines, then is cut; a FIGURE is never cut.
   A character Helvetica has not (陈) prints "?".
 
@@ -7934,7 +7925,7 @@ binned by itself.
 | Leave, Day Off | **Take Off the Roster** (`lib/utils/roster/stand-down.ts`): the duties that REPORT on those home days, each with its switch, on. A trip is one thing, out and back; one that only lands on the day is not its duty; never one begun, signed or locked. Binned as the leave is saved, back on Undo |
 | Aircraft, PIC, SIC picked for one sector | the duty's others still on what it replaced are offered under the row, "TR425, TR434 have Wong Seng Loong · **Change Too**" (`sector-picks.ts`, `AlsoSectorsNote`; Undo). Later ones, or earlier ones not flown; the memory of the pick is the session's, nothing stored |
 | Summary › period | this month and last, this year and last, by name ("Dec 26", "2026"), beside the rolling windows: a payslip and a form go by the calendar (`calendar-period.ts`, by UTC date). A month chosen stays that month once the next begins |
-| Experience › Years | each year's sectors and block; its months open under it, and a month opens the Summary on it. Not the hours from before this logbook: they have no dates. In the shared text too |
+| Summary › Logbook Years | each year's sectors and block; its months open under it, and a month becomes the period. Not the hours from before this logbook: they have no dates. In the shared text too |
 | Logbook as PDF | a part by year, by name: "This Year" was an empty book on 1 January |
 
 ### A late duty and the one after it, a call-out, an older report (25 Dec 2026)
@@ -8053,7 +8044,7 @@ HOLDS — a month not out yet is unknown, not free.
 | sessions logged on an "A318" | the report's "318" is its code for the A320 device (`simulatorDeviceType`), for sessions imported from now; the owner's older ones are theirs to change in the form |
 | fifteen flights whose remarks held an early build's bookkeeping ("[TO/LDG decision recorded] 2026-06-16", "Draft from schedule: TR517"), on their way into the printed logbook, and read as the pilot's edit by every import | `pilotRemarks` (`lib/utils/remarks.ts`), wherever remarks are shown, printed, searched or judged. Nothing stored is changed: two are signed |
 | a crew card's one-line "Comment" under Phone; none of 105 cards had one | **Your Notes** under Flying Together, multi-line, kept as typed. NOT on the Flight Deck: its crew card is open beside the person it is about |
-| approaches logged on every flown leg and never seen again | Experience › **Approaches**: by type, 12 months and total, last flown, each opening its flights |
+| approaches logged on every flown leg and never seen again | Summary › **Approaches**: by type, in the period and in all, last flown, each opening its flights |
 | a first day with no way in: "import a report" with no button, a blank Flight tile, a green tick over "Your entries match every imported report" with none imported | the logbook's empty page leads with Import; Nothing Rostered says "Import your next roster" and its card opens the page (it is the month's end too); Discrepancies says what it is for until a report is in |
 
 ### The logbook run through the app (the audit of 24 Dec 2026, second round)
@@ -8067,7 +8058,7 @@ air, a four-sector day. What reads wrong only with real data:
 | a leg down and not logged: "FDP exceeded" in red, all night on a layover with no signal | what the app knows is that an IN is MISSING. An hour past the landing as last estimated (a source's, the OUT and the planned block, the schedule — `unloggedLegIndex`, `UNLOGGED_AFTER_MIN`) the duty tile says **Not Logged · Log TR134's IN** in amber, its card has Open and no FDP Over or Estimated IN; the FDP page says "Not logged" for the FDP and draws no breach (`DutyBlock.unlogged`). The duty still never ends by the clock. No NOW strip on such a leg: it led with "OUT Now" twelve hours late |
 | "Recent" crew, airports and aircraft led by the furthest rostered flight | what has been FLOWN (`recentlyFlownKeys`) |
 | IFR filled on 312 flights and blank on 51: the switch had fallen back to its default when settings moved to the account, and nothing said so | Settings › Auto-Fill leads with **Blank in the Logbook**: a category on, or kept on some flights and blank on others, counted, with Fill and an Undo (`auto-fill-gaps.ts`; never a signed, locked or pinned one; Fill turns the switch on). IFR is the BLOCK, as the column already held. A figure a rule wrote as the whole block follows the block with its switch off (`WHOLE_FLIGHT_FIELDS`) |
-| 137 PIC U/S sectors unsigned, each to be opened and signed alone | the captain signs their list in one go (Experience › Not Signed Yet › **Sign 9 Sectors**, `signFlights`): the signing screen says what it covers (`covers`), a sector already signed or locked is left, Undo takes the same signature off again |
+| 137 PIC U/S sectors unsigned, each to be opened and signed alone | the captain signs their list in one go (Summary › Not Signed Yet › **Sign 9 Sectors**, `signFlights`): the signing screen says what it covers (`covers`), a sector already signed or locked is left, Undo takes the same signature off again |
 | the return leg's Report an hour before its own Scheduled Out ("1505" where the crew reported at 0915) | "Reported for TR124" (`ReportRow`, `dutySectorsOf`) |
 | the CSV export held the month's roster as blank entries | only what is logged (`isLogged`), and the row says how many unflown were left out |
 
@@ -8326,7 +8317,6 @@ page twice is there once.
 | a brief's section naming the flight over the switch that names it; F-PLN repeating the Departure and Arrival rows; the trip time twice | once |
 | a NOTAM headed "FLW TWY CLSD DUE TO MAINT:" and no more | the words after the colon follow it while it is closed |
 | Experience: a PIC U/S section repeating the signed hours | "90:46 signed" under PIC U/S, and Not Signed Yet straight after |
-| Summary: full bars for Multi-Crew and Cross-Country | only what splits the period |
 | the FDP chart's nine-item key, the roster's message, always open | Key, Preview |
 | the four hour limits in Company Rules; the timezone under an airport's local time; Circadian under a card already headed EARLY | gone: the figure beside them says it |
 | a simulator day twice, on the calendar, the list and the roster sent home; "SIM SIM" | `withoutLoggedSims` (`duty-runs.ts`): the logbook's own session |
@@ -8503,8 +8493,9 @@ When making changes, be aware of these high-impact files:
 - `lib/utils/dashboard/pilot-status.ts` — the annunciator, the governing constraint and the NEXT ACTION
 - `lib/utils/dashboard/duty-status.ts` — duty phase + the per-duty FDP maximum (read, never invented)
 - `lib/utils/dashboard/legality.ts` — the requirement model (currency vs limits); the verdict is the worst requirement
-- `components/dashboard/summary-dashboard.tsx` — page 2: the three period blocks, one column
-- `lib/utils/dashboard-aggregate.ts` — period totals, the 90-day recency lapse, and the per-flight detail the list unfolds
+- `components/experience/experience-summary.tsx` — page 2: the Summary's blocks, one column
+- `lib/utils/experience.ts` — every figure of it, in the period and in all
+- `lib/utils/dashboard-aggregate.ts` — the 90-day recency, a flight's type and engine class
 
 **Report Import:**
 - `lib/utils/roster/reconciler.ts` — classification + the global match assignment
@@ -8945,13 +8936,14 @@ When making changes, be aware of these high-impact files:
 - Do not stand every hour category in the flight form's TIME section, or every count in TAKEOFFS & LANDINGS — what the flight holds and the seat's role time lead (`leadsTimeSection`), the rest wait behind one `FoldRow`. A figure is folded only where it is the whole flight over again (`isWholeFlight`), and the fold names it; open, every row stands in its own place, so nothing moves under a + being tapped. Elsewhere in the form never hide a row conditionally to save space (the empty Scheduled rows stay): a row that is sometimes absent is a row to hunt for
 - Do not offer NOW on a flight that is not dated within a day of today (`isWithinADayOfToday`)
 - Do not draw a past sector with no OUT/IN as scheduled — `isUnloggedPast` makes it a gap (amber "not logged", a `Not Logged` caution on the legal page). And do not flag a simulator that way, or a sector before its UTC arrival day has ended
+- Do not shorten a vibration below what the pilot's level says, take `vibrate()`'s true for one that was felt, or give a control a tick of its own where the press already has one (`answerPresses`)
 - Do not add a keyboard shortcut that does not go through `isShortcut`, or a `navigator.vibrate` call outside `haptic()` — and never vibrate from a scroll, a render or a timer
 - Do not make the logbook's opening scroll run more than once per mount, or over a selection — after the first rows it is the pilot's list, and a programmatic scroll cancels a momentum scroll on touch
 - Do not print a bare rest countdown in the annunciator. The hero is `nextAction.headline`, which is the CONTEXTUAL form of the same fact ("Rest short by 3:00", "Rest until 04:36"); a raw countdown there, a copy inside the ring and an "N to go" line beside "Legal from" were three printings of one number
 - Do not let `pilot-status.ts` format its own clocks — it is pure, so the formatter is INJECTED (`buildPilotStatus({ formatClock })`, wired by `usePilotStatus(recency, now, display)`). Its own `Intl.DateTimeFormat` was device-local 24-hour with a colon, so a Zulu-configured pilot read one convention in the hero line and another two lines below it
 - Do not make the legal page's cells navigate on tap — they open their detail in the detail panel, with the dashboard still in place. The reader came to check a status, and a route change loses the screen they came for. The deep link belongs inside the panel
 - Do not replace the sector chain with a list of recent flights — that list showed history, not THIS duty, and could not answer "where am I in a four-sector day". The chain comes from `deriveSectorLegs` off the duty's own route
-- Do not let the summary page's flight list grow the page — it scrolls in its own bounded box, so a year-long period cannot push the breakdown below it out of reach
+- Do not let the summary page's flight list grow the page — it scrolls in its own bounded box, so a year-long period cannot push what is below it out of reach
 - Do not read an in-progress duty from the logbook alone. `mergeDutyPeriods` prefers the logbook for today, and mid-duty the logbook holds only the sectors already flown — so a two-sector day with one sector logged reads as a duty that ended at lunchtime and the panel falls through to a rest countdown. Pass `scheduleDutyPeriods` into `deriveDutyStatus`; where the roster runs later, the duty is still on
 - Do not let a part-flown duty end at its first arrival in the pipeline — `completePartFlownDuties` gives it the plan's shape before rest, para 4 and para 5 see it, and the pipeline runs only through `runFDPPipeline` (one function, tested as the app runs it). And do not end an active duty at its planned end while a sector is still off blocks
 - Do not float glass or a blur fade over a dialog's scrolling list. The import review's header and footer floated over its cards on glass — seventeen `backdrop-filter`s (the segmented tabs, two glass buttons, two `ChromeFade`s) re-blurred on every scroll frame: 23 frames over 50ms in a short scroll at 4×, worst 550ms, against 1 frame (117ms) as a plain card, and on a phone the cards faded out under ~300px of blur before reaching the title. A dialog is header / scroller / footer bands on its own surface, with `Button` outline + default. `SegmentedTabs` is on `.control-surface` for the same reason — it always sits in a panel over a flat backdrop
@@ -8982,11 +8974,12 @@ When making changes, be aware of these high-impact files:
 - Do not answer recency with a current/not-current chip — it must carry the LAPSE DATE, and that is 90 days after the flight supplying the THIRD event, not the newest. Takeoffs and landings lapse independently and the EARLIER one wins (a sector flown as PM lands without taking off). The fortnight before it lapses is the only window in which a pilot can still do something about it
 - Do not fail a document that is merely inside its warning window — expired FAILS, warning/critical CAUTION. That is the whole reason a currency carries two thresholds. Meter it against its own `warningDays`, never its full validity, or every document sits near empty for a year and the meter says nothing
 - Do not match a forecast breach to a limit row by exact string — `forecastExceedances` appends the regulation ("28-day flight (Reg 107a)") where `calculateCapacity` does not. The match is by PREFIX; exact binds every breach to no row and drops the warning silently
-- Do not paint a magnitude with the status ramp. Green/amber/red is RESERVED for requirement state (met / close / not met); role hours and type hours are quantities with no status, and they use one hue (`MagnitudeRow`). Sharing the ramp teaches the reader that a colour means the same thing in the breakdown as on the legal page, where it means whether they can legally fly. And never let a state be carried by colour alone — every state has its own icon, in the rows and in the header tally
-- Do not give the SUMMARY page a second layout at a breakpoint. It is ONE COLUMN at every width, same blocks in the same order; a wider container buys DENSITY INSIDE a block (2→6 requirement columns, 4→8 detail fields, stacked→side-by-side), never a rearrangement. Every step is a CONTAINER query — the page renders in a resizable split panel, so the viewport's width says nothing about the room a block has
+- Do not paint a magnitude with the status ramp. Green/amber/red is RESERVED for requirement state (met / close / not met); role and type hours are quantities with no status. And never let a state be carried by colour alone
+- Do not give the SUMMARY page a second layout at a breakpoint — one column at every width, the same blocks in the same order; what a wider panel changes is read by CONTAINER query
+- Do not make a second page, or a second calculation, of what was flown — the Summary says every figure in the period AND in all (`experienceOf`); and do not put hours from before this logbook in a period
 - Do not re-add a ring for the dashboard's period hours — the one it replaced was metered against a hardcoded 100-hour max, so a week and a year drew the same arc. A ratio needs a real denominator; period block hours have none, so the form is a hero figure (with PROPORTIONAL figures — `tabular-nums` reads loose at display size). Day/night does have one and is drawn
-- Do not draw the engine split with a single class present — a one-segment part-to-whole bar is a 100% fill under a one-item legend, restating the hero figure. Gate it on ≥2 non-zero classes
-- Do not put a number on the dashboard twice. Night and sim live in the period summary (`SHOWN_ELSEWHERE` keeps them out of the breakdown), recency/limits/rest/expiries live in the legality panel, and the alerts bell is scoped to import notes — the one alert class the page does not otherwise show. Every one of those was printed in two places before
+- Do not show the engine classes where only one is flown
+- Do not put a number on the dashboard twice: recency / limits / rest / expiries live in the legality panel, and the alerts bell is scoped to import notes — the one alert class the page does not otherwise show
 - Do not send the dashboard's flight rows to a full page — they open the flight in the detail panel, because the reader is looking at the period as a whole and navigating away loses it. And gate every dashboard write to the panel on BOTH `isActive` and the pathname being `/`: the dashboard is keep-alive, and the pathname moves a commit before the active-route store, so on its own `isActive` let a navigation away write the ARRIVING page's selection into the dashboard's panel
 - Do not order flights anywhere but `lib/utils/flight-sort.ts` — the order must be TOTAL (date, then actual-or-SCHEDULED out time, then departure, then id) or rows move on their own: a new flight sat at the top of the logbook until the next refetch and then jumped, and reading `outTime` alone treated every unflown sector as 00:00 so scheduled flights sank below completed ones on the same day. An optimistic cache write inserts with `insertFlightSorted`, never by prepending
 - Do not read a user table for a list, a total or an import match without filtering deleted rows (`isLiveFlight` for flights, `isLiveEntity` for the rest) — a binned row reaching the reconciler silently updates, and so resurrects, something the user deleted. The store's own `getAllX` already filters; go through it rather than hitting the table
@@ -9020,7 +9013,7 @@ When making changes, be aware of these high-impact files:
 - Do not turn Recharts' series animation back on (`isAnimationActive` defaults to TRUE on every `Area`/`Bar`/`Line`) — it is a JS rAF loop that commits the whole chart through React every frame: ~120 commits of 430–520 components in the FDP page's first 3s at 4×, and the same again on every zoom and pan step, i.e. through a pinch. A new series takes `isAnimationActive={false}`; the chart's arrival is a compositor fade
 - Do not read computed style or layout in an effect that runs on a navigation's commit (`getComputedStyle(x).transform`, a rect) — the arriving page's DOM is still dirty, so the read is a style recalculation of the whole page. The gravity blob's interrupted-move position came from `getComputedStyle` and cost 312ms at 4× on a sidebar tap to FDP; it is computed from the move's own samples and `currentTime` now
 - Do not let a keep-alive page listen to a background process's progress while it is hidden — the airports page re-rendered on every 250-row chunk of the seed it had started, while the pilot was on another page. Gate the listener on `usePageActive` as well as on there being something to wait for
-- Do not compute the whole period aggregate (`aggregateDashboard`) to read one figure off it — the legal page needs only recency, which is `ninetyDayRecency`. And keep `usePilotStatus`'s duty and legality halves in separate memos: one memo rebuilt the duty model (a pass over every duty window) each time an input it never reads landed
+- Do not compute the whole period (`experienceOf`) to read one figure off it — the legal page needs only recency, which is `ninetyDayRecency`. And keep `usePilotStatus`'s duty and legality halves in separate memos: one memo rebuilt the duty model (a pass over every duty window) each time an input it never reads landed
 - Do not reintroduce a second typeface — Inter is the single app font (`--font-sans` and `--font-mono` both resolve to Inter); use `tabular-nums` for aligned numbers, never a `font-mono` class or a new Google-Fonts `<link>`
 - Do not give `register/complete`, `add-passkey`, the callsign change, or the TOTP-reveal routes a path that skips `verifyAuthenticationResponse`/`verifyStepUpAssertion` — the TOTP seed must never be revealed without a fresh passkey step-up
 - Do not give `SwipeableCard` action panels horizontal padding — the panel must collapse to 0 width when closed (the left gap comes from `openWidth`/`justify-end`), otherwise a sliver of the action button peeks at the card edge
@@ -9424,7 +9417,7 @@ When making changes, be aware of these high-impact files:
 - Do not show the 12-month limit off a logbook younger than a year without saying where it starts ("Counted From", the Limits card)
 - Do not write a guessed sector time without saying it is one, look a flight up unasked, or let Add to Roster refuse a duty that is not legal — it says so, the pilot decides
 - Do not add a report's duty beside the same one put on by hand (`isSameDutyByHand`)
-- Do not print a figure in the PDF logbook that the Experience page would not give (`entrySum`), cut one to fit, or leave a page without its brought forward
+- Do not print a figure in the PDF logbook that the Summary would not give (`entrySum`), cut one to fit, or leave a page without its brought forward
 - Do not put another crew member, a company code or a UTC time in the roster shared with home, or call a day "Off" because nothing is known about it
 - Do not let the Legality Check's panel, drawn once more as it leaves a phone's screen, put its what-if back on the chart (`takeResult`)
 - Do not take the commander's discretion off the FDP or the rest it covers, let it cover more than 3:00 / 2:00 or a duty still to be flown, or draw a covered duty red — amber, the figures as they are (`isCovered`)

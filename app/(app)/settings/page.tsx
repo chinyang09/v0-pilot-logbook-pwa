@@ -10,6 +10,7 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { useAirlineCode } from "@/hooks/use-airline-code"
 import { PageContainer } from "@/components/page-container"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
+import { ActionRow } from "@/components/ui/action-row"
 import { FormSection } from "@/components/ui/form-section"
 import { MenuRow, SettingsRow, ToggleRow, SelectRow } from "@/components/ui/settings-row"
 import { DateRow } from "@/components/ui/date-row"
@@ -21,7 +22,7 @@ import { AutoFillSection } from "@/components/settings/auto-fill-section"
 import { CompanyRulesSection } from "@/components/settings/company-rules-section"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { Bell, Monitor, Clock, Plane, Palette, Navigation, ChevronRight, NotebookPen, HardDrive } from "lucide-react"
+import { Bell, Monitor, Clock, Plane, Palette, Navigation, ChevronRight, NotebookPen, HardDrive, Vibrate } from "lucide-react"
 import { useAuth } from "@/components/providers/auth-provider"
 import { describeSync, useSyncState } from "@/components/sync-status"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
@@ -36,6 +37,7 @@ import { pushState } from "@/lib/alerts/client"
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
+import { canVibrate, haptic, setHapticLevel, testHaptic, useHapticLevel, type HapticLevel } from "@/lib/utils/haptics"
 import { LOGBOOK_AUTHORITIES, OFFERED_AUTHORITIES, TIME_CATEGORIES, categoryLabel, roleLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.types"
 
@@ -288,7 +290,48 @@ function DisplaySection({ preferences, updateDisplay }: {
           ]}
         />
       </FormSection>
+      <VibrationSection />
     </ReadingPanel>
+  )
+}
+
+/** This device's own: how hard its motor has to be driven is not the account's to say (`lib/utils/haptics.ts`). */
+function VibrationSection() {
+  const level = useHapticLevel()
+  const [tested, setTested] = useState(false)
+  if (!canVibrate()) return null
+  return (
+    <FormSection title="On This Device">
+      <SelectRow<HapticLevel>
+        label="Vibration"
+        value={level}
+        onValueChange={(value) => {
+          setHapticLevel(value)
+          haptic("tap")
+        }}
+        options={[
+          { value: "off", label: "Off" },
+          { value: "light", label: "Light" },
+          { value: "medium", label: "Medium" },
+          { value: "strong", label: "Strong" },
+        ]}
+      />
+      <div className="p-3">
+        <ActionRow
+          label="Test Vibration"
+          icon={<Vibrate aria-hidden />}
+          onClick={() => {
+            testHaptic()
+            setTested(true)
+          }}
+        />
+        {tested && (
+          <p className="px-1 pt-3 text-sm text-muted-foreground" role="status">
+            One long, one short. Felt nothing? The phone is blocking it: on Silent, in Battery Saver, or with Media vibration off in its Vibration & haptics settings.
+          </p>
+        )}
+      </div>
+    </FormSection>
   )
 }
 
