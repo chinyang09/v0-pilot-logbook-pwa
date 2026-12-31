@@ -14,11 +14,11 @@
  * nothing forecast. Pure.
  */
 
-import { alternateConcerns, type AlternateConcern } from "./alternate-wx"
+import { alternateConcerns, parseMinima, type AlternateConcern } from "./alternate-wx"
 import { enrouteWindow, flightClock } from "./significant"
 import { stationsOf, type Briefing } from "./types"
 import type { LatLon } from "@/lib/utils/geo"
-import { freezingOver, metarReadings, type StationBrief } from "@/lib/weather/brief"
+import { ceilingFt, freezingOver, metarConditions, metarReadings, type StationBrief } from "@/lib/weather/brief"
 
 export type WxRole = "departure" | "destination" | "alternate" | "enroute"
 
@@ -33,14 +33,35 @@ export interface StationVerdict {
   tone: "stop" | "caution" | null
   /** At or below freezing over that time: the TAF's low, and when (ice on the aeroplane, on the ground). */
   freezing: { c: number; at: number } | null
+  /** Its latest REPORT below the minima planned there, whatever is forecast. */
+  reported: { text: string; at: number; close: boolean } | null
 }
 
 const HOUR = 3_600_000
 
+/**
+ * A planned alternate whose own report is under its minima. Macau read
+ * "Nothing significant" for TR982 with 1800 m reported against 3700 (31 Dec
+ * 2026): its forecast for the evening was fine, and written before the mist.
+ */
+function belowMinima(metar: StationBrief["metar"] | undefined, minima: string, fromMs: number): StationVerdict["reported"] {
+  if (!metar || !minima) return null
+  const min = parseMinima(minima)
+  const c = metarConditions(metar.raw)
+  const ceil = ceilingFt(c)
+  const text = [
+    c.visM !== undefined && min.m !== null && c.visM < min.m ? `${c.visM}m, minima ${min.m}m` : "",
+    ceil !== null && min.ft !== null && ceil < min.ft ? `Ceiling ${ceil}ft, minima ${min.ft}ft` : "",
+  ].filter(Boolean)
+  // Within two hours of being there it is as good as the forecast.
+  return text.length ? { text: text.join(" · "), at: metar.at, close: fromMs - metar.at <= 2 * HOUR } : null
+}
+
 /** One airport's forecast over the time it matters. */
 function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
   const { taf, metar } = briefs.find((s) => s.station === icao) ?? {}
-  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: null, freezing: null }
+  const reported = belowMinima(metar, minima, fromMs)
+  if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: reported?.close ? "caution" : null, freezing: null, reported }
   const concerns = alternateConcerns(taf, fromMs, toMs, minima)
   const now = metar ? metarReadings(metar.raw).tempC : null
   return {
@@ -50,8 +71,9 @@ function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, 
     toMs,
     concerns,
     taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
-    tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length ? "caution" : null,
+    tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length || reported?.close ? "caution" : null,
     freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs, metar && now !== null ? { c: now, at: metar.at } : null) : null,
+    reported,
   }
 }
 

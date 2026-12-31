@@ -46,6 +46,8 @@ export interface SignificantNotam {
   checkTimes: boolean
   /** Bears on the fuel: a runway or approach at the destination, a slot, a level. */
   fuel: boolean
+  /** A take-off slot: over with once the flight has left. */
+  slot?: boolean
   notam: Notam
 }
 
@@ -478,13 +480,14 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
   const firs = firsOf(b)
   const airways = new Set(b.route.text.split(/\s+/).filter((t) => /^[A-Z]{1,2}\d{1,4}$/.test(t)))
   const levels = new Set([b.route.cruiseFl, ...(b.route.levels ?? []).map((l) => l.fl)])
+  const ils = new Map<string, { place: Place; notams: { n: Notam; title: string; check: boolean }[] }>()
   const closed = new Map<string, { why: string; place: Place; runways: Map<string, RunwayClosure["applies"]>; notams: Notam[]; planned: boolean }>()
-  const add = (n: Notam, why: string, headline: string, severity: Severity, check: boolean, fuel = false) => {
+  const add = (n: Notam, why: string, headline: string, severity: Severity, check: boolean, fuel = false, slot = false) => {
     // One line per NOTAM per place, its first (most serious) reason.
     const k = `${n.key}|${why}`
     if (seen.has(k)) return
     seen.add(k)
-    out.push({ key: k, id: n.id, location: n.location, headline, why, severity, checkTimes: check, fuel, notam: n })
+    out.push({ key: k, id: n.id, location: n.location, headline, why, severity, checkTimes: check, fuel, ...(slot && { slot }), notam: n })
   }
 
   /** A flow restriction on airways this flight is not on ("VIA THE FOLLOWING ROUTE … A461 NOMAN - DOTMI A470", to TR982 on M771). */
@@ -555,6 +558,12 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
         const planned = p.approach.replace(/^CAT\d?/, "ILS ").replace(/DME/, " DME ").split(/[^A-Z0-9]+/).filter((w) => /[A-Z]/.test(w) && w !== "DME" && w !== "GPS")
         const mineNamed = namesRunway(text, p.runway) || (!runwaysIn(text).size && planned.some((w) => new RegExp(`\\b${w}\\b`).test(upperTitle)))
         if (arrival && (APPROACH_AID.test(upperTitle) || (/\bDME\b/.test(upperTitle) && namesRunway(text, p.runway))) && OUT.test(upperTitle) && mineNamed && !/HUD/.test(upperTitle)) {
+          // One ILS out on three NOTAMs (its localiser, glide path and DME) is one line, below.
+          if (/\bILS\b/.test(upperTitle) && p.runway) {
+            const place = `${n.location}|${p.why}`
+            ;(ils.get(place) ?? ils.set(place, { place: p, notams: [] }).get(place)!).notams.push({ n, title, check })
+            continue
+          }
           // The ILS out costs an approach; its DME alone, a setting.
           add(n, p.why, title, "caution", check, p.role === "destination" && APPROACH_AID.test(upperTitle))
           continue
@@ -579,7 +588,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
           continue
         }
         if (/\bRFF\b|FIRE ?FIGHTING CAT|\bFUEL(?:L?ING)?\b[^.]{0,30}(?:NOT AV|UNAV|SHORT|LTD|LIMITED)|\bCURFEW\b|\bCTOT\b|\bFLOW CONTROL\b/.test(text) || /OPR HR|OPERATI?(?:ONS?|NG) HOURS|HOURS OF OPERATION/.test(upperTitle)) {
-          add(n, p.why, /\bCTOT\b/.test(text) ? "CTOT applies" : title, "caution", check, /FUEL|CTOT|FLOW/.test(text))
+          add(n, p.why, /\bCTOT\b/.test(text) ? "CTOT applies" : title, "caution", check, /FUEL|CTOT|FLOW/.test(text), /\bCTOT\b/.test(text))
         }
       }
       continue
@@ -599,7 +608,7 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     else if (/\b(GPS|GNSS)\b[^.]{0,60}(INTERFER|JAMM|UNRELIABLE|UNUSABLE|SPOOF)/.test(text)) add(n, "On route", title, "caution", check)
     else if (!overhead) continue
     else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text) && othersFlow(text)) continue
-    else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text)) add(n, "On route", /\bCTOT\b/.test(text) ? "CTOT applies over this FIR" : title, "caution", check, true)
+    else if (/\bCTOT\b|\bSLOT\b|\bATFM\b|FLOW (?:CONTROL|MANAGEMENT)/.test(text)) add(n, "On route", /\bCTOT\b/.test(text) ? "CTOT applies over this FIR" : title, "caution", check, true, true)
     // A level this flight plans, not any level.
     else if ([...text.matchAll(/FL\s?(\d{3})[^.]{0,30}(?:NOT AVBL|NOT AVAILABLE)/g)].some((m) => levels.has(Number(m[1])))) add(n, "On route", title, "caution", check, true)
     // An airway of the route, named: TR134 flies B346, whose traffic Bangkok had on another frequency.
@@ -647,6 +656,18 @@ export function significantNotams(b: Briefing, runways: Readonly<Record<string, 
     // Open as the flight is due there, all of them: when that ends.
     const part = [...g.runways.values()].includes("yes") ? partly((ms) => g.notams.some((x) => runwayClosures(x, ms, ms + MINUTE).some((c) => c.applies === "yes" && g.runways.has(c.runway))), g.place) : null
     add(n, g.why, `Runway ${names} ${part && g.runways.size > 1 ? part.replace(/^closes/, "close") : (part ?? "closed")}${alone ? ` · only ${left[0]} open` : ""}`, alone && g.why !== "Alternate" ? "caution" : "note", ![...g.runways.values()].includes("yes"), alone && g.why === "Destination")
+  }
+
+  // An ILS out, however many NOTAMs say so. Where the plan is already on another
+  // aid (Macau's RNAV GPS, 31 Dec 2026) it asks for nothing.
+  for (const { place: p, notams } of ils.values()) {
+    const other = ["RNP", "VOR", "NDB"].includes(approachKind(p.approach))
+    const fuel = p.role === "destination" && notams.some((x) => APPROACH_AID.test(x.title.toUpperCase()))
+    // Its localiser is the approach: the others go with it.
+    const main = notams.find((x) => /\bLOC\b/.test(x.title.toUpperCase())) ?? notams.find((x) => !/\b(?:GP|GS|DME)\b/.test(x.title.toUpperCase()))
+    const lead = main ?? notams[0]
+    const text = notams.length === 1 ? lead.title : `ILS ${p.runway} ${main ? "out" : "partly out"}${other ? ` · ${p.approach} planned` : ""}`
+    add(lead.n, p.why, text, other ? "note" : "caution", notams.every((x) => x.check), fuel)
   }
 
   const rank = (s: SignificantNotam) => ({ stop: 0, caution: 10, note: 20 })[s.severity] + ["Departure", "Destination", "Alternate", "On route"].indexOf(s.why)

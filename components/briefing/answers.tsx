@@ -190,7 +190,8 @@ function useFuelChoice(flightId: string | null): FuelChoice {
 }
 
 /** @param flightId the briefing's id, whose own block and ZFW are kept under it; null for one prepared from another flight's. */
-export function useFlightAnswers(plan0: Briefing, flightId: string | null, expected: FlightClock | null): FlightAnswers {
+/** @param left it has gone: a take-off slot is behind it. */
+export function useFlightAnswers(plan0: Briefing, flightId: string | null, expected: FlightClock | null, left = false): FlightAnswers {
   // The plan at the hours it will be flown: its forecasts, NOTAMs and SIGMETs are read there.
   const b = React.useMemo(() => (expected ? atTimes(plan0, expected) : plan0), [plan0, expected])
   const wx = useBriefingWeather(b)
@@ -206,7 +207,7 @@ export function useFlightAnswers(plan0: Briefing, flightId: string | null, expec
   const [opened] = React.useState(Date.now)
   const over = React.useMemo(() => opened > (flightClock(b)?.arrMs ?? Infinity) + OVER_AFTER_MS, [b, opened])
   const verdicts = React.useMemo(() => flightWeather(b, wx.briefs, positions), [b, wx.briefs, positions])
-  const notams = React.useMemo(() => significantNotams(b, runways), [b, runways])
+  const notams = React.useMemo(() => significantNotams(b, runways).filter((n) => !(left && n.slot)), [b, runways, left])
   const shut = React.useMemo(() => shutEnRoute(b, runways, positions), [b, runways, positions])
   const sigmets = React.useMemo(() => {
     const t = flightClock(b)

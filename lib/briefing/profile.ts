@@ -170,6 +170,12 @@ export function topOfDescent(b: Briefing, p: FlightProfile | null): { min: numbe
   return at && tod.elapsedMin - first.from <= DESCENT_WITHIN_MIN ? { min: first.from, toGoNm: at.toGoNm, at: first.at } : { min: tod.elapsedMin, toGoNm: tod.toGoNm, at: "" }
 }
 
+/** The cruise's own changes of level, for STEP ALTS: the levels filed on the way down (SUKER FL260, CYBER FL170 into Hong Kong) are the descent's. */
+export function cruiseSteps(b: Briefing, p: FlightProfile | null): FlightProfile["cruise"] {
+  const down = topOfDescent(b, p)
+  return (p?.cruise ?? []).filter((c) => c.at && (!down || c.from < down.min))
+}
+
 /**
  * The levels the plan files in METRES, by the waypoint each is taken up at (""
  * for the first): "K0828S0750 … NNX/K0848S0980" is 7,500 m, then 9,800 m at

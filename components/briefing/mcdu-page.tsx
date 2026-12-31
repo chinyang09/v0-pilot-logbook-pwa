@@ -10,7 +10,7 @@
 import * as React from "react"
 import { hhmm, initA, initB, tonnes, type McduPage as Screen } from "@/lib/briefing/mcdu"
 import { optiClimbPlan } from "@/lib/briefing/opti-climb"
-import { metresText } from "@/lib/briefing/profile"
+import { cruiseSteps, metresText } from "@/lib/briefing/profile"
 import type { Briefing } from "@/lib/briefing/types"
 import { metarReadings } from "@/lib/weather/brief"
 import { cn } from "@/lib/utils"
@@ -129,7 +129,7 @@ export function McduPage({ m }: { m: BriefModel }) {
   const own = [a.choice.blockKg !== null ? "block" : "", a.choice.zfwKg !== null ? "ZFW" : ""].filter(Boolean).join(" and ")
   const opti = optiClimbPlan(b, a.plan.towKg)
   const r = b.rtow
-  const steps = m.profile?.cruise.filter((c) => c.at) ?? []
+  const steps = cruiseSteps(b, m.profile)
   const cell = (label: string, value: React.ReactNode) => (
     <div className="min-w-0">
       <p className="text-[12px] text-muted-foreground">{label}</p>

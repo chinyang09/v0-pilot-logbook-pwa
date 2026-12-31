@@ -1573,6 +1573,17 @@ in that day's TR982 and TR983, another captain's, for theirs of the 31st).
 | "DUE TO TRAFFIC, FLIGHTS TRANSITING HONG KONG FIR," in amber, for airways not flown; a chart's correction ("NOTE 1 SHOULD READ") | neither is picked (`othersFlow`) |
 | an approach drawn onto Changi's 02R on a wind alone, shut since October | `runwayShown`'s `open` |
 
+**Read against the owner's real TR982 / TR983** (31 Dec 2026, an A320ceo to Hong Kong
+and back, with the notes written for it the night before; every figure, all 194 NOTAMs).
+
+| Was | Is |
+|---|---|
+| Macau, the planned alternate, "Nothing significant" with 1800 m REPORTED against its 3700 m minima: the forecast for the evening was good, and older than the mist | `StationVerdict.reported` (`belowMinima`, `flight-wx.ts`): "1800m, minima 3700m · reported 0400Z", in ink; amber once the report is within two hours of being there. Alternates alone have minima on the OFP; the only word there is where there is no TAF |
+| its ILS out as three amber lines (localiser, glide path, DME), under a plan already on the RNAV | one: "ILS 34 out · RNAV GPS planned", a note (`ils`, `significant.ts`). "Partly out" where the localiser is not among them; a single NOTAM keeps its own words |
+| MCDU › Step Alts listed the descent (FL260 / SUKER, FL170 / CYBER) | `cruiseSteps` (`profile.ts`): it stops at `topOfDescent` |
+| the slot over Sanya amber on the picture, the Route page and the fuel all the way to Hong Kong | a CTOT is a take-off time: gone from the brief once the flight has left (`SignificantNotam.slot`, `left` on `useFlightAnswers`); it stays in the bulletin |
+| the Flight Deck's leg said "Report 0700Z" in the cruise | "Lands 1154Z" (`landingOf`, `landsAt`: the IN as now expected less the taxi, "about" off an OUT alone), before the turn and the report, after the flight that takes the aeroplane on; in the card a Landing row with the clock and day there, in the Report row's place |
+
 **When a runway is shut** (30 Dec 2026, every closure in the owner's register read
 at known hours). `scheduleTouches` never moved into the next year ("DEC 31
 1300-1700, JAN 01-31 1300-2300": U-Tapao OPEN on New Year's night) and could not
@@ -8842,7 +8853,7 @@ When making changes, be aware of these high-impact files:
 - Do not draw the duty tile's or card's FDP bar in any other look than the timeline's (`FdpBar` on the shared `DUTY_FILL` / `FDP_FILL`: duty box, dashed maximum, FDP box, legs flown in ink and to fly in the accent, the pointer reaching past)
 - Do not show a card without its tile's edge — the sheet keeps `TONE_BORDER` open and closed alike
 - Do not let a card line appear only away from now (the currency card's "As at …" is always said, "today, 8 Dec 26" at now), and do not lay the currency dots from the grid's left edge: centre the columns the start fills (`CurrencyDots`' `shift`)
-- Do not leave a duty's report time out of the first leg — the tile's foot line says it where a later leg says its turn (`legFootLine`), and the card's first leg leads with a Report row
+- Do not leave a duty's report time out of the first leg — the tile's foot line says it where a later leg says its turn (`legFootLine`), and the card's first leg leads with a Report row. In the air both are the LANDING (`landingOf`)
 - Do not ask aviationweather.gov for alternates: they come from the TAF snapshot's own position index
 - Do not light a rest that will be done before the next report — "Legal from 22:00Z" is nominal (dark cockpit); only a report inside the rest is red
 - Do not push a tile past the deck's room to make room for a drop or a resize — refuse it (`placeTileOnScreen` with `deckCapacity`); and do not measure the deck's rows off its own height (it grows with its tiles) — off the scroller less `[data-deck-probe]`
@@ -9471,6 +9482,8 @@ When making changes, be aware of these high-impact files:
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
 - Do not ask a pilot to check a time they stamped because tracking agrees with it (`trackedStateOf`)
 - Do not choose a label for the room it has by the SCREEN where the row can stand in half of one (`@container`, `PhotoTimesRow`): an iPad held upright cut "Read Times from Photo"
+- Do not call an alternate's weather nothing where its own report is below its minima (`reported`), or show a take-off slot on a flight that has left (`slot`)
+- Do not give one ILS a line for each part of it, or light it where the plan is on another aid; and do not list the way down under Step Alts (`cruiseSteps`)
 - Do not judge a NOTAM by its title alone where it names the runway and approach planned (`approachChange`), or take a bulletin's three months for its hours (`weekTable`)
 - Do not say "nothing significant" of airports along the way whose NOTAMs were not read (`shutEnRoute`), nor call one shut where its runways are not known
 - Do not read a closure's hours off its text unless they stand beside it, or call one shut all day whose hours are there; and run a new wording over every closure in the register, at an hour it is shut and one it is not

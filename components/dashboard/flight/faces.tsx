@@ -36,7 +36,7 @@ import { gateKey, gateWas } from "@/lib/utils/dashboard/gate-changes"
 import { metarConditions } from "@/lib/weather/brief"
 import { favouredRunway, type WindOnRunway } from "@/lib/weather/runway-wind"
 import type { FlightBrief } from "./model"
-import { reportLocal } from "./report-local"
+import { arrivalLocal, reportLocal } from "./report-local"
 import type { CrewMate } from "@/lib/utils/dashboard/flight-brief"
 import { FACE_WIDE_COLS, type TileSize } from "@/lib/utils/dashboard/bento"
 import { TileRows } from "./tile-rows"
@@ -50,7 +50,7 @@ import { Pager, PagerDots, useRememberedPage } from "./pager"
 import { NEXT_CREW_BEFORE_MS, onwardLines, standingOf, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { isPositioningEntry } from "@/lib/utils/entry-type"
 import { sameFlightNumber } from "@/lib/utils/roster/flight-number"
-import { DELAY_SAID_MIN, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
+import { DELAY_SAID_MIN, landsAt, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "@/components/ui/clock-text"
@@ -650,11 +650,22 @@ export function reportOf(brief: FlightBrief, i: number): { ms: number; text: str
   return c ? { ms: c.startMs, text: `Report ${brief.clock(c.startMs)}` } : null
 }
 
+/** "Lands 11:54Z" — a leg in the air, once its report and the turn before it are behind the pilot. */
+export function landingOf(brief: FlightBrief, i: number): { ms: number; text: string } | null {
+  const f = brief.duty.legs[i] as (FlightBrief["duty"]["legs"][number] & { flying?: { inMin: number } }) | undefined
+  if (!f || f.onTime || f.inTime || f.diversion) return null
+  const at = landsAt(brief.duty.estimate?.legs[i], f.flying?.inMin)
+  // An old leg whose IN was never logged is not landing.
+  return at && brief.now < at.ms + 30 * 60_000 ? { ms: at.ms, text: `Lands ${at.about ? "about " : ""}${brief.clock(at.ms)}` } : null
+}
+
 /**
  * The line at the foot of a leg's page: that it is cancelled; the inbound's landing or the flight
  * after ours where a source has one — except on the first leg before its
  * report, where the REPORT is what the pilot needs first — else the turn
- * before a later leg, else the first leg's report. Its morph key names what
+ * before a later leg, else the first leg's report — both give way to the
+ * LANDING once it is in the air (31 Dec 2026: "Report 07:00Z" stood there all
+ * the way to Hong Kong). Its morph key names what
  * it is, so it flies to the card's row that says the same.
  */
 export function legFootLine(brief: FlightBrief, i: number, compact = false, roomy = true): { text: string; warn: boolean; morph: string } | null {
@@ -663,6 +674,9 @@ export function legFootLine(brief: FlightBrief, i: number, compact = false, room
   const report = reportOf(brief, i)
   if (line?.text && !(report && brief.now < report.ms))
     return { text: compact ? compactLegLine(line.text, roomy) : line.text, warn: !!line.late, morph: `fl-next-${i}` }
+  const lands = landingOf(brief, i)
+  // Short of room the time is what has to stay.
+  if (lands) return { text: compact ? lands.text.replace("about ", "~") : lands.text, warn: false, morph: `fl-lands-${i}` }
   const turn = turnText(brief, i)
   if (turn) return { text: turn.text, warn: turn.short, morph: `fl-turn-${i}` }
   if (report) return { text: report.text, warn: false, morph: "fl-report" }
@@ -1482,8 +1496,13 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
   const rows: CardRow[] = []
   // The duty's REPORT, on its first leg — first, as the day runs: when, and
   // how long before the STD.
+  // In the air, the landing: on the clock and day there, as the cabin is told.
+  const lands = landingOf(brief, i)
+  if (lands) {
+    rows.push({ label: "Landing", value: brief.clock(lands.ms), sub: arrivalLocal(brief, i, lands.ms) ?? undefined, morph: `fl-lands-${i}`, at: lands.ms })
+  }
   const report = reportOf(brief, i)
-  if (report) {
+  if (report && !lands) {
     const std = scheduledOutMs(f) ?? t?.departMs ?? null
     const before = std !== null ? Math.round((std - report.ms) / 60_000) : null
     rows.push({

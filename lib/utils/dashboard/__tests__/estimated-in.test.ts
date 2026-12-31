@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { estimateDutyIn, unloggedLegIndex } from "../estimated-in"
+import { estimateDutyIn, landsAt, unloggedLegIndex } from "../estimated-in"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { FlightTimesLive } from "@/lib/lookup/flight-suggest"
 
@@ -174,6 +174,19 @@ describe("a leg off blocks past its estimate, on the duty in progress", () => {
     expect(estimateDutyIn(notLeft, {}, null, at("09:00"))).toMatchObject({ ms: at("07:45"), kind: "scheduled" })
     const down = [leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45", outTime: "06:10", inTime: "08:20" })]
     expect(estimateDutyIn(down, {}, null, at("09:00"))).toMatchObject({ ms: at("08:20"), kind: "actual" })
+  })
+})
+
+describe("landsAt — a leg in the air, when it is down", () => {
+  const down = (f: Partial<FlightLog>, now: string) => landsAt(estimateDutyIn([leg("TR982", { scheduledOut: "08:00", scheduledIn: "12:35", ...f })], {}, null, at(now))!.legs[0], 6)
+  it("is the IN as now expected less the taxi, about where only the OUT is known", () => {
+    expect(down({ outTime: "08:14", offTime: "08:31" }, "10:20")).toEqual({ ms: at("12:43"), about: false })
+    expect(down({ outTime: "08:14" }, "10:20")).toEqual({ ms: at("12:43"), about: true })
+  })
+  it("says nothing on the ground, once in, or past every estimate", () => {
+    expect(down({}, "07:00")).toBeNull()
+    expect(down({ outTime: "08:14", inTime: "12:06" }, "12:30")).toBeNull()
+    expect(down({ outTime: "08:14" }, "13:30")).toBeNull()
   })
 })
 

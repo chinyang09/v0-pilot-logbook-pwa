@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { firstContactElsewhere } from "../frequencies"
 import { flightAhead } from "../leg-brief"
 import { aboutRunway, relevantIntams, significantNotams } from "../significant"
-import { flightProfile, topOfDescent } from "../profile"
+import { cruiseSteps, flightProfile, topOfDescent } from "../profile"
 import type { Briefing, NavPoint, Notam } from "../types"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -96,6 +96,8 @@ describe("one runway there", () => {
 describe("the top of descent", () => {
   it("is where the filed steps down begin, not the last of them", () => {
     expect(topOfDescent(tr982, flightProfile(tr982))).toEqual({ min: 173, toGoNm: 188, at: "SUKER" })
+    // What is keyed on STEP ALTS stops where the way down starts.
+    expect(cruiseSteps(tr982, flightProfile(tr982)).map((c) => c.at)).not.toContain("SUKER")
   })
   it("the plan's own where the last step is a change of level", () => {
     const b = { ...tr982, navlog: tr982.navlog.map((p) => (/^(260|170)$/.test(p.level) ? { ...p, level: "340" } : p)) } as Briefing

@@ -109,7 +109,7 @@ describe("what matters to the flight", () => {
     const dest = list.filter((s) => s.why === "Destination")
     expect(dest[0].headline).toContain("only 02C/20C open")
     expect(dest[0].fuel).toBe(true)
-    expect(list.some((s) => /CTOT/.test(s.notam.text) && s.why === "On route")).toBe(true)
+    expect(list.some((s) => /CTOT/.test(s.notam.text) && s.why === "On route" && s.slot)).toBe(true)
     expect(list.some((s) => s.location === "WYN")).toBe(true)
     // Seventy-odd in the bulletin; a list to read, not another bulletin.
     expect(list.length).toBeLessThanOrEqual(14)
@@ -237,6 +237,17 @@ describe("what matters to the flight", () => {
     expect(at("20", "RNAV GPS")).toEqual([["RNP approach runway 20 not allowed · planned", "caution"]])
     expect(at("02", "RNAV GPS")).toEqual([["RNP approach runway 02 not allowed · planned", "caution"]])
     expect(at("02", "VORDME")).toEqual([])
+  })
+
+  it("says one ILS out on three NOTAMs once, and asks for nothing where the plan is on another aid (Macau, 31 Dec 2026)", () => {
+    const texts = ["LOC ILS RWY34 MCN 109.700MHZ U/S DUE TO WIP.", "GP ILS RWY34 MCN 333.200MHZ U/S DUE TO WIP.", "DME ASSOCIATED WITH ILS RWY34 MCN CH34X U/S DUE TO WIP."]
+    const at = (approach: string, said = texts) =>
+      significantNotams({ ...tr125, alternates: [{ ...tr125.alternates[0], icao: "VMMC", runway: "34", approach }], notams: { ...tr125.notams, items: said.map((text, i) => ({ ...tr125.notams.items[0], key: `k${i}`, id: `1A39${i}/26`, location: "VMMC", category: "APPROACH PROCEDURE", text, schedule: "", fromMs: 0, toMs: null })) } }).map((s) => [s.id, s.headline, s.severity])
+    expect(at("RNAV GPS")).toEqual([["1A390/26", "ILS 34 out · RNAV GPS planned", "note"]])
+    expect(at("CAT1")).toEqual([["1A390/26", "ILS 34 out", "caution"]])
+    expect(at("LOCDME", texts.slice(1))).toEqual([["1A390/26", "ILS 34 partly out", "caution"]])
+    // One NOTAM says it in its own words.
+    expect(at("CAT1", ["ILS/GP RWY 34 FREQ 334.4MHZ U/S"])).toEqual([["1A390/26", "ILS/GP RWY 34 FREQ 334.4MHZ U/S", "caution"]])
   })
 
   it("says how to leave the runway landed on, and works beside the one planned", () => {
@@ -431,6 +442,20 @@ describe("the weather and the fuel together", () => {
     const ends = flightWeather(tr125, storm).filter((x) => x.role === "departure" || x.role === "destination")
     const at = (role: string) => ends.find((x) => x.role === role)!.fromMs + 3_600_000
     expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm)).toEqual(ends)
+  })
+  it("says a planned alternate whose own report is below its minima, whatever is forecast", () => {
+    const alt = { ...tr125.alternates[0], minima: "720FT/3700M" }
+    const b = { ...tr125, alternates: [alt] }
+    const read = (raw: string, at: string, taf = true) =>
+      flightWeather(b, briefStations([alt.icao], [], { fetchedAt: 0, checkedAt: 0, stale: false, metar: { [alt.icao]: { raw, at: z(at), category: "" } }, taf: taf ? { [alt.icao]: { raw: `TAF ${alt.icao} 231700Z 2318/2424 VRB03KT 8000 SCT015`, issued: z("2026-12-23T17:00") } } : {} } as never)).find((v) => v.role === "alternate")!
+    const mist = `METAR ${alt.icao} 231200Z 36005KT 1800 BR FEW009 SCT020 20/18 Q1016`
+    expect(read(mist, "2026-12-23T12:00")).toMatchObject({ concerns: [], tone: null, reported: { text: "1800m, minima 3700m", close: false } })
+    // Close to being there, it is a reason to look again.
+    expect(read(mist, "2026-12-23T19:00")).toMatchObject({ tone: "caution", reported: { close: true } })
+    // With no TAF it is all there is.
+    expect(read(mist, "2026-12-23T12:00", false)).toMatchObject({ taf: "none", reported: { text: "1800m, minima 3700m" } })
+    expect(read(`METAR ${alt.icao} 231200Z 36005KT 9999 BKN006 20/18 Q1016`, "2026-12-23T12:00").reported?.text).toBe("Ceiling 600ft, minima 720ft")
+    expect(read(`METAR ${alt.icao} 231200Z 36005KT CAVOK 20/18 Q1016`, "2026-12-23T12:00").reported).toBeNull()
   })
   it("prices the next alternate when the planned one cannot be used", () => {
     const r = fuelReasons(tr125, fuelPlan(tr125), {
