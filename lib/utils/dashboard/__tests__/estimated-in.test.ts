@@ -18,7 +18,7 @@ const live = (over: Partial<FlightTimesLive>): FlightTimesLive => ({
 describe("estimateDutyIn", () => {
   // WSSS–VVTS–WSSS: out 05:30, in 07:45; back 08:45–11:00.
   const legs = [
-    leg("TR552", { scheduledOut: "05:30", scheduledIn: "07:45" }),
+    leg("TR552", { departureIcao: "WSSS", scheduledOut: "05:30", scheduledIn: "07:45" }),
     leg("TR553", { scheduledOut: "08:45", scheduledIn: "11:00" }),
   ]
 
@@ -103,12 +103,12 @@ describe("estimateDutyIn", () => {
     const e = estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T06:26:00Z", estimatedArrival: "2026-11-25T08:30:00Z" }), TR553: back })!
     expect(e.legs[1]).toMatchObject({ outMs: at("09:30"), delayMin: 45 })
     const first = live({ estimatedDeparture: "2026-11-25T05:30:00Z" })
-    expect(estimateDutyIn(legs, { TR552: first }, { legId: "TR552", arrivalMs: at("06:00") })!.legs[0]).toMatchObject({ outMs: at("06:30"), outKind: "estimated" })
+    expect(estimateDutyIn(legs, { TR552: first }, { legId: "TR552", landMs: at("05:00") })!.legs[0]).toMatchObject({ outMs: at("06:25"), outKind: "estimated" })
     expect(estimateDutyIn(legs, { TR552: first, TR553: back })).toMatchObject({ kind: "scheduled", delayMin: 0 })
     // One it does give is believed, a shortened turn included, but never before the aeroplane is in.
     const said = (hhmm: string) => estimateDutyIn(legs, { TR552: live({ actualDeparture: "2026-11-25T06:26:00Z", estimatedArrival: "2026-11-25T08:30:00Z" }), TR553: live({ estimatedDeparture: `2026-11-25T${hhmm}:00Z` }) })!.legs[1].outMs
     expect(said("09:10")).toBe(at("09:10"))
-    expect(said("08:20")).toBe(at("09:00"))
+    expect(said("08:20")).toBe(at("09:10"))
   })
 
   it("lets a long wait on the ground absorb a delay a turnaround would hand on", () => {
@@ -124,13 +124,17 @@ describe("estimateDutyIn", () => {
     expect(estimateDutyIn(night, { TR100: live({ estimatedArrival: "2026-11-25T21:00:00Z" }) })).toMatchObject({ ms: at("01:30", "2026-11-26") })
   })
 
-  it("holds a leg back for a late inbound aeroplane — its arrival plus a turnaround", () => {
-    const e = estimateDutyIn(legs, {}, { legId: "TR552", arrivalMs: at("05:20") })!
-    // Landing 05:20 + 30 → leaves 05:50, 20 late, carried to the return.
+  it("holds a leg back for a late inbound aeroplane — its landing and the turn it takes there", () => {
+    const e = estimateDutyIn(legs, {}, { legId: "TR552", landMs: at("04:25") })!
+    // Down at 04:25 at home, 85 minutes → leaves 05:50, 20 late, carried to the return.
     expect(e.legs[0]).toMatchObject({ outMs: at("05:50"), outKind: "estimated", delayMin: 20 })
     expect(e).toMatchObject({ ms: at("11:20"), kind: "estimated", delayMin: 20 })
     // Landed in good time: the schedule stands.
-    expect(estimateDutyIn(legs, {}, { legId: "TR552", arrivalMs: at("04:00") })).toMatchObject({ kind: "scheduled", delayMin: 0 })
+    expect(estimateDutyIn(legs, {}, { legId: "TR552", landMs: at("04:00") })).toMatchObject({ kind: "scheduled", delayMin: 0 })
+    // Away, the crew that brought it takes it back: 55.
+    const away = [leg("TR135", { departureIcao: "ZLXY", scheduledOut: "05:30", scheduledIn: "11:00" })]
+    expect(estimateDutyIn(away, {}, { legId: "TR135", landMs: at("04:25") })!.legs[0]).toMatchObject({ outKind: "scheduled" })
+    expect(estimateDutyIn(away, {}, { legId: "TR135", landMs: at("04:55") })!.legs[0]).toMatchObject({ outMs: at("05:50") })
   })
 
   it("is null with no times", () => {

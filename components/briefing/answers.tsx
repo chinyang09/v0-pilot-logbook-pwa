@@ -32,7 +32,7 @@ import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { useBriefingNote } from "@/hooks/data/use-briefings"
 import { useMinute } from "@/hooks/use-minute"
 import type { ComingAircraft } from "@/hooks/use-expected-times"
-import { whereaboutsAnswer, type WhereaboutsAnswer } from "@/hooks/use-aircraft-whereabouts"
+import { seenDown, whereaboutsAnswer, type WhereaboutsAnswer } from "@/lib/lookup/duty-lookups"
 import { aeroplaneAnswer, type AeroplaneAnswer } from "@/lib/briefing/aeroplane"
 import { concernText, couldHold, flightWeather, worstConcern, type StationVerdict } from "@/lib/briefing/flight-wx"
 import { fuelPlan, fuelReasons, fuelVerdict, spanText, type AlternateState, type FuelChoice, type FuelPlan, type FuelReason, type FuelVerdict } from "@/lib/briefing/fuel"
@@ -110,7 +110,7 @@ export function useAircraftAnswer(q: AircraftQuestion): AircraftAnswer {
   const early = offMs !== null && offMs - now > ASK_BEFORE_MS
   const past = offMs !== null && now - offMs > 6 * HOUR
   const key = reg.length >= 3 && offMs !== null && !own && !gone && !early && !past ? `lookup:where:${reg}:${offMs}` : null
-  const { data, isValidating, mutate } = useSWR<WhereaboutsAnswer>(key, async () => whereaboutsAnswer(await lookup.aircraftWhereabouts(registration, new Date(offMs!).toISOString(), { before: q.flight?.flightNumber })), {
+  const { data, isValidating, mutate } = useSWR<WhereaboutsAnswer>(key, async () => seenDown(whereaboutsAnswer(await lookup.aircraftWhereabouts(registration, new Date(offMs!).toISOString(), { before: q.flight?.flightNumber })), lookup), {
     revalidateOnFocus: false,
     dedupingInterval: 2 * 60_000,
     refreshInterval: 5 * 60_000,

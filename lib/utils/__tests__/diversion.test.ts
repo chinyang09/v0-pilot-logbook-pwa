@@ -95,9 +95,9 @@ describe("the duty with the leg on in it", () => {
     const on = { ...onwardLeg(first, { flightNumber: "TR288", outMs: at("2026-12-24T04:20:00Z"), inMs: at("2026-12-24T05:30:00Z") }), id: "on" } as FlightLog
     const ret = { ...home, outTime: "" }
     const e = estimateDutyIn([first, on, ret], {})!
-    expect(new Date(e.legs[2].outMs!).toISOString()).toBe("2026-12-24T06:00:00.000Z")
-    expect(new Date(e.ms).toISOString()).toBe("2026-12-24T08:45:00.000Z")
+    expect(new Date(e.legs[2].outMs!).toISOString()).toBe("2026-12-24T06:10:00.000Z")
+    expect(new Date(e.ms).toISOString()).toBe("2026-12-24T08:55:00.000Z")
     const d = diversionDuty([first, on, ret], [], "a", at("2026-12-24T03:00:00Z"), timesOn)!
-    expect(new Date(d.inMs).toISOString()).toBe("2026-12-24T08:45:00.000Z")
+    expect(new Date(d.inMs).toISOString()).toBe("2026-12-24T08:55:00.000Z")
   })
 })

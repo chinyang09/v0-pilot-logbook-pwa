@@ -516,3 +516,23 @@ describe("routes", () => {
     expect((await call("/flight/track?ident=TR561")).status).toBe(400)
   })
 })
+
+describe("the notifications' clock", () => {
+  const env = { PROXY_SECRET: "s", APP_URL: "https://app.test" }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it("tells the app the time, with the shared secret, and nothing without one", async () => {
+    const calls: [string, RequestInit][] = []
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (calls.push([url, init]), json({ pilots: 0 })))
+    await worker.scheduled({}, { APP_URL: env.APP_URL })
+    await worker.scheduled({}, { PROXY_SECRET: "s" })
+    expect(calls).toEqual([])
+    await worker.scheduled({}, env)
+    expect(calls).toMatchObject([["https://app.test/api/alerts/run", { method: "POST", headers: { "x-lookup-secret": "s" } }]])
+  })
+
+  it("is an error in the Worker's logs where the app did not take it", async () => {
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }))
+    await expect(worker.scheduled({}, env)).rejects.toThrow("503")
+  })
+})

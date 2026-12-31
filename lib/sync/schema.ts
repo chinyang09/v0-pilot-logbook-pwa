@@ -74,8 +74,9 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   `duty_warmUpFor`, `duty_warmUpCeoRemark`), in place of two figures nobody
  *   had set.
  * 15 adds the settings' `favoriteAirports` (they were each device's own).
+ * 16 adds the settings' `duty_aircraftAlertMin`.
  */
-export const SYNC_SCHEMA_VERSION = 15
+export const SYNC_SCHEMA_VERSION = 16
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never

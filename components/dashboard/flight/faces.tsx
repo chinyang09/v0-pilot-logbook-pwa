@@ -47,10 +47,11 @@ import { daysLeftAt } from "@/lib/utils/dashboard/currency-summary"
 import { RECENCY_CAUTION_DAYS } from "@/lib/utils/dashboard/legality"
 import { CurrencyDots } from "./currency-dots"
 import { Pager, PagerDots, useRememberedPage } from "./pager"
-import { NEXT_CREW_BEFORE_MS, onwardLines, standingOf, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
+import { landingMsOf, NEXT_CREW_BEFORE_MS, onwardLines, standingOf, whereaboutsLines } from "@/lib/lookup/aircraft-whereabouts"
 import { isPositioningEntry } from "@/lib/utils/entry-type"
 import { sameFlightNumber } from "@/lib/utils/roster/flight-number"
-import { DELAY_SAID_MIN, landsAt, MIN_TURN_MIN, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
+import { DELAY_SAID_MIN, landsAt, unloggedLegIndex } from "@/lib/utils/dashboard/estimated-in"
+import { MIN_TURN_MIN, turnAt } from "@/lib/utils/dashboard/turn"
 import * as React from "react"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { ClockText } from "@/components/ui/clock-text"
@@ -165,7 +166,8 @@ function inboundOf(brief: FlightBrief, i: number) {
       })
     : "ours"
   const lines = whereaboutsLines(lookups.inbound.whereabouts, brief.now, brief.clock, { code: brief.short, away: standing === "away" })
-  return lines && { ...lines, standing }
+  const landMs = standing === "ours" ? landingMsOf(m) : null
+  return lines && { ...lines, standing, ready: landMs === null ? "" : `ready about ${brief.clock(landMs + turnAt(f.departureIcao).readyMin * 60_000)}` }
 }
 
 /**
@@ -265,7 +267,7 @@ export function inboundGate(brief: FlightBrief): string {
 
 /**
  * The inbound aeroplane lands too late for leg `i` to leave on time: its
- * arrival plus a turnaround (`MIN_TURN_MIN`) past the leg's scheduled OUT —
+ * landing and its turn (`turnAt`) ten minutes past the leg's scheduled OUT —
  * the line under the leg turns amber (the owner, Nov 2026: react to
  * real-time changes, grab attention only where it belongs).
  */
@@ -273,9 +275,9 @@ export function inboundLate(brief: FlightBrief, i: number): boolean {
   const f = brief.duty.legs[i]
   const w = brief.duty.lookups?.inbound
   if (!f || f.outTime || w?.status !== "done" || brief.duty.lookups?.inboundFlightId !== f.id) return false
-  const arrival = w.whereabouts.inbound?.arrival ? Date.parse(w.whereabouts.inbound.arrival) : NaN
-  const out = scheduledOutMs(f) ?? NaN
-  return Number.isFinite(arrival) && Number.isFinite(out) && arrival + MIN_TURN_MIN * 60_000 > out
+  const land = landingMsOf(w.whereabouts.inbound)
+  const out = scheduledOutMs(f)
+  return land !== null && out !== null && land + turnAt(f.departureIcao).outMin * 60_000 - out >= DELAY_SAID_MIN * 60_000
 }
 
 /**
@@ -668,7 +670,7 @@ export function landingOf(brief: FlightBrief, i: number): { ms: number; text: st
  * the way to Hong Kong). Its morph key names what
  * it is, so it flies to the card's row that says the same.
  */
-export function legFootLine(brief: FlightBrief, i: number, compact = false, roomy = true): { text: string; warn: boolean; morph: string } | null {
+export function legFootLine(brief: FlightBrief, i: number, compact = false, roomy = true): { text: string; warn: boolean; morph: string; late?: string } | null {
   if (legCancelled(brief, i)) return { text: compact ? "Cancelled" : "Live: cancelled", warn: true, morph: `fl-cnx-${i}` }
   const line = legLine(brief, i)
   const report = reportOf(brief, i)
@@ -679,7 +681,8 @@ export function legFootLine(brief: FlightBrief, i: number, compact = false, room
   if (lands) return { text: compact ? lands.text.replace("about ", "~") : lands.text, warn: false, morph: `fl-lands-${i}` }
   const turn = turnText(brief, i)
   if (turn) return { text: turn.text, warn: turn.short, morph: `fl-turn-${i}` }
-  if (report) return { text: report.text, warn: false, morph: "fl-report" }
+  // The aircraft too late for the schedule is beside it: the reason for the leg's amber.
+  if (report) return { text: report.text, warn: false, morph: "fl-report", late: line?.late ? compactLegLine(line.text, false).replace(/ · in [^·]*$/, "") : undefined }
   return null
 }
 
@@ -1057,6 +1060,7 @@ export function LegCardBody({
             data-morph={foot?.morph}
           >
             {foot?.text || " "}
+            {foot?.late && <span className="font-semibold text-status-warning"> · {foot.late}</span>}
           </p>
         )}
       </div>
@@ -1278,7 +1282,8 @@ export function FlightFace({
                           rows={legRows(brief, i)
                             // Not what the card's lines already say: its foot line, the aeroplane.
                             .filter((r) => r.morph !== legFootLine(brief, i)?.morph && !(r.label === "Aircraft" && (!r.sub || legAircraft(brief, i).other)))
-                            .map((r) => ({ key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
+                            // The late inbound's landing is said beside the report: the row keeps the rest.
+                            .map((r) => (r.label === "Inbound" && r.sub && legFootLine(brief, i)?.late ? { key: r.label, label: r.label, value: r.sub } : { key: r.label, label: r.label, value: r.value, sub: r.sub, tone: r.tone }))}
                         />
                       )}
                     </>
@@ -1524,7 +1529,7 @@ export function legRows(brief: FlightBrief, i: number): CardRow[] {
     rows.push({
       label: maybe ? "Last Flight" : "Inbound",
       value: line?.kind === "inbound" ? line.text : `${w.flight.split(" ")[0]} · ${w.primary}`,
-      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours", gates?.inboundByGate?.gate === "" && "Expected, the outbound"].filter(Boolean).join(" · ") || undefined,
+      sub: [w.flight.split(" ").slice(1).join(" "), w.std, maybe && "may fly again before yours", w.ready, gates?.inboundByGate?.gate === "" && "Expected, the outbound"].filter(Boolean).join(" · ") || undefined,
       tone: line?.late ? "caution" : undefined,
       morph: maybe ? undefined : `fl-next-${i}`,
     })

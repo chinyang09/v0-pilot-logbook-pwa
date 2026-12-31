@@ -24,6 +24,7 @@ import type { Fr24Flight } from "@/lib/fr24/types"
 import { formatZulu } from "@/lib/utils/tz-format"
 import { normalizeRegistration } from "@/lib/utils/string"
 import { normalizeFlightNumber, suggestedAirport, type FlightGates, type SuggestedAirport } from "./flight-suggest"
+import { TAXI_IN_MIN } from "./taxi"
 import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
 export interface AircraftMovement {
@@ -87,6 +88,16 @@ export function movementOf(f: Fr24Flight): AircraftMovement {
     status,
     arrival: arrivalOf(f),
   }
+}
+
+/**
+ * When the aeroplane is DOWN: its landing, the estimate of one in the air, else
+ * its schedule in, which is at the stand, less the taxi.
+ */
+export function landingMsOf(m: AircraftMovement | null | undefined): number | null {
+  const iso = m && (m.actualArrival ?? (m.status === "airborne" ? m.estimatedArrival : null))
+  const ms = Date.parse(iso || m?.arrival || "")
+  return Number.isFinite(ms) ? ms - (iso ? 0 : TAXI_IN_MIN * 60_000) : null
 }
 
 /**

@@ -109,6 +109,15 @@ legacy passthroughs stay, for an installed app on an older build.
 The server side reads `FR24_PROXY_URL` + `FR24_PROXY_SECRET`
 (`lib/fr24/worker-client.ts`); the secret never reaches a browser.
 
+## The notifications' clock
+
+`triggers.crons` in `wrangler.toml` runs `scheduled` every five minutes: one POST
+to `APP_URL/api/alerts/run` with `x-lookup-secret: PROXY_SECRET`. The app decides
+whether anything is due (`lib/alerts/server.ts`); the Worker is only the clock,
+because the app's host runs a schedule once a day on its plan. An answer that is
+not 200 is an error in the Worker's logs. Deployed before the app has the route
+it is told 404 and nothing happens.
+
 ## Deploy
 
 ### Dashboard (no CLI)

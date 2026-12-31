@@ -133,6 +133,20 @@ const CACHE_TTL = {
 
 export default {
   /**
+   * The clock of the app's notifications (`triggers` in wrangler.toml): the
+   * app's host runs a schedule once a day on its plan. It is told the time and
+   * nothing else; what is due, and to whom, is the app's (`/api/alerts/run`).
+   *
+   * @param {unknown} _event
+   * @param {{ PROXY_SECRET?: string, APP_URL?: string }} env
+   */
+  async scheduled(_event, env) {
+    if (!env.PROXY_SECRET || !env.APP_URL) return
+    const res = await fetch(`${env.APP_URL}/api/alerts/run`, { method: "POST", headers: { "x-lookup-secret": env.PROXY_SECRET }, signal: AbortSignal.timeout(65_000) })
+    if (!res.ok) throw new Error(`/api/alerts/run answered ${res.status}`)
+  },
+
+  /**
    * @param {Request} request
    * @param {{ PROXY_SECRET?: string }} env
    * @param {{ waitUntil(p: Promise<unknown>): void }} ctx

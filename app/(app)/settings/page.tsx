@@ -21,7 +21,7 @@ import { AutoFillSection } from "@/components/settings/auto-fill-section"
 import { CompanyRulesSection } from "@/components/settings/company-rules-section"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
-import { Monitor, Clock, Plane, Palette, Navigation, ChevronRight, NotebookPen, HardDrive } from "lucide-react"
+import { Bell, Monitor, Clock, Plane, Palette, Navigation, ChevronRight, NotebookPen, HardDrive } from "lucide-react"
 import { useAuth } from "@/components/providers/auth-provider"
 import { describeSync, useSyncState } from "@/components/sync-status"
 import { TAB_CONFIG } from "@/components/nav-tab-config"
@@ -30,7 +30,9 @@ import { checkTimesOf } from "@/lib/utils/roster/duty-times"
 import { useDayKey } from "@/hooks/use-day-key"
 import { utcDayOfKey } from "@/lib/utils/date"
 import { HOME_CLOCK } from "@/lib/utils/home-clock"
+import { NotificationsSection } from "@/components/settings/notifications-section"
 import { StorageOfflineSection } from "@/components/settings/storage-offline-section"
+import { pushState } from "@/lib/alerts/client"
 import { useRouter } from "next/navigation"
 import { setNextPageTransition } from "@/lib/layout/page-transition"
 import { cn } from "@/lib/utils"
@@ -39,7 +41,7 @@ import type { DisplayPreferences, AutoFillPreferences } from "@/types/db/stores.
 
 // ─── Data ────────────────────────────────────────────────────
 
-type SectionKey = "appearance" | "logging" | "navigation" | "display" | "autofill" | "duty" | "storage"
+type SectionKey = "appearance" | "logging" | "navigation" | "display" | "autofill" | "duty" | "notifications" | "storage"
 
 interface SectionDef {
   key: SectionKey
@@ -54,11 +56,12 @@ const SECTIONS: SectionDef[] = [
   { key: "display", label: "Display Options", icon: Monitor },
   { key: "autofill", label: "Auto-Fill Fields", icon: Clock },
   { key: "duty", label: "Company Rules", icon: Plane },
+  { key: "notifications", label: "Notifications", icon: Bell },
   { key: "storage", label: "Storage & Offline", icon: HardDrive },
 ]
 
 /** How it looks, how it logs, what the device keeps. */
-const SECTION_GROUPS: SectionKey[][] = [["appearance", "navigation", "display"], ["logging", "autofill", "duty"], ["storage"]]
+const SECTION_GROUPS: SectionKey[][] = [["appearance", "navigation", "display"], ["logging", "autofill", "duty"], ["notifications", "storage"]]
 
 // ─── Detail panel content for each section ──────────────────
 
@@ -307,6 +310,10 @@ export default function SettingsPage() {
   const airline = useAirlineCode()
   const today = utcDayOfKey(useDayKey())
   const name = pickSelfCard(personnel ?? [])?.name || user?.callsign || "Account"
+  const [notifying, setNotifying] = useState(false)
+  useEffect(() => {
+    void pushState().then((s) => setNotifying(s === "on"), () => undefined)
+  }, [selectedId])
   /** Under each section, what it is SET to — never what it is for (the owner, Dec 2026: helper words only where necessary). */
   const summary = useMemo<Record<SectionKey, string>>(() => {
     const { display, logging, autoFill, dutyTimeDefaults, navigation } = preferences
@@ -322,9 +329,10 @@ export default function SettingsPage() {
       display: words([display.useZuluTime ? "UTC" : HOME_CLOCK, display.timeFormat === "12h" && !display.useZuluTime ? "2:30 PM" : display.clockSeparator === "none" ? "1430" : "14:30", { icao: "ICAO", iata: "IATA", both: "ICAO / IATA" }[display.airportIdentifier]]),
       autofill: `${TIME_CATEGORIES.filter((c) => autoFill[c.autoFill]).length} of ${TIME_CATEGORIES.length} on`,
       duty: `${times.report} / ${times.debrief} min`,
+      notifications: notifying ? `${dutyTimeDefaults.aircraftAlertMin} min before report` : "Off",
       storage: describeSync(sync.status, sync.pending),
     }
-  }, [preferences, personnel, airline, today, sync.status, sync.pending])
+  }, [preferences, personnel, airline, today, notifying, sync.status, sync.pending])
 
   // Build detail content for a given section
   const renderSection = useCallback((key: SectionKey) => {
@@ -343,6 +351,8 @@ export default function SettingsPage() {
         return <AutoFillSection />
       case "duty":
         return <CompanyRulesSection />
+      case "notifications":
+        return <NotificationsSection />
       case "storage":
         return <StorageOfflineSection />
       default:

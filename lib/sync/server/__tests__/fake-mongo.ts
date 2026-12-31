@@ -38,6 +38,8 @@ function matches(doc: Doc, query: Doc): boolean {
       for (const [op, arg] of Object.entries(cond as Doc)) {
         if (op === "$gt" && !(value !== undefined && cmp(value, arg) > 0)) return false
         if (op === "$lt" && !(value !== undefined && cmp(value, arg) < 0)) return false
+        if (op === "$gte" && !(value !== undefined && cmp(value, arg) >= 0)) return false
+        if (op === "$lte" && !(value !== undefined && cmp(value, arg) <= 0)) return false
         if (op === "$in" && !(arg as unknown[]).some((a) => eq(a, value))) return false
         if (op === "$ne" && eq(value, arg)) return false
         if (op === "$exists" && (value !== undefined) !== arg) return false
@@ -111,6 +113,18 @@ export class FakeCollection {
   }
   async updateOne(filter: Doc, update: Doc, opts: { upsert?: boolean } = {}) {
     await this.findOneAndUpdate(filter, update, opts)
+  }
+  async deleteOne(filter: Doc) {
+    await this.bulkWrite([{ deleteOne: { filter } }])
+  }
+  async deleteMany(filter: Doc) {
+    await this.bulkWrite([{ deleteMany: { filter } }])
+  }
+  async distinct(key: string) {
+    return [...new Set(this.docs.map((d) => d[key]))]
+  }
+  async countDocuments(query: Doc) {
+    return this.docs.filter((d) => matches(d, query)).length
   }
   async insertMany(docs: Doc[]) {
     for (const d of docs) this.docs.push({ _id: new ObjectId(), ...clone(d) })
