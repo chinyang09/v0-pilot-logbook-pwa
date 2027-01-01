@@ -228,7 +228,7 @@ export function SelectRow<T extends string>({
       className="row-divider relative flex w-full items-center justify-between px-4 py-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-default"
     >
       <RowLabel label={label} description={description} disabled={disabled} wraps />
-      <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
+      <span className={cn("flex min-w-0 shrink items-center gap-1 text-muted-foreground max-[350px]:max-w-[60%] max-[350px]:shrink-0", description && "max-w-[55%]")}>
         {/* What is chosen is a VALUE, in ink, as what is typed is; only a hint is quiet. */}
         <span className={cn("truncate", !disabled && selected?.label && "text-foreground")}>{selected?.label || "Select"}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />
@@ -258,9 +258,9 @@ export function ReadOnlyRow({ label, value, sub, tone }: { label: string; value?
 }
 
 /** One more of what a section lists: its last row, the whole of it the button. */
-export function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="row-divider flex min-h-14 w-full items-center justify-center gap-1.5 px-4 text-[15px] font-medium text-primary outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <button type="button" onClick={onClick} disabled={disabled} className="row-divider flex min-h-14 w-full items-center justify-center gap-1.5 px-4 text-[15px] font-medium text-primary outline-none disabled:opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
       <Plus className="h-4 w-4 shrink-0" aria-hidden />
       {label}
     </button>

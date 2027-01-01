@@ -16,7 +16,7 @@ import { usePreferences } from "@/components/providers/preferences-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useExperience } from "@/hooks/data/use-experience"
 import { takeAskedPeriod, useDashboardPeriod } from "@/hooks/use-dashboard-period"
-import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
@@ -98,12 +98,14 @@ export default function SummaryPage() {
     [saveBefore, setSelectedId],
   )
 
+  // Nothing logged, and nothing to choose.
+  const nothing = flights.length === 0 && before.length === 0
   const syncDetailPanel = useCallback(() => {
     if (creatingRef.current) {
       if (selectedId === NEW_SENTINEL || selectedId === creatingRef.current.sel) return
       creatingRef.current = false
     }
-    if (!selectedId) return setDetailContent(null)
+    if (!selectedId) return setDetailContent(nothing ? NOTHING_TO_SELECT : null)
     if (isLoading) return
     if (selectedId === UNSIGNED_KEY) return setDetailContent(<UnsignedPanel experience={experience} onOpenFlight={setSelectedId} />)
     if (selectedId.startsWith("type:")) {
@@ -140,7 +142,7 @@ export default function SummaryPage() {
         />
       </div>,
     )
-  }, [selectedId, isLoading, experience, before, overlap, saveEntry, deleteEntry, openSpan, resolved.columnLabel, isDesktop, setDetailContent, setSelectedId])
+  }, [selectedId, isLoading, nothing, experience, before, overlap, saveEntry, deleteEntry, openSpan, resolved.columnLabel, isDesktop, setDetailContent, setSelectedId])
 
   useEffect(() => {
     syncDetailPanel()

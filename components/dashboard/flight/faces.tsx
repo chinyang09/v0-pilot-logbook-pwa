@@ -1455,7 +1455,7 @@ export function CardTable({ rows, inlineSub = false }: { rows: CardRow[]; inline
       {rows.map((r, i) => (
         <div key={r.label} className={cn("flex break-inside-avoid items-baseline justify-between gap-4 py-1.5", i < rows.length - 1 && "border-b border-border/50")}>
           <dt className="shrink-0 text-[13px] text-muted-foreground">{r.label}</dt>
-          <dd className={cn("min-w-0 text-right", inlineSub && "flex items-baseline justify-end gap-2")}>
+          <dd className={cn("min-w-0 text-right", inlineSub && "flex flex-wrap-reverse items-baseline justify-end gap-x-2")}>
             {inlineSub && r.sub && <span className="truncate text-[11px] text-muted-foreground" suppressHydrationWarning>{r.sub}</span>}
             <TimeTap at={r.at} label={r.label} className={cn(inlineSub && "shrink-0")}>
               <span
@@ -1840,7 +1840,7 @@ function OpenFlight({ brief, i, openFlight }: { brief: FlightBrief; i: number; o
       type="button"
       onClick={() => openFlight(f.id)}
       aria-label={`Open ${f.flightNumber || "flight"}`}
-      className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2 @max-[13rem]/ac:pl-2"
+      className="control-surface grow-hit flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors max-[350px]:pl-2 @max-[13rem]/ac:pl-2"
     >
       <span className="max-[350px]:hidden @max-[13rem]/ac:hidden">Open</span>
       <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />

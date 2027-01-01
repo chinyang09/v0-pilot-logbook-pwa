@@ -316,7 +316,7 @@ export function AircraftNewForm({
   const formContent = (
     <>
       {!selectMode && (
-        <div className="mb-4 flex justify-center">
+        <div className="mb-6">
           <SegmentedTabs tabs={ADD_MODES} value={mode} onChange={setMode} />
         </div>
       )}
@@ -524,7 +524,7 @@ export function AircraftNewForm({
 
   return (
     <PageContainer flat title="New Aircraft">
-      <div className="px-panel pt-4">{formContent}</div>
+      <div className="px-panel pt-3">{formContent}</div>
     </PageContainer>
   )
 }

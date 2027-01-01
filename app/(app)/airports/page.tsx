@@ -709,7 +709,7 @@ export default function AirportsPage() {
       mainRef={scrollContainerCallbackRef}
     >
       <div>
-        <div className="px-panel pt-4">
+        <div className="px-panel pt-3">
           {/* Non-virtualized content above the virtual list */}
           <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (favoriteAirports.length > 0 || recentAirports.length > 0) ? "pb-6" : undefined}>
             {!debouncedSearchQuery.trim() && (

@@ -723,7 +723,7 @@ export default function AircraftPage() {
         </div>
       ) : (
         <div>
-          <div className="px-panel pt-4">
+          <div className="px-panel pt-3">
             {/* Non-virtualized content above the virtual list */}
             <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (showFavorites || showRecentlyUsed) ? "pb-6" : undefined}>
               {!debouncedSearchQuery.trim() && (

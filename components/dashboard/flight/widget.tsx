@@ -280,7 +280,7 @@ function CardTitle({
             title={a.label}
             aria-busy={a.busy || undefined}
             disabled={a.online && offline}
-            className="control-surface -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground disabled:opacity-50"
+            className="control-surface grow-hit -my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground disabled:opacity-50"
           >
             {a.icon}
           </button>
@@ -294,7 +294,7 @@ function CardTitle({
             onClick={a.run}
             aria-label={a.short ? a.label : undefined}
             className={cn(
-              "control-surface -my-1 flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-3 pr-2 text-[13px] font-medium",
+              "control-surface grow-hit -my-1 flex h-8 shrink-0 items-center gap-0.5 rounded-full pl-3 pr-2 text-[13px] font-medium",
               a.primary ? "control-surface-primary" : "text-foreground",
             )}
           >
@@ -309,7 +309,7 @@ function CardTitle({
           type="button"
           onClick={onCollapse}
           aria-label={`Collapse ${title}`}
-          className="control-surface -my-1 -mr-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground"
+          className="control-surface grow-hit -my-1 -mr-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground"
         >
           <Minimize2 className="h-3.5 w-3.5" />
         </button>
@@ -335,7 +335,7 @@ function PhotoAction({ action: a, onPhoto }: { action: WidgetAction; onPhoto: (f
         onPointerDown={() => warmOCR()}
         onKeyDown={keyOpens(cameraId)}
         className={cn(
-          "control-surface -my-1 flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[13px] font-medium min-[390px]:pr-3",
+          "control-surface grow-hit -my-1 flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[13px] font-medium min-[390px]:pr-3",
           a.primary ? "control-surface-primary" : "text-foreground",
         )}
       >

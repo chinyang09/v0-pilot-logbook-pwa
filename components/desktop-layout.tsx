@@ -32,7 +32,7 @@ import { usePushShift } from "@/hooks/use-push-shift"
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt"
 import { usePageActions } from "@/hooks/use-page-actions"
 import { mutate } from "swr"
-import { CACHE_KEYS } from "@/hooks/data"
+import { CACHE_KEYS, useFlights } from "@/hooks/data"
 import { syncService } from "@/lib/sync"
 import { findVisibleScrollTarget, scrollHome, TAB_RESELECT_EVENT } from "@/lib/utils/scroll"
 import { EdgeSwipeBack } from "@/components/edge-swipe-back"
@@ -160,10 +160,16 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
           {detailContent}
         </div>
       ) : (
-        <NothingOpen says={!isLogbook && detailContent ? null : detailPlaceholder(pathname)} />
+        <NothingOpen says={isLogbook ? <LogbookNothingOpen /> : detailContent ? null : detailPlaceholder(pathname)} />
       )}
     </div>
   )
+}
+
+/** Beside an empty logbook there is nothing to select, and it was asked for. */
+function LogbookNothingOpen() {
+  const { flights } = useFlights()
+  return flights.length > 0 ? detailPlaceholder("/logbook") : null
 }
 
 /** The panel with nothing in it: on the band's colour, as what opens there stands on. */

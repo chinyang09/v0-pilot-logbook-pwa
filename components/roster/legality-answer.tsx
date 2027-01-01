@@ -92,8 +92,11 @@ function ProblemRow({ problem: p, clock, day, span }: AnswerWords & { problem: L
 
 /** What a pilot reads back to crewing. */
 function DutyFigures({ title, duty: { block, rest, next, daysOn, runsOn, sectors }, clock, day, sameDay, span }: AnswerWords & { title: string; duty: AskedResult }) {
-  const restText = (r: NonNullable<AskedResult["rest"]>) =>
-    `${span(Math.max(0, r.minutes))} · Min ${r.requiredMinutes !== null ? restMinimumText({ requiredMinutes: r.requiredMinutes, minimumMinutes: r.minimumMinutes, withNight: r.withNight ?? false }, span) : "—"}`
+  const restOf = (r: NonNullable<AskedResult["rest"]>) => ({
+    value: span(Math.max(0, r.minutes)),
+    sub: `Min ${r.requiredMinutes !== null ? restMinimumText({ requiredMinutes: r.requiredMinutes, minimumMinutes: r.minimumMinutes, withNight: r.withNight ?? false }, span) : "—"}`,
+    tone: r.compliant === false ? ("over" as const) : null,
+  })
   return (
     <FormSection title={title}>
       {runsOn.length > 0 && <ReadOnlyRow label="Sectors" value={String(sectors)} />}
@@ -103,8 +106,8 @@ function DutyFigures({ title, duty: { block, rest, next, daysOn, runsOn, sectors
           {block.fdpLimitMs !== null && <ReadOnlyRow label="Latest In" value={`${clock(block.fdpLimitMs)}${sameDay(block.fdpLimitMs, block.startMs) ? "" : ` · ${day(block.fdpLimitMs)}`}`} />}
         </>
       )}
-      {rest && <ReadOnlyRow label="Rest Before" value={restText(rest)} tone={rest.compliant === false ? "over" : null} />}
-      {next?.restBefore && <ReadOnlyRow label={`Rest to ${dutyName(next)}`} value={restText(next.restBefore)} tone={next.restBefore.compliant === false ? "over" : null} />}
+      {rest && <ReadOnlyRow label="Rest Before" {...restOf(rest)} />}
+      {next?.restBefore && <ReadOnlyRow label={`Rest to ${dutyName(next)}`} {...restOf(next.restBefore)} />}
       <ReadOnlyRow label="Days On in a Row" value={`${daysOn} · Max ${MAX_CONSECUTIVE_WORK_DAYS}`} tone={daysOn > MAX_CONSECUTIVE_WORK_DAYS ? "over" : null} />
     </FormSection>
   )

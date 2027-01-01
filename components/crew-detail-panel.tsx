@@ -54,7 +54,7 @@ export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCa
   const canSave = !!formData.name.trim()
   return (
     <DetailFormPanel
-      title={isNew ? "New Crew Member" : crew?.name || "Crew Member"}
+      title={isNew ? "New Crew" : crew?.name || "Crew Member"}
       dirty={isDirty}
       canSave={canSave}
       saving={isSaving}

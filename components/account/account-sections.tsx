@@ -15,7 +15,6 @@ import { useCallback, useState, type ReactNode } from "react"
 import dynamic from "next/dynamic"
 import {
   Check,
-  CheckCircle2,
   Copy,
   Fingerprint,
   KeyRound,
@@ -23,7 +22,6 @@ import {
   LogOut,
   MoreVertical,
   Pencil,
-  Plus,
   QrCode,
   Share,
   Trash2,
@@ -36,10 +34,10 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
+import { ActionRow } from "@/components/ui/action-row"
+import { AddRow, SettingsRow } from "@/components/ui/settings-row"
 import { Disclosure } from "@/components/ui/disclosure"
-import { Input } from "@/components/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
-import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { appAlert } from "@/lib/utils/app-alert"
 import { base64URLDecode, base64URLEncode } from "@/lib/auth/shared/base64url"
@@ -79,6 +77,27 @@ function useCopy() {
     }
   }, [])
   return { copiedKey, copy }
+}
+
+/** A passkey, or a device signed in: what it is, whether it is this one, and since when. */
+function DeviceRow({ icon, name, here, sub, busy }: { icon: ReactNode; name: string; here: boolean; sub: string; busy: boolean }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+      <span className="shrink-0 text-muted-foreground [&_svg]:h-5 [&_svg]:w-5">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="truncate">{name}</p>
+          {here && (
+            <Badge variant="secondary" className="shrink-0 text-xs">
+              This device
+            </Badge>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">{sub}</p>
+      </div>
+      {busy && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />}
+    </div>
+  )
 }
 
 // ─── Profile ────────────────────────────────────────────────
@@ -205,7 +224,7 @@ function ProfileSection() {
           <div className={PROFILE_ROW}>
             <span className="text-foreground">Callsign</span>
             <div className="-mr-2 flex items-center gap-1">
-              <span className="text-muted-foreground">{profile?.callsign || user?.callsign}</span>
+              <span className="text-foreground">{profile?.callsign || user?.callsign}</span>
               <Button
                 variant="ghost"
                 size="icon"
@@ -220,72 +239,44 @@ function ProfileSection() {
 
           {/* The app's disclosure: its height at once, its content fading in.
               Both of these animated their height, a layout on every frame. */}
-          <Disclosure open={isEditingCallsign}>
+          <Disclosure open={isEditingCallsign} className={isEditingCallsign ? "row-divider" : undefined}>
             {isEditingCallsign && (
+                <>
+                <SettingsRow label="New Callsign" value={newCallsign} onChange={setNewCallsign} placeholder="Required" swipeToClear={false} />
                 <div className="space-y-4 px-4 py-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="new-callsign" className="text-xs text-muted-foreground">New Callsign</Label>
-                    <Input
-                      id="new-callsign"
-                      value={newCallsign}
-                      onChange={(e) => setNewCallsign(e.target.value)}
-                      placeholder="Enter new callsign"
-                      autoComplete="off"
-                      className="h-9"
-                    />
-                  </div>
-
-                  {/* Primary: authorize with a passkey (works even if the
-                      authenticator was lost). */}
-                  <Button
-                    className="w-full"
-                    size="sm"
-                    onClick={handleChangeCallsignPasskey}
+                  {/* First a passkey: it works with the authenticator lost. */}
+                  <ActionRow
+                    primary
+                    label="Save With Passkey"
+                    icon={isPasskeyVerifying ? <Loader2 className="animate-spin" /> : <Fingerprint />}
+                    onClick={() => void handleChangeCallsignPasskey()}
                     disabled={!newCallsign.trim() || isPasskeyVerifying || isChangingCallsign}
-                  >
-                    {isPasskeyVerifying ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <Fingerprint className="h-4 w-4 mr-2" />
-                    )}
-                    Verify With Passkey & Save
-                  </Button>
+                  />
 
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <span className="w-full border-t border-border/60" />
-                    </div>
-                    <div className="relative flex justify-center text-[13px]">
-                      <span className="px-2 bg-card text-muted-foreground">or use authenticator code</span>
-                    </div>
+                  <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    or an authenticator code
+                    <span className="h-px flex-1 bg-border" />
                   </div>
 
-                  <div className="space-y-2">
-                    <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} aria-label="6-digit code">
-                      <InputOTPGroup>
-                        <InputOTPSlot index={0} />
-                        <InputOTPSlot index={1} />
-                        <InputOTPSlot index={2} />
-                        <InputOTPSlot index={3} />
-                        <InputOTPSlot index={4} />
-                        <InputOTPSlot index={5} />
-                      </InputOTPGroup>
-                    </InputOTP>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={handleChangeCallsignTotp}
-                      disabled={!newCallsign.trim() || totpCode.length !== 6 || isChangingCallsign || isPasskeyVerifying}
-                    >
-                      {isChangingCallsign && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                      Save With Code
-                    </Button>
-                  </div>
+                  <InputOTP maxLength={6} value={totpCode} onChange={setTotpCode} aria-label="6-digit code">
+                    <InputOTPGroup className="w-full">
+                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                        <InputOTPSlot key={n} index={n} className="h-11 flex-1 border-foreground/20 text-base" />
+                      ))}
+                    </InputOTPGroup>
+                  </InputOTP>
+                  <ActionRow
+                    label="Save With Code"
+                    icon={isChangingCallsign ? <Loader2 className="animate-spin" /> : undefined}
+                    onClick={() => void handleChangeCallsignTotp()}
+                    disabled={!newCallsign.trim() || totpCode.length !== 6 || isChangingCallsign || isPasskeyVerifying}
+                  />
 
                   {callsignError && <p className="text-sm text-destructive">{callsignError}</p>}
                   {callsignSuccess && <p className="text-sm text-status-valid">{callsignSuccess}</p>}
                 </div>
+                </>
             )}
           </Disclosure>
 
@@ -296,14 +287,14 @@ function ProfileSection() {
               onClick={() => copy(profile?.userId || user?.userId || "", "userId")}
               // A 20px line of text is the whole target; the invisible
               // extension takes it to ~44px tall without moving the row.
-              className="relative flex items-center gap-1.5 min-w-0 text-muted-foreground hover:text-foreground transition-colors after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
+              className="relative flex items-center gap-1.5 min-w-0 text-foreground after:absolute after:-inset-y-3 after:inset-x-0 after:content-['']"
               aria-label="Copy User ID"
             >
               <span className="truncate">{profile?.userId || user?.userId}</span>
               {copiedKey === "userId" ? (
                 <Check className="h-3.5 w-3.5 shrink-0 text-status-valid" />
               ) : (
-                <Copy className="h-3.5 w-3.5 shrink-0" />
+                <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               )}
             </button>
           </div>
@@ -312,7 +303,7 @@ function ProfileSection() {
           <div className={PROFILE_ROW}>
             <span className="text-foreground">Member Since</span>
             {profile?.createdAt ? (
-              <span className="text-muted-foreground">{formatDate(profile.createdAt)}</span>
+              <span className="text-foreground">{formatDate(profile.createdAt)}</span>
             ) : isLoading ? (
               <Skeleton className="h-4 w-24" />
             ) : (
@@ -322,7 +313,7 @@ function ProfileSection() {
           </div>
           {/* TOTP is mandatory at sign-up, so an "Enabled" chip is redundant —
               this row is just the re-add affordance. */}
-          <div className={PROFILE_FACT}>
+          <div className={totpReveal ? PROFILE_ROW : PROFILE_FACT}>
             <span className="text-foreground">Authenticator (2FA)</span>
             <Button
               variant="outline"
@@ -516,7 +507,6 @@ function PasskeysSection() {
   return (
     <ReadingPanel title="Passkeys">
       <FormSection>
-        <div className="py-1">
           {isLoading && !profile && (
             <div className="flex items-center gap-3 py-2 px-4">
               <Skeleton className="h-4 w-4 rounded-full" />
@@ -545,49 +535,21 @@ function PasskeysSection() {
                   },
                 ]}
               >
-                <div className="flex items-center gap-3 px-4 py-3">
-                  <KeyRound className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{pk.name}</p>
-                      {isThisDevice && (
-                        <Badge variant="secondary" className="text-xs shrink-0">This device</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {pk.backedUp ? "Synced · " : ""}Added {formatDate(pk.createdAt)}
-                    </p>
-                  </div>
-                  {removingPasskey === pk.credentialId && (
-                    <Loader2 className="h-4 w-4 animate-spin ml-auto text-muted-foreground" />
-                  )}
-                </div>
+                <DeviceRow
+                  icon={<KeyRound />}
+                  name={pk.name}
+                  here={isThisDevice}
+                  sub={`${pk.backedUp ? "Synced · " : ""}Added ${formatDate(pk.createdAt)}`}
+                  busy={removingPasskey === pk.credentialId}
+                />
               </SwipeableCard>
             )
           })}
 
-          <div className="px-4 pt-3 pb-2 space-y-2">
-            {addPasskeyError && <p className="text-sm text-destructive">{addPasskeyError}</p>}
-
-            {/* Only offer to add a passkey when THIS device doesn't have one.
-                Otherwise confirm the device is already secured. */}
-            {thisDeviceHasPasskey ? (
-              <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-status-valid" />
-                This device has a passkey
-              </p>
-            ) : (
-              <Button variant="outline" size="sm" onClick={handleAddPasskey} disabled={isAddingPasskey}>
-                {isAddingPasskey ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4 mr-2" />
-                )}
-                Add Passkey for This Device
-              </Button>
-            )}
-          </div>
-        </div>
+          {addPasskeyError && <p className="px-4 py-3 text-sm text-destructive">{addPasskeyError}</p>}
+          {/* Offered only where THIS device has none; the badge above says which is its. */}
+          {!profile && !isLoading && <p className="flex min-h-14 items-center px-4 text-muted-foreground">Unavailable</p>}
+          {profile && !thisDeviceHasPasskey && <AddRow label={isAddingPasskey ? "Adding…" : "Add Passkey for This Device"} disabled={isAddingPasskey} onClick={() => void handleAddPasskey()} />}
       </FormSection>
     </ReadingPanel>
   )
@@ -640,7 +602,6 @@ function SessionsSection() {
   return (
     <ReadingPanel title="Active Sessions">
       <FormSection>
-        <div className="py-1">
           {isLoading && sessions.length === 0 && (
             <div className="flex items-center gap-3 py-2 px-4">
               <Skeleton className="h-4 w-4 rounded" />
@@ -668,32 +629,19 @@ function SessionsSection() {
                   },
                 ]}
               >
-                <div className="flex items-center gap-3 px-4 py-3">
-                  <DeviceIcon className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{deviceName}</p>
-                      {session.isCurrent && (
-                        <Badge variant="secondary" className="text-xs shrink-0">This device</Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Active {formatRelativeTime(session.lastAccessedAt)} · Since {formatDate(session.createdAt)}
-                    </p>
-                  </div>
-                  {revokingToken === session.id && (
-                    <Loader2 className="h-4 w-4 animate-spin ml-auto text-muted-foreground" />
-                  )}
-                </div>
+                <DeviceRow
+                  icon={<DeviceIcon />}
+                  name={deviceName}
+                  here={session.isCurrent}
+                  sub={`Active ${formatRelativeTime(session.lastAccessedAt)} · Since ${formatDate(session.createdAt)}`}
+                  busy={revokingToken === session.id}
+                />
               </SwipeableCard>
             )
           })}
           {!isLoading && sessions.length === 0 && (
-            <p className="text-sm text-muted-foreground px-4 py-2">
-              {failed ? "Unavailable" : "None"}
-            </p>
+            <p className="flex min-h-14 items-center px-4 text-muted-foreground">{failed ? "Unavailable" : "None"}</p>
           )}
-        </div>
       </FormSection>
     </ReadingPanel>
   )
@@ -703,11 +651,11 @@ function SessionsSection() {
 
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <div className="row-divider flex items-center gap-3 px-4 py-3">
+    <div className="row-divider flex min-h-14 items-center gap-3 px-4 py-2.5">
       <div className="flex items-center justify-center h-6 w-6 rounded-full bg-muted text-xs font-bold shrink-0 text-muted-foreground">
         {n}
       </div>
-      <p className="flex items-center gap-1.5 text-sm">{children}</p>
+      <p className="text-[15px] leading-snug">{children}</p>
     </div>
   )
 }

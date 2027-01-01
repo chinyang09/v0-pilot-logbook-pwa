@@ -744,7 +744,7 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
         aria-pressed={isSel}
         onClick={() => toggle(key)}
         className={cn(
-          "-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-md px-1 py-1 text-left transition-[opacity,background-color]",
+          "-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-1.5 rounded-md px-1 py-1.5 text-left transition-[opacity,background-color]",
           isSel && "bg-muted",
           selected !== null && !isSel && "opacity-35",
         )}
@@ -753,7 +753,7 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
           {name}
         </span>
         <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground max-[350px]:max-w-[6.5rem]" suppressHydrationWarning>{sub}</span>
-        <span className={cn("w-12 shrink-0 text-right text-[13px] font-semibold tabular-nums", tone(state))}>
+        <span className={cn("w-11 shrink-0 text-right text-[13px] font-semibold tabular-nums", tone(state))}>
           <span data-morph={`cur-fig-${key}`}>{figure}</span>
         </span>
       </button>
