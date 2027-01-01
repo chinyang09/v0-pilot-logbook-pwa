@@ -405,6 +405,11 @@ function AppShellContent({ children }: AppShellProps) {
   useEffect(() => {
     if (!showMobileOverlay) setDetailOverlayCovers(false)
   }, [showMobileOverlay])
+  // Back before its last leave had ended: a slide along the tab bar hides the
+  // one that goes with it (`KeepAlivePages`).
+  useLayoutEffect(() => {
+    if (showMobileOverlay && overlayPanelRef.current) overlayPanelRef.current.style.visibility = ""
+  }, [showMobileOverlay])
   // A repeat tap on the chosen tab: a phone's open detail closes first (the
   // tab's first screen), then the page goes home (design audit, Dec 2026).
   useEffect(() => {
@@ -651,6 +656,7 @@ function AppShellContent({ children }: AppShellProps) {
         <FreezeDetailPanel frozen={!showMobileOverlay}>
         <div
           ref={overlayPanelRef}
+          data-detail-overlay
           // Below the install banner (a browser tab only), like the rest of
           // the shell: `inset-0` slid the overlay's header under it.
           className={cn(
@@ -706,7 +712,10 @@ function AppShellContent({ children }: AppShellProps) {
               </div>
             </div>
           </div>
-          <DetailSlot host={detailHost} />
+          {/* The item a slide along the tab bar moves (`TabSlideSheet`). */}
+          <div data-detail-item className="h-full">
+            <DetailSlot host={detailHost} />
+          </div>
           <SheetCorners slot="detail" />
           {showMobileOverlay && <EdgeSwipeBack target={overlayPanelRef} onBack={backFromDetail} />}
         </div>

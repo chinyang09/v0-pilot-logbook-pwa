@@ -78,7 +78,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/ocr/__tests__/` | both OCR screenshot layouts from synthetic boxes, the engine's plumbing with stand-in models (boxes, CTC decode, the keypad never recognised), device-first routing with the server as the backstop, and SEVEN REAL MCDU PHOTOS (`fixtures/mcdu/`) — what the engine actually reads from each, on the server AND on the device, every slot checked; `OCR_ENGINE=1 pnpm test` runs the photos through the real server engine (`OCR_FIXTURE_WRITE=1` re-pins the reads) |
 | `lib/briefing/__tests__/` | the MCDU INIT A / INIT B pages slot by slot off both real OFPs (INIT B's computed TRIP, TOW / LW and EXTRA green), NOTAM titles; NOTAM and INTAM text reflowed off the real package (`notam-text.test.ts` — the printer's line breaks joined, items / labels / rules kept, the title not repeated, no word ever lost, keywords marked); an alternate's TAF over its window (`alternate-wx.test.ts` — TEMPO TS a caution, below its own minima unsuitable, light rain unnamed); the company's BRIEFING PDF read off FOUR REAL packages (`fixtures/tr4*.pages.json`, `tr552-*`, `tr125-*` — two plans in one PDF, stepped levels, navaids on the route (`fixtures/tr4*.pages.json`, `tr552-*` — the PDFs' text lines, phone numbers and names redacted; TR552's route wraps onto a second line): sections, the flight, fuel, weights, alternates, SID/STAR, the nav log, OptiClimb, weather, every NOTAM (70 / 54) and INTAM, the owner's own journal card reproduced figure by figure, the FIR crossings; the NOTAM register — a re-issue under a new number or new dates is the same NOTAM, the flag never touched by an import, new / seen / flagged; preparing before the brief (`prep.test.ts` — the way out's bulletin read for the way back; the starting point the newest on the route before the flight, TR438 dressed as next week's with its lapsed NOTAMs dropped, the top up naming what a week changed and never the aeroplane or fuel); a REVISED plan over the one held (`revision.test.ts`, the real TR124 package holding OFP 3 on 9V-NCH and OFP 4 on 9V-NCA — every changed figure off both prints, a mis-read copy, an older PDF, what the import says); the OFP's aeroplane (`aircraft.test.ts` — a blank filled, a different one asked about and never written) |
 | `lib/briefing/__tests__/note-layout.test.ts`, `note-places.test.ts` | a note laid out to read, on the owner's own notes: every piece where it says it is in the text, no word lost, the runway lit; notes by place — out, back, airport, the next flown first — and the search over them |
-| `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested |
+| `lib/pwa/__tests__/sw-assets.test.ts` | the service worker's own reading of the files a page names (`assetsOf`, run out of `sw.js`): a page's code under `app/(app)/`, `[id]` spelled as it is requested. `sw-push.test.ts`: the words shown, however they were sent |
 | `lib/briefing/__tests__/plain.test.ts` | a bulletin in plain words, no figure of a real package lost; what it asks of the crew, never a list of what not to use without its NOT; a slot, opening hours, a runway's opening, a caution for the runway planned; an airport shut when the flight is now expected there |
 | `lib/briefing/__tests__/note-typing.test.ts` | typing a note: the runways offered, pasted text; a line that may have lapsed; two of the pilot's notes that disagree on one SID; a frequency kept on another route, flown either way |
 | `lib/briefing/__tests__/another-day.test.ts` | another day's package and whose flight it prepares, what there is on one runway, the descent where the filed steps begin, the call after take-off |
@@ -94,7 +94,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
 | `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one left unsigned, a send repeated after a lost answer, a drawing that is not one; one signed with changes kept off the flight, declined, what is no figure refused, what follows a change; what the pilot is told |
-| `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service; when the flight card says it (`alert-leg.test.ts`) |
+| `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service; what an iPad is sent, and for how long it waits; when the flight card says it (`alert-leg.test.ts`) |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/haptics.test.ts`, `dashboard-aggregate.test.ts` | a press felt once, on the lift where the page may not vibrate yet, the pilot's level, the test; the 90-day recency, a type and an engine class however the tail is spelled |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
@@ -2097,7 +2097,8 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
 - **The runway is a tap** (`RunwayChoice`, `runwayEnds`): the arrival airport's
   own ends, off the geometry the device keeps. On a leg this pilot flew with no
   approach yet a tap writes the ILS and its runway; on one added with its
-  runway blank, the runway. An airport it does not know: typed, as before.
+  runway blank, the runway. An airport it does not know: typed, as before. One
+  shut as the flight landed (`useRunwaysShut`) is struck through, still a tap.
 - **The signature is a row**, not a section to open first. It keeps the figures
   it was put to (`FlightSignature.certified`, `lib/utils/signed-figures.ts`, 27
   Dec 2026: of the owner's 33 signed sectors eight had their number, times or PF
@@ -2151,6 +2152,8 @@ our report time". A push, so it comes with the app closed.
 | said on the duty | off, nothing on the flight it was for said so (the owner's two devices, the evening it was made). The first leg's card says it from a day before the line (`AlertLeg`, `alert-leg.tsx`): "Not landed by 0615Z? **Alert Me**", one tap; on, "Alert if not landed by 0615Z". Gone once the line has passed, the aircraft is down or the flight has left; nothing where the device cannot have it or has been told no |
 | device | on and off is each device's (`pushSubscriptions`, one row an address; `keepPush` registers it again once a day), off at sign-out, and dropped when its session is ended from another. Only the browsers' own push hosts are posted to (`PUSH_HOSTS`). The signing key is made on first use and kept in `appSecrets` |
 | the worker | `push` and `notificationclick` in `sw.js`; a tap brings the app forward as it stands. An older worker cannot show one, so turning them on asks it first (`CAN_NOTIFY`: "Update the app first"). On an iPhone or iPad only the installed app has them |
+| an iPhone or iPad (1 Jan 2027, "will it work on ipad with app in the background or closed") | sent DECLARATIVELY (`messageFor`, `web_push: 8030`, `mutable`): the worker is still asked first, and where it does not run (Safari clears the storage of an app long unopened, its worker with it) the system shows the same words. The event then carries `notification`, not `data`. Only to a device whose worker said it reads one (`CAN_NOTIFY` answers 2; kept as `declarative` on the row) |
+| out of reach | the push service holds it until the departure, and one a flight (`topic`): a phone back from no signal gets the newest. It was dropped after 30 minutes, already counted as told |
 
 **A late inbound is read by the same turn** (`turnAt`): the deck gave an
 aeroplane 30 minutes from landing to OUT, so TR119 down at 0651 for 0800 was "on
@@ -4135,9 +4138,11 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
 - **Why nothing was felt** (31 Dec 2026, the owner's second report; read off
   Chromium's and Android's own source). The page can only ask for LENGTH: one
   pulse at the phone's default strength, tagged as MEDIA. A Pixel's motor takes
-  6–8 ms to start and turns about once every 6 ms, so 14 ms was two turns. Now
-  30 / 45 / 70, or Light (14 / 20 / 30) or Strong (50 / 70 / 110: past 50 ms the
-  Pixel plays its long effect).
+  6–8 ms to start and turns about once every 6 ms; 6 was not felt. At
+  30 / 45 / 70 it was felt, "a tad too much", then "I want the shortest vibration
+  for the tick and strength be the least" (1 Jan 2027). A pulse this short never
+  reaches full swing, so the shortest IS the weakest: Light, the DEFAULT, is
+  12 / 16 / 24, Medium 16 / 22 / 32, Strong 24 / 34 / 50.
 - **The phone can refuse, and does not say so** (`vibrate()` still answers
   true): ringer on Silent (Chrome's rule: a native app still ticks), Battery
   Saver, Media vibration off. So Settings › Display Options › On This Device has
@@ -5460,6 +5465,14 @@ off the owner's recording: 49px behind at 600px/s —, kept between the first
   menu), so holding a tab and letting go did nothing (the owner's video, Dec
   2026). A plain tap never starts the slide (10px slop), and
   a capture-phase guard swallows the drag's synthesised click.
+  **What slides is what is ON SCREEN** (1 Jan 2027, the owner's video: with a
+  flight open the form stood still, the icons drawn over it, while the list
+  under it moved, and on release the form came back over the next page): the
+  phone's open detail (`[data-detail-item]` in `[data-detail-overlay]`), else
+  the page, with the Flight Deck's open card beside it (`[data-deck-card]`, the
+  tiles under it hidden). A page on no tab of the bar goes as the slide begins.
+  The blank sheet is the ground it began on (`data-slide-flat`): a menu or a
+  form has no sheet, and flashed a lighter one.
 - **A TAP crossfades the highlight, IN PLACE, from the PRESS** (`BarHighlight`,
   measured off the owner's video, Dec 2026): on the press a faint capsule
   grows in on the pressed tab at 70% of it (`PRESS_SCALE`, 110ms; on the tab
@@ -6192,6 +6205,8 @@ without asking: the page they were on BEFORE opening Feedback
 (`NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA`), the user agent, the screen, installed
 or not.
 
+- **Left half written, it says so**: "Report not sent · Send" (`DetailFormPanel`'s
+  `unsaved` / `onKeep`), as a form with a Save does.
 - **Written offline, sent later.** A report the server cannot take now
   (offline, 5xx) waits in a per-pilot OUTBOX in localStorage and goes on the
   next `online`, app start or Feedback visit (`flushOutbox`, one at a time).
@@ -8187,6 +8202,10 @@ improvements, 2 cuts). What a new surface owes:
   (`bg-secondary/50`) 80ms after touch-down (a scroll never flashes it), kept
   ~140ms after a quick tap so it is seen, and under a hold a 98% ease from
   150ms (`.logbook-card-press`). Written onto the DOM, never into state.
+- **A lit tab is not always the page on screen**: Logbook is lit on Currencies,
+  FDP and Discrepancies, Flight Deck on the Summary. A tap there GOES to it
+  (`atHome`, nav-pill.tsx); only on its own page is it the repeat tap below. It
+  did nothing at all until 1 Jan 2027.
 - **"Home" is where the pilot wants to go.** The header tap and a repeat tap
   on the chosen tab (`TAB_RESELECT_EVENT`) go through `scrollHome`
   (`lib/utils/scroll.ts`), which sends a cancelable `scroll-home` first: the
@@ -8895,6 +8914,8 @@ When making changes, be aware of these high-impact files:
 - Do not light a rest that will be done before the next report — "Legal from 22:00Z" is nominal (dark cockpit); only a report inside the rest is red
 - Do not push a tile past the deck's room to make room for a drop or a resize — refuse it (`placeTileOnScreen` with `deckCapacity`); and do not measure the deck's rows off its own height (it grows with its tiles) — off the scroller less `[data-deck-probe]`
 - Do not give the Flight Deck's grid a scroller of its own, or float Arrange's controls over the grid — the page scrolls under a sticky timeline (`[data-deck-head]`), and Add Widget / Done are `ArrangeBar` in the timeline's place
+- Do not move the page under an open detail or card when a slide along the bar begins: move what is on screen, and let nothing that left with the slide be drawn again as the route changes
+- Do not take a lit tab for the page on screen: compare the path (`atHome`)
 - Do not navigate a tab of the bar on the CLICK alone for a touch — a held press gets no click on Android; it opens on the `pointerup` over its tab. And do not drive the slide's carousel by the finger, show two placeholders at once, or fade the page under a blank sheet — the lens drives it, one item a time at 1.5× on a bell, the page itself the origin's item
 - Do not drop the deck's hold on a flight opened from a card when the page is left — the flight stays open in the deck's detail panel, and dropped, the card was drawn over it on the way back
 - Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll at all: the page does
@@ -9556,6 +9577,8 @@ When making changes, be aware of these high-impact files:
 - Do not say what is shut when the flight is due without when it opens, where that is within half a day
 - Do not read an aeroplane as still in the air off its list alone once it is due: `seenDown`; and do not give a turn a length anywhere but `turn.ts`
 - Do not let a notification be about nothing the pilot must act on, say one thing twice, or go quiet because nothing could be asked: no answer is told
+- Do not send a declarative push to a device whose worker has not said it reads one, or read a push from `event.data` alone
+- Do not print a length on a bar that only the clock is drawing (`unlogged`)
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
 - Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out

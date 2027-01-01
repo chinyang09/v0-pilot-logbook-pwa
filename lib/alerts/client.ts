@@ -21,18 +21,26 @@ export async function pushState(): Promise<PushState> {
   return sub && Notification.permission === "granted" ? "on" : "off"
 }
 
-/** The worker in charge can show one: an older build's shows the browser's own words instead. */
-function workerShowsThem(worker: ServiceWorker): Promise<boolean> {
+/** What the worker in charge can show: 0 nothing (an older build's shows the browser's own words), 1 ours, 2 declarative ones too. */
+function workerShows(worker: ServiceWorker): Promise<number> {
   return new Promise((resolve) => {
     const channel = new MessageChannel()
-    const timer = setTimeout(() => resolve(false), 1500)
-    channel.port1.onmessage = () => {
+    const timer = setTimeout(() => resolve(0), 1500)
+    channel.port1.onmessage = (e) => {
       clearTimeout(timer)
-      resolve(true)
+      resolve(Number(e.data) || 1)
     }
     worker.postMessage({ type: "CAN_NOTIFY" }, [channel.port2])
   })
 }
+
+/** This device's address kept by the server, with how it may be told. */
+const keep = (subscription: PushSubscription | null | undefined, shows: number) =>
+  askServer("/api/alerts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: getOrCreateDeviceId(), subscription, declarative: shows >= 2 }),
+  })
 
 const bytesOf = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))
 
@@ -40,7 +48,8 @@ const bytesOf = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-
 export async function turnOnPush(): Promise<string> {
   if ((await Notification.requestPermission()) !== "granted") return Notification.permission === "denied" ? "Blocked in this device's settings" : "Not allowed"
   const registration = await navigator.serviceWorker.getRegistration()
-  if (!registration?.active || !(await workerShowsThem(registration.active))) return "Update the app first"
+  const shows = registration?.active ? await workerShows(registration.active) : 0
+  if (!registration || !shows) return "Update the app first"
   try {
     const answer = await askServer("/api/alerts")
     const { key } = (await answer.json()) as { key?: string }
@@ -51,12 +60,7 @@ export async function turnOnPush(): Promise<string> {
     const heldKey = held?.options.applicationServerKey
     if (held && heldKey && String(new Uint8Array(heldKey)) !== String(applicationServerKey)) await held.unsubscribe()
     const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
-    const kept = await askServer("/api/alerts", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: getOrCreateDeviceId(), subscription }),
-    })
-    if (kept.ok) return ""
+    if ((await keep(subscription, shows)).ok) return ""
     await subscription.unsubscribe()
     return "Couldn't be turned on"
   } catch {
@@ -95,11 +99,7 @@ const KEPT_KEY = "ooo:push-kept-at"
 export async function keepPush(): Promise<void> {
   const last = Number(localStorage.getItem(KEPT_KEY) || 0)
   if (!navigator.onLine || Date.now() - last < 86_400_000 || (await pushState()) !== "on") return
-  const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
-  const kept = await askServer("/api/alerts", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ deviceId: getOrCreateDeviceId(), subscription }),
-  })
+  const registration = await navigator.serviceWorker.getRegistration()
+  const kept = await keep(await registration?.pushManager.getSubscription(), registration?.active ? await workerShows(registration.active) : 0)
   if (kept.ok) localStorage.setItem(KEPT_KEY, String(Date.now()))
 }

@@ -29,13 +29,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { error, userId, db } = await signedIn(request)
   if (error) return error
-  const body = (await request.json().catch(() => null)) as { deviceId?: unknown; subscription?: unknown; test?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { deviceId?: unknown; subscription?: unknown; declarative?: unknown; test?: unknown } | null
   const deviceId = typeof body?.deviceId === "string" ? body.deviceId : ""
   if (body?.test === true) {
-    const sent = deviceId ? await notify(db, userId, { title: "Test", body: "Notifications reach this device." }, "test", deviceId) : 0
+    const sent = deviceId ? await notify(db, userId, { title: "Test", body: "Notifications reach this device." }, "test", { deviceId }) : 0
     return NextResponse.json({ sent }, { headers })
   }
-  if (!(await addSubscription(db, userId, deviceId, body?.subscription))) return NextResponse.json({ error: "Not registered" }, { status: 400, headers })
+  if (!(await addSubscription(db, userId, deviceId, body?.subscription, body?.declarative === true))) return NextResponse.json({ error: "Not registered" }, { status: 400, headers })
   return NextResponse.json({ ok: true }, { headers })
 }
 

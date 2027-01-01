@@ -11,6 +11,7 @@
 import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { RunwayChoice } from "@/components/runway-choice"
+import { expectedInMs } from "@/lib/utils/flight-day"
 import { FormSection } from "@/components/ui/form-section"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { useFlights } from "@/hooks/data/use-flights"
@@ -56,10 +57,10 @@ export function FlightCheckBar({ flightId }: { flightId: string | undefined }) {
           </div>
           {/* Put right where it is said: the approaches are two screens down. */}
           {c.kind === "approach" && !flight.approaches?.length && !flight.isLocked && (
-            <RunwayChoice icao={flight.arrivalIcao} label="ILS" onPick={(runway) => run((f) => addMissingApproach(f, runway))} />
+            <RunwayChoice icao={flight.arrivalIcao} label="ILS" atMs={expectedInMs(flight)} onPick={(runway) => run((f) => addMissingApproach(f, runway))} />
           )}
           {c.sides && !flight.isLocked && (
-            <RunwayChoice icao={flight.arrivalIcao} label="Runway" number={c.sides.number} onPick={(runway) => run((f) => nameRunway(f, c.sides!.approachId, runway))} />
+            <RunwayChoice icao={flight.arrivalIcao} label="Runway" number={c.sides.number} atMs={expectedInMs(flight)} onPick={(runway) => run((f) => nameRunway(f, c.sides!.approachId, runway))} />
           )}
           </React.Fragment>
         )

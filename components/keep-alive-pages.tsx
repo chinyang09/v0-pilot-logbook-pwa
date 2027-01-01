@@ -377,6 +377,10 @@ export function KeepAlivePages({ children }: { children: ReactNode }) {
     // (`TabSlideSheet`), which fades off the page once it is there: nothing
     // under it is drawn arriving or leaving.
     if (document.querySelector("[data-tab-slide-sheet]")) {
+      // Nor the phone's detail leaving: the slide has already taken it away, and
+      // it came back for a moment, fading over the page that had arrived.
+      const gone = document.querySelector<HTMLElement>("[data-overlay-route-leave]")
+      if (gone) gone.style.visibility = "hidden"
       takeLeavingHeader()
       discardLeavingSnapshot()
       return

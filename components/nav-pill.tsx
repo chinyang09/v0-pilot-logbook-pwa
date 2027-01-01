@@ -854,6 +854,14 @@ const PillBarContent = memo(function PillBarContent({
   } | null>(null)
   const shownIndex = heldIndex >= 0 ? heldIndex : activeIndex
   const shownRef = useRef(shownIndex)
+  // On that tab's own page, or on the way to it. A tab is also lit for the
+  // pages it stands for (Logbook on Currencies, FDP and Discrepancies; Flight
+  // Deck on the Summary), and there a tap has to GO to it: it answered as if
+  // already there, and did nothing.
+  const atHome = useCallback(
+    (i: number) => i === shownIndex && (heldIndex >= 0 || pathname === tabHref(tabs[i])),
+    [shownIndex, heldIndex, pathname, tabs],
+  )
   useLayoutEffect(() => {
     if (!dragRef.current) shownRef.current = shownIndex
   })
@@ -1012,7 +1020,7 @@ const PillBarContent = memo(function PillBarContent({
             window.setTimeout(() => {
               suppressClickRef.current = false
             }, 400)
-            if (drag.pressed !== shownIndex) {
+            if (!atHome(drag.pressed)) {
               const href = tabHref(tabs[drag.pressed])
               setHeldIndex(drag.pressed)
               playNavGlyph(tabsRef.current?.querySelectorAll<HTMLElement>("[data-nav-glyph]")[drag.pressed])
@@ -1049,7 +1057,7 @@ const PillBarContent = memo(function PillBarContent({
     const href = drag.nearest !== drag.routed ? tabHref(tabs[drag.nearest]) : undefined
     if (href) router.push(href, { scroll: false })
     endTabSlide(href ?? null)
-  }, [writeSel, tabs, router, shownIndex])
+  }, [writeSel, tabs, router, atHome])
 
   useEffect(() => () => {
     const drag = dragRef.current
@@ -1148,7 +1156,7 @@ const PillBarContent = memo(function PillBarContent({
               // has committed (`heldIndex` holds it until it has).
               onClick={(e) => {
                 if (suppressClickRef.current) return
-                if (i === shownIndex) {
+                if (atHome(i)) {
                   // Already here: home, not a navigation to the same page.
                   e.preventDefault()
                   window.dispatchEvent(new Event(TAB_RESELECT_EVENT))

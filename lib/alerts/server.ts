@@ -13,6 +13,7 @@
  * database (`appSecrets`); it never leaves the server.
  */
 
+import { createHash } from "node:crypto"
 import type { Db } from "mongodb"
 import webpush from "web-push"
 import { flightAsks, fetchDutyLookups } from "@/lib/lookup/duty-lookups"
@@ -38,7 +39,7 @@ const MIN = 60_000
 const DAY = 86_400_000
 /** A pilot's phones and tablets; more than this is not one pilot's. */
 const MAX_DEVICES = 10
-/** Late, it is worth nothing: the push service drops it. */
+/** How long the push service holds one for a device out of reach, where nothing says. */
 const PUSH_TTL_S = 30 * 60
 
 interface PushRow {
@@ -47,6 +48,8 @@ interface PushRow {
   deviceId: string
   endpoint: string
   keys: { p256dh: string; auth: string }
+  /** Its worker reads a declarative message (`messageFor`). */
+  declarative?: boolean
   createdAt: Date
 }
 interface VapidRow {
@@ -84,14 +87,14 @@ async function vapid(db: Db): Promise<VapidRow> {
 
 export const publicKey = async (db: Db): Promise<string> => (await vapid(db)).publicKey
 
-export async function addSubscription(db: Db, userId: string, deviceId: string, input: unknown): Promise<boolean> {
+export async function addSubscription(db: Db, userId: string, deviceId: string, input: unknown, declarative = false): Promise<boolean> {
   const sub = readSubscription(input)
   if (!sub || !/^[\w-]{8,64}$/.test(deviceId)) return false
   const rows = db.collection<PushRow>(PUSH_SUBSCRIPTIONS)
   // One address a device, and one pilot an address: whoever is signed in on it now.
   await rows.deleteMany({ $or: [{ deviceId, endpoint: { $ne: sub.endpoint } }, { endpoint: sub.endpoint, userId: { $ne: userId } }] })
   if ((await rows.countDocuments({ userId, endpoint: { $ne: sub.endpoint } })) >= MAX_DEVICES) return false
-  await rows.updateOne({ endpoint: sub.endpoint }, { $set: { userId, deviceId, keys: sub.keys }, $setOnInsert: { createdAt: new Date() } }, { upsert: true })
+  await rows.updateOne({ endpoint: sub.endpoint }, { $set: { userId, deviceId, keys: sub.keys, declarative }, $setOnInsert: { createdAt: new Date() } }, { upsert: true })
   return true
 }
 
@@ -99,19 +102,38 @@ export async function dropSubscriptions(db: Db, userId: string, deviceId?: strin
   await db.collection<PushRow>(PUSH_SUBSCRIPTIONS).deleteMany(deviceId ? { userId, deviceId } : { userId })
 }
 
-/** To each of a pilot's devices; how many took it. A device that is gone is forgotten. */
-export async function notify(db: Db, userId: string, words: AlertWords, tag: string, deviceId?: string): Promise<number> {
+/**
+ * What a device is sent. An iPhone or iPad has it DECLARATIVELY: the worker is
+ * still asked first (`mutable`, so a tap brings the app forward as it stands),
+ * and where it does not run, its storage cleared after weeks unopened, the
+ * system shows the same words itself.
+ */
+export function messageFor(device: Pick<PushRow, "endpoint" | "declarative">, words: AlertWords, tag: string, site: string): string {
+  if (!device.declarative || !new URL(device.endpoint).hostname.endsWith(".push.apple.com")) return JSON.stringify({ ...words, tag })
+  return JSON.stringify({ web_push: 8030, mutable: true, notification: { ...words, tag, navigate: `${site}/` } })
+}
+
+/**
+ * To each of a pilot's devices; how many took it. A device that is gone is
+ * forgotten. One out of reach is told when it is back, until `untilMs`, and only
+ * the newest of a tag (the push service keeps one message a topic).
+ */
+export async function notify(db: Db, userId: string, words: AlertWords, tag: string, to: { deviceId?: string; untilMs?: number } = {}): Promise<number> {
+  const { deviceId, untilMs } = to
   const rows = db.collection<PushRow>(PUSH_SUBSCRIPTIONS)
   const devices = await rows.find(deviceId ? { userId, deviceId } : { userId }).limit(MAX_DEVICES).toArray()
   if (devices.length === 0) return 0
   const { publicKey: pub, privateKey } = await vapid(db)
-  const site = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  const site = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "localhost"}`
+  const TTL = Math.max(PUSH_TTL_S, untilMs ? Math.round((untilMs - Date.now()) / 1000) : 0)
+  const topic = createHash("sha256").update(tag).digest("base64url").slice(0, 32)
   const sent = await Promise.all(
     devices.map(async (d) => {
       try {
-        await webpush.sendNotification({ endpoint: d.endpoint, keys: d.keys }, JSON.stringify({ ...words, tag }), {
-          vapidDetails: { subject: `https://${site || "localhost"}`, publicKey: pub, privateKey },
-          TTL: PUSH_TTL_S,
+        await webpush.sendNotification({ endpoint: d.endpoint, keys: d.keys }, messageFor(d, words, tag, site), {
+          vapidDetails: { subject: site, publicKey: pub, privateKey },
+          TTL,
+          topic,
           urgency: "high",
           timeout: 10_000,
         })
@@ -197,7 +219,7 @@ export async function runAlerts(db: Db, nowMs: number, read: typeof readInbound 
         await log.updateOne({ _id }, { $set: { userId, ...next, purgeAt: new Date(stdMs + 7 * DAY) } }, { upsert: true })
         if (!tell) continue
         const words = alertWords(tell, { ...q, flightNumber: flight.flightNumber, registration: flight.aircraftReg }, (ms) => formatInstant(ms, settings.display), airportCodes(settings.display.airportIdentifier).short)
-        if ((await notify(db, userId, words, _id)) > 0) out.told++
+        if ((await notify(db, userId, words, _id, { untilMs: stdMs })) > 0) out.told++
         // No device took it: said again next round, not counted as said.
         else await log.updateOne({ _id }, { $set: { said: was.said, landMs: was.landMs ?? null } })
       }
