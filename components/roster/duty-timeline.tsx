@@ -41,6 +41,7 @@ import { minimumOf, rosterFindings } from "@/lib/utils/roster/roster-findings"
 import type { Currency } from "@/types/entities/roster.types"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
+import { animateScrollTop } from "@/lib/motion"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { usePreferences } from "@/components/providers/preferences-provider"
@@ -379,9 +380,18 @@ export function DutyTimeline({
    *  pointer by up to half a pixel's worth of time (minutes, zoomed out) —
    *  the pointer's time jumped as the page arrived. */
   const placedRef = useRef<{ left: number; centre: number } | null>(null)
+  /** Where `scrollToTime` is on its way to, until it is there. */
+  const goalRef = useRef<{ left: number; centre: number; there?: boolean } | null>(null)
   const readView = useCallback(() => {
     const el = scrollerRef.current
     if (!el || pxPerMs === 0) return
+    // Come to rest where a tap sent it: on that minute, not on the whole pixel it stopped at.
+    const goal = goalRef.current
+    if (goal && Math.abs(el.scrollLeft - goal.left) < 1) {
+      // Held, not dropped: a smooth scroll is within a pixel before it has stopped.
+      placedRef.current = { left: el.scrollLeft, centre: goal.centre }
+      goal.there = true
+    } else if (goal?.there) goalRef.current = null
     const placed = placedRef.current
     if (placed && placed.left !== el.scrollLeft) placedRef.current = null
     const exact = placedRef.current?.centre
@@ -402,6 +412,7 @@ export function DutyTimeline({
     const anchor = anchorRef.current ?? (viewStart == null ? { ms: nowMs, x: width / 2 } : { ms: centreRef.current, x: width / 2 })
     anchorRef.current = null
     el.scrollLeft = Math.max(0, xOf(anchor.ms) - anchor.x)
+    goalRef.current = null // measured on the scale before this one
     placedRef.current = { left: el.scrollLeft, centre: anchor.ms + (width / 2 - anchor.x) / pxPerMs }
     readView()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on a scale change only; viewStart is read for the first run
@@ -422,7 +433,9 @@ export function DutyTimeline({
     (ms: number) => {
       const el = scrollerRef.current
       if (!el || pxPerMs === 0) return
-      const left = Math.max(0, xOf(ms) - width / 2)
+      const at = xOf(ms) - width / 2
+      const left = Math.max(0, at)
+      goalRef.current = at === left ? { left, centre: ms } : null
       // A jump of more than a few views goes straight there: smooth across
       // months is a long wait for nothing worth watching.
       el.scrollTo({ left, behavior: Math.abs(left - el.scrollLeft) > 3 * width ? "instant" : "smooth" })
@@ -694,15 +707,22 @@ export function DutyTimeline({
   )
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */
+  const rootRef = useRef<HTMLDivElement>(null)
   const openFinding = (f: { atMs: number; series?: RollingKind; open?: Selection }) => {
     if (f.series) setSeries(f.series)
     if (f.open) setSelection(f.open)
     scrollToTime(f.atMs)
+    // The list is under the chart: scrolled to, it may have the chart off the top.
+    const root = rootRef.current
+    const page = root?.closest<HTMLElement>("[data-elastic]")
+    if (!root || !page) return
+    const over = root.getBoundingClientRect().top - page.getBoundingClientRect().top - parseFloat(getComputedStyle(root).scrollMarginTop)
+    if (over < 0) animateScrollTop(page, page.scrollTop + over)
   }
 
   return (
     <RouteTextContext.Provider value={routeText}>
-    <div className="space-y-6">
+    <div ref={rootRef} className="scroll-mt-[calc(var(--chrome-top)+0.75rem)] space-y-6">
     <FormSection>
       <div className="space-y-2.5 px-3 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -923,17 +943,8 @@ export function DutyTimeline({
         </ChartKey>
       </div>
     </FormSection>
-        {/* What the schedule is heading for — a rolling breach, a pattern of
-            days off it breaks (para 5). One row shape for both; a tap brings
-            it to the pointer. */}
-        {findings.length > 0 && (
-          <div className="tile-group">
-            {findings.map((f) => (
-              <FindingRow key={f.key} severity={f.severity} text={`${fmt.dayMonth(f.atMs)} · ${f.text}`} source={f.source} onClick={() => openFinding(f)} />
-            ))}
-          </div>
-        )}
-
+        {/* What was tapped, right under the chart it was tapped on: under the
+            findings a phone had it off the screen, and the tap did nothing. */}
         {selectedDuty && <DutyDetail block={selectedDuty} clock={clock} duration={duration} onRecord={onRecord} onClose={() => setSelection(null)} />}
         {openRestOf?.restAfter && (
           <OpenRestDetail
@@ -957,6 +968,17 @@ export function DutyTimeline({
             onRecord={onRecord}
             onClose={() => setSelection(null)}
           />
+        )}
+
+        {/* What the schedule is heading for — a rolling breach, a pattern of
+            days off it breaks (para 5). One row shape for both; a tap brings
+            it to the pointer. */}
+        {findings.length > 0 && (
+          <div className="tile-group">
+            {findings.map((f) => (
+              <FindingRow key={f.key} severity={f.severity} text={`${fmt.dayMonth(f.atMs)} · ${f.text}`} source={f.source} onClick={() => openFinding(f)} />
+            ))}
+          </div>
         )}
     </div>
     </RouteTextContext.Provider>
@@ -1584,18 +1606,6 @@ function withScheduled(actual: number, scheduled: number | undefined, clock: (ms
   return `${clock(actual)} · sched ${clock(scheduled)}`
 }
 
-/** A row whose value carries a verdict colour. */
-function VerdictRow({ label, value, tone }: { label: string; value: string; tone: "over" | "near" | null }) {
-  return (
-    <div className="row-divider flex items-center justify-between gap-3 px-4 py-4">
-      <span className="shrink-0 text-foreground">{label}</span>
-      <span className={cn("min-w-0 text-right", tone === "over" ? "font-semibold text-status-error" : tone === "near" ? "font-medium text-status-warning" : "text-muted-foreground")}>
-        {value}
-      </span>
-    </div>
-  )
-}
-
 /** A schedule: not begun, or a what-if. A duty under way with nothing logged yet is still marked `isFuture`. */
 const ahead = (b: DutyBlock) => b.scenario || (b.isFuture && !b.open && !b.running)
 
@@ -1663,20 +1673,20 @@ function DutyDetail({
         <ReadOnlyRow label="Sign-On" value={withScheduled(b.startMs, b.planned?.startMs, clock)} />
         <ReadOnlyRow label="Sign-Off" value={withScheduled(b.endMs, b.planned?.endMs, clock)} />
         <ReadOnlyRow label="Duty" value={duration(b.dutyMinutes)} />
-        {fdp && <VerdictRow label="FDP" value={fdp} tone={b.unlogged || b.extended ? "near" : b.limit} />}
-        {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
+        {fdp && <ReadOnlyRow label="FDP" value={fdp} tone={b.unlogged || b.extended ? "near" : b.limit} />}
+        {discretion && <ReadOnlyRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
         {(notFdp || b.kind === "ground") && <ReadOnlyRow label="FDP" value="Not a flight duty period" />}
         {b.kind === "flight" && b.about && <ReadOnlyRow label="Includes" value={b.about} />}
         {b.kind === "flight" && b.maxFdpMinutes > 0 && !b.unlogged && <ReadOnlyRow label="FDP End" value={`${clock(b.fdpEndMs)} · last on-blocks`} />}
         {b.showMax && b.fdpLimitMs != null && <ReadOnlyRow label="Latest On-Blocks" value={clock(b.fdpLimitMs)} />}
-        {b.kind === "standby" && b.limit === "over" && <VerdictRow label="Limit" value="Over the 18:00 standby cap" tone="over" />}
+        {b.kind === "standby" && b.limit === "over" && <ReadOnlyRow label="Limit" value="Over the 18:00 standby cap" tone="over" />}
         {b.kind === "flight" && !notFdp && <ReadOnlyRow label="Flight Time" value={duration(b.flightMinutes)} />}
         {b.kind === "flight" && !notFdp && (
           <ReadOnlyRow label="Sectors" value={String(b.sectors.filter((s) => !s.positioning && !s.simulator).length)} />
         )}
         {aircraft && <ReadOnlyRow label="Aircraft" value={aircraft} />}
         {rest && (
-          <VerdictRow
+          <ReadOnlyRow
             label="Rest Before"
             value={rest.requiredMinutes ? `${formatRestSpan(rest.minutes, duration)} · min ${minimumOf(rest, duration)}` : formatRestSpan(rest.minutes, duration)}
             tone={rest.status === "short" ? (rest.reduced ? "near" : "over") : rest.status === "tight" ? "near" : null}
@@ -1770,13 +1780,13 @@ function RestDetail({
         closeLabel="Close rest details"
       />
       <div className="tile-group">
-        <VerdictRow label="Rest" value={formatRestSpan(rest.minutes, duration)} tone={short && !rest.reduced ? "over" : short || rest.status === "tight" ? "near" : null} />
+        <ReadOnlyRow label="Rest" value={formatRestSpan(rest.minutes, duration)} tone={short && !rest.reduced ? "over" : short || rest.status === "tight" ? "near" : null} />
         {rest.requiredMinutes != null && <ReadOnlyRow label="Minimum" value={minimumOf(rest, duration)} />}
         {rest.minimumEndMs != null && <ReadOnlyRow label="Legal From" value={clock(rest.minimumEndMs)} />}
         {rest.rule && <ReadOnlyRow label="Rule" value={REST_RULE_LABEL[rest.rule]} />}
         {rest.includesLocalNight != null && <ReadOnlyRow label="Local Night (SGT)" value={rest.includesLocalNight ? "Included" : "Not included"} />}
-        {short && owed != null && owed > 0 && <VerdictRow label="Short By" value={duration(owed)} tone={rest.reduced ? "near" : "over"} />}
-        {discretion && <VerdictRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
+        {short && owed != null && owed > 0 && <ReadOnlyRow label="Short By" value={duration(owed)} tone={rest.reduced ? "near" : "over"} />}
+        {discretion && <ReadOnlyRow label="Discretion" value={discretion.value} tone={discretion.tone} />}
         {daysOff > 0 && <ReadOnlyRow label="Days Off (Para 5)" value={String(daysOff)} />}
         {!short && owed != null && <ReadOnlyRow label="Margin" value={duration(-owed)} />}
         <ReadOnlyRow label="Signed Off" value={clock(rest.signOffMs)} />

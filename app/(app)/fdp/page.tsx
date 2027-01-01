@@ -105,7 +105,7 @@ export default function FDPPage() {
   const arrived = useSearchParams().get("selected")
   const [quickCheckOpen, setQuickCheckOpen] = useState(arrived === "legal-check")
   /** The commander's discretion being recorded: `extend:<flight>` / `shorten:<flight>` (`divert-key.ts`). */
-  const [recording, setRecording] = useState<string | null>(null)
+  const [recording, setRecording] = useState<string | null>(() => (parseExtendKey(arrived) || parseShortenKey(arrived) ? arrived : null))
   const panelOpen = quickCheckOpen || recording !== null
   const record = useCallback((selection: string) => {
     setQuickCheckOpen(false)

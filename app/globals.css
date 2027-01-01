@@ -1830,6 +1830,13 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 .tile-group .row-divider:last-child {
   border-bottom-width: 0;
 }
+/* Rows in a box of their own (a radio group) with more of the group under it. */
+.tile-group > :not(:last-child):not(.row-divider):not(.tile-inset) > .row-divider:last-child {
+  border-bottom-width: 2px;
+}
+.tile-group > :not(:last-child):not(.row-divider):not(.tile-inset) > .row-divider:last-child::after {
+  display: block;
+}
 /* The inner corners: the ground, in the four corners where two tiles meet. */
 .tile-group .row-divider::after {
   inset-inline: 0;

@@ -10,6 +10,7 @@ import { SuggestionList } from "@/components/ui/suggestion-list"
 import { useAirlines } from "@/hooks/use-airlines"
 import { matchAirlines, resolveAirline } from "@/lib/airlines/airlines"
 import { ChevronRight } from "lucide-react"
+import { roleLabel } from "@/lib/utils/logbook-rules"
 import { seatOf, withLoggingPreferences } from "@/lib/utils/roster/pilot-role"
 import {
   CREW_ROLE_OPTIONS,
@@ -42,15 +43,16 @@ export function CrewFormBody({
   const effective = withLoggingPreferences(formData, preferences.logging)
   const seat = seatOf(effective)
   const pfRole = effective?.pfRole ?? "SIC"
+  const authority = preferences.logging.authority
   const seatLabel =
     seat === "captain"
-      ? "Captain — logged PIC"
+      ? `Captain · ${roleLabel("PIC", authority)}`
       : seat === "first_officer"
-        ? `First Officer — ${pfRole} when flying`
+        ? `First Officer · ${roleLabel(pfRole, authority)} when flying`
         : "Not Set"
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <FormSection title="Details">
         <SettingsRow
           label="Name"

@@ -2297,12 +2297,18 @@ function FlightFormImpl({
       (formData.date ? formatDay(flightDay(formData), { weekday: false }) : "Flight")
     );
   }, [formData, airportPref, flightDay]);
+  // A flight that is not on this device, or is in the Bin, says so. Only once
+  // the query has ANSWERED (null), and never over a draft.
+  const missing = !editingFlight && !!flightIdProp && liveFlight === null;
+  const binned = !editingFlight && liveFlight != null && liveFlight.deletedAt != null;
+  // With no flight on show the bar names none and offers no camera.
+  const drawn = !missing && !binned && (!flightIdProp || !!resolvedFlight || !!formData.id);
   useFlatGround("detail");
   const {
     titleRef: identityEndRef,
     spacerRef: titleSpacerRef,
     onScroll: onScrollTitle,
-  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, headerTitle, scrollContainerRef, "shown");
+  } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, drawn ? headerTitle : undefined, scrollContainerRef, "shown");
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLElement>) => {
       handleScrollSave();
@@ -2849,12 +2855,8 @@ function FlightFormImpl({
 
   // No camera over a closed entry: it takes no times. Nor on a simulator or a
   // positioning sector: neither has a page of times to photograph.
-  useRegisterDetailActions(detailActions, !sealed && entryKind === "flight");
+  useRegisterDetailActions(detailActions, drawn && !sealed && entryKind === "flight");
 
-  // A flight that is not on this device, or is in Recently Deleted, says so.
-  // Only once the query has ANSWERED (null), and never over a draft.
-  const missing = !editingFlight && flightIdProp && liveFlight === null;
-  const binned = !editingFlight && liveFlight != null && liveFlight.deletedAt != null;
   if (missing || binned) {
     return (
       <PanelMessage

@@ -10,6 +10,7 @@ import { useState } from "react"
 import { Copy, Link2, Loader2, Share2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { MODAL_SCRIM, RadialBlurBackdrop } from "@/components/ui/chrome-overlays"
 import { refreshSignRequests } from "@/hooks/data/use-sign-requests"
 import { usePersonnel } from "@/hooks/data"
@@ -94,21 +95,18 @@ function Body({ to, onClose }: { to: SendTo; onClose: () => void }) {
     else if (done === "failed") showToast("Couldn't share it")
   }
 
-  const row = (label: string, value: React.ReactNode) => (
-    <div className="row-divider flex min-h-14 items-center justify-between gap-4 px-4 py-2.5">
-      <span className="shrink-0">{label}</span>
-      <span className="min-w-0 text-right tabular-nums">{value}</span>
-    </div>
-  )
-
   return (
     <>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-2 pt-3">
         <div className="tile-group">
-          {row("To", to.signer.name)}
-          {row("Flights", `${sent.length} · ${dates[0] === dates[dates.length - 1] ? formatDay(dates[0], { weekday: false }) : formatDayRange(dates[0], dates[dates.length - 1])}`)}
-          {row("Opens With", byStaff ? `Their staff number${staff ? `, ${staff}` : ""}` : made ? "A code" : "A code you send them")}
-          {made ? row("Works Until", formatDay(new Date(made.request.expiresAt).toISOString().slice(0, 10), { weekday: false })) : row("Works For", `${LINK_DAYS} days`)}
+          <ReadOnlyRow label="To" value={to.signer.name} />
+          <ReadOnlyRow label="Flights" value={`${sent.length} · ${dates[0] === dates[dates.length - 1] ? formatDay(dates[0], { weekday: false }) : formatDayRange(dates[0], dates[dates.length - 1])}`} />
+          <ReadOnlyRow label="Opens With" value={byStaff ? `Their staff number${staff ? `, ${staff}` : ""}` : made ? "A code" : "A code you send them"} />
+          {made ? (
+            <ReadOnlyRow label="Works Until" value={formatDay(new Date(made.request.expiresAt).toISOString().slice(0, 10), { weekday: false })} />
+          ) : (
+            <ReadOnlyRow label="Works For" value={`${LINK_DAYS} days`} />
+          )}
         </div>
         {made && !byStaff && (
           <div className="tile-group flex items-center justify-between gap-3 py-2 pl-4 pr-2">

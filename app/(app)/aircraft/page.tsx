@@ -437,6 +437,8 @@ export default function AircraftPage() {
   // selection the create started under: same selection (or the sentinel) →
   // keep the form; anything else → resume normal syncing.
   const { creatingRef, creating, setCreating } = useCreating()
+  /** Opens the new aircraft form: made further down, after what the panel needs. */
+  const addRef = useRef<(reg: string) => void>(() => {})
 
   // Sync detail panel content — extracted so usePageActive can re-trigger it
   const syncDetailPanel = useCallback(() => {
@@ -483,8 +485,12 @@ export default function AircraftPage() {
       setDetailContent(
         <PanelMessage
           title={`${selectedAircraftReg.toUpperCase()} Not Found`}
-          description="Not on this device. Add it with +."
-        />
+          description="Not on this device."
+        >
+          <Button variant="secondary" onClick={() => addRef.current(selectedAircraftReg.toUpperCase())}>
+            Add Aircraft
+          </Button>
+        </PanelMessage>
       )
     } else {
       setDetailContent(null)
@@ -599,11 +605,11 @@ export default function AircraftPage() {
     ? `/aircraft/new?select=true${flightId ? `&flightId=${flightId}` : ""}${searchQuery ? `&reg=${encodeURIComponent(searchQuery)}` : ""}`
     : `/aircraft/new${searchQuery ? `?reg=${encodeURIComponent(searchQuery)}` : ""}`
 
-  const openCreatePanel = useCallback(() => {
+  const openCreatePanel = useCallback((reg?: string) => {
     setCreating({ sel: selectedAircraftReg ?? null })
     setDetailContent(
       <AircraftNewForm
-        prefilledReg={searchQuery}
+        prefilledReg={reg ?? searchQuery}
         isDetailPanel
         onSave={async (registration) => {
           setCreating(false)
@@ -631,7 +637,7 @@ export default function AircraftPage() {
     )
   }, [searchQuery, selectedAircraftReg, selectedAircraft, setDetailContent, setSelectedAircraftReg, refreshAircraft, setCreating])
 
-  const handleAddClick = useCallback(() => {
+  const handleAddClick = useCallback((reg?: string) => {
     if (selectMode) {
       // Picker flow (choosing for a flight) keeps the full-page route.
       router.push(addAircraftUrl)
@@ -640,10 +646,13 @@ export default function AircraftPage() {
     // Both viewports create from state — instant, no route mount. Desktop
     // renders into the detail panel; mobile additionally selects the sentinel
     // so the ?selected overlay opens with the same form.
-    openCreatePanel()
+    openCreatePanel(reg)
     if (isDesktop) showDetailPanel()
     else setSelectedAircraftReg(NEW_SENTINEL)
   }, [isDesktop, selectMode, router, addAircraftUrl, openCreatePanel, setSelectedAircraftReg])
+  useEffect(() => {
+    addRef.current = handleAddClick
+  }, [handleAddClick])
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
   // snappy as opening a card (no RSC fetch on tap).
@@ -680,7 +689,7 @@ export default function AircraftPage() {
         onChange={setSearchQuery}
         placeholder="Search aircraft…"
       />
-      <HeaderIconButton ariaLabel="Add aircraft" onClick={handleAddClick}>
+      <HeaderIconButton ariaLabel="Add aircraft" onClick={() => handleAddClick()}>
         <Plus className="h-5 w-5" />
       </HeaderIconButton>
     </>
@@ -764,7 +773,7 @@ export default function AircraftPage() {
                       title="No Aircraft Yet"
                       description="Added as you log and import."
                       action={
-                        <Button variant="outline" size="sm" onClick={handleAddClick}>
+                        <Button variant="outline" size="sm" onClick={() => handleAddClick()}>
                           <Plus className="mr-1 h-4 w-4" /> Add Aircraft
                         </Button>
                       }
@@ -817,7 +826,7 @@ export default function AircraftPage() {
                       title="No Aircraft Match"
                       description={`Nothing registered as “${debouncedSearchQuery.trim()}”`}
                       action={
-                        <Button variant="outline" size="sm" onClick={handleAddClick}>
+                        <Button variant="outline" size="sm" onClick={() => handleAddClick()}>
                           <Plus className="mr-1 h-4 w-4" /> Add Aircraft
                         </Button>
                       }

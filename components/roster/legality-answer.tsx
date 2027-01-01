@@ -53,7 +53,7 @@ export function LegalityAnswer({ result, scrollTo = false, ...words }: AnswerWor
 
       {result.tightest && (
         <FormSection title="Closest Limit">
-          <ReadOnlyRow label={result.tightest.label} value={`${words.span(result.tightest.used)}/${words.span(result.tightest.limit)} · ${words.day(result.tightest.atMs)}`} over={result.tightest.used > result.tightest.limit} />
+          <ReadOnlyRow label={result.tightest.label} value={`${words.span(result.tightest.used)}/${words.span(result.tightest.limit)} · ${words.day(result.tightest.atMs)}`} tone={result.tightest.used > result.tightest.limit ? "over" : null} />
         </FormSection>
       )}
     </div>
@@ -99,13 +99,13 @@ function DutyFigures({ title, duty: { block, rest, next, daysOn, runsOn, sectors
       {runsOn.length > 0 && <ReadOnlyRow label="Sectors" value={String(sectors)} />}
       {block.maxFdpMinutes > 0 && (
         <>
-          <ReadOnlyRow label="FDP" value={`${span(block.fdpMinutes)}/${span(block.maxFdpMinutes)}`} over={block.fdpMinutes > block.maxFdpMinutes} />
+          <ReadOnlyRow label="FDP" value={`${span(block.fdpMinutes)}/${span(block.maxFdpMinutes)}`} tone={block.fdpMinutes > block.maxFdpMinutes ? "over" : null} />
           {block.fdpLimitMs !== null && <ReadOnlyRow label="Latest In" value={`${clock(block.fdpLimitMs)}${sameDay(block.fdpLimitMs, block.startMs) ? "" : ` · ${day(block.fdpLimitMs)}`}`} />}
         </>
       )}
-      {rest && <ReadOnlyRow label="Rest Before" value={restText(rest)} over={rest.compliant === false} />}
-      {next?.restBefore && <ReadOnlyRow label={`Rest to ${dutyName(next)}`} value={restText(next.restBefore)} over={next.restBefore.compliant === false} />}
-      <ReadOnlyRow label="Days On in a Row" value={`${daysOn} · Max ${MAX_CONSECUTIVE_WORK_DAYS}`} over={daysOn > MAX_CONSECUTIVE_WORK_DAYS} />
+      {rest && <ReadOnlyRow label="Rest Before" value={restText(rest)} tone={rest.compliant === false ? "over" : null} />}
+      {next?.restBefore && <ReadOnlyRow label={`Rest to ${dutyName(next)}`} value={restText(next.restBefore)} tone={next.restBefore.compliant === false ? "over" : null} />}
+      <ReadOnlyRow label="Days On in a Row" value={`${daysOn} · Max ${MAX_CONSECUTIVE_WORK_DAYS}`} tone={daysOn > MAX_CONSECUTIVE_WORK_DAYS ? "over" : null} />
     </FormSection>
   )
 }

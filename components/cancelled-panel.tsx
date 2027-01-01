@@ -10,7 +10,6 @@
 import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
-import { DutyRow } from "@/components/divert-panel"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow, ToggleRow } from "@/components/ui/settings-row"
 import { TimeRow } from "@/components/ui/time-row"
@@ -156,14 +155,14 @@ function CancelledForm({ flight, onSaved, onCancel }: { flight: FlightLog; onSav
 
       {result && (
         <FormSection title="What Counts">
-          <DutyRow label="Duty" value={formatDutyClock(result.minutes)} />
-          <DutyRow
+          <ReadOnlyRow label="Duty" value={formatDutyClock(result.minutes)} />
+          <ReadOnlyRow
             label="FDP"
             value={result.fdp ? `${formatDutyClock(result.fdp.min)} of ${formatDutyClock(result.fdp.max)}` : "None"}
-            tone={result.fdp && result.fdp.min > result.fdp.max ? "fail" : undefined}
+            tone={result.fdp && result.fdp.min > result.fdp.max ? "over" : null}
           />
-          {result.legalMs !== null && <DutyRow label="Legal From" value={formatInstant(result.legalMs, preferences.display)} />}
-          <DutyRow label="Logbook" value={legs.length > 1 ? "Flights to the Bin" : "Flight to the Bin"} />
+          {result.legalMs !== null && <ReadOnlyRow label="Legal From" value={formatInstant(result.legalMs, preferences.display)} />}
+          <ReadOnlyRow label="Logbook" value={legs.length > 1 ? "Flights to the Bin" : "Flight to the Bin"} />
         </FormSection>
       )}
     </DetailFormPanel>
