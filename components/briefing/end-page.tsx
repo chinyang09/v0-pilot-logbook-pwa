@@ -171,11 +171,11 @@ function Hero({ e, m, metar, taf, atMs }: { e: End; m?: BriefModel; metar: strin
         )}
       </div>
       {e.options.length > 1 && (
-        <div role="group" aria-label={`${end === "dep" ? "Departure" : "Arrival"} runway`} className="-mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 scrollbar-hide" data-no-swipe>
+        <div role="group" aria-label={`${end === "dep" ? "Departure" : "Arrival"} runway`} className="mt-3 grid grid-cols-[repeat(6,minmax(0,3.5rem))] gap-1.5">
           {e.options.map((x) => {
             const s = shutEnd(e.shut, x)
             return (
-              <button key={x} type="button" aria-pressed={x === runway} aria-label={s ? `${x}, ${e.shutWords(s)}` : undefined} onClick={() => e.choose(x)} className={cn("control-surface h-9 min-w-12 shrink-0 rounded-full px-3 text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary", s && "line-through", s && x !== runway && "text-muted-foreground")}>
+              <button key={x} type="button" aria-pressed={x === runway} aria-label={s ? `${x}, ${e.shutWords(s)}` : undefined} onClick={() => e.choose(x)} className={cn("control-surface h-9 rounded-full text-[13px] font-medium tabular-nums", x === runway && "control-surface-primary", s && "line-through", s && x !== runway && "text-muted-foreground")}>
                 {x}
               </button>
             )

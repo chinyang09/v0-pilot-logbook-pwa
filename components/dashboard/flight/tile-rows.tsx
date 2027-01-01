@@ -65,6 +65,8 @@ export function TileRows({
     }
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    // A row takes a second line when its answer lands.
+    for (const c of Array.from(el.children)) ro.observe(c)
     return () => ro.disconnect()
   }, [rows.length])
   if (rows.length === 0) return null
@@ -100,10 +102,13 @@ export function TileRows({
               i >= fit && "invisible",
             )}
           >
-            <span className={cn("min-w-0 truncate", names ? "text-foreground" : "text-muted-foreground")} data-morph={i < fit ? r.labelMorph : undefined}>{r.label}</span>
-            <span className="shrink-0 text-right tabular-nums" suppressHydrationWarning>
-              {r.sub && <span className="text-muted-foreground">{r.sub} · </span>}
-              <span data-morph={i < fit ? r.valueMorph : undefined} className={cn("font-semibold", r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground")}>
+            <span className={cn(names ? "min-w-0 truncate text-foreground" : "shrink-0 text-muted-foreground")} data-morph={i < fit ? r.labelMorph : undefined}>{r.label}</span>
+            {/* What is read against the value stands before it, and UNDER it where the
+                row has not the width for both: on one line regardless, the
+                inbound's own flight was what ran off the tile. */}
+            <span className={cn("flex flex-wrap-reverse justify-end gap-x-2 gap-y-0.5 text-right tabular-nums", names ? "shrink-0" : "min-w-0 flex-1")} suppressHydrationWarning>
+              {r.sub && <span className="max-w-full truncate text-muted-foreground">{r.sub}</span>}
+              <span data-morph={i < fit ? r.valueMorph : undefined} className={cn("max-w-full truncate font-semibold", r.tone === "fail" ? "text-destructive" : r.tone === "caution" ? "text-status-warning" : "text-foreground")}>
                 {r.value}
               </span>
             </span>

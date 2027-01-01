@@ -228,7 +228,7 @@ export function SelectRow<T extends string>({
       className="row-divider relative flex w-full items-center justify-between px-4 py-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:cursor-default"
     >
       <RowLabel label={label} description={description} disabled={disabled} wraps />
-      <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
+      <span className={cn("flex min-w-0 shrink items-center gap-1 text-muted-foreground max-[350px]:max-w-[60%] max-[350px]:shrink-0", description && "max-w-[55%]")}>
         {/* What is chosen is a VALUE, in ink, as what is typed is; only a hint is quiet. */}
         <span className={cn("truncate", !disabled && selected?.label && "text-foreground")}>{selected?.label || "Select"}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />

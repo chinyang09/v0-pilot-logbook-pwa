@@ -1712,7 +1712,7 @@ It was a list of twelve sections in DIFSRIP order, each a panel.
   beside it ("(9-15)").
 - **On a phone** they are tabs that stay at the top (`PageTabs`, `[data-page-tabs]`)
   and turn under a sideways finger (`SwipePages`; not from `data-no-swipe` — the
-  picture, the chips —, nor in a note being typed). Each page keeps its place.
+  picture —, nor in a note being typed). Each page keeps its place.
   **On a tablet** the brief keeps the main panel, the others stand beside it.
 - **It opens on the page wanted now** (`progress.ts`): the brief on the ground, the
   departure off blocks, the route in the air, the arrival from 45 minutes out.
@@ -9259,7 +9259,7 @@ When making changes, be aware of these high-impact files:
 - Do not read a briefing figure by column or line position — every one is labelled with `\s+` between its words; the spacing moves between prints
 - Do not keep a briefing's printed METAR / TAF or show them — its airports' weather is asked live; and do not give the MCDU pages any order or format but the MCDU's (tonnes to one decimal, HHMM, HD/TL)
 - Do not put the briefing back on one long page or in a list of sections, add a Next button at a page's foot (the owner: "unnecessary"), or put a way to it back in the flight form — it is five pages, reached from the flight card's right swipe
-- Do not turn the brief's page by itself while it is open, or let the picture's scrub or a chip row turn it (`data-no-swipe`)
+- Do not turn the brief's page by itself while it is open, or let the picture's scrub turn it (`data-no-swipe`)
 - Do not tint anything the pilot did not write with `note-well`, or anything they did without it
 - Do not build a `RegExp` out of a word of the OFP without splitting off what is not a letter or digit: "CAT1DME+VOR" broke TR698's whole brief
 - Do not read the OFP's MAX FUEL AVAIL without adding its additional fuel
@@ -9635,6 +9635,7 @@ When making changes, be aware of these high-impact files:
 - Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
 - Do not mute a fact because it cannot be edited, write a selected row's tint by hand (`SELECTED_ROW`), or draw an "Add …" row of your own (`AddRow`)
 - Do not let an action that fires on the lift leave its click behind: what it removed has moved, and the click lands on its neighbour (`swallowClick`)
+- Do not draw a button under 36px without `grow-hit` (globals.css: 44px to hit, 2px past its sides), put a runway's choices in a row that scrolls (the one picked stood cut off at the edge: six to a line, wrapping), or hold a row to one line whose second part can be long: the inbound's own flight ran off an iPad's tile (`TileRows`: the smaller part goes under)
 - Do not write a read-only row of your own, or leave a choice not made blank; do not name a role by its stored word ("PICUS"): `roleLabel`
 - Do not tell a pilot on a phone to use a + the panel covers: a "Not Found" carries the button; and a missing flight has no title and no camera in the bar (`drawn`, `flight-form.tsx`)
 - Do not stop the FDP timeline on the whole pixel a tap's scroll ends at (`goalRef`): "8 Dec" stood at 2350Z on the 7th

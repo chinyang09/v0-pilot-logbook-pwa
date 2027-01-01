@@ -10,7 +10,7 @@ export function LegQuestion({ ask, action, label, onClick, warn }: { ask: string
         type="button"
         onClick={onClick}
         aria-label={label}
-        className="control-surface flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
+        className="control-surface grow-hit flex h-8 shrink-0 items-center gap-1 rounded-full pl-3 pr-2 text-[13px] font-medium text-foreground transition-colors"
       >
         {action}
         <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />

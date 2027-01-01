@@ -1730,6 +1730,16 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
   --press: 8%;
   --press-tint: color-mix(in oklab, transparent, var(--foreground) var(--press));
 }
+/* A control drawn smaller than a thumb (a 32px capsule in a card's title bar):
+   44px to hit, 2px past its sides so neighbours never share a press. */
+@utility grow-hit {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+}
 @utility press-tint {
   /* Pressing a label presses its switch too: that is this row's own press. */
   &:active:not(:has(button:not([role="switch"]):active)) {
