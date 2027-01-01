@@ -1,5 +1,6 @@
 "use client"
 
+import { useHydrated } from "@/hooks/use-is-desktop"
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -70,7 +71,6 @@ export default function LoginPage() {
   const [totpOnly, setTotpOnly] = useState(false)
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-  const [passkeySupported, setPasskeySupported] = useState(false)
   const [copied, setCopied] = useState(false)
   const [totpStatus, setTotpStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
 
@@ -128,9 +128,7 @@ export default function LoginPage() {
   // older Safari), funnelling those users into TOTP recovery unnecessarily. For
   // a username-less discoverable login the button is the right entry point; if
   // no passkey exists, get() rejects with NotAllowedError and we explain.
-  useEffect(() => {
-    setPasskeySupported(typeof window !== "undefined" && !!window.PublicKeyCredential)
-  }, [])
+  const passkeySupported = useHydrated() && !!window.PublicKeyCredential
 
   // Attempt passkey login (username-less)
   const attemptPasskeyLogin = async () => {

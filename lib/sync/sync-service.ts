@@ -49,6 +49,9 @@ import { nextToPush, pendingEdits, planLocalApply, recordKey, takePushBatch } fr
 import { SyncPace } from "./pace"
 import type { Authored } from "./authorship"
 
+/** A push met another device's edit of the same field: the list of what lost has grown (`hooks/data/use-lost-values.ts`). */
+export const CONFLICT_EVENT = "sync:conflict"
+
 // Records per push (its bytes, and a pull's records, follow the link: `SyncPace`),
 // by how often they have failed: a push is one transaction a collection, so one
 // record the server cannot take fails those sent with it, until it goes alone.
@@ -818,6 +821,7 @@ class SyncService {
               .map((c) => `${c.field} (${c.winner === "incoming" ? "this device's edit kept" : "other device's edit kept"})`)
               .join(", ")}`
           )
+          if (typeof window !== "undefined") window.dispatchEvent(new Event(CONFLICT_EVENT))
         }
         const entries = reconcileByCollection.get(original.collection) ?? []
         entries.push({

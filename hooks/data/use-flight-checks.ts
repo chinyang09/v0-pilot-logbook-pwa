@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useDiscrepancies } from "./use-discrepancies"
 import { useFlights } from "./use-flights"
+import { useLostValues } from "./use-lost-values"
 import { useAmended, useSentBack } from "./use-sign-requests"
 import { openImportNotes } from "@/lib/utils/roster/discrepancy-kinds"
 import { CHECK_PREFIX, checkLogbook, type FlightCheck } from "@/lib/utils/flight-check"
@@ -26,11 +27,12 @@ export function useFlightChecks(): FlightCheck[] {
   return useMemo(() => checksOf(flights, settled), [flights, settled])
 }
 
-/** How many things on the Discrepancies page want the pilot: flights with a detail to check left unsigned or amended by a signer, and open import notes. */
+/** How many things on the Discrepancies page want the pilot: flights with a detail to check, left unsigned or amended by a signer, open import notes, and a value another device's edit replaced. */
 export function useDiscrepanciesAsking(): number {
   const checks = useFlightChecks()
   const sentBack = useSentBack()
   const amended = useAmended()
   const { discrepancies } = useDiscrepancies()
-  return useMemo(() => new Set([...checks.map((c) => c.flightId), ...sentBack.map((s) => s.flight.id), ...amended.map((a) => a.flight.id)]).size + openImportNotes(discrepancies).length, [checks, sentBack, amended, discrepancies])
+  const lost = useLostValues()
+  return useMemo(() => new Set([...checks.map((c) => c.flightId), ...sentBack.map((s) => s.flight.id), ...amended.map((a) => a.flight.id)]).size + openImportNotes(discrepancies).length + lost.length, [checks, sentBack, amended, discrepancies, lost])
 }

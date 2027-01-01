@@ -11,6 +11,7 @@
 
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { MongoClient, ObjectId, type Db } from "mongodb"
+import { listConflicts, settleConflicts } from "../conflicts"
 import { applyPush, ensureCanonical, pullChanges, readHeadSeq, type Cursor } from "../engine"
 import { validatePushItems, type PushItem } from "../plan"
 import { ENVELOPE_KEYS, SYNC_FIELDS, SYNC_SCHEMA_VERSION } from "../../schema"
@@ -481,5 +482,23 @@ describe("migration to the canonical shape", () => {
     while (!(await ensureCanonical(client, db, USER))) calls++
     expect(calls).toBeGreaterThanOrEqual(2)
     expect((await allDocs("flights")).every((d) => d.schemaVersion === SYNC_SCHEMA_VERSION)).toBe(true)
+  })
+})
+
+describe("what lost a conflict", () => {
+  it("is listed for its own pilot until it is dealt with", async () => {
+    const made = await push(op("flights", "create", { id: "f1", outTime: "01:00", updatedAt: 100, deviceId: "C" }))
+    const base = made.results[0].serverSeq!
+    await push(op("flights", "update", { id: "f1", outTime: "11:54", updatedAt: 500, deviceId: "B" }, { changedFields: ["outTime"], baseSeq: base }))
+    await push(op("flights", "update", { id: "f1", outTime: "11:53", updatedAt: 300, deviceId: "A" }, { changedFields: ["outTime"], baseSeq: base }))
+    const [row] = await listConflicts(db, USER)
+    expect(row).toMatchObject({ collection: "flights", recordId: "f1", field: "outTime", kept: "11:54", lost: "11:53" })
+    expect(await listConflicts(db, "somebody-else")).toEqual([])
+    await settleConflicts(db, "somebody-else", [row.id], true)
+    expect(await listConflicts(db, USER)).toHaveLength(1)
+    await settleConflicts(db, USER, [row.id, "not an id"], true)
+    expect(await listConflicts(db, USER)).toEqual([])
+    await settleConflicts(db, USER, [row.id], false)
+    expect(await listConflicts(db, USER)).toHaveLength(1)
   })
 })

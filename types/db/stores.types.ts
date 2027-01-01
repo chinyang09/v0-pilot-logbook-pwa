@@ -224,6 +224,8 @@ export interface UserPreferences {
   logging?: LoggingPreferences
   /** Hours flown before this logbook (`lib/utils/experience.ts`). */
   experienceBefore?: BroughtForward[]
+  /** When a full backup was last saved, on any device (epoch ms). */
+  backupAt?: number
   createdAt: number
   updatedAt: number
 }

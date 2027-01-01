@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { mutate } from "swr"
 
 import { PageContainer } from "@/components/page-container"
-import { FlightDetail } from "@/components/flight-detail"
+import { FlightPanel } from "@/components/lazy-panels"
 import { BeforePanel, TypePanel, UnsignedPanel, YearPanel } from "@/components/experience/experience-panels"
 import { ExperienceSummary, UNSIGNED_KEY, beforeKey } from "@/components/experience/experience-summary"
 import { SummaryActions } from "@/components/dashboard/dashboard-actions"
@@ -129,7 +129,7 @@ export default function SummaryPage() {
     // A flight: one of the period's, or a sector from the unsigned list.
     setDetailContent(
       <div className="h-full overflow-hidden bg-background">
-        <FlightDetail
+        <FlightPanel
           key={selectedId}
           selection={selectedId}
           isDesktop={isDesktop}

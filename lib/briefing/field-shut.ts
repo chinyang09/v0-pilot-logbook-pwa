@@ -6,7 +6,8 @@
  * a closure — with nothing said on the page a pilot has up (31 Dec 2026). Pure.
  */
 
-import { flightClock, runwayName, significantNotams } from "./significant"
+import { runwayName, significantNotams } from "./significant"
+import { flightClock } from "./flight-clock"
 import type { Briefing } from "./types"
 
 export interface FieldShut {

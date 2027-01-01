@@ -21,6 +21,7 @@
  * is said as "check times" — never as clear. Pure.
  */
 
+import { flightClock, type FlightClock } from "./flight-clock"
 import { firName, firOfAirport, firsOf } from "./firs"
 import { procedureNamed } from "./procedure"
 import type { Briefing, Intam, Notam } from "./types"
@@ -314,24 +315,6 @@ export function runwayClosures(n: Notam, fromMs: number, toMs: number): RunwayCl
 
 const HOUR = 3_600_000
 const MINUTE = 60_000
-
-export interface FlightClock {
-  depMs: number
-  arrMs: number
-}
-
-/** The OFP's schedule as instants; null where it gives none. */
-export function flightClock(b: Briefing): FlightClock | null {
-  const read = (hm: string) => {
-    const m = hm.match(/^(\d{2}):?(\d{2})$/)
-    return m && b.flight.date ? Date.parse(`${b.flight.date}T${m[1]}:${m[2]}:00Z`) : NaN
-  }
-  const depMs = read(b.route.schedDep)
-  let arrMs = read(b.route.schedArr)
-  if (Number.isNaN(depMs) || Number.isNaN(arrMs)) return null
-  if (arrMs < depMs) arrMs += DAY
-  return { depMs, arrMs }
-}
 
 /** The same plan flown at other times (a delay): only its date and its schedule change, to the minute. */
 export function atTimes(b: Briefing, at: FlightClock): Briefing {

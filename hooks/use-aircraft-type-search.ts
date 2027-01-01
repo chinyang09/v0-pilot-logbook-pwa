@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react"
 import { searchAircraftTypes } from "@/lib/db/stores/reference/aircraft-types.store"
 import type { AircraftType } from "@/types/entities/aircraft-type.types"
 
+const NONE: AircraftType[] = []
+
 /**
  * Hook for searching ICAO DOC 8643 aircraft type designators.
  * Used by aircraft detail panels and new-aircraft forms for type code lookup.
@@ -18,16 +20,16 @@ export function useAircraftTypeSearch() {
 
   // Debounced search when query changes
   useEffect(() => {
-    if (!typeSearchQuery || typeSearchQuery.length < 1) {
-      setTypeSearchResults([])
-      return
-    }
+    if (!typeSearchQuery) return
     const timer = setTimeout(async () => {
       const results = await searchAircraftTypes(typeSearchQuery, 20)
       setTypeSearchResults(results)
     }, 200)
     return () => clearTimeout(timer)
   }, [typeSearchQuery])
+
+  // A field emptied offers nothing, whatever the last search found.
+  const results = typeSearchQuery ? typeSearchResults : NONE
 
   const handleSelectType = useCallback((type: AircraftType) => {
     setSelectedType(type)
@@ -46,7 +48,7 @@ export function useAircraftTypeSearch() {
   return {
     typeSearchQuery,
     setTypeSearchQuery,
-    typeSearchResults,
+    typeSearchResults: results,
     selectedType,
     setSelectedType,
     showTypeSearch,

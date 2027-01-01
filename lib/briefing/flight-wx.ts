@@ -15,7 +15,8 @@
  */
 
 import { alternateConcerns, parseMinima, type AlternateConcern } from "./alternate-wx"
-import { enrouteWindow, flightClock } from "./significant"
+import { enrouteWindow } from "./significant"
+import { flightClock } from "./flight-clock"
 import { stationsOf, type Briefing } from "./types"
 import type { LatLon } from "@/lib/utils/geo"
 import { ceilingFt, freezingOver, metarConditions, metarReadings, type StationBrief } from "@/lib/weather/brief"

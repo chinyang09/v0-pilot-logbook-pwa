@@ -13,11 +13,11 @@ import { HeaderLeading } from "@/components/header-leading"
 import { SplitPanels, readSavedSplit, saveSplit } from "@/components/split-panels"
 import { DetailSlot, useDetailHost } from "@/components/detail-host"
 import { DetailLeading, useExpandSlide } from "@/components/detail-expand"
-import { FlightDetail } from "@/components/flight-detail"
-import { FlightForm } from "@/components/flight-form"
-import { LogbookDutyPanel } from "@/components/roster/logbook-duty-panel"
+import type { FlightDetail } from "@/components/flight-detail"
+import { PanelLoading } from "@/components/ui/page-loading"
+import { DutyPanel, FlightFormPanel, FlightPanel, warmPanels } from "@/components/lazy-panels"
 import { DUTY_KEY_PREFIX } from "@/lib/utils/logbook-rows"
-import { useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
+import { Suspense, useRef, useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import { ChevronLeft } from "lucide-react"
 import { HeaderIconButton } from "@/components/ui/header-controls"
@@ -95,11 +95,19 @@ interface HeldRoute {
  * picker's own — so there the form opens nothing else.
  */
 function FlightDetailOrForm({ own, ...props }: React.ComponentProps<typeof FlightDetail> & { own: boolean }) {
-  if (own) return <FlightDetail {...props} />
-  return <FlightForm flightId={props.selection} isDesktop={props.isDesktop} onFlightAdded={props.onFlightAdded} onClose={props.onClose} />
+  if (own) return <FlightPanel {...props} />
+  return <FlightFormPanel flightId={props.selection} isDesktop={props.isDesktop} onFlightAdded={props.onFlightAdded} onClose={props.onClose} />
 }
 
 function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
+  return (
+    <Suspense fallback={<PanelLoading />}>
+      <DetailPanelRecord held={held} />
+    </Suspense>
+  )
+}
+
+function DetailPanelRecord({ held }: { held?: HeldRoute | null }) {
   const { selectedId, setSelectedId } = useDetailPanel()
   const detailContent = useDetailContent()
   const isDesktop = useIsDesktop()
@@ -119,7 +127,7 @@ function DetailPanelContent({ held }: { held?: HeldRoute | null }) {
   if (dutySelection) {
     return (
       <div className="h-full overflow-hidden bg-background">
-        <LogbookDutyPanel selection={dutySelection} />
+        <DutyPanel selection={dutySelection} />
       </div>
     )
   }
@@ -747,6 +755,7 @@ function AppShellContent({ children }: AppShellProps) {
 }
 
 export function AppShell({ children }: AppShellProps) {
+  useEffect(warmPanels, [])
   return <AppShellContent>{children}</AppShellContent>
 }
 

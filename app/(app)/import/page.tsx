@@ -27,6 +27,8 @@ import { refreshAllData } from "@/hooks/data/use-db"
 import { useMainPanelFullWidth } from "@/lib/layout/panel-mode"
 import { cn } from "@/lib/utils"
 import { MonthAhead } from "@/components/import/month-ahead"
+import { recordBackup, useBackup } from "@/hooks/data/use-backup"
+import { UndoImportRow } from "@/components/import/undo-import"
 import { ShareRoster } from "@/components/import/share-roster"
 import { CompanyLogbook } from "@/components/import/company-logbook"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
@@ -61,16 +63,6 @@ function saveFile(name: string, data: string | Uint8Array, type: string): void {
   a.remove()
   // Revoked a moment later: Safari reads the URL after the click returns.
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
-/** When this device last made a backup. */
-const BACKUP_AT = "ooo:backup-at"
-function lastBackup(): number | null {
-  try {
-    return Number(localStorage.getItem(BACKUP_AT)) || null
-  } catch {
-    return null
-  }
 }
 
 const READS = [
@@ -115,14 +107,13 @@ export default function ImportPage() {
     return [{ value: "all", label: "Whole Logbook" }, { value: "months", label: "Last 12 Months", hint }, ...years.map((y) => ({ value: y, label: y, hint: y === years[years.length - 1] ? undefined : hint }))]
   }, [flights])
   const { user } = useAuth()
-  const [backedUp, setBackedUp] = useState(() => lastBackup())
+  const backup = useBackup()
   const backUp = async () => {
     try {
       const [{ backupName }, { takeBackup }] = await Promise.all([import("@/lib/backup/backup"), import("@/lib/backup/store")])
       const file = await takeBackup(user?.callsign)
       saveFile(backupName(file.madeAt), JSON.stringify(file), "application/json")
-      localStorage.setItem(BACKUP_AT, String(file.madeAt))
-      setBackedUp(file.madeAt)
+      await recordBackup(file.madeAt)
       showToast(`Backup made · ${plural(file.data.flights?.length ?? 0, "flight")}`)
     } catch (err) {
       console.error("[Export] Backup failed:", err)
@@ -205,6 +196,7 @@ export default function ImportPage() {
               </FormSection>
               {/* What an import leaves to weigh: it had a sidebar row of its own, and is read about once a month. */}
               <FormSection>
+                <UndoImportRow />
                 <MenuRow
                   icon={<GitCompareArrows />}
                   label="Discrepancies"
@@ -239,7 +231,7 @@ export default function ImportPage() {
                   disabled={entries === 0}
                   onClick={exportLogbook}
                 />
-                <MenuRow icon={<Archive />} label="Full Backup" description={backedUp ? `Last made ${formatDayAt(backedUp)}` : "Crew, notes and signatures too"} onClick={() => void backUp()} />
+                <MenuRow icon={<Archive />} label="Full Backup" description={backup.at ? `Last made ${formatDayAt(backup.at)}` : backup.due ? "Never made. The server keeps none" : "Crew, notes and signatures too"} descriptionTone={backup.due ? "warning" : undefined} onClick={() => void backUp()} />
               </FormSection>
             </div>
           </div>

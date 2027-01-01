@@ -1,5 +1,10 @@
 "use client"
 
+// What a card here opens, so that this page NAMES their files: the worker keeps
+// a page with every file it names, and everywhere else they are fetched at idle
+// (`lazy-panels.tsx`) and would be missing with no signal.
+import "@/components/flight-detail"
+import "@/components/roster/logbook-duty-panel"
 import { useFlightDay } from "@/hooks/use-flight-day"
 import { wall } from "@/lib/utils/home-clock"
 import { findEntries, flightSearchFields, matchesTerms, prepareTerm, searchMinutes, squashFields, type SearchKnowledge } from "@/lib/utils/logbook-search"
@@ -634,7 +639,9 @@ export default function LogbookPage() {
   // Month/year text is inside the first glass group (not a separate one) so month
   // changes only re-render the text node — the glass DOM stays untouched.
   const selectedDateRef = useRef(selectedDate)
-  selectedDateRef.current = selectedDate
+  useEffect(() => {
+    selectedDateRef.current = selectedDate
+  }, [selectedDate])
   const selectedFlightIdRef = useRef(selectedFlightId)
   useEffect(() => {
     selectedFlightIdRef.current = selectedFlightId

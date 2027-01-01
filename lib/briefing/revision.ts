@@ -15,7 +15,7 @@
  * the new plan says what it changed. Pure.
  */
 
-import { flightClock } from "./significant"
+import { flightClock } from "./flight-clock"
 import { formatDayAt } from "@/lib/utils/date"
 import { parseBriefing, plansOf } from "./parse"
 import { briefingChanges } from "./prep"

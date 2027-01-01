@@ -8,3 +8,4 @@ public/models/ort-wasm-simd-threaded.mjs
 
 # Wrangler local state
 .wrangler/
+e2e/failed/

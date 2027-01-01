@@ -1006,6 +1006,22 @@ self.addEventListener("message", (event) => {
     )
   }
 
+  // Is a newer build out than the one this page runs? Asked by an app left
+  // open for hours or days: most deploys do not touch this file, so no new
+  // worker installs and nothing said a new version was there. The new page is
+  // kept WITH its files before it is answered, so Update starts from it.
+  if (event.data?.type === "NEWER_BUILD" && typeof event.data.path === "string" && event.data.build) {
+    event.waitUntil(
+      (async () => {
+        const response = await fetchWithin(new Request(event.data.path, { credentials: "same-origin", cache: "no-store", headers: { Accept: "text/html" } }), 15000)
+        if (!response.ok || response.redirected) return
+        const now = buildIdOf(await response.clone().text())
+        if (!now || now === event.data.build) return
+        if (await storePage([event.data.path], response)) event.source?.postMessage({ type: "NEWER_BUILD", build: now })
+      })().catch(() => {}),
+    )
+  }
+
   // A launch's check of the offline cache, in place of re-fetching every
   // page each time (`CACHE_PAGES`, which a signed-in launch used to send:
   // fifteen pages and the shells over the network on every start). Puts back

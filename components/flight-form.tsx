@@ -3388,7 +3388,7 @@ function FlightFormImpl({
             />
           )}
 
-          <AddRow label={runwayFor === "new" ? "Another Approach" : "Add Approach"} onClick={() => addApproach()} />
+          <AddRow label="Add Approach" onClick={() => addApproach()} />
         </FormSection>
 
         </>
