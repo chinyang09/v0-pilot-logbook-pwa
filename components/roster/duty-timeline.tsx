@@ -655,9 +655,10 @@ export function DutyTimeline({
       // Only where the label fits its own bar: zoomed out, a figure per duty
       // was a "x:xx/xx:xx" over every few pixels, and the pointer's row
       // already reads the duty it is on.
-      if (fits(w, text)) duty.push({ key: `d${b.id}`, y: DUTY_Y + 3, x: left + w / 2, text, tone: b.limit === "over" ? (b.extended ? "near" : "over") : null, onBar: true })
+      // An IN is missing: the bar runs on with the clock, and its length is no FDP.
+      if (!b.unlogged && fits(w, text)) duty.push({ key: `d${b.id}`, y: DUTY_Y + 3, x: left + w / 2, text, tone: b.limit === "over" ? (b.extended ? "near" : "over") : null, onBar: true })
       for (const s of b.sectors) {
-        if (s.positioning || s.simulator) continue
+        if (s.positioning || s.simulator || (b.unlogged && s.inMs > (b.unloggedFromMs ?? b.startMs))) continue
         const sw = xOf(s.inMs) - xOf(s.outMs)
         const st = duration((s.inMs - s.outMs) / MIN)
         if (fits(sw, st)) sector.push({ key: `s${s.id}`, y: DUTY_Y + DUTY_H - LABEL_H - 2, x: xOf(s.outMs) + sw / 2, text: st, tone: null, onBar: true, sector: s.planned ? "planned" : "flown" })

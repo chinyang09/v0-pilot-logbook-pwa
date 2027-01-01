@@ -17,6 +17,8 @@
  *   MEDIA — never a touch effect — so only its length is ours to choose. A
  *   Pixel's motor needs 6–8 ms to get going, turns about once every 6 ms, and
  *   plays anything under 50 ms with its SHORT effect: 14 ms was two turns.
+ *   30 was felt, and "too strong as compared to a tick" (1 Jan 2027): a tick is
+ *   20, about two turns past the start, and 30 is Strong's.
  * - Nothing at all is played while the ringer is on SILENT (Chrome's own
  *   rule: a native app's touch still ticks), in BATTERY SAVER, or with Media
  *   vibration off in the phone's settings. None of them is told to the page:
@@ -33,8 +35,8 @@ export type HapticLevel = "off" | "light" | "medium" | "strong"
 
 const LENGTH: Record<Exclude<HapticLevel, "off">, Record<HapticWeight, number>> = {
   light: { tick: 14, tap: 20, thud: 30 },
-  medium: { tick: 30, tap: 45, thud: 70 },
-  strong: { tick: 50, tap: 70, thud: 110 },
+  medium: { tick: 20, tap: 30, thud: 45 },
+  strong: { tick: 30, tap: 45, thud: 70 },
 }
 const KEY = "ooo:haptics"
 const DEFAULT: HapticLevel = "medium"

@@ -943,9 +943,11 @@ async function notifyClientsToSync() {
 // A notification from the server (lib/alerts/server.ts), the app open or not.
 // The same tag takes the last one's place: "not landed", then "landed".
 self.addEventListener("push", (event) => {
+  // An iPhone or iPad is sent it declaratively: the event then carries the
+  // notification itself, and the system shows that one if this never runs.
   let told = {}
   try {
-    told = event.data?.json() ?? {}
+    told = event.data?.json() ?? event.notification ?? {}
   } catch {
     // Shown all the same: a push with nothing shown costs the permission.
   }
@@ -979,8 +981,9 @@ self.addEventListener("message", (event) => {
     self.skipWaiting()
   }
 
-  // Asked before a device is registered: a build before this one shows nothing of ours.
-  if (event.data?.type === "CAN_NOTIFY") event.ports[0]?.postMessage(true)
+  // Asked before a device is registered: a build before these shows nothing of
+  // ours. 2: it reads a declarative one as well.
+  if (event.data?.type === "CAN_NOTIFY") event.ports[0]?.postMessage(2)
 
   // The files the page loaded before this worker controlled it (the first
   // visit) or from the browser's own cache: kept so its cached page can start.

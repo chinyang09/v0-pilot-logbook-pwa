@@ -3,18 +3,18 @@ import type { Db } from "mongodb"
 import { FakeDb } from "@/lib/sync/server/__tests__/fake-mongo"
 import type { AircraftMovement } from "@/lib/lookup/aircraft-whereabouts"
 
-const push = vi.hoisted(() => ({ sent: [] as { endpoint: string; body: { title: string; body: string; tag: string } }[], fail: 0 }))
+const push = vi.hoisted(() => ({ sent: [] as { endpoint: string; body: { title: string; body: string; tag: string }; opts: { TTL: number; topic: string } }[], fail: 0 }))
 vi.mock("web-push", () => ({
   default: {
     generateVAPIDKeys: () => ({ publicKey: "pub", privateKey: "priv" }),
-    sendNotification: async (s: { endpoint: string }, body: string) => {
+    sendNotification: async (s: { endpoint: string }, body: string, opts: { TTL: number; topic: string }) => {
       if (push.fail) throw Object.assign(new Error("no"), { statusCode: push.fail })
-      push.sent.push({ endpoint: s.endpoint, body: JSON.parse(body) })
+      push.sent.push({ endpoint: s.endpoint, body: JSON.parse(body), opts })
     },
   },
 }))
 
-import { addSubscription, dropSubscriptions, notify, publicKey, readSubscription, runAlerts } from "@/lib/alerts/server"
+import { addSubscription, dropSubscriptions, messageFor, notify, publicKey, readSubscription, runAlerts } from "@/lib/alerts/server"
 
 const U = "pilot"
 const at = (hhmm: string) => Date.parse(`2026-12-31T${hhmm}:00Z`)
@@ -90,6 +90,34 @@ describe("the notifications' clock", () => {
     push.fail = 410
     expect(await notify(db, U, { title: "", body: "" }, "t")).toBe(0)
     expect(fake.collection("pushSubscriptions").docs).toHaveLength(0)
+  })
+})
+
+describe("what a device is sent", () => {
+  const words = { title: "TR982 · aircraft not landed", body: "TR119 lands about 0652Z." }
+
+  it("is declarative for an iPhone or iPad whose worker reads one, and plain everywhere else", () => {
+    const apple = { endpoint: "https://web.push.apple.com/abc" }
+    const plain = { ...words, tag: "t" }
+    expect(JSON.parse(messageFor({ ...apple, declarative: true }, words, "t", "https://app.test"))).toEqual({
+      web_push: 8030,
+      mutable: true,
+      notification: { ...plain, navigate: "https://app.test/" },
+    })
+    expect(JSON.parse(messageFor(apple, words, "t", "https://app.test"))).toEqual(plain)
+    expect(JSON.parse(messageFor({ ...sub("a"), declarative: true }, words, "t", "https://app.test"))).toEqual(plain)
+  })
+
+  it("waits for a device out of reach until the departure, the newest of a flight alone", async () => {
+    await notify(db, U, words, "aircraft:pilot:TR982", { untilMs: Date.now() + 90 * 60_000 })
+    await notify(db, U, words, "aircraft:pilot:TR982", { untilMs: Date.now() - 60_000 })
+    await notify(db, U, words, "test")
+    const [a, b, c] = push.sent.map((s) => s.opts)
+    expect(a.TTL).toBeGreaterThan(5390)
+    expect(b.TTL).toBe(1800)
+    expect(a.topic).toMatch(/^[\w-]{32}$/)
+    expect(b.topic).toBe(a.topic)
+    expect(c.topic).not.toBe(a.topic)
   })
 })
 
