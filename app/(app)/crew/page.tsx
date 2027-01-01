@@ -591,7 +591,7 @@ export default function CrewPage() {
       mainRef={scrollContainerCallbackRef}
     >
       <div>
-        <div className="px-panel pt-4">
+        <div className="px-panel pt-3">
           {/* Non-virtualized content above the virtual list */}
           <div ref={aboveVirtualRef} className={!debouncedSearchQuery.trim() && (selfCrew.length > 0 || favoriteCrew.length > 0 || recentlyUsedCrew.length > 0) && displayPersonnel.length > 0 ? "pb-6" : undefined}>
             {!debouncedSearchQuery.trim() && (

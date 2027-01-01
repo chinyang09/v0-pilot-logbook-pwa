@@ -106,7 +106,7 @@ function PickerCreateCrew({ fieldType }: { fieldType: string }) {
   }
 
   return (
-    <PageContainer flat title="New Crew Member">
+    <PageContainer flat title="New Crew">
       <div className="space-y-6 px-panel pt-3">
         <CrewFormBody
           formData={formData}

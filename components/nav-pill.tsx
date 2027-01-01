@@ -1371,7 +1371,7 @@ const SidebarNav = memo(function SidebarNav({
               <button
                 onClick={() => toggleSection(section.label)}
                 aria-expanded={!isCollapsed}
-                className="flex items-center justify-between gap-1.5 w-full pl-3 pr-1.5 mb-1 group cursor-pointer text-left"
+                className="grow-hit flex items-center justify-between gap-1.5 w-full pl-3 pr-1.5 mb-1 group cursor-pointer text-left"
               >
                 {/* ONE line, like the rows under it: "Duty & Compliance" at
                     the old 12px wide-tracked caps wrapped onto two centred

@@ -1,12 +1,11 @@
 "use client"
 
-import { Plus, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { usePreferences } from "@/components/providers/preferences-provider"
-import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { DateRow } from "@/components/ui/date-row"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
-import { ReadOnlyRow, SelectRow } from "@/components/ui/settings-row"
+import { AddRow, ReadOnlyRow, SelectRow } from "@/components/ui/settings-row"
 import { TimeRow } from "@/components/ui/time-row"
 import { formatDay } from "@/lib/utils/date"
 import { hhmmToMinutes, minutesToHHMM } from "@/lib/utils/time"
@@ -80,7 +79,7 @@ export function CompanyRulesSection() {
       {[...changes].reverse().map((c) => (
         <FormSection
           key={c.from}
-          title={`From ${dayText(c.from)}`}
+          title="Change"
           action={
             <button
               type="button"
@@ -98,10 +97,8 @@ export function CompanyRulesSection() {
       ))}
       <FormSection title={changes.length ? `Before ${dayText(changes[0].from)}` : "Report and Debrief"}>
         <TimesRows times={base} onChange={(t) => void updateDutyTimes({ minutesBeforeOut: t.report, minutesAfterIn: t.debrief })} />
+        <AddRow label="Add a Change" onClick={add} />
       </FormSection>
-      <ActionStack>
-        <ActionRow label="Add a Change" icon={<Plus />} onClick={add} />
-      </ActionStack>
       <FormSection title="Engine Warm-Up">
         <TimeRow
           label="Engines Off Over"

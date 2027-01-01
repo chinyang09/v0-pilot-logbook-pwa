@@ -154,7 +154,7 @@ export function HeaderTitle({ slot, onClick }: { slot: "main" | "detail"; onClic
       data-header-title
       data-title-slot={slot}
       data-fly={fly ? "" : undefined}
-      className="flex h-full min-w-0 cursor-pointer items-center justify-center px-3"
+      className="flex h-full min-w-0 cursor-pointer items-center justify-center pl-3 pr-1.5"
       onClick={onClick}
     >
       {fly ? (

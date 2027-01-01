@@ -9634,6 +9634,10 @@ When making changes, be aware of these high-impact files:
 - Do not import `@/lib/db` or `@/hooks/data` from anything the root layout loads (the auth provider, the sign-in page, `/sign`) — `lib/db/init.ts` and the one store it needs
 - Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
 - Do not mute a fact because it cannot be edited, write a selected row's tint by hand (`SELECTED_ROW`), or draw an "Add …" row of your own (`AddRow`)
+- Do not hang an "Add …" that adds to a list as a capsule under it: it is the list's last row (`AddRow`); and do not box a field in a form on a flat page (the callsign's stood in a box nobody could see, 1 Jan 2027): `SettingsRow`
+- Do not offer a passkey, or anything else the server holds a list of, where that list could not be read: "Unavailable"
+- Do not ask for a selection beside a logbook or a summary with nothing in it, or leave half an iPad empty for a column with nothing in it (`/import`)
+- Do not give a form with Cancel and Save a title longer than "New Currency": at 360px that is all the bar has
 - Do not let an action that fires on the lift leave its click behind: what it removed has moved, and the click lands on its neighbour (`swallowClick`)
 - Do not draw a button under 36px without `grow-hit` (globals.css: 44px to hit, 2px past its sides), put a runway's choices in a row that scrolls (the one picked stood cut off at the edge: six to a line, wrapping), or hold a row to one line whose second part can be long: the inbound's own flight ran off an iPad's tile (`TileRows`: the smaller part goes under)
 - Do not write a read-only row of your own, or leave a choice not made blank; do not name a role by its stored word ("PICUS"): `roleLabel`
@@ -9644,7 +9648,7 @@ When making changes, be aware of these high-impact files:
 - Do not wait for a panel on a sheet: `PanelLoading` and `PanelMessage` stand on the flat ground every panel has
 - Do not set the Summary's period from another page through its context (the Flight Deck would redraw behind it) — `askPeriod`, taken as the Summary opens
 - Do not give a button that shows a figure an `aria-label` that leaves the figure out, or an entered value and its hint the same ink
-- Do not light a row in the list while a NEW record's form is beside it (`useCreating`): a captain stood lit beside "New Crew Member"
+- Do not light a row in the list while a NEW record's form is beside it (`useCreating`): a captain stood lit beside "New Crew"
 - Do not promise an alert the server may not be looking for (`usePushStopped`), or call it stopped because it could not be asked
 - Do not let a form be saved while its lookup is out, or keep what one code's lookup filled in for another code
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)

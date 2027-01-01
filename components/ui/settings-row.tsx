@@ -258,9 +258,9 @@ export function ReadOnlyRow({ label, value, sub, tone }: { label: string; value?
 }
 
 /** One more of what a section lists: its last row, the whole of it the button. */
-export function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className="row-divider flex min-h-14 w-full items-center justify-center gap-1.5 px-4 text-[15px] font-medium text-primary outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <button type="button" onClick={onClick} disabled={disabled} className="row-divider flex min-h-14 w-full items-center justify-center gap-1.5 px-4 text-[15px] font-medium text-primary outline-none disabled:opacity-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
       <Plus className="h-4 w-4 shrink-0" aria-hidden />
       {label}
     </button>
