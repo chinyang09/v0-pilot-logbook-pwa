@@ -94,7 +94,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/time-entry.test.ts`, `signer.test.ts` | a time by hand: where a blank one starts (the owner's late TR125), which comes next, four typed digits never a time that is not one; who is about to sign |
 | `lib/utils/__tests__/signed-figures.test.ts` | what a signature was put to, and what is no longer that: a number typed over, a role, a time moved by more than two records differ by |
 | `lib/signing/__tests__/signing.test.ts` | signing by link on the in-memory store: whose flights a link opens and no others, the lock after five wrong numbers, what the signer sees (never remarks), a flight corrected meanwhile shown again, one left unsigned, a send repeated after a lost answer, a drawing that is not one; one signed with changes kept off the flight, declined, what is no figure refused, what follows a change; what the pilot is told |
-| `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service |
+| `lib/alerts/__tests__/` | the aircraft not landed, off TR119 of 31 Dec 2026: told at the line, once, again only a quarter of an hour later still, then down; no answer never read as a landing; away from home; whose device, whose clock; an address that is not a browser's push service; when the flight card says it (`alert-leg.test.ts`) |
 | `lib/utils/__tests__/undo.test.ts` | each Undo — a NOW, a diversion, a cancelled duty — leaves the record as it was, every figure; a count pinned at 0 the night before still counts |
 | `lib/utils/__tests__/haptics.test.ts`, `dashboard-aggregate.test.ts` | a press felt once, on the lift where the page may not vibrate yet, the pilot's level, the test; the 90-day recency, a type and an engine class however the tail is spelled |
 | `lib/utils/__tests__/auto-fill-gaps.test.ts`, `recently-used.test.ts` | the hours an Auto-fill rule left blank beside ones it filled, and which it may never fill; recent = flown |
@@ -2148,6 +2148,7 @@ our report time". A push, so it comes with the app closed.
 | asked | the Flight Deck's own reading, `fetchDutyLookups` (`lib/lookup/duty-lookups.ts`), through the Edge door: the two cannot disagree |
 | the list is LATE | TR119 was down at 0650Z by its own record and still in the air on its aeroplane's list at 0653. `seenDown` asks the record too, once it is within ten minutes: deck, brief and notification alike |
 | clock | the host's plan runs a schedule once a day. The gateway Worker's cron, every five minutes, POSTs `/api/alerts/run` with the shared secret; everything else is the app's |
+| said on the duty | off, nothing on the flight it was for said so (the owner's two devices, the evening it was made). The first leg's card says it from a day before the line (`AlertLeg`, `alert-leg.tsx`): "Not landed by 0615Z? **Alert Me**", one tap; on, "Alert if not landed by 0615Z". Gone once the line has passed, the aircraft is down or the flight has left; nothing where the device cannot have it or has been told no |
 | device | on and off is each device's (`pushSubscriptions`, one row an address; `keepPush` registers it again once a day), off at sign-out, and dropped when its session is ended from another. Only the browsers' own push hosts are posted to (`PUSH_HOSTS`). The signing key is made on first use and kept in `appSecrets` |
 | the worker | `push` and `notificationclick` in `sw.js`; a tap brings the app forward as it stands. An older worker cannot show one, so turning them on asks it first (`CAN_NOTIFY`: "Update the app first"). On an iPhone or iPad only the installed app has them |
 
@@ -9555,4 +9556,6 @@ When making changes, be aware of these high-impact files:
 - Do not say what is shut when the flight is due without when it opens, where that is within half a day
 - Do not read an aeroplane as still in the air off its list alone once it is due: `seenDown`; and do not give a turn a length anywhere but `turn.ts`
 - Do not let a notification be about nothing the pilot must act on, say one thing twice, or go quiet because nothing could be asked: no answer is told
+- Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
+- Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out

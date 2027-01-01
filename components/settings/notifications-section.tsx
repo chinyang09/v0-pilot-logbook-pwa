@@ -1,14 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { BellRing } from "lucide-react"
+import { usePushState } from "@/hooks/use-push-state"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
 import { SelectRow, ToggleRow } from "@/components/ui/settings-row"
 import { ALERT_LEADS_MIN } from "@/lib/alerts/inbound-alert"
-import { forgetPush, pushState, sendTestPush, turnOnPush, type PushState } from "@/lib/alerts/client"
+import { forgetPush, sendTestPush, turnOnPush, type PushState } from "@/lib/alerts/client"
 import { showToast } from "@/lib/utils/undo-toast"
 
 const WHY_NOT: Partial<Record<PushState, string>> = {
@@ -24,25 +25,18 @@ const WHY_NOT: Partial<Record<PushState, string>> = {
  */
 export function NotificationsSection() {
   const { preferences, updateDutyTimes } = usePreferences()
-  const [state, setState] = useState<PushState | null>(null)
+  // Read again back from the device's own settings, where it may have been unblocked.
+  const [state, read] = usePushState()
   const [busy, setBusy] = useState<"on" | "off" | "test" | null>(null)
   const [problem, setProblem] = useState("")
   const lead = preferences.dutyTimeDefaults.aircraftAlertMin
-
-  useEffect(() => {
-    const read = () => void pushState().then(setState, () => setState("unsupported"))
-    read()
-    // Back from the device's own settings, where it may have been unblocked.
-    document.addEventListener("visibilitychange", read)
-    return () => document.removeEventListener("visibilitychange", read)
-  }, [])
 
   const change = async (on: boolean) => {
     setBusy(on ? "on" : "off")
     setProblem("")
     if (on) setProblem(await turnOnPush())
     else await forgetPush()
-    setState(await pushState())
+    await read()
     setBusy(null)
   }
   const test = async () => {
