@@ -137,14 +137,6 @@ export async function getAllCurrenciesWithStatus(): Promise<CurrencyWithStatus[]
 }
 
 /**
- * Get expiring currencies (warning or critical)
- */
-export async function getExpiringCurrencies(): Promise<CurrencyWithStatus[]> {
-  const all = await getAllCurrenciesWithStatus()
-  return all.filter((c) => c.status === "warning" || c.status === "critical")
-}
-
-/**
  * Normalize a server currency record (fill required defaults).
  */
 export function normalizeCurrencyFromServer(server: Currency): Currency {

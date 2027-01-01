@@ -160,6 +160,8 @@ interface SwipeableCardProps {
    */
   leadingActions?: SwipeAction[]
   onClick?: () => void
+  /** What a tap does, in words ("Open TR983"), where nothing inside the row is a button for it. */
+  openLabel?: string
   /** Class applied to the moving content wrapper */
   className?: string
   /** Class applied to the outer container */
@@ -303,6 +305,7 @@ export function SwipeableCard({
   actions = [],
   leadingActions = NO_ACTIONS,
   onClick,
+  openLabel,
   className,
   containerClassName,
   onPointerDown,
@@ -709,6 +712,19 @@ export function SwipeableCard({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
     >
+      {/* The row as a BUTTON, for a keyboard and a screen reader: what opens it is a
+          tap handler on a plain box. It takes no pointer and draws only its focus. */}
+      {openLabel && onClick && (
+        <button
+          type="button"
+          aria-label={openLabel}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClick()
+          }}
+          className="pointer-events-none absolute inset-0 z-[3] rounded-[var(--tile-corner,1rem)] focus-visible:-outline-offset-2"
+        />
+      )}
       {/* Separated, rounded action buttons that pop in and fill the row height */}
       {hasActions && !armed && (
         <button type="button" className="sr-only" aria-label="Show actions" data-swipe-stand-in="" />

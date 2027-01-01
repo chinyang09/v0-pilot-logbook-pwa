@@ -60,7 +60,7 @@ export function NotamRow({ v, briefingId, lead }: { v: NotamView; briefingId: st
           aria-pressed={flagged}
           aria-label={flagged ? `Unflag ${v.ids[0]}` : `Flag ${v.ids[0]}`}
           onClick={() => void setNotamFlag(n, !flagged, briefingId).then(refreshBriefingCaches)}
-          className="flex w-11 shrink-0 items-start justify-center pt-3"
+          className="flex w-11 shrink-0 items-start justify-center pt-3 press-fade"
         >
           <Bookmark className={cn("h-[18px] w-[18px]", flagged ? "fill-status-warning text-status-warning" : "text-muted-foreground/60")} />
         </button>

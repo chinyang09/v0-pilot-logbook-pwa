@@ -129,7 +129,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
         disabled={!onOpen}
         aria-current={selected || undefined}
         aria-label={`Open ${flight.flightNumber || "flight"} ${formatDay(shownDay(flight, displayPrefs?.useZuluTime ?? true))}`}
-        className="block w-full rounded-lg text-left active:bg-muted/40 disabled:pointer-events-none"
+        className="block w-full rounded-lg text-left disabled:pointer-events-none"
       >
         <FlightCardBody
           flight={flight}

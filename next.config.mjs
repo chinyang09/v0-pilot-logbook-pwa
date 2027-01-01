@@ -52,16 +52,17 @@ function patchesFingerprint() {
 const PATCHES_FINGERPRINT = patchesFingerprint();
 
 /**
- * The Content Security Policy the app should run under — sent REPORT-ONLY
- * for now (see `headers()`). Everything is same-origin: the lookups go
+ * The Content Security Policy the app runs under — ENFORCED since Jan 2027
+ * (report-only before that). Everything is same-origin: the lookups go
  * through the app's own /api, the fonts and OCR files are served from
  * public/. `'unsafe-inline'` scripts for the palette boot script and Next's
  * inline payloads (a nonce would make every page dynamic); `'wasm-unsafe-eval'`
- * for the OCR engine; `blob:` for its worker and the photo previews.
+ * for the OCR engine; `blob:` for its worker and the photo previews. React's
+ * development build needs `eval`, the production one never does.
  */
-const CSP_REPORT_ONLY = [
+const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob:",
@@ -76,9 +77,6 @@ const CSP_REPORT_ONLY = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   agentRules: false,
   images: {
     unoptimized: true,
@@ -109,9 +107,8 @@ const nextConfig = {
   turbopack: {},
   // Cross-origin ISOLATION, which is what hands the page SharedArrayBuffer
   // and so lets the in-browser OCR engine run on several threads
-  // (lib/ocr/engine/browser.ts). Everything the app loads is same-origin
-  // except Google Fonts, which is fetched in CORS mode (crossOrigin=
-  // "anonymous") and so satisfies `require-corp`. `credentialless` would be
+  // (lib/ocr/engine/browser.ts). Everything the app loads is
+  // same-origin, which is what `require-corp` asks. `credentialless` would be
   // laxer but Safari does not support it, and both platforms must behave the
   // same. A page served from an older cache without these headers simply
   // runs the engine single-threaded.
@@ -135,21 +132,15 @@ const nextConfig = {
           // Defence in depth for a passkey and authenticator-code sign-in
           // (Muse audit, Dec 2026): the site only had HSTS and the two above.
           { key: "X-Content-Type-Options", value: "nosniff" },
-          // Never framed, anywhere (clickjacking). Both spellings: the CSP
-          // directive is the standard, X-Frame-Options the older browsers'.
+          // Never framed, anywhere (clickjacking): the older browsers' spelling
+          // of the policy's own `frame-ancestors`.
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // Off what the app never uses. Not the camera: the photo import is a
           // file input, which the policy does not govern, and a future
           // in-app camera should not have to find this line first.
           { key: "Permissions-Policy", value: "microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
-          // The full policy, REPORTED only, so a missed source shows in the
-          // console instead of breaking the app. Promote it to
-          // Content-Security-Policy once a release runs clean. It allows the
-          // two inline start-up scripts (the palette, Next's own) and
-          // WebAssembly for the OCR engine.
-          { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
         ],
       },
       {

@@ -451,7 +451,7 @@ export function HeaderSearch({
             }}
             aria-label="Search"
             aria-expanded={false}
-            className="flex h-11 w-11 flex-shrink-0 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center active:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <Search className="h-5 w-5" />
           </button>
@@ -490,7 +490,7 @@ export function HeaderSearch({
                 aria-label="Clear search"
                 // The icon is 16px; the padding takes the target to 32 and
                 // the negative margin keeps the icon where it was.
-                className="-m-2 flex-shrink-0 p-2 text-muted-foreground transition-colors hover:text-foreground"
+                className="-m-2 flex-shrink-0 p-2 press-fade text-muted-foreground transition-colors hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>

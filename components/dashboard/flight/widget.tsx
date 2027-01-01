@@ -71,6 +71,8 @@ const NO_SHADOW = "0px 0px 0px 0px rgba(0,0,0,0)"
 const MARGIN = 12
 /** How long a tile is held before it is picked up to arrange. */
 const LONG_PRESS_MS = 450
+/** What a tile does, said once for all of them (the grid renders it). */
+export const TILE_HINT_ID = "deck-tile-hint"
 /** The widest a lifted card goes — a tablet in a phone-sized window stays a card. */
 const CARD_MAX_PX = 480
 /** How long the card rides its page as it comes or goes: the longest of the
@@ -139,7 +141,9 @@ export function Widget({
         ref={ref}
         type="button"
         data-widget={id}
-        aria-label={`${label}, more. Hold to arrange the tiles.`}
+        // Its NAME is what it shows: an `aria-label` here replaced all of it,
+        // and a screen reader was told "Duty & FDP, more" and no figure.
+        aria-describedby={TILE_HINT_ID}
         aria-current={open || undefined}
         onPointerDown={(e) => {
           longPressed.current = false
@@ -177,12 +181,13 @@ export function Widget({
           if (r) onOpen(id, { left: r.left, top: r.top, width: r.width, height: r.height })
         }}
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-card-edge bg-card p-3 text-left",
+          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-card-edge bg-card press-card p-3 text-left",
           "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           (tone === "fail" || tone === "caution") && TONE_BORDER[tone],
           open && "ring-2 ring-inset ring-foreground/25",
         )}
       >
+        <span className="sr-only">{label}. </span>
         {children}
       </button>
       {controls && <div className={cn("absolute", controlsClassName)}>{controls}</div>}

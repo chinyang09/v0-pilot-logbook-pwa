@@ -120,6 +120,13 @@ export function SplitPanels({
     if (px === null) g.style.removeProperty("--split-main")
     else g.style.setProperty("--split-main", `${Math.round(px)}px`)
   }, [])
+  /** The main panel's share, for the separator: said as it is focused and moved, never rendered. */
+  const gripRef = useRef<HTMLDivElement>(null)
+  const tellWidth = useCallback(() => {
+    const g = groupRef.current
+    const m = mainRef.current
+    if (g && m) gripRef.current?.setAttribute("aria-valuenow", String(Math.round((m.clientWidth / Math.max(1, g.clientWidth)) * 100)))
+  }, [])
   const writeStowed = useCallback((value: boolean) => {
     groupRef.current?.toggleAttribute("data-stowed", value)
   }, [])
@@ -233,9 +240,10 @@ export function SplitPanels({
       const px = clampMain(m.getBoundingClientRect().width + step, g.clientWidth)
       mainPxRef.current = px
       writeMain(px)
+      tellWidth()
       saveSplit(px, false)
     },
-    [onStowedChange, writeMain],
+    [onStowedChange, tellWidth, writeMain],
   )
 
   const toggle = useCallback(() => {
@@ -255,17 +263,27 @@ export function SplitPanels({
           finger's reach either side of it takes the drag
           (`.split-handle::after`). */}
       <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the panels"
-        tabIndex={0}
         className="split-handle hidden md:flex"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onKeyDown={onKeyDown}
       >
+        {/* The separator a screen reader and the keyboard have, BESIDE the
+            button: a separator's contents are not read, its button among them. */}
+        <div
+          ref={gripRef}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the panels"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={45}
+          tabIndex={0}
+          className="split-grip"
+          onFocus={tellWidth}
+          onKeyDown={onKeyDown}
+        />
         <button
           type="button"
           onClick={toggle}

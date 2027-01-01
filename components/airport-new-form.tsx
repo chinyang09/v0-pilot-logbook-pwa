@@ -1,6 +1,5 @@
 "use client"
 
-import { useFlatGround } from "@/lib/layout/flat-ground"
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,16 +13,15 @@ import { zoneAt } from "@/lib/db/stores/reference/airports.store"
 import { syncService } from "@/lib/sync"
 import { assignAirportToFlight } from "@/lib/utils/assign-to-flight"
 import { submitAirportToServer } from "@/lib/submissions/submit"
-import { useRegisterDetailActions, useRegisterMainActions } from "@/hooks/use-page-actions"
+import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { findAirportOnline } from "@/lib/airports/online-lookup"
 import { lookupPatience } from "@/lib/lookup/patience"
 import { FormSection } from "@/components/ui/form-section"
 import { SuggestionList } from "@/components/ui/suggestion-list"
 import { lookup, withTimeout } from "@/lib/lookup/client"
 import type { AirportCandidate } from "@/lib/lookup/types"
-import { ScrollIndicator } from "@/components/ui/scroll-indicator"
-import { useCollapsingTitle } from "@/hooks/use-collapsing-title"
-import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title"
+import { DetailFormPanel } from "@/components/ui/detail-form-panel"
+import { showToast } from "@/lib/utils/undo-toast"
 
 /** The airports a code being typed could be. Never throws; empty on any failure. */
 async function fetchAirportCandidates(code: string, signal = lookupPatience()): Promise<AirportCandidate[]> {
@@ -37,6 +35,8 @@ export interface AirportNewFormProps {
   flightId?: string | null
   isDetailPanel?: boolean
   onSave?: (icao: string) => void
+  /** Saved from the toast, once the form had gone: for the list, nothing is opened. */
+  onKept?: (icao: string) => void
   onCancel?: () => void
   onViewExisting?: (icao: string) => void
 }
@@ -47,12 +47,14 @@ export function AirportNewForm({
   flightId,
   isDetailPanel = false,
   onSave,
+  onKept,
   onCancel,
   onViewExisting,
 }: AirportNewFormProps) {
   const router = useRouter()
 
   const [isSaving, setIsSaving] = useState(false)
+  const [problem, setProblem] = useState("")
   const [icao, setIcao] = useState(
     prefilledCode.length === 4 ? prefilledCode.toUpperCase() : ""
   )
@@ -98,11 +100,20 @@ export function AirportNewForm({
   } | null>(null)
   const [isDuplicateChecking, setIsDuplicateChecking] = useState(false)
 
+  // The fields hold a lookup's answer, not the pilot's typing.
+  const filledRef = useRef(false)
   const hasValidCode = icao.trim().length > 0 || iata.trim().length > 0
 
   // Auto-search FR24 + check duplicates when ICAO changes (debounced)
   useEffect(() => {
     const code = icao.trim().toUpperCase()
+    // What the LAST code's lookup filled in goes with that code: left, an
+    // airport nobody can look up took the name and the position of the one
+    // typed before it. What the pilot typed stays.
+    if (filledRef.current) {
+      filledRef.current = false
+      for (const clear of [setIata, setName, setCity, setCountry, setLatitude, setLongitude, setElevation, setTimezone]) clear("")
+    }
     if (code.length < 3) {
       setFr24Data(null)
       setCandidates([])
@@ -126,6 +137,7 @@ export function AirportNewForm({
       setIsDuplicateChecking(true)
       try {
         const existing = await getAirportByIcao(code)
+        if (stale) return
         if (existing) {
           setExistingAirport({
             icao: existing.icao,
@@ -155,6 +167,7 @@ export function AirportNewForm({
           setUnanswered(!asked)
           setCandidates(others)
           if (data) {
+            filledRef.current = true
             setFr24Data(data.result)
             setFr24Found(true)
             // Auto-populate all fields from the lookup
@@ -240,46 +253,51 @@ export function AirportNewForm({
     }
   }, [latitude, longitude, fr24Found, fr24Data?.timezone])
 
-  const handleSave = async () => {
-    if (!hasValidCode || existingAirport) return
+  /** The airport alone: nothing opened, no flight given it. Answers its code. */
+  const write = async (): Promise<string> => {
+    const icaoCode = icao.trim().toUpperCase() || iata.trim().toUpperCase()
+    const lat = parseFloat(latitude) || 0
+    const lng = parseFloat(longitude) || 0
+    const elev = parseFloat(elevation) || 0
 
-    setIsSaving(true)
-    try {
-      const icaoCode = icao.trim().toUpperCase() || iata.trim().toUpperCase()
-      const lat = parseFloat(latitude) || 0
-      const lng = parseFloat(longitude) || 0
-      const elev = parseFloat(elevation) || 0
+    const newAirport = await addCustomAirport({
+      icao: icaoCode,
+      iata: iata.trim().toUpperCase(),
+      name: name.trim(),
+      city: city.trim(),
+      state: "",
+      country: country.trim(),
+      latitude: lat,
+      longitude: lng,
+      elevation: elev,
+      tz: timezone.trim() || "UTC",
+      isCustom: true,
+    })
 
-      const newAirport = await addCustomAirport({
+    // Fire-and-forget server submission for enrichment
+    if (newAirport.submissionId) {
+      submitAirportToServer({
+        submissionId: newAirport.submissionId,
         icao: icaoCode,
-        iata: iata.trim().toUpperCase(),
         name: name.trim(),
+        iata: iata.trim().toUpperCase(),
         city: city.trim(),
-        state: "",
         country: country.trim(),
+        timezone: timezone.trim(),
         latitude: lat,
         longitude: lng,
         elevation: elev,
-        tz: timezone.trim() || "UTC",
-        isCustom: true,
       })
+    }
+    return icaoCode
+  }
 
-      // Fire-and-forget server submission for enrichment
-      if (newAirport.submissionId) {
-        submitAirportToServer({
-          submissionId: newAirport.submissionId,
-          icao: icaoCode,
-          name: name.trim(),
-          iata: iata.trim().toUpperCase(),
-          city: city.trim(),
-          country: country.trim(),
-          timezone: timezone.trim(),
-          latitude: lat,
-          longitude: lng,
-          elevation: elev,
-        })
-      }
-
+  const handleSave = async () => {
+    if (!canSave) return
+    setIsSaving(true)
+    setProblem("")
+    try {
+      const icaoCode = await write()
       if (fieldType && flightId) {
         await assignAirportToFlight(flightId, fieldType as "departureIcao" | "arrivalIcao", icaoCode, iata.trim().toUpperCase())
         syncService.notifyDataChange()
@@ -292,6 +310,8 @@ export function AirportNewForm({
       }
     } catch (error) {
       console.error("Failed to save airport:", error)
+      if (isDetailPanel) setProblem("Couldn’t save it. Try again")
+      else showToast("Couldn’t save the airport")
     } finally {
       setIsSaving(false)
     }
@@ -312,20 +332,20 @@ export function AirportNewForm({
   }
 
   const isDuplicate = !!existingAirport
-  const canSave = hasValidCode && !isDuplicate && !isSaving
+  // Not while it is being looked up: saved then, it had its code and nothing else.
+  const looking = icao.trim().length >= 3 && !fr24Searched
+  const canSave = hasValidCode && !looking && !isDuplicate && !isSaving
   // Show manual fields only when FR24 didn't provide data
   const showManualFields = fr24Searched && !fr24Found && !existingAirport
 
   // Cancel | Save in the header bar — the detail bar on desktop, the main bar on the standalone (mobile) route.
   const actions = useCommitActions({ onCancel: handleCancel, onSave: handleSave, canSave, saving: isSaving })
 
-  useRegisterDetailActions(actions, isDetailPanel)
   useRegisterMainActions(actions, !isDetailPanel)
 
   const formContent = (
-    <div className="container mx-auto px-panel pt-4">
-      {/* Main Info Card */}
-      <FormSection title="Details" className="mb-6">
+    <>
+      <FormSection title="Details">
         <div>
           <SettingsRow
             label="ICAO Code"
@@ -464,7 +484,7 @@ export function AirportNewForm({
 
       {/* Location Card — read-only when FR24 found, editable when FR24 failed */}
       {fr24Found && fr24Data && (
-        <FormSection title="Position" className="mb-6">
+        <FormSection title="Position">
           <div>
             <ReadOnlyRow label="Latitude" value={fr24Data.latitude ? String(fr24Data.latitude) : "-"} />
             <ReadOnlyRow label="Longitude" value={fr24Data.longitude ? String(fr24Data.longitude) : "-"} />
@@ -475,7 +495,7 @@ export function AirportNewForm({
       )}
 
       {showManualFields && (
-        <FormSection title="Position" className="mb-6">
+        <FormSection title="Position">
           <div>
             <SettingsRow
               label="Latitude"
@@ -513,58 +533,39 @@ export function AirportNewForm({
                       ? "Calculating…"
                       : "Enter coordinates above"
                   }
-                  className="text-right border-0 bg-transparent h-auto p-0 w-auto max-w-[200px] text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 cursor-default"
+                  className="text-right border-0 bg-transparent h-auto p-0 w-auto max-w-[200px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 cursor-default"
                 />
               </div>
             </div>
           </div>
         </FormSection>
       )}
-
-    </div>
+    </>
   )
 
   if (isDetailPanel) {
-    // Detail panel mode: actions live in the header's detail actions,
-    // registered above via useRegisterDetailActions. Content scrolls behind
-    // the global header (matches AirportDetailPanel layout).
-    return <NewAirportPanel>{formContent}</NewAirportPanel>
+    const typed = icao.trim() || iata.trim()
+    return (
+      <DetailFormPanel
+        title="New Airport"
+        dirty
+        canSave={canSave}
+        saving={isSaving}
+        error={problem}
+        onSave={handleSave}
+        onCancel={handleCancel}
+        // A code searched for and carried in is not typing yet.
+        unsaved={typed && typed !== prefilledCode.trim().toUpperCase() && !isDuplicate ? typed : null}
+        onKeep={() => write().then(onKept)}
+      >
+        {formContent}
+      </DetailFormPanel>
+    )
   }
 
   return (
     <PageContainer flat title="New Airport">
-      {formContent}
+      <div className="space-y-6 px-panel pt-3">{formContent}</div>
     </PageContainer>
-  )
-}
-
-/**
- * The add-airport form in the DETAIL panel, named like every other new record
- * ("New Aircraft", "New Duty", "New Currency" — `DetailFormPanel`'s title, the
- * one that follows the reader up into the header). It was a bare scroller with
- * no title, so the panel did not say what it was for. Its actions are its own
- * (registered by the form), which is why it is not a `DetailFormPanel`.
- */
-function NewAirportPanel({ children }: { children: React.ReactNode }) {
-  useFlatGround("detail")
-  const { titleRef, spacerRef, onScroll } = useCollapsingTitle(DETAIL_TITLE_KEY, "New Airport")
-  return (
-    <div className="relative flex h-full flex-col">
-      <div data-elastic className="page-flat chrome-ground flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-hide" onScroll={onScroll}>
-        <ScrollIndicator />
-        <div data-title-room className="flex min-h-full flex-col">
-          <div ref={spacerRef} className="h-chrome-top" />
-          <div className="px-panel pb-3 pt-[3px]">
-            <h2 ref={titleRef} data-large-title className="truncate px-1 text-xl font-semibold leading-[1.2]">
-              New Airport
-            </h2>
-          </div>
-          <div className="page-sheet">
-            {children}
-            <div className="h-chrome-bottom" />
-          </div>
-        </div>
-      </div>
-    </div>
   )
 }

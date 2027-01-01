@@ -3,7 +3,11 @@
 import type React from "react"
 import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { getUserSession, saveUserSession, clearAllUserData, type UserSession } from "@/lib/db"
+// Not from "@/lib/db": this is in the root layout, so the sign-in page and a
+// signer's page would load every store, and the briefing reader with them.
+import { clearAllUserData } from "@/lib/db/init"
+import { getUserSession, saveUserSession } from "@/lib/db/stores/user/sessions.store"
+import type { UserSession } from "@/types/entities/user.types"
 import { userDb } from "@/lib/db/user-db"
 import { resetDBState } from "@/hooks/data/use-db"
 import { startAuthentication } from "@simplewebauthn/browser"
@@ -35,6 +39,13 @@ import { isSignPath } from "@/lib/signing/public-path"
  * body is covered too.
  */
 const AUTH_FETCH_TIMEOUT_MS = 15_000
+
+/**
+ * A device signed out from another one loses its push address on the server
+ * with its session, and still holds it: its flight card said "Alert if not
+ * landed by …" for up to a day with nothing to come. Signed in, it is given again.
+ */
+const registerPushAgain = () => void import("@/lib/alerts/client").then((m) => m.keepPush(true)).catch(() => undefined)
 
 /**
  * Every route the app can be COLD-started on offline. The service worker
@@ -236,6 +247,7 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
     setUser(savedSession || null)
     // A fresh login always clears any stale "expired" state.
     setSessionExpired(false)
+    registerPushAgain()
 
     // After successful login, trigger proactive caching of app pages
     if (savedSession) void requestPersistentStorage()
@@ -410,6 +422,7 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
       const savedSession = await getUserSession()
       setUser(savedSession || null)
       setSessionExpired(false)
+      registerPushAgain()
 
       console.log("[App] Silent re-auth successful for:", userData.callsign)
       return true

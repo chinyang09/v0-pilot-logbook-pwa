@@ -14,7 +14,7 @@ vi.mock("web-push", () => ({
   },
 }))
 
-import { addSubscription, dropSubscriptions, messageFor, notify, publicKey, readSubscription, runAlerts } from "@/lib/alerts/server"
+import { addSubscription, dropSubscriptions, isWatching, messageFor, notify, publicKey, readSubscription, runAlerts } from "@/lib/alerts/server"
 
 const U = "pilot"
 const at = (hhmm: string) => Date.parse(`2026-12-31T${hhmm}:00Z`)
@@ -90,6 +90,30 @@ describe("the notifications' clock", () => {
     push.fail = 410
     expect(await notify(db, U, { title: "", body: "" }, "t")).toBe(0)
     expect(fake.collection("pushSubscriptions").docs).toHaveLength(0)
+  })
+})
+
+describe("whether a device is being watched for", () => {
+  it("is yes while the rounds go on, and says when they have stopped", async () => {
+    // Just turned on, before its first round.
+    expect(await isWatching(db, U, "device-1", Date.now())).toBe("yes")
+    const later = Date.now() + 3_600_000
+    expect(await isWatching(db, U, "device-1", later)).toBe("stopped")
+    await runAlerts(db, later, read)
+    expect(await isWatching(db, U, "device-1", later + 5 * 60_000)).toBe("yes")
+    expect(await isWatching(db, U, "device-1", later + 16 * 60_000)).toBe("stopped")
+  })
+
+  it("is not for a round that could not read the pilot's flights, nor a device that is not registered", async () => {
+    const later = Date.now() + 3_600_000
+    vi.spyOn(fake.collection("flights"), "find").mockImplementation(() => {
+      throw new Error("down")
+    })
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    await runAlerts(db, later, read)
+    expect(await isWatching(db, U, "device-1", later)).toBe("stopped")
+    expect(await isWatching(db, U, "device-2", later)).toBe("unknown")
+    expect(await isWatching(db, "other", "device-1", later)).toBe("unknown")
   })
 })
 

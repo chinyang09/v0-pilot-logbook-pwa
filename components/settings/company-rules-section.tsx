@@ -86,7 +86,7 @@ export function CompanyRulesSection() {
               type="button"
               aria-label={`Remove the change from ${dayText(c.from)}`}
               onClick={() => remove(c)}
-              className="relative -my-1 text-muted-foreground transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-destructive"
+              className="relative -my-1 press-fade text-muted-foreground transition-colors after:absolute after:-inset-3 after:content-[''] hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
             </button>

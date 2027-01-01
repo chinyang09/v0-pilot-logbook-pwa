@@ -9,7 +9,7 @@ import { haptic } from "@/lib/utils/haptics"
 import { cn } from "@/lib/utils"
 
 /** A header button: a 20px line of text, its invisible ::after taking the target to ~44px without moving anything. */
-export const SHEET_TEXT_BUTTON = "text-sm font-medium text-primary active:opacity-70 relative after:absolute after:-inset-3 after:content-['']"
+export const SHEET_TEXT_BUTTON = "text-sm font-medium text-primary press-fade relative after:absolute after:-inset-3 after:content-['']"
 
 /**
  * The bottom sheet the date and time wheels sit in — Cancel | (the picker's
@@ -97,7 +97,7 @@ export function WheelSheet({
               haptic("tap")
               onSave()
             }}
-            className={cn(SHEET_TEXT_BUTTON, "font-semibold disabled:text-muted-foreground disabled:active:opacity-100")}
+            className={cn(SHEET_TEXT_BUTTON, "font-semibold disabled:text-muted-foreground")}
           >
             Save
           </button>

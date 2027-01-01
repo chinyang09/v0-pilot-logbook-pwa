@@ -571,7 +571,7 @@ function OptionMenu<T extends string>({
                         catalogue, the re-audit, 22 Dec 2026). The menu
                         scrolls when the rows outgrow it. */}
                     {option.hint && (
-                      <span className={cn("block text-xs leading-snug", selected ? "text-[var(--on-surface-active-fg)] opacity-80" : "text-muted-foreground")}>
+                      <span className={cn("block text-xs leading-snug", selected ? "text-[var(--on-surface-active-fg)]" : "text-muted-foreground")}>
                         {option.hint}
                       </span>
                     )}

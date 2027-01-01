@@ -439,7 +439,7 @@ export default function SettingsPage() {
         <FormSection>
           <button
             type="button"
-            className="flex min-h-[72px] w-full items-center gap-3 px-3 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50"
+            className="flex min-h-[72px] w-full items-center gap-3 px-3 text-left transition-colors hover:bg-secondary/50"
             onClick={() => {
               setNextPageTransition("push")
               router.push("/account")

@@ -169,7 +169,7 @@ function FrequencyRow({
           </label>
         ))}
       </div>
-      <button type="button" aria-label={`Remove ${name}`} onClick={() => onRemove(k)} className="flex h-11 w-11 items-center justify-center text-muted-foreground">
+      <button type="button" aria-label={`Remove ${name}`} onClick={() => onRemove(k)} className="flex h-11 w-11 items-center justify-center text-muted-foreground press-fade">
         <X className="h-4 w-4" />
       </button>
     </Reorder.Item>

@@ -114,6 +114,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window; the runways an airport HAS (`ends.test.ts`); which there are settled from two sources on real rows of 27 Dec 2026 (`settle.test.ts` — Xi'an's three, Clark's 02/20, Coimbatore's length, Suvarnabhumi against Thailand's AIP, Semarang under WAHS) |
 | `lib/utils/__tests__/elastic.test.ts` | the pull at the end of a page: ever harder, never past its most, nothing for a slow arrival |
+| `lib/theme/__tests__/selected-contrast.test.ts` | the colours MIXED in globals.css, past the generator's own checks: the words on a selected thing, on a lit row, and the quiet ones on a raised surface, 4.5:1 in every palette and a sweep of custom ones |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, the notifications' clock, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
@@ -143,7 +144,7 @@ app/                              # Next.js App Router
 ├── globals.css                   # Tailwind global styles
 ├── api/                          # API routes
 │   ├── auth/                     #   Registration, login, passkey, session
-│   ├── sync/                     #   Round-trip sync (route.ts), legacy bulk + per-collection, TTL setup
+│   ├── sync/                     #   Round-trip sync (route.ts), legacy bulk + per-collection
 │   ├── ocr/                      #   Image OCR processing
 │   ├── lookup/                   #   THE online-lookup door (Edge) + the shared pool
 │   │   ├── [...path]/            #     Worker routes passed through + composed ones
@@ -2153,6 +2154,7 @@ our report time". A push, so it comes with the app closed.
 | device | on and off is each device's (`pushSubscriptions`, one row an address; `keepPush` registers it again once a day), off at sign-out, and dropped when its session is ended from another. Only the browsers' own push hosts are posted to (`PUSH_HOSTS`). The signing key is made on first use and kept in `appSecrets` |
 | the worker | `push` and `notificationclick` in `sw.js`; a tap brings the app forward as it stands. An older worker cannot show one, so turning them on asks it first (`CAN_NOTIFY`: "Update the app first"). On an iPhone or iPad only the installed app has them |
 | an iPhone or iPad (1 Jan 2027, "will it work on ipad with app in the background or closed") | sent DECLARATIVELY (`messageFor`, `web_push: 8030`, `mutable`): the worker is still asked first, and where it does not run (Safari clears the storage of an app long unopened, its worker with it) the system shows the same words. The event then carries `notification`, not `data`. Only to a device whose worker said it reads one (`CAN_NOTIFY` answers 2; kept as `declarative` on the row) |
+| whether it is running (1 Jan 2027) | its silence is read as a landing, so a clock that stopped is SAID. Each round that read a pilot's flights stamps their devices (`lookedAt`); the card and Settings ask (`isWatching`, `usePushStopped`), and three rounds missed is "Alerts aren't running. Check the aircraft yourself". Never said where it could not be asked. An address the server has lost is given again at once, and after every sign-in: a device signed out from another one said "Alert if not landed by" for up to a day with nothing to come |
 | out of reach | the push service holds it until the departure, and one a flight (`topic`): a phone back from no signal gets the newest. It was dropped after 30 minutes, already counted as told |
 
 **A late inbound is read by the same turn** (`turnAt`): the deck gave an
@@ -4697,7 +4699,7 @@ nothing to step aside, and the hook and the mask are gone.
   reaches the band, exactly where its corners are. On a phone the shell
   header's fillets sit UNDER its row (`z-0`), so the flying title (in the row)
   passes over them. A page with a large title
-  (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`) paints its scroller
+  (`PageContainer`, `DetailFormPanel`) paints its scroller
   `.chrome-ground` (`--chrome` over its top half, the ground under its bottom
   half, so a rubber-band at either end shows the colour that belongs there),
   sets the title on it and opens its content in a `.page-sheet` (the ground,
@@ -5056,7 +5058,7 @@ Measured on the seven real photos (`lib/ocr/__tests__/fixtures/mcdu/`):
 - Root layout is server-rendered; app content uses `"use client"`
 - Context providers: Auth, Sync, Theme (root level), ScrollNavbar (app level)
 - `KeepAlivePages` wraps page content in `app/(app)/layout.tsx`, keeping heavy list pages mounted across navigations (see below)
-- Desktop uses split-panel layout (sidebar + detail panel via `react-resizable-panels`)
+- Desktop uses split-panel layout (sidebar + detail panel, one CSS grid: `components/split-panels.tsx`)
 - Mobile uses bottom navbar with swipeable interactions
 - Responsive switching via `useIsDesktop()` hook
 
@@ -5592,6 +5594,25 @@ card above it, so the owner could not tell the actions from the card.
   (settings sections, a time row) — they are navigation, not actions — and
   segmented tabs.
 
+**A press is SEEN** (1 Jan 2027). The platform's grey flash is off and a phone has
+no hover, so some eighty controls changed nothing under a finger: every picker row
+of Settings, most of the flight form, the aircraft, airport and crew cards, the
+Flight Deck's tiles; the few that did had seven tints between them, one of them
+invisible on white. One rule now, in globals.css's BASE layer (`--press-tint`: 8% of
+the ink in the dark, 11% on white, where less sank into the ground's own grey):
+
+| | |
+|---|---|
+| a button, link or `role="button"` with no face | nothing to write: the base rule has it |
+| a row that is a `<label>`, or a plain box holding buttons of its own | `press-tint` |
+| a card with a face (`bg-card`) | `press-card` (its hover too) |
+| bare words, a small icon | `press-fade`: a tinted box would be a square round nothing |
+| a button inside something that answers already (`HEADER_BUTTON`, the search) | `active:bg-transparent` |
+
+A control inside a pressed row answers for itself, and the row does not (a switch
+excepted: pressing its label presses it). 40ms of delay, so a scroll that starts on
+a row does not flash it.
+
 ### Header controls — flat, and JOINED (`header-controls.tsx`)
 
 The owner, Dec 2026, after the Claude app: "Action buttons — when alone, it'll
@@ -5637,6 +5658,7 @@ identical:
   | | |
   |---|---|
   | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
+  | its height | 56px and the gap, whatever is in it: a switch row is `py-3.5`, a 36px button in a row takes `-my-1.5` (1 Jan 2027: 52, 56, 60 and 68 stood in one list) |
   | a row | anything carrying `row-divider`: inside a `.tile-group` that is the 2px gap under it (a border in `--tile-gap`) with its corners; elsewhere (a list in a well, `.tile-inset`; a dialog; the brief) still the inset 1px line |
   | `MenuRow` (`settings-row.tsx`) | a destination: a 22px icon in ink, the name, and at the end what it is SET to, which gives way to the name; no chevron. Settings, Account, Import & Export |
   | the ground | `PageContainer`'s `flat` and every `DetailFormPanel`, the flight form too: the BAND's colour (`--chrome`) with no sheet, told to the shell by `useFlatGround` (`lib/layout/flat-ground.ts`, `html[data-flat-main|detail]`). Held only while the page is ON SCREEN (`usePageHiddenRef`): Aircraft, Airports and Crew stay mounted, and one visit to any gave the Flight Deck, the Logbook and the brief a flat page's inset mouth for the rest of the session (the owner, 30 Dec 2026). White tiles then stand apart in the light theme as well |
@@ -5666,7 +5688,22 @@ identical:
 ### Readability and Touch Targets
 
 **Accessibility is measured, not assumed** — axe-core over every route plus an
-open flight, both themes (Nov 2026: zero violations). What it took:
+open flight, both themes (Nov 2026: zero violations). Run again 1 Jan 2027 over
+the pages, the deck's cards, the calendar, the sidebar, the time picker and the
+brief; what had slipped since:
+
+| Was | Is |
+|---|---|
+| the chosen tab's label 4.39:1 in the dark, a menu's chosen row and a lit capsule with it; the segmented tabs 4.32 | `--on-surface-active-fg` a step lighter, and the segmented tabs on it |
+| the quiet words of the row open beside the list 4.03:1 | `.on-selected` steps them up |
+| the sidebar's headings 3.16:1, another month's days 1.8:1 though they take a tap | `--on-surface-muted` all but the muted ink; the shade alone says whose month it is (`--on-surface-faint` is gone) |
+| a hint in a form ("Optional", "Required") at half strength, 2.3:1, where the flight form's was not | the flight form's rule everywhere: what is entered or chosen is INK, a hint is muted |
+| a Flight Deck tile was called "Duty & FDP, more" and a tappable time "Report: show on the timeline": an `aria-label` REPLACES what is inside, so a screen reader never got the figure | named by what they show, what a tap does beside it (`TILE_HINT_ID`) |
+| the divider's keyboard focus drew nothing, and its value was not said | the line in the focus colour; the separator beside its button, with its share (`.split-grip`) |
+| the tab bar and the detail panel were no landmark | navigation "Tabs", region "Detail panel" |
+| a flight, a duty, a currency and a binned record could not be opened from a keyboard: a tap handler on a plain box | `SwipeableCard`'s `openLabel` ("Open TR983, Thu, 31 Dec 26"): a button over the row that takes no pointer and draws only its focus |
+
+What it took the first time:
 
 - **The page does NOT zoom — the owner's call (Nov 2026)**, over WCAG
   1.4.4, so the PWA behaves like a native app: the viewport sets
@@ -5759,11 +5796,11 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   row itself. Switching keeps the INSTANT (01:00 SGT becomes 17:00 UTC) and
   reports back (`onFrameChange`) so the row's lit column follows. A form with a
   clock of its own (`zone`) has the one, and no switch.
-- **Every new record names itself the same way**: New Aircraft is a
-  `DetailFormPanel` like New Duty and New Currency (it was a bare scroller with
-  no title), and New Airport carries the same title (`NewAirportPanel` —
-  its actions are the form's own, so it is not a `DetailFormPanel`), and a helper line says something only once there is something to
-  say ("Not found online…" read over an empty field).
+- **Every new record names itself the same way**: New Aircraft and New Airport
+  are `DetailFormPanel`s like New Duty and New Currency (New Airport had a copy
+  of its own until Jan 2027, and so never said what was left unsaved), and a
+  helper line says something only once there is something to say ("Not found
+  online…" read over an empty field).
 - **A short code field is sized to its code** (`SettingsRow`'s `maxLength`):
   a text input claims ~200px, which squeezed the Airline row's helper text
   into a narrower column than every other row's.
@@ -6575,7 +6612,9 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
 ## Configuration Notes
 
 - **Webpack** is used explicitly (`--webpack` flag), not Turbopack
-- **TypeScript build errors are ignored** (`ignoreBuildErrors: true` in next.config.mjs)
+- **A type error FAILS the build** (since Jan 2027; it was ignored): about 20 s of the build, 3.5 GB at its most, under the 8 a deploy has
+- **Nothing in the ROOT layout imports from `@/lib/db`** (or `@/hooks/data`): that file re-exports every store, and the stores bring the briefing reader, the FDP rules and the flight checks. The sign-in page and a signer's page were downloading them, 47 KB compressed of 281. `lib/db/init.ts` opens and clears the databases; import the one store you read
+- **No dependency is pinned to `latest`**: any `pnpm add` would have moved swr, next-themes and two Radix packages unasked
 - **Lint never runs in the build** — Next 16 dropped the `eslint` key and the build step with it; it runs only via `pnpm lint`, so a warning never blocks a deploy (mirrors the TS setting)
 - **Next 16.5.3** (27 Dec 2026, from 16.0.10: 103 known holes in the packages down to 19: a zip reader only an install script uses, an XML reader of a cloud sign-in never loaded, and the MongoDB driver, where a forged DNS answer could redirect a `mongodb+srv` connection until driver 7.8). `next dev` would write an `AGENTS.md` into the project: `agentRules` and `experimental.agentUpgrade` are off. The build says the EDGE runtime is deprecated: the lookup door stays on it, because the live flight source challenges calls made from Node (see the gateway)
 - **A package that opens a file beside its own code is EXTERNAL, and the file named in `outputFileTracingIncludes`** (30 Dec 2026): geo-tz, bundled, looked for its zone data in the build's folder, so `/api/timezone`, an added airport's and the nightly job's timezone were "" for every zone with a border in it, on every deploy and unsaid (the device fell back to the nearest airport's). It is `geo-tz/all`: the default set merges zones alike since 1970, and Bangkok was "Asia/Jakarta"
@@ -7627,9 +7666,12 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   the old ones, so the rename re-downloads nothing.
 - **Security headers** (`next.config.mjs`): nosniff, never framed
   (`X-Frame-Options: DENY` + `frame-ancestors 'none'`), `Referrer-Policy`,
-  a `Permissions-Policy` off the microphone and location, and the full CSP
-  (`CSP_REPORT_ONLY`) sent REPORT-ONLY. Promote it to an enforced
-  `Content-Security-Policy` once a release runs with no report in the console.
+  a `Permissions-Policy` off the microphone and location, and the full
+  CSP, ENFORCED since Jan 2027 (`CONTENT_SECURITY_POLICY`; report-only before).
+  Everything is same-origin, so a script, a picture or a request from anywhere
+  else is refused: nineteen pages, a PDF import, a photo read on the device and
+  the three exports ran under it with nothing blocked. A new outside source has
+  to be added there, and tried in the BUILT app (development alone allows `eval`).
   The fixed models and keys (`ch_PP-OCRv4_*`, `ppocr_keys_v1.txt`) and the
   fonts are cached for a year (a new one is a new name); the ONNX runtime is
   not — it follows `onnxruntime-web` at the same URL.
@@ -8266,6 +8308,8 @@ Walked as a pilot in a first week, not only on the owner's full logbook.
 | Was | Is |
 |---|---|
 | a flight saves itself as it is typed, so a pilot leaves by Back; a new expiry date or a captain's changed card, which have a Save, went with it, unsaid | "Medical not saved · **Save**" (`DetailFormPanel`'s `unsaved` / `onKeep`, `showActionToast`), however it was left: Back, a tab, another row. Nothing after Cancel, a save, or a form not touched. `onKeep` writes the record and opens nothing |
+| New Aircraft and New Airport, half typed, went the same way (1 Jan 2027); saved while still being looked up, an airport had its code, no name and UTC; its code changed for one nobody knows, it kept the name and position of the one before | "ZZZB not saved · Save"; Save waits for the lookup; what a lookup filled goes with its code (`filledRef`) |
+| a flight, a crew card, an aeroplane, a pick for a flight or a delete that could not be WRITTEN (the phone full) told the console alone | "Couldn't save this flight" and its like, in the toast or over the form |
 | "No Crew Yet" under three crew, all of them in Recent | nothing: everyone is above |
 | "Select a deleted item" beside "Nothing Deleted" on a tablet | blank (`NOTHING_TO_SELECT`), and no Expand |
 | "Import a report first", "Import your roster", "Search an airport's code to start" with no button | the button |
@@ -8449,8 +8493,7 @@ other user collection.
 **Indexes:** `lib/mongodb/client.ts` runs an idempotent, best-effort
 `ensureIndexes()` once per warm process after `connect()` — `{userId,id}` (unique)
 and `{userId,syncedAt}` on the data collections, the `deletions` TTL/dedup/delta
-indexes, and unique dedup indexes on the submission collections. (The
-`/api/sync/setup-ttl` route still creates the `deletions` indexes too.) Index
+indexes, and unique dedup indexes on the submission collections. Index
 creation is fire-and-forget and never blocks a query; a failure (e.g. a
 pre-existing duplicate blocking a unique index) is logged, not thrown.
 
@@ -9579,6 +9622,17 @@ When making changes, be aware of these high-impact files:
 - Do not let a notification be about nothing the pilot must act on, say one thing twice, or go quiet because nothing could be asked: no answer is told
 - Do not send a declarative push to a device whose worker has not said it reads one, or read a push from `event.data` alone
 - Do not print a length on a bar that only the clock is drawing (`unlogged`)
+- Do not catch a failed write with the console alone, or let a toast's Save close as if it had worked (`onKeep` throws)
+- Do not import `@/lib/db` or `@/hooks/data` from anything the root layout loads (the auth provider, the sign-in page, `/sign`) — `lib/db/init.ts` and the one store it needs
+- Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
+- Do not write an `active:bg-…` of your own — the base rule, `press-tint`, `press-card`, `press-fade`; and do not put the base rule in `:where`, where Tailwind's button reset beats it
+- Do not put `onClick` on a `SwipeableCard` with no button inside it without `openLabel`
+- Do not wait for a panel on a sheet: `PanelLoading` and `PanelMessage` stand on the flat ground every panel has
+- Do not set the Summary's period from another page through its context (the Flight Deck would redraw behind it) — `askPeriod`, taken as the Summary opens
+- Do not give a button that shows a figure an `aria-label` that leaves the figure out, or an entered value and its hint the same ink
+- Do not light a row in the list while a NEW record's form is beside it (`useCreating`): a captain stood lit beside "New Crew Member"
+- Do not promise an alert the server may not be looking for (`usePushStopped`), or call it stopped because it could not be asked
+- Do not let a form be saved while its lookup is out, or keep what one code's lookup filled in for another code
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
 - Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out

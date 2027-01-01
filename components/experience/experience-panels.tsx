@@ -117,7 +117,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 key={f.id}
                 type="button"
                 onClick={() => onOpenFlight(f.id)}
-                className="row-divider flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="row-divider flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
                 <span className="w-[4.75rem] shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
                 <span className="shrink-0 font-medium text-foreground">{f.flightNumber || "—"}</span>

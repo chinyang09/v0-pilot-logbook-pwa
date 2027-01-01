@@ -73,7 +73,7 @@ export function AmendmentCard({ a, onOpen, selected }: { a: Amended; onOpen?: ()
   return (
     <div className={cn("row-divider", selected && "bg-primary/10")}>
       {onOpen && (
-        <button type="button" onClick={onOpen} aria-current={selected || undefined} className="flex w-full items-center gap-3 px-4 pb-1 pt-3 text-left transition-colors active:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+        <button type="button" onClick={onOpen} aria-current={selected || undefined} className="flex w-full items-center gap-3 px-4 pb-1 pt-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-snug">
             {[f.flightNumber, `${codes.short(f.departureIcao, f.departureIata)}–${codes.short(f.arrivalIcao, f.arrivalIata)}`].filter(Boolean).join(" · ")}
           </span>

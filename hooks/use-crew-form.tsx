@@ -1,5 +1,6 @@
 "use client"
 
+import { showToast } from "@/lib/utils/undo-toast"
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import {
   getPersonnelById,
@@ -239,6 +240,7 @@ export function useCrewForm({
       return saved
     } catch (error) {
       console.error("Failed to save crew:", error)
+      showToast(`Couldn’t save ${formData.name.trim()}`)
       return null
     } finally {
       setIsSaving(false)

@@ -106,7 +106,7 @@ function indexSteps(db: Db): IndexStep[] {
         ),
       ),
     ]),
-    // Tombstones — TTL + delta-sync lookups (mirrors /api/sync/setup-ttl).
+    // Tombstones — TTL + delta-sync lookups.
     step("deletions.ttl", () =>
       db
         .collection("deletions")

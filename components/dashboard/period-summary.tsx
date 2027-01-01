@@ -81,7 +81,7 @@ export function PeriodSummary({ experience }: { experience: Experience }) {
               onClick={() => setPeriod({ kind: "preset", preset: w.preset })}
               className={cn(
                 "min-h-11 min-w-0 flex-1 rounded-xl py-1 text-center transition-colors duration-[140ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                chosen ? "bg-[var(--on-surface-active)]" : "active:bg-secondary/50",
+                chosen ? "bg-[var(--on-surface-active)]" : "",
               )}
             >
               <span className={cn("block text-[11px] font-medium", chosen ? "text-[var(--on-surface-active-fg)]" : "text-muted-foreground")}>{w.label}</span>

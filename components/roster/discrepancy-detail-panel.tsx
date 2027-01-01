@@ -140,7 +140,7 @@ export function DiscrepancyDetailPanel({
                     aria-checked={selected}
                     disabled={option.blocked}
                     onClick={() => setPicked(option.value)}
-                    className="row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/50"
+                    className="row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors"
                   >
                     <span className="min-w-0 flex-1">
                       <span className={cn("block", option.blocked ? "text-muted-foreground" : "text-foreground")}>{option.label}</span>

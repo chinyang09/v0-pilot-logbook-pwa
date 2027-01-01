@@ -200,7 +200,7 @@ export function pairedInbound(
     scheduledArrival: f.scheduledArrival,
     estimatedDeparture: t?.estimatedDeparture ?? null,
     actualDeparture: t?.actualDeparture ?? t?.takeOff ?? null,
-    actualArrival: t?.actualArrival ?? t?.landing ?? null,
+    actualArrival: t?.landing ?? t?.actualArrival ?? null,
     estimatedArrival: t?.estimatedArrival ?? null,
   }
   return {

@@ -97,7 +97,7 @@ import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
 import { BriefingFace, DaysOffFace, LogbookFace, SunFace, briefingTone, daysOffTone, logbookTone } from "./flight/extra-widgets"
 import { arrangeTiles, fillLayout, columnsOf, faceSizeOn, deckCapacity, deckMetrics, rowsOf, rowsUsed, type DeckMetrics, type TileSize } from "@/lib/utils/dashboard/bento"
-import { Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
+import { TILE_HINT_ID, Widget, WidgetSheet, type WidgetAnchor, type WidgetId } from "./flight/widget"
 import type { DutyChoice, FlightBrief } from "./flight/model"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import type { RequirementState } from "@/lib/utils/dashboard/legality"
@@ -1233,6 +1233,9 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   )
   return (
     <div ref={gridRef} className={cn("@container relative flex flex-1 flex-col", className)}>
+      <span id={TILE_HINT_ID} hidden>
+        Opens more. Hold to arrange the tiles.
+      </span>
       {/* What is NOT the deck on a screen: the bar, the gap over the timeline
           (the page's `pt-4`) and the gap over the nav (`--deck-bottom`). The
           screen's height less this is one screen of cells. */}

@@ -41,7 +41,7 @@ export function SuggestionList({
           role="option"
           aria-selected={false}
           onClick={() => onSelect(item.key)}
-          className="row-divider block min-h-11 w-full px-4 py-2.5 text-left transition-colors active:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+          className="row-divider block min-h-11 w-full px-4 py-2.5 text-left transition-colors focus-visible:bg-muted/60 focus-visible:outline-none"
         >
           <span className="flex items-center gap-2">
             <span className="text-sm font-semibold text-foreground">{item.title}</span>

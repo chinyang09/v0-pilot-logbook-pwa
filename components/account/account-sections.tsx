@@ -42,7 +42,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { appAlert } from "@/lib/utils/app-alert"
-import { base64URLDecode, base64URLEncode } from "@/lib/auth/server/webauthn"
+import { base64URLDecode, base64URLEncode } from "@/lib/auth/shared/base64url"
 import { getOrCreateDeviceId } from "@/lib/utils/device"
 import { parseUserAgent } from "@/lib/utils/user-agent"
 import { askServer } from "@/lib/utils/ask-server"
@@ -84,7 +84,7 @@ function useCopy() {
 // ─── Profile ────────────────────────────────────────────────
 
 /** One of the profile's facts: the settings row's height, inset and rule. */
-const PROFILE_FACT = "flex min-h-[3.25rem] items-center justify-between gap-3 px-4"
+const PROFILE_FACT = "flex min-h-[3.625rem] last:min-h-14 items-center justify-between gap-3 px-4"
 const PROFILE_ROW = `row-divider ${PROFILE_FACT}`
 
 function ProfileSection() {

@@ -20,7 +20,7 @@ import {
   deleteAircraftFromDatabase,
   restoreAircraftInDatabase,
 } from "@/lib/db"
-import { showUndoToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { useReferenceAircraft, useFlights } from "@/hooks/data"
 import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -35,6 +35,7 @@ import { PinnedSection } from "@/components/ui/pinned-section"
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail"
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll"
 import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
+import { useCreating } from "@/hooks/use-creating"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import { flownByAircraft } from "@/lib/utils/flight-history"
@@ -94,8 +95,8 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
           focused and announced twice (the crew card's rule). */}
       <div
         className={cn(
-          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50",
-          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
+          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card",
+          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -109,7 +110,7 @@ const SwipeableAircraftCard = memo(function SwipeableAircraftCard({
                 e.currentTarget.click();
               }
             }}
-            className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex-1 min-w-0 rounded-sm active:bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-ring"
           >
             {/* One line, whatever the description says — a wrapped row would
                 make this card taller than the rest of the virtualised list. */}
@@ -434,7 +435,7 @@ export default function AircraftPage() {
   // overlay then picking something) ends create mode. We remember the
   // selection the create started under: same selection (or the sentinel) →
   // keep the form; anything else → resume normal syncing.
-  const creatingRef = useRef<false | { sel: string | null }>(false)
+  const { creatingRef, creating, setCreating } = useCreating()
 
   // Sync detail panel content — extracted so usePageActive can re-trigger it
   const syncDetailPanel = useCallback(() => {
@@ -443,7 +444,7 @@ export default function AircraftPage() {
     if (creatingRef.current) {
       const sel = selectedAircraftReg ?? null
       if (sel === NEW_SENTINEL || sel === creatingRef.current.sel) return
-      creatingRef.current = false
+      setCreating(false)
     }
 
     if (isLoading) {
@@ -487,7 +488,7 @@ export default function AircraftPage() {
     } else {
       setDetailContent(null)
     }
-  }, [hiddenRef, selectMode, selectedAircraftReg, selectedAircraft, allSortedAircraft, isLoading, setDetailContent, setSelectedAircraftReg, refreshAircraft])
+  }, [hiddenRef, selectMode, selectedAircraftReg, selectedAircraft, allSortedAircraft, isLoading, setDetailContent, setSelectedAircraftReg, refreshAircraft, creatingRef, setCreating])
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
@@ -536,6 +537,7 @@ export default function AircraftPage() {
           syncService.notifyDataChange()
         } catch (error) {
           console.error("Failed to update flight with aircraft:", error)
+          showToast("Couldn’t change the flight’s aircraft")
         }
         router.back()
       } else {
@@ -597,19 +599,20 @@ export default function AircraftPage() {
     : `/aircraft/new${searchQuery ? `?reg=${encodeURIComponent(searchQuery)}` : ""}`
 
   const openCreatePanel = useCallback(() => {
-    creatingRef.current = { sel: selectedAircraftReg ?? null }
+    setCreating({ sel: selectedAircraftReg ?? null })
     setDetailContent(
       <AircraftNewForm
         prefilledReg={searchQuery}
         isDetailPanel
         onSave={async (registration) => {
-          creatingRef.current = false
+          setCreating(false)
           // Refresh SWR cache so the new aircraft appears in the list
           await refreshAircraft()
           setSelectedAircraftReg(registration)
         }}
+        onKept={() => void refreshAircraft()}
         onCancel={() => {
-          creatingRef.current = false
+          setCreating(false)
           if (selectedAircraft) {
             setDetailContent(
               <AircraftDetailPanel aircraft={selectedAircraft} onUpdated={refreshAircraft} onBack={() => setSelectedAircraftReg(null)} />
@@ -620,12 +623,12 @@ export default function AircraftPage() {
           }
         }}
         onViewExisting={(registration) => {
-          creatingRef.current = false
+          setCreating(false)
           setSelectedAircraftReg(registration)
         }}
       />
     )
-  }, [searchQuery, selectedAircraftReg, selectedAircraft, setDetailContent, setSelectedAircraftReg, refreshAircraft])
+  }, [searchQuery, selectedAircraftReg, selectedAircraft, setDetailContent, setSelectedAircraftReg, refreshAircraft, setCreating])
 
   const handleAddClick = useCallback(() => {
     if (selectMode) {
@@ -727,7 +730,7 @@ export default function AircraftPage() {
                           onDelete={performDelete}
                           isFavorite
                           onToggleFavorite={handleToggleFavorite}
-                          isSelected={!selectMode && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
+                          isSelected={!selectMode && !creating && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
                         />
                       ))}
                     </PinnedSection>
@@ -745,7 +748,7 @@ export default function AircraftPage() {
                           onDelete={performDelete}
                           isFavorite={favoriteRegs.has(aircraft.registration.toUpperCase())}
                           onToggleFavorite={handleToggleFavorite}
-                          isSelected={!selectMode && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
+                          isSelected={!selectMode && !creating && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
                         />
                       ))}
                     </PinnedSection>
@@ -790,7 +793,7 @@ export default function AircraftPage() {
                           onKeyDown={(e: React.KeyboardEvent) => {
                             if (e.key === "Enter" || e.key === " ") handleSelectFr24(record)
                           }}
-                          className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer"
+                          className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card cursor-pointer"
                         >
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-foreground">{record.registration || record.icao24}</span>
@@ -861,7 +864,7 @@ export default function AircraftPage() {
                           onDelete={performDelete}
                           isFavorite={favoriteRegs.has(aircraft.registration.toUpperCase())}
                           onToggleFavorite={handleToggleFavorite}
-                          isSelected={!selectMode && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
+                          isSelected={!selectMode && !creating && selectedAircraftReg === (aircraft.registration || aircraft.icao24)}
                         />
                       </div>
                     </div>

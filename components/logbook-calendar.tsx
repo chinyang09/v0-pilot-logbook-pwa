@@ -905,7 +905,8 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                         <span
                           className={cn(
                             // In-month numbers are the label ink, another
-                            // month's faint. Today is the accent, bold; the
+                            // month's quiet (its shade says whose it is; faint, it
+                            // was 1.8:1 on a day that can be tapped). Today is the accent, bold; the
                             // chosen day full ink, bold; a range's ends bold
                             // in the selected-thing ink.
                             "text-[10px] leading-3 tabular-nums",
@@ -917,7 +918,7 @@ export const LogbookCalendar = forwardRef<CalendarHandle, LogbookCalendarProps>(
                                   ? "font-bold text-[var(--on-surface-active-fg)]"
                                   : isCurrentMonth
                                     ? "font-medium text-[var(--on-surface-label)]"
-                                    : "text-[var(--on-surface-faint)]",
+                                    : "text-[var(--on-surface-label)]",
                           )}
                         >
                           {dayInfo.date.getDate()}

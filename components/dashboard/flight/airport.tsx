@@ -405,7 +405,7 @@ export function AirportPanel({
             <button
               type="button"
               onClick={onLast}
-              className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg text-left text-[13px] text-muted-foreground active:bg-muted/60"
+              className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg text-left text-[13px] text-muted-foreground"
             >
               <span className="truncate">{lastLine}</span>
               <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden />

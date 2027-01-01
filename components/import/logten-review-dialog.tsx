@@ -200,7 +200,7 @@ export function LogtenReviewDialog({
               <button
                 type="button"
                 onClick={() => setShowIssues((open) => !open)}
-                className="text-xs font-medium text-muted-foreground underline-offset-4 hover:underline"
+                className="press-fade text-xs font-medium text-muted-foreground underline-offset-4 hover:underline"
               >
                 {showIssues ? "Hide" : "Show"} {issues.length} note
                 {issues.length === 1 ? "" : "s"}

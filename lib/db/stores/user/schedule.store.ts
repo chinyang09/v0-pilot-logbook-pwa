@@ -106,20 +106,6 @@ export async function getAllScheduleEntries(): Promise<ScheduleEntry[]> {
 }
 
 /**
- * Get schedule entries by date range
- */
-export async function getScheduleEntriesByDateRange(
-  startDate: string,
-  endDate: string
-): Promise<ScheduleEntry[]> {
-  const rows = await userDb.scheduleEntries
-    .where("date")
-    .between(startDate, endDate, true, true)
-    .toArray()
-  return rows.filter(isLiveEntity).map(asRostered)
-}
-
-/**
  * The id an IMPORTED duty is created under — derived from what identifies it
  * (its date and duty code), not random. Two devices importing the same report
  * before either has synced each matched against their own table, found

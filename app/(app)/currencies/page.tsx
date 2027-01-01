@@ -13,11 +13,12 @@ import { useCurrencies } from "@/hooks/data"
 import { CurrencyCard, CurrencyDetailPanel } from "@/components/roster"
 import { PanelLoading } from "@/components/ui/page-loading"
 import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
+import { useCreating } from "@/hooks/use-creating"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import type { Currency, CurrencyWithStatus } from "@/types/entities/roster.types"
 import { deleteCurrency, restoreCurrency } from "@/lib/db"
-import { showUndoToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 
 /** The phone's "a new one is open" selection — never stored (see use-detail-panel). */
 const NEW_SENTINEL = "__new__"
@@ -61,12 +62,12 @@ export default function CurrenciesPage() {
 
   // While a NEW currency's form is open, data-driven re-syncs must not replace
   // it — but the user choosing another row ends it (the crew page's rule).
-  const creatingRef = useRef<false | { sel: string | null }>(false)
+  const { creatingRef, creating, setCreating } = useCreating()
 
   const syncDetailPanel = useCallback(() => {
     if (creatingRef.current) {
       if (selectedId === NEW_SENTINEL || selectedId === creatingRef.current.sel) return
-      creatingRef.current = false
+      setCreating(false)
     }
     if (isLoading && currencies.length === 0) {
       setDetailContent(<PanelLoading />)
@@ -77,24 +78,24 @@ export default function CurrenciesPage() {
         <CurrencyDetailPanel key={selected.id} currency={selected} onSaved={showSaved} />
       ) : null
     )
-  }, [selectedId, selected, isLoading, currencies.length, showSaved, setDetailContent])
+  }, [selectedId, selected, isLoading, currencies.length, showSaved, setDetailContent, creatingRef, setCreating])
 
   useEffect(() => {
     syncDetailPanel()
   }, [syncDetailPanel])
 
   const openNew = useCallback(() => {
-    creatingRef.current = { sel: selectedId }
+    setCreating({ sel: selectedId })
     setDetailContent(
       <CurrencyDetailPanel
         key="new"
         currency={null}
         onSaved={async (saved) => {
-          creatingRef.current = false
+          setCreating(false)
           await showSaved(saved)
         }}
         onCancelNew={() => {
-          creatingRef.current = false
+          setCreating(false)
           if (isDesktop) syncDetailPanel()
           else setSelectedId(null)
         }}
@@ -103,7 +104,7 @@ export default function CurrenciesPage() {
     // A phone has no panel beside the list: the sentinel opens the overlay.
     if (isDesktop) showDetailPanel()
     else setSelectedId(NEW_SENTINEL)
-  }, [selectedId, isDesktop, setDetailContent, setSelectedId, showSaved, syncDetailPanel])
+  }, [selectedId, isDesktop, setDetailContent, setSelectedId, showSaved, syncDetailPanel, setCreating])
 
   const handleDelete = useCallback(
     async (currency: CurrencyWithStatus) => {
@@ -117,6 +118,7 @@ export default function CurrenciesPage() {
         })
       } catch (error) {
         console.error("Failed to delete currency:", error)
+        showToast(`Couldn’t delete ${currency.code || "it"}`)
       }
     },
     [refresh, selectedId, setSelectedId]
@@ -145,7 +147,7 @@ export default function CurrenciesPage() {
             currency={currency}
             // Lit only where the panel beside the list shows it: a phone has no
             // such panel, so a lit row there would point at nothing.
-            selected={isDesktop && currency.id === selectedId}
+            selected={isDesktop && !creating && currency.id === selectedId}
             onEdit={handleEdit}
             onDelete={handleDelete}
           />

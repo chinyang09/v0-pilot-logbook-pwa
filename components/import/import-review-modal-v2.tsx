@@ -420,7 +420,7 @@ export function ImportReviewModalV2({
                 <button
                   type="button"
                   onClick={() => setBucketAccept(current!, selectedInTab === 0)}
-                  className="shrink-0 text-xs font-medium text-primary hover:underline"
+                  className="press-fade shrink-0 text-xs font-medium text-primary hover:underline"
                 >
                   {selectedInTab === 0 ? "Select All" : "Clear All"}
                 </button>

@@ -189,4 +189,4 @@ export function HeaderToggleButton({
  * button draws no hover fill of its own.
  */
 export const HEADER_BUTTON =
-  "h-11 min-w-11 rounded-none bg-transparent text-inherit shadow-none hover:bg-transparent dark:hover:bg-transparent focus-visible:ring-inset"
+  "h-11 min-w-11 rounded-none bg-transparent active:bg-transparent text-inherit shadow-none hover:bg-transparent dark:hover:bg-transparent focus-visible:ring-inset"

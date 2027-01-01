@@ -5,7 +5,10 @@ import { mutate } from "swr"
 import { cache as swrCache } from "swr/_internal"
 import { shareUnchanged } from "@/lib/utils/structural-share"
 import { keyNeedsRefresh } from "@/lib/utils/refresh-keys"
-import { initializeDB, userDb, type FlightLog } from "@/lib/db"
+// Not from "@/lib/db": that brings every store, and the sign-in page loads this.
+import { initializeDB } from "@/lib/db/init"
+import { userDb } from "@/lib/db/user-db"
+import type { FlightLog } from "@/types/entities/flight.types"
 import { patchFlightList } from "@/lib/utils/flight-sort"
 
 /**

@@ -1,7 +1,7 @@
 /**
  * Opportunistic, self-healing passkey maintenance (server-only).
  *
- * Called fire-and-forget whenever a passkey is used (login) or added, so old
+ * Run with `after()` whenever a passkey is used (login) or added, so old
  * records carrying a malformed `transports` value get rewritten to a clean
  * shape exactly once — without a dedicated migration.
  */

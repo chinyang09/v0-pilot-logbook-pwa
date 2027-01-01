@@ -32,9 +32,6 @@ export const EXIT = { type: "tween" as const, duration: EXIT_MS / 1000, ease: PA
 /** Small elements popping into view (swipe action buttons, menu tiles). (Was a spring.) */
 export const POP_SPRING = { type: "tween" as const, duration: TAP_MS / 1000, ease: TAP_EASE }
 
-/** Ease-out for a highlight or a size following its place. */
-export const SETTLE_BEZIER = PANEL_EASE_CSS
-
 /**
  * Ease for the nav pill ↔ sidebar morph geometry — an even accelerate/
  * decelerate, deliberately NOT front-loaded.

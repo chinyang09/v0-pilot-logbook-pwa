@@ -44,6 +44,19 @@ interface DashboardPeriodContextValue {
   setMonthYearView: (open: boolean) => void
 }
 
+/**
+ * The period a link to the Summary is about (the Flight Deck's Logbook card: its
+ * month). Left here rather than set by the link: reading the context would redraw
+ * the Flight Deck, behind it, at every change of the Summary's period.
+ */
+let asked: DashboardPeriod | null = null
+export const askPeriod = (period: DashboardPeriod) => void (asked = period)
+export function takeAskedPeriod(): DashboardPeriod | null {
+  const was = asked
+  asked = null
+  return was
+}
+
 const DashboardPeriodContext = React.createContext<DashboardPeriodContextValue | null>(null)
 
 /** The rolling windows the limits and the forms are written in, and everything. */

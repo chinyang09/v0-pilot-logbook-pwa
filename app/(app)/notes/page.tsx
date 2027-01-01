@@ -94,7 +94,7 @@ function NotesPage() {
       key={p.icao}
       type="button"
       onClick={() => setSelectedId(p.icao)}
-      className={cn("row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", isDesktop && selectedId === p.icao ? "bg-primary/10" : "hover:bg-secondary/50 active:bg-secondary/50")}
+      className={cn("row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", isDesktop && selectedId === p.icao ? "bg-primary/10" : "hover:bg-secondary/50")}
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold text-foreground">
@@ -124,7 +124,7 @@ function NotesPage() {
           {rest.length > 0 && <FormSection title={next.length || query ? "Kept" : undefined}>{rest.map((f) => row(f.place, f.line))}</FormSection>}
           {other && (
             <FormSection title="Start Notes">
-              <button type="button" onClick={() => setSelectedId(other.icao)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50 active:bg-secondary/50">
+              <button type="button" onClick={() => setSelectedId(other.icao)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/50">
                 <NotebookPen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-foreground">
                   {code(other.icao, other.iata)} <span className="font-normal text-muted-foreground">· {other.name}</span>

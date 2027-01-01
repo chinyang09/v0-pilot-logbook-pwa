@@ -152,6 +152,9 @@ import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
+/** Only on this screen still: typed on, or left by, it is tried again. */
+const NOT_SAVED = "Couldn’t save this flight";
+
 const EMPTY_OWNED: LookupOwned = {};
 /** How long after a sector begins the photo row stays on its form. */
 const PHOTO_ROW_DAYS = 14;
@@ -254,7 +257,7 @@ function SettingsRow({
     <div
       ref={rowRef}
       className={`flex items-center justify-between py-4 px-4 row-divider ${
-        onClick ? "cursor-pointer active:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2" : ""
+        onClick ? "cursor-pointer press-tint focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2" : ""
       }`}
       {...(onClick ? pressableRow(onClick, `${label}, ${value || placeholder || "not set"}`) : {})}
     >
@@ -738,7 +741,7 @@ function TimeRow({
     // announced and focused twice (axe nested-interactive). The UTC column is
     // the same action from a keyboard.
     <div
-      className="flex items-center justify-between py-3 px-4 row-divider cursor-pointer"
+      className="flex items-center justify-between py-3 px-4 row-divider cursor-pointer press-tint"
       onClick={() => onTap(display.useZuluTime ? "utc" : "home")}
     >
       {note ? (
@@ -873,12 +876,12 @@ function TimeDisplayRow({
             e.stopPropagation();
             onEdit();
           },
-          className: "text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-ring",
+          className: "text-foreground rounded-sm active:bg-transparent focus-visible:outline-2 focus-visible:outline-ring",
         }
       : {};
   return (
     <div
-      className={cn("flex items-center justify-between gap-3 py-4 px-4 row-divider", onEdit && "cursor-pointer")}
+      className={cn("flex items-center justify-between gap-3 py-4 px-4 row-divider", onEdit && "cursor-pointer press-tint")}
       {...(onEdit
         ? // With USE inside it, the row cannot also be a button (axe
           // nested-interactive): it stays a tap target and its LABEL is the
@@ -1002,7 +1005,7 @@ function ToggleRow({
   const id = useId();
   // The whole row toggles (a <label> for the switch), like Settings' rows.
   return (
-    <label htmlFor={id} className="flex cursor-pointer items-center justify-between py-4 px-4 row-divider active:bg-secondary/50">
+    <label htmlFor={id} className="flex cursor-pointer items-center justify-between py-4 px-4 row-divider press-tint">
       <span className="text-foreground">{label}</span>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
     </label>
@@ -1854,6 +1857,7 @@ function FlightFormImpl({
         refreshSavedFlight(written);
       } catch (error) {
         console.error("Auto-save failed:", error);
+        showToast(NOT_SAVED);
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -2387,6 +2391,7 @@ function FlightFormImpl({
       return written === "same" ? null : written.id;
     } catch (error) {
       console.error("Force save failed:", error);
+      showToast(NOT_SAVED);
       return null;
     }
   }, [formData, resolvedFlight?.id, flightIdProp, manualOverrides, persistFlight, refreshSavedFlight]);
@@ -2929,7 +2934,7 @@ function FlightFormImpl({
               the rest of the form means. A simulator session is logged here
               like a flight but must never reach flight-hour totals. */}
           <SettingsRow label="Type">
-            <div className="flex items-center gap-1">
+            <div className="flex -my-0.5 items-center gap-1">
               {ENTRY_TYPES.map(({ value, label }) => {
                 const active = getEntryType(formData) === value;
                 return (
@@ -3027,7 +3032,8 @@ function FlightFormImpl({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-9 w-9 shrink-0 p-0 text-primary"
+                  // 36px to hit, without the row standing taller than the ones round it.
+                  className="-my-1.5 h-9 w-9 shrink-0 p-0 text-primary"
                   aria-label="Look up this flight"
                   disabled={!canLookUp(formData.flightNumber, formData.date) || lookupState?.status === "loading"}
                   onClick={(e) => {
@@ -3393,7 +3399,7 @@ function FlightFormImpl({
                   type="button"
                   onClick={() => withUndo(`${approach.type || "Approach"} ${approach.runway || ""}`.trim(), ["approaches"], () => removeApproach(approach.id))}
                   aria-label="Remove approach"
-                  className="-m-2 p-2 text-destructive"
+                  className="-m-2 p-2 text-destructive press-fade"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -3434,7 +3440,7 @@ function FlightFormImpl({
         <button
           type="button"
           onClick={() => setSignatureOpen(true)}
-          className="row-divider flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="row-divider flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           {formData.signature ? (
             <span className="min-w-0">
@@ -3480,7 +3486,7 @@ function FlightFormImpl({
                 type="button"
                 onClick={swapCrew}
                 aria-label="Swap PIC and SIC"
-                className="relative flex items-center gap-1 text-[13px] font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
+                className="relative flex items-center gap-1 press-fade text-[13px] font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
                 Swap

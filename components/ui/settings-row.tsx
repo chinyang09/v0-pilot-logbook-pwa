@@ -116,7 +116,7 @@ export function SettingsRow({
           className={cn(
             // Blend the input into the row: no box/shadow/border, and keep the
             // same font size as the read-only value (override the base md:text-sm).
-            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
+            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-0",
             uppercase && "uppercase placeholder:normal-case",
             // Free text takes the row left of its label: capped at 200px, a
             // long name was cut with half the row empty.
@@ -174,8 +174,9 @@ export function ToggleRow({
     <label
       htmlFor={id}
       className={cn(
-        "flex items-center justify-between gap-3 px-4 py-4 row-divider",
-        !inert && "cursor-pointer active:bg-secondary/50",
+        // The switch is 28px where a line of text is 24: the same 58px row either way.
+        "flex items-center justify-between gap-3 px-4 py-3.5 row-divider",
+        !inert && "cursor-pointer press-tint",
       )}
     >
       <RowLabel label={label} description={description} disabled={disabled} />
@@ -227,7 +228,8 @@ export function SelectRow<T extends string>({
     >
       <RowLabel label={label} description={description} disabled={disabled} wraps />
       <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
-        <span className="truncate">{selected?.label ?? ""}</span>
+        {/* What is chosen is a VALUE, in ink, as what is typed is; only a hint is quiet. */}
+        <span className={cn("truncate", !disabled && "text-foreground")}>{selected?.label ?? ""}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />
       </span>
     </ChoicePicker>
@@ -253,7 +255,7 @@ export function FoldRow({ label, held, open, onToggle }: { label: string; held?:
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors active:bg-secondary/50"
+      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors"
     >
       <span className="flex min-w-0 flex-col">
         <span className="text-foreground">{label}</span>
@@ -282,7 +284,7 @@ export function MenuRow({
   onClick,
 }: MenuRowFace & { active?: boolean; destructive?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50", destructive && "text-destructive")}>
+    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50", destructive && "text-destructive")}>
       <MenuRowFace icon={icon} label={label} value={value} description={description} descriptionTone={descriptionTone} end={end} />
     </button>
   )

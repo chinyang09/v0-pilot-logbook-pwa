@@ -13,7 +13,7 @@ import { usePersonnel, useFlights, useCrewHistory } from "@/hooks/data";
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date";
 import { deletePersonnel, restorePersonnel, updatePersonnel, type Personnel } from "@/lib/db";
-import { showUndoToast } from "@/lib/utils/undo-toast";
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast";
 import { syncService } from "@/lib/sync";
 import { assignCrew } from "@/lib/utils/assign-to-flight";
 import {
@@ -35,6 +35,7 @@ import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
+import { useCreating } from "@/hooks/use-creating";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { CrewDetailPanel } from "@/components/crew-detail-panel";
@@ -102,8 +103,8 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
           which bubbles to the SwipeableCard's onClick like a tap. */}
       <div
         className={cn(
-          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50",
-          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
+          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card",
+          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -120,7 +121,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
                 e.currentTarget.click();
               }
             }}
-            className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex-1 min-w-0 rounded-sm active:bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-ring"
           >
             <div className="flex items-center gap-2">
               <span className="font-semibold text-foreground truncate">
@@ -371,7 +372,7 @@ export default function CrewPage() {
   // While the create form is open (detail panel on desktop, ?selected overlay
   // on mobile), data-driven re-syncs must not clobber the in-progress entry —
   // but a user changing the selection ends create mode (see aircraft page).
-  const creatingRef = useRef<false | { sel: string | null }>(false);
+  const { creatingRef, creating, setCreating } = useCreating();
 
   const syncDetailPanel = useCallback(() => {
     if (hiddenRef.current) return;
@@ -379,7 +380,7 @@ export default function CrewPage() {
     if (creatingRef.current) {
       const sel = selectedCrewId ?? null;
       if (sel === NEW_SENTINEL || sel === creatingRef.current.sel) return;
-      creatingRef.current = false;
+      setCreating(false);
     }
 
     if (isLoading) {
@@ -418,7 +419,7 @@ export default function CrewPage() {
     } else {
       setDetailContent(null);
     }
-  }, [hiddenRef, fieldType, selectedCrewId, selectedCrew, sortedPersonnel, isLoading, setDetailContent, setSelectedCrewId]);
+  }, [hiddenRef, fieldType, selectedCrewId, selectedCrew, sortedPersonnel, isLoading, setDetailContent, setSelectedCrewId, creatingRef, setCreating]);
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
@@ -435,6 +436,7 @@ export default function CrewPage() {
         syncService.notifyDataChange();
       } catch (error) {
         console.error("Failed to update flight with crew:", error);
+        showToast("Couldn’t change the flight’s crew");
       }
       router.back();
     } else {
@@ -443,7 +445,7 @@ export default function CrewPage() {
   }, [fieldType, flightId, router, setSelectedCrewId]);
 
   const openCreatePanel = useCallback(() => {
-    creatingRef.current = { sel: selectedCrewId ?? null };
+    setCreating({ sel: selectedCrewId ?? null });
     setDetailContent(
       <CrewDetailPanel
         // Its own form: without a key it took over the open card's, and a new
@@ -453,12 +455,12 @@ export default function CrewPage() {
         isNew
         search={searchQuery}
         onUpdated={async (saved) => {
-          creatingRef.current = false;
+          setCreating(false);
           await mutate(CACHE_KEYS.personnel);
           if (saved) setSelectedCrewId(saved.id);
         }}
         onCancelNew={() => {
-          creatingRef.current = false;
+          setCreating(false);
           if (selectedCrew) {
             setDetailContent(
               <CrewDetailPanel
@@ -474,7 +476,7 @@ export default function CrewPage() {
         }}
       />
     );
-  }, [selectedCrewId, selectedCrew, searchQuery, setDetailContent, setSelectedCrewId]);
+  }, [selectedCrewId, selectedCrew, searchQuery, setDetailContent, setSelectedCrewId, setCreating]);
 
   const handleAddCrew = useCallback(() => {
     if (fieldType) {
@@ -605,7 +607,7 @@ export default function CrewPage() {
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
-                          isSelected={!fieldType && selectedCrewId === crew.id}
+                          isSelected={!fieldType && !creating && selectedCrewId === crew.id}
                           isFavorite={!!crew.favorite}
                           onToggleFavorite={handleToggleFavorite}
                         />
@@ -625,7 +627,7 @@ export default function CrewPage() {
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
-                          isSelected={!fieldType && selectedCrewId === crew.id}
+                          isSelected={!fieldType && !creating && selectedCrewId === crew.id}
                           isFavorite
                           onToggleFavorite={handleToggleFavorite}
                         />
@@ -644,7 +646,7 @@ export default function CrewPage() {
                         onSelect={handleCrewSelect}
                         onDelete={performDelete}
                         isSelectMode={!!fieldType}
-                        isSelected={!fieldType && selectedCrewId === crew.id}
+                        isSelected={!fieldType && !creating && selectedCrewId === crew.id}
                         isFavorite={!!crew.favorite}
                         onToggleFavorite={handleToggleFavorite}
                       />
@@ -733,7 +735,7 @@ export default function CrewPage() {
                           onSelect={handleCrewSelect}
                           onDelete={performDelete}
                           isSelectMode={!!fieldType}
-                          isSelected={!fieldType && selectedCrewId === crew.id}
+                          isSelected={!fieldType && !creating && selectedCrewId === crew.id}
                           isFavorite={!!crew.favorite}
                           onToggleFavorite={handleToggleFavorite}
                         />
