@@ -17,8 +17,9 @@ export async function GET(request: Request) {
   }
 
   try {
-    const timezones = find(lat, lng)
-    return NextResponse.json({ tz: timezones[0] || "" })
+    const tz = find(lat, lng)[0] || ""
+    // A place keeps its zone; "nothing found" is not worth keeping.
+    return NextResponse.json({ tz }, tz ? { headers: { "Cache-Control": "public, max-age=86400, s-maxage=2592000" } } : undefined)
   } catch (error) {
     console.error("[Timezone] Lookup failed:", error)
     return NextResponse.json({ tz: "" })

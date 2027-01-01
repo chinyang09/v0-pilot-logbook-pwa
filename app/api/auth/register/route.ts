@@ -90,28 +90,3 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Registration failed" }, { status: 500 });
   }
 }
-
-// GET /api/auth/register/challenge - Get stored challenge
-export async function GET(request: NextRequest) {
-  const challengeId = request.nextUrl.searchParams.get("challenge");
-  if (!challengeId) {
-    return NextResponse.json({ error: "Challenge required" }, { status: 400 });
-  }
-
-  const { getDB } = await import("@/lib/mongodb");
-  const db = await getDB();
-
-  const storedChallenge = await db.collection<{ _id: string; [key: string]: unknown }>("challenges").findOne({
-    _id: challengeId,
-    expiresAt: { $gt: new Date() },
-  });
-
-  if (!storedChallenge) {
-    return NextResponse.json(
-      { error: "Challenge expired or not found" },
-      { status: 404 }
-    );
-  }
-
-  return NextResponse.json({ valid: true, userId: storedChallenge.userId });
-}

@@ -114,6 +114,7 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/export/__tests__/logbook-pdf.test.ts` | the printed logbook READ BACK by a PDF reader: totals carried from page to page, hours brought forward, a part printed, what is not an entry, the columns, signatures |
 | `lib/runways/__tests__/` | OurAirports' runways read off a REAL excerpt (`fixtures/runways-sample.csv`) — closed and non-ICAO rows left out, thresholds, displaced thresholds, the true heading off the thresholds; the refresh against a map (a conditional 304, only changed airports rewritten, a page that is not the file refused, the lock); the runways in use on Changi's three parallels — final, climb-out, roll, lined up, bound elsewhere, the 20-minute window; the runways an airport HAS (`ends.test.ts`); which there are settled from two sources on real rows of 27 Dec 2026 (`settle.test.ts` — Xi'an's three, Clark's 02/20, Coimbatore's length, Suvarnabhumi against Thailand's AIP, Semarang under WAHS) |
 | `lib/utils/__tests__/elastic.test.ts` | the pull at the end of a page: ever harder, never past its most, nothing for a slow arrival |
+| `lib/theme/__tests__/selected-contrast.test.ts` | the colours MIXED in globals.css, past the generator's own checks: the words on a selected thing, on a lit row, and the quiet ones on a raised surface, 4.5:1 in every palette and a sweep of custom ones |
 | `lib/theme/__tests__/` | the palette generator — contrast and gamut for every preset in both modes and a sweep of custom seeds, and that globals.css carries the default palette exactly |
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, the notifications' clock, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
@@ -143,7 +144,7 @@ app/                              # Next.js App Router
 ├── globals.css                   # Tailwind global styles
 ├── api/                          # API routes
 │   ├── auth/                     #   Registration, login, passkey, session
-│   ├── sync/                     #   Round-trip sync (route.ts), legacy bulk + per-collection, TTL setup
+│   ├── sync/                     #   Round-trip sync (route.ts), legacy bulk + per-collection
 │   ├── ocr/                      #   Image OCR processing
 │   ├── lookup/                   #   THE online-lookup door (Edge) + the shared pool
 │   │   ├── [...path]/            #     Worker routes passed through + composed ones
@@ -5057,7 +5058,7 @@ Measured on the seven real photos (`lib/ocr/__tests__/fixtures/mcdu/`):
 - Root layout is server-rendered; app content uses `"use client"`
 - Context providers: Auth, Sync, Theme (root level), ScrollNavbar (app level)
 - `KeepAlivePages` wraps page content in `app/(app)/layout.tsx`, keeping heavy list pages mounted across navigations (see below)
-- Desktop uses split-panel layout (sidebar + detail panel via `react-resizable-panels`)
+- Desktop uses split-panel layout (sidebar + detail panel, one CSS grid: `components/split-panels.tsx`)
 - Mobile uses bottom navbar with swipeable interactions
 - Responsive switching via `useIsDesktop()` hook
 
@@ -5667,7 +5668,21 @@ identical:
 ### Readability and Touch Targets
 
 **Accessibility is measured, not assumed** — axe-core over every route plus an
-open flight, both themes (Nov 2026: zero violations). What it took:
+open flight, both themes (Nov 2026: zero violations). Run again 1 Jan 2027 over
+the pages, the deck's cards, the calendar, the sidebar, the time picker and the
+brief; what had slipped since:
+
+| Was | Is |
+|---|---|
+| the chosen tab's label 4.39:1 in the dark, a menu's chosen row and a lit capsule with it; the segmented tabs 4.32 | `--on-surface-active-fg` a step lighter, and the segmented tabs on it |
+| the quiet words of the row open beside the list 4.03:1 | `.on-selected` steps them up |
+| the sidebar's headings 3.16:1, another month's days 1.8:1 though they take a tap | `--on-surface-muted` all but the muted ink; the shade alone says whose month it is (`--on-surface-faint` is gone) |
+| a hint in a form ("Optional", "Required") at half strength, 2.3:1, where the flight form's was not | the flight form's rule everywhere: what is entered or chosen is INK, a hint is muted |
+| a Flight Deck tile was called "Duty & FDP, more" and a tappable time "Report: show on the timeline": an `aria-label` REPLACES what is inside, so a screen reader never got the figure | named by what they show, what a tap does beside it (`TILE_HINT_ID`) |
+| the divider's keyboard focus drew nothing, and its value was not said | the line in the focus colour; the separator beside its button, with its share (`.split-grip`) |
+| the tab bar and the detail panel were no landmark | navigation "Tabs", region "Detail panel" |
+
+What it took the first time:
 
 - **The page does NOT zoom — the owner's call (Nov 2026)**, over WCAG
   1.4.4, so the PWA behaves like a native app: the viewport sets
@@ -6576,7 +6591,9 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
 ## Configuration Notes
 
 - **Webpack** is used explicitly (`--webpack` flag), not Turbopack
-- **TypeScript build errors are ignored** (`ignoreBuildErrors: true` in next.config.mjs)
+- **A type error FAILS the build** (since Jan 2027; it was ignored): about 20 s of the build, 3.5 GB at its most, under the 8 a deploy has
+- **Nothing in the ROOT layout imports from `@/lib/db`** (or `@/hooks/data`): that file re-exports every store, and the stores bring the briefing reader, the FDP rules and the flight checks. The sign-in page and a signer's page were downloading them, 47 KB compressed of 281. `lib/db/init.ts` opens and clears the databases; import the one store you read
+- **No dependency is pinned to `latest`**: any `pnpm add` would have moved swr, next-themes and two Radix packages unasked
 - **Lint never runs in the build** — Next 16 dropped the `eslint` key and the build step with it; it runs only via `pnpm lint`, so a warning never blocks a deploy (mirrors the TS setting)
 - **Next 16.5.3** (27 Dec 2026, from 16.0.10: 103 known holes in the packages down to 19: a zip reader only an install script uses, an XML reader of a cloud sign-in never loaded, and the MongoDB driver, where a forged DNS answer could redirect a `mongodb+srv` connection until driver 7.8). `next dev` would write an `AGENTS.md` into the project: `agentRules` and `experimental.agentUpgrade` are off. The build says the EDGE runtime is deprecated: the lookup door stays on it, because the live flight source challenges calls made from Node (see the gateway)
 - **A package that opens a file beside its own code is EXTERNAL, and the file named in `outputFileTracingIncludes`** (30 Dec 2026): geo-tz, bundled, looked for its zone data in the build's folder, so `/api/timezone`, an added airport's and the nightly job's timezone were "" for every zone with a border in it, on every deploy and unsaid (the device fell back to the nearest airport's). It is `geo-tz/all`: the default set merges zones alike since 1970, and Bangkok was "Asia/Jakarta"
@@ -7628,9 +7645,12 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   the old ones, so the rename re-downloads nothing.
 - **Security headers** (`next.config.mjs`): nosniff, never framed
   (`X-Frame-Options: DENY` + `frame-ancestors 'none'`), `Referrer-Policy`,
-  a `Permissions-Policy` off the microphone and location, and the full CSP
-  (`CSP_REPORT_ONLY`) sent REPORT-ONLY. Promote it to an enforced
-  `Content-Security-Policy` once a release runs with no report in the console.
+  a `Permissions-Policy` off the microphone and location, and the full
+  CSP, ENFORCED since Jan 2027 (`CONTENT_SECURITY_POLICY`; report-only before).
+  Everything is same-origin, so a script, a picture or a request from anywhere
+  else is refused: nineteen pages, a PDF import, a photo read on the device and
+  the three exports ran under it with nothing blocked. A new outside source has
+  to be added there, and tried in the BUILT app (development alone allows `eval`).
   The fixed models and keys (`ch_PP-OCRv4_*`, `ppocr_keys_v1.txt`) and the
   fonts are cached for a year (a new one is a new name); the ONNX runtime is
   not — it follows `onnxruntime-web` at the same URL.
@@ -8452,8 +8472,7 @@ other user collection.
 **Indexes:** `lib/mongodb/client.ts` runs an idempotent, best-effort
 `ensureIndexes()` once per warm process after `connect()` — `{userId,id}` (unique)
 and `{userId,syncedAt}` on the data collections, the `deletions` TTL/dedup/delta
-indexes, and unique dedup indexes on the submission collections. (The
-`/api/sync/setup-ttl` route still creates the `deletions` indexes too.) Index
+indexes, and unique dedup indexes on the submission collections. Index
 creation is fire-and-forget and never blocks a query; a failure (e.g. a
 pre-existing duplicate blocking a unique index) is logged, not thrown.
 
@@ -9583,6 +9602,10 @@ When making changes, be aware of these high-impact files:
 - Do not send a declarative push to a device whose worker has not said it reads one, or read a push from `event.data` alone
 - Do not print a length on a bar that only the clock is drawing (`unlogged`)
 - Do not catch a failed write with the console alone, or let a toast's Save close as if it had worked (`onKeep` throws)
+- Do not import `@/lib/db` or `@/hooks/data` from anything the root layout loads (the auth provider, the sign-in page, `/sign`) — `lib/db/init.ts` and the one store it needs
+- Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
+- Do not give a button that shows a figure an `aria-label` that leaves the figure out, or an entered value and its hint the same ink
+- Do not light a row in the list while a NEW record's form is beside it (`useCreating`): a captain stood lit beside "New Crew Member"
 - Do not promise an alert the server may not be looking for (`usePushStopped`), or call it stopped because it could not be asked
 - Do not let a form be saved while its lookup is out, or keep what one code's lookup filled in for another code
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)

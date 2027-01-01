@@ -10,6 +10,7 @@
  * not a time until reformatted by hand.
  */
 
+import { cn } from "@/lib/utils"
 import { useState } from "react"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { shownClock } from "@/lib/utils/shown-time"
@@ -63,7 +64,7 @@ export function TimeRow({
           </span>
           {description && <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>}
         </span>
-        <span className="tabular-nums text-muted-foreground">
+        <span className={cn("tabular-nums", shown ? "text-foreground" : "text-muted-foreground")}>
           {shown || placeholder}
         </span>
       </button>

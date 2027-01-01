@@ -159,19 +159,3 @@ export function normalizeDiscrepancyFromServer(server: Discrepancy): Discrepancy
   }
 }
 
-/**
- * Get discrepancies count
- */
-export async function getDiscrepanciesCount(): Promise<{
-  total: number
-  unresolved: number
-  resolved: number
-}> {
-  const all = await userDb.discrepancies.toArray()
-  const unresolved = all.filter((d: Discrepancy) => !d.resolved).length
-  return {
-    total: all.length,
-    unresolved,
-    resolved: all.length - unresolved,
-  }
-}

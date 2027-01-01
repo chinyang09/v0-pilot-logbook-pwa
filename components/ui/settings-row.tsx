@@ -116,7 +116,7 @@ export function SettingsRow({
           className={cn(
             // Blend the input into the row: no box/shadow/border, and keep the
             // same font size as the read-only value (override the base md:text-sm).
-            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0",
+            "text-right text-ellipsis border-0 bg-transparent dark:bg-transparent shadow-none rounded-none h-auto p-0 w-auto min-w-0 max-w-[200px] md:text-base text-foreground placeholder:text-muted-foreground focus-visible:ring-0",
             uppercase && "uppercase placeholder:normal-case",
             // Free text takes the row left of its label: capped at 200px, a
             // long name was cut with half the row empty.
@@ -227,7 +227,8 @@ export function SelectRow<T extends string>({
     >
       <RowLabel label={label} description={description} disabled={disabled} wraps />
       <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
-        <span className="truncate">{selected?.label ?? ""}</span>
+        {/* What is chosen is a VALUE, in ink, as what is typed is; only a hint is quiet. */}
+        <span className={cn("truncate", !disabled && "text-foreground")}>{selected?.label ?? ""}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />
       </span>
     </ChoicePicker>

@@ -176,7 +176,6 @@ export {
   purgeExpiredDeletedScheduleEntries,
   getDeletedScheduleEntries,
   getAllScheduleEntries,
-  getScheduleEntriesByDateRange,
   bulkUpsertScheduleEntries,
   silentDeleteScheduleEntry,
 } from "./stores/user/schedule.store";
@@ -193,7 +192,6 @@ export {
   getDeletedCurrency,
   getAllCurrencies,
   getAllCurrenciesWithStatus,
-  getExpiringCurrencies,
   silentDeleteCurrency,
 } from "./stores/user/currencies.store";
 
@@ -206,13 +204,11 @@ export {
   purgeExpiredAcceptedDiscrepancies,
   getAllDiscrepancies,
   getUnresolvedDiscrepancies,
-  getDiscrepanciesCount,
   silentDeleteDiscrepancy,
 } from "./stores/user/discrepancies.store";
 
 // Re-export reference stores - airports
 export {
-  getAllAirports,
   getAirportByIcao,
   getAirportByIata,
   addCustomAirport,
@@ -260,33 +256,5 @@ export {
   searchAircraftTypes,
 } from "./stores/reference/aircraft-types.store";
 
-// Re-export metadata stores
-export {
-  getFlightStats,
-  type FlightStats,
-} from "./stores/metadata/stats.store";
-
-// Import userDb for clearAllUserData
-import { userDb } from "./user-db";
-
-/**
- * Clear all user data (called on logout)
- */
-export async function clearAllUserData(): Promise<void> {
-  await userDb.clearAllUserData();
-}
-
-/**
- * Initialize both databases
- */
-export async function initializeDB(): Promise<boolean> {
-  const { initializeUserDB } = await import("./user-db");
-  const { initializeReferenceDB } = await import("./reference-db");
-
-  const [userReady, refReady] = await Promise.all([
-    initializeUserDB(),
-    initializeReferenceDB(),
-  ]);
-
-  return userReady && refReady;
-}
+// Opening and clearing, apart from the stores (./init.ts)
+export { clearAllUserData, initializeDB } from "./init";

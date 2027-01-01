@@ -74,7 +74,7 @@ import { useFlights } from "@/hooks/data/use-flights"
 import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { refreshAllData } from "@/hooks/data/use-db"
 import type { FlightLog } from "@/types/entities/flight.types"
-import { useDetailPanel } from "@/hooks/use-detail-panel"
+import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useComingAircraft, useExpectedTimes, type ExpectedTimes } from "@/hooks/use-expected-times"
 import { useMinute } from "@/hooks/use-minute"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
@@ -367,7 +367,8 @@ function BriefingPage() {
     } else if (want === "airports" && ends) setDetailContent(<FlightAirportsPanel dep={ends.dep} arr={ends.arr} tabs={tabs} />)
     else if (want) setSelectedId(null, { explicit: false })
     else if (isDesktop && ends) setDetailContent(<Beside pages={beside} page={besidePage} onPage={setPage} model={model} ends={ends} flightId={id} times={times} onOpen={open} />)
-    else setDetailContent(null)
+    // No flight, no brief: nothing is there to select a section of.
+    else setDetailContent(loading || record || ends ? null : NOTHING_TO_SELECT)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `beside` is `pages` without the brief
   }, [loading, isDesktop, selectedId, record, from, startingPoint, ends, model, id, times, pages, besidePage, setPage, open, setDetailContent, setSelectedId])
 

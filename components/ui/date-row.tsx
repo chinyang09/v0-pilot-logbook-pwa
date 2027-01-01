@@ -11,6 +11,7 @@
  * platform draws it differently.
  */
 
+import { cn } from "@/lib/utils"
 import { useState } from "react"
 import { DatePicker } from "@/components/date-picker"
 import { SwipeableCard } from "@/components/swipeable-card"
@@ -53,7 +54,7 @@ export function DateRow({
           </span>
           {description && <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>}
         </span>
-        <span className="text-muted-foreground tabular-nums">
+        <span className={cn("tabular-nums", value ? "text-foreground" : "text-muted-foreground")}>
           {value ? formatYMDMedium(value) : placeholder}
         </span>
       </button>

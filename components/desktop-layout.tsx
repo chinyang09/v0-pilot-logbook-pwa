@@ -635,7 +635,7 @@ function AppShellContent({ children }: AppShellProps) {
             // a bare void until hydration. The placeholder is display:none'd
             // by the same md: rule on phones, so it costs nothing there.
             detail={
-              <div ref={detailPanelRef} className="relative h-full">
+              <div ref={detailPanelRef} role="region" aria-label="Detail panel" className="relative h-full">
                 <SheetCorners slot="detail" />
                 {isDesktop ? (
                   <DetailSlot host={detailHost} />
@@ -657,6 +657,8 @@ function AppShellContent({ children }: AppShellProps) {
         <div
           ref={overlayPanelRef}
           data-detail-overlay
+          role="region"
+          aria-label="Detail panel"
           // Below the install banner (a browser tab only), like the rest of
           // the shell: `inset-0` slid the overlay's header under it.
           className={cn(

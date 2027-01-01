@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic"
 
 import { DEVICE_HEADER } from "@/lib/utils/user-agent"
-import { type NextRequest, NextResponse } from "next/server"
+import { after, type NextRequest, NextResponse } from "next/server"
 import { getDB } from "@/lib/mongodb"
 import {
   base64URLEncode,
@@ -173,7 +173,7 @@ export async function POST(request: NextRequest) {
     await db.collection("sessions").updateOne({ _id: session._id }, { $unset: { recoveryLogin: "" } })
 
     // Self-heal any pre-existing malformed passkey transports. Fire-and-forget.
-    void normalizePasskeyTransports(db, session.userId.toString())
+    after(() => normalizePasskeyTransports(db, session.userId.toString()))
 
     return NextResponse.json({ success: true })
   } catch (error) {

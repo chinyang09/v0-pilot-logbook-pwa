@@ -392,7 +392,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           "bg-card rounded-[var(--tile-corner,1rem)] cursor-pointer relative py-0 transition-colors",
           !isSelected && CARD_PRESS,
           isLocked && "opacity-75",
-          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
+          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
           !isSelected && "hover:bg-muted/50",
           // The preview opens as an exact copy of this card, ON this card, so
           // while it is up the original would show through the scrim as a
@@ -459,7 +459,7 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
         className={cn(
           "overflow-hidden rounded-[var(--tile-corner,1rem)] bg-card py-0 gap-0 cursor-pointer transition-colors",
           !isSelected && CARD_PRESS,
-          isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
+          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
         <CardContent data-logbook-card className="px-3 py-1">

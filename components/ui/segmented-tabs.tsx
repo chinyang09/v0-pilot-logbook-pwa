@@ -123,19 +123,12 @@ export function SegmentedTabs<T extends string>({
                 "relative z-10 flex h-10 flex-1 shrink-0 items-center justify-center rounded-full text-xs font-medium whitespace-nowrap",
                 dense ? "px-1.5" : "px-3.5",
                 "transition-colors active:scale-[0.97]",
-                active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                active ? "text-[var(--on-surface-active-fg)]" : "text-muted-foreground hover:text-foreground"
               )}
             >
               {tab.label}
               {tab.count !== undefined && (
-                <span
-                  className={cn(
-                    "ml-1 tabular-nums",
-                    active ? "text-primary" : "text-muted-foreground"
-                  )}
-                >
-                  {tab.count}
-                </span>
+                <span className="ml-1 tabular-nums">{tab.count}</span>
               )}
             </button>
           );

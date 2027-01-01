@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic"
 export const revalidate = 0
 
-import { type NextRequest, NextResponse } from "next/server"
+import { after, type NextRequest, NextResponse } from "next/server"
 import { getDB } from "@/lib/mongodb"
 import {
   generateAuthenticationOptions,
@@ -126,9 +126,10 @@ export async function POST(request: NextRequest) {
       },
     )
 
-    // Self-heal any malformed stored passkey transports (runs after the counter
-    // write, reads fresh, so it never reverts the counter). Fire-and-forget.
-    void normalizePasskeyTransports(db, user._id.toString())
+    // Self-heal any malformed stored passkey transports (reads fresh, after the
+    // counter write). `after`, not a bare promise: the function is suspended
+    // once it has answered, and what it left running with it.
+    after(() => normalizePasskeyTransports(db, user._id.toString()))
 
     const { token: sessionId, expiresAt: sessionExpiry } = await issueSession(db, {
       userId: user._id.toString(),

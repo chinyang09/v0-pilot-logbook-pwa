@@ -3,7 +3,11 @@
 import type React from "react"
 import { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { getUserSession, saveUserSession, clearAllUserData, type UserSession } from "@/lib/db"
+// Not from "@/lib/db": this is in the root layout, so the sign-in page and a
+// signer's page would load every store, and the briefing reader with them.
+import { clearAllUserData } from "@/lib/db/init"
+import { getUserSession, saveUserSession } from "@/lib/db/stores/user/sessions.store"
+import type { UserSession } from "@/types/entities/user.types"
 import { userDb } from "@/lib/db/user-db"
 import { resetDBState } from "@/hooks/data/use-db"
 import { startAuthentication } from "@simplewebauthn/browser"

@@ -464,7 +464,7 @@ export function AircraftNewForm({
                         }
                       }}
                       placeholder="e.g. A359"
-                      className="text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none md:text-base h-auto p-0 w-auto max-w-[150px] text-muted-foreground placeholder:normal-case placeholder:text-muted-foreground/50 focus-visible:ring-0 uppercase"
+                      className="text-right border-0 bg-transparent dark:bg-transparent shadow-none rounded-none md:text-base h-auto p-0 w-auto max-w-[150px] text-foreground placeholder:normal-case placeholder:text-muted-foreground focus-visible:ring-0 uppercase"
                     />
                   </div>
                 </div>

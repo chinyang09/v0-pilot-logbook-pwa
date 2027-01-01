@@ -155,7 +155,7 @@ html.dark { color-scheme: dark; }
      black beside the ink (the owner, Dec 2026). An ochre at 65 clears 4.5:1
      on white and on a caution tint and still reads as amber; critical moves
      to an orange between it and the error red. */
-  --status-warning: oklch(0.54 0.135 65);
+  --status-warning: oklch(0.535 0.135 65);
   --status-critical: oklch(0.55 0.17 40);
   --status-error: oklch(0.54 0.2 25);
   --status-info: oklch(0.5 0.1 230);
@@ -1001,7 +1001,7 @@ textarea:focus-within {
   /* The core of a modal's radial darkening, over the flat MODAL_SCRIM. */
   --modal-scrim-core: rgba(0, 0, 0, 0.34);
   --on-surface: color-mix(in oklab, var(--card), white 5%);
-  --on-surface-active-fg: color-mix(in oklab, var(--primary) 70%, white);
+  --on-surface-active-fg: color-mix(in oklab, var(--primary) 60%, white);
   /* On a dark ground a dark shadow reads as a dark smudge round the surface
      (the owner's "dark corners", Dec 2026): a light hairline separates it. */
   --surface-shadow:
@@ -1011,6 +1011,13 @@ textarea:focus-within {
     0 0 0 0.5px rgba(255, 255, 255, 0.08),
     0 8px 20px -8px rgba(0, 0, 0, 0.35);
   --menu-drop: none;
+}
+
+/* A row LIT as the one open beside it (the accent mixed into its card): its
+   quiet words are a step up, or the month, the aeroplane and the crew were
+   4.03:1 on the tint. */
+.on-selected {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 80%, var(--card));
 }
 
 /* ─── Contents ON a raised surface are painted SOLID ───
@@ -1027,10 +1034,9 @@ textarea:focus-within {
   --on-surface-accent-soft: color-mix(in oklab, var(--primary) 12%, var(--on-surface));
   --on-surface-accent: color-mix(in oklab, var(--primary) 18%, var(--on-surface));
   --on-surface-accent-strong: color-mix(in oklab, var(--primary) 28%, var(--on-surface));
-  --on-surface-faint: color-mix(in oklab, var(--foreground) 22%, var(--on-surface));
   --on-surface-icon: color-mix(in oklab, var(--foreground) 55%, var(--on-surface));
   --on-surface-label: color-mix(in oklab, var(--foreground) 72%, var(--on-surface));
-  --on-surface-muted: color-mix(in oklab, var(--muted-foreground) 70%, var(--on-surface));
+  --on-surface-muted: color-mix(in oklab, var(--muted-foreground) 97%, var(--on-surface));
   /* THE selected-thing fill — the nav's highlight, a lit header control, a
      menu's chosen row. A mix of two OPAQUE colours, so it stays opaque. */
   --on-surface-active: color-mix(in oklab, var(--primary) 32%, var(--on-surface));
@@ -1153,7 +1159,7 @@ textarea:focus-within {
  * the divider are not drawn. The library's own sizes are left alone, so the
  * split comes back exactly as it was.
  */
-/* The divider's LINE (`ResizableHandle`): inside the panels, from under the
+/* The divider's LINE (`SplitPanels`): inside the panels, from under the
    header band and the sheets' rounded tops to a little over the screen's
    foot — drawn down the whole height it ran up through the band beside the
    header's buttons and was cut off at the top by the sheets' fillets (the
@@ -1211,8 +1217,20 @@ textarea:focus-within {
   cursor: col-resize;
   touch-action: none;
 }
-.split-handle:focus-visible {
+/* What the keyboard holds: the line itself, in the focus colour. It had its
+   outline taken off and nothing in its place. */
+.split-grip {
+  position: absolute;
+  inset: 0;
+}
+.split-grip:focus-visible {
   outline: none;
+}
+.split-handle:has(.split-grip:focus-visible)::before {
+  left: -1px;
+  width: 3px;
+  border-radius: 2px;
+  background-color: var(--ring);
 }
 /* The drag's reach: a finger's either side of the line, but not so far that
    it takes the logbook's year rail beside it. */

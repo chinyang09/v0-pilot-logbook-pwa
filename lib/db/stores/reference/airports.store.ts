@@ -340,13 +340,6 @@ export function hasExactAirportCodeMatch(airports: Pick<Airport, "icao" | "iata"
 // ============================================
 
 /**
- * Get all airports
- */
-export async function getAllAirports(): Promise<Airport[]> {
-  return referenceDb.airports.toArray()
-}
-
-/**
  * Get airport by ICAO code
  */
 export async function getAirportByIcao(icao: string): Promise<Airport | undefined> {

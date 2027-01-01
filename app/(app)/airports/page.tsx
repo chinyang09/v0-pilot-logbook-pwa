@@ -31,6 +31,7 @@ import { PinnedSection } from "@/components/ui/pinned-section";
 import { railLetter, useAlphabetRail } from "@/hooks/use-alphabet-rail";
 import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/utils/virtual-scroll";
 import { NOTHING_TO_SELECT, showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel";
+import { useCreating } from "@/hooks/use-creating";
 import { useIsDesktop } from "@/hooks/use-is-desktop";
 import { useOpenBeside } from "@/hooks/use-open-beside";
 import { AirportDetailPanel } from "@/components/airport-detail-panel";
@@ -82,7 +83,7 @@ const AirportCard = memo(function AirportCard({
         // the gradient sat on the darker page background and recent airports
         // rendered a different shade from recent aircraft/crew.
         "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer",
-        isSelected && "bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
+        isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
         otherEnd && "opacity-55"
       )}
     >
@@ -441,7 +442,7 @@ export default function AirportsPage() {
   // While the create form is open (detail panel on desktop, ?selected overlay
   // on mobile), data-driven re-syncs must not clobber the in-progress entry —
   // but a user changing the selection ends create mode (see aircraft page).
-  const creatingRef = useRef<false | { sel: string | null }>(false);
+  const { creatingRef, creating, setCreating } = useCreating();
 
   const syncDetailPanel = useCallback(() => {
     if (hiddenRef.current) return;
@@ -449,7 +450,7 @@ export default function AirportsPage() {
     if (creatingRef.current) {
       const sel = selectedAirportIcao ?? null;
       if (sel === NEW_SENTINEL || sel === creatingRef.current.sel) return;
-      creatingRef.current = false;
+      setCreating(false);
     }
 
     if (isLoading) {
@@ -492,7 +493,7 @@ export default function AirportsPage() {
     } else {
       setDetailContent(null);
     }
-  }, [hiddenRef, fieldType, selectedAirportIcao, selectedAirport, allSortedAirports, isLoading, setDetailContent, setSelectedAirportIcao, mutateAirports]);
+  }, [hiddenRef, fieldType, selectedAirportIcao, selectedAirport, allSortedAirports, isLoading, setDetailContent, setSelectedAirportIcao, mutateAirports, creatingRef, setCreating]);
 
   // Update detail content when selection, data, or active state changes
   useEffect(() => {
@@ -591,19 +592,19 @@ export default function AirportsPage() {
   }, [mutateAirports]);
 
   const openCreatePanel = useCallback(() => {
-    creatingRef.current = { sel: selectedAirportIcao ?? null };
+    setCreating({ sel: selectedAirportIcao ?? null });
     setDetailContent(
       <AirportNewForm
         prefilledCode={searchQuery}
         isDetailPanel
         onSave={async (icao) => {
-          creatingRef.current = false;
+          setCreating(false);
           await listNew(icao);
           setSelectedAirportIcao(icao);
         }}
         onKept={listNew}
         onCancel={() => {
-          creatingRef.current = false;
+          setCreating(false);
           if (selectedAirportIcao) {
             setDetailContent(
               <AirportDetailPanel
@@ -622,12 +623,12 @@ export default function AirportsPage() {
           }
         }}
         onViewExisting={(icao) => {
-          creatingRef.current = false;
+          setCreating(false);
           setSelectedAirportIcao(icao);
         }}
       />
     );
-  }, [searchQuery, selectedAirportIcao, mutateAirports, listNew, setDetailContent, setSelectedAirportIcao]);
+  }, [searchQuery, selectedAirportIcao, mutateAirports, listNew, setDetailContent, setSelectedAirportIcao, setCreating]);
 
   const handleAddClick = useCallback(() => {
     if (fieldType) {
@@ -714,7 +715,7 @@ export default function AirportsPage() {
                         <AirportCard
                           key={a.icao}
                           airport={a}
-                          isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          isSelected={!fieldType && !creating && selectedAirportIcao === a.icao}
                           code={codes.code(a.icao, a.iata)}
                           otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
@@ -731,7 +732,7 @@ export default function AirportsPage() {
                         <AirportCard
                           key={a.icao}
                           airport={a}
-                          isSelected={!fieldType && selectedAirportIcao === a.icao}
+                          isSelected={!fieldType && !creating && selectedAirportIcao === a.icao}
                           code={codes.code(a.icao, a.iata)}
                           otherEnd={otherEndIcao === a.icao ? otherEndLabel : undefined}
                           onSelect={handleAirportSelect}
@@ -853,7 +854,7 @@ export default function AirportsPage() {
                     <div className="pt-0.5">
                       <AirportCard
                         airport={airport}
-                        isSelected={!fieldType && selectedAirportIcao === airport.icao}
+                        isSelected={!fieldType && !creating && selectedAirportIcao === airport.icao}
                         code={codes.code(airport.icao, airport.iata)}
                         otherEnd={otherEndIcao === airport.icao ? otherEndLabel : undefined}
                         onSelect={handleAirportSelect}

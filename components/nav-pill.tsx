@@ -1107,6 +1107,8 @@ const PillBarContent = memo(function PillBarContent({
           link menu on top of the lens (see suppressLinkMenu). */}
       <div
         ref={tabsRef}
+        role="navigation"
+        aria-label="Tabs"
         className={cn(
           // EQUAL columns, so every tab — and the highlight that slides
           // between them — is the same width, and the spaces between labels
@@ -1325,6 +1327,7 @@ const SidebarNav = memo(function SidebarNav({
     <div className={cn("relative min-h-0", className)}>
       <nav
         ref={navRef}
+        aria-label="Sections"
         className="relative z-[1] h-full overflow-y-scroll overscroll-contain px-panel pb-4 scrollbar-hide"
         style={{
           WebkitOverflowScrolling: "touch",

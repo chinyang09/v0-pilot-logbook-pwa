@@ -184,7 +184,6 @@ export default function ImportPage() {
                     setOver(false)
                     if (!working) take(Array.from(e.dataTransfer.files))
                   }}
-                  aria-label="Choose files to import, or drop them here"
                   className={cn(
                     "m-3 flex w-[calc(100%-1.5rem)] flex-col items-center gap-3 rounded-xl border-2 border-dashed px-4 py-7 text-center transition-colors",
                     over ? "border-primary bg-primary/10" : "border-border hover:bg-secondary/40 active:bg-secondary/40",

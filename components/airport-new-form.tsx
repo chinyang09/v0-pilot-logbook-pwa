@@ -533,7 +533,7 @@ export function AirportNewForm({
                       ? "Calculating…"
                       : "Enter coordinates above"
                   }
-                  className="text-right border-0 bg-transparent h-auto p-0 w-auto max-w-[200px] text-muted-foreground placeholder:text-muted-foreground/50 focus-visible:ring-0 cursor-default"
+                  className="text-right border-0 bg-transparent h-auto p-0 w-auto max-w-[200px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 cursor-default"
                 />
               </div>
             </div>
