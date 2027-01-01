@@ -72,6 +72,8 @@ const MAX_SPAN_CAP = 30 * YEAR
 
 /** Geometry, px — the date header, the rolling chart, then the duty deck. */
 const AXIS_H = 22
+/** What the chart stands on, solid: the card under its `bg-muted/30`. */
+const AXIS_GROUND = "color-mix(in oklab, var(--card), var(--muted) 30%)"
 const ROLL_TOP = AXIS_H + 10
 const ROLL_H = 120
 const DUTY_Y = ROLL_TOP + ROLL_H + 10
@@ -884,6 +886,10 @@ export function DutyTimeline({
             )}
           </div>
 
+          {/* A date running off the edge fades out; cut there it read "Dec", "5 J". */}
+          {(["left", "right"] as const).map((side) => (
+            <div key={side} className={cn("pointer-events-none absolute top-0 w-9", side === "left" ? "left-0" : "right-0")} style={{ height: AXIS_H - 5, background: `linear-gradient(to ${side}, transparent, ${AXIS_GROUND} 75%)` }} aria-hidden />
+          ))}
           {/* Outside the scroller, so they stay put: the limit's figure, and the pointer. */}
           {chart && (
             <span
@@ -974,7 +980,7 @@ function FindingRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "row-divider flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] transition-colors active:bg-secondary/50",
+        "row-divider flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2 text-left text-[13px] transition-colors",
         severity === "violation" ? "text-status-error" : "text-status-warning",
       )}
     >
@@ -1252,7 +1258,7 @@ function ChartKey({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="px-1 text-[11px] text-muted-foreground">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="relative flex h-6 items-center gap-1 font-medium after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-['']">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="relative flex h-6 items-center gap-1 press-fade font-medium after:absolute after:-inset-x-2 after:-inset-y-1.5 after:content-['']">
         Key
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
@@ -1335,7 +1341,7 @@ function DutyDeck({
         onClick={() => onSelect("duty", b.id)}
         aria-pressed={dutySelected}
         aria-label={`${name}, ${clock(b.startMs)}–${clock(b.endMs)}, duty ${duration(b.dutyMinutes)}${b.maxFdpMinutes > 0 ? `, FDP ${duration(b.fdpMinutes)} of ${duration(b.maxFdpMinutes)}` : ""}${b.limit === "over" ? (b.extended ? ", extended on the commander's discretion" : ", over the FDP limit") : ""}${b.scenario ? ", what-if" : future ? ", scheduled" : ""}`}
-        className="absolute"
+        className="absolute press-fade"
         style={{ left: h.left, width: h.width, top: DUTY_Y, height: DUTY_H }}
       >
         <span
@@ -1428,7 +1434,7 @@ function OpenRestBar({
         onClick={onSelect}
         aria-pressed={selected}
         aria-label={`Rest after the last duty, minimum ${minimumOf(rest, duration)}`}
-        className="absolute"
+        className="absolute press-fade"
         style={{ left: h.left, width: h.width, top: REST_Y, height: REST_LABEL_Y + LABEL_H - REST_Y }}
       >
         <span
@@ -1532,7 +1538,7 @@ function RestBar({
         onClick={onSelect}
         aria-pressed={selected}
         aria-label={`Rest ${duration(rest.minutes)}${rest.requiredMinutes != null ? `, minimum ${minimumOf(rest, duration)}` : ""}${short ? ", short" : ""}`}
-        className="absolute"
+        className="absolute press-fade"
         style={{ left: h.left, width: h.width, top: REST_Y, height: REST_LABEL_Y + LABEL_H - REST_Y }}
       >
         <span

@@ -5594,6 +5594,25 @@ card above it, so the owner could not tell the actions from the card.
   (settings sections, a time row) — they are navigation, not actions — and
   segmented tabs.
 
+**A press is SEEN** (1 Jan 2027). The platform's grey flash is off and a phone has
+no hover, so some eighty controls changed nothing under a finger: every picker row
+of Settings, most of the flight form, the aircraft, airport and crew cards, the
+Flight Deck's tiles; the few that did had seven tints between them, one of them
+invisible on white. One rule now, in globals.css's BASE layer (`--press-tint`: 8% of
+the ink in the dark, 11% on white, where less sank into the ground's own grey):
+
+| | |
+|---|---|
+| a button, link or `role="button"` with no face | nothing to write: the base rule has it |
+| a row that is a `<label>`, or a plain box holding buttons of its own | `press-tint` |
+| a card with a face (`bg-card`) | `press-card` (its hover too) |
+| bare words, a small icon | `press-fade`: a tinted box would be a square round nothing |
+| a button inside something that answers already (`HEADER_BUTTON`, the search) | `active:bg-transparent` |
+
+A control inside a pressed row answers for itself, and the row does not (a switch
+excepted: pressing its label presses it). 40ms of delay, so a scroll that starts on
+a row does not flash it.
+
 ### Header controls — flat, and JOINED (`header-controls.tsx`)
 
 The owner, Dec 2026, after the Claude app: "Action buttons — when alone, it'll
@@ -5639,6 +5658,7 @@ identical:
   | | |
   |---|---|
   | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
+  | its height | 56px and the gap, whatever is in it: a switch row is `py-3.5`, a 36px button in a row takes `-my-1.5` (1 Jan 2027: 52, 56, 60 and 68 stood in one list) |
   | a row | anything carrying `row-divider`: inside a `.tile-group` that is the 2px gap under it (a border in `--tile-gap`) with its corners; elsewhere (a list in a well, `.tile-inset`; a dialog; the brief) still the inset 1px line |
   | `MenuRow` (`settings-row.tsx`) | a destination: a 22px icon in ink, the name, and at the end what it is SET to, which gives way to the name; no chevron. Settings, Account, Import & Export |
   | the ground | `PageContainer`'s `flat` and every `DetailFormPanel`, the flight form too: the BAND's colour (`--chrome`) with no sheet, told to the shell by `useFlatGround` (`lib/layout/flat-ground.ts`, `html[data-flat-main|detail]`). Held only while the page is ON SCREEN (`usePageHiddenRef`): Aircraft, Airports and Crew stay mounted, and one visit to any gave the Flight Deck, the Logbook and the brief a flat page's inset mouth for the rest of the session (the owner, 30 Dec 2026). White tiles then stand apart in the light theme as well |
@@ -5681,6 +5701,7 @@ brief; what had slipped since:
 | a Flight Deck tile was called "Duty & FDP, more" and a tappable time "Report: show on the timeline": an `aria-label` REPLACES what is inside, so a screen reader never got the figure | named by what they show, what a tap does beside it (`TILE_HINT_ID`) |
 | the divider's keyboard focus drew nothing, and its value was not said | the line in the focus colour; the separator beside its button, with its share (`.split-grip`) |
 | the tab bar and the detail panel were no landmark | navigation "Tabs", region "Detail panel" |
+| a flight, a duty, a currency and a binned record could not be opened from a keyboard: a tap handler on a plain box | `SwipeableCard`'s `openLabel` ("Open TR983, Thu, 31 Dec 26"): a button over the row that takes no pointer and draws only its focus |
 
 What it took the first time:
 
@@ -9604,6 +9625,10 @@ When making changes, be aware of these high-impact files:
 - Do not catch a failed write with the console alone, or let a toast's Save close as if it had worked (`onKeep` throws)
 - Do not import `@/lib/db` or `@/hooks/data` from anything the root layout loads (the auth provider, the sign-in page, `/sign`) — `lib/db/init.ts` and the one store it needs
 - Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
+- Do not write an `active:bg-…` of your own — the base rule, `press-tint`, `press-card`, `press-fade`; and do not put the base rule in `:where`, where Tailwind's button reset beats it
+- Do not put `onClick` on a `SwipeableCard` with no button inside it without `openLabel`
+- Do not wait for a panel on a sheet: `PanelLoading` and `PanelMessage` stand on the flat ground every panel has
+- Do not set the Summary's period from another page through its context (the Flight Deck would redraw behind it) — `askPeriod`, taken as the Summary opens
 - Do not give a button that shows a figure an `aria-label` that leaves the figure out, or an entered value and its hint the same ink
 - Do not light a row in the list while a NEW record's form is beside it (`useCreating`): a captain stood lit beside "New Crew Member"
 - Do not promise an alert the server may not be looking for (`usePushStopped`), or call it stopped because it could not be asked

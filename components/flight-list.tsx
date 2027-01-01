@@ -20,7 +20,8 @@ import { observeRectAfterLayout, scrollAfterAttach, viewportRect } from "@/lib/u
 import type { FlightLog } from "@/lib/db";
 import { deleteFlight, restoreFlight } from "@/lib/db";
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast";
-import { parseYMDLocal as parseDateLocal } from "@/lib/utils/date";
+import { formatDay, parseYMDLocal as parseDateLocal } from "@/lib/utils/date";
+import { shownDay } from "@/lib/utils/shown-time";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import { syncService } from "@/lib/sync";
@@ -216,7 +217,7 @@ function isCardPress(e: React.PointerEvent): boolean {
   return e.currentTarget.getAttribute("data-swipe-open") !== "true";
 }
 /** Shared classes for the pressed tint and the hold's ease-in (see globals.css `[data-holding]`). */
-const CARD_PRESS = "data-[pressed]:bg-secondary/50 logbook-card-press";
+const CARD_PRESS = "data-[pressed]:bg-[color-mix(in_oklab,var(--card),var(--foreground)_var(--press))] logbook-card-press";
 
 // Callbacks receive the flight so the parent can pass stable (useCallback)
 // handlers — inline `() => …` closures would give every card new props each
@@ -331,6 +332,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
       // row wrapper's DOM id (performDelete measures it), and SwipeableCard
       // puts this on its own root — the same id twice in the document.
       id={`flight-card-${flight.id}`}
+      openLabel={`Open ${flight.flightNumber || flight.simSessionCode || "flight"}, ${formatDay(shownDay(flight, displayPrefs?.useZuluTime ?? true))}`}
       onClick={() => {
         if (isLocked) {
           // A locked flight cannot be EDITED, but it used to be a dead tap —
@@ -393,7 +395,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           !isSelected && CARD_PRESS,
           isLocked && "opacity-75",
           isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
-          !isSelected && "hover:bg-muted/50",
+          !isSelected && "hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_3%)]",
           // The preview opens as an exact copy of this card, ON this card, so
           // while it is up the original would show through the scrim as a
           // second copy of the same flight. It comes back the moment the
@@ -437,6 +439,7 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
   return (
     <SwipeableCard
       id={`duty-card-${row.key}`}
+      openLabel={`Open ${entry.dutyCode || "duty"}, ${formatDay(row.date)}`}
       onPointerDown={(e) => {
         if (!isCardPress(e)) return;
         pressFrom.set(e.currentTarget, { x: e.clientX, y: e.clientY });

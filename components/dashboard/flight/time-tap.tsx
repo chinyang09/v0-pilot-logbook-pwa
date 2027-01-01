@@ -34,7 +34,7 @@ export function TimeTap({
       // Its name is the time it shows: as the label alone, a screen reader
       // heard "Report: show on the timeline" and never when.
       className={cn(
-        "relative inline cursor-pointer rounded-sm text-inherit underline decoration-muted-foreground/40 decoration-dotted decoration-1 underline-offset-[3px]",
+        "relative inline press-fade cursor-pointer rounded-sm text-inherit underline decoration-muted-foreground/40 decoration-dotted decoration-1 underline-offset-[3px]",
         "after:absolute after:-inset-x-1.5 after:-inset-y-2 after:content-['']",
         "focus-visible:outline-2 focus-visible:outline-offset-2",
         className,

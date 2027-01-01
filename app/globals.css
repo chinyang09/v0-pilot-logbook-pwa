@@ -332,6 +332,20 @@ html.dark { color-scheme: dark; }
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* A PRESS IS SEEN (Jan 2027). The platform's own grey flash is off (above),
+     and some eighty controls drew nothing in its place: a phone has no hover, so
+     a tap on a settings row or an airport changed nothing until what it did was
+     on screen. Whatever can be pressed and has no face of its own takes this
+     tint; one rule in the BASE layer, so a control with a face
+     (`control-surface`, a card, a lit row) keeps its own answer. (Not in
+     `:where`: Tailwind's reset gives every button a transparent background,
+     in the same layer, and would win.) A control
+     inside a pressed row answers for itself. The short wait keeps a scroll that
+     starts on a row from flashing it. */
+  :is(button, a[href], [role="button"], summary):active:not(:disabled, [data-nav-link], :has(:is(button, a[href], [role="button"]):active)) {
+    background-color: var(--press-tint);
+    transition: background-color 90ms var(--tap-ease) 40ms;
+  }
   html {
     background-color: var(--background);
     /* No double-tap zoom either (the viewport forbids pinch). */
@@ -1695,6 +1709,43 @@ html[data-title-open-detail] .sheet-corners[data-slot="detail"] {
 /* On a raised panel: the solid on-surface fill — opaque, for the same reason. */
 .wheel-fill-panel {
   background-color: var(--on-surface-fill);
+}
+
+/* The same answer to a press, by name: `press-tint` for what is not a button
+   itself (a row that is a `<label>`), `press-card` for a card with its own face,
+   `press-fade` for bare words and small icons, where a tinted box would be a
+   square round nothing. */
+:root {
+  /* On white a shade past the ground's own grey, or a pressed tile sank into it. */
+  --press: 11%;
+  --press-tint: color-mix(in oklab, transparent, var(--foreground) var(--press));
+}
+.dark {
+  --press: 8%;
+  --press-tint: color-mix(in oklab, transparent, var(--foreground) var(--press));
+}
+@utility press-tint {
+  /* Pressing a label presses its switch too: that is this row's own press. */
+  &:active:not(:has(button:not([role="switch"]):active)) {
+    background-color: var(--press-tint);
+  }
+}
+@utility press-card {
+  @media (hover: hover) {
+    &:hover {
+      background-color: color-mix(in oklab, var(--card), var(--foreground) 3%);
+    }
+  }
+  &:active:not(:has(button:active)) {
+    background-color: color-mix(in oklab, var(--card), var(--foreground) var(--press));
+    transition-delay: 40ms;
+  }
+}
+@utility press-fade {
+  &:active {
+    opacity: 0.5;
+    background-color: transparent;
+  }
 }
 
 /* Inset row divider — a 1px line aligned with the row's px-4 content (iOS

@@ -94,7 +94,7 @@ function AlertCard({ alert, closing }: { alert: AppAlert; closing: boolean }) {
               type="button"
               onClick={() => answer(false)}
               className={cn(
-                "h-11 text-base text-primary transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+                "h-11 text-base text-primary transition-colors focus-visible:bg-muted focus-visible:outline-none",
                 // iOS: when the other answer is destructive, the SAFE one is bold.
                 alert.destructive && "font-semibold"
               )}
@@ -107,7 +107,7 @@ function AlertCard({ alert, closing }: { alert: AppAlert; closing: boolean }) {
             type="button"
             onClick={() => answer(true)}
             className={cn(
-              "h-11 text-base transition-colors active:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+              "h-11 text-base transition-colors focus-visible:bg-muted focus-visible:outline-none",
               alert.destructive && twoButtons ? "text-destructive" : cn("font-semibold", alert.destructive ? "text-destructive" : "text-primary")
             )}
           >

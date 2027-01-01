@@ -79,7 +79,7 @@ export function LookUp({ items }: { items: { title: string; line: React.ReactNod
   return (
     <div className={cn("grid gap-3", items.length > 1 && "grid-cols-2")}>
       {items.map((x) => (
-        <button key={x.title} type="button" onClick={x.onClick} className="flex min-w-0 items-center gap-2 rounded-xl border border-card-edge bg-card px-4 py-3 text-left transition-colors active:bg-secondary/50">
+        <button key={x.title} type="button" onClick={x.onClick} className="flex min-w-0 items-center gap-2 rounded-xl border border-card-edge bg-card press-card px-4 py-3 text-left transition-colors">
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-semibold text-foreground">{x.title}</span>
             <span className="block text-[13px] leading-snug tabular-nums text-muted-foreground">{x.line}</span>

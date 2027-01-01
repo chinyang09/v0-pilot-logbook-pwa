@@ -61,6 +61,7 @@ import { FormSection } from "@/components/ui/form-section"
 import { PanelLoading } from "@/components/ui/page-loading"
 import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
+import { useOpenBeside } from "@/hooks/use-open-beside"
 import { syncService } from "@/lib/sync"
 import {
   FlightMismatchCard,
@@ -311,6 +312,15 @@ export default function DiscrepanciesPage() {
   const selectedFlightId =
     selectedId && !selectedNote && flightsById.has(selectedId) ? selectedId : null
 
+  // Beside the list, the first thing that wants the pilot (the tab in front).
+  useOpenBeside(
+    isLoading
+      ? null
+      : filterType === "notes"
+        ? (amended[0]?.flight.id ?? sentBack[0]?.flight.id ?? checks.find((c) => flightsById.has(c.flightId))?.flightId ?? notes[0]?.id)
+        : (filterType === "accepted" ? acceptedGroups : groups)[0]?.flight.id,
+  )
+
   const showing =
     filterType === "comparisons"
       ? groups.length
@@ -465,7 +475,7 @@ export default function DiscrepanciesPage() {
                       type="button"
                       onClick={() => openFlight(s.flight)}
                       aria-current={(isDesktop && s.flight.id === selectedFlightId) || undefined}
-                      className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && s.flight.id === selectedFlightId && "bg-primary/10")}
+                      className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && s.flight.id === selectedFlightId && "bg-primary/10")}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
@@ -499,7 +509,7 @@ export default function DiscrepanciesPage() {
                         type="button"
                         onClick={() => openFlight(f)}
                         aria-current={(isDesktop && f.id === selectedFlightId) || undefined}
-                        className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
+                        className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium leading-snug text-foreground">

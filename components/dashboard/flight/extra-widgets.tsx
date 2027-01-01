@@ -351,7 +351,8 @@ export function logbookTone(brief: FlightBrief): "caution" | null {
 const logbookSpan = (m: { month: string; uptoDay?: string }, nowMs: number) => {
   const today = new Date(nowMs).toISOString().slice(0, 10)
   const to = m.uptoDay ?? (today.startsWith(m.month) ? today : null)
-  return to ? `1–${Number(to.slice(8, 10))} ${monthName(m.month)}` : monthName(m.month)
+  const day = to ? Number(to.slice(8, 10)) : 0
+  return day ? `${day > 1 ? "1–" : ""}${day} ${monthName(m.month)}` : monthName(m.month)
 }
 
 /**

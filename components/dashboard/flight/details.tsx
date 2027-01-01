@@ -10,6 +10,7 @@
  * is not said again. What can be done is an action circle, not a row.
  */
 
+import { askPeriod } from "@/hooks/use-dashboard-period"
 import { shownDay } from "@/lib/utils/shown-time"
 import * as React from "react"
 import { markDeckReturn } from "@/hooks/use-deck-return"
@@ -232,7 +233,11 @@ export function widgetContent(
       return {
         header: "label",
         body: <LogbookBody brief={brief} openFlight={ctx.openFlight} />,
-        actions: [{ id: "sum", label: "Summary", run: () => ctx.go(WIDGET_HREF.logbook!) }],
+        // The Summary of the month this card is about, not of the last 28 days.
+        actions: [{ id: "sum", label: "Summary", run: () => {
+          askPeriod({ kind: "calendar", span: brief.extras.logbook.month })
+          ctx.go(WIDGET_HREF.logbook!)
+        } }],
       }
   }
 }
@@ -626,7 +631,7 @@ function CrewBody({ brief, go }: { brief: FlightBrief; go: (href: string) => voi
       <Box
         key={m.personId ?? `${m.cabin ? "cabin" : "crew"}:${m.name}`}
         {...(m.personId ? { type: "button" as const, onClick: () => go(`/crew?selected=${m.personId}`) } : {})}
-        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors active:bg-muted/60")}
+        className={cn("flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg py-1.5 text-left", m.personId && "-mx-1 w-[calc(100%+0.5rem)] px-1 transition-colors")}
       >
         {/* The tile's name, seat and history fly into these (shared morph). */}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-tight">
@@ -739,7 +744,7 @@ function CurrencyBody({ brief, openFlight, go }: { brief: FlightBrief; openFligh
         aria-pressed={isSel}
         onClick={() => toggle(key)}
         className={cn(
-          "-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-md px-1 py-1 text-left transition-[opacity,background-color] active:bg-muted/60",
+          "-mx-1 flex w-[calc(100%+0.5rem)] items-baseline gap-2 rounded-md px-1 py-1 text-left transition-[opacity,background-color]",
           isSel && "bg-muted",
           selected !== null && !isSel && "opacity-35",
         )}
@@ -831,7 +836,7 @@ function UnloggedRow({ r, openFlight, go }: { r: Requirement; openFlight: (id: s
     <button
       type="button"
       onClick={() => (one ? id && openFlight(id) : go(`/logbook?q=${encodeURIComponent("not logged")}`))}
-      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-1 text-left active:bg-muted/60"
+      className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-1 text-left"
     >
       <span className="shrink-0 text-[14px] font-medium text-foreground" data-morph="cur-name-unlogged">
         {r.label}

@@ -248,7 +248,7 @@ function Others({ others, kept, route }: { others: FrequencyNote[]; kept: Freque
               void put(kept.filter((x) => x !== n))
               showUndoToast(`${n.freq} removed`, () => put(kept))
             }}
-            className="-mr-3 flex h-11 w-11 items-center justify-center text-muted-foreground"
+            className="-mr-3 flex h-11 w-11 items-center justify-center text-muted-foreground press-fade"
           >
             <X className="h-4 w-4" />
           </button>

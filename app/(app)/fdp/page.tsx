@@ -63,7 +63,7 @@ class ChartErrorBoundary extends Component<
             )}
             <button
               onClick={() => this.setState({ hasError: false, errorMessage: "" })}
-              className="text-[11px] text-primary hover:underline"
+              className="press-fade text-[11px] text-primary hover:underline"
             >
               Tap to retry
             </button>

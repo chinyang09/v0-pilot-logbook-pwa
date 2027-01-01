@@ -181,7 +181,7 @@ export function Widget({
           if (r) onOpen(id, { left: r.left, top: r.top, width: r.width, height: r.height })
         }}
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-card-edge bg-card p-3 text-left",
+          "relative flex min-w-0 flex-1 flex-col justify-start overflow-hidden rounded-2xl border border-card-edge bg-card press-card p-3 text-left",
           "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           (tone === "fail" || tone === "caution") && TONE_BORDER[tone],
           open && "ring-2 ring-inset ring-foreground/25",

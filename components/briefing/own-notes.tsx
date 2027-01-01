@@ -28,7 +28,7 @@ import { useAirportCode } from "@/hooks/use-airport-code"
 /** The header's share button for a set of notes. */
 export function ShareIconButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="relative -my-1 -mr-1.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors active:bg-secondary/50 after:absolute after:-inset-1.5 after:content-['']">
+    <button type="button" aria-label={label} onClick={onClick} className="relative -my-1 -mr-1.5 flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors after:absolute after:-inset-1.5 after:content-['']">
       <Share className="h-4 w-4" aria-hidden />
     </button>
   )

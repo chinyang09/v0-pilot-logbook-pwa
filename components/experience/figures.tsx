@@ -71,7 +71,7 @@ export function FigureRow({
       type="button"
       onClick={onOpen}
       aria-current={selected || undefined}
-      className={cn(box, "transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
+      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
     >
       {body}
     </button>
@@ -96,7 +96,7 @@ export function PlainRow({ label, sub, value, onOpen, selected = false }: { labe
       type="button"
       onClick={onOpen}
       aria-current={selected || undefined}
-      className={cn(box, "transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
+      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
     >
       {body}
     </button>

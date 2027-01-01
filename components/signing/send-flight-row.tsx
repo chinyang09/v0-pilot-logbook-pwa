@@ -30,7 +30,7 @@ export function SendFlightRow({ flight, crew }: { flight: Partial<FlightLog>; cr
       <button
         type="button"
         onClick={() => setSending({ flights: [{ id, date }], signer: { personId: signer.id, name: signer.name, role: signer.role } })}
-        className="row-divider flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left transition-colors active:bg-secondary/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="row-divider flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <span className="min-w-0">
           <span className="block">{link ? "Send Again" : "Send to Sign"}</span>

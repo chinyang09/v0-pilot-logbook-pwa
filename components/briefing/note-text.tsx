@@ -344,7 +344,7 @@ export function NoteText({
                   restore(text)
                 })
               }}
-              className="flex h-11 items-center justify-center text-muted-foreground"
+              className="flex h-11 items-center justify-center text-muted-foreground press-fade"
             >
               <X className="h-4 w-4" aria-hidden />
             </button>

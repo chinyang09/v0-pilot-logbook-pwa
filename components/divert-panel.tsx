@@ -224,7 +224,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
                   setQuery("")
                 }}
                 className={cn(
-                  "row-divider flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-secondary/50",
+                  "row-divider flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
                   on && "bg-primary/10",
                 )}
               >
@@ -252,7 +252,7 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
           <button
             type="button"
             onClick={() => onOpenFlight(onward.id)}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors active:bg-secondary/50"
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors"
           >
             <span className="min-w-0 flex-1 truncate text-foreground">{onward.flightNumber || "Flight"}</span>
             <span className="text-muted-foreground">

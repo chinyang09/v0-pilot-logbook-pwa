@@ -82,7 +82,7 @@ const AirportCard = memo(function AirportCard({
         // OVER bg-card. The old ternary dropped bg-card for recent rows, so
         // the gradient sat on the darker page background and recent airports
         // rendered a different shade from recent aircraft/crew.
-        "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer",
+        "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card cursor-pointer",
         isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
         otherEnd && "opacity-55"
       )}
@@ -99,7 +99,7 @@ const AirportCard = memo(function AirportCard({
               e.currentTarget.click();
             }
           }}
-          className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex-1 min-w-0 rounded-sm active:bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <div className="flex items-center gap-2">
             <span className="font-semibold text-foreground">{code}</span>
@@ -789,7 +789,7 @@ export default function AirportsPage() {
                       onKeyDown={(e: React.KeyboardEvent) => {
                         if (e.key === "Enter" || e.key === " ") handleSelectFr24Airport(fr24Result);
                       }}
-                      className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50 cursor-pointer"
+                      className="w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">{codes.code(fr24Result.icao, fr24Result.iata)}</span>

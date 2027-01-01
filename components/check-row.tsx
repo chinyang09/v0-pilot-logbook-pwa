@@ -39,7 +39,7 @@ export function CheckRow({
       onClick={onCheck}
       disabled={loading}
       aria-label={`${label}: ${[primary, value?.secondary].filter(Boolean).join(", ")}`}
-      className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left row-divider active:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+      className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left row-divider focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
     >
       <span className="shrink-0 text-foreground">{label}</span>
       <span className="flex min-w-0 items-center gap-2">

@@ -837,7 +837,7 @@ function NowChip({ now }: { now: number }) {
       onClick={requestDeckNow}
       aria-label="Return to now"
       className={cn(
-        "absolute top-0 z-[2] flex h-[19px] items-center gap-0.5 rounded-full bg-primary text-[11px] font-semibold leading-none text-primary-foreground",
+        "absolute top-0 z-[2] press-fade flex h-[19px] items-center gap-0.5 rounded-full bg-primary text-[11px] font-semibold leading-none text-primary-foreground",
         "after:absolute after:-inset-2 after:content-['']",
         ahead ? "right-1.5 pl-2 pr-1" : "left-1.5 flex-row-reverse pl-1 pr-2",
       )}

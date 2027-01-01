@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { mutate } from "swr"
 
 import { PageContainer } from "@/components/page-container"
@@ -15,7 +15,7 @@ import { useAuth } from "@/components/providers/auth-provider"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { CACHE_KEYS } from "@/hooks/data"
 import { useExperience } from "@/hooks/data/use-experience"
-import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
+import { takeAskedPeriod, useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import { showDetailPanel, useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
@@ -54,6 +54,11 @@ export default function SummaryPage() {
   const { preferences } = usePreferences()
   const [calendarHeight, setCalendarHeight] = useState(0)
   const pageRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const asked = takeAskedPeriod()
+    if (asked) setPeriod(asked)
+  }, [setPeriod])
 
   /** A year or a month of the list becomes the period, seen from its top. */
   const openSpan = useCallback(

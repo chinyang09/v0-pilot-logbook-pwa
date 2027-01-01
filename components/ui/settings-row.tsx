@@ -174,8 +174,9 @@ export function ToggleRow({
     <label
       htmlFor={id}
       className={cn(
-        "flex items-center justify-between gap-3 px-4 py-4 row-divider",
-        !inert && "cursor-pointer active:bg-secondary/50",
+        // The switch is 28px where a line of text is 24: the same 58px row either way.
+        "flex items-center justify-between gap-3 px-4 py-3.5 row-divider",
+        !inert && "cursor-pointer press-tint",
       )}
     >
       <RowLabel label={label} description={description} disabled={disabled} />
@@ -254,7 +255,7 @@ export function FoldRow({ label, held, open, onToggle }: { label: string; held?:
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors active:bg-secondary/50"
+      className="row-divider flex w-full items-center justify-between gap-3 px-4 py-4 text-left transition-colors"
     >
       <span className="flex min-w-0 flex-col">
         <span className="text-foreground">{label}</span>
@@ -283,7 +284,7 @@ export function MenuRow({
   onClick,
 }: MenuRowFace & { active?: boolean; destructive?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50 active:bg-secondary/50", destructive && "text-destructive")}>
+    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50", destructive && "text-destructive")}>
       <MenuRowFace icon={icon} label={label} value={value} description={description} descriptionTone={descriptionTone} end={end} />
     </button>
   )

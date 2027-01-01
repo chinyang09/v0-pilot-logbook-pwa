@@ -446,6 +446,7 @@ export default function RecentlyDeletedPage() {
                         <SwipeableCard
                           id={`bin-${row.id}`}
                           onClick={() => openRow(row)}
+                          openLabel={`Open ${row.title}`}
                           actions={[
                             {
                               icon: <RotateCcw className="h-5 w-5" />,
@@ -463,7 +464,7 @@ export default function RecentlyDeletedPage() {
                         >
                           <Card
                             className={cn(
-                              "relative cursor-pointer border-border bg-card py-0 transition-colors",
+                              "relative cursor-pointer bg-card press-card py-0 transition-colors",
                               // Lit only where the panel beside the list shows it.
                               isDesktop && selectedId === binKey(row) && "bg-primary/10"
                             )}

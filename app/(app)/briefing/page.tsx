@@ -443,7 +443,7 @@ function BriefingPage() {
       )}
       {!briefing && flight && (
         <FormSection>
-          <button type="button" onClick={pickFile} disabled={busy} className="row-divider flex min-h-14 w-full items-center px-4 py-2.5 text-left transition-colors active:bg-secondary/50 disabled:opacity-60">
+          <button type="button" onClick={pickFile} disabled={busy} className="row-divider flex min-h-14 w-full items-center px-4 py-2.5 text-left transition-colors disabled:opacity-60">
             <FileUp className="mr-3 h-4 w-4 shrink-0 text-primary" />
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold text-primary">{busy ? "Reading the PDF…" : "Import PDF"}</span>
@@ -625,7 +625,7 @@ function Beside({ pages, onPage, ...p }: Omit<PageInput, "page"> & { page: PageK
 /** Something that changed, and a way to it. */
 function NoticeRow({ title, line, tone, onClick }: { title: string; line: string; tone?: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="row-divider flex w-full items-center px-4 py-3 text-left transition-colors active:bg-secondary/50">
+    <button type="button" onClick={onClick} className="row-divider flex w-full items-center px-4 py-3 text-left transition-colors">
       <span className="min-w-0 flex-1 tabular-nums">
         <span className={cn("block text-[15px] font-semibold text-foreground", tone)}>{title}</span>
         <span className="block text-[13px] leading-snug text-muted-foreground">{line}</span>
@@ -678,7 +678,7 @@ function StartFrom({
       onClick={onClick}
       disabled={busy}
       aria-pressed={active}
-      className="row-divider flex w-full items-center px-4 py-4 text-left transition-colors hover:bg-secondary/50 active:bg-secondary/50 disabled:opacity-60"
+      className="row-divider flex w-full items-center px-4 py-4 text-left transition-colors hover:bg-secondary/50 disabled:opacity-60"
     >
       {icon ?? <History className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />}
       <span className="min-w-0 flex-1">
@@ -690,7 +690,7 @@ function StartFrom({
   )
   return (
     <>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center px-4 py-2.5 text-left transition-colors active:bg-secondary/50">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-h-14 w-full items-center px-4 py-2.5 text-left transition-colors">
         <History className="mr-3 h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1">
           <span className="block text-[13px] text-muted-foreground">{chosen ? "Preparing from" : "Prepare from"}</span>

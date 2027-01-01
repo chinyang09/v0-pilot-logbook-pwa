@@ -74,11 +74,12 @@ export const CurrencyCard = memo(function CurrencyCard({ currency, selected = fa
       separated
       actions={actions}
       onClick={onEdit ? () => onEdit(currency) : undefined}
+      openLabel={`Open ${currency.description}`}
     >
       <div
         className={cn(
           "flex items-center gap-3 px-4 py-2 transition-colors",
-          onEdit && "cursor-pointer",
+          onEdit && "cursor-pointer press-tint",
           selected && "bg-primary/10"
         )}
         aria-label={`${currency.description}, ${status.label}, ${daysFigure(currency.daysRemaining)}, expires ${formatDate(currency.expiryDate)}`}

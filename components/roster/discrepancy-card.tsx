@@ -153,7 +153,7 @@ export const DiscrepancyRow = memo(function DiscrepancyRow({
       onClick={() => onOpen(discrepancy)}
       aria-current={selected || undefined}
       className={cn(
-        "row-divider flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-muted/50",
+        "row-divider flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
         selected && "bg-primary/10"
       )}
     >

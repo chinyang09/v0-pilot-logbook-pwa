@@ -124,7 +124,7 @@ function FlightRow({
         onClick={() => onOpen(flight.id)}
         aria-current={selected || undefined}
         className={cn(
-          "flex min-h-11 w-full items-center gap-2 px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-secondary/50 active:bg-secondary/50",
+          "flex min-h-11 w-full items-center gap-2 px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-secondary/50",
           selected && "bg-primary/10",
         )}
       >

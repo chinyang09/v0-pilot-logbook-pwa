@@ -103,7 +103,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
           which bubbles to the SwipeableCard's onClick like a tap. */}
       <div
         className={cn(
-          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors hover:bg-secondary/50",
+          "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card",
           isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
         )}
       >
@@ -121,7 +121,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
                 e.currentTarget.click();
               }
             }}
-            className="flex-1 min-w-0 rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex-1 min-w-0 rounded-sm active:bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-ring"
           >
             <div className="flex items-center gap-2">
               <span className="font-semibold text-foreground truncate">

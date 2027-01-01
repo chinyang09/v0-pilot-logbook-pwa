@@ -109,7 +109,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
                 <ul className="row-divider">
                   {list.map((d) => (
                     <li key={d.flight.id} className="row-divider">
-                      <button type="button" onClick={() => go(d.flight.id)} className={cn(row, "transition-colors hover:bg-secondary/50 active:bg-secondary/50")}>
+                      <button type="button" onClick={() => go(d.flight.id)} className={cn(row, "transition-colors hover:bg-secondary/50")}>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">
                             {d.flight.flightNumber} {route(d)} <span className="text-muted-foreground">{formatDay(dayOf(d.flight), { weekday: false })}</span>
@@ -137,7 +137,7 @@ export function CompanyLogbook({ flights }: { flights: readonly FlightLog[] }) {
                 {list.map((f) => (
                   <li key={f.key} className="row-divider">
                     {f.id ? (
-                      <button type="button" onClick={() => go(f.id!)} className={cn(row, "text-sm transition-colors hover:bg-secondary/50 active:bg-secondary/50")}>
+                      <button type="button" onClick={() => go(f.id!)} className={cn(row, "text-sm transition-colors hover:bg-secondary/50")}>
                         <span className="min-w-0 flex-1 truncate">{f.label}</span>
                         <span className="shrink-0 text-muted-foreground">{formatDay(f.date, { weekday: false })}</span>
                       </button>

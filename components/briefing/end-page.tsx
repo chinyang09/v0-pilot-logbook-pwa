@@ -314,7 +314,7 @@ function EndNotams({ e, m, onOpen }: { e: End; m: BriefModel; onOpen: (key: "not
             ))}
           </>
         )}
-        <button type="button" onClick={() => onOpen("notams")} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[14px] text-muted-foreground active:bg-secondary/50">
+        <button type="button" onClick={() => onOpen("notams")} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left text-[14px] text-muted-foreground">
           {shown === 0
             ? from
               ? `Nothing in ${from}'s bulletin · yours not in yet`

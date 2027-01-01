@@ -111,7 +111,7 @@ function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: 
         <ReadOnlyRow label="Legality" value="Nothing found" />
       ) : (
         findings.map((f) => (
-          <Link key={f.key} href="/fdp" scroll={false} className="row-divider flex items-center gap-3 px-4 py-4 transition-colors hover:bg-secondary/50 active:bg-secondary/50">
+          <Link key={f.key} href="/fdp" scroll={false} className="row-divider flex items-center gap-3 px-4 py-4 transition-colors hover:bg-secondary/50">
             <AlertTriangle className={cn("h-4 w-4 shrink-0", f.severity === "violation" ? "text-status-error" : "text-status-warning")} aria-hidden />
             <span className="min-w-0 flex-1">
               <span className={cn("block font-medium tabular-nums", f.severity === "violation" ? "text-status-error" : "text-status-warning")}>
