@@ -53,6 +53,7 @@ const FIELD_KEYS = ["registration", "typecode", "icao24", "operator"] as const
 export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanelProps) {
   const [typeInfo, setTypeInfo] = useState<AircraftType | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [problem, setProblem] = useState("")
 
   const stored = useMemo(() => fieldsOf(aircraft), [aircraft])
   const [formData, setFormData] = useState<AircraftFields>(stored)
@@ -108,10 +109,12 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
 
   const isDirty = FIELD_KEYS.some((k) => formData[k].trim() !== stored[k].trim())
 
-  const handleSave = async () => {
+  /** Throws where it could not be written: the toast a form leaves behind says so. */
+  const write = async () => {
     if (!formData.registration.trim()) return
 
     setIsSaving(true)
+    setProblem("")
     try {
       const finalTypeInfo = selectedType || typeInfo
       const submissionId = await addCustomAircraftToDatabase({
@@ -137,12 +140,15 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
       setSelectedType(null)
       setShowTypeSearch(false)
       onUpdated?.()
-    } catch (error) {
-      console.error("Failed to save aircraft:", error)
     } finally {
       setIsSaving(false)
     }
   }
+  const handleSave = () =>
+    write().catch((error) => {
+      console.error("Failed to save aircraft:", error)
+      setProblem("Couldn’t save it. Try again")
+    })
 
   const handleCancel = () => {
     setFormData(stored)
@@ -159,10 +165,11 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
       dirty={isDirty}
       canSave={canSave}
       saving={isSaving}
+      error={problem}
       status={canSave ? null : "A registration is needed to save."}
       onSave={() => void handleSave()}
       unsaved={isDirty ? aircraft.registration || "Aircraft" : null}
-      onKeep={handleSave}
+      onKeep={write}
       onCancel={handleCancel}
     >
       {/* The pilot's own first: when they last flew it, then where it is, and what

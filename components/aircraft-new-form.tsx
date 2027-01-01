@@ -30,6 +30,7 @@ import type { AircraftRecord } from "@/types/entities/aircraft.types"
 import { useAircraftTypeSearch } from "@/hooks/use-aircraft-type-search"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
+import { showToast } from "@/lib/utils/undo-toast"
 
 /** An aircraft the online lookup answered with. */
 interface OnlineAircraft {
@@ -45,6 +46,8 @@ export interface AircraftNewFormProps {
   flightId?: string | null
   isDetailPanel?: boolean
   onSave?: (registration: string) => void
+  /** Saved from the toast, once the form had gone: for the list, nothing is opened. */
+  onKept?: () => void
   onCancel?: () => void
   onViewExisting?: (registration: string) => void
 }
@@ -61,12 +64,14 @@ export function AircraftNewForm({
   flightId,
   isDetailPanel = false,
   onSave,
+  onKept,
   onCancel,
   onViewExisting,
 }: AircraftNewFormProps) {
   const router = useRouter()
 
   const [isSaving, setIsSaving] = useState(false)
+  const [problem, setProblem] = useState("")
   // By registration (the default) or a whole type of an airline's fleet at
   // once. Not while picking one aircraft for a flight.
   const [mode, setMode] = useState<AddMode>("registration")
@@ -132,6 +137,7 @@ export function AircraftNewForm({
       setIsDuplicateChecking(true)
       try {
         const existing = await getAircraftByRegistrationFromDB(reg)
+        if (stale) return
         if (existing) {
           setExistingAircraft({
             registration: existing.registration,
@@ -216,47 +222,52 @@ export function AircraftNewForm({
     setTypecode(type.designator)
   }, [baseHandleSelectType])
 
-  const handleSave = async () => {
+  /** The aeroplane alone: nothing opened, no flight given it. */
+  const write = async (): Promise<{ registration: string; typecode: string }> => {
     const reg = registration.trim().toUpperCase()
-    if (!reg || existingAircraft) return
+    // Use FR24 data to populate if available, otherwise manual entry
+    const finalReg = fr24Data?.registration || reg
+    const typecodeUpper = typecode.trim().toUpperCase()
+    // Re-lookup at save time rather than relying on the fr24TypeInfo effect
+    // having resolved — closes the race where the user clicks Save before
+    // the async lookup populates state, which would persist empty enrichment.
+    const typeInfo =
+      selectedType ||
+      fr24TypeInfo ||
+      (typecodeUpper ? await getAircraftType(typecodeUpper) : null)
+    const record: AircraftRecord = {
+      registration: finalReg,
+      icao24: fr24Data?.icao24 || "",
+      typecode: typecodeUpper,
+      operator: fr24Data?.operator || "",
+      shortDescription: typeInfo?.description || "",
+      wtc: typeInfo?.wtc || "",
+      wtg: typeInfo?.wtg || "",
+      manufacturerCode: typeInfo?.manufacturer || "",
+      source: fr24Data ? "fr24" : "custom",
+    }
 
+    const submissionId = await addCustomAircraftToDatabase(record)
+
+    // Fire-and-forget server submission for enrichment
+    submitAircraftToServer({
+      submissionId,
+      registration: finalReg,
+      typecode: record.typecode,
+      icao24: record.icao24,
+      operator: record.operator,
+    })
+    return { registration: finalReg, typecode: record.typecode }
+  }
+
+  const handleSave = async () => {
+    if (!canSave) return
     setIsSaving(true)
+    setProblem("")
     try {
-      // Use FR24 data to populate if available, otherwise manual entry
-      const finalReg = fr24Data?.registration || reg
-      const typecodeUpper = typecode.trim().toUpperCase()
-      // Re-lookup at save time rather than relying on the fr24TypeInfo effect
-      // having resolved — closes the race where the user clicks Save before
-      // the async lookup populates state, which would persist empty enrichment.
-      const typeInfo =
-        selectedType ||
-        fr24TypeInfo ||
-        (typecodeUpper ? await getAircraftType(typecodeUpper) : null)
-      const record: AircraftRecord = {
-        registration: finalReg,
-        icao24: fr24Data?.icao24 || "",
-        typecode: typecodeUpper,
-        operator: fr24Data?.operator || "",
-        shortDescription: typeInfo?.description || "",
-        wtc: typeInfo?.wtc || "",
-        wtg: typeInfo?.wtg || "",
-        manufacturerCode: typeInfo?.manufacturer || "",
-        source: fr24Data ? "fr24" : "custom",
-      }
-
-      const submissionId = await addCustomAircraftToDatabase(record)
-
-      // Fire-and-forget server submission for enrichment
-      submitAircraftToServer({
-        submissionId,
-        registration: finalReg,
-        typecode: record.typecode,
-        icao24: record.icao24,
-        operator: record.operator,
-      })
-
+      const { registration: finalReg, typecode: finalType } = await write()
       if (selectMode && flightId) {
-        await assignAircraftToFlight(flightId, finalReg, record.typecode)
+        await assignAircraftToFlight(flightId, finalReg, finalType)
         syncService.notifyDataChange()
       }
 
@@ -267,6 +278,8 @@ export function AircraftNewForm({
       }
     } catch (error) {
       console.error("Failed to save aircraft:", error)
+      if (isDetailPanel) setProblem("Couldn’t save it. Try again")
+      else showToast("Couldn’t save the aircraft")
     } finally {
       setIsSaving(false)
     }
@@ -287,7 +300,9 @@ export function AircraftNewForm({
   }
 
   const isDuplicate = !!existingAircraft
-  const canSave = mode === "registration" && registration.trim().length > 0 && !isDuplicate && !isSaving
+  // Not while it is being looked up: saved then, it had no type.
+  const looking = registration.trim().length >= 3 && !fr24Searched
+  const canSave = mode === "registration" && registration.trim().length > 0 && !looking && !isDuplicate && !isSaving
   // Show type code field only when FR24 search failed or returned no results
   const showManualTypeField = fr24Searched && !fr24Found && !existingAircraft
 
@@ -323,7 +338,7 @@ export function AircraftNewForm({
           {isDuplicateChecking && registration.trim().length >= 3 && (
             <div className="flex items-center gap-2 px-4 py-2.5 row-divider text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Checking database...
+              Checking database…
             </div>
           )}
           {existingAircraft && (
@@ -357,7 +372,7 @@ export function AircraftNewForm({
           {!existingAircraft && isFr24Loading && registration.trim().length >= 3 && (
             <div className="flex items-center gap-2 px-4 py-2.5 row-divider text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Searching...
+              Searching…
             </div>
           )}
 
@@ -485,6 +500,7 @@ export function AircraftNewForm({
   )
 
   if (isDetailPanel) {
+    const typed = registration.trim().toUpperCase()
     // The same pane every new record opens in — title, scroller, Cancel /
     // Save in the detail header. It had no title of its own, so "New Duty"
     // and "New Currency" named themselves and this did not.
@@ -494,6 +510,10 @@ export function AircraftNewForm({
         dirty
         canSave={canSave}
         saving={isSaving}
+        error={problem}
+        // A registration searched for and carried in is not typing yet.
+        unsaved={mode === "registration" && typed && typed !== prefilledReg.trim().toUpperCase() && !isDuplicate ? typed : null}
+        onKeep={() => write().then(onKept)}
         onSave={handleSave}
         onCancel={handleCancel}
       >

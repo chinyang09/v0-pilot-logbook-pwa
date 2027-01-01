@@ -2153,6 +2153,7 @@ our report time". A push, so it comes with the app closed.
 | device | on and off is each device's (`pushSubscriptions`, one row an address; `keepPush` registers it again once a day), off at sign-out, and dropped when its session is ended from another. Only the browsers' own push hosts are posted to (`PUSH_HOSTS`). The signing key is made on first use and kept in `appSecrets` |
 | the worker | `push` and `notificationclick` in `sw.js`; a tap brings the app forward as it stands. An older worker cannot show one, so turning them on asks it first (`CAN_NOTIFY`: "Update the app first"). On an iPhone or iPad only the installed app has them |
 | an iPhone or iPad (1 Jan 2027, "will it work on ipad with app in the background or closed") | sent DECLARATIVELY (`messageFor`, `web_push: 8030`, `mutable`): the worker is still asked first, and where it does not run (Safari clears the storage of an app long unopened, its worker with it) the system shows the same words. The event then carries `notification`, not `data`. Only to a device whose worker said it reads one (`CAN_NOTIFY` answers 2; kept as `declarative` on the row) |
+| whether it is running (1 Jan 2027) | its silence is read as a landing, so a clock that stopped is SAID. Each round that read a pilot's flights stamps their devices (`lookedAt`); the card and Settings ask (`isWatching`, `usePushStopped`), and three rounds missed is "Alerts aren't running. Check the aircraft yourself". Never said where it could not be asked. An address the server has lost is given again at once, and after every sign-in: a device signed out from another one said "Alert if not landed by" for up to a day with nothing to come |
 | out of reach | the push service holds it until the departure, and one a flight (`topic`): a phone back from no signal gets the newest. It was dropped after 30 minutes, already counted as told |
 
 **A late inbound is read by the same turn** (`turnAt`): the deck gave an
@@ -4697,7 +4698,7 @@ nothing to step aside, and the hook and the mask are gone.
   reaches the band, exactly where its corners are. On a phone the shell
   header's fillets sit UNDER its row (`z-0`), so the flying title (in the row)
   passes over them. A page with a large title
-  (`PageContainer`, `DetailFormPanel`, `NewAirportPanel`) paints its scroller
+  (`PageContainer`, `DetailFormPanel`) paints its scroller
   `.chrome-ground` (`--chrome` over its top half, the ground under its bottom
   half, so a rubber-band at either end shows the colour that belongs there),
   sets the title on it and opens its content in a `.page-sheet` (the ground,
@@ -5759,11 +5760,11 @@ open flight, both themes (Nov 2026: zero violations). What it took:
   row itself. Switching keeps the INSTANT (01:00 SGT becomes 17:00 UTC) and
   reports back (`onFrameChange`) so the row's lit column follows. A form with a
   clock of its own (`zone`) has the one, and no switch.
-- **Every new record names itself the same way**: New Aircraft is a
-  `DetailFormPanel` like New Duty and New Currency (it was a bare scroller with
-  no title), and New Airport carries the same title (`NewAirportPanel` —
-  its actions are the form's own, so it is not a `DetailFormPanel`), and a helper line says something only once there is something to
-  say ("Not found online…" read over an empty field).
+- **Every new record names itself the same way**: New Aircraft and New Airport
+  are `DetailFormPanel`s like New Duty and New Currency (New Airport had a copy
+  of its own until Jan 2027, and so never said what was left unsaved), and a
+  helper line says something only once there is something to say ("Not found
+  online…" read over an empty field).
 - **A short code field is sized to its code** (`SettingsRow`'s `maxLength`):
   a text input claims ~200px, which squeezed the Airline row's helper text
   into a narrower column than every other row's.
@@ -8266,6 +8267,8 @@ Walked as a pilot in a first week, not only on the owner's full logbook.
 | Was | Is |
 |---|---|
 | a flight saves itself as it is typed, so a pilot leaves by Back; a new expiry date or a captain's changed card, which have a Save, went with it, unsaid | "Medical not saved · **Save**" (`DetailFormPanel`'s `unsaved` / `onKeep`, `showActionToast`), however it was left: Back, a tab, another row. Nothing after Cancel, a save, or a form not touched. `onKeep` writes the record and opens nothing |
+| New Aircraft and New Airport, half typed, went the same way (1 Jan 2027); saved while still being looked up, an airport had its code, no name and UTC; its code changed for one nobody knows, it kept the name and position of the one before | "ZZZB not saved · Save"; Save waits for the lookup; what a lookup filled goes with its code (`filledRef`) |
+| a flight, a crew card, an aeroplane, a pick for a flight or a delete that could not be WRITTEN (the phone full) told the console alone | "Couldn't save this flight" and its like, in the toast or over the form |
 | "No Crew Yet" under three crew, all of them in Recent | nothing: everyone is above |
 | "Select a deleted item" beside "Nothing Deleted" on a tablet | blank (`NOTHING_TO_SELECT`), and no Expand |
 | "Import a report first", "Import your roster", "Search an airport's code to start" with no button | the button |
@@ -9579,6 +9582,9 @@ When making changes, be aware of these high-impact files:
 - Do not let a notification be about nothing the pilot must act on, say one thing twice, or go quiet because nothing could be asked: no answer is told
 - Do not send a declarative push to a device whose worker has not said it reads one, or read a push from `event.data` alone
 - Do not print a length on a bar that only the clock is drawing (`unlogged`)
+- Do not catch a failed write with the console alone, or let a toast's Save close as if it had worked (`onKeep` throws)
+- Do not promise an alert the server may not be looking for (`usePushStopped`), or call it stopped because it could not be asked
+- Do not let a form be saved while its lookup is out, or keep what one code's lookup filled in for another code
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
 - Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out

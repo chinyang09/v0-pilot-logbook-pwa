@@ -93,12 +93,30 @@ export async function sendTestPush(): Promise<boolean> {
   }
 }
 
+/**
+ * Whether the server is looking, for a device that has them on: its silence is
+ * read as a landing. Null where it could not be asked. An address the server
+ * has lost is given again.
+ */
+export async function isWatched(): Promise<boolean | null> {
+  const ask = async () => {
+    const answer = await askServer(`/api/alerts?device=${encodeURIComponent(getOrCreateDeviceId())}`)
+    return answer.ok ? ((await answer.json()) as { watching?: string }).watching : undefined
+  }
+  let said = await ask()
+  if (said === "unknown") {
+    await keepPush(true)
+    said = await ask()
+  }
+  return said === undefined ? null : said === "yes"
+}
+
 const KEPT_KEY = "ooo:push-kept-at"
 
-/** Once a day, where they are on: a push address can be changed by the browser, and the server's copy lost. */
-export async function keepPush(): Promise<void> {
+/** Once a day, and `now` after signing in, where they are on: a push address can be changed by the browser, and the server's copy lost. */
+export async function keepPush(now = false): Promise<void> {
   const last = Number(localStorage.getItem(KEPT_KEY) || 0)
-  if (!navigator.onLine || Date.now() - last < 86_400_000 || (await pushState()) !== "on") return
+  if (!navigator.onLine || (!now && Date.now() - last < 86_400_000) || (await pushState()) !== "on") return
   const registration = await navigator.serviceWorker.getRegistration()
   const kept = await keep(await registration?.pushManager.getSubscription(), registration?.active ? await workerShows(registration.active) : 0)
   if (kept.ok) localStorage.setItem(KEPT_KEY, String(Date.now()))

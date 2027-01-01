@@ -1,5 +1,6 @@
 "use client";
 
+import { showToast } from "@/lib/utils/undo-toast";
 import { placeLine } from "@/lib/airports/place-name";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo } from "react";
 import { recentlyFlownKeys } from "@/lib/utils/recently-used";
@@ -509,6 +510,7 @@ export default function AirportsPage() {
         syncService.notifyDataChange();
       } catch (error) {
         console.error("Failed to update flight with airport:", error);
+        showToast("Couldn’t change the flight’s airport");
       }
       router.back();
     } else {
@@ -569,6 +571,7 @@ export default function AirportsPage() {
           syncService.notifyDataChange();
         } catch (error) {
           console.error("Failed to update flight with airport:", error);
+        showToast("Couldn’t change the flight’s airport");
         }
         router.back();
       } else {
@@ -582,6 +585,11 @@ export default function AirportsPage() {
     ? `/airports/new?field=${fieldType}&flightId=${flightId}${searchQuery ? `&code=${encodeURIComponent(searchQuery)}` : ""}`
     : `/airports/new${searchQuery ? `?code=${encodeURIComponent(searchQuery)}` : ""}`;
 
+  const listNew = useCallback(async (icao: string) => {
+    const airport = await getAirportByIcao(icao);
+    if (airport) mutateAirports((prev) => [...prev, toAirportListRow(airport)]);
+  }, [mutateAirports]);
+
   const openCreatePanel = useCallback(() => {
     creatingRef.current = { sel: selectedAirportIcao ?? null };
     setDetailContent(
@@ -590,12 +598,10 @@ export default function AirportsPage() {
         isDetailPanel
         onSave={async (icao) => {
           creatingRef.current = false;
-          const airport = await getAirportByIcao(icao);
-          if (airport) {
-            mutateAirports((prev) => [...prev, toAirportListRow(airport)]);
-          }
+          await listNew(icao);
           setSelectedAirportIcao(icao);
         }}
+        onKept={listNew}
         onCancel={() => {
           creatingRef.current = false;
           if (selectedAirportIcao) {
@@ -621,7 +627,7 @@ export default function AirportsPage() {
         }}
       />
     );
-  }, [searchQuery, selectedAirportIcao, mutateAirports, setDetailContent, setSelectedAirportIcao]);
+  }, [searchQuery, selectedAirportIcao, mutateAirports, listNew, setDetailContent, setSelectedAirportIcao]);
 
   const handleAddClick = useCallback(() => {
     if (fieldType) {

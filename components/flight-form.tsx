@@ -152,6 +152,9 @@ import { DivertNote } from "@/components/divert-note";
 import { OfpAircraftNote } from "@/components/ofp-aircraft-note";
 import { confirmTrackedPatch, markTrackedConfirmed, trackedGap, trackedStateOf, type TrackedState } from "@/lib/utils/tracked-times";
 
+/** Only on this screen still: typed on, or left by, it is tried again. */
+const NOT_SAVED = "Couldn’t save this flight";
+
 const EMPTY_OWNED: LookupOwned = {};
 /** How long after a sector begins the photo row stays on its form. */
 const PHOTO_ROW_DAYS = 14;
@@ -1854,6 +1857,7 @@ function FlightFormImpl({
         refreshSavedFlight(written);
       } catch (error) {
         console.error("Auto-save failed:", error);
+        showToast(NOT_SAVED);
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -2387,6 +2391,7 @@ function FlightFormImpl({
       return written === "same" ? null : written.id;
     } catch (error) {
       console.error("Force save failed:", error);
+      showToast(NOT_SAVED);
       return null;
     }
   }, [formData, resolvedFlight?.id, flightIdProp, manualOverrides, persistFlight, refreshSavedFlight]);

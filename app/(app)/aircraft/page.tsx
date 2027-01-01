@@ -20,7 +20,7 @@ import {
   deleteAircraftFromDatabase,
   restoreAircraftInDatabase,
 } from "@/lib/db"
-import { showUndoToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 import { useReferenceAircraft, useFlights } from "@/hooks/data"
 import { getAircraftType } from "@/lib/db/stores/reference/aircraft-types.store"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -536,6 +536,7 @@ export default function AircraftPage() {
           syncService.notifyDataChange()
         } catch (error) {
           console.error("Failed to update flight with aircraft:", error)
+          showToast("Couldn’t change the flight’s aircraft")
         }
         router.back()
       } else {
@@ -608,6 +609,7 @@ export default function AircraftPage() {
           await refreshAircraft()
           setSelectedAircraftReg(registration)
         }}
+        onKept={() => void refreshAircraft()}
         onCancel={() => {
           creatingRef.current = false
           if (selectedAircraft) {

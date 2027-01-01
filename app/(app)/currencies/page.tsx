@@ -17,7 +17,7 @@ import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useOpenBeside } from "@/hooks/use-open-beside"
 import type { Currency, CurrencyWithStatus } from "@/types/entities/roster.types"
 import { deleteCurrency, restoreCurrency } from "@/lib/db"
-import { showUndoToast } from "@/lib/utils/undo-toast"
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
 
 /** The phone's "a new one is open" selection — never stored (see use-detail-panel). */
 const NEW_SENTINEL = "__new__"
@@ -117,6 +117,7 @@ export default function CurrenciesPage() {
         })
       } catch (error) {
         console.error("Failed to delete currency:", error)
+        showToast(`Couldn’t delete ${currency.code || "it"}`)
       }
     },
     [refresh, selectedId, setSelectedId]

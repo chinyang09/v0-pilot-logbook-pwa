@@ -37,6 +37,13 @@ import { isSignPath } from "@/lib/signing/public-path"
 const AUTH_FETCH_TIMEOUT_MS = 15_000
 
 /**
+ * A device signed out from another one loses its push address on the server
+ * with its session, and still holds it: its flight card said "Alert if not
+ * landed by …" for up to a day with nothing to come. Signed in, it is given again.
+ */
+const registerPushAgain = () => void import("@/lib/alerts/client").then((m) => m.keepPush(true)).catch(() => undefined)
+
+/**
  * Every route the app can be COLD-started on offline. The service worker
  * caches each one's HTML once signed in. It used to be the five list tabs, so
  * Roster, Settings, Account, Currencies, Discrepancies, FDP and Recently
@@ -236,6 +243,7 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
     setUser(savedSession || null)
     // A fresh login always clears any stale "expired" state.
     setSessionExpired(false)
+    registerPushAgain()
 
     // After successful login, trigger proactive caching of app pages
     if (savedSession) void requestPersistentStorage()
@@ -410,6 +418,7 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
       const savedSession = await getUserSession()
       setUser(savedSession || null)
       setSessionExpired(false)
+      registerPushAgain()
 
       console.log("[App] Silent re-auth successful for:", userData.callsign)
       return true

@@ -41,6 +41,8 @@ const DAY = 86_400_000
 const MAX_DEVICES = 10
 /** How long the push service holds one for a device out of reach, where nothing says. */
 const PUSH_TTL_S = 30 * 60
+/** Three rounds missed: the clock has stopped, and silence says nothing. */
+const STOPPED_MS = 15 * MIN
 
 interface PushRow {
   _id?: unknown
@@ -51,6 +53,8 @@ interface PushRow {
   /** Its worker reads a declarative message (`messageFor`). */
   declarative?: boolean
   createdAt: Date
+  /** The last round this pilot's flights were looked at in. */
+  lookedAt?: Date
 }
 interface VapidRow {
   _id: string
@@ -96,6 +100,13 @@ export async function addSubscription(db: Db, userId: string, deviceId: string, 
   if ((await rows.countDocuments({ userId, endpoint: { $ne: sub.endpoint } })) >= MAX_DEVICES) return false
   await rows.updateOne({ endpoint: sub.endpoint }, { $set: { userId, deviceId, keys: sub.keys, declarative }, $setOnInsert: { createdAt: new Date() } }, { upsert: true })
   return true
+}
+
+/** Whether this device will be told: registered, and its pilot's flights being looked at. */
+export async function isWatching(db: Db, userId: string, deviceId: string, nowMs: number): Promise<"yes" | "stopped" | "unknown"> {
+  const row = await db.collection<PushRow>(PUSH_SUBSCRIPTIONS).findOne({ userId, deviceId })
+  if (!row) return "unknown"
+  return nowMs - Math.max(new Date(row.lookedAt ?? 0).getTime(), new Date(row.createdAt).getTime()) < STOPPED_MS ? "yes" : "stopped"
 }
 
 export async function dropSubscriptions(db: Db, userId: string, deviceId?: string): Promise<void> {
@@ -223,6 +234,7 @@ export async function runAlerts(db: Db, nowMs: number, read: typeof readInbound 
         // No device took it: said again next round, not counted as said.
         else await log.updateOne({ _id }, { $set: { said: was.said, landMs: was.landMs ?? null } })
       }
+      await db.collection<PushRow>(PUSH_SUBSCRIPTIONS).updateMany({ userId }, { $set: { lookedAt: new Date(nowMs) } })
     } catch (err) {
       console.error("[Alerts] A pilot was not looked at:", (err as Error).message)
     }

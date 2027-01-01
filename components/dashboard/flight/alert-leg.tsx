@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { usePushState } from "@/hooks/use-push-state"
+import { usePushState, usePushStopped } from "@/hooks/use-push-state"
 import { turnOnPush } from "@/lib/alerts/client"
 import { alertLineMs } from "@/lib/alerts/inbound-alert"
 import { standingOf } from "@/lib/lookup/aircraft-whereabouts"
@@ -43,7 +43,9 @@ export function AlertLeg({ brief, i, reportMs }: { brief: FlightBrief; i: number
   const [state, read] = usePushState()
   const [busy, setBusy] = useState(false)
   const line = alertLineOf(brief, i, reportMs, lead)
+  const stopped = usePushStopped(state === "on" && line !== null)
   if (line === null || (state !== "on" && state !== "off")) return null
+  if (stopped) return <p className="mt-2 text-[13px] text-status-warning">Alerts aren’t running. Check the aircraft yourself</p>
   if (state === "on") return <p className="mt-2 text-[13px] text-muted-foreground" suppressHydrationWarning>Alert if not landed by {brief.clock(line)}</p>
   const turnOn = async () => {
     setBusy(true)

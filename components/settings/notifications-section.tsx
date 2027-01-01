@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { BellRing } from "lucide-react"
-import { usePushState } from "@/hooks/use-push-state"
+import { usePushState, usePushStopped } from "@/hooks/use-push-state"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
@@ -46,7 +46,8 @@ export function NotificationsSection() {
   }
 
   const on = busy === "on" || (state === "on" && busy !== "off")
-  const why = (state && WHY_NOT[state]) || problem
+  const stopped = usePushStopped(state === "on")
+  const why = (state && WHY_NOT[state]) || problem || (stopped ? "Not running at the moment" : "")
   return (
     <ReadingPanel title="Notifications">
       <FormSection title="Before a Duty">

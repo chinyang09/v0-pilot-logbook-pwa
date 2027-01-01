@@ -13,7 +13,7 @@ import { usePersonnel, useFlights, useCrewHistory } from "@/hooks/data";
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date";
 import { deletePersonnel, restorePersonnel, updatePersonnel, type Personnel } from "@/lib/db";
-import { showUndoToast } from "@/lib/utils/undo-toast";
+import { showToast, showUndoToast } from "@/lib/utils/undo-toast";
 import { syncService } from "@/lib/sync";
 import { assignCrew } from "@/lib/utils/assign-to-flight";
 import {
@@ -435,6 +435,7 @@ export default function CrewPage() {
         syncService.notifyDataChange();
       } catch (error) {
         console.error("Failed to update flight with crew:", error);
+        showToast("Couldn’t change the flight’s crew");
       }
       router.back();
     } else {

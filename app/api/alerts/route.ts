@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 import { assertSameOrigin, validateSession } from "@/lib/auth/server/session"
 import { getDB } from "@/lib/mongodb/client"
-import { addSubscription, dropSubscriptions, notify, publicKey } from "@/lib/alerts/server"
+import { addSubscription, dropSubscriptions, isWatching, notify, publicKey } from "@/lib/alerts/server"
 
 /**
- * This device's notifications. GET answers the key it registers with; POST
+ * This device's notifications. GET answers the key it registers with and,
+ * given the device, whether it is being watched for; POST
  * registers its push address, or (`test: true`) sends one to it; DELETE takes
  * it off.
  */
@@ -21,8 +22,10 @@ async function signedIn(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const { error, db } = await signedIn(request)
+  const { error, userId, db } = await signedIn(request)
   if (error) return error
+  const device = new URL(request.url).searchParams.get("device")
+  if (device) return NextResponse.json({ watching: await isWatching(db, userId, device, Date.now()) }, { headers })
   return NextResponse.json({ key: await publicKey(db) }, { headers })
 }
 

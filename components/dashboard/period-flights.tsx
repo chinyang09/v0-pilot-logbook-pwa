@@ -26,13 +26,9 @@ import { FormSection } from "@/components/ui/form-section"
  */
 
 /**
- * Rows rendered before the list defers to the logbook.
- *
- * A year or an all-time period holds hundreds of flights, and mounting them all
- * costs real time on every dashboard visit for rows nobody scrolls to here.
- * The list SCROLLS inside its own box rather than growing the page, so a long
- * period cannot push the breakdown below it out of reach — and so the block
- * keeps a predictable size whatever period is selected.
+ * Rows rendered before the list defers to the logbook: a year holds hundreds of
+ * flights nobody scrolls to here. The list SCROLLS inside its own box, so a long
+ * period cannot push what is below it out of reach.
  */
 const MAX_ROWS = 60
 

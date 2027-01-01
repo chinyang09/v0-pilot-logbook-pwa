@@ -129,8 +129,8 @@ export class FakeCollection {
   async insertMany(docs: Doc[]) {
     for (const d of docs) this.docs.push({ _id: new ObjectId(), ...clone(d) })
   }
-  async updateMany() {
-    // Only `ensureBackfilled` uses this, and the tests mark backfill done.
+  async updateMany(filter: Doc, update: Doc) {
+    for (const d of this.docs) if (matches(d, filter)) applyUpdate(d, update, false)
   }
   async bulkWrite(ops: Doc[]) {
     for (const op of ops) {

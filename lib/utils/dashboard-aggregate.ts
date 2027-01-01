@@ -107,11 +107,6 @@ export function engineResolver(
 /**
  * 90-day recency — three takeoffs and three landings — over the FULL flown
  * history, and the day it lapses.
- *
- * Its own function because the legal page needs it and nothing else from the
- * period aggregate: computing the whole aggregate over every flight ever
- * logged, a detail row per flight included, to read this one figure was most
- * of the dashboard's aggregate cost on its first open.
  */
 export function ninetyDayRecency(
   flights: FlightLog[],

@@ -107,6 +107,9 @@ const SETTLE_MS = 120
 /** The blank sheet fades off the page that arrived. */
 const FADE_MS = 200
 
+/** The tab whose stretch of the bar the lens is over. */
+const nearest = (centres: readonly number[]) => centres.reduce((near, c, i) => (Math.abs(c - x) < Math.abs(centres[near] - x) ? i : near), 0)
+
 const bell = (o: number) => Math.exp(-((o / BELL) ** 2))
 
 type Held = { el: HTMLElement; style: Partial<Record<"transform" | "opacity" | "transition" | "willChange" | "visibility", string>> }
@@ -254,10 +257,7 @@ export function TabSlideSheet() {
       if (!state || state.leaving) return
       const { centres, width, origin } = state
       // Only the tab whose stretch of the bar the lens is over shows.
-      let near = 0
-      centres.forEach((c, i) => {
-        if (Math.abs(c - x) < Math.abs(centres[near] - x)) near = i
-      })
+      const near = nearest(centres)
       centres.forEach((c, i) => {
         const el = iconRefs.current[i]
         if (!el || i === origin) return
@@ -303,11 +303,7 @@ export function TabSlideSheet() {
     if (!s || !leaving || settledFor.current === s.id) return
     settledFor.current = s.id
     const { centres, origin } = s
-    let near = 0
-    centres.forEach((c, i) => {
-      if (Math.abs(c - x) < Math.abs(centres[near] - x)) near = i
-    })
-    settleSlide(pageRef.current, titleRef.current, iconRefs.current, blankRef.current, origin, near, leaving.href === null)
+    settleSlide(pageRef.current, titleRef.current, iconRefs.current, blankRef.current, origin, nearest(centres), leaving.href === null)
   }, [s, leaving])
 
   useEffect(() => {
