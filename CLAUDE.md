@@ -2100,6 +2100,9 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
   approach yet a tap writes the ILS and its runway; on one added with its
   runway blank, the runway. An airport it does not know: typed, as before. One
   shut as the flight landed (`useRunwaysShut`) is struck through, still a tap.
+- **An approach is a row like any other**: its type, its runway, a swipe to
+  clear it with the Undo. Its red bin and its "Precision" (the type says it)
+  went in Jan 2027.
 - **The signature is a row**, not a section to open first. It keeps the figures
   it was put to (`FlightSignature.certified`, `lib/utils/signed-figures.ts`, 27
   Dec 2026: of the owner's 33 signed sectors eight had their number, times or PF
@@ -5087,7 +5090,9 @@ re-renders).
   action FIRES ON THE LIFT (`fireOnPointerUp`, on by default; `false` opts
   out), not on the click: straight after a swipe the click is lost on device,
   so Delete took two taps where an action on the lift took one. The lift
-  counts only for a press that STARTED on that button — a swipe released
+  counts only for a press that STARTED on that button (and that press's own
+  click is swallowed: the row gone, it landed on what had moved up under the
+  finger, and clearing an approach added one) — a swipe released
   over Delete never deletes — and a keyboard click (`detail === 0`) still
   fires. Rendered
   as **separate CAPSULES on the action surface** (`.control-surface`; a
@@ -5658,6 +5663,9 @@ identical:
   | | |
   |---|---|
   | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
+  | a value | INK, entered or only read (`ReadOnlyRow`, `ValueRow`); muted is a hint, or "—" for one not known. One more of a list is `AddRow`, the whole row the button |
+  | the row open beside its list | one tint in every list: `SELECTED_ROW` (`bg-selected`, `.on-selected`); it was 20% of the accent on a card and 10% on a row (2 Jan 2027) |
+  | not available | `disabled:opacity-50`, everywhere |
   | its height | 56px and the gap, whatever is in it: a switch row is `py-3.5`, a 36px button in a row takes `-my-1.5` (1 Jan 2027: 52, 56, 60 and 68 stood in one list) |
   | a row | anything carrying `row-divider`: inside a `.tile-group` that is the 2px gap under it (a border in `--tile-gap`) with its corners; elsewhere (a list in a well, `.tile-inset`; a dialog; the brief) still the inset 1px line |
   | `MenuRow` (`settings-row.tsx`) | a destination: a 22px icon in ink, the name, and at the end what it is SET to, which gives way to the name; no chevron. Settings, Account, Import & Export |
@@ -9161,7 +9169,7 @@ When making changes, be aware of these high-impact files:
 - Do not name only the anchor month while the calendar is showing two — the header and the month picker both cover the pair
 - Do not send the flight form back to its top when another flight opens — the depth CARRIES from flight to flight (the owner's feedback, Nov 2026: "allows easy comparison between flights"), on a phone's re-mount (the saved offset) and under a desktop's mounted form alike. Only a flight created in the last minute (`FRESH_FLIGHT_MS` — a new one, a Next Leg, a Return) starts at its top, because it is filled from the top. And offer no "USE" while the block is 0:00: a column of "USE 0:00" down an unflown sector offers to copy a zero
 - Do not put a padded `CardContent` in a bare `Card` — the shadcn `Card` carries `py-6 gap-6` of its own, so the two stacked: the currency, discrepancy and duty cards each had ~24px of empty band above their header and below their last line, and every `EmptyState` sat in 72px of top padding. A card whose content brings its own padding takes `py-0 gap-0`
-- Do not turn the currencies page back into a card per currency or put filter chips over it — it is ONE grouped list (`CurrencyCard` is a row), "Needs attention" then "Current", soonest first, and a pilot's ten documents fit one phone screen (measured: 0px overflow at 390×844 and 360×780). A card each was ~210px and five screens of scrolling to learn what runs out next. Thresholds, notes and the auto-update switch are settings OF a currency and live in its editor; past a year the figure is years ("7.9y"), not "2888d". The code under the name is shown only when it says something the name does not (`describesMoreThanCode`, `lib/utils/string.ts` — the dashboard's rule): "Passport / PASSPORT" and "CRM / CRM" were the same word twice
+- Do not turn the currencies page back into a card per currency or put filter chips over it — it is ONE grouped list (`CurrencyCard` is a row), "Needs Attention" then "Current", soonest first, and a pilot's ten documents fit one phone screen (measured: 0px overflow at 390×844 and 360×780). A card each was ~210px and five screens of scrolling to learn what runs out next. Thresholds, notes and the auto-update switch are settings OF a currency and live in its editor; past a year the figure is years ("7.9y"), not "2888d". The code under the name is shown only when it says something the name does not (`describesMoreThanCode`, `lib/utils/string.ts` — the dashboard's rule): "Passport / PASSPORT" and "CRM / CRM" were the same word twice
 - Do not let a `useBackDismiss` overlay close on a popstate that was not its own — every listener hears every pop, so a date picker opened OVER a form sheet closed the sheet too when it saved. Each marker entry carries `__overlayId`, and a listener whose entry is still the current one ignores the pop
 - Do not vertically CENTRE the login form — centred, every step's different card height moved the brand and the card, and on a short phone iOS panned the page to lift a centred field above the keyboard. It is anchored at `clamp(1rem, 12vh, 7rem)` (`vh`: the large viewport, which a toolbar does not change), compact under 500px of height, over a FIXED, still background (the Ken Burns zoom read as the page moving)
 - Do not let a Flight Deck read keyed by the duty answer NOTHING while a duty it has shown before is chosen again — answer from what was read (`peekAirport` / `readAirportsByIcao`, the weather's per-station `seen`, airport info and runways from the device in the same render, the near list per destination `nearSeen`, briefings and aircraft records per id), and let the read only fill what was never read. Waiting on the read blanked every city, name, local time and Near row for a frame or two per duty crossed (the owner, Dec 2026). And never fall back to the PREVIOUS key's answer (`keepPreviousData`): it belongs to other airports. A row whose answer is still out holds its place (`nearPending`)
@@ -9625,6 +9633,8 @@ When making changes, be aware of these high-impact files:
 - Do not catch a failed write with the console alone, or let a toast's Save close as if it had worked (`onKeep` throws)
 - Do not import `@/lib/db` or `@/hooks/data` from anything the root layout loads (the auth provider, the sign-in page, `/sign`) — `lib/db/init.ts` and the one store it needs
 - Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
+- Do not mute a fact because it cannot be edited, write a selected row's tint by hand (`SELECTED_ROW`), or draw an "Add …" row of your own (`AddRow`)
+- Do not let an action that fires on the lift leave its click behind: what it removed has moved, and the click lands on its neighbour (`swallowClick`)
 - Do not write an `active:bg-…` of your own — the base rule, `press-tint`, `press-card`, `press-fade`; and do not put the base rule in `:where`, where Tailwind's button reset beats it
 - Do not put `onClick` on a `SwipeableCard` with no button inside it without `openLabel`
 - Do not wait for a panel on a sheet: `PanelLoading` and `PanelMessage` stand on the flat ground every panel has

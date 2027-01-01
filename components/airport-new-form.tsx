@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { PageContainer } from "@/components/page-container"
 import { useCommitActions } from "@/hooks/use-commit-actions"
 import { SettingsRow, ReadOnlyRow } from "@/components/ui/settings-row"
@@ -442,10 +441,10 @@ export function AirportNewForm({
           {/* FR24 found — show read-only fields */}
           {fr24Found && fr24Data && (
             <>
-              <ReadOnlyRow label="IATA Code" value={fr24Data.iata || "-"} />
-              <ReadOnlyRow label="Name" value={fr24Data.name || "-"} />
-              <ReadOnlyRow label="City" value={fr24Data.city || "-"} />
-              <ReadOnlyRow label="Country" value={fr24Data.country || "-"} />
+              <ReadOnlyRow label="IATA Code" value={fr24Data.iata} />
+              <ReadOnlyRow label="Name" value={fr24Data.name} />
+              <ReadOnlyRow label="City" value={fr24Data.city} />
+              <ReadOnlyRow label="Country" value={fr24Data.country} />
             </>
           )}
 
@@ -463,19 +462,19 @@ export function AirportNewForm({
                 label="Name"
                 value={name}
                 onChange={setName}
-                placeholder="Airport name"
+                placeholder="Optional"
               />
               <SettingsRow
                 label="City"
                 value={city}
                 onChange={setCity}
-                placeholder="City"
+                placeholder="Optional"
               />
               <SettingsRow
                 label="Country"
                 value={country}
                 onChange={setCountry}
-                placeholder="Singapore"
+                placeholder="Optional"
               />
             </>
           )}
@@ -486,10 +485,10 @@ export function AirportNewForm({
       {fr24Found && fr24Data && (
         <FormSection title="Position">
           <div>
-            <ReadOnlyRow label="Latitude" value={fr24Data.latitude ? String(fr24Data.latitude) : "-"} />
-            <ReadOnlyRow label="Longitude" value={fr24Data.longitude ? String(fr24Data.longitude) : "-"} />
-            <ReadOnlyRow label="Elevation (ft)" value={fr24Data.elevation ? String(fr24Data.elevation) : "-"} />
-            <ReadOnlyRow label="Timezone" value={fr24Data.timezone || "-"} />
+            <ReadOnlyRow label="Latitude" value={fr24Data.latitude ? String(fr24Data.latitude) : undefined} />
+            <ReadOnlyRow label="Longitude" value={fr24Data.longitude ? String(fr24Data.longitude) : undefined} />
+            <ReadOnlyRow label="Elevation (ft)" value={fr24Data.elevation ? String(fr24Data.elevation) : undefined} />
+            <ReadOnlyRow label="Timezone" value={fr24Data.timezone} />
           </div>
         </FormSection>
       )}
@@ -524,17 +523,7 @@ export function AirportNewForm({
                 {tzLoading && (
                   <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
                 )}
-                <Input
-                  value={timezone}
-                  readOnly
-                  tabIndex={-1}
-                  placeholder={
-                    latitude && longitude
-                      ? "Calculating…"
-                      : "Enter coordinates above"
-                  }
-                  className="text-right border-0 bg-transparent h-auto p-0 w-auto max-w-[200px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 cursor-default"
-                />
+                <span className={timezone ? "text-foreground" : "text-muted-foreground"}>{timezone || (latitude && longitude ? "Calculating…" : "From the position")}</span>
               </div>
             </div>
           </div>

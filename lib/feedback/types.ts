@@ -140,7 +140,7 @@ export function feedbackProblem(d: Pick<FeedbackDraft, "kind" | "area" | "title"
   if (!FEEDBACK_KINDS.includes(d.kind)) return "Choose what it is"
   if (!FEEDBACK_AREAS.includes(d.area)) return "Choose where it is"
   const title = d.title.trim()
-  if (!title) return "Give it a title"
+  if (!title) return "Needs a title"
   if (title.length > FEEDBACK_LIMITS.title) return `Title is over ${FEEDBACK_LIMITS.title} characters`
   if (d.details.length > FEEDBACK_LIMITS.details) return `Details are over ${FEEDBACK_LIMITS.details} characters`
   return null

@@ -116,7 +116,7 @@ export function UndoToastHost() {
                 type="button"
                 onClick={undo}
                 disabled={busy}
-                className="h-9 shrink-0 rounded-full px-3 font-semibold text-primary transition-colors hover:bg-secondary disabled:opacity-60"
+                className="h-9 shrink-0 rounded-full px-3 font-semibold text-primary transition-colors hover:bg-secondary disabled:opacity-50"
               >
                 {toast.label ?? "Undo"}
               </button>

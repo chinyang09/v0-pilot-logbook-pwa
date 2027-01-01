@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { FormSection } from "@/components/ui/form-section"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 const PERIOD_COL = "w-[4.25rem] shrink-0 text-right max-[350px]:w-14"
 const TOTAL_COL = "w-[5rem] shrink-0 text-right max-[350px]:w-[4.25rem]"
@@ -71,7 +72,7 @@ export function FigureRow({
       type="button"
       onClick={onOpen}
       aria-current={selected || undefined}
-      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
+      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && SELECTED_ROW)}
     >
       {body}
     </button>
@@ -96,7 +97,7 @@ export function PlainRow({ label, sub, value, onOpen, selected = false }: { labe
       type="button"
       onClick={onOpen}
       aria-current={selected || undefined}
-      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && "bg-primary/10")}
+      className={cn(box, "transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", selected && SELECTED_ROW)}
     >
       {body}
     </button>

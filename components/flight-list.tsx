@@ -56,6 +56,7 @@ import type { ScheduleEntry } from "@/types/entities/roster.types";
 import { DutyCardBody } from "@/components/duty-card-body";
 import { buildLogbookRows, type LogbookRow } from "@/lib/utils/logbook-rows";
 import { useAirportCode } from "@/hooks/use-airport-code"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 type DutyRow = Extract<LogbookRow, { kind: "duty" }>;
 
@@ -394,7 +395,7 @@ const SwipeableFlightCard = memo(function SwipeableFlightCard({
           "bg-card rounded-[var(--tile-corner,1rem)] cursor-pointer relative py-0 transition-colors",
           !isSelected && CARD_PRESS,
           isLocked && "opacity-75",
-          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
+          isSelected && SELECTED_ROW,
           !isSelected && "hover:bg-[color-mix(in_oklab,var(--card),var(--foreground)_3%)]",
           // The preview opens as an exact copy of this card, ON this card, so
           // while it is up the original would show through the scrim as a
@@ -462,7 +463,7 @@ const SwipeableDutyCard = memo(function SwipeableDutyCard({
         className={cn(
           "overflow-hidden rounded-[var(--tile-corner,1rem)] bg-card py-0 gap-0 cursor-pointer transition-colors",
           !isSelected && CARD_PRESS,
-          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
+          isSelected && SELECTED_ROW
         )}
       >
         <CardContent data-logbook-card className="px-3 py-1">

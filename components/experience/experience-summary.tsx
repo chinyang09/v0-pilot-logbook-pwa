@@ -14,9 +14,9 @@
 
 import { useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Share } from "lucide-react"
+import { Share } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
-import { Button } from "@/components/ui/button"
+import { AddRow } from "@/components/ui/settings-row"
 import { FormSection } from "@/components/ui/form-section"
 import { PeriodFlights } from "@/components/dashboard/period-flights"
 import { PeriodSummary } from "@/components/dashboard/period-summary"
@@ -212,12 +212,7 @@ export function ExperienceSummary({
             selected={selectedId === beforeKey(b.id)}
           />
         ))}
-        <div className="flex items-center justify-center py-1.5">
-          <Button variant="ghost" size="sm" className="h-9 px-3 text-xs text-primary" onClick={onAddBefore}>
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            Add Hours
-          </Button>
-        </div>
+        <AddRow label="Add Hours" onClick={onAddBefore} />
       </FormSection>
 
       {(total.hours.block > 0 || total.hours.sim > 0) && (

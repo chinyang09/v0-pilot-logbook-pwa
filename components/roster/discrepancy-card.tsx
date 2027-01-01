@@ -28,6 +28,7 @@ import {
   Plane,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 export const DISCREPANCY_TYPE_CONFIG: Record<
   DiscrepancyType,
@@ -154,7 +155,7 @@ export const DiscrepancyRow = memo(function DiscrepancyRow({
       aria-current={selected || undefined}
       className={cn(
         "row-divider flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
-        selected && "bg-primary/10"
+        selected && SELECTED_ROW
       )}
     >
       {discrepancy.resolved ? (

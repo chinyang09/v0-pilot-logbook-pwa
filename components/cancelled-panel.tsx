@@ -42,7 +42,7 @@ export function CancelledPanel({ flightId, onSaved, onCancel }: { flightId: stri
   if (!flight || !canCancel(flight)) {
     return (
       <PanelMessage
-        title={flight ? "This flight has gone" : "Flight not found"}
+        title={flight ? "This Flight Has Gone" : "Flight Not Found"}
         description={flight ? "It has a time on it, or it is signed or locked." : "It may have been deleted, or not synced to this device yet."}
       />
     )

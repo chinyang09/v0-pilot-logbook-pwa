@@ -33,6 +33,7 @@ import type { Discrepancy } from "@/types/entities/roster.types";
 import type { FlightLog } from "@/types/entities/flight.types";
 import type { DisplayPreferences } from "@/types/db/stores.types";
 import { formatDay } from "@/lib/utils/date";
+import { SELECTED_ROW } from "@/lib/utils/selected-row";
 
 /** Stored pilotFlying is a boolean string; pilots read it as PF / PM. */
 function displayValue(field: string, value: string | undefined): string {
@@ -117,7 +118,7 @@ export const FlightMismatchCard = memo(function FlightMismatchCard({
     <div
       className={cn(
         "rounded-xl bg-card px-3 py-2 transition-colors",
-        selected && "bg-primary/10"
+        selected && SELECTED_ROW
       )}
     >
       {/* The flight itself is the way into its detail: the whole record, in

@@ -261,7 +261,7 @@ export function PhotoTimesRow({
             onKeyDown={keyOpens(cameraId)}
             className={cn(
               "control-surface control-surface-primary flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 text-[15px] font-semibold transition-shadow duration-300",
-              busy && "pointer-events-none opacity-60",
+              busy && "pointer-events-none opacity-50",
               lit && "ring-2 ring-primary ring-offset-2 ring-offset-background",
             )}
           >
@@ -291,7 +291,7 @@ export function PhotoTimesRow({
             onKeyDown={keyOpens(libraryId)}
             className={cn(
               "control-surface flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full",
-              busy && "pointer-events-none opacity-60",
+              busy && "pointer-events-none opacity-50",
             )}
           >
             <Images className="h-[18px] w-[18px]" aria-hidden />

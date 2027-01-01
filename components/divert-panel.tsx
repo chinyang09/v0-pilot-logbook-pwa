@@ -75,7 +75,7 @@ export function DivertPanel({ flightId, onDone, onOpenFlight }: { flightId: stri
   if (!flight || !canDivert(flight)) {
     return (
       <PanelMessage
-        title={flight ? "This flight is closed" : "Flight not found"}
+        title={flight ? "This Flight Is Closed" : "Flight Not Found"}
         description={flight ? "Unlock it, or open it for editing, to record a diversion." : "It may have been deleted, or not synced to this device yet."}
       />
     )

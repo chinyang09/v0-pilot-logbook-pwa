@@ -4,10 +4,11 @@ import { CODE_INPUT_PROPS } from "@/lib/utils/input-props"
 import { useId, useRef } from "react"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { ChevronDown, ChevronsUpDown } from "lucide-react"
+import { ChevronDown, ChevronsUpDown, Plus } from "lucide-react"
 import { ChoicePicker, type MenuOption } from "@/components/ui/option-menu"
 import { SwipeableCard } from "@/components/swipeable-card"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /** Shared label block: main label + optional small muted description. */
 function RowLabel({
@@ -95,7 +96,7 @@ export function SettingsRow({
     >
       <RowLabel label={label} description={description} required={required} />
       {readOnly ? (
-        <span className="text-muted-foreground">{value || "-"}</span>
+        <span className={value ? "text-foreground" : "text-muted-foreground"}>{value || "—"}</span>
       ) : (
         <Input
           ref={wrapped ? inputRef : undefined}
@@ -239,12 +240,23 @@ export function SelectRow<T extends string>({
 /**
  * A read-only row for display-only fields. Alias for SettingsRow with readOnly=true.
  */
-export function ReadOnlyRow({ label, value, over = false }: { label: string; value: string; /** Past its limit. */ over?: boolean }) {
+/** A fact: in ink, as a value that was entered is. Muted is for a hint, and for one not known ("—"). */
+export function ReadOnlyRow({ label, value, over = false }: { label: string; value?: string | null; /** Past its limit. */ over?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-4 row-divider">
       <span className="shrink-0 text-foreground">{label}</span>
-      <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : "text-muted-foreground")}>{value || "-"}</span>
+      <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : value ? "text-foreground" : "text-muted-foreground")}>{value || "—"}</span>
     </div>
+  )
+}
+
+/** One more of what a section lists: its last row, the whole of it the button. */
+export function AddRow({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="row-divider flex min-h-14 w-full items-center justify-center gap-1.5 px-4 text-[15px] font-medium text-primary outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+      <Plus className="h-4 w-4 shrink-0" aria-hidden />
+      {label}
+    </button>
   )
 }
 
@@ -284,14 +296,14 @@ export function MenuRow({
   onClick,
 }: MenuRowFace & { active?: boolean; destructive?: boolean; disabled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? "bg-primary/10 text-primary" : "hover:bg-secondary/50", destructive && "text-destructive")}>
+    <button type="button" aria-current={active || undefined} disabled={disabled} onClick={onClick} className={cn(MENU_ROW, active ? SELECTED_ROW : "hover:bg-secondary/50", destructive && "text-destructive")}>
       <MenuRowFace icon={icon} label={label} value={value} description={description} descriptionTone={descriptionTone} end={end} />
     </button>
   )
 }
 
 /** A menu row's own box, for a control that is not a plain button (`ChoicePicker`). */
-export const MENU_ROW = "row-divider flex min-h-[58px] w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors last:min-h-14 disabled:opacity-60"
+export const MENU_ROW = "row-divider flex min-h-[58px] w-full items-center gap-2.5 px-3.5 py-2 text-left transition-colors last:min-h-14 disabled:opacity-50"
 
 interface MenuRowFace {
   icon: React.ReactNode
@@ -337,7 +349,7 @@ export function ValueRow({
         <span className="text-foreground">{label}</span>
         {description && <span className="text-xs text-muted-foreground">{description}</span>}
       </span>
-      {action ?? <span className="shrink-0 text-muted-foreground">{value}</span>}
+      {action ?? <span className={cn("shrink-0", value ? "text-foreground" : "text-muted-foreground")}>{value || "—"}</span>}
     </div>
   )
 }

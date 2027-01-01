@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils"
 import { formatYMDMedium as formatDate } from "@/lib/utils/date"
 // Shared with the dashboard's currency card, so the two read alike.
 import { daysFigure } from "@/lib/utils/dashboard/currency-summary"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /**
  * The icon carries the state on every row — never colour alone — and only a
@@ -80,7 +81,7 @@ export const CurrencyCard = memo(function CurrencyCard({ currency, selected = fa
         className={cn(
           "flex items-center gap-3 px-4 py-2 transition-colors",
           onEdit && "cursor-pointer press-tint",
-          selected && "bg-primary/10"
+          selected && SELECTED_ROW
         )}
         aria-label={`${currency.description}, ${status.label}, ${daysFigure(currency.daysRemaining)}, expires ${formatDate(currency.expiryDate)}`}
       >

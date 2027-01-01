@@ -46,10 +46,10 @@ export function AlertsDropdown() {
   const checks = useFlightChecks()
   const { flights } = useFlights()
   const codes = useAirportCode()
-  const notes = React.useMemo<(Pick<Discrepancy, "id" | "type" | "severity" | "message"> & { open: string })[]>(() => {
+  const notes = React.useMemo<(Pick<Discrepancy, "id" | "severity" | "message"> & { title: string; open: string })[]>(() => {
     // What looks like a slip in the logbook itself leads (`flight-check.ts`).
-    const slips = checks.map((c) => ({ id: c.id, open: c.flightId, type: "detail_check" as const, severity: "warning" as const, message: `${flights.find((f) => f.id === c.flightId)?.flightNumber ?? ""} · ${checkText(c, codes)}` }))
-    return [...slips, ...openImportNotes(unresolvedDiscrepancies).map((d) => ({ ...d, open: d.id }))]
+    const slips = checks.map((c) => ({ id: c.id, open: c.flightId, severity: "warning" as const, title: flights.find((f) => f.id === c.flightId)?.flightNumber || "Flight Detail", message: checkText(c, codes) }))
+    return [...slips, ...openImportNotes(unresolvedDiscrepancies).map((d) => ({ ...d, title: DISCREPANCY_TYPE_CONFIG[d.type]?.label ?? "Import Note", open: d.id }))]
   }, [checks, flights, codes, unresolvedDiscrepancies])
   const items = notes.slice(0, 8)
   const count = notes.length
@@ -151,7 +151,7 @@ export function AlertsDropdown() {
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-foreground">
-                                {DISCREPANCY_TYPE_CONFIG[d.type]?.label ?? "Import Note"}
+                                {d.title}
                               </p>
                               <p className="line-clamp-3 text-xs text-muted-foreground">{d.message ?? "Unresolved"}</p>
                             </div>

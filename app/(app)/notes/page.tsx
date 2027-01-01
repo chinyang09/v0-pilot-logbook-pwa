@@ -34,6 +34,7 @@ import { DEFAULT_HOME_BASE } from "@/lib/utils/roster/days-off"
 import { cn } from "@/lib/utils"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { getAirportByIata } from "@/lib/db"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /** A place looked for by its code that nothing is written about yet. */
 const blank = (icao: string): NotePlace => ({ icao, routes: [`${DEFAULT_HOME_BASE[0]}-${icao}`, `${icao}-${DEFAULT_HOME_BASE[0]}`], kept: [], editedAt: 0, next: null, words: "" })
@@ -94,7 +95,7 @@ function NotesPage() {
       key={p.icao}
       type="button"
       onClick={() => setSelectedId(p.icao)}
-      className={cn("row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", isDesktop && selectedId === p.icao ? "bg-primary/10" : "hover:bg-secondary/50")}
+      className={cn("row-divider flex w-full items-center gap-3 px-4 py-3 text-left transition-colors", isDesktop && selectedId === p.icao ? SELECTED_ROW : "hover:bg-secondary/50")}
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold text-foreground">

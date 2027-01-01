@@ -45,6 +45,7 @@ import { HeaderSearch } from "@/components/ui/header-search";
 import { useRegisterHeaderBackWhileShown } from "@/lib/layout/header-chrome";
 import { HeaderIconButton } from "@/components/ui/header-controls";
 import { PanelLoading } from "@/components/ui/page-loading";
+import { SELECTED_ROW } from "@/lib/utils/selected-row";
 
 // Memoized crew card to prevent unnecessary re-renders during virtualization
 /** What a crew row renders from — the stored record. */
@@ -104,7 +105,7 @@ const SwipeableCrewCard = memo(function SwipeableCrewCard({
       <div
         className={cn(
           "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card",
-          isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]"
+          isSelected && SELECTED_ROW
         )}
       >
         <div className="flex items-center justify-between gap-2">

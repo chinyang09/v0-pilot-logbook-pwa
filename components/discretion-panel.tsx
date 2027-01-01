@@ -67,7 +67,7 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
   const [saving, setSaving] = useState(false)
   const codes = useAirportCode()
   const [error, setError] = useState<string | null>(null)
-  if (!duty) return isLoading ? <PanelLoading /> : <PanelMessage title="Duty not found" description="It may have changed, or not synced to this device yet." />
+  if (!duty) return isLoading ? <PanelLoading /> : <PanelMessage title="Duty Not Found" description="It may have changed, or not synced to this device yet." />
 
   const reason = draft.reason ?? recorded?.reason ?? ""
   const note = draft.note ?? recorded?.note ?? ""

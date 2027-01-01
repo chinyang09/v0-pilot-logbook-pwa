@@ -14,6 +14,7 @@ import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { formatYMDShort } from "@/lib/utils/date"
 import { cn } from "@/lib/utils"
 import { FormSection } from "@/components/ui/form-section"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /**
  * The flights that make up the period's numbers.
@@ -125,7 +126,7 @@ function FlightRow({
         aria-current={selected || undefined}
         className={cn(
           "flex min-h-11 w-full items-center gap-2 px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-secondary/50",
-          selected && "bg-primary/10",
+          selected && SELECTED_ROW,
         )}
       >
         <span className={cn(dayWidth, "shrink-0 whitespace-nowrap tabular-nums text-muted-foreground")}>{day}</span>

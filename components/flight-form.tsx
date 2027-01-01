@@ -36,7 +36,6 @@ import {
   ArrowLeftRight,
   Plus,
   Minus,
-  Trash2,
   PenLine,
   Lock,
   Search,
@@ -94,7 +93,7 @@ import {
 } from "@/lib/utils/flight-calculations";
 import { inferPilotFlying, inferPilotRole, soloConflict } from "@/lib/utils/flight-evidence";
 import { useCheckTimes } from "@/hooks/use-check-times";
-import { FoldRow } from "@/components/ui/settings-row";
+import { AddRow, FoldRow, ToggleRow } from "@/components/ui/settings-row";
 import { PILOT_ROLES, TIME_CATEGORIES, categoryLabel, isWholeFlight, leadsTimeSection, roleLabel, showsCategory } from "@/lib/utils/logbook-rules";
 import { calculateNightTimeComplete } from "@/lib/utils/night-time";
 import {
@@ -268,7 +267,7 @@ function SettingsRow({
       <div className="flex min-w-0 items-center gap-2">
         {children || (
           <span className={cn("min-w-0 text-right", value ? "text-foreground" : "text-muted-foreground")}>
-            {value || placeholder || "-"}
+            {value || placeholder || "—"}
           </span>
         )}
         {icon && <span className="shrink-0 text-muted-foreground">{icon}</span>}
@@ -951,7 +950,7 @@ function NumberRow({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="flex items-center justify-between py-4 px-4 row-divider">
+    <div className="flex items-center justify-between py-2.5 px-4 row-divider">
       <span className="text-foreground">{label}</span>
       <div className="flex items-center gap-3">
         {/* Icons, not "-" and "+" typed as text: a hyphen is a hairline next
@@ -991,26 +990,6 @@ const COUNT_ROWS = [
   { field: "autolands", label: "Autolands", pins: false },
   { field: "holds", label: "Holds", pins: false },
 ] as const;
-
-// Toggle row
-function ToggleRow({
-  label,
-  checked,
-  onCheckedChange,
-}: {
-  label: string;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  const id = useId();
-  // The whole row toggles (a <label> for the switch), like Settings' rows.
-  return (
-    <label htmlFor={id} className="flex cursor-pointer items-center justify-between py-4 px-4 row-divider press-tint">
-      <span className="text-foreground">{label}</span>
-      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
-    </label>
-  );
-}
 
 /**
  * What a closed entry says, over the rows it keeps from changing: a LOCKED
@@ -2879,7 +2858,7 @@ function FlightFormImpl({
   if (missing || binned) {
     return (
       <PanelMessage
-        title={binned ? "This flight is in the Bin" : "Flight not found"}
+        title={binned ? "This Flight Is in the Bin" : "Flight Not Found"}
         description={
           binned
             ? "Restore it from there."
@@ -3361,50 +3340,37 @@ function FlightFormImpl({
         {/* APPROACHES Section */}
         <FormSection title="Approaches">
 
-          {(formData.approaches || []).map((approach, index) => (
-            <div
+          {/* Taken off by a swipe, like every row of the form. The category
+              (precision or not) follows from the type, which says it. */}
+          {(formData.approaches || []).map((approach) => (
+            <SwipeableRow
               key={approach.id}
-              className="flex items-center justify-between py-3 px-4 row-divider"
+              onClear={() => withUndo(`${approach.type || "Approach"} ${approach.runway || ""}`.trim(), ["approaches"], () => removeApproach(approach.id))}
             >
-              <div className="flex items-center gap-2 flex-1">
+              <div className="flex items-center justify-between gap-3 px-4 py-4">
                 <ChoicePicker
                   label="Approach Type"
                   value={approach.type}
                   options={approachTypeOptions(approach.type)}
                   onValueChange={(type) => updateApproach(approach.id, { type: type as Approach["type"] })}
                   align="start"
-                  className="-my-1.5 flex h-9 items-center gap-1 rounded-md text-sm text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                  className="-my-1.5 -ml-2 flex h-9 items-center gap-1 rounded-full px-2 text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   {approach.type}
-                  <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                  <ChevronsUpDown className="h-4 w-4 text-muted-foreground" aria-hidden />
                 </ChoicePicker>
-                <span className="text-xs text-muted-foreground px-2 py-0.5 rounded bg-muted/50">
-                  {approach.category === "precision"
-                    ? "Precision"
-                    : "Non-Precision"}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
                 <DraftInput
                   type="text"
                   value={approach.runway || ""}
                   transform={toUpper}
                   onCommit={(runway) => updateApproach(approach.id, { runway })}
-                  placeholder="RWY"
+                  placeholder="Runway"
                   aria-label="Runway"
                   {...CODE_INPUT_PROPS}
-                  className="bg-transparent text-foreground text-right outline-none w-16"
+                  className="w-24 min-w-0 bg-transparent text-right text-foreground outline-none placeholder:normal-case placeholder:text-muted-foreground"
                 />
-                <button
-                  type="button"
-                  onClick={() => withUndo(`${approach.type || "Approach"} ${approach.runway || ""}`.trim(), ["approaches"], () => removeApproach(approach.id))}
-                  aria-label="Remove approach"
-                  className="-m-2 p-2 text-destructive press-fade"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
               </div>
-            </div>
+            </SwipeableRow>
           ))}
 
           {/* One tap for the ordinary landing: an ILS on the runway pressed.
@@ -3418,12 +3384,7 @@ function FlightFormImpl({
             />
           )}
 
-          <div className="flex items-center justify-center py-1.5 row-divider">
-            <Button variant="ghost" size="sm" className="h-9 px-3 text-xs text-primary" onClick={() => addApproach()}>
-              <Plus className="h-3.5 w-3.5 mr-1" />
-              {runwayFor === "new" ? "Another Approach" : "Add Approach"}
-            </Button>
-          </div>
+          <AddRow label={runwayFor === "new" ? "Another Approach" : "Add Approach"} onClick={() => addApproach()} />
         </FormSection>
 
         </>
@@ -3559,19 +3520,7 @@ function FlightFormImpl({
             </SwipeableRow>
           )}
 
-          {!crewSlotRole && (
-            <div className="flex items-center justify-center py-1.5 row-divider">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 px-3 text-xs text-primary"
-                onClick={() => setCrewSlotRole("Relief Pilot")}
-              >
-                <Plus className="h-3.5 w-3.5 mr-1" />
-                Add Crew
-              </Button>
-            </div>
-          )}
+          {!crewSlotRole && <AddRow label="Add Crew" onClick={() => setCrewSlotRole("Relief Pilot")} />}
         </FormSection>
 
         {/* TIME Section */}

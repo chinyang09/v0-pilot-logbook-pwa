@@ -46,9 +46,9 @@ export function AllFlightsLink({ search, label = "All Flights", value }: { searc
       className="row-divider relative flex items-center justify-between gap-3 px-4 py-4 text-foreground hover:bg-secondary/50"
     >
       {label}
-      <span className="flex items-center gap-2 tabular-nums text-muted-foreground">
+      <span className="flex items-center gap-2 tabular-nums">
         {value}
-        <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
       </span>
     </Link>
   )
