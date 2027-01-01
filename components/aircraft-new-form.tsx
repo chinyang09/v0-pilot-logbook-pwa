@@ -420,13 +420,13 @@ export function AircraftNewForm({
 
           {/* Type Code field — editable when FR24 failed, read-only when FR24 found */}
           {fr24Found && fr24Data && (
-            <ReadOnlyRow label="Type Code" value={fr24Data.typecode || "-"} />
+            <ReadOnlyRow label="Type Code" value={fr24Data.typecode} />
           )}
           {fr24Found && fr24Data && (
-            <ReadOnlyRow label="ICAO24" value={fr24Data.icao24 || "-"} />
+            <ReadOnlyRow label="ICAO24" value={fr24Data.icao24} />
           )}
           {fr24Found && fr24Data && (
-            <ReadOnlyRow label="Operator" value={fr24Data.operator || "-"} />
+            <ReadOnlyRow label="Operator" value={fr24Data.operator} />
           )}
           {fr24Found && fr24TypeInfo && (
             <>

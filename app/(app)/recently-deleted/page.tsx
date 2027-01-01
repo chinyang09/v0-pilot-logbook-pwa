@@ -84,6 +84,7 @@ import {
   retentionLabel,
 } from "@/lib/utils/retention"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /** One deleted thing, flattened so the page can treat all four the same. */
 type Binned = {
@@ -466,7 +467,7 @@ export default function RecentlyDeletedPage() {
                             className={cn(
                               "relative cursor-pointer bg-card press-card py-0 transition-colors",
                               // Lit only where the panel beside the list shows it.
-                              isDesktop && selectedId === binKey(row) && "bg-primary/10"
+                              isDesktop && selectedId === binKey(row) && SELECTED_ROW
                             )}
                           >
                             <CardContent className="px-3 py-1">

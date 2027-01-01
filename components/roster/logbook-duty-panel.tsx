@@ -99,7 +99,7 @@ export function LogbookDutyPanel({ selection }: { selection: string }) {
     if (isLoading) return <PanelLoading />;
     return (
       <PanelMessage
-        title="Duty not found"
+        title="Duty Not Found"
         description="Deleted, or not synced to this device yet."
       />
     );

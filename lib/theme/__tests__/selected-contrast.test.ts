@@ -61,7 +61,7 @@ describe("quiet words on a raised surface and on a lit row", () => {
           expect(contrast(mix(muted, percent("on-surface-muted"), face), face), `muted ${at}`).toBeGreaterThanOrEqual(4.5)
         }
         // `on-selected`: the row open beside the list.
-        const lit = mix(card, 80, primary)
+        const lit = mix(card, percent("selected"), primary)
         expect(contrast(mix(foreground, percent("muted-foreground"), card), lit), `row ${at}`).toBeGreaterThanOrEqual(4.5)
       }
     })

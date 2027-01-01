@@ -58,7 +58,7 @@ export function CrewDetailPanel({ crewId, isNew = false, search, onUpdated, onCa
       dirty={isDirty}
       canSave={canSave}
       saving={isSaving}
-      status={canSave ? null : "A name is needed to save."}
+      status={canSave ? null : "Needs a name"}
       onSave={() => void form.handleSave()}
       unsaved={isDirty ? (isNew ? "New crew member" : crew?.name || "Crew member") : null}
       onKeep={

@@ -57,6 +57,7 @@ import {
   type FeedbackItem,
   type FeedbackKind,
 } from "@/lib/feedback/types"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 const NEW_SENTINEL = "__new__"
 
@@ -359,7 +360,7 @@ const FeedbackRow = memo(function FeedbackRow({
         // In a swipe row the divider is the row's (`separated`).
         !swipes && "row-divider",
         "relative flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
-        selected && "bg-primary/10",
+        selected && SELECTED_ROW,
       )}
     >
       <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />

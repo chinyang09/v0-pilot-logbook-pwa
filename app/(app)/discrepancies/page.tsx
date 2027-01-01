@@ -80,6 +80,7 @@ import { showToast } from "@/lib/utils/undo-toast"
 import { recalculateStoredFlight } from "@/lib/utils/recalculate-stored-flight"
 import { nonPicPfRoleOf, reconcilePilotRole } from "@/lib/utils/roster/pilot-role"
 import type { FlightLog } from "@/types/entities/flight.types"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /**
  * Three tabs, not four. The page holds two kinds of thing, each with an open
@@ -475,7 +476,7 @@ export default function DiscrepanciesPage() {
                       type="button"
                       onClick={() => openFlight(s.flight)}
                       aria-current={(isDesktop && s.flight.id === selectedFlightId) || undefined}
-                      className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && s.flight.id === selectedFlightId && "bg-primary/10")}
+                      className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && s.flight.id === selectedFlightId && SELECTED_ROW)}
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
@@ -509,7 +510,7 @@ export default function DiscrepanciesPage() {
                         type="button"
                         onClick={() => openFlight(f)}
                         aria-current={(isDesktop && f.id === selectedFlightId) || undefined}
-                        className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && f.id === selectedFlightId && "bg-primary/10")}
+                        className={cn("flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors", isDesktop && f.id === selectedFlightId && SELECTED_ROW)}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-medium leading-snug text-foreground">

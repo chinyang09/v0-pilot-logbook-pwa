@@ -337,7 +337,7 @@ export function TimePicker({
                   onClick={() => typed(k)}
                   disabled={k === "back" ? slots === "––––" : digits !== null && typeDigit(digits, k) === null}
                   aria-label={k === "back" ? "Delete" : k}
-                  className="flex h-12 items-center justify-center rounded-full text-xl font-medium tabular-nums text-foreground transition-opacity control-surface disabled:opacity-40"
+                  className="flex h-12 items-center justify-center rounded-full text-xl font-medium tabular-nums text-foreground transition-opacity control-surface disabled:opacity-50"
                 >
                   {k === "back" ? <Delete className="size-5" /> : k}
                 </button>
@@ -416,7 +416,7 @@ export function TimePicker({
             type="button"
             disabled={!canSave}
             onClick={goOn}
-            className="h-11 w-full rounded-full text-sm font-semibold control-surface control-surface-primary disabled:opacity-40"
+            className="h-11 w-full rounded-full text-sm font-semibold control-surface control-surface-primary disabled:opacity-50"
           >
             {next ? `Next: ${next.label}` : "Save"}
           </button>

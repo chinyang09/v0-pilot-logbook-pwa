@@ -178,7 +178,7 @@ export default function CurrenciesPage() {
           />
         )}
 
-        {section("Needs attention", attention)}
+        {section("Needs Attention", attention)}
         {section("Current", current)}
       </div>
 

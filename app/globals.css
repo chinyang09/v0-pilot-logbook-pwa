@@ -233,6 +233,7 @@ html.dark { color-scheme: dark; }
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-selected: var(--selected);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
@@ -1027,6 +1028,11 @@ textarea:focus-within {
   --menu-drop: none;
 }
 
+/* One tint for it in every list (`SELECTED_ROW`). */
+:root,
+.dark {
+  --selected: color-mix(in oklab, var(--card), var(--primary) 16%);
+}
 /* A row LIT as the one open beside it (the accent mixed into its card): its
    quiet words are a step up, or the month, the aeroplane and the crew were
    4.03:1 on the tint. */

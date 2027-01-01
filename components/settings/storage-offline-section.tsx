@@ -81,7 +81,7 @@ export function StorageOfflineSection() {
         <ValueRow
           label="Storage"
           description={kept}
-          value={storage?.usage != null ? megabytes(storage.usage) : "-"}
+          value={storage?.usage != null ? megabytes(storage.usage) : undefined}
         />
         <ValueRow
           label="Offline Photo Reading"
@@ -90,7 +90,7 @@ export function StorageOfflineSection() {
           }
           action={
             ocr === "ready" ? (
-              <span className="shrink-0 text-muted-foreground">Ready</span>
+              <span className="shrink-0 text-foreground">Ready</span>
             ) : ocr === "checking" ? (
               <span className="shrink-0 text-muted-foreground">…</span>
             ) : (
@@ -108,7 +108,7 @@ export function StorageOfflineSection() {
         <ValueRow
           label="Last Sync"
           description={describeSync(status, pending)}
-          value={lastSync === undefined ? "-" : lastSync === null ? "Never" : since(lastSync)}
+          value={lastSync === undefined ? undefined : lastSync === null ? "Never" : since(lastSync)}
         />
       </FormSection>
       {/* The windows `lib/db/housekeeping.ts` clears by, in the pilot's words. */}

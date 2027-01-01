@@ -95,9 +95,9 @@ function Body({ to, onClose }: { to: SendTo; onClose: () => void }) {
   }
 
   const row = (label: string, value: React.ReactNode) => (
-    <div className="row-divider flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+    <div className="row-divider flex min-h-14 items-center justify-between gap-4 px-4 py-2.5">
       <span className="shrink-0">{label}</span>
-      <span className="min-w-0 text-right tabular-nums text-muted-foreground">{value}</span>
+      <span className="min-w-0 text-right tabular-nums">{value}</span>
     </div>
   )
 

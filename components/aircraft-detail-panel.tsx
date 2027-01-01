@@ -166,7 +166,7 @@ export function AircraftDetailPanel({ aircraft, onUpdated }: AircraftDetailPanel
       canSave={canSave}
       saving={isSaving}
       error={problem}
-      status={canSave ? null : "A registration is needed to save."}
+      status={canSave ? null : "Needs a registration"}
       onSave={() => void handleSave()}
       unsaved={isDirty ? aircraft.registration || "Aircraft" : null}
       onKeep={write}

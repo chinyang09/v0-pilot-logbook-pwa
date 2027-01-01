@@ -108,11 +108,11 @@ export default function SummaryPage() {
     if (selectedId === UNSIGNED_KEY) return setDetailContent(<UnsignedPanel experience={experience} onOpenFlight={setSelectedId} />)
     if (selectedId.startsWith("type:")) {
       const type = experience.types.find((t) => t.type === selectedId.slice(5))
-      return setDetailContent(type ? <TypePanel key={type.type} type={type} period={resolved.columnLabel || "Last 12 Months"} /> : <PanelMessage title="Nothing on this type" description="No hours are logged on it any more." />)
+      return setDetailContent(type ? <TypePanel key={type.type} type={type} period={resolved.columnLabel || "Last 12 Months"} /> : <PanelMessage title="Nothing on This Type" description="No hours are logged on it any more." />)
     }
     if (selectedId.startsWith("year:")) {
       const year = experience.years.find((y) => y.span === selectedId.slice(5))
-      return setDetailContent(year ? <YearPanel key={year.span} year={year} onOpen={openSpan} /> : <PanelMessage title="Nothing that year" description="No flights are logged in it any more." />)
+      return setDetailContent(year ? <YearPanel key={year.span} year={year} onOpen={openSpan} /> : <PanelMessage title="Nothing That Year" description="No flights are logged in it any more." />)
     }
     if (selectedId.startsWith("before:")) {
       const entry = before.find((b) => b.id === selectedId.slice(7))
@@ -120,7 +120,7 @@ export default function SummaryPage() {
         entry ? (
           <BeforePanel key={entry.id} entry={entry} overlap={overlap} onSave={saveEntry} onCancelNew={() => setSelectedId(null)} onDelete={deleteEntry} />
         ) : (
-          <PanelMessage title="Not found" description="These hours were deleted, or have not synced to this device yet." />
+          <PanelMessage title="Not Found" description="These hours were deleted, or have not synced to this device yet." />
         ),
       )
     }

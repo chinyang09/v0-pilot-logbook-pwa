@@ -8,7 +8,8 @@
  */
 
 import * as React from "react"
-import { GripVertical, Plus, X } from "lucide-react"
+import { GripVertical, X } from "lucide-react"
+import { AddRow } from "@/components/ui/settings-row"
 import { Reorder, useDragControls } from "framer-motion"
 import { SPRING } from "@/lib/motion"
 import { FormSection } from "@/components/ui/form-section"
@@ -96,9 +97,7 @@ export function Frequencies({ note, route }: { note: BriefingNoteRecord | null |
           />
         ))}
       </Reorder.Group>
-      <button type="button" onClick={() => save([...itemsRef.current, { k: nextKey.current++, r: { fir: "", wp: "", freq: "" } }])} className="flex min-h-11 w-full items-center gap-2 px-4 text-[14px] text-primary">
-        <Plus className="h-4 w-4" /> Add Row
-      </button>
+      <AddRow label="Add Frequency" onClick={() => save([...itemsRef.current, { k: nextKey.current++, r: { fir: "", wp: "", freq: "" } }])} />
     </FormSection>
   )
 }

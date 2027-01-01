@@ -23,6 +23,7 @@ import { appConfirm } from "@/lib/utils/app-alert"
 import { formatDay } from "@/lib/utils/date"
 import { flightFieldLabel } from "@/lib/utils/field-labels"
 import { showToast, showUndoToast } from "@/lib/utils/undo-toast"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 
 /** `onOpen` heads it with the flight, where it is not already on that flight's own form. */
 export function AmendmentCard({ a, onOpen, selected }: { a: Amended; onOpen?: () => void; selected?: boolean }) {
@@ -71,7 +72,7 @@ export function AmendmentCard({ a, onOpen, selected }: { a: Amended; onOpen?: ()
   }
 
   return (
-    <div className={cn("row-divider", selected && "bg-primary/10")}>
+    <div className={cn("row-divider", selected && SELECTED_ROW)}>
       {onOpen && (
         <button type="button" onClick={onOpen} aria-current={selected || undefined} className="flex w-full items-center gap-3 px-4 pb-1 pt-3 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-snug">

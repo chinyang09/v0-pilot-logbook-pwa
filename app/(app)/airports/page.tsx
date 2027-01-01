@@ -47,6 +47,7 @@ import { lookupAirportOnline } from "@/lib/airports/online-lookup";
 import { lookupPatience } from "@/lib/lookup/patience";
 import { useAirportCode } from "@/hooks/use-airport-code";
 import { usePreferences } from "@/components/providers/preferences-provider";
+import { SELECTED_ROW } from "@/lib/utils/selected-row";
 
 // Memoized airport card to prevent unnecessary re-renders during virtualization
 interface AirportCardProps {
@@ -83,7 +84,7 @@ const AirportCard = memo(function AirportCard({
         // the gradient sat on the darker page background and recent airports
         // rendered a different shade from recent aircraft/crew.
         "w-full text-left rounded-[var(--tile-corner,1rem)] bg-card py-2.5 pl-4 pr-6 transition-colors press-card cursor-pointer",
-        isSelected && "on-selected bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)] hover:bg-[color-mix(in_oklab,var(--card),var(--primary)_20%)]",
+        isSelected && SELECTED_ROW,
         otherEnd && "opacity-55"
       )}
     >

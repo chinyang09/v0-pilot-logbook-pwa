@@ -240,7 +240,7 @@ function OwnNoteFor({ e, row, label, closed }: { e: End; row: ProcedureRow; labe
   const add = row === named && planned && !other ? addForRunway(text, planned, plannedName, e.sameEnd) : null
   return (
     <div className="mt-1.5 space-y-1.5">
-      <NoteText label={`${label} note`} value={text} placeholder={`Add ${label === "STAR" || label === "SID" ? `your ${label}` : label.toLowerCase()} note`} onCommit={(t) => e.save(row, "sector", t)} runway={runway} runways={{ ends: e.ends, others: END_ROWS[e.end].map(e.noteOf) }} taxi={row === "taxiOut" || row === "taxiIn"} closed={closed} />
+      <NoteText label={`${label} note`} value={text} placeholder="Add" onCommit={(t) => e.save(row, "sector", t)} runway={runway} runways={{ ends: e.ends, others: END_ROWS[e.end].map(e.noteOf) }} taxi={row === "taxiOut" || row === "taxiIn"} closed={closed} />
       {plan === "differs" && (
         <p className="text-[13px] font-medium text-status-warning">
           OFP has {plannedName} for {planned}

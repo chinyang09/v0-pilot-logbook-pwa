@@ -1727,7 +1727,7 @@ function OooiNow({ brief, i }: { brief: FlightBrief; i: number }) {
               }
             }}
             className={cn(
-              "control-surface flex h-11 flex-col items-center justify-center gap-1 rounded-xl transition-opacity disabled:opacity-60",
+              "control-surface flex h-11 flex-col items-center justify-center gap-1 rounded-xl transition-opacity disabled:opacity-50",
               k === next && "ring-1 ring-inset ring-primary/60",
             )}
           >
@@ -1769,7 +1769,7 @@ function WhoFlies({ f }: { f: FlightLog }) {
   const flying = asked ?? f.pilotFlying ?? false
   return (
     <div className="mt-2 flex items-center justify-between gap-4">
-      <span className="text-[13px] text-muted-foreground">Pilot flying</span>
+      <span className="text-[13px] text-muted-foreground">Pilot Flying</span>
       <div className="w-28 shrink-0">
         <SegmentedTabs
           tabs={PF_PM}

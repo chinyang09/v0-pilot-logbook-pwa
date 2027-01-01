@@ -111,7 +111,7 @@ function AddWidget() {
           ),
         )
       }}
-      className="control-surface flex h-11 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-sm font-semibold text-foreground disabled:opacity-40"
+      className="control-surface flex h-11 items-center gap-1.5 rounded-full pl-3.5 pr-4 text-sm font-semibold text-foreground disabled:opacity-50"
     >
       <Plus className="h-[18px] w-[18px]" />
       Add Widget

@@ -92,7 +92,8 @@ function listenOutside() {
   document.addEventListener(
     "click",
     (e) => {
-      if (!swallowClick) return
+      // A click from the keyboard belongs to no press.
+      if (!swallowClick || e.detail === 0) return
       swallowClick = false
       e.stopPropagation()
       e.preventDefault()
@@ -256,6 +257,10 @@ function SwipeActionButton({
         if (!onLift || !pressed || action.disabled) return
         e.stopPropagation()
         haptic("tick")
+        // The press's own click is still to come, and lands on whatever has
+        // moved under the finger by then: an approach cleared off the flight
+        // form added another, its row gone and Add Approach in its place.
+        swallowClick = true
         action.onClick(e.currentTarget.getBoundingClientRect())
         onClose()
       }}

@@ -546,10 +546,10 @@ export function SignatureCanvas({
                   value={licenseInput}
                   onChange={(e) => setLicenseInput(e.target.value)}
                   disabled={disabled}
-                  className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-right text-muted-foreground shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+                  className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-right text-foreground shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
                 />
               ) : (
-                <span className="ml-auto min-w-0 truncate text-muted-foreground">{selectedCrew.licenseNumber}</span>
+                <span className="ml-auto min-w-0 truncate text-foreground">{selectedCrew.licenseNumber}</span>
               )}
             </div>
           )}
