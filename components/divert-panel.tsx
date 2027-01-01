@@ -19,7 +19,7 @@ import { ChevronRight, Undo2 } from "lucide-react"
 import { AirportMatches } from "@/components/airport-field"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
 import { FormSection } from "@/components/ui/form-section"
-import { SettingsRow, ToggleRow } from "@/components/ui/settings-row"
+import { ReadOnlyRow, SettingsRow, ToggleRow } from "@/components/ui/settings-row"
 import { TimeRow } from "@/components/ui/time-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
@@ -34,6 +34,7 @@ import { useCheckTimes } from "@/hooks/use-check-times"
 import { flightInstantMs } from "@/lib/airports/code-changes"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { cn } from "@/lib/utils"
+import { SELECTED_ROW } from "@/lib/utils/selected-row"
 import { formatDay } from "@/lib/utils/date"
 import { greatCircleNm } from "@/lib/utils/geo"
 import { hasCoordinates } from "@/lib/utils/flight-calculations"
@@ -224,8 +225,8 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
                   setQuery("")
                 }}
                 className={cn(
-                  "row-divider flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
-                  on && "bg-primary/10",
+                  "row-divider flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
+                  on && SELECTED_ROW,
                 )}
               >
                 <span className={cn("w-14 shrink-0 text-[15px] font-semibold", on ? "text-primary" : "text-foreground")}>{short(o.icao, a?.iata)}</span>
@@ -280,15 +281,15 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
 
       {duty && (
         <FormSection title={addsLeg || onward ? "Duty With This Leg" : "Duty"}>
-          <DutyRow label="Sectors" value={String(duty.sectors)} />
-          <DutyRow
+          <ReadOnlyRow label="Sectors" value={String(duty.sectors)} />
+          <ReadOnlyRow
             label="FDP"
             value={`${formatDutyClock(duty.fdpMin)} of ${formatDutyClock(duty.maxMin)}`}
             sub={left < 0 ? `${formatDutyClock(-left)} past the maximum` : `${formatDutyClock(left)} to spare`}
-            tone={left < 0 ? "fail" : left < 60 ? "caution" : undefined}
+            tone={left < 0 ? "over" : left < 60 ? "near" : null}
           />
           {/* On the clock of the expected times above it, that it is read against. */}
-          <DutyRow label="Latest In" value={formatInstant(duty.latestMs, preferences.display)} />
+          <ReadOnlyRow label="Latest In" value={formatInstant(duty.latestMs, preferences.display)} />
         </FormSection>
       )}
 
@@ -298,18 +299,5 @@ function DivertForm({ flight, onDone, onOpenFlight }: { flight: FlightLog; onDon
         </ActionStack>
       )}
     </DetailFormPanel>
-  )
-}
-
-export function DutyRow({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "fail" | "caution" }) {
-  const ink = tone === "fail" ? "text-destructive" : tone === "caution" ? "text-status-warning" : "text-foreground"
-  return (
-    <div className="row-divider flex items-center justify-between gap-3 px-4 py-3">
-      <span className="text-foreground">{label}</span>
-      <span className="text-right">
-        <span className={cn("block font-semibold tabular-nums", ink)}>{value}</span>
-        {sub && <span className={cn("block text-xs tabular-nums", tone ? ink : "text-muted-foreground")}>{sub}</span>}
-      </span>
-    </div>
   )
 }

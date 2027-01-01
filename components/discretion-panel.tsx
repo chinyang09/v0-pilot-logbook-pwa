@@ -13,9 +13,8 @@ import { useMemo, useState } from "react"
 import { Share, Trash2 } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { DetailFormPanel } from "@/components/ui/detail-form-panel"
-import { DutyRow } from "@/components/divert-panel"
 import { FormSection } from "@/components/ui/form-section"
-import { SelectRow, SettingsRow } from "@/components/ui/settings-row"
+import { ReadOnlyRow, SelectRow, SettingsRow } from "@/components/ui/settings-row"
 import { PanelLoading, PanelMessage } from "@/components/ui/page-loading"
 import { usePreferences } from "@/components/providers/preferences-provider"
 import { useFDPData } from "@/hooks/data/use-fdp-data"
@@ -130,19 +129,19 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
       onCancel={onDone}
     >
       <FormSection title={kind === "fdp" ? "FDP" : "Rest Before the Duty"}>
-        <DutyRow label={kind === "fdp" ? (flying ? "FDP So Far" : "FDP") : "Rest"} value={span(actualMin)} sub={`${kind === "fdp" ? "Maximum" : "Minimum"} ${span(limitMin)}`} />
-        <DutyRow
+        <ReadOnlyRow label={kind === "fdp" ? (flying ? "FDP So Far" : "FDP") : "Rest"} value={span(actualMin)} sub={`${kind === "fdp" ? "Maximum" : "Minimum"} ${span(limitMin)}`} />
+        <ReadOnlyRow
           label={kind === "fdp" ? "Extended By" : "Reduced By"}
           value={over > 0 ? span(over) : "0:00"}
           sub={over > cap ? `More than the ${span(cap)} the commander may use` : `Of ${span(cap)} · para ${kind === "fdp" ? "13" : "3(2)"}`}
-          tone={over > cap ? "fail" : over > 0 ? "caution" : undefined}
+          tone={over > cap ? "over" : over > 0 ? "near" : null}
         />
         {/* While it is still being flown: how late it may now run. */}
-        {flying && block.fdpLimitMs !== null && <DutyRow label="Latest IN" value={clock(block.fdpLimitMs + cap * MIN)} sub={`Without it ${clock(block.fdpLimitMs)}`} />}
+        {flying && block.fdpLimitMs !== null && <ReadOnlyRow label="Latest IN" value={clock(block.fdpLimitMs + cap * MIN)} sub={`Without it ${clock(block.fdpLimitMs)}`} />}
       </FormSection>
 
       <FormSection title="Report">
-        {holder.picName && <DutyRow label="Commander" value={holder.picName === "Self" ? "You" : holder.picName} />}
+        {holder.picName && <ReadOnlyRow label="Commander" value={holder.picName === "Self" ? "You" : holder.picName} />}
         <SelectRow label="Reason" value={reason} onValueChange={(r) => setDraft((d) => ({ ...d, reason: r }))} options={reasonOptions(reason)} />
         <SettingsRow label="Details" value={note} onChange={(v) => setDraft((d) => ({ ...d, note: v }))} placeholder="Optional" />
       </FormSection>

@@ -129,7 +129,7 @@ export function ImportStatusDialog({
                     ? "Import Complete"
                     : "Import"}
             </DialogTitle>
-            <DialogDescription className="truncate text-xs">
+            <DialogDescription className={cn("text-xs", progress && "truncate")}>
               {progress
                 ? progress.stage
                 : asking

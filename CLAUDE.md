@@ -5663,7 +5663,7 @@ identical:
   | | |
   |---|---|
   | `FormSection` (`components/ui/form-section.tsx`) | the group (`.tile-group`), its caption OUTSIDE it, 13px in Title Case, never capitals; an `action` at the caption's end |
-  | a value | INK, entered or only read (`ReadOnlyRow`, `ValueRow`); muted is a hint, or "—" for one not known. One more of a list is `AddRow`, the whole row the button |
+  | a value | INK, entered or only read (`ReadOnlyRow`, `ValueRow`); muted is a hint, or "—" for one not known, or "Select" for a choice not made (`SelectRow`). `ReadOnlyRow` is the ONE row of a fact: `sub` is what it is read against, `tone` (`near` / `over`) its state; Divert, Cancelled, the discretion form, the FDP page and Send to Sign had a copy each, bold, 46px, the red another red. One more of a list is `AddRow`, the whole row the button |
   | the row open beside its list | one tint in every list: `SELECTED_ROW` (`bg-selected`, `.on-selected`); it was 20% of the accent on a card and 10% on a row (2 Jan 2027) |
   | not available | `disabled:opacity-50`, everywhere |
   | its height | 56px and the gap, whatever is in it: a switch row is `py-3.5`, a 36px button in a row takes `-my-1.5` (1 Jan 2027: 52, 56, 60 and 68 stood in one list) |
@@ -7357,7 +7357,7 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   para 4 needs a disruptive duty AHEAD, and there is none), then runs on,
   faded at the edge of what is drawn. The pointer reads it as a rest with no
   next duty; a tap opens "Rest After the Last Duty".
-- **A tapped duty or rest expands IN PLACE under the chart** — sign-on,
+- **A tapped duty or rest expands IN PLACE under the chart**, over the findings (under them a phone had it off the screen: the tap did nothing, 1 Jan 2027); a finding tapped with the chart scrolled away brings it back — sign-on,
   sign-off, FDP against its maximum, latest sign-off, sectors; a rest's length,
   minimum and when it ends, and the duties before and after it — an exception
   to Main / Detail, because the FDP page gives the detail panel to the Quick
@@ -9635,6 +9635,9 @@ When making changes, be aware of these high-impact files:
 - Do not turn `ignoreBuildErrors` back on, write `latest` for a dependency's version, or leave work running after a route has answered but through `after()`
 - Do not mute a fact because it cannot be edited, write a selected row's tint by hand (`SELECTED_ROW`), or draw an "Add …" row of your own (`AddRow`)
 - Do not let an action that fires on the lift leave its click behind: what it removed has moved, and the click lands on its neighbour (`swallowClick`)
+- Do not write a read-only row of your own, or leave a choice not made blank; do not name a role by its stored word ("PICUS"): `roleLabel`
+- Do not tell a pilot on a phone to use a + the panel covers: a "Not Found" carries the button; and a missing flight has no title and no camera in the bar (`drawn`, `flight-form.tsx`)
+- Do not stop the FDP timeline on the whole pixel a tap's scroll ends at (`goalRef`): "8 Dec" stood at 2350Z on the 7th
 - Do not write an `active:bg-…` of your own — the base rule, `press-tint`, `press-card`, `press-fade`; and do not put the base rule in `:where`, where Tailwind's button reset beats it
 - Do not put `onClick` on a `SwipeableCard` with no button inside it without `openLabel`
 - Do not wait for a panel on a sheet: `PanelLoading` and `PanelMessage` stand on the flat ground every panel has

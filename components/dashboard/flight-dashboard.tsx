@@ -1253,7 +1253,11 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
           Add Widget and Done (it is not used while arranging, and the chips
           no longer cover a place a tile could go); the timeline stays mounted
           under them, keeping its place. */}
-      <div data-deck-head className="sticky top-[calc(var(--chrome-top)+1rem)] z-[6] -mx-1.5 bg-background px-1.5 pb-2">
+      {/* Arranging, its own gap under it is left open: a top tile's − and frame stand in it. */}
+      <div
+        data-deck-head
+        className={cn("sticky top-[calc(var(--chrome-top)+1rem)] z-[6] -mx-1.5 bg-background px-1.5 pb-2", arranging && "[clip-path:inset(-10rem_0_0.5rem_0)]")}
+      >
         <div className={arranging ? "invisible" : undefined} aria-hidden={arranging || undefined}>
       <DeckTimeline
         blocks={deckBlocks}

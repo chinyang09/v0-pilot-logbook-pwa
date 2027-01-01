@@ -444,6 +444,8 @@ export default function AirportsPage() {
   // on mobile), data-driven re-syncs must not clobber the in-progress entry —
   // but a user changing the selection ends create mode (see aircraft page).
   const { creatingRef, creating, setCreating } = useCreating();
+  /** Opens the new airport form: made further down, after what the panel needs. */
+  const addRef = useRef<(code: string) => void>(() => {});
 
   const syncDetailPanel = useCallback(() => {
     if (hiddenRef.current) return;
@@ -484,6 +486,7 @@ export default function AirportsPage() {
         <AirportDetailPanel
           icao={openIcao}
           onBack={() => setSelectedAirportIcao(null)}
+          onAdd={(code) => addRef.current(code)}
           onToggleFavorite={(ic) =>
             mutateAirports((prev) =>
               prev.map((a) => (a.icao === ic ? toggledFavorite(a) : a))
@@ -592,11 +595,11 @@ export default function AirportsPage() {
     if (airport) mutateAirports((prev) => [...prev, toAirportListRow(airport)]);
   }, [mutateAirports]);
 
-  const openCreatePanel = useCallback(() => {
+  const openCreatePanel = useCallback((code?: string) => {
     setCreating({ sel: selectedAirportIcao ?? null });
     setDetailContent(
       <AirportNewForm
-        prefilledCode={searchQuery}
+        prefilledCode={code ?? searchQuery}
         isDetailPanel
         onSave={async (icao) => {
           setCreating(false);
@@ -631,17 +634,20 @@ export default function AirportsPage() {
     );
   }, [searchQuery, selectedAirportIcao, mutateAirports, listNew, setDetailContent, setSelectedAirportIcao, setCreating]);
 
-  const handleAddClick = useCallback(() => {
+  const handleAddClick = useCallback((code?: string) => {
     if (fieldType) {
       // Picker flow (choosing for a flight) keeps the full-page route.
       router.push(addAirportUrl);
       return;
     }
     // Create from state on both viewports — instant, no route mount.
-    openCreatePanel();
+    openCreatePanel(code);
     if (isDesktop) showDetailPanel();
     else setSelectedAirportIcao(NEW_SENTINEL);
   }, [isDesktop, fieldType, router, addAirportUrl, openCreatePanel, setSelectedAirportIcao]);
+  useEffect(() => {
+    addRef.current = handleAddClick;
+  }, [handleAddClick]);
 
   // Prefetch the standalone create route so the mobile [+] navigation is as
   // snappy as opening a card (no RSC fetch on tap).
@@ -674,7 +680,7 @@ export default function AirportsPage() {
         onChange={setSearchQuery}
         placeholder="Search airports…"
       />
-      <HeaderIconButton ariaLabel="Add airport" onClick={handleAddClick}>
+      <HeaderIconButton ariaLabel="Add airport" onClick={() => handleAddClick()}>
         <Plus className="h-5 w-5" />
       </HeaderIconButton>
     </>
@@ -759,7 +765,7 @@ export default function AirportsPage() {
                     <p className="text-sm text-muted-foreground max-w-xs">
                       The airport database couldn&apos;t be loaded. It will be set up the next time the app is online.
                     </p>
-                    <Button variant="outline" size="sm" onClick={handleAddClick}>
+                    <Button variant="outline" size="sm" onClick={() => handleAddClick()}>
                       <Plus className="h-4 w-4 mr-1" />
                       Add Airport
                     </Button>
@@ -812,7 +818,7 @@ export default function AirportsPage() {
                     title="No Airport Match"
                     description={`Nothing found for “${debouncedSearchQuery.trim()}”`}
                     action={
-                      <Button variant="outline" size="sm" onClick={handleAddClick}>
+                      <Button variant="outline" size="sm" onClick={() => handleAddClick()}>
                         <Plus className="mr-1 h-4 w-4" /> Add Airport
                       </Button>
                     }

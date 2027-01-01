@@ -230,22 +230,29 @@ export function SelectRow<T extends string>({
       <RowLabel label={label} description={description} disabled={disabled} wraps />
       <span className="flex min-w-0 max-w-[55%] shrink items-center max-[350px]:max-w-[60%] max-[350px]:shrink-0 gap-1 text-muted-foreground">
         {/* What is chosen is a VALUE, in ink, as what is typed is; only a hint is quiet. */}
-        <span className={cn("truncate", !disabled && "text-foreground")}>{selected?.label ?? ""}</span>
+        <span className={cn("truncate", !disabled && selected?.label && "text-foreground")}>{selected?.label || "Select"}</span>
         <ChevronsUpDown className="h-4 w-4 shrink-0" aria-hidden />
       </span>
     </ChoicePicker>
   )
 }
 
+/** How a fact stands against its limit: `near` is attention, `over` past it. */
+export type RowTone = "over" | "near"
+const TONE_INK: Record<RowTone, string> = { over: "text-status-error", near: "text-status-warning" }
+
 /**
- * A read-only row for display-only fields. Alias for SettingsRow with readOnly=true.
+ * A fact: in ink, as a value that was entered is. Muted is for a hint, and for
+ * one not known ("—"). `sub` is what it is read against, under it.
  */
-/** A fact: in ink, as a value that was entered is. Muted is for a hint, and for one not known ("—"). */
-export function ReadOnlyRow({ label, value, over = false }: { label: string; value?: string | null; /** Past its limit. */ over?: boolean }) {
+export function ReadOnlyRow({ label, value, sub, tone }: { label: string; value?: string | null; sub?: string; tone?: RowTone | null }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-4 row-divider">
+    <div className={cn("flex min-h-14 items-center justify-between gap-3 px-4 row-divider", sub ? "py-2.5" : "py-4")}>
       <span className="shrink-0 text-foreground">{label}</span>
-      <span className={cn("min-w-0 text-right tabular-nums", over ? "font-medium text-status-error" : value ? "text-foreground" : "text-muted-foreground")}>{value || "—"}</span>
+      <span className="min-w-0 text-right tabular-nums">
+        <span className={cn(sub && "block", tone ? cn("font-medium", TONE_INK[tone]) : value ? "text-foreground" : "text-muted-foreground")}>{value || "—"}</span>
+        {sub && <span className={cn("block text-xs", tone ? TONE_INK[tone] : "text-muted-foreground")}>{sub}</span>}
+      </span>
     </div>
   )
 }

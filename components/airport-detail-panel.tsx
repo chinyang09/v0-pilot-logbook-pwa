@@ -5,6 +5,7 @@ import { PanelMessage } from "@/components/ui/page-loading"
 import { Star } from "lucide-react"
 import { ReadingPanel } from "@/components/ui/detail-form-panel"
 import { countryName } from "@/lib/utils/country-name"
+import { Button } from "@/components/ui/button"
 import { FormSection } from "@/components/ui/form-section"
 import { ReadOnlyRow } from "@/components/ui/settings-row"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
@@ -33,6 +34,8 @@ interface AirportDetailPanelProps {
   onBack?: () => void
   /** Lets the parent list keep its own favorite state in sync after a toggle. */
   onToggleFavorite?: (icao: string) => void
+  /** Opens the form for one this device does not have, its code in it. */
+  onAdd?: (icao: string) => void
 }
 
 /** "01:10 PM (UTC+8)" — the clock there now. */
@@ -108,7 +111,7 @@ function RunwaySection({ icao, now }: { icao: string; now: number }) {
  * a zone and coordinates — everything a pilot asks of an airport was on the
  * Flight Deck and only while a duty went there (the audit, 25 Dec 2026).
  */
-export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDetailPanelProps) {
+export function AirportDetailPanel({ icao, onBack, onToggleFavorite, onAdd }: AirportDetailPanelProps) {
   const [airport, setAirport] = useState<Airport | null>(null)
   const { short } = useAirportCode()
   const [isLoading, setIsLoading] = useState(true)
@@ -157,8 +160,14 @@ export function AirportDetailPanel({ icao, onBack, onToggleFavorite }: AirportDe
     return (
       <PanelMessage
         title={`${short(icao.toUpperCase())} Not Found`}
-        description="Not on this device. Add it with +."
-      />
+        description="Not on this device."
+      >
+        {onAdd && (
+          <Button variant="secondary" onClick={() => onAdd(icao.toUpperCase())}>
+            Add Airport
+          </Button>
+        )}
+      </PanelMessage>
     )
   }
 

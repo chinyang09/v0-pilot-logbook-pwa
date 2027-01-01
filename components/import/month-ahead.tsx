@@ -101,7 +101,7 @@ function MonthSection({ month: m, findings, lapses, failed, placeOf }: { month: 
       {m.overnight.length > 0 && <ReadOnlyRow label="Overnight" value={m.overnight.map(day).join(", ")} />}
       {m.newPlaces.length > 0 && <ReadOnlyRow label="First Time To" value={m.newPlaces.map((c) => whole(placeOf(c))).join(", ")} />}
       {m.newCrew.length > 0 && <ReadOnlyRow label="First Time With" value={someOf(m.newCrew.map(whole))} />}
-      {t && <ReadOnlyRow label="Closest Limit" value={`${t.limit.label} ${duration(t.limit.usedMinutes)}/${duration(t.limit.limitMinutes)} · ${whole(formatDayAt(t.atMs, HOME_ZONE, short))}`} over={t.limit.state === "fail"} />}
+      {t && <ReadOnlyRow label="Closest Limit" value={`${t.limit.label} ${duration(t.limit.usedMinutes)}/${duration(t.limit.limitMinutes)} · ${whole(formatDayAt(t.atMs, HOME_ZONE, short))}`} tone={t.limit.state === "fail" ? "over" : null} />}
       {lapses.map((l) => (
         <ReadOnlyRow key={l.id} label="Last Valid Day" value={`${l.name} · ${day(l.expiryDate)}`} />
       ))}
