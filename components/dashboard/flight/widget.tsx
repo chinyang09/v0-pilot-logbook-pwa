@@ -677,9 +677,16 @@ export function WidgetSheet({
     if (shownNow) {
       rideRef.current(RIDE_MS, "in")
     } else if (!active) {
-      rideRef.current(RIDE_MS, "out")
+      // A slide along the tab bar has taken the card away with its page.
+      const root = rootRef.current
+      const slid = !!document.querySelector("[data-tab-slide-sheet]")
+      if (slid && root) root.style.visibility = "hidden"
+      else rideRef.current(RIDE_MS, "out")
       const id = window.setTimeout(() => setLeftPage(true), RIDE_MS)
-      return () => window.clearTimeout(id)
+      return () => {
+        window.clearTimeout(id)
+        if (root) root.style.visibility = ""
+      }
     }
   }, [shownNow, active])
   // A flight opened from the card slides in OVER it on a phone, and the deck
@@ -951,6 +958,7 @@ export function WidgetSheet({
     // Leaving, it takes no taps: the page it led to is already under it.
     <div
       ref={rootRef}
+      data-deck-card
       className={cn(
         "fixed inset-0",
         under ? "z-[54]" : inRegion ? "z-[90]" : "z-[210]",

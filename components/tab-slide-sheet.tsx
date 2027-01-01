@@ -32,6 +32,13 @@
  * re-renders per frame: React mounts this once per slide, and the bar's
  * frame loop calls `moveTabSlide`, which writes the transforms and opacities.
  *
+ * The slide's item is what is ON SCREEN, whatever is mounted under it (the
+ * owner's video, 1 Jan 2027: a flight open over the logbook stood still, the
+ * tabs' icons drawn over it, while the hidden list moved): the phone's open
+ * detail, else the page — and with the Flight Deck its open card, which floats
+ * over the page. A page on no tab of the bar is not part of the carousel: it
+ * goes as the slide begins.
+ *
  * The blank sheet starts where the page's own sheet is (the owner, Dec 2026:
  * "either lower due to the title or higher due to header"). The bar's title —
  * and the page's large title — fade with the page.
@@ -102,6 +109,24 @@ const FADE_MS = 200
 
 const bell = (o: number) => Math.exp(-((o / BELL) ** 2))
 
+type Held = { el: HTMLElement; style: Partial<Record<"transform" | "opacity" | "transition" | "willChange" | "visibility", string>> }
+
+const hold = (el: HTMLElement): Held => ({
+  el,
+  style: { transform: el.style.transform, opacity: el.style.opacity, transition: el.style.transition, willChange: el.style.willChange },
+})
+const release = (held: readonly Held[]) => {
+  for (const { el, style } of held) Object.assign(el.style, style)
+}
+
+const isShown = (el: HTMLElement) => typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true })
+
+/** The phone's detail, where one is open over the page (desktop-layout.tsx). */
+function overlayOnShow(): HTMLElement | null {
+  const el = document.querySelector<HTMLElement>("[data-detail-overlay]:not([inert])")
+  return el && el.offsetWidth > 0 ? el : null
+}
+
 /** The page's box in the main panel that is on screen (`data-page-box`). */
 function pageOnShow(panel: Element): HTMLElement | null {
   for (const box of panel.querySelectorAll<HTMLElement>("[data-page-box]")) {
@@ -120,7 +145,7 @@ function pageOnShow(panel: Element): HTMLElement | null {
  * under it).
  */
 function settleSlide(
-  page: HTMLElement | null,
+  pages: readonly Held[],
   titles: readonly HTMLElement[],
   icons: readonly (HTMLDivElement | null)[],
   blank: HTMLDivElement | null,
@@ -129,7 +154,7 @@ function settleSlide(
   home: boolean,
 ) {
   const ease = `${SETTLE_MS}ms var(--panel-ease)`
-  if (page) {
+  for (const { el: page } of pages) {
     page.style.transition = `transform ${ease}, opacity ${ease}`
     if (home) {
       page.style.transform = "translate3d(0, 0, 0)"
@@ -156,10 +181,12 @@ export function TabSlideSheet() {
   const blankRef = useRef<HTMLDivElement>(null)
   const iconRefs = useRef<(HTMLDivElement | null)[]>([])
   const titleRef = useRef<HTMLElement[]>([])
-  /** The page that is the slide's own item, and what its style was. */
-  const pageRef = useRef<{ el: HTMLElement; style: { transform: string; opacity: string; transition: string; willChange: string } } | null>(null)
+  /** What moves as the slide's own item, and what its style was. */
+  const pageRef = useRef<Held[]>([])
+  /** What is only hidden for the slide: the tiles under the Flight Deck's card. */
+  const coveredRef = useRef<Held[]>([])
   /** Where the page's item is along the bar (it trails the lens), and when it was last drawn. */
-  const pageAt = useRef({ x: 0, t: 0 })
+  const pageAt = useRef({ x: 0, t: 0, gone: 0 })
   const pathname = usePathname()
 
   const placedFor = useRef(0)
@@ -172,15 +199,21 @@ export function TabSlideSheet() {
       const sheet = boxRef.current
       sheet.style.top = ""
       const root = sheet.parentElement
-      const panel = root?.parentElement
+      const overlay = overlayOnShow()
+      const panel = overlay ?? root?.parentElement
+      // The blank sheet is the ground the slide began on: a page with no sheet
+      // (a menu, a form) flashed a lighter one as the finger let go.
+      root?.toggleAttribute("data-slide-flat", document.documentElement.hasAttribute(overlay ? "data-flat-detail" : "data-flat-main"))
       const titles: HTMLElement[] = []
-      const cell = document.querySelector<HTMLElement>('[data-shell-header] [data-header-title][data-title-slot="main"]')
+      const cell = overlay
+        ? overlay.querySelector<HTMLElement>("[data-header-title]")
+        : document.querySelector<HTMLElement>('[data-shell-header] [data-header-title][data-title-slot="main"]')
       if (cell) titles.push(cell)
       if (panel) {
         for (const el of panel.querySelectorAll<HTMLElement>("[data-large-title]")) {
           // Not a heading the bar's copy stands in for (transparent then).
           if (el.style.opacity === "0") continue
-          if (typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true })) titles.push(el)
+          if (isShown(el)) titles.push(el)
         }
       }
       titleRef.current = titles
@@ -189,7 +222,7 @@ export function TabSlideSheet() {
         const barFoot = sheet.getBoundingClientRect().top
         for (const el of panel.querySelectorAll<HTMLElement>(".page-sheet")) {
           if (root.contains(el)) continue
-          if (typeof el.checkVisibility === "function" && !el.checkVisibility({ visibilityProperty: true })) continue
+          if (!isShown(el)) continue
           const top = el.getBoundingClientRect().top
           if (top > barFoot + 0.5 && top < box.bottom - 80) {
             sheet.style.top = `${top - box.top}px`
@@ -199,25 +232,19 @@ export function TabSlideSheet() {
       }
       // A slide begun while the last one was still letting go: that page's
       // style back first, or its moved state would be kept as its own.
-      const prior = pageRef.current
-      if (prior) Object.assign(prior.el.style, prior.style)
-      const page = panel ? pageOnShow(panel) : null
-      pageRef.current = page
-        ? {
-            el: page,
-            style: {
-              transform: page.style.transform,
-              opacity: page.style.opacity,
-              transition: page.style.transition,
-              willChange: page.style.willChange,
-            },
-          }
-        : null
-      if (page) {
-        page.style.transition = ""
-        page.style.willChange = "transform, opacity"
+      release(pageRef.current)
+      release(coveredRef.current)
+      const page = overlay ? overlay.querySelector<HTMLElement>("[data-detail-item]") : panel ? pageOnShow(panel) : null
+      const card = overlay ? null : document.querySelector<HTMLElement>("[data-deck-card]:not([inert])")
+      const grid = card && panel?.querySelector<HTMLElement>("[data-bento-scroll]")
+      pageRef.current = [page, card].filter((el) => !!el).map(hold)
+      coveredRef.current = grid ? [{ el: grid, style: { visibility: grid.style.visibility } }] : []
+      if (grid) grid.style.visibility = "hidden"
+      for (const { el } of pageRef.current) {
+        el.style.transition = ""
+        el.style.willChange = "transform, opacity"
       }
-      pageAt.current = { x: s.centres[s.origin] ?? x, t: 0 }
+      pageAt.current = { x: s.centres[s.origin] ?? x, t: 0, gone: 0 }
       if (blankRef.current) {
         blankRef.current.style.transition = ""
         blankRef.current.style.opacity = "0"
@@ -245,11 +272,12 @@ export function TabSlideSheet() {
       const dt = at.t ? Math.min(48, now - at.t) : 16
       at.t = now
       at.x += (x - at.x) * (1 - Math.exp(-dt / PAGE_LAG_MS))
-      const c0 = centres[origin] ?? at.x
-      const shown = bell((at.x - c0) / width)
-      const page = pageRef.current?.el
-      if (page) {
-        page.style.transform = `translate3d(${(-(at.x - c0) * TRAVEL).toFixed(1)}px, 0, 0)`
+      // On no tab: gone in the page's own time, wherever the finger goes.
+      if (origin < 0) at.gone += (1 - at.gone) * (1 - Math.exp(-dt / PAGE_LAG_MS))
+      const off = origin < 0 ? 0 : at.x - (centres[origin] ?? at.x)
+      const shown = bell(origin < 0 ? at.gone : off / width)
+      for (const { el: page } of pageRef.current) {
+        page.style.transform = `translate3d(${(-off * TRAVEL).toFixed(1)}px, 0, 0)`
         page.style.opacity = shown.toFixed(3)
       }
       for (const title of titleRef.current) {
@@ -279,7 +307,7 @@ export function TabSlideSheet() {
     centres.forEach((c, i) => {
       if (Math.abs(c - x) < Math.abs(centres[near] - x)) near = i
     })
-    settleSlide(pageRef.current?.el ?? null, titleRef.current, iconRefs.current, blankRef.current, origin, near, leaving.href === null)
+    settleSlide(pageRef.current, titleRef.current, iconRefs.current, blankRef.current, origin, near, leaving.href === null)
   }, [s, leaving])
 
   useEffect(() => {
@@ -287,10 +315,10 @@ export function TabSlideSheet() {
     const box = boxRef.current
     const titles = titleRef.current
     const restorePage = () => {
-      const held = pageRef.current
-      pageRef.current = null
-      if (!held) return
-      Object.assign(held.el.style, held.style)
+      release(pageRef.current)
+      release(coveredRef.current)
+      pageRef.current = []
+      coveredRef.current = []
     }
     const giveTitleBack = (ms: number) => {
       for (const title of titles) {
@@ -328,19 +356,20 @@ export function TabSlideSheet() {
   // A slide cut short by an unmount gives the page its style back.
   useEffect(
     () => () => {
-      const held = pageRef.current
-      pageRef.current = null
-      if (held) Object.assign(held.el.style, held.style)
+      release(pageRef.current)
+      release(coveredRef.current)
+      pageRef.current = []
+      coveredRef.current = []
     },
     [],
   )
 
   if (!s) return null
   return (
-    <div aria-hidden data-tab-slide-sheet className="pointer-events-none absolute inset-0 z-[90]">
+    <div aria-hidden data-tab-slide-sheet className="pointer-events-none absolute inset-0 z-[91]">
       <div key={s.id} ref={boxRef} className="absolute inset-x-0 bottom-0 top-[var(--chrome-top)] overflow-hidden">
         {/* The blank sheet, shown once the finger lets go over another tab. */}
-        <div ref={blankRef} className="page-sheet absolute inset-0" style={{ opacity: 0 }} />
+        <div ref={blankRef} className="tab-slide-blank page-sheet absolute inset-0" style={{ opacity: 0 }} />
         {s.tabs.map((tab, i) => (
           <div
             key={tab}

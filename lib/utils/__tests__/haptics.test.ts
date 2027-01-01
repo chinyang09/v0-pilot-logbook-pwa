@@ -48,9 +48,9 @@ describe("haptics", () => {
     const El = control()
     vi.stubGlobal("Element", El)
     press(new El())
-    expect(calls).toEqual([20])
+    expect(calls).toEqual([12])
     press(new El(), { during: () => h.haptic("tap") })
-    expect(calls).toEqual([20, 30])
+    expect(calls).toEqual([12, 16])
     press(new El(), { mouse: true })
     press({})
     expect(calls).toHaveLength(2)
@@ -63,7 +63,7 @@ describe("haptics", () => {
     vi.stubGlobal("Element", El)
     allowed = false
     press(new El(), { during: () => (h.haptic("tick"), (allowed = true)) })
-    expect(calls).toEqual([20])
+    expect(calls).toEqual([12])
   })
 
   it("follows the pilot's level, and never vibrates once off — but the test does", async () => {
@@ -71,9 +71,9 @@ describe("haptics", () => {
     h.haptic("tick")
     h.setHapticLevel("off")
     h.haptic("thud")
-    expect(calls).toEqual([30])
+    expect(calls).toEqual([24])
     h.testHaptic()
-    expect(calls[1]).toEqual([400, 300, 30])
-    expect((await load("nonsense")).hapticLevel()).toBe("medium")
+    expect(calls[1]).toEqual([400, 300, 12])
+    expect((await load("nonsense")).hapticLevel()).toBe("light")
   })
 })

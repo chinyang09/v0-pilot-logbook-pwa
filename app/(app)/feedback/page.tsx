@@ -550,19 +550,20 @@ function NewFeedbackPanel({
 
   const problem = feedbackProblem({ kind, area, title, details })
 
+  const written = (): FeedbackDraft => ({
+    id: newFeedbackId(),
+    kind,
+    area,
+    title: title.trim(),
+    details: details.trim(),
+    context,
+    writtenAt: Date.now(),
+  })
   const send = async () => {
     if (problem || saving) return
     setSaving(true)
     setError(null)
-    const draft: FeedbackDraft = {
-      id: newFeedbackId(),
-      kind,
-      area,
-      title: title.trim(),
-      details: details.trim(),
-      context,
-      writtenAt: Date.now(),
-    }
+    const draft = written()
     const outcome = await submitFeedback(userId, draft)
     setSaving(false)
     if (outcome === "rejected") {
@@ -583,6 +584,10 @@ function NewFeedbackPanel({
       onSave={() => void send()}
       onCancel={onCancel}
       saveLabel="Send"
+      unsaved={title.trim() || details.trim() ? "Report" : null}
+      onKeep={async () => {
+        if ((await submitFeedback(userId, written())) === "rejected") throw new Error("rejected")
+      }}
     >
       <FormSection title="Report">
         <SelectRow

@@ -114,7 +114,7 @@ import { PhotoTimesRow, usePhotoReader, type PhotoReadNotes } from "@/components
 import { askPhotoFor, onPhotoIntent, takePhotoIntent, type ReadPhoto } from "@/lib/ocr/photo-intent";
 import type { PhotoAbout } from "@/components/photo-review";
 import { photoFlight, photoSchedule } from "@/lib/utils/photo-flight";
-import { dateForOut, dateForRetime } from "@/lib/utils/flight-day";
+import { dateForOut, dateForRetime, expectedInMs } from "@/lib/utils/flight-day";
 import { COMPLETE_EARLY_MS, sectorStartMs } from "@/lib/utils/flight-to-complete";
 import { formatScheduledDuration } from "@/components/flight-card-body";
 import { checkOooi, type OooiField } from "@/lib/utils/oooi-sequence";
@@ -3406,6 +3406,7 @@ function FlightFormImpl({
           {runwayFor && (
             <RunwayChoice
               icao={formData.arrivalIcao || ""}
+              atMs={expectedInMs({ ...formData, date: formData.date || "" })}
               label={runwayFor === "new" ? "ILS" : "Runway"}
               onPick={(runway) => (runwayFor === "new" ? addApproach(runway) : updateApproach(runwayFor, { runway }))}
             />

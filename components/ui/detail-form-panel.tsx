@@ -70,12 +70,12 @@ export function DetailFormPanel({
   // kept current after each commit (not during render).
   const saveRef = useRef(onSave)
   const cancelRef = useRef(onCancel)
-  const leftRef = useRef<{ what: string; keep?: () => Promise<unknown> } | null>(null)
+  const leftRef = useRef<{ what: string; keep?: () => Promise<unknown>; send: boolean } | null>(null)
   const settledRef = useRef(false)
   useLayoutEffect(() => {
     saveRef.current = onSave
     cancelRef.current = onCancel
-    leftRef.current = unsaved ? { what: unsaved, keep: canSave ? onKeep : undefined } : null
+    leftRef.current = unsaved ? { what: unsaved, keep: canSave ? onKeep : undefined, send: saveLabel === "Send" } : null
     // Saved or cancelled is settled, until it failed or there is something new.
     if (!dirty || error) settledRef.current = false
   })
@@ -83,8 +83,9 @@ export function DetailFormPanel({
     () => () => {
       const left = leftRef.current
       if (!left || settledRef.current) return
-      if (left.keep) showActionToast(`${left.what} not saved`, "Save", left.keep, "Couldn’t save it")
-      else showToast(`${left.what} not saved`)
+      const said = `${left.what} not ${left.send ? "sent" : "saved"}`
+      if (left.keep) showActionToast(said, left.send ? "Send" : "Save", left.keep, left.send ? "Couldn’t send it" : "Couldn’t save it")
+      else showToast(said)
     },
     [],
   )

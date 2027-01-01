@@ -2097,7 +2097,8 @@ SIGNATURE, then CREW, TIME, LANDINGS (with Holds and IPC / ICC), REMARKS.
 - **The runway is a tap** (`RunwayChoice`, `runwayEnds`): the arrival airport's
   own ends, off the geometry the device keeps. On a leg this pilot flew with no
   approach yet a tap writes the ILS and its runway; on one added with its
-  runway blank, the runway. An airport it does not know: typed, as before.
+  runway blank, the runway. An airport it does not know: typed, as before. One
+  shut as the flight landed (`useRunwaysShut`) is struck through, still a tap.
 - **The signature is a row**, not a section to open first. It keeps the figures
   it was put to (`FlightSignature.certified`, `lib/utils/signed-figures.ts`, 27
   Dec 2026: of the owner's 33 signed sectors eight had their number, times or PF
@@ -4137,10 +4138,11 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
 - **Why nothing was felt** (31 Dec 2026, the owner's second report; read off
   Chromium's and Android's own source). The page can only ask for LENGTH: one
   pulse at the phone's default strength, tagged as MEDIA. A Pixel's motor takes
-  6–8 ms to start and turns about once every 6 ms, so 14 ms was two turns. At
-  30 / 45 / 70 it was felt, "a tad too much and strong as compared to a tick"
-  (1 Jan 2027): those are Strong now, Medium is 20 / 30 / 45 and Light 14 / 20 / 30.
-  Under 50 ms a tick stays the Pixel's short effect.
+  6–8 ms to start and turns about once every 6 ms; 6 was not felt. At
+  30 / 45 / 70 it was felt, "a tad too much", then "I want the shortest vibration
+  for the tick and strength be the least" (1 Jan 2027). A pulse this short never
+  reaches full swing, so the shortest IS the weakest: Light, the DEFAULT, is
+  12 / 16 / 24, Medium 16 / 22 / 32, Strong 24 / 34 / 50.
 - **The phone can refuse, and does not say so** (`vibrate()` still answers
   true): ringer on Silent (Chrome's rule: a native app still ticks), Battery
   Saver, Media vibration off. So Settings › Display Options › On This Device has
@@ -5463,6 +5465,14 @@ off the owner's recording: 49px behind at 600px/s —, kept between the first
   menu), so holding a tab and letting go did nothing (the owner's video, Dec
   2026). A plain tap never starts the slide (10px slop), and
   a capture-phase guard swallows the drag's synthesised click.
+  **What slides is what is ON SCREEN** (1 Jan 2027, the owner's video: with a
+  flight open the form stood still, the icons drawn over it, while the list
+  under it moved, and on release the form came back over the next page): the
+  phone's open detail (`[data-detail-item]` in `[data-detail-overlay]`), else
+  the page, with the Flight Deck's open card beside it (`[data-deck-card]`, the
+  tiles under it hidden). A page on no tab of the bar goes as the slide begins.
+  The blank sheet is the ground it began on (`data-slide-flat`): a menu or a
+  form has no sheet, and flashed a lighter one.
 - **A TAP crossfades the highlight, IN PLACE, from the PRESS** (`BarHighlight`,
   measured off the owner's video, Dec 2026): on the press a faint capsule
   grows in on the pressed tab at 70% of it (`PRESS_SCALE`, 110ms; on the tab
@@ -6195,6 +6205,8 @@ without asking: the page they were on BEFORE opening Feedback
 (`NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA`), the user agent, the screen, installed
 or not.
 
+- **Left half written, it says so**: "Report not sent · Send" (`DetailFormPanel`'s
+  `unsaved` / `onKeep`), as a form with a Save does.
 - **Written offline, sent later.** A report the server cannot take now
   (offline, 5xx) waits in a per-pilot OUTBOX in localStorage and goes on the
   next `online`, app start or Feedback visit (`flushOutbox`, one at a time).
@@ -8190,6 +8202,10 @@ improvements, 2 cuts). What a new surface owes:
   (`bg-secondary/50`) 80ms after touch-down (a scroll never flashes it), kept
   ~140ms after a quick tap so it is seen, and under a hold a 98% ease from
   150ms (`.logbook-card-press`). Written onto the DOM, never into state.
+- **A lit tab is not always the page on screen**: Logbook is lit on Currencies,
+  FDP and Discrepancies, Flight Deck on the Summary. A tap there GOES to it
+  (`atHome`, nav-pill.tsx); only on its own page is it the repeat tap below. It
+  did nothing at all until 1 Jan 2027.
 - **"Home" is where the pilot wants to go.** The header tap and a repeat tap
   on the chosen tab (`TAB_RESELECT_EVENT`) go through `scrollHome`
   (`lib/utils/scroll.ts`), which sends a cancelable `scroll-home` first: the
@@ -8898,6 +8914,8 @@ When making changes, be aware of these high-impact files:
 - Do not light a rest that will be done before the next report — "Legal from 22:00Z" is nominal (dark cockpit); only a report inside the rest is red
 - Do not push a tile past the deck's room to make room for a drop or a resize — refuse it (`placeTileOnScreen` with `deckCapacity`); and do not measure the deck's rows off its own height (it grows with its tiles) — off the scroller less `[data-deck-probe]`
 - Do not give the Flight Deck's grid a scroller of its own, or float Arrange's controls over the grid — the page scrolls under a sticky timeline (`[data-deck-head]`), and Add Widget / Done are `ArrangeBar` in the timeline's place
+- Do not move the page under an open detail or card when a slide along the bar begins: move what is on screen, and let nothing that left with the slide be drawn again as the route changes
+- Do not take a lit tab for the page on screen: compare the path (`atHome`)
 - Do not navigate a tab of the bar on the CLICK alone for a touch — a held press gets no click on Android; it opens on the `pointerup` over its tab. And do not drive the slide's carousel by the finger, show two placeholders at once, or fade the page under a blank sheet — the lens drives it, one item a time at 1.5× on a bell, the page itself the origin's item
 - Do not drop the deck's hold on a flight opened from a card when the page is left — the flight stays open in the deck's detail panel, and dropped, the card was drawn over it on the way back
 - Do not hardcode a tile's place, or bring back an Arrange button — a long press on a tile enters Arrange with it in hand (`beginArrangeFrom`), and the pilot places and sizes it there. Work a push out from the layout the gesture BEGAN on, never from the last step, or a tile carried past others drags them with it. And bump the tiles in the way DOWN a row at a time (`pushTilesDown`), never send one to the nearest free place first — that sent the tile under an enlarged one to the foot of the screen. And do not let the bento GRID scroll at all: the page does

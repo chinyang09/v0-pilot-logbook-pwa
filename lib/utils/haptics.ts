@@ -16,9 +16,11 @@
  * - Chrome asks Android for ONE pulse at the default strength, tagged as
  *   MEDIA — never a touch effect — so only its length is ours to choose. A
  *   Pixel's motor needs 6–8 ms to get going, turns about once every 6 ms, and
- *   plays anything under 50 ms with its SHORT effect: 14 ms was two turns.
- *   30 was felt, and "too strong as compared to a tick" (1 Jan 2027): a tick is
- *   20, about two turns past the start, and 30 is Strong's.
+ *   plays anything under 50 ms with its SHORT effect. 30 was felt, and "a tad
+ *   too much"; then "the shortest vibration for the tick and strength be the
+ *   least" (1 Jan 2027). A pulse this short never reaches full swing, so the
+ *   shortest IS the weakest: Light, the default, is one turn past the start.
+ *   Much under it is nothing at all (6 was not felt).
  * - Nothing at all is played while the ringer is on SILENT (Chrome's own
  *   rule: a native app's touch still ticks), in BATTERY SAVER, or with Media
  *   vibration off in the phone's settings. None of them is told to the page:
@@ -34,12 +36,12 @@ export type HapticWeight = "tick" | "tap" | "thud"
 export type HapticLevel = "off" | "light" | "medium" | "strong"
 
 const LENGTH: Record<Exclude<HapticLevel, "off">, Record<HapticWeight, number>> = {
-  light: { tick: 14, tap: 20, thud: 30 },
-  medium: { tick: 20, tap: 30, thud: 45 },
-  strong: { tick: 30, tap: 45, thud: 70 },
+  light: { tick: 12, tap: 16, thud: 24 },
+  medium: { tick: 16, tap: 22, thud: 32 },
+  strong: { tick: 24, tap: 34, thud: 50 },
 }
 const KEY = "ooo:haptics"
-const DEFAULT: HapticLevel = "medium"
+const DEFAULT: Exclude<HapticLevel, "off"> = "light"
 
 let level: HapticLevel | null = null
 const listeners = new Set<() => void>()
@@ -99,7 +101,7 @@ export function haptic(weight: HapticWeight = "tick"): void {
 /** A buzz nobody could miss, then the chosen one: whether the PHONE lets the app vibrate at all. */
 export function testHaptic(): void {
   const l = hapticLevel()
-  play([400, 300, LENGTH[l === "off" ? "medium" : l].tap])
+  play([400, 300, LENGTH[l === "off" ? DEFAULT : l].tick])
 }
 
 const PRESSABLE = "button, a[href], [role='button'], [role='tab'], [role='switch'], [role^='menuitem'], [role='option']"

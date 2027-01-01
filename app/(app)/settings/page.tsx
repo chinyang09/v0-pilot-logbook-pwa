@@ -307,7 +307,7 @@ function VibrationSection() {
         value={level}
         onValueChange={(value) => {
           setHapticLevel(value)
-          haptic("tap")
+          haptic("tick")
         }}
         options={[
           { value: "off", label: "Off" },

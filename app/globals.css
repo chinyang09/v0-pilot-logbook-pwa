@@ -1455,6 +1455,17 @@ textarea:focus-within {
   --nav-cut: var(--background);
 }
 .tab-slide-icon .nav-glyph-outline { opacity: 0; }
+/* Begun on a page with no sheet, the slide's ground is the band's colour. */
+[data-slide-flat] .tab-slide-icon {
+  color: color-mix(in oklab, var(--foreground) 16%, var(--chrome));
+  --nav-cut: var(--chrome);
+}
+[data-slide-flat] .tab-slide-blank {
+  background-color: var(--chrome);
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-flat-detail] [data-detail-overlay] { background-color: var(--chrome); }
 
 /* The label over the finger while it slides along the bar — which tab is
    under it (the finger covers the tab's own). A white capsule, as the
