@@ -6,9 +6,11 @@
     "build": "node scripts/copy-ort-wasm.mjs && NODE_OPTIONS='--max-old-space-size=8192' next build --webpack",
     "dev": "node scripts/copy-ort-wasm.mjs && next dev --webpack",
     "lint": "eslint .",
+    "lint:ci": "eslint . --max-warnings 41",
     "start": "next start",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck": "NODE_OPTIONS='--max-old-space-size=6144' tsc --noEmit"
   },
   "dependencies": {
     "@gutenye/ocr-models": "1.4.2",
