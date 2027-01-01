@@ -3,6 +3,12 @@ import { isUnloggedPast, logbookNowIndex } from "../logbook-now"
 
 const f = (date: string, flown: boolean) => ({ date, outTime: flown ? "01:00" : "", inTime: flown ? "03:00" : "" })
 
+it("an entry kept as a total alone is logged", () => {
+  const bare = { date: "2011-03-01", outTime: "", inTime: "", scheduledOut: "", scheduledIn: "", entryType: "flight", isSimulator: false } as const
+  expect(isUnloggedPast({ ...bare, blockTime: "01:30" }, "2026-11-10")).toBe(false)
+  expect(isUnloggedPast({ ...bare, blockTime: "00:00" }, "2026-11-10")).toBe(true)
+})
+
 describe("logbookNowIndex — where the logbook opens", () => {
   const today = "2026-11-10"
 

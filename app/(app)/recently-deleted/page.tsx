@@ -33,6 +33,7 @@ import { Trash2, RotateCcw, Plane, Users, BadgeCheck, CalendarClock } from "luci
 import { AnimatePresence, motion } from "framer-motion"
 import { mutate } from "swr"
 import { PageContainer } from "@/components/page-container"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardContent } from "@/components/ui/card"
@@ -270,6 +271,9 @@ export default function RecentlyDeletedPage() {
   const { preferences } = usePreferences()
   const stamp = useStamp()
   const [loaded, setRows] = useState<Binned[] | null>(null)
+  /** Not read, which is not "Nothing Deleted". */
+  const [failed, setFailed] = useState(false)
+  const [tries, setTries] = useState(0)
   const { display } = preferences
   const rows = useMemo(() => loaded?.map((r) => withDutyTimes(r, display)) ?? null, [loaded, display])
 
@@ -281,16 +285,21 @@ export default function RecentlyDeletedPage() {
     Promise.all(Object.values(OPS).map((op) => op.purgeExpired()))
       .then(() => loadBinned())
       .then((binned) => {
-        if (!cancelled) setRows(binned)
+        if (cancelled) return
+        setRows(binned)
+        setFailed(false)
       })
       .catch((error) => {
         console.error("[RecentlyDeleted] Load failed:", error)
-        if (!cancelled) setRows([])
+        if (!cancelled) {
+          setRows([])
+          setFailed(true)
+        }
       })
     return () => {
       cancelled = true
     }
-  }, [isReady])
+  }, [isReady, tries])
 
   // By KIND and id: ids from different tables can collide, and dropping by id
   // alone took a same-id row of another kind off the page with it.
@@ -527,8 +536,15 @@ export default function RecentlyDeletedPage() {
         {isEmpty && (
           <EmptyState
             icon={Trash2}
-            title="Nothing Deleted"
-            description="Kept 30 days."
+            title={failed ? "Couldn't Read the Bin" : "Nothing Deleted"}
+            description={failed ? undefined : "Kept 30 days."}
+            action={
+              failed && (
+                <Button size="sm" onClick={() => setTries((n) => n + 1)}>
+                  Retry
+                </Button>
+              )
+            }
           />
         )}
       </div>

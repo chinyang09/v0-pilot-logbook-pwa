@@ -117,6 +117,17 @@ describe("logbookCsvRows", () => {
     expect(row[header.indexOf("Pilot Flying")]).toBe("")
     expect(row[header.indexOf("Block")]).toBe("")
   })
+
+  it("names a session by its code, and says a signature is over other figures", () => {
+    const cell = (o: Partial<FlightLog>, head: string) => {
+      const [header, row] = logbookCsvRows([flight(o)], "CAAS")
+      return row[header.indexOf(head)]
+    }
+    expect(cell({ entryType: "simulator", isSimulator: true, flightNumber: "", simSessionCode: "OPC" }, "Flight")).toBe("OPC")
+    const signature = (outTime: string) => ({ strokes: [], capturedAt: 1, certified: { outTime, inTime: "04:00" } }) as never
+    expect(cell({ signature: signature("02:05") }, "Signed")).toBe("Yes")
+    expect(cell({ signature: signature("01:05") }, "Signed")).toBe("Yes, changed since")
+  })
 })
 
 describe("logbookCsv", () => {

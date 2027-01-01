@@ -15,12 +15,17 @@ export async function clearAllUserData(): Promise<void> {
   await userDb.clearAllUserData()
 }
 
-/** Open both databases. */
+/**
+ * Open the databases: true once the PILOT'S is open. Airports and aircraft are
+ * another database, which can be fetched again: one that would not open kept the
+ * whole logbook shut, and its sync with it ("Couldn't open your logbook", 2 Jan
+ * 2027). It opens beside, and says for itself when it cannot.
+ */
 export async function initializeDB(): Promise<boolean> {
   const { initializeUserDB } = await import("./user-db")
-  const { initializeReferenceDB } = await import("./reference-db")
+  openReferenceDB ??= import("./reference-db").then((m) => m.keepReferenceDBOpen())
 
-  const [userReady, refReady] = await Promise.all([initializeUserDB(), initializeReferenceDB()])
-
-  return userReady && refReady
+  return initializeUserDB()
 }
+
+let openReferenceDB: Promise<void> | null = null

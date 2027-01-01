@@ -413,6 +413,66 @@ describe("a backup put back", () => {
   })
 })
 
+describe("a server that answers and cannot save", () => {
+  /** The database refuses what `refuse` says, inside the transaction. */
+  const failing = (refuse: (op: Json) => boolean) => {
+    const coll = (server.db as { collection: (n: string) => { bulkWrite: (ops: Json[], o: unknown) => Promise<unknown> } }).collection("flights")
+    const write = coll.bulkWrite.bind(coll)
+    coll.bulkWrite = async (ops, o) => {
+      if (ops.some(refuse)) throw new Error("you are over your space quota")
+      return write(ops, o)
+    }
+    return () => void (coll.bulkWrite = write)
+  }
+  const isFlight = (id: string) => (op: Json) => (op.replaceOne as { replacement?: { id?: string } })?.replacement?.id === id
+
+  it("keeps the edit, counted as unsent, for as long as it takes, and under the other device's changes", async () => {
+    const [phone, ipad] = [await boot("phone"), await boot("ipad")]
+    const f = await phone.flights.addFlight(flight())
+    await phone.sync()
+    await ipad.sync()
+    const mend = failing(() => true)
+    await phone.flights.updateFlight(f.id, { remarks: "Radar deferred" })
+    for (let n = 0; n < 8; n++) await phone.sync()
+    expect(await phone.userDb.syncQueue.count()).toBe(1)
+    mend()
+    await ipad.flights.updateFlight(f.id, { flightNumber: "TR288" })
+    await ipad.sync()
+    await phone.sync()
+    await ipad.sync()
+    for (const d of [phone, ipad]) expect(await d.userDb.flights.get(f.id)).toMatchObject({ remarks: "Radar deferred", flightNumber: "TR288" })
+    expect(await phone.userDb.syncQueue.count()).toBe(0)
+  })
+
+  it("lets everything else through past the one record it cannot take, and still hears the other device", async () => {
+    const [phone, ipad] = [await boot("phone"), await boot("ipad")]
+    const made = []
+    for (let n = 0; n < 30; n++) made.push(await phone.flights.addFlight(flight({ flightNumber: `TR${n}` })))
+    const bad = made[7].id
+    failing(isFlight(bad))
+    for (let n = 0; n < 5; n++) await phone.sync()
+    const theirs = await ipad.flights.addFlight(flight({ flightNumber: "TR999" }))
+    await ipad.sync()
+    await phone.sync()
+    expect((await phone.userDb.syncQueue.toArray()).map((q) => q.recordId)).toEqual([bad])
+    expect(await phone.userDb.flights.get(theirs.id)).toBeTruthy()
+    expect(await ipad.userDb.flights.count()).toBe(30)
+  })
+
+  it("sends again what an earlier build gave up on", async () => {
+    const phone = await boot("phone")
+    const f = await phone.flights.addFlight(flight())
+    await phone.sync()
+    await phone.flights.updateFlight(f.id, { remarks: "Radar deferred" })
+    await phone.userDb.syncQueue.clear()
+    await phone.userDb.flights.update(f.id, { syncStatus: "error" })
+    skew = phone.skew = 120_000
+    await phone.sync()
+    const docs = (server.db as { collection: (n: string) => { docs: Json[] } }).collection("flights").docs
+    expect(docs.find((d) => d.id === f.id)).toMatchObject({ remarks: "Radar deferred" })
+  })
+})
+
 describe("three devices, one logbook", () => {
   const seeds = Number(process.env.SYNC_FUZZ ?? 6)
   const from = Number(process.env.SYNC_FUZZ_FROM ?? 1)

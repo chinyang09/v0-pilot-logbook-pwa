@@ -119,7 +119,8 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, the notifications' clock, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
-| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. A server that answers and cannot save keeps no edit from being counted and sent later. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/db/__tests__/open-databases.test.ts` | the logbook opens whatever becomes of the airport database, which is made anew on the second launch it fails |
 | `lib/submissions/__tests__/submit.test.ts`, `lib/airports/__tests__/unknown-airports.test.ts`, `lib/db/stores/user/__tests__/favorite-airports.test.ts` | an aeroplane or airport added with no signal, sent later; an airport only another device knew; favourite airports on the account |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
@@ -270,11 +271,17 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   writes a tombstone, and the tombstone commits in the same transaction as the
   record's removal, so a deletion can never apply without one (which would
   resurrect the record on other devices)
-- Failed push items are retried and **dead-lettered** after
-  `MAX_SYNC_RETRIES` (5) so a poison item can't loop forever; transient
-  network/offline failures are not counted toward the cap — and neither is a
-  REQUEST-level 4xx (a proxy's 403, a 413), which is no single item's fault.
-  Only a per-item `success:false`, or a batch of one, counts
+- **An unsent edit is never let go of** (2 Jan 2027; it was "dead-lettered" after
+  five failures, its queue row deleted and the record marked `error`, which
+  nothing read: a server that answered and could not save for a minute cost the
+  edit, under "Synced", and a sign-out wiped it unsaid). A failed row stays in the
+  queue (`noteFailed`), so it is counted in the badge and the sign-out question
+  and laid over what is pulled. What failed goes again in ever smaller company
+  (`PUSH_TOGETHER`: 200, 20, 3, alone), after what has not (`nextToPush`), so one
+  record the server cannot take holds up only itself; three batches failing in a
+  row end the pushing, never the pull. `error` rows an earlier build left go back
+  in the queue. Only a per-item `success:false`, or a 4xx on a batch of one,
+  counts as a failure of the item's own
 - **The fetch timeout covers the BODY** (`fetchWithTimeout`'s `read`). It used
   to be cleared when the headers arrived, so a connection dropping mid-body
   left `response.json()` pending forever: the cycle never settled, the Web
@@ -341,7 +348,7 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   `pending` with no queue row (`requeueOrphanedRecords` — a store writes the
   record and THEN enqueues, so a tab killed between the two used to lose the
   edit forever). The `SYNC_PROTOCOL` bump re-pulls everything once per device
-  and gives dead-lettered records one more chance.
+  and sends what has no queue row behind it.
 - **Tabs**: a Web Lock serialises sync across tabs (they share one queue) and a
   `BroadcastChannel` tells the other tabs their SWR caches are stale.
 - `lastSyncTime` is the SERVER clock, advanced only on a clean drain (or an
@@ -514,7 +521,7 @@ data loss.
 | app opened, foregrounded, focused, back online, page restored | sync now (coalesced within 2s) |
 | a local edit | push after 1.5s quiet, never later than 8s |
 | app visible + online | poll every 15s (the cheap `upToDate` request); once a minute while no server answers (`pollUnreachableMs`) |
-| a failed cycle with work left | retry, 5s doubling to 5min |
+| a failed cycle with work left | retry, 5s doubling to 5min; the poll goes on meanwhile, once a minute, so the other device's changes do not wait |
 | app hidden / `pagehide` / unload | keepalive flush (push only, under the 64KB keepalive cap) |
 
 **No trigger looks at the local queue.** The old manager returned "no sync
@@ -9336,7 +9343,7 @@ When making changes, be aware of these high-impact files:
 - Do not push a whole record for an edit — `updateEntity` sends `changedFields` + `baseSeq`, and the server applies only those fields. A whole-record push from a device that hadn't caught up is what reverted other devices' edits
 - Do not save an edit form's whole copy of a record — diff it against the form's BASELINE (`formPatch`) and follow the live row with `rebaseForm`. A form open across a pull otherwise sends the stale copy back as an edit and reverts the other device's work with nobody touching the form
 - Do not clear a fetch timeout before the body is read — a stalled body wedged the sync lock forever. Read inside the timeout (`fetchWithTimeout(input, init, read)`, `authFetch`)
-- Do not dead-letter a batch for a request-level 4xx, and do not wipe unsynced rows in a full resync
+- Do not delete a queue row the server has not confirmed, whatever it answered and however often; and do not wipe unsynced rows in a full resync
 - Do not exclude `.pnpm/**/*@gutenye*` (or any pattern that catches `@gutenye/ocr-models`, `onnxruntime-node` or `sharp`) from file tracing — that is what made the deployed `/api/ocr` fail with "Cannot find package '@gutenye/ocr-node'" for months, so every photo paid an upload and a refusal before being read slowly in the browser. Trim onnxruntime-node's OTHER platforms' binaries instead (`next.config.mjs`), and check `GET /api/ocr` reports `available: true` after a deploy
 - Do not hand the OCR engine an image larger than `OCR_MAX_SIDE` — detection runs at whatever size it gets, and a 12MP photo took 19s where 1024px took 1s with identical results. Cap it on the client AND in the route, and decide on pixels, never file size
 - Do not let the browser OCR engine load its runtime from webpack's hashed URL, or import bare `onnxruntime-web` without the WASM-only alias — the hashed copy cannot be precached (the first offline OCR failed) and the default entry is 24MB of WebGPU build the engine never uses. And keep the alias on the NON-bundled `ort.wasm.min.mjs`: the bundle starts its threads from its own hashed URL, so a threaded engine could not start offline; the plain build takes the glue (and the thread script) from `wasmPaths.mjs` at `/models/`
@@ -9654,3 +9661,9 @@ When making changes, be aware of these high-impact files:
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
 - Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out
+- Do not ask `isFlownFlight` (OUT and IN) whether something is an ENTRY: `isLoggedFlight`, which takes one kept as a total alone; only what needs the times (duty, rest, limits) asks the other
+- Do not show, print or count a signature over figures changed since without saying so (`isChangedSinceSigned`, `certifiedMinutes`: what it was put to, and the rest not signed)
+- Do not let the airport and aircraft database decide whether the logbook opens (`initializeDB`): it is opened beside, said in the notice when it cannot be, and made anew on the second launch it fails
+- Do not show an empty state for a read that FAILED ("Couldn't Read Your Flights", with a Retry)
+- Do not drop a sign-out the server did not hear: `endServerSession` keeps it, and it is ended at the next connection
+- Do not give a `role="radio"` without its `radiogroup`, one tab stop and the arrows (`moveBetweenRadios`)

@@ -13,7 +13,7 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import { crewFlight, type FlightTogether } from "@/lib/utils/crew-history"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { normalizeRegistration } from "@/lib/utils/string"
@@ -38,7 +38,7 @@ function historyOf(flights: readonly FlightLog[], touches: (f: FlightLog) => boo
   for (const f of flights) {
     if (f.deletedAt != null || getEntryType(f) !== "flight" || !touches(f)) continue
     const key = `${f.date} ${f.outTime || f.scheduledOut || ""}`
-    if (isFlownFlight(f)) {
+    if (isLoggedFlight(f)) {
       out.count++
       if (f.date > yearAgo) out.year++
       out.landings += (f.dayLandings || 0) + (f.nightLandings || 0)
@@ -69,7 +69,7 @@ export function aircraftHistory(flights: readonly FlightLog[], registration: str
 export function flownByAircraft(flights: readonly FlightLog[], dayOf: (f: FlightLog) => string = (f) => f.date): Map<string, string> {
   const seen = new Map<string, { n: number; last: string }>()
   for (const f of flights) {
-    if (f.deletedAt != null || !f.aircraftReg || getEntryType(f) !== "flight" || !isFlownFlight(f)) continue
+    if (f.deletedAt != null || !f.aircraftReg || getEntryType(f) !== "flight" || !isLoggedFlight(f)) continue
     const key = normalizeRegistration(f.aircraftReg)
     const s = seen.get(key)
     if (!s) seen.set(key, { n: 1, last: dayOf(f) })

@@ -49,8 +49,10 @@ describe("the logbook as a PDF a reader opens", () => {
     expect(page).not.toContain("TR100")
   })
   it("leaves out what is not an entry: rostered, binned, positioning, a day to come", () => {
-    const rows = [flight({}), flight({ outTime: "", inTime: "" }), flight({ deletedAt: 1 }), flight({ entryType: "positioning" }), flight({ date: "2027-01-02" })]
+    const rows = [flight({}), flight({ outTime: "", inTime: "", blockTime: "00:00" }), flight({ deletedAt: 1 }), flight({ entryType: "positioning" }), flight({ date: "2027-01-02" })]
     expect(logbookPages(input(rows)).entries).toBe(1)
+    // A total with no times is one, as it is in the CSV.
+    expect(logbookPages(input([...rows, flight({ outTime: "", inTime: "", blockTime: "01:30" })])).entries).toBe(2)
   })
   it("has only the hour columns this book holds, named by its rules", async () => {
     const [, caas] = await read(input([flight({})]))
@@ -66,6 +68,11 @@ describe("the logbook as a PDF a reader opens", () => {
     const drawn = logbookPages(input([flight({ signature: { strokes, capturedAt: 1, aspectRatio: 2 } as never })])).pages[1]
     expect(drawn.ops.filter((o) => o.includes("1 J 1 j"))).toHaveLength(1)
     expect((await read(input([flight({ signature: { strokes: [], capturedAt: 1 } as never })])))[1]).toMatch(/Signed.*Signed/)
+  })
+  it("marks a signature over figures changed since, and says what the mark is", async () => {
+    const signature = (outTime: string) => ({ strokes: [], capturedAt: 1, certified: { outTime, inTime: "04:00" } }) as never
+    expect((await read(input([flight({ signature: signature("02:05") })])))[1]).not.toContain("Changed after")
+    expect((await read(input([flight({ signature: signature("01:05") })])))[1]).toContain("* Changed after it was signed")
   })
   it("is a book of one page with nothing logged", async () => {
     const pages = await read(input([]))

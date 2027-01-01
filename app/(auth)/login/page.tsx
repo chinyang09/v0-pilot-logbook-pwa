@@ -760,8 +760,8 @@ export default function LoginPage() {
                     <ArrowLeft className="h-4 w-4 mr-1" />
                     Back
                   </Button>
-                  <h2 className="text-lg font-semibold text-white text-center">Account Recovery</h2>
-                  <p className="text-sm text-white/60 mt-1 text-center">Enter your callsign and authenticator code</p>
+                  <h2 className="text-lg font-semibold text-white text-center">Authenticator Code</h2>
+                  <p className="text-sm text-white/60 mt-1 text-center">Enter it with your callsign</p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
                   {error && (

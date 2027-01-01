@@ -23,6 +23,17 @@ export function isFlownFlight(flight: Pick<FlightLog, "outTime" | "inTime">): bo
 }
 
 /**
+ * Is it an entry of the logbook: flown by its OUT and IN, or kept as a total
+ * alone (a migrated or back-filled one). Totals, recency, the printed book, the
+ * CSV, the cards and the search all ask this; counted by OUT and IN, 1:30 with
+ * no times was in the CSV, in no total, and "not logged" on its card (2 Jan
+ * 2027). What needs the TIMES (duty, rest, the limits) asks `isFlownFlight`.
+ */
+export function isLoggedFlight(flight: Pick<FlightLog, "outTime" | "inTime"> & Partial<Pick<FlightLog, "blockTime">>): boolean {
+  return isFlownFlight(flight) || (!!flight.blockTime && flight.blockTime !== "00:00" && flight.blockTime !== "0:00")
+}
+
+/**
  * Calculate block time from out/in times
  */
 export function calculateBlockTime(outTime: string, inTime: string): string {

@@ -11,9 +11,9 @@ const log = [
   f({ id: "home", date: "2026-12-21", departureIcao: "VVTS", arrivalIcao: "WSSS" }),
   f({ id: "pos", date: "2026-12-22", entryType: "positioning" }),
   f({ id: "bin", date: "2026-12-23", deletedAt: 1 }),
-  f({ id: "missed", date: "2026-12-10", outTime: "", inTime: "", scheduledOut: "01:00" }),
-  f({ id: "later", date: "2027-01-09", outTime: "", inTime: "", scheduledOut: "01:00" }),
-  f({ id: "next", date: "2026-12-26", outTime: "", inTime: "", scheduledOut: "22:50" }),
+  f({ id: "missed", date: "2026-12-10", outTime: "", inTime: "", blockTime: "00:00", scheduledOut: "01:00" }),
+  f({ id: "later", date: "2027-01-09", outTime: "", inTime: "", blockTime: "00:00", scheduledOut: "01:00" }),
+  f({ id: "next", date: "2026-12-26", outTime: "", inTime: "", blockTime: "00:00", scheduledOut: "22:50" }),
 ]
 
 describe("what the logbook says of a place and an aeroplane", () => {

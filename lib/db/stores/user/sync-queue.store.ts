@@ -186,13 +186,6 @@ export async function getSyncQueueCount(): Promise<number> {
 }
 
 /**
- * Clear a sync queue item
- */
-export async function clearSyncQueueItem(id: string): Promise<void> {
-  await userDb.syncQueue.delete(id);
-}
-
-/**
  * Increment retry count for a sync queue item
  */
 export async function incrementRetryCount(id: string): Promise<void> {
@@ -460,15 +453,13 @@ const QUEUE_META_FIELDS = new Set([
  * Every store writes the record and THEN enqueues, in two separate IndexedDB
  * writes; a tab closed between them leaves an edit that nothing will ever
  * send. Re-enqueueing these each cycle is what makes "an offline edit gets
- * pushed at the earliest opportunity" true even across a crash. `error` rows
- * (dead-lettered after their retries) are included only when asked — re-trying
- * a poison item every cycle is exactly what dead-lettering exists to stop.
+ * pushed at the earliest opportunity" true even across a crash. An `error` row is
+ * one an earlier build gave up on and took out of the queue: it goes back in.
  */
 export async function requeueOrphanedRecords(
   collections: readonly SyncCollection[],
-  { includeErrored = false }: { includeErrored?: boolean } = {}
 ): Promise<number> {
-  const statuses = includeErrored ? ["pending", "error"] : ["pending"];
+  const statuses = ["pending", "error"];
   const toEnqueue: ({ type: SyncOperationType; collection: SyncCollection; data: SyncQueueData } & SyncChangeMeta)[] = [];
   const tables = collections.map((c) => userDb[c]);
   // One read transaction for every table and the queue, not two per table.

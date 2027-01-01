@@ -22,7 +22,7 @@ import { useOpenBeside } from "@/hooks/use-open-beside"
 import { useRegisterMainActions } from "@/hooks/use-page-actions"
 import { syncService } from "@/lib/sync"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { overlapOf, type BroughtForward } from "@/lib/utils/experience"
 import { experienceText } from "@/lib/utils/share-experience"
 import { shareText } from "@/lib/utils/share-flight"
@@ -71,7 +71,7 @@ export default function SummaryPage() {
   )
 
   // The latest flown, the top of the period's list.
-  useOpenBeside(useMemo(() => flights.find((f) => isOperatedFlight(f) && isFlownFlight(f))?.id, [flights]))
+  useOpenBeside(useMemo(() => flights.find((f) => isOperatedFlight(f) && isLoggedFlight(f))?.id, [flights]))
 
   // While a NEW entry's form is open, data-driven re-syncs must not replace it
   // — but choosing another row ends it (the currencies page's rule).

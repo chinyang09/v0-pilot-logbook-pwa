@@ -22,6 +22,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
 import { formatDay } from "@/lib/utils/date"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { addSum, emptySum, entrySum, experienceOf, landingsOf, type BroughtForward, type HourField, type Sum } from "@/lib/utils/experience"
+import { isChangedSinceSigned } from "@/lib/utils/signed-figures"
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { TIME_CATEGORIES, categoryLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { PdfPage, clipText, textWidth, twoLines, writePdf } from "./pdf"
@@ -282,7 +283,9 @@ export function logbookPages(input: LogbookPdfInput): { pages: PdfPage[]; entrie
       addSum(sums, sum)
       cells(columns.map((c) => c.cell(f, sum)), y + 10)
       const at = columns.findIndex((c) => c.head === "Signed")
-      drawSignature(page, f, edges[at] + 2, y + 1.5, columns[at].width - 4, ROW - 3)
+      const changed = !!f.signature && isChangedSinceSigned(f)
+      drawSignature(page, f, edges[at] + 2, y + 1.5, columns[at].width - (changed ? 10 : 4), ROW - 3)
+      if (changed) page.text("*", edges[at] + columns[at].width - 7, y + 11, { size: 9, bold: true })
       page.line(M, y + ROW, W - M, y + ROW, 0.25, 0.78)
     })
 
@@ -309,6 +312,7 @@ export function logbookPages(input: LogbookPdfInput): { pages: PdfPage[]; entrie
     const ruled = columns.flatMap((c, i) => (c.total && !columns[i - 1]?.total ? [edges[i]] : !c.total && columns[i - 1]?.total ? [edges[i]] : []))
     for (const e of ruled) page.line(e, TOP, e, foot + 3 * FOOT_ROW, 0.4, 0.5)
     signatureLine(page, H - M)
+    if (rows.some(({ f }) => f.signature && isChangedSinceSigned(f))) page.text("* Changed after it was signed", M, H - M, { size: 7.5, grey: 0.35 })
     pages.push(page)
     addSum(forward, sums)
   }

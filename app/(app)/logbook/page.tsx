@@ -27,7 +27,7 @@ import {
   CACHE_KEYS,
 } from "@/hooks/data"
 import { mutate } from "swr"
-import { Calendar, Plane, Plus, SearchX } from "lucide-react"
+import { AlertTriangle, Calendar, Plane, Plus, SearchX } from "lucide-react"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -86,7 +86,7 @@ export default function LogbookPage() {
   const searchParams = usePageSearchParams()
   const { isReady: dbReady, isLoading: dbLoading } = useDBReady()
 
-  const { flights, isLoading: flightsLoading, refresh: refreshFlights } = useFlights()
+  const { flights, isLoading: flightsLoading, error: flightsError, refresh: refreshFlights } = useFlights()
   const createFlight = useCreateFlight()
 
   // THE ROSTER IS THIS LIST WITH ITS DUTIES ON. One control, in the
@@ -812,7 +812,18 @@ export default function LogbookPage() {
   // pilot with a thousand of them.
   const emptyState = useMemo(
     () =>
-      hasActiveFilters && flights.length > 0 ? (
+      flightsError && flights.length === 0 ? (
+        // Not read is not empty: it said "No Flights Logged" over a full logbook.
+        <EmptyState
+          icon={AlertTriangle}
+          title="Couldn't Read Your Flights"
+          action={
+            <Button size="sm" onClick={() => void refreshFlights()}>
+              Retry
+            </Button>
+          }
+        />
+      ) : hasActiveFilters && flights.length > 0 ? (
         <EmptyState
           icon={SearchX}
           title="No Matching Flights"
@@ -842,7 +853,7 @@ export default function LogbookPage() {
           }
         />
       ),
-    [hasActiveFilters, flights.length, whole, clearAllFilters, handleAddFlight, router]
+    [flightsError, refreshFlights, hasActiveFilters, flights.length, whole, clearAllFilters, handleAddFlight, router]
   )
 
   // The logbook from a keyboard (`isShortcut` says when a key is one): `/`

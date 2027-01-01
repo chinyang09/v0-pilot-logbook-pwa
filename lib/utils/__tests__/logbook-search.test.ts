@@ -120,12 +120,12 @@ describe("asked the way a pilot asks", () => {
     expect(finds("PM")).toBe(false)
     expect(finds("unsigned PICUS")).toBe(true)
     // A flight still to fly is neither signed nor waiting to be.
-    const ahead = flightSearchFields({ ...flown, outTime: "", inTime: "" } as FlightLog)
+    const ahead = flightSearchFields({ ...flown, outTime: "", inTime: "", blockTime: "00:00" } as FlightLog)
     expect(matchesTerms(ahead, [prepareTerm("unsigned")])).toBe(false)
   })
 
   it("a past sector with no times, by \"not logged\"", () => {
-    const gap = flightSearchFields({ ...flown, outTime: "", inTime: "" } as FlightLog, { todayUtc: "2027-06-01" })
+    const gap = flightSearchFields({ ...flown, outTime: "", inTime: "", blockTime: "00:00" } as FlightLog, { todayUtc: "2027-06-01" })
     for (const t of ["not logged", "unlogged"]) expect(matchesTerms(gap, [prepareTerm(t)]), t).toBe(true)
     expect(finds("not logged")).toBe(false)
   })

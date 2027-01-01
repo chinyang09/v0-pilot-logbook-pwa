@@ -16,6 +16,8 @@ import { pilotRemarks } from "@/lib/utils/remarks"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { TIME_CATEGORIES, categoryLabel, roleLabel, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { getEntryType } from "@/lib/utils/entry-type"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
+import { isChangedSinceSigned } from "@/lib/utils/signed-figures"
 import { sortFlights } from "@/lib/utils/flight-sort"
 import { ICAO_CODES, type AirportCodes } from "@/lib/airports/airport-codes"
 
@@ -43,7 +45,7 @@ const hhmm = (v: string | undefined): string => (v && v !== "00:00" ? v : "")
  */
 export function isLogged(f: FlightLog): boolean {
   if (f.deletedAt != null) return false
-  return getEntryType(f) === "simulator" || (!!f.outTime && !!f.inTime) || !!hhmm(f.blockTime)
+  return getEntryType(f) === "simulator" || isLoggedFlight(f)
 }
 
 /** The header row and a row per entry, oldest first; binned and unflown ones left out. */
@@ -86,7 +88,7 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
   const rows = ordered.map((f) => [
     f.date,
     ENTRY_LABEL[getEntryType(f)],
-    f.flightNumber ?? "",
+    (getEntryType(f) === "simulator" && f.simSessionCode) || (f.flightNumber ?? ""),
     codes.short(f.departureIcao, f.departureIata),
     codes.short(f.arrivalIcao, f.arrivalIata),
     f.aircraftReg ?? "",
@@ -111,7 +113,7 @@ export function logbookCsvRows(flights: readonly FlightLog[], authority: Logbook
     f.sicName ?? "",
     (f.additionalCrew ?? []).map((c) => `${c.name} (${c.role})`).join("; "),
     pilotRemarks(f.remarks),
-    f.signature ? "Yes" : "",
+    f.signature ? (isChangedSinceSigned(f) ? "Yes, changed since" : "Yes") : "",
     codes.short(f.diversion?.icao, f.diversion?.iata),
   ])
   return [header, ...rows]

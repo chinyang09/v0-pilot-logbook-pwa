@@ -33,7 +33,7 @@ const FIELDS = [
 export type SignedField = (typeof FIELDS)[number]
 
 /** A company's record of the same minute differs by a few: nobody signs again for it. */
-const SAME_TIME_MIN = 5
+export const SAME_TIME_MIN = 5
 
 export function figuresToSign(f: Partial<FlightLog>): SignedFigures {
   return Object.fromEntries(FIELDS.map((k) => [k, f[k] ?? null])) as SignedFigures
@@ -48,6 +48,9 @@ export interface SignedChange {
 }
 
 const blank = (v: unknown) => v === null || v === undefined || v === "" || v === "00:00"
+
+/** Is the signature over something it was not put to: said wherever it is shown, on paper too. */
+export const isChangedSinceSigned = (f: Partial<FlightLog>): boolean => changedSinceSigned(f).some((c) => c.matters)
 
 /** Each figure that is not what was signed. One not in yet when it was signed is not a change. */
 export function changedSinceSigned(f: Partial<FlightLog>): SignedChange[] {

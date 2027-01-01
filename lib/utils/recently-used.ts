@@ -1,5 +1,5 @@
 import type { FlightLog } from "@/types/entities/flight.types"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 
 /**
  * The first `limit` distinct keys met walking `items` in order — for the
@@ -36,10 +36,10 @@ export function recentlyUsedKeys<T>(
  * five weeks' time, the furthest first, and not one just flown with (24 Dec
  * 2026).
  */
-export function recentlyFlownKeys<T extends Pick<FlightLog, "outTime" | "inTime">>(
+export function recentlyFlownKeys<T extends Pick<FlightLog, "outTime" | "inTime"> & Partial<Pick<FlightLog, "blockTime">>>(
   flights: readonly T[],
   keysOf: (flight: T) => readonly (string | null | undefined)[],
   limit?: number
 ): string[] {
-  return recentlyUsedKeys(flights, (f) => (isFlownFlight(f) ? keysOf(f) : []), limit)
+  return recentlyUsedKeys(flights, (f) => (isLoggedFlight(f) ? keysOf(f) : []), limit)
 }

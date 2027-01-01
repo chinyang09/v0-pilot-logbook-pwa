@@ -5,7 +5,7 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Aircraft } from "@/types/entities/aircraft.types"
-import { isFlownFlight } from "./flight-calculations"
+import { isLoggedFlight } from "./flight-calculations"
 import { normalizeRegistration } from "./string"
 import { normalizeAircraftType } from "./parsers/shared/aircraft-type-map"
 
@@ -132,7 +132,7 @@ export function ninetyDayRecency(
   const recentEvents: Array<{ date: string; takeoffs: number; landings: number }> = []
   for (const flight of flights) {
     if (!flight.date || flight.date <= ninetyAgoIso) continue
-    if (!isFlownFlight(flight)) continue
+    if (!isLoggedFlight(flight)) continue
     const to = (flight.dayTakeoffs || 0) + (flight.nightTakeoffs || 0)
     const ldg = (flight.dayLandings || 0) + (flight.nightLandings || 0)
     if (to === 0 && ldg === 0) continue

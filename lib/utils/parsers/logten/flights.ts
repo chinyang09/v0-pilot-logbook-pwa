@@ -53,7 +53,8 @@ import type {
 } from "@/types/entities/flight.types";
 import type { Personnel } from "@/types/entities/crew.types";
 import type { Airport } from "@/types/entities/airport.types";
-import { entryTypePatch } from "@/lib/utils/entry-type";
+import { entryTypePatch, isSimulatorEntry } from "@/lib/utils/entry-type";
+import { isFlownFlight, isLoggedFlight } from "@/lib/utils/flight-calculations";
 import { normalizeRegistration } from "@/lib/utils/string";
 import { formatDay } from "@/lib/utils/date";
 import { normalizeAircraftType } from "../shared/aircraft-type-map";
@@ -591,6 +592,13 @@ export function parseLogtenFlights(
   plan.untypedRegistrations = Array.from(untypedRegs);
   plan.personnelToCreate = newPersonnel;
 
+  const noTimes = plan.operations.filter((op) => op.kind === "create" && isLoggedFlight(op.flight) && !isFlownFlight(op.flight) && !isSimulatorEntry(op.flight)).length;
+  if (noTimes > 0) {
+    plan.warnings.push({
+      line: 0,
+      message: `${noTimes} ${noTimes === 1 ? "entry has" : "entries have"} a total but no Out and In. Counted in your hours, not in the duty limits.`,
+    });
+  }
   if (untypedRegs.size > 0) {
     plan.warnings.push({
       line: 0,

@@ -49,7 +49,7 @@ const MAX_FIELDS = 500
 
 /**
  * Validate and bucket a pushed batch by collection. An invalid item is poison:
- * reported as a failure (the client dead-letters it after its retries) rather
+ * reported as a failure (the client keeps it, and sends it again alone) rather
  * than silently dropped.
  */
 export function validatePushItems(raw: unknown[]): {
