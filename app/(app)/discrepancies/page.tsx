@@ -50,13 +50,15 @@ import { LIST_ITEM_TRANSITION } from "@/lib/motion"
 import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { checkText } from "@/components/flight-checks"
+import { LostValueCard } from "@/components/lost-value-card"
+import { useLostValues } from "@/hooks/data/use-lost-values"
 import { AmendmentCard } from "@/components/signing/amendment-card"
 import { refreshSignRequests, useAmended, useSentBack } from "@/hooks/data/use-sign-requests"
 import { settleFlight } from "@/lib/signing/client"
 import { formatDay } from "@/lib/utils/date"
 import { cn } from "@/lib/utils"
 import { DiscrepancyDetailPanel, DiscrepancyRow } from "@/components/roster"
-import { FlightForm } from "@/components/flight-form"
+import { FlightFormPanel } from "@/components/lazy-panels"
 import { FormSection } from "@/components/ui/form-section"
 import { PanelLoading } from "@/components/ui/page-loading"
 import { NOTHING_TO_SELECT, useDetailPanel } from "@/hooks/use-detail-panel"
@@ -142,6 +144,7 @@ export default function DiscrepanciesPage() {
   const checks = useFlightChecks()
   const sentBack = useSentBack()
   const amended = useAmended()
+  const lost = useLostValues()
   const codes = useAirportCode()
   const dayOf = useFlightDay()
   // `null` until the pilot picks a tab — the page then opens on the first one
@@ -211,7 +214,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : checks.length > 0 || notes.length > 0 || sentBack.length > 0 || amended.length > 0
+      : checks.length > 0 || notes.length > 0 || sentBack.length > 0 || amended.length > 0 || lost.length > 0
         ? "notes"
         : "comparisons"
 
@@ -327,7 +330,7 @@ export default function DiscrepanciesPage() {
       ? groups.length
       : filterType === "accepted"
         ? acceptedGroups.length
-        : checks.length + notes.length + sentBack.length + handledNotes.length
+        : checks.length + notes.length + sentBack.length + amended.length + lost.length + handledNotes.length
 
   useEffect(() => {
     if (selectedNote) {
@@ -343,7 +346,7 @@ export default function DiscrepanciesPage() {
     } else if (selectedFlightId) {
       setDetailContent(
         <div className="h-full overflow-hidden bg-background">
-          <FlightForm
+          <FlightFormPanel
             key={selectedFlightId}
             flightId={selectedFlightId}
             isDesktop={isDesktop}
@@ -393,7 +396,7 @@ export default function DiscrepanciesPage() {
           value={filterType}
           onChange={setFilterType}
           tabs={[
-            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length + amended.length },
+            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length + amended.length + lost.length },
             {
               value: "comparisons",
               label: "Comparisons",
@@ -491,6 +494,14 @@ export default function DiscrepanciesPage() {
                     </button>
                   </SwipeableCard>
                 ))}
+              </FormSection>
+            )}
+            {lost.length > 0 && (
+              <FormSection title={`Changed on Two Devices · ${lost.length}`}>
+                {lost.map((v) => {
+                  const f = v.collection === "flights" ? flightsById.get(v.recordId) : undefined
+                  return <LostValueCard key={v.ids[0]} v={v} onOpen={f && (() => openFlight(f))} selected={isDesktop && !!f && f.id === selectedFlightId} />
+                })}
               </FormSection>
             )}
             {checks.length > 0 && (

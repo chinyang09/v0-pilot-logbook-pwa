@@ -28,7 +28,7 @@ import { expectedIn } from "@/lib/utils/flight-day"
 import { groupDutyRuns, isWholeDayDuty, withoutLoggedSims } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { dayKeyAt, utcInstant, type RosterDisplayZone } from "@/lib/utils/roster/roster-days"
@@ -247,7 +247,7 @@ export function buildCalendarSpans(
       })
       continue
     }
-    const state = isFlownFlight(flight) ? "flown" : isUnloggedPast(flight, options.todayUtc) ? "unlogged" : "planned"
+    const state = isLoggedFlight(flight) ? "flown" : isUnloggedPast(flight, options.todayUtc) ? "unlogged" : "planned"
     timed.push({ flight, startMs, endMs, state })
   }
   timed.sort(

@@ -1,4 +1,4 @@
-import { isFlownFlight } from "./flight-calculations"
+import { isLoggedFlight } from "./flight-calculations"
 import { hhmmToMinutes } from "./time"
 import type { FlightLog } from "@/types/entities/flight.types"
 
@@ -17,7 +17,7 @@ import type { FlightLog } from "@/types/entities/flight.types"
  * ahead, so a logbook with no roster in it opens exactly as it did.
  */
 export function logbookNowIndex(
-  flights: ReadonlyArray<Pick<FlightLog, "date" | "outTime" | "inTime">>,
+  flights: ReadonlyArray<Pick<FlightLog, "date" | "outTime" | "inTime"> & Partial<Pick<FlightLog, "blockTime">>>,
   todayUtc: string,
 ): number {
   let index = 0
@@ -25,7 +25,7 @@ export function logbookNowIndex(
     const f = flights[i]
     // Past the future run: everything below is older still.
     if (f.date < todayUtc) break
-    if (!isFlownFlight(f)) index = i
+    if (!isLoggedFlight(f)) index = i
   }
   return index
 }
@@ -47,12 +47,12 @@ export function logbookNowIndex(
  * length, not its gate times.
  */
 export function isUnloggedPast(
-  flight: Pick<FlightLog, "date" | "outTime" | "inTime" | "scheduledOut" | "scheduledIn" | "entryType" | "isSimulator">,
+  flight: Pick<FlightLog, "date" | "outTime" | "inTime" | "scheduledOut" | "scheduledIn" | "entryType" | "isSimulator"> & Partial<Pick<FlightLog, "blockTime">>,
   todayUtc: string,
 ): boolean {
   if (!flight.date || !todayUtc) return false
   if (flight.entryType === "simulator" || flight.isSimulator) return false
-  if (isFlownFlight(flight)) return false
+  if (isLoggedFlight(flight)) return false
   let arrival = flight.date
   // By the clock, not the string: "9:05" sorts after "23:40".
   if (flight.scheduledOut && flight.scheduledIn && hhmmToMinutes(flight.scheduledIn) < hhmmToMinutes(flight.scheduledOut)) {

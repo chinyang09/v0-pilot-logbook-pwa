@@ -15,7 +15,7 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { Personnel } from "@/types/entities/crew.types"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { isSamePersonName, normalize } from "@/lib/utils/parsers/shared/name-normalize"
 
@@ -130,7 +130,7 @@ export function crewFlyingHistory(
 
   for (const f of flights) {
     if (f.deletedAt != null || getEntryType(f) !== "flight") continue
-    const flown = isFlownFlight(f)
+    const flown = isLoggedFlight(f)
     if (!flown && f.date < today) continue
     const aboard = new Set<string>()
     for (const [id, name] of [

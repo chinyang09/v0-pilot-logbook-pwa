@@ -144,7 +144,6 @@ export {
   addToSyncQueue,
   getSyncQueue,
   getSyncQueueCount,
-  clearSyncQueueItem,
   incrementRetryCount,
   setLastSyncTime,
   getLastSyncTime,

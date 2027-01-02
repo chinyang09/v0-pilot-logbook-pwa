@@ -290,13 +290,15 @@ export async function restoreEntity<T extends SyncableEntity>(
 /**
  * HARD delete — the row and a tombstone, so it is gone everywhere.
  *
- * Only two things call this: "Delete permanently" in Recently Deleted, and the
- * sweep that runs when a row's 30 days are up.
+ * Only three things call this: "Delete permanently" in Recently Deleted, the
+ * sweep that runs when a row's 30 days are up, and an import taken back.
  */
 export async function purgeEntity<T extends SyncableEntity>(
   table: Table<T>,
   tableName: SyncableTableName,
-  id: string
+  id: string,
+  /** Never binned (an import taken back): refused too where another device has changed it since. */
+  { asSeen = false }: { asSeen?: boolean } = {}
 ): Promise<boolean> {
   return inOneWrite(table, async () => {
     const existing = await table.get(id)
@@ -307,7 +309,7 @@ export async function purgeEntity<T extends SyncableEntity>(
     // caught up may purge a copy another device has since RESTORED — the
     // server refuses a purge of a live record that moved on past this base and
     // answers with the restored record instead (see `decidePush`).
-    const seen = (existing as { serverSeq?: number; deletedAt?: unknown }).deletedAt != null
+    const seen = asSeen || (existing as { serverSeq?: number; deletedAt?: unknown }).deletedAt != null
       ? (existing as { serverSeq?: number }).serverSeq
       : undefined
     await enqueueInTransaction("delete", tableName, { id } as never, typeof seen === "number" ? { baseSeq: seen } : {})

@@ -26,6 +26,7 @@ import { useDayKey } from "@/hooks/use-day-key";
 import { useCollapsingTitle } from "@/hooks/use-collapsing-title";
 import { setNextPageTransition } from "@/lib/layout/page-transition";
 import { DETAIL_TITLE_KEY } from "@/lib/layout/header-title";
+import { moveBetweenRadios } from "@/lib/utils/radio-keys";
 import {
   ChevronRight,
   ChevronsUpDown,
@@ -2915,7 +2916,7 @@ function FlightFormImpl({
               the rest of the form means. A simulator session is logged here
               like a flight but must never reach flight-hour totals. */}
           <SettingsRow label="Type">
-            <div className="flex -my-0.5 items-center gap-1">
+            <div role="radiogroup" aria-label="Type" onKeyDown={moveBetweenRadios} className="flex -my-0.5 items-center gap-1">
               {ENTRY_TYPES.map(({ value, label }) => {
                 const active = getEntryType(formData) === value;
                 return (
@@ -2924,6 +2925,7 @@ function FlightFormImpl({
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setEntryType(value)}
                     className={cn(
                       "relative rounded-full px-3 py-1 text-sm font-medium max-[350px]:px-1.5 max-[350px]:text-[13px] transition-colors after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']",
@@ -3386,7 +3388,7 @@ function FlightFormImpl({
             />
           )}
 
-          <AddRow label={runwayFor === "new" ? "Another Approach" : "Add Approach"} onClick={() => addApproach()} />
+          <AddRow label="Add Approach" onClick={() => addApproach()} />
         </FormSection>
 
         </>

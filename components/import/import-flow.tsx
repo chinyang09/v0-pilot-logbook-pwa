@@ -93,6 +93,8 @@ import { reportSubjects } from "@/lib/utils/parsers/shared/report-subject";
 import type { ReportTotalsCheck } from "@/lib/utils/roster/report-totals-check";
 import { useAirportCode } from "@/hooks/use-airport-code";
 import { catchUpBeforeImport } from "@/lib/sync/before-import";
+import { getImportUndo, undoable } from "@/lib/import-undo/store";
+import { askUndoImport, refreshImportUndo } from "./undo-import";
 import { REPORT_FORMAT_AIRLINE, resolvePilotAirline } from "@/lib/airlines/pilot-airline";
 
 interface Props {
@@ -140,6 +142,8 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
   const [documents, setDocuments] = useState<DocumentChange[]>([]);
   // What the parsers could not settle, and what the company's logbook tells differently.
   const [notes, setNotes] = useState<string[]>([]);
+  // This import changed something, so this dialog can take it back. One that did not leaves the one BEFORE it to the page.
+  const [written, setWritten] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // An account with no "This is me" card, importing a report that names its
@@ -220,11 +224,14 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
     setBusy(true);
     setShowLogtenReview(false);
     setProgress({ percent: 5, stage: "Applying", detail: "Writing changes…" });
+    const began = Date.now();
     try {
-      const result = await executeLogtenImport(logtenPlan, {
-        onProgress: (percent, stage, detail) =>
-          setProgress({ percent, stage, detail }),
-      });
+      const result = await undoable(() =>
+        executeLogtenImport(logtenPlan, {
+          onProgress: (percent, stage, detail) =>
+            setProgress({ percent, stage, detail }),
+        })
+      );
       const parts: string[] = [];
       if (result.flightsCreated) parts.push(count(result.flightsCreated, "flight"));
       if (result.simulatorsCreated)
@@ -240,6 +247,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       if (result.errors.length) parts.push(count(result.errors.length, "error"));
       setSummary(parts.join(", ") || "No changes applied");
       setErrorMsg(null);
+      setWritten(((await getImportUndo().catch(() => null))?.at ?? 0) >= began);
       onComplete?.();
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : "Import failed");
@@ -248,6 +256,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       setLogtenPlan(null);
       logtenDocsRef.current = [];
       setBusy(false);
+      void refreshImportUndo();
     }
   }, [logtenPlan, onComplete]);
 
@@ -255,13 +264,14 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
     async (plan: PlannedImport) => {
       setBusy(true);
       setProgress({ percent: 90, stage: "Applying", detail: "Writing changes…" });
+      const began = Date.now();
       try {
-        const result: ExecutionResult = await executeRosterImport(plan, {
+        const result: ExecutionResult = await undoable(() => executeRosterImport(plan, {
           simSessions: simSessionsRef.current ?? [],
           importSource: importSourceRef.current,
           scheduleGeneratedAt: reportStampsRef.current.scheduleGeneratedAt,
           logbookGeneratedAt: reportStampsRef.current.logbookGeneratedAt,
-        });
+        }));
         // A flight logged on another aeroplane than that day's published
         // schedule gets a note in Discrepancies — never a change. In the
         // background: it asks the network, and the import is already done.
@@ -314,6 +324,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         setDocuments(result.documentChanges);
         setSummary(parts.join(", ") || "No changes applied");
         setErrorMsg(null);
+        setWritten(((await getImportUndo().catch(() => null))?.at ?? 0) >= began);
         onComplete?.();
       } catch (error) {
         setErrorMsg(error instanceof Error ? error.message : "Import failed");
@@ -325,6 +336,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
         setProgress(null);
         setShowReview(false);
         setBusy(false);
+        void refreshImportUndo();
       }
     },
     [onComplete]
@@ -339,6 +351,7 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
       setFlightsChanged([]);
       setDocuments([]);
       setNotes([]);
+      setWritten(false);
       logbookReadRef.current = null;
       setErrorMsg(null);
       setBusy(true);
@@ -843,6 +856,17 @@ export function ImportFlow({ onComplete, request, onBusyChange, onResetPicker }:
                 },
               }
             : null
+        }
+        // Cancelled, the page still offers it.
+        onUndo={
+          written
+            ? () => {
+                setIsOpen(false);
+                setSummary(null);
+                setTotals(null);
+                void askUndoImport();
+              }
+            : undefined
         }
         onDone={() => {
           setIsOpen(false);

@@ -63,6 +63,8 @@ export interface SyncedPreferences {
   draftGenerationConfig: DraftGenerationConfig | null
   /** Hours flown before this logbook, per type (`lib/utils/experience.ts`). */
   experienceBefore: BroughtForward[]
+  /** When a full backup was last saved, on any device (epoch ms). */
+  backupAt: number | null
 }
 
 type GroupName = "display" | "autoFill" | "dutyTimeDefaults" | "navigation" | "logging"
@@ -94,6 +96,7 @@ const WHOLE: Record<WholeName, () => unknown> = {
   recentlyUsedAircraft: () => [],
   draftGenerationConfig: () => null,
   experienceBefore: () => [],
+  backupAt: () => null,
 }
 
 const flatKey = (group: GroupName, key: string) => `${GROUPS[group].prefix}_${key}`

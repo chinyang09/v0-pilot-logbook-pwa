@@ -25,6 +25,7 @@ import { shownClock, shownDay } from "@/lib/utils/shown-time";
 import { ClockText } from "@/components/ui/clock-text";
 import { parseYMDLocal as parseDateLocal, utcDayOfKey } from "@/lib/utils/date";
 import { entryDuration, isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type";
+import { isLoggedFlight } from "@/lib/utils/flight-calculations";
 import { isUnloggedPast } from "@/lib/utils/logbook-now";
 import { useUnheardSince } from "@/lib/sync/last-heard";
 import { scheduledInMs } from "@/lib/utils/flight-day";
@@ -149,7 +150,8 @@ export function FlightCardBody({
   const isLocked = flight.isLocked || false;
   const hasOut = !!flight.outTime;
   const hasIn = !!flight.inTime;
-  const isScheduled = !hasOut || !hasIn;
+  // One kept as a total alone is logged: it read "not logged" over its 1:30.
+  const isScheduled = !isLoggedFlight(flight);
   // A past sector with no times is not "planned" any more — it is a gap in
   // the record (flown and not logged, or cancelled and still here). The
   // logbook draws it apart from the roster ahead: no accent, the day and a
@@ -199,7 +201,7 @@ export function FlightCardBody({
         scheduled: false,
       };
     }
-    if (hasOut && hasIn) {
+    if (isLoggedFlight(flight)) {
       return {
         text: formatHHMMDisplay(flight.blockTime, displayPrefs?.timeFormat),
         suffix: "hrs",

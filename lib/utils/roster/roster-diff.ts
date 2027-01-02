@@ -21,7 +21,7 @@ import { isDateOnlyDuty } from "@/lib/utils/roster/duty-runs"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { DutyType, ScheduleEntry } from "@/types/entities/roster.types"
 import { getEntryType, isSimulatorEntry } from "@/lib/utils/entry-type"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { DUTY_BREAK_MINUTES } from "@/lib/utils/roster/fdp-calculator"
 import { shiftIsoDate } from "@/lib/utils/roster/sim-sessions"
 import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
@@ -238,7 +238,7 @@ export function rosterByDay(
       label: [f.flightNumber, route].filter(Boolean).join(" ") || "Flight",
       startMs: scheduledOutMs(f),
       endMs: scheduledInMs(f),
-      flown: isFlownFlight(f) || getEntryType(f) !== "flight",
+      flown: isLoggedFlight(f) || getEntryType(f) !== "flight",
     })
   }
   for (const e of entries) {

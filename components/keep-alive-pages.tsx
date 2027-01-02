@@ -1,11 +1,12 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo, Suspense, lazy, Component, type ReactNode, type ErrorInfo } from "react"
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, memo, Suspense, Component, type ReactNode, type ErrorInfo } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { ActiveRouteProvider, KeepAlivePageScope } from "@/hooks/use-page-active"
 import { KeepAliveDetailPanel } from "@/hooks/use-detail-panel"
 import { PageLoading } from "@/components/ui/page-loading"
 import { ErrorScreen } from "@/components/ui/error-screen"
+import { readyLazy, warmAtIdle } from "@/lib/utils/ready-lazy"
 import { type KeepAliveRouteKey } from "@/components/keep-alive-routes"
 import {
   decidePageTransition,
@@ -68,62 +69,26 @@ class PageErrorBoundary extends Component<
  * remount was the dominant cost; its FDP data was already module-cached)
  * and the roster list is virtualized, so the retained DOM is bounded.
  */
-type PageModule = { default: React.ComponentType }
-
-const PAGE_IMPORTERS: Record<KeepAliveRouteKey, () => Promise<PageModule>> = {
-  "/": () => import("@/app/(app)/page"),
-  "/logbook": () => import("@/app/(app)/logbook/page"),
-  "/aircraft": () => import("@/app/(app)/aircraft/page"),
-  "/airports": () => import("@/app/(app)/airports/page"),
-  "/crew": () => import("@/app/(app)/crew/page"),
-}
-
 /**
- * Chunks already fetched, by route — filled by `preloadKeepAlivePages`.
- *
- * The FIRST visit to each tab used to show the Suspense spinner for ~300ms
- * while its chunk downloaded (measured on a production build: 11–18 frames of
- * spinner, the toolbar lagging behind). Fetching the chunks while the app is
- * idle fixes the download — but not on its own: `lazy` still suspends for a
- * frame on a promise that has ALREADY resolved, because a promise only ever
- * settles asynchronously. So once a chunk is here, the lazy factory hands
- * React a thenable that settles synchronously inside `then`, which React
- * resolves on the spot (`lazy` checks its status right after calling `then`)
- * and the page renders in the same commit as the navigation.
+ * Each fetched once the app has gone idle (`warmAtIdle`), so the FIRST visit to
+ * a tab renders in the same commit as the navigation. It used to show the
+ * Suspense spinner for ~300ms while its chunk downloaded (measured on a
+ * production build: 11–18 frames of spinner, the toolbar lagging behind).
  */
-const loadedPages = new Map<KeepAliveRouteKey, PageModule>()
+const PERSISTENT_PAGES = {
+  "/": readyLazy(() => import("@/app/(app)/page").then((m) => m.default)),
+  "/logbook": readyLazy(() => import("@/app/(app)/logbook/page").then((m) => m.default)),
+  "/aircraft": readyLazy(() => import("@/app/(app)/aircraft/page").then((m) => m.default)),
+  "/airports": readyLazy(() => import("@/app/(app)/airports/page").then((m) => m.default)),
+  "/crew": readyLazy(() => import("@/app/(app)/crew/page").then((m) => m.default)),
+} satisfies Record<KeepAliveRouteKey, React.ComponentType>
 
-function loadPage(key: KeepAliveRouteKey): Promise<PageModule> {
-  return PAGE_IMPORTERS[key]().then((m) => {
-    loadedPages.set(key, m)
-    return m
-  })
-}
-
-const PERSISTENT_PAGES = Object.fromEntries(
-  (Object.keys(PAGE_IMPORTERS) as KeepAliveRouteKey[]).map((key) => [
-    key,
-    lazy(() => {
-      const ready = loadedPages.get(key)
-      if (!ready) return loadPage(key)
-      const settled = { then: (resolve: (m: PageModule) => void) => resolve(ready) }
-      return settled as unknown as Promise<PageModule>
-    }),
-  ]),
-) as Record<KeepAliveRouteKey, React.LazyExoticComponent<React.ComponentType>>
-
-/** Fetch every tab's chunk once the app has gone idle. Idempotent. */
+/** Every tab's chunk, once. */
 let preloadScheduled = false
 function preloadKeepAlivePages() {
-  if (preloadScheduled || typeof window === "undefined") return
+  if (preloadScheduled) return
   preloadScheduled = true
-  const run = () => {
-    for (const key of Object.keys(PAGE_IMPORTERS) as KeepAliveRouteKey[]) {
-      if (!loadedPages.has(key)) loadPage(key).catch(() => {})
-    }
-  }
-  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 4000 })
-  else setTimeout(run, 2000)
+  warmAtIdle(Object.values(PERSISTENT_PAGES))
 }
 
 /**

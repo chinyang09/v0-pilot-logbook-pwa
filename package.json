@@ -6,9 +6,12 @@
     "build": "node scripts/copy-ort-wasm.mjs && NODE_OPTIONS='--max-old-space-size=8192' next build --webpack",
     "dev": "node scripts/copy-ort-wasm.mjs && next dev --webpack",
     "lint": "eslint .",
+    "lint:ci": "eslint . --max-warnings 34",
     "start": "next start",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:watch": "vitest",
+    "typecheck": "NODE_OPTIONS='--max-old-space-size=6144' tsc --noEmit"
   },
   "dependencies": {
     "@gutenye/ocr-models": "1.4.2",
@@ -50,6 +53,7 @@
     "eslint": "^9.39.4",
     "eslint-config-next": "16.5.3",
     "fake-indexeddb": "^6.2.9",
+    "playwright": "1.63.0",
     "postcss": "^8.5",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.1.9",

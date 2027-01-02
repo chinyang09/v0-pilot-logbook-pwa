@@ -1,5 +1,6 @@
 "use client"
 
+import { useHydrated } from "@/hooks/use-is-desktop"
 import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -70,7 +71,6 @@ export default function LoginPage() {
   const [totpOnly, setTotpOnly] = useState(false)
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-  const [passkeySupported, setPasskeySupported] = useState(false)
   const [copied, setCopied] = useState(false)
   const [totpStatus, setTotpStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
 
@@ -128,9 +128,7 @@ export default function LoginPage() {
   // older Safari), funnelling those users into TOTP recovery unnecessarily. For
   // a username-less discoverable login the button is the right entry point; if
   // no passkey exists, get() rejects with NotAllowedError and we explain.
-  useEffect(() => {
-    setPasskeySupported(typeof window !== "undefined" && !!window.PublicKeyCredential)
-  }, [])
+  const passkeySupported = useHydrated() && !!window.PublicKeyCredential
 
   // Attempt passkey login (username-less)
   const attemptPasskeyLogin = async () => {
@@ -760,8 +758,8 @@ export default function LoginPage() {
                     <ArrowLeft className="h-4 w-4 mr-1" />
                     Back
                   </Button>
-                  <h2 className="text-lg font-semibold text-white text-center">Account Recovery</h2>
-                  <p className="text-sm text-white/60 mt-1 text-center">Enter your callsign and authenticator code</p>
+                  <h2 className="text-lg font-semibold text-white text-center">Authenticator Code</h2>
+                  <p className="text-sm text-white/60 mt-1 text-center">Enter it with your callsign</p>
                 </div>
                 <div className="px-6 pb-6 pt-4 space-y-4">
                   {error && (

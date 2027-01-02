@@ -17,7 +17,8 @@
 
 import type { FlightLog } from "@/types/entities/flight.types"
 import { getEntryType } from "@/lib/utils/entry-type"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
+import { SAME_TIME_MIN } from "@/lib/utils/signed-figures"
 import { TIME_CATEGORIES, type TimeField } from "@/lib/utils/logbook-rules"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import type { EngineClass } from "@/lib/utils/dashboard-aggregate"
@@ -122,6 +123,18 @@ export function isCertified(f: Pick<FlightLog, "signature">): boolean {
 }
 
 /**
+ * How much of a flight's PIC under supervision its signature stands for: what
+ * it was put to. Two hours added afterwards were printed as signed by the
+ * captain (2 Jan 2027). A few minutes' difference is two records of one time.
+ */
+export function certifiedMinutes(f: Pick<FlightLog, "signature" | "picusTime">): number {
+  const now = hhmmToMinutes(f.picusTime || "")
+  if (!isCertified(f)) return 0
+  const signed = hhmmToMinutes(String(f.signature?.certified?.picusTime ?? ""))
+  return signed > 0 && now - signed > SAME_TIME_MIN ? signed : now
+}
+
+/**
  * This captain's sectors still to sign: flown as PIC under supervision with
  * them, no signature on it, not locked — newest first. By their crew card,
  * else by name. One whose times are only tracked is not logged yet.
@@ -136,7 +149,7 @@ export function unsignedWith(flights: readonly FlightLog[], captain: { personId:
         !f.isLocked &&
         !(f as { provisional?: unknown }).provisional &&
         getEntryType(f) === "flight" &&
-        isFlownFlight(f) &&
+        isLoggedFlight(f) &&
         hhmmToMinutes(f.picusTime || "") > 0 &&
         (captain.personId && f.picId ? f.picId === captain.personId : !!name && (f.picName || "").trim().toUpperCase() === name),
     )
@@ -178,7 +191,7 @@ export function entrySum(f: FlightLog): Sum | null {
     sum.hours.sim = hhmmToMinutes(f.simulatedInstrumentTime)
     return sum.hours.sim > 0 ? sum : null
   }
-  if (kind !== "flight" || !isFlownFlight(f)) return null
+  if (kind !== "flight" || !isLoggedFlight(f)) return null
   sum.hours.block = hhmmToMinutes(f.blockTime)
   for (const c of TIME_CATEGORIES) sum.hours[c.field as TimeField] = hhmmToMinutes(f[c.field] as string | undefined)
   sum.counts.sectors = 1
@@ -278,14 +291,16 @@ export function experienceOf(
     }
     const picus = sum.hours.picusTime
     if (picus > 0) {
-      if (isCertified(f)) certified += picus
-      else {
-        unsigned += picus
+      const signed = certifiedMinutes(f)
+      const left = picus - signed
+      certified += signed
+      if (left > 0) {
+        unsigned += left
         const named = f.picName && f.picName !== "Self" ? f.picName : ""
         const key = named ? f.picId || named : ""
         let g = groups.get(key)
         if (!g) groups.set(key, (g = { picName: named, picId: named ? f.picId || "" : "", minutes: 0, flights: [] }))
-        g.minutes += picus
+        g.minutes += left
         g.flights.push(f)
       }
     }
@@ -323,7 +338,7 @@ export function overlapOf(entry: Pick<BroughtForward, "type" | "until">, flights
   if (!entry.until) return 0
   let n = 0
   for (const f of flights) {
-    if (f.deletedAt != null || !f.date || f.date > entry.until || getEntryType(f) !== "flight" || !isFlownFlight(f)) continue
+    if (f.deletedAt != null || !f.date || f.date > entry.until || getEntryType(f) !== "flight" || !isLoggedFlight(f)) continue
     if (!entry.type || typeOf(f) === entry.type) n++
   }
   return n

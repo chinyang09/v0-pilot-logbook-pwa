@@ -80,13 +80,16 @@ export function initServiceWorker() {
 
       // Hourly, and only while the app is on screen — a hidden tab gains
       // nothing from the request. A check missed while hidden runs when the
-      // app comes back.
+      // app comes back. Twice over: a new worker, and a new BUILD, which most
+      // deploys are without one (`NEWER_BUILD` in sw.js).
       const HOUR = 60 * 60 * 1000
       let lastCheck = Date.now()
       const check = () => {
         if (document.visibilityState !== "visible" || Date.now() - lastCheck < HOUR) return
         lastCheck = Date.now()
         void reg.update()
+        const build = runningBuildId()
+        if (!updateAvailable && build) reg.active?.postMessage({ type: "NEWER_BUILD", path: location.pathname, build })
       }
       everyWhileVisible(check, HOUR)
       document.addEventListener("visibilitychange", check)
@@ -150,6 +153,10 @@ export function initServiceWorker() {
   // Listen for sync messages from service worker
   navigator.serviceWorker.addEventListener("message", async (event) => {
     if (event.data?.type === "CACHED_BUILD") onCachedBuild(event.data.build)
+    if (event.data?.type === "NEWER_BUILD" && !updateAvailable) {
+      updateAvailable = true
+      notify()
+    }
     if (event.data?.type === "SYNC_REQUIRED") {
       const { syncService } = await import("@/lib/sync")
       await syncService.forceSyncNow()

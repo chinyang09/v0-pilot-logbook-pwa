@@ -25,7 +25,7 @@ import { useDashboardPeriod } from "@/hooks/use-dashboard-period"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { EngineClass } from "@/lib/utils/dashboard-aggregate"
 import { isOperatedFlight } from "@/lib/utils/entry-type"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
 import type { BroughtForward, Experience } from "@/lib/utils/experience"
@@ -70,7 +70,7 @@ export function ExperienceSummary({
   const columns = [all ? "12 Months" : resolved.columnLabel, "Total"] as const
   const { fromIso, toIso } = resolved
   const flown = useMemo(
-    () => (all ? [] : flights.filter((f) => f.date >= fromIso && f.date <= toIso && isOperatedFlight(f) && isFlownFlight(f))),
+    () => (all ? [] : flights.filter((f) => f.date >= fromIso && f.date <= toIso && isOperatedFlight(f) && isLoggedFlight(f))),
     [all, flights, fromIso, toIso],
   )
   const broughtMin = experience.before.hours.block

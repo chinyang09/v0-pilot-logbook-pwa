@@ -25,7 +25,7 @@ import { monthName } from "@/lib/utils/calendar-period"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { plural } from "@/lib/utils/string"
 import { formatDay } from "@/lib/utils/date"
-import { COUNT_FIELDS, HOUR_FIELDS, parseHours, type BroughtForward, type CountField, type Experience, type HourField, type TypeExperience, type UnsignedGroup } from "@/lib/utils/experience"
+import { COUNT_FIELDS, HOUR_FIELDS, certifiedMinutes, parseHours, type BroughtForward, type CountField, type Experience, type HourField, type TypeExperience, type UnsignedGroup } from "@/lib/utils/experience"
 import { TIME_CATEGORIES, categoryLabel, timeCategory, type LogbookAuthority } from "@/lib/utils/logbook-rules"
 import { normalizeAircraftType } from "@/lib/utils/parsers/shared/aircraft-type-map"
 import { formatMinutesDisplay } from "@/lib/utils/time"
@@ -124,8 +124,9 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 <span className="min-w-0 flex-1 truncate text-foreground/80">
                   {code(f.departureIcao, f.departureIata)}–{code(f.arrivalIcao, f.arrivalIata)}
                   {amended.has(f.id) && <span className="text-status-warning"> · to accept</span>}
+                  {f.signature && <span className="text-status-warning"> · changed since signed</span>}
                 </span>
-                <span className="shrink-0 tabular-nums text-foreground">{formatMinutesDisplay(minutesOf(f.picusTime), preferences.display.timeFormat)}</span>
+                <span className="shrink-0 tabular-nums text-foreground">{formatMinutesDisplay(minutesOf(f.picusTime) - certifiedMinutes(f), preferences.display.timeFormat)}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
               </button>
             ))}

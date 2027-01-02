@@ -46,7 +46,11 @@ pnpm dev                     # http://localhost:3000
 | `pnpm build` | production build |
 | `pnpm start` | serve the production build |
 | `pnpm test` | the Vitest suite |
+| `pnpm test:e2e` | the built app in a browser (after `pnpm build`) |
+| `pnpm typecheck` | the types |
 | `pnpm lint` | ESLint |
+
+All of them run on every pull request (`.github/workflows/checks.yml`).
 
 ### Environment
 

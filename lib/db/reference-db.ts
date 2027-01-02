@@ -98,3 +98,41 @@ export async function initializeReferenceDB(): Promise<boolean> {
     return false
   }
 }
+
+const REFERENCE_RETRY_MS = [2_000, 8_000]
+/** Launches in a row it would not open: the second throws it away and starts it again. */
+const REFERENCE_FAILS_KEY = "ooo:reference-db-failed"
+let referenceFailed = false
+const referenceListeners = new Set<() => void>()
+
+/** Airport and aircraft details cannot be read on this device: for the notice that says so. */
+export const isReferenceDBFailed = () => referenceFailed
+export function onReferenceDB(listener: () => void): () => void {
+  referenceListeners.add(listener)
+  return () => void referenceListeners.delete(listener)
+}
+
+/**
+ * Open it, trying again a little later. One that fails launch after launch is
+ * damaged, and everything in it can be had again (the bundled airports, the
+ * shared pool), so it is deleted and made anew. Not on the first: a phone
+ * waking up can be slow to open any database.
+ */
+export async function keepReferenceDBOpen(attempt = 0): Promise<void> {
+  const kept = typeof localStorage === "undefined" ? null : localStorage
+  const fails = Number(kept?.getItem(REFERENCE_FAILS_KEY)) || 0
+  let open = await initializeReferenceDB()
+  if (!open && attempt < REFERENCE_RETRY_MS.length) {
+    setTimeout(() => void keepReferenceDBOpen(attempt + 1), REFERENCE_RETRY_MS[attempt])
+    return
+  }
+  if (!open && fails > 0) {
+    console.error("[ReferenceDB] Would not open on two launches: starting it again")
+    await referenceDb.delete().catch((error) => console.error("[ReferenceDB] Could not be deleted:", error))
+    open = await initializeReferenceDB()
+  }
+  if (open) kept?.removeItem(REFERENCE_FAILS_KEY)
+  else kept?.setItem(REFERENCE_FAILS_KEY, String(fails + 1))
+  referenceFailed = !open
+  for (const l of referenceListeners) l()
+}

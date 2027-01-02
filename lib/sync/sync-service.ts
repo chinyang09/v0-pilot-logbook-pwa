@@ -1,7 +1,6 @@
 import { noteHeard } from "@/lib/sync/last-heard"
 import {
   getSyncQueue,
-  clearSyncQueueItem,
   incrementRetryCount,
   setLastSyncTime,
   initializeDB,
@@ -46,13 +45,20 @@ import type { SyncQueueItem, SyncCollection, CollectionCursor } from "@/types/sy
 import { getSyncTriggerManager } from "./sync-trigger-manager"
 import { compactSyncQueue } from "./compact"
 import { approxBytes, SYNC_COLLECTIONS, SYNC_SCHEMA_VERSION } from "./schema"
-import { pendingEdits, planLocalApply, recordKey, takePushBatch } from "./batch"
+import { nextToPush, pendingEdits, planLocalApply, recordKey, takePushBatch } from "./batch"
 import { SyncPace } from "./pace"
 import type { Authored } from "./authorship"
 
-// Max attempts before a per-item sync failure is dead-lettered so a poison item
-// can't loop forever. Transient network/outage/5xx failures are NOT counted.
-const MAX_SYNC_RETRIES = 5
+/** A push met another device's edit of the same field: the list of what lost has grown (`hooks/data/use-lost-values.ts`). */
+export const CONFLICT_EVENT = "sync:conflict"
+
+// Records per push (its bytes, and a pull's records, follow the link: `SyncPace`),
+// by how often they have failed: a push is one transaction a collection, so one
+// record the server cannot take fails those sent with it, until it goes alone.
+const PUSH_TOGETHER = [200, 20, 3, 1]
+// This many batches failing one after another is the server and not the
+// records: the rest of the cycle only pulls.
+const MAX_FAILED_BATCHES = 3
 
 /**
  * Bump to make every device re-pull everything ONCE, the next time it syncs.
@@ -65,8 +71,6 @@ const MAX_SYNC_RETRIES = 5
  */
 const SYNC_PROTOCOL = 3
 
-/** Records per push; its bytes, and a pull's records, follow the link (`SyncPace`). */
-const PUSH_MAX_ITEMS = 200
 /** `fetch(..., { keepalive })` bodies are capped at 64KB by the browser. */
 const UNLOAD_LIMITS = { maxItems: 100, maxBytes: 60_000 }
 /** A cycle that keeps finding more to do stops here and resumes next trigger. */
@@ -514,7 +518,7 @@ class SyncService {
   /**
    * First run under this protocol on this device: re-pull everything once
    * (cursors to zero, NOT a data wipe — last-write-wins keeps any unsynced
-   * local edit), and give dead-lettered records one more chance. Devices that
+   * local edit), and send what has no queue row behind it. Devices that
    * only ever caught up at login get a clean baseline this way.
    */
   private async ensureProtocol(correlationId: string) {
@@ -522,7 +526,7 @@ class SyncService {
     if (state.protocol >= SYNC_PROTOCOL) return
     console.log(`[Sync ${correlationId}] protocol ${state.protocol} → ${SYNC_PROTOCOL}: re-baselining`)
     await resetAllCollectionCursors(SYNC_COLLECTIONS)
-    await requeueOrphanedRecords(SYNC_COLLECTIONS, { includeErrored: true })
+    await requeueOrphanedRecords(SYNC_COLLECTIONS)
     await setRoundTripSyncState({ protocol: SYNC_PROTOCOL, tombSeq: 0, knownSeq: 0 })
   }
 
@@ -549,6 +553,7 @@ class SyncService {
     // Records attempted this cycle — a failure is not retried inside the same
     // cycle (the trigger manager backs off and tries again).
     const attempted = new Set<string>()
+    let failedBatches = 0
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const queue = await getSyncQueue()
@@ -560,13 +565,9 @@ class SyncService {
         await userDb.syncQueue.bulkDelete(queue.map((q) => q.id))
       }
 
-      // The logbook before anything else: on a slow link a time stamped after
-      // two briefings came in waited for both. One item a record, so the order
-      // between records is nobody's.
-      const pending = compacted
-        .filter((item) => !attempted.has(recordKey(item)))
-        .sort((x, y) => Number(y.collection === "flights") - Number(x.collection === "flights"))
-      const batch = takePushBatch(pending, { maxItems: PUSH_MAX_ITEMS, maxBytes: this.pace.pushBytes })
+      const pending = failedBatches < MAX_FAILED_BATCHES ? nextToPush(compacted.filter((item) => !attempted.has(recordKey(item)))) : []
+      const step = (item?: SyncQueueItem) => Math.min(item?.retryCount || 0, PUSH_TOGETHER.length - 1)
+      const batch = takePushBatch(pending.filter((item) => step(item) === step(pending[0])), { maxItems: PUSH_TOGETHER[step(pending[0])], maxBytes: this.pace.pushBytes })
       batch.forEach((item) => attempted.add(recordKey(item)))
 
       const { state, cursors, since } = await readSyncSnapshot(SYNC_COLLECTIONS)
@@ -580,7 +581,8 @@ class SyncService {
       // Nor is a try at a server that did not answer the last time: on a
       // network with nothing behind it each took its 30 seconds, so an edit
       // waiting to go said "Syncing…" for a whole layover. Offline until it answers.
-      if (!this.outOfReach && (batch.length > 0 || (state.knownSeq === 0 && since === 0))) this.setStatus("syncing")
+      // Nor a record the server has refused, sent again on every try.
+      if (!this.outOfReach && (batch.some((item) => !item.retryCount) || (state.knownSeq === 0 && since === 0))) this.setStatus("syncing")
       if (batch.length > 0) await bumpSyncAudit("pushAttempted", batch.length)
 
       let response: { ok: boolean; status: number; data: RoundTripResponse | null; swOffline: boolean }
@@ -625,7 +627,7 @@ class SyncService {
       }
 
       if (!response.ok) {
-        // 401 → session expired; never dead-letter, signal for one reauth+retry.
+        // 401 → session expired: no fault of the items; signal for one reauth+retry.
         if (response.status === 401) {
           this.got401 = true
           this.signalUnauthorized()
@@ -633,16 +635,18 @@ class SyncService {
         }
         // The server judges every item on its own and answers a bad one in
         // `results`, so a REQUEST-level 4xx (a proxy's 403, a 408, a 413 on the
-        // body) is not any one item's fault — dead-lettering the whole batch
-        // for it dropped up to 200 good edits after five cycles. Only a batch
-        // of one, where the request IS the item, counts toward its cap.
+        // body) is no one item's fault, except in a batch of one, where the
+        // request IS the item: it is noted, and the cycle goes on without it, or
+        // one signature too big for a proxy would stop every pull behind it.
         const transient = response.status >= 500 || response.status === 429
         if (!transient && batch.length === 1) {
           console.error(`[Sync ${correlationId}] push rejected ${response.status}`)
-          await this.retryOrDeadLetter(queue, batch[0])
-        } else {
-          console.warn(`[Sync ${correlationId}] server ${response.status} (will retry)`)
+          await this.noteFailed(queue, batch[0])
+          failed++
+          failedBatches++
+          continue
         }
+        console.warn(`[Sync ${correlationId}] server ${response.status} (will retry)`)
         return { pushed, pulled, failed: failed + batch.length, ok: false }
       }
 
@@ -655,6 +659,7 @@ class SyncService {
         pushed += outcome.success
         failed += outcome.failed
         pulled += outcome.applied
+        failedBatches = outcome.success === 0 ? failedBatches + 1 : 0
       }
 
       if (data.requiresFullResync) {
@@ -672,7 +677,7 @@ class SyncService {
           await setLastSyncTime(data.serverNow)
           noteHeard(data.serverNow)
         }
-        if (pending.length <= batch.length) return { pushed, pulled, failed, ok: true }
+        if (pending.length <= batch.length) return { pushed, pulled, failed, ok: failed === 0 }
         continue
       }
 
@@ -682,7 +687,7 @@ class SyncService {
       if (this.resync) await setResyncSeen(this.resync)
       await this.saveCursors(cursors, data)
 
-      const morePush = pending.length > batch.length
+      const morePush = pending.length > batch.length && failedBatches < MAX_FAILED_BATCHES
       if (!data.hasMore && !morePush) {
         if (this.resync) {
           await userDb.sweepAfterResync(this.resync)
@@ -816,6 +821,7 @@ class SyncService {
               .map((c) => `${c.field} (${c.winner === "incoming" ? "this device's edit kept" : "other device's edit kept"})`)
               .join(", ")}`
           )
+          if (typeof window !== "undefined") window.dispatchEvent(new Event(CONFLICT_EVENT))
         }
         const entries = reconcileByCollection.get(original.collection) ?? []
         entries.push({
@@ -828,7 +834,7 @@ class SyncService {
         reconcileByCollection.set(original.collection, entries)
         success++
       } else {
-        await this.retryOrDeadLetter(queue, original)
+        await this.noteFailed(queue, original)
         failed++
       }
     }
@@ -889,39 +895,16 @@ class SyncService {
   }
 
   /**
-   * Per-item poison handling: bump retry counts on the contributing snapshot
-   * rows; once a row passes MAX_SYNC_RETRIES, dead-letter it (drop the row AND
-   * flag the record `syncStatus:"error"` so it surfaces rather than silently
-   * staying pending forever).
+   * A record the server did not take. Its row STAYS: counted in the badge and
+   * in what a sign-out would lose, laid over whatever is pulled, tried again
+   * alone. After five failures it used to be dropped from the queue with a mark
+   * nothing read: a server that answered and could not save for a minute (a full
+   * database) cost the edit, under "Synced" (2 Jan 2027).
    */
-  private async retryOrDeadLetter(queue: SyncQueueItem[], compactedItem: SyncQueueItem) {
-    const recordId = (compactedItem.data as { id: string }).id
-    const rows = queue.filter(
-      (row) =>
-        row.collection === compactedItem.collection &&
-        (row.data as { id?: string })?.id === recordId &&
-        row.timestamp <= compactedItem.timestamp
-    )
-    let deadLettered = false
-    for (const row of rows) {
-      if ((row.retryCount || 0) + 1 >= MAX_SYNC_RETRIES) {
-        console.warn(`[Sync] dead-lettering ${row.id} after ${MAX_SYNC_RETRIES} attempts`)
-        await clearSyncQueueItem(row.id)
-        deadLettered = true
-      } else {
-        await incrementRetryCount(row.id)
-      }
-    }
-    if (deadLettered) {
-      try {
-        // The flag alone, in place: a whole-row put wrote back the copy read a
-        // moment earlier, over an edit made meanwhile.
-        await (userDb[compactedItem.collection] as unknown as { update: (id: string, c: object) => Promise<number> }).update(recordId, {
-          syncStatus: "error",
-        })
-      } catch (e) {
-        console.error("[Sync] failed to flag dead-lettered record:", e)
-      }
+  private async noteFailed(queue: SyncQueueItem[], item: SyncQueueItem) {
+    const recordId = (item.data as { id: string }).id
+    for (const row of queue) {
+      if (row.collection === item.collection && (row.data as { id?: string })?.id === recordId && row.timestamp <= item.timestamp) await incrementRetryCount(row.id)
     }
   }
 
@@ -1003,7 +986,8 @@ class SyncService {
       try {
         const queue = await getSyncQueue()
         if (queue.length === 0) return
-        const batch = takePushBatch(compactSyncQueue(queue), UNLOAD_LIMITS)
+        // Not one that has failed: it would take the rest down with it, with nobody left to hear.
+        const batch = takePushBatch(compactSyncQueue(queue).filter((item) => !item.retryCount), UNLOAD_LIMITS)
         if (batch.length === 0) return
         await fetch("/api/sync", {
           method: "POST",

@@ -33,6 +33,9 @@ pnpm build        # Production build (8GB heap for OCR models)
 pnpm lint         # Run ESLint
 pnpm test         # Run the Vitest suite once
 pnpm test:watch   # Vitest in watch mode
+pnpm test:e2e     # The built app in a browser (`pnpm build` first)
+pnpm typecheck    # tsc, no output
+pnpm lint:ci      # ESLint, failing past the warnings there already are
 pnpm start        # Run production server
 pnpm install      # Install dependencies (MUST use pnpm, not npm)
 ```
@@ -54,9 +57,30 @@ and no scheduled check-ins after opening one, unless the owner asks for it.
 ### Testing
 
 **Vitest** is configured (`vitest.config.ts`, devDependency) and the suite must
-stay green. There is no Playwright/browser test runner and no component
-rendering tests — everything is **pure-function** coverage of the logic that is
-expensive to get wrong, kept next to its subject in `__tests__/`:
+stay green. There are no component rendering tests: this suite is
+**pure-function** coverage of the logic that is expensive to get wrong, kept next
+to its subject in `__tests__/`; the app itself is opened by the browser tests.
+
+**The checks run on every pull request** (`.github/workflows/checks.yml`, 2 Jan
+2027, the owner's yes): types, lint, the suite in three parts, and the browser
+tests. Under a minute, the browser a few. Red there is red here: fix it before
+handing the PR over.
+
+**Browser tests** (`e2e/`, `vitest.e2e.config.ts`): Vitest still, driving
+Chromium with the `playwright` library. Nothing outside is needed (`e2e/app.ts`):
+each page's calls to `/api` are answered in the test, the sync by the REAL route on
+`fake-mongo`, so two devices are two browser profiles with the deployed server code
+between them. They cover: every page opens with no error; a flight added on the
+phone is on the iPad and back; one field changed on both; a delete undone; an
+import and the import taken back; CSV, PDF and backup; signing; the date wheels; a
+cold start with no network, into a flight; a newer version said and moved to. In a
+container with its own Chromium, `CHROMIUM_PATH`. A failed test leaves each
+device's screen in `e2e/failed/` (an artifact of the run on GitHub). Write one for a
+journey, not for a rule: a rule is a pure test, and runs in a millisecond.
+The first day they ran they found a question asked behind a dialog that no tap
+could answer.
+
+The logic's own tests:
 
 | Area | What it pins down |
 |---|---|
@@ -119,7 +143,9 @@ expensive to get wrong, kept next to its subject in `__tests__/`:
 | `lib/utils/__tests__/`, `lib/sync/__tests__/`, `lib/db/.../__tests__/` | a computed `translate` read in px (`layout-rect.test.ts`), the airports list's slim rows — the listed fields exactly, enough for its search and code lookup (`airport-list-row.test.ts`), the bound on idle lookup answers (`swr-trim.test.ts`), a re-read list keeping its unchanged rows (`structural-share.test.ts`), which keys a sync re-reads (`refresh-keys.test.ts`), a changed flight patched into the list (`flight-sort.test.ts`), a currency's days left across a summer-time change (`currency-status.test.ts`), timers that stop while hidden (`visible-interval.test.ts`), the undo toast held under a finger and in the background (`undo-toast.test.ts`), when storage is tight (`lib/storage/__tests__/`), a stored date's UTC midnight read without a string parse (`utc-midnight.test.ts` — every day 1999–2032, and anything not a plain date answered as the parse answers it), which leg a photo of the times is for and whose times they are (`flight-to-complete.test.ts`, `photo-flight.test.ts` — the owner's 22 and 23 Dec), which day a flight's times fall on (`flight-day.test.ts` — a red-eye's schedule the evening before its date, the date following a typed OUT, every schedule × delay an OUT can have, the arrival's date), what a picked airport, aeroplane or crew card writes on a flight (`assign-to-flight.test.ts`), two writers on one record at once against a real IndexedDB (`write-races.test.ts`, on `fake-indexeddb`), the page cache a failed chunk drops, by the worker's own name (`chunk-recovery.test.ts`), the logbook search (squashed terms, routes, dates, the word fallback), the 90-day window, the recycle bin, sync compaction, conflict resolution, the canonical document shape + write modes, push batching, the sync triggers |
 | `cloudflare-worker/__tests__/` | the FR24 gateway Worker — its normalizers (FR24 shapes → the app's), each lookup chain against stand-in upstreams (which source answers when another is challenged, 404 vs 502, failures never cached, `/raw` kept to FR24 hosts), the legacy passthroughs, the notifications' clock, and the probe's explore mode (`shapeOf`); `lib/airports/__tests__/` the browser's online lookup (the shared pool asked before the gateway, its offset dropped, a blank timezone derived) |
 | `lib/sync/__tests__/pace.test.ts`, `lib/airports/__tests__/nearest-zone.test.ts`, `lib/utils/__tests__/user-agent.test.ts` | how much is sent at a time on a slow link; the timezone at a position off the airports on the device; which device a session is |
-| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/sync/__tests__/devices.test.ts` | THREE DEVICES, one account, through the real client engine (an IndexedDB each) and the real `/api/sync`: random edits, bins, purges, lost requests, lost ANSWERS, clocks that are wrong — every device ends the same and no edit only one device made is lost. Seeded; `SYNC_FUZZ=200` runs more. A server that answers and cannot save keeps no edit from being counted and sent later. An iPad forty days in a drawer, and one whose link drops half way: it keeps what it has |
+| `lib/db/__tests__/open-databases.test.ts` | the logbook opens whatever becomes of the airport database, which is made anew on the second launch it fails |
+| `lib/import-undo/__tests__/import-undo.test.ts`, `lib/sync/__tests__/lost-values.test.ts`, `lib/backup/__tests__/due.test.ts`, `lib/ocr/__tests__/engine-address.test.ts` | an import taken back through the real stores, and what was done since left alone; which value lost between two devices is the pilot's to weigh; when a backup is due; the photo engine's version against its unversioned address |
 | `lib/submissions/__tests__/submit.test.ts`, `lib/airports/__tests__/unknown-airports.test.ts`, `lib/db/stores/user/__tests__/favorite-airports.test.ts` | an aeroplane or airport added with no signal, sent later; an airport only another device knew; favourite airports on the account |
 | `lib/backup/__tests__/` | the backup file and what putting it back adds and never does; `devices.test.ts` runs it through the real sync — a flight destroyed everywhere comes back, onto a new account too — and one route's notes written on two devices offline |
 | `lib/db/stores/user/__tests__/housekeeping.test.ts`, `lib/briefing/__tests__/retention.test.ts` | what a launch lets go of, and what it never does |
@@ -270,11 +296,17 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   writes a tombstone, and the tombstone commits in the same transaction as the
   record's removal, so a deletion can never apply without one (which would
   resurrect the record on other devices)
-- Failed push items are retried and **dead-lettered** after
-  `MAX_SYNC_RETRIES` (5) so a poison item can't loop forever; transient
-  network/offline failures are not counted toward the cap — and neither is a
-  REQUEST-level 4xx (a proxy's 403, a 413), which is no single item's fault.
-  Only a per-item `success:false`, or a batch of one, counts
+- **An unsent edit is never let go of** (2 Jan 2027; it was "dead-lettered" after
+  five failures, its queue row deleted and the record marked `error`, which
+  nothing read: a server that answered and could not save for a minute cost the
+  edit, under "Synced", and a sign-out wiped it unsaid). A failed row stays in the
+  queue (`noteFailed`), so it is counted in the badge and the sign-out question
+  and laid over what is pulled. What failed goes again in ever smaller company
+  (`PUSH_TOGETHER`: 200, 20, 3, alone), after what has not (`nextToPush`), so one
+  record the server cannot take holds up only itself; three batches failing in a
+  row end the pushing, never the pull. `error` rows an earlier build left go back
+  in the queue. Only a per-item `success:false`, or a 4xx on a batch of one,
+  counts as a failure of the item's own
 - **The fetch timeout covers the BODY** (`fetchWithTimeout`'s `read`). It used
   to be cleared when the headers arrived, so a connection dropping mid-body
   left `response.json()` pending forever: the cycle never settled, the Web
@@ -341,7 +373,7 @@ All user data is stored locally in **IndexedDB via Dexie** and synced to **Mongo
   `pending` with no queue row (`requeueOrphanedRecords` — a store writes the
   record and THEN enqueues, so a tab killed between the two used to lose the
   edit forever). The `SYNC_PROTOCOL` bump re-pulls everything once per device
-  and gives dead-lettered records one more chance.
+  and sends what has no queue row behind it.
 - **Tabs**: a Web Lock serialises sync across tabs (they share one queue) and a
   `BroadcastChannel` tells the other tabs their SWR caches are stale.
 - `lastSyncTime` is the SERVER clock, advanced only on a clean drain (or an
@@ -455,6 +487,16 @@ PATCH, not a record:
   (`catchUpBeforeImport`): every flight still to come would have been added a
   second time. A device merely behind syncs first, 8 seconds at most.
 
+**What lost is shown** (`lib/sync/lost-values.ts`, 2 Jan 2027): Discrepancies › To
+Check › **Changed on Two Devices**, a card a field with both values, **Use the
+Other** (Undo) or **Keep**, counted in the sidebar with the rest. Asked of
+`/api/sync/conflicts` once a launch, twice a day, and when this device's own push
+meets one (`CONFLICT_EVENT`). Only what a pilot types (`FIELDS`), still the value
+that won, and not a note, where the merge keeps both. In two months of the owner's
+use that is NOTHING (one conflict, a taxi note, nothing lost), which is why it has no
+page of its own. What goes with a field goes back with it: a captain's card, an
+airport's other code and offset, the role with PF.
+
 ### The Canonical Document Shape (`lib/sync/schema.ts`)
 
 Every document in every synced collection has the SAME keys in the SAME order:
@@ -514,7 +556,7 @@ data loss.
 | app opened, foregrounded, focused, back online, page restored | sync now (coalesced within 2s) |
 | a local edit | push after 1.5s quiet, never later than 8s |
 | app visible + online | poll every 15s (the cheap `upToDate` request); once a minute while no server answers (`pollUnreachableMs`) |
-| a failed cycle with work left | retry, 5s doubling to 5min |
+| a failed cycle with work left | retry, 5s doubling to 5min; the poll goes on meanwhile, once a minute, so the other device's changes do not wait |
 | app hidden / `pagehide` / unload | keepalive flush (push only, under the 64KB keepalive cap) |
 
 **No trigger looks at the local queue.** The old manager returned "no sync
@@ -1339,6 +1381,18 @@ report's Duty Hours count the 6; a re-import does not move an existing
 simulator entry's times, so that month's duty reads 4 hours short of the
 report until they are changed.
 
+**An import can be taken back** (`lib/import-undo/`, 2 Jan 2027): Undo in the
+dialog it finished in, and **Undo Last Import** on the Import page for 14 days, on
+the device that ran it.
+
+| | Rule |
+|---|---|
+| what it did | READ off the tables before and after (`undoable`, `readChanges`), not reported by each writer, so a writer added later is covered. Rows another device wrote meanwhile are not it. Kept even where the import failed half way; one that changed nothing leaves the one before |
+| put back | a field that still holds what the import wrote; what it binned; what it destroyed. A record it made is PURGED if nobody has touched it (binned, the same report read again would ask about every flight, "You deleted this"), with the seq it was last seen at, so one changed on another device comes back (`purgeEntity`'s `asSeen`) |
+| left | whatever was changed since, a flight signed or locked since; counted in the toast ("2 changed since kept"). A crew card or aeroplane it made stays while a flight that stays names it |
+| beside the records | the newest-report watermarks, Last Roster and the company's logbook as read (`IMPORT_META_KEYS`) |
+| first | `catchUpBeforeImport`: what the other device did since is heard, so that it stands |
+
 ### LogTen Pro Migration (`lib/utils/parsers/logten/`)
 
 A pilot arriving from LogTen Pro brings up to three tab-separated exports —
@@ -1487,9 +1541,12 @@ explicit allowlist for them to survive a round trip (the same trap
 
 The server runs on MongoDB's free tier, which keeps NO backups, and neither the
 CSV nor the PDF brings back a signature, a crew card or a route's notes.
-**Full Backup** (Import & Export › Export, "Last made …" per device) saves
+**Full Backup** (Import & Export › Export) saves
 everything as one JSON file (`makeBackup`: live records, less the sync's
-bookkeeping); dropped on the import zone it is put back:
+bookkeeping). When is the account's (`backupAt`, schema 17: it was each
+device's). Ninety days on, or with twenty flights and none ever made (`backupDue`),
+its row is amber and Import & Export has an amber dot in the sidebar; nothing else
+asks. Dropped on the import zone it is put back:
 
 | | Rule |
 |---|---|
@@ -4072,6 +4129,23 @@ The FDP timeline's chart is reported as shifting on every wheel step — it
 re-windows what it draws as the axis scrolls — with nothing moving on
 screen; left.
 
+A thirteenth pass (2 Jan 2027) took the FIRST LOAD. The shell imported the flight
+form, so every page carried it with its wheels, signature pad and photo reader,
+Account's included. What a flight or duty opens is in chunks of its own
+(`lazy-panels.tsx`), fetched at idle and then rendered in the tap's own commit
+(`readyLazy`, which the kept-alive pages use too):
+
+| compressed | Before | After |
+|---|---|---|
+| Flight Deck | 689 KB | 606 KB |
+| Briefing | 654 KB | 548 KB |
+| FDP, Settings | 595, 599 KB | 523, 504 KB |
+| Account | 580 KB | 475 KB |
+
+The Logbook page imports them by name ON PURPOSE: the worker keeps a page with the
+files it names, and named nowhere they would be missing with no signal. (39 KB of
+every figure is polyfills no current browser fetches.)
+
 ### Ambient: the app is already where the pilot is (Nov 2026)
 
 Three places where the app knew the answer and still made the pilot find it:
@@ -6623,7 +6697,7 @@ Debug logs use prefixed format: `[App]`, `[Auth]`, `[SW]`, `[UserDB]`, `[Sync]`,
 - **A type error FAILS the build** (since Jan 2027; it was ignored): about 20 s of the build, 3.5 GB at its most, under the 8 a deploy has
 - **Nothing in the ROOT layout imports from `@/lib/db`** (or `@/hooks/data`): that file re-exports every store, and the stores bring the briefing reader, the FDP rules and the flight checks. The sign-in page and a signer's page were downloading them, 47 KB compressed of 281. `lib/db/init.ts` opens and clears the databases; import the one store you read
 - **No dependency is pinned to `latest`**: any `pnpm add` would have moved swr, next-themes and two Radix packages unasked
-- **Lint never runs in the build** — Next 16 dropped the `eslint` key and the build step with it; it runs only via `pnpm lint`, so a warning never blocks a deploy (mirrors the TS setting)
+- **Lint never runs in the build** — Next 16 dropped the `eslint` key and the build step with it; it runs on every pull request (`lint:ci`), never in a deploy
 - **Next 16.5.3** (27 Dec 2026, from 16.0.10: 103 known holes in the packages down to 19: a zip reader only an install script uses, an XML reader of a cloud sign-in never loaded, and the MongoDB driver, where a forged DNS answer could redirect a `mongodb+srv` connection until driver 7.8). `next dev` would write an `AGENTS.md` into the project: `agentRules` and `experimental.agentUpgrade` are off. The build says the EDGE runtime is deprecated: the lookup door stays on it, because the live flight source challenges calls made from Node (see the gateway)
 - **A package that opens a file beside its own code is EXTERNAL, and the file named in `outputFileTracingIncludes`** (30 Dec 2026): geo-tz, bundled, looked for its zone data in the build's folder, so `/api/timezone`, an added airport's and the nightly job's timezone were "" for every zone with a border in it, on every deploy and unsaid (the device fell back to the nearest airport's). It is `geo-tz/all`: the default set merges zones alike since 1970, and Bangkok was "Asia/Jakarta"
 - **An upgrade of Next is tried on the live harness first** (`scripts/sync-live-test/`, a real MongoDB, signed in), and with the service worker both ways, old build to new and back: every page stored again, one reload in the first second and none on a tab, every page opened offline
@@ -6681,7 +6755,7 @@ the plugins and throws a "Converting circular structure to JSON" error. `eslint`
 and `eslint-config-next` are declared devDependencies (keep `pnpm-lock.yaml` in
 sync; Vercel uses frozen-lockfile). `pnpm lint` should stay **green (0 errors)**.
 
-### The advisory react-hooks v6 warnings (~54, intentionally `warn`)
+### The advisory react-hooks v6 warnings (34, intentionally `warn`)
 
 Next 16 bundles **`eslint-plugin-react-hooks` v6**, which ships the **React
 Compiler** rule suite (`set-state-in-effect`, `refs`, `immutability`, `purity`,
@@ -6720,7 +6794,8 @@ Clearing the remaining warnings is a deliberate "adopt the React Compiler"
 project, individually tested — not a piecemeal lint cleanup.
 
 **New code, however, must not add new advisory warnings** — write it
-compiler-clean and keep the ~54 baseline as a cap (`pnpm lint` should not grow).
+compiler-clean and keep the baseline as a cap: `pnpm lint:ci` fails past 34, and a
+change that clears some lowers the number in `package.json`.
 In practice: put `setState` inside callbacks / event handlers / subscription or
 timeout callbacks rather than synchronously in an effect body, derive state
 instead of effect-then-setState, and avoid `useLiveQuery` in new components
@@ -7541,15 +7616,13 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
 - **A same-field conflict is settled by device clocks.** Only there: pulls
   rebase and patches merge without consulting a clock. A fast clock is capped
   5 minutes past the server's for the tiebreak; a slow one simply loses ties.
-  The losing value is in `syncConflicts` but nothing in the UI shows it yet.
+  The losing value is in `syncConflicts`, and shown (below, "What lost").
 - **Service worker — still to verify on a real device, offline.** The Oct 2026
   pass changed it (below); a bad SW is hard to roll back, so confirm a cold
   offline start of every route and one update cycle on an installed iPhone
-  before trusting it. Still open: app deploys that do not change `sw.js`
-  install no new worker, and navigations are served cache-first, so the first
-  launch after a deploy runs the PREVIOUS build's HTML — a chunk of that build
-  not yet cached 404s on Vercel unless Skew Protection is on (a project
-  setting, not code). `STATIC_CACHE` is unbounded (one entry per full-URL
+  before trusting it. Still open: navigations are served cache-first, so the first
+  launch after a deploy starts on the PREVIOUS build's HTML before it moves to
+  the new one. `STATIC_CACHE` is unbounded (one entry per full-URL
   navigation).
 
 ## PWA Details
@@ -7563,6 +7636,12 @@ alone on purpose. The reason is recorded so the next pass doesn't re-derive it
   listener), never on the FIRST install's `clients.claim` — that
   restarted a new user's registration or passkey ceremony once the OCR models
   had downloaded. A worker already waiting at load shows the update banner.
+- **An app left open is told of a newer BUILD** (`NEWER_BUILD`, 2 Jan 2027). Most
+  deploys leave `sw.js` alone, so no new worker installs, and an iPad never closed
+  ran last week's version until it was. On the hourly check, or coming back after
+  an hour, the worker fetches the page it is on, and if another build answers, keeps
+  that page with its files and says so: the same banner, and Update starts from the
+  page already kept.
 - **Update answers the TAP** (`applyServiceWorkerUpdate`; the owner, Dec 2026:
   "clicking update doesn't collapse the banner and not sure if there's any
   update"). The banner goes at once and a toast says "Updating…"; the new
@@ -8752,7 +8831,7 @@ When making changes, be aware of these high-impact files:
 - Do not choose the row a tablet opens on before everything the choice is made from has been read (Notes opened on a kept place, not the next one flown)
 - Do not move the lookup door (`/api/lookup`, `/api/lookup-test`) off the Edge runtime because the build calls it deprecated — the live flight source refuses the same calls from Node. When Edge goes, the door needs another home first
 - Do not introduce Turbopack — the project explicitly uses Webpack due to OCR/ONNX compatibility
-- Do not add a second test framework — Vitest is the one in use (`pnpm test`), pure-function suites next to their subject; a browser/component runner is a separate discussion
+- Do not add a second test framework — Vitest is the one in use, for the logic (`pnpm test`, next to its subject) and for the browser (`pnpm test:e2e`, `playwright` as a library, never its runner)
 - Do not modify the Dexie schema without considering IndexedDB migration implications
 - Do not change sync conflict resolution strategy without understanding the tombstone system
 - Do not gate `SyncProvider`'s init on a one-shot `getUserSession()` check at mount — drive it off `useAuth().user` so a login *after* mount (cold-open-logged-out, or logout→login) still initializes triggers and runs the initial sync
@@ -9336,7 +9415,7 @@ When making changes, be aware of these high-impact files:
 - Do not push a whole record for an edit — `updateEntity` sends `changedFields` + `baseSeq`, and the server applies only those fields. A whole-record push from a device that hadn't caught up is what reverted other devices' edits
 - Do not save an edit form's whole copy of a record — diff it against the form's BASELINE (`formPatch`) and follow the live row with `rebaseForm`. A form open across a pull otherwise sends the stale copy back as an edit and reverts the other device's work with nobody touching the form
 - Do not clear a fetch timeout before the body is read — a stalled body wedged the sync lock forever. Read inside the timeout (`fetchWithTimeout(input, init, read)`, `authFetch`)
-- Do not dead-letter a batch for a request-level 4xx, and do not wipe unsynced rows in a full resync
+- Do not delete a queue row the server has not confirmed, whatever it answered and however often; and do not wipe unsynced rows in a full resync
 - Do not exclude `.pnpm/**/*@gutenye*` (or any pattern that catches `@gutenye/ocr-models`, `onnxruntime-node` or `sharp`) from file tracing — that is what made the deployed `/api/ocr` fail with "Cannot find package '@gutenye/ocr-node'" for months, so every photo paid an upload and a refusal before being read slowly in the browser. Trim onnxruntime-node's OTHER platforms' binaries instead (`next.config.mjs`), and check `GET /api/ocr` reports `available: true` after a deploy
 - Do not hand the OCR engine an image larger than `OCR_MAX_SIDE` — detection runs at whatever size it gets, and a 12MP photo took 19s where 1024px took 1s with identical results. Cap it on the client AND in the route, and decide on pixels, never file size
 - Do not let the browser OCR engine load its runtime from webpack's hashed URL, or import bare `onnxruntime-web` without the WASM-only alias — the hashed copy cannot be precached (the first offline OCR failed) and the default entry is 24MB of WebGPU build the engine never uses. And keep the alias on the NON-bundled `ort.wasm.min.mjs`: the bundle starts its threads from its own hashed URL, so a threaded engine could not start offline; the plain build takes the glue (and the thread script) from `wasmPaths.mjs` at `/models/`
@@ -9654,3 +9733,15 @@ When making changes, be aware of these high-impact files:
 - Do not leave a watch the pilot relies on to be found off in Settings: say on the duty it is for whether it is on (`AlertLeg`)
 - Do not let a line of parts ("TR119 · Landing 06:52Z · in 1h 42m") break inside one of them (`wholeParts`)
 - Do not post to an address that is not a browser's push service, or leave a device registered once it is signed out
+- Do not ask `isFlownFlight` (OUT and IN) whether something is an ENTRY: `isLoggedFlight`, which takes one kept as a total alone; only what needs the times (duty, rest, limits) asks the other
+- Do not show, print or count a signature over figures changed since without saying so (`isChangedSinceSigned`, `certifiedMinutes`: what it was put to, and the rest not signed)
+- Do not let the airport and aircraft database decide whether the logbook opens (`initializeDB`): it is opened beside, said in the notice when it cannot be, and made anew on the second launch it fails
+- Do not show an empty state for a read that FAILED ("Couldn't Read Your Flights", with a Retry)
+- Do not drop a sign-out the server did not hear: `endServerSession` keeps it, and it is ended at the next connection
+- Do not give a `role="radio"` without its `radiogroup`, one tab stop and the arrows (`moveBetweenRadios`)
+- Do not import the flight form, a flight's detail or a duty's panel straight into the shell or a page — `lazy-panels.tsx`; and do not take their imports off the Logbook page, which is what keeps them for offline
+- Do not ask a question (`appConfirm`) while a Radix dialog is still up: it holds the focus and turns taps off on the whole body, and closing through its history entry dismisses the question with it. Ask once the dialog has CLOSED (`DialogClose` and its `onOpenChange`)
+- Do not write a new importer without `undoable` round it, or take an import back by binning what it made
+- Do not put a conflict in front of the pilot for a figure worked out, a stamp, or a note the merge kept whole (`lostValues`)
+- Do not upgrade onnxruntime-web without the version in its two files' names (`engine-address.test.ts` says where)
+- Do not raise `--max-warnings`, skip a check, or merge over a red one

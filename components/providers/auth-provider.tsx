@@ -146,8 +146,28 @@ async function probeSession(): Promise<{ verdict: SessionVerdict; expiresAt?: nu
  * sign-in was turned back or answered by mistake. Its cookie is already here,
  * and every request after it would be that account's.
  */
-async function dropForeignSession(): Promise<void> {
-  await authFetch("/api/auth/session", { method: "DELETE" }, async () => undefined).catch(() => {})
+const dropForeignSession = () => endServerSession()
+
+const ENDING_KEY = "ooo:session-to-end"
+
+/**
+ * End this device's session on the SERVER. With no signal the device was cleared
+ * and the session stood for a month, still in Active Sessions: it is remembered,
+ * and ended as soon as the server can be reached (`finishSignOut`).
+ */
+async function endServerSession(): Promise<void> {
+  try {
+    localStorage.setItem(ENDING_KEY, "1")
+    const ended = await authFetch("/api/auth/session", { method: "DELETE" }, async (res) => res.ok && res.headers.get("X-SW-Offline") !== "1")
+    if (ended) localStorage.removeItem(ENDING_KEY)
+  } catch (error) {
+    console.error("Failed to clear server session:", error)
+  }
+}
+
+/** One left open by a sign-out with no signal. A sign-in since has taken its place. */
+function finishSignOut() {
+  if (navigator.onLine && localStorage.getItem(ENDING_KEY)) void endServerSession()
 }
 
 /**
@@ -241,6 +261,8 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
       await clearAllUserData()
       resetDBState()
     }
+    // The cookie is this sign-in's now, and this device's row with it.
+    localStorage.removeItem(ENDING_KEY)
     await saveUserSession(session)
     await writeDataOwner({ userId: session.userId, callsign: session.callsign })
     const savedSession = await getUserSession()
@@ -285,11 +307,7 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
     void import("@/lib/alerts/client").then((m) => m.turnOffPush()).catch(() => undefined)
 
     // Clear server session cookie
-    try {
-      await authFetch("/api/auth/session", { method: "DELETE" }, async () => undefined)
-    } catch (error) {
-      console.error("Failed to clear server session:", error)
-    }
+    await endServerSession()
 
     // Set user null FIRST — triggers route protection redirect to /login,
     // which unmounts KeepAlivePages before we clear the database.
@@ -313,6 +331,12 @@ function SessionProvider({ children }: { children: React.ReactNode }) {
     resetDBState()
     setIsLoggingOut(false)
   }, [router])
+
+  useEffect(() => {
+    finishSignOut()
+    window.addEventListener("online", finishSignOut)
+    return () => window.removeEventListener("online", finishSignOut)
+  }, [])
 
   const updateCallsign = useCallback(async (newCallsign: string) => {
     const currentSession = await getUserSession()

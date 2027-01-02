@@ -1,0 +1,72 @@
+# What has to hold before a change reaches main: the types, the lint and the
+# whole test suite. Vercel's own build checks the types again and makes the app.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes the run before it pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: "10.28.0"
+
+jobs:
+  static:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Types, run: pnpm typecheck }
+          - { name: Lint, run: pnpm lint:ci }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
+
+  tests:
+    name: Tests ${{ matrix.shard }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test --shard=${{ matrix.shard }}/3
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global pnpm@$PNPM_VERSION
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm test:e2e
+      # Each device's screen as it stood where a test failed.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: failed-screens, path: e2e/failed, if-no-files-found: ignore }

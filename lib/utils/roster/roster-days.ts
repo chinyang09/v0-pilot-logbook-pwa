@@ -24,7 +24,7 @@
 import { expectedIn } from "@/lib/utils/flight-day"
 import type { FlightLog } from "@/types/entities/flight.types"
 import type { ScheduleEntry } from "@/types/entities/roster.types"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { isSimulatorEntry } from "@/lib/utils/entry-type"
 import { tzFormatter } from "@/lib/utils/tz-format"
 import { ymdOn } from "@/lib/utils/home-clock"
@@ -125,7 +125,7 @@ export function buildRosterDays(
   }
 
   for (const flight of flights) {
-    const flown = isFlownFlight(flight)
+    const flown = isLoggedFlight(flight)
     const startMs = utcInstant(flight.date, flight.outTime || flight.scheduledOut)
     add(dayOf(flight.date, startMs, display), {
       kind: "flight",

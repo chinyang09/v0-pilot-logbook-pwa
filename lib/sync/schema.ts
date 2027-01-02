@@ -75,8 +75,9 @@ import type { BriefingRecord, NotamRecord, BriefingNoteRecord } from "@/types/en
  *   had set.
  * 15 adds the settings' `favoriteAirports` (they were each device's own).
  * 16 adds the settings' `duty_aircraftAlertMin`.
+ * 17 adds the settings' `backupAt` (when a full backup was last saved).
  */
-export const SYNC_SCHEMA_VERSION = 16
+export const SYNC_SCHEMA_VERSION = 17
 
 /**
  * Push/pull order: dependency-light collections first, so a flight never

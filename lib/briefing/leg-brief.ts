@@ -14,7 +14,7 @@ import { scheduledInMs, scheduledOutMs } from "@/lib/utils/flight-day"
 import type { BriefingRecord } from "@/types/entities/briefing.types"
 import type { FlightLog } from "@/types/entities/flight.types"
 import { flightBriefingId, flightDigits } from "./ids"
-import { flightClock } from "./significant"
+import { flightClock } from "./flight-clock"
 
 const LEG_WITHIN_MS = 3 * 3_600_000
 

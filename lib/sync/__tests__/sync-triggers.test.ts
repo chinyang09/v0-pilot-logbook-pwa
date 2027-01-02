@@ -160,6 +160,16 @@ describe("retry", () => {
     manager.destroy()
   })
 
+  it("goes on hearing the other device while a send waits longer and longer to try again", async () => {
+    const { sync, manager } = setup(() => ({ ok: false, remaining: 1 }))
+    await manager.forceSyncNow()
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    const before = sync.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(sync.mock.calls.length - before).toBeGreaterThanOrEqual(8)
+    manager.destroy()
+  })
+
   it("does not retry a failure with nothing left to push", async () => {
     const { sync, manager } = setup(() => ({ ok: false, remaining: 0 }))
     await manager.forceSyncNow()

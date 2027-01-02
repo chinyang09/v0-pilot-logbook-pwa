@@ -1,8 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { checkOCRModelsCached, ensureOCRModelsCached } from "@/lib/ocr"
-import { warmBrowserOCR } from "@/lib/ocr/ocr-service"
+import { checkOCRModelsCached, ensureOCRModelsCached, warmBrowserOCR } from "@/lib/ocr/ocr-service"
 import { mayFetchOfflineOcr } from "@/lib/ocr/offline-download"
 import { useAuth } from "@/components/providers/auth-provider"
 

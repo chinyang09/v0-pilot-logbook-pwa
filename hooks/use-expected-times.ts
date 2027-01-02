@@ -16,7 +16,7 @@ import { useMinute } from "@/hooks/use-minute"
 import { dutySectorsOf } from "@/lib/utils/dashboard/duty-flights"
 import { scheduledOutMs } from "@/lib/utils/flight-day"
 import type { AircraftWhereabouts } from "@/lib/lookup/aircraft-whereabouts"
-import type { FlightClock } from "@/lib/briefing/significant"
+import type { FlightClock } from "@/lib/briefing/flight-clock"
 import type { FlightLog } from "@/types/entities/flight.types"
 
 /** A gate, a delay and the aeroplane are published the day of the flight. */

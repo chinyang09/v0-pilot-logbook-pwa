@@ -67,13 +67,11 @@ export function DashboardCalendarPanel({
   // - Externally changing the period (preset selection from the action bar,
   //   or the second-tap commit) also discards mid-pick state so the picker
   //   re-syncs with the live period.
-  React.useEffect(() => {
-    if (!showCalendar) setMidPickStart(null)
-  }, [showCalendar])
-
-  React.useEffect(() => {
+  const [pickFor, setPickFor] = React.useState({ showCalendar, period })
+  if (pickFor.showCalendar !== showCalendar || pickFor.period !== period) {
+    setPickFor({ showCalendar, period })
     setMidPickStart(null)
-  }, [period])
+  }
 
   // Two months are a FIXED odd|even pair, as on the logbook: every month the
   // calendar is sent to is anchored on its pair, or the pair shuffled by one

@@ -12,11 +12,13 @@
 
 "use client";
 
+import { useRef } from "react";
 import type React from "react";
 import { AlertTriangle, Check, CheckCircle2, Loader2, Upload, UserRound, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -62,6 +64,7 @@ export function ImportStatusDialog({
   notes,
   flights,
   question,
+  onUndo,
   onDone,
 }: {
   open: boolean;
@@ -80,13 +83,26 @@ export function ImportStatusDialog({
   /** What the report changed on flights already held. */
   flights?: FlightChange[];
   question?: ImportQuestion | null;
+  /** Take the whole import back (`lib/import-undo/`). */
+  onUndo?: () => void;
   onDone: () => void;
 }) {
   const asking = !!question && !progress && !errorMsg;
   const done = !progress && !asking && (errorMsg || summary);
 
+  // The question comes once this has CLOSED: it closes through its own history
+  // entry, and one asked before that was dismissed by it.
+  const undoing = useRef(false);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !undoing.current) return onOpenChange(next);
+        undoing.current = false;
+        onUndo?.();
+      }}
+    >
       <DialogContent
         className="z-[110] flex max-h-[85dvh] flex-col max-w-[calc(100%-2rem)] gap-0 page-flat overflow-hidden rounded-3xl border-border p-4 shadow-2xl sm:max-w-sm sm:p-5"
         overlayClassName={cn("z-[105]", MODAL_SCRIM)}
@@ -229,7 +245,14 @@ export function ImportStatusDialog({
         )}
 
         {done && (
-          <div className="mt-4 flex shrink-0 justify-end">
+          <div className="mt-4 flex shrink-0 justify-end gap-2">
+            {onUndo && !errorMsg && (
+              <DialogClose asChild>
+                <Button variant="outline" className="h-10 px-4" onClick={() => (undoing.current = true)}>
+                  Undo
+                </Button>
+              </DialogClose>
+            )}
             <Button className="h-10 px-5 font-semibold" onClick={onDone}>
               Done
             </Button>

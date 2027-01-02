@@ -7,7 +7,7 @@ import { contactsOf, flightProfile, metresAt, withCruiseLevels } from "../profil
 import { flightProgress } from "../progress"
 import { optiClimbPlan } from "../opti-climb"
 import { firstContact, frequencyPlan, withFirstContact } from "../frequencies"
-import { flightClock } from "../significant"
+import { flightClock } from "../flight-clock"
 
 const load = (f: string) => parseBriefing(JSON.parse(readFileSync(join(__dirname, "fixtures", `${f}.pages.json`), "utf8")))
 const tr124 = load("tr124-wsss-zgha")

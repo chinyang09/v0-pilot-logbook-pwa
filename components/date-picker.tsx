@@ -31,6 +31,15 @@ function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
 }
 
+/** Where the wheels start: the stored date, else today; what of it cannot be read is today's. */
+function partsOf(ymd: string, utc: boolean): [year: number, month: number, day: number] {
+  const today = todayParts(utc)
+  const read = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(ymd)
+  if (!read) return today
+  const [y, m, d] = [Number(read[1]), Number(read[2]) - 1, Number(read[3])]
+  return [y, m >= 0 && m <= 11 ? m : today[1], d >= 1 ? d : today[2]]
+}
+
 /** The wheels as a stored date — a day past the month's end (31 Feb, mid-spin) held to its last. */
 function toYMD(year: number, month: number, day: number): string {
   const d = Math.min(day, getDaysInMonth(year, month))
@@ -64,9 +73,16 @@ export function DatePicker({
   futureYears = 4,
   utc = false,
 }: DatePickerProps) {
-  const [day, setDay] = useState(1)
-  const [month, setMonth] = useState(0)
-  const [year, setYear] = useState(() => todayParts(utc)[0])
+  const [[year, month, picked], setParts] = useState(() => partsOf(initialDate, utc))
+  const setYear = (y: number) => setParts(([, m, d]) => [y, m, d])
+  const setMonth = (m: number) => setParts(([y, , d]) => [y, m, d])
+  const setDay = (d: number) => setParts(([y, m]) => [y, m, d])
+  // Another date to start from while it stays mounted: taken as it arrives.
+  const [seeded, setSeeded] = useState(initialDate)
+  if (seeded !== initialDate) {
+    setSeeded(initialDate)
+    setParts(partsOf(initialDate, utc))
+  }
 
   // The wheel spans the window around THIS year AND the year being edited. A
   // fixed five-back/four-ahead window had no row for a migrated 2011 flight's
@@ -89,6 +105,8 @@ export function DatePicker({
 
   // Generate day options based on current month/year
   const daysInMonth = getDaysInMonth(year, month)
+  // The 31st spun into a shorter month is its last day there.
+  const day = Math.min(picked, daysInMonth)
   const dayOptions = useMemo(
     () =>
       Array.from({ length: daysInMonth }, (_, i) => ({
@@ -97,27 +115,6 @@ export function DatePicker({
       })),
     [daysInMonth]
   )
-
-  // Parse initial value
-  useEffect(() => {
-    if (initialDate) {
-      const parts = initialDate.split("-")
-      if (parts.length === 3) {
-        const y = Number.parseInt(parts[0], 10)
-        const m = Number.parseInt(parts[1], 10) - 1 // 0-indexed
-        const d = Number.parseInt(parts[2], 10)
-        if (!Number.isNaN(y)) setYear(y)
-        if (!Number.isNaN(m) && m >= 0 && m <= 11) setMonth(m)
-        if (!Number.isNaN(d) && d >= 1) setDay(d)
-      }
-    } else {
-      // Default to today
-      const [y, m, d] = todayParts(utc)
-      setYear(y)
-      setMonth(m)
-      setDay(d)
-    }
-  }, [initialDate, utc])
 
   // Lock body scroll when open
   useEffect(() => {
@@ -128,14 +125,6 @@ export function DatePicker({
       }
     }
   }, [isOpen])
-
-  // Adjust day if it exceeds days in selected month
-  useEffect(() => {
-    const maxDays = getDaysInMonth(year, month)
-    if (day > maxDays) {
-      setDay(maxDays)
-    }
-  }, [year, month, day])
 
   // Every way out goes through the history marker, so Android's back gesture
   // closes the sheet instead of navigating the page out from under it.

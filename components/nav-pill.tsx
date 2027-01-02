@@ -5,6 +5,7 @@ import { warmFlightsCache } from "@/hooks/data/use-flights"
 import { warmScheduleCache } from "@/hooks/data/use-schedule"
 import { warmCurrenciesCache } from "@/hooks/data/use-currencies"
 import { warmDiscrepanciesCache } from "@/hooks/data/use-discrepancies"
+import { useBackup } from "@/hooks/data/use-backup"
 import { useDiscrepanciesAsking } from "@/hooks/data/use-flight-checks"
 import type React from "react"
 import { useState, useEffect, useImperativeHandle, useLayoutEffect, useRef, useCallback, memo, useMemo } from "react"
@@ -1454,6 +1455,7 @@ const SidebarNavItem = memo(function SidebarNavItem({
           gravity blob as it landed. */}
       <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
       {href === "/discrepancies" && <DiscrepanciesCount />}
+      {href === "/import" && <BackupDue />}
     </Link>
   )
 })
@@ -1466,6 +1468,16 @@ const DiscrepanciesCount = memo(function DiscrepanciesCount() {
     <span className="-ml-1.5 -mr-1.5 flex-1 shrink-0 text-right text-xs font-medium tabular-nums text-status-warning">
       {n}
       <span className="sr-only"> to check</span>
+    </span>
+  )
+})
+
+/** A full backup is due, on the row of the page that makes one. A dot: that label leaves no room for a figure. */
+const BackupDue = memo(function BackupDue() {
+  if (!useBackup().due) return null
+  return (
+    <span className="absolute right-2 top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-status-warning">
+      <span className="sr-only">Backup due</span>
     </span>
   )
 })

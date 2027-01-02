@@ -32,7 +32,7 @@ describe("experienceOf", () => {
       flight({ approaches: ap("ILS") }),
       flight({ id: "two", date: "2026-12-10", approaches: ap("ILS", "Visual") }),
       flight({ id: "old", date: "2025-06-19", approaches: ap("RNP", "VISUAL") }),
-      flight({ id: "plan", date: "2026-12-30", outTime: "", inTime: "", approaches: ap("RNP") }),
+      flight({ id: "plan", date: "2026-12-30", outTime: "", inTime: "", blockTime: "00:00", approaches: ap("RNP") }),
     ])
     expect(e.approaches).toEqual([
       { type: "ILS", total: 2, period: 2, last: "2026-12-10" },
@@ -132,6 +132,20 @@ describe("experienceOf", () => {
     expect(isCertified({ signature: undefined })).toBe(false)
   })
 
+  it("counts under a signature what it was put to, and the rest as not signed", () => {
+    const signed = (was: string, now: string) =>
+      flight({ id: was, picName: "Tan", picId: "7", sicTime: "00:00", picusTime: now, signature: { strokes: [], signerRole: "pic", certified: { picusTime: was } } as unknown as FlightLog["signature"] })
+    const e = run([signed("04:00", "06:00"), signed("02:00", "02:04"), signed("03:00", "02:30")])
+    expect(e.supervised).toMatchObject({ certified: 240 + 124 + 150, unsigned: 120 })
+    expect(e.supervised.groups.map((g) => [g.minutes, g.flights.map((f) => f.id)])).toEqual([[120, ["04:00"]]])
+  })
+
+  it("counts a flight kept as a total alone, and not one still to fly", () => {
+    const bare = { outTime: "", inTime: "", offTime: "", onTime: "" }
+    const e = run([flight({}), flight({ id: "paper", ...bare, blockTime: "01:30" }), flight({ id: "plan", ...bare, blockTime: "00:00" })])
+    expect(e.total).toMatchObject({ hours: { block: 210 }, counts: { sectors: 2 } })
+  })
+
   it("says how many flights an entry's dates already cover", () => {
     const fs = [flight({ date: "2026-01-01" }), flight({ date: "2026-01-02", aircraftType: "A21N" }), flight({ date: "2026-01-03" })]
     expect(overlapOf({ type: "", until: "2026-01-02" }, fs, typeOf)).toBe(2)
@@ -169,7 +183,7 @@ describe("a captain's sectors still to sign", () => {
         picus({ id: "new", date: "2026-12-23" }),
         picus({ id: "signed", signature: { signerRole: "pic" } as never }),
         picus({ id: "locked", isLocked: true }),
-        picus({ id: "ahead", date: "2026-12-30", outTime: "", inTime: "" }),
+        picus({ id: "ahead", date: "2026-12-30", outTime: "", inTime: "", blockTime: "00:00" }),
         picus({ id: "gone", deletedAt: 5 }),
         picus({ id: "tracked", provisional: ["inTime"] } as never),
         picus({ id: "other", picId: "x" }),

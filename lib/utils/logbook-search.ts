@@ -26,7 +26,7 @@
  */
 
 import type { FlightLog } from "@/types/entities/flight.types"
-import { isFlownFlight } from "@/lib/utils/flight-calculations"
+import { isLoggedFlight } from "@/lib/utils/flight-calculations"
 import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { pilotRemarks } from "@/lib/utils/remarks"
@@ -143,7 +143,7 @@ export function flightSearchFields(f: FlightLog, known: SearchKnowledge = {}): S
   if (f.isLocked) tags.add("locked")
   if (known.todayUtc && isUnloggedPast(f, known.todayUtc)) for (const t of ["notlogged", "unlogged"]) tags.add(t)
   // Who flew and who signed are asked of a flight that was flown.
-  if (getEntryType(f) === "flight" && isFlownFlight(f)) {
+  if (getEntryType(f) === "flight" && isLoggedFlight(f)) {
     tags.add(f.signature ? "signed" : "unsigned")
     tags.add(f.pilotFlying ? "pf" : "pm")
     tag(f.pilotRole)
@@ -158,7 +158,7 @@ export function flightSearchFields(f: FlightLog, known: SearchKnowledge = {}): S
  * found nothing but simulator sessions, theirs. A flight still to fly has none.
  */
 export function searchMinutes(found: readonly FlightLog[]): number {
-  const flights = found.filter((f) => getEntryType(f) === "flight" && isFlownFlight(f))
+  const flights = found.filter((f) => getEntryType(f) === "flight" && isLoggedFlight(f))
   if (flights.length) return flights.reduce((n, f) => n + hhmmToMinutes(f.blockTime), 0)
   return found.every((f) => getEntryType(f) === "simulator")
     ? found.reduce((n, f) => n + hhmmToMinutes(f.simulatedInstrumentTime), 0)

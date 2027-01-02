@@ -111,5 +111,16 @@ export function takePushBatch(items: SyncQueueItem[], limits: PushBatchLimits): 
   return batch
 }
 
+/**
+ * What goes first: what has not failed, and of that the logbook (on a slow link
+ * a time stamped after two briefings came in waited for both); then what has,
+ * the fewest times first. One item a record, so the order is nobody's.
+ */
+export function nextToPush(items: SyncQueueItem[]): SyncQueueItem[] {
+  return [...items].sort(
+    (x, y) => (x.retryCount || 0) - (y.retryCount || 0) || Number(y.collection === "flights") - Number(x.collection === "flights"),
+  )
+}
+
 /** Queue key for "this record in this collection". */
 export const recordKey = (item: SyncQueueItem) => `${item.collection}:${(item.data as { id: string }).id}`

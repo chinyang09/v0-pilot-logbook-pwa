@@ -99,6 +99,9 @@ export async function recordRosterRead(read: RosterRead): Promise<void> {
 
 const LOGBOOK_READ_KEY = "lastLogbookRead";
 
+/** What an import leaves on the device beside the records: put back with them (`lib/import-undo/`). */
+export const IMPORT_META_KEYS = [WATERMARK_KEY, ROSTER_READ_KEY, LOGBOOK_READ_KEY] as const;
+
 /** The newest crew logbook report this device read, as the company printed it (`logbook-compare.ts`). */
 export async function getLastLogbookRead(): Promise<LogbookRead | null> {
   return (await getMetaValue<LogbookRead>(LOGBOOK_READ_KEY)) ?? null;

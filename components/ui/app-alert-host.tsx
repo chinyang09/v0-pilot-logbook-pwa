@@ -62,8 +62,9 @@ function AlertCard({ alert, closing }: { alert: AppAlert; closing: boolean }) {
 
   return (
     // Above everything, Radix's popper layer (z-150) included: an alert is
-    // asked from anywhere and has to be answered before anything else.
-    <div className={cn("fixed inset-0 z-[160] flex items-center justify-center px-6", closing && "pointer-events-none")}>
+    // asked from anywhere and has to be answered before anything else. It
+    // takes taps of its own: a Radix dialog turns them off on the whole body.
+    <div className={cn("fixed inset-0 z-[160] flex items-center justify-center px-6", closing ? "pointer-events-none" : "pointer-events-auto")}>
       {/* Its own layer, so it fades in and out with the card instead of
           snapping on at full strength. */}
       <div aria-hidden className={cn("absolute inset-0", MODAL_SCRIM, closing ? "modal-scrim-out" : "modal-scrim-in")} />

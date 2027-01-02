@@ -199,7 +199,7 @@ export class SyncTriggerManager {
   private startPolling() {
     if (this.pollTimer || !this.isInitialized) return
     this.pollTimer = setInterval(() => {
-      if (this.isVisible() && this.isOnline() && !this.timer && Date.now() >= this.nextPollAt) void this.execute("poll")
+      if (this.isVisible() && this.isOnline() && (!this.timer || this.timerReason === "retry") && Date.now() >= this.nextPollAt) void this.execute("poll")
     }, this.config.pollIntervalMs)
   }
 
@@ -263,7 +263,9 @@ export class SyncTriggerManager {
     } finally {
       this.running = false
     }
-    this.nextPollAt = outcome?.unreachable ? Date.now() + this.config.pollUnreachableMs : 0
+    // A send that keeps failing waits longer and longer to try again, up to five
+    // minutes; what the other device sent does not wait with it.
+    this.nextPollAt = outcome && (outcome.unreachable || outcome.ok === false) ? Date.now() + this.config.pollUnreachableMs : 0
 
     if (outcome && outcome.ok === false && (outcome.remaining ?? 0) > 0) {
       // Work left and the cycle failed — back off and try again on our own,

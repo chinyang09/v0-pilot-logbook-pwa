@@ -9,7 +9,7 @@ import { CACHE_KEYS, refreshAllData } from "@/hooks/data"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
 import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
-import { FlightDetail } from "@/components/flight-detail"
+import { FlightPanel } from "@/components/lazy-panels"
 import { syncService } from "@/lib/sync"
 
 import { usePageActive, useRouteShown } from "@/hooks/use-page-active"
@@ -69,7 +69,7 @@ export default function Dashboard() {
     setDetailContent(
       selectedId ? (
         <div className="h-full overflow-hidden bg-background">
-          <FlightDetail
+          <FlightPanel
             key={selectedId}
             selection={selectedId}
             isDesktop={isDesktop}
