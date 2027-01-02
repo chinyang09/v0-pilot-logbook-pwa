@@ -63,6 +63,16 @@ What it took the first time:
   dialog opened (an option menu, portalled above it) is left to that layer.
   NOT `inert` on the page behind: toggling it restyles the keep-alive stack
   (~1,400 elements) on the frame the dialog opens.
+- **A phone's record takes the page under it out of reach** (Jan 2027): Tab
+  went on into the covered list, where Enter on a card's hidden Delete binned a
+  flight nobody could see. The one `inert` the app sets on a page: on the main
+  panel, `DETAIL_PUSH_MS` after the push began (it has landed) and off as the
+  pop begins — 10–20ms at 4× each, never inside a move (`AppShellContent`). A
+  keyboard's place in the list is given back; a tap's is not.
+- **A tile is a button named by what is IN it.** No `aria-label` or
+  `role="group"` on a part of it (the pager's pages had both): it answers for
+  everything inside, and the tile was read out as "Page 1 of 2, Page 2 of 2"
+  with no flight and no weather. A name for a part is `sr-only` TEXT.
 - **Placeholder and secondary text is `text-muted-foreground`, never a
   fraction of it** — the wheels' unselected rows and the date/time rows'
   `--:--` were `/50` (2.4:1); a struck-through old value keeps the muted
@@ -320,7 +330,7 @@ app's look:
 
 ## Things to avoid
 
-- Do not ship a `role="dialog"` without `useDialogFocus` (or Radix's own focus scope) — `aria-modal` hides the page from assistive tech but moves no focus; and do not fake the modality with `inert` on the app, which restyles every kept-alive page
+- Do not ship a `role="dialog"` without `useDialogFocus` (or Radix's own focus scope) — `aria-modal` hides the page from assistive tech but moves no focus; and do not fake the modality with `inert` on the app, which restyles every kept-alive page (a phone's record is the one exception, once its push has landed)
 - Do not shorten a vibration below what the pilot's level says, take `vibrate()`'s true for one that was felt, or give a control a tick of its own where the press already has one (`answerPresses`)
 - Do not add a keyboard shortcut that does not go through `isShortcut`, or a `navigator.vibrate` call outside `haptic()` — and never vibrate from a scroll, a render or a timer
 - Do not shrink a touch target below `h-9`, or dim the unselected side of a licence-record choice (`OptionPair`) below `text-muted-foreground` — where the row height is fixed, grow the hit area with an `after:` pseudo-element instead

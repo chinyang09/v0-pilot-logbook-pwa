@@ -83,6 +83,11 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   the rest as finally provided: rest commencing 01:27 SGT after an 11-hour
   duty holds a night by the time it is over (11h), but none by its eleventh
   hour, so it was legal at 12, and the timeline drew it an hour early.
+  The FIGURE beside it is another question (Jan 2027: the chart said 12:00 and
+  the deck 10:00 + night for one rest): `governingRest` gives the rule the rest
+  was TAKEN under, `takenMinimum` its words, on both; `minimumEndMs` stays
+  the instant it became legal. A rest's spoken label is `formatRestSpan`, as
+  the one drawn.
 - **The state row says WHERE, not that.** On a flight duty the first cell's
   caption is the state (On Duty / Scheduled / What-If) and its value the leg at
   the pointer (`legAt`: the one in progress, else the next, else the last); a

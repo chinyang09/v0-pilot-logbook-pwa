@@ -172,7 +172,7 @@ export function NumberRow({
           variant="outline"
           size="icon"
           aria-label={`Decrease ${label}`}
-          className="h-9 w-9 control-surface-inset"
+          className="h-9 w-9 control-surface-inset in-data-sealed:hidden"
           disabled={value <= 0}
           onClick={() => onChange(Math.max(0, value - 1))}
         >
@@ -183,7 +183,7 @@ export function NumberRow({
           variant="outline"
           size="icon"
           aria-label={`Increase ${label}`}
-          className="h-9 w-9 control-surface-inset"
+          className="h-9 w-9 control-surface-inset in-data-sealed:hidden"
           onClick={() => onChange(value + 1)}
         >
           <Plus className="h-4 w-4" />
@@ -219,6 +219,8 @@ const stopEvent = (e: React.SyntheticEvent) => {
 };
 export const SEALED_PROPS = {
   className: "space-y-4 pointer-events-none",
+  // What would change it is not drawn (`in-data-sealed:hidden`): + and −, Swap and Add Crew looked live on a signed flight.
+  "data-sealed": "",
   "aria-disabled": true,
   onClickCapture: stopEvent,
   onBeforeInputCapture: stopEvent,

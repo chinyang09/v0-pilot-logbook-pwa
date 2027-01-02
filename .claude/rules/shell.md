@@ -387,7 +387,7 @@ the owner's logbook: no crash, no signed flight touched. What it did show:
 | sideways, the date and time wheels ran off the top: no Cancel, Save, Now or UTC / Local | the wheels (`data-wheels`) take the right half, the rest beside them (`WheelSheet`) |
 | the signing pad was a 55px strip under the signer's fields | the signer beside the pad, ~235px of it; turned while being signed, what is drawn keeps its shape |
 | the photo check had the times under the fold | photo and times side by side |
-| the duty tile printed Rest Before Report over the maxima | the face keeps its own height first (`WideDuty`) |
+| the duty tile printed the rest to report over the maxima | the face keeps its own height first (`WideDuty`) |
 | one tap on Type took a flown sector's hours, landings and pilot flying off, and tapping Flight again left it PM | "Type changed to Positioning · Undo", and the old type tapped again gives it all back (`entryTypeFigures`) |
 
 `sideways:` (globals.css) is the variant for it: under 480px high and at least

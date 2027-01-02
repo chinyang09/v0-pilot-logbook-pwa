@@ -15,6 +15,7 @@
  */
 
 import { doneBetween, ROLLING_WINDOWS, rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { REST_STARTS_AFTER_DUTY_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { DEFAULT_FTL_LIMITS, type FTLLimits } from "@/types/entities/roster.types"
@@ -170,6 +171,40 @@ export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEF
       state: fraction >= 1 ? "fail" : fraction >= LIMIT_CAUTION_SHARE ? "caution" : "ok",
     }
   })
+}
+
+/** A limit at its closest, and when. */
+export interface LimitPeak {
+  limit: LimitAt
+  atMs: number
+}
+
+/**
+ * How close each limit comes on ONE duty: at its last minute, and for one
+ * flown through 00:00Z also just before it, when the oldest day is still in
+ * the window. A total only grows while on duty, so there is nowhere else to
+ * look. The Flight Deck's Tightest Ahead, the month ahead and the Legality
+ * Check all read this: counted three ways, January's closest was 22:30 left on
+ * the 26th on one page and 20:10 on the 27th on another (Jan 2027).
+ */
+export function limitPeaks(index: RollingIndex, block: Pick<DutyBlock, "startMs" | "endMs">, limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitPeak[] {
+  const midnight = Math.floor(block.endMs / DAY) * DAY
+  const ats = midnight > block.startMs ? [midnight - 1, block.endMs] : [block.endMs]
+  const all = ats.map((t) => limitsAt(index, t, limits))
+  return LIMIT_WINDOWS.map((_, i) => {
+    let k = 0
+    for (let j = 1; j < ats.length; j++) if (all[j][i].usedMinutes > all[k][i].usedMinutes) k = j
+    return { limit: all[k][i], atMs: ats[k] }
+  })
+}
+
+/** The fewest hours any limit has left on any of these duties. */
+export function tightestOn(index: RollingIndex, blocks: readonly Pick<DutyBlock, "startMs" | "endMs">[], limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitPeak | null {
+  let best: LimitPeak | null = null
+  for (const b of blocks) {
+    for (const p of limitPeaks(index, b, limits)) if (!best || p.limit.remainingMinutes < best.limit.remainingMinutes) best = p
+  }
+  return best
 }
 
 /** A limit's SPARKLINE: its hours USED through its own window up to the pointer, and a little way on. */

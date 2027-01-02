@@ -231,6 +231,9 @@ export interface CurrencyWithStatus extends Currency {
 export interface RestPeriodInfo {
   restMinutes: number               // Actual rest between duties
   requiredRestMinutes: number       // Minimum required per Reg 3
+  /** The rule's own minimum, and whether its local night is part of it, as the timeline says them (`restInfoOf`). */
+  minimumMinutes?: number
+  withNight?: boolean
   /**
    * Whether the rest contains a LOCAL NIGHT as the First Schedule defines it —
    * 8 hours falling between 2200 and 0800 local time, measured where the crew

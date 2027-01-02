@@ -353,3 +353,4 @@ the device that ran it.
 - Do not only ADD the crew a report lists: who it no longer lists comes off (`mergeReliefCrew`), asked first on a flown flight where no report is known to have put them on
 - Do not finish an import that wrote over a flight's times or crew with a count (`flightChange`); and write a list a diff carries from its `value`, never its words
 - Do not write a new importer without `undoable` round it, or take an import back by binning what it made
+- Do not count a Discrepancies tab, or choose which one opens, before the notes AND the flights are read: they said 0 and 0, then 2 and 15. And a note's line goes through `noteText` (its days as the app writes them) and wraps: cut at one line, it was never readable

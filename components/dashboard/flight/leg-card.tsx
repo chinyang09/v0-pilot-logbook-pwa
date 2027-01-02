@@ -13,6 +13,7 @@ import { TileRows } from "./tile-rows"
 import { displayDayKey } from "@/lib/utils/dashboard/currency-dots"
 import { DELAY_SAID_MIN } from "@/lib/utils/dashboard/estimated-in"
 import { ClockText } from "@/components/ui/clock-text"
+import { NextDay } from "@/components/ui/next-day"
 import { Plane } from "lucide-react"
 import { formatHHMMDisplay } from "@/lib/utils/time"
 import { formatScheduledDuration } from "@/components/flight-card-body"
@@ -379,6 +380,7 @@ export function LegCardBody({
   // on the 27th at Changi, and "26 DEC" over "06:50 AM" sent a pilot on local
   // time to work a day early (the audit, 25 Dec 2026).
   const date = parseYMDLocal(dep?.ms != null ? displayDayKey(dep.ms, !!display?.useZuluTime) : f.date)
+  const overnight = dep?.ms != null && arr?.ms != null && displayDayKey(arr.ms, !!display?.useZuluTime) > displayDayKey(dep.ms, !!display?.useZuluTime)
   const day = String(date.getDate()).padStart(2, "0")
   const month = `${MONTHS[date.getMonth()]} ${String(date.getFullYear()).slice(2)}`
   const gates = duty.info?.legGates[i]
@@ -406,6 +408,7 @@ export function LegCardBody({
         <TimeTap at={variant === "card" ? e.ms : null} label={`${e.label} ${f.flightNumber || ""}`.trim()}>
           <span className={cn("font-semibold", planned && (end === "dep" ? isHHMM(f.outTime) : flown) && "text-foreground")} data-morph={`fl-${end === "dep" ? "std" : "sta"}-${i}`}>
             <ClockText text={e.time} />
+            {end === "arr" && overnight && <NextDay />}
           </span>
         </TimeTap>
         {/* Too narrow for both ends with their figures, a figure within the

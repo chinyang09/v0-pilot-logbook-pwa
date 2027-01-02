@@ -161,3 +161,4 @@ First Schedule to ANR-91) could NOT be read: its site refuses automated reads.
 - Do not draw a runway with no thresholds while the live list is still out (`settleRunways` leaves it out where the airport has others)
 - Do not drop a token of a METAR or TAF because the app does not read it: it is the pilot's to read (`Raw.said`)
 - Do not offer or list a runway without `useRunwaysShut`, or say one is OPEN: the register is as old as its last bulletin
+- Do not say the ceiling or the lowest layer and leave out the TCU or CB: `skyOf` names that layer itself ("FEW020TCU") and gives the lowest one under it (`under`), and the Departure and Arrival pages judge the report they SHOW (`hazardsOf`), not the station's brief (Jan 2027: a TCU over Changi was "SCT018")

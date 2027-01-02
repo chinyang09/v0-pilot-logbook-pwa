@@ -37,6 +37,20 @@ export function shownDay(row: DatedRow, zulu: boolean): string {
 }
 
 /**
+ * Whether a flight's IN (or scheduled IN, whichever is shown) falls on a later
+ * day than the one it is shown under, on the pilot's clock: "+1" beside it.
+ */
+export function inIsNextDay(row: DatedRow & { inTime?: string | null; scheduledIn?: string | null }, zulu: boolean): boolean {
+  const out = (row.outTime || row.scheduledOut || "").slice(0, 5)
+  const inn = (row.inTime || row.scheduledIn || "").slice(0, 5)
+  if (!row.date || !isValidHHMM(out) || !isValidHHMM(inn)) return false
+  const ms = utcInstant(row.date, out)
+  if (ms === null) return false
+  const took = (hhmmToMinutes(inn) - hhmmToMinutes(out) + 1440) % 1440
+  return dayKeyAt(ms + took * 60_000, { zulu }) !== dayKeyAt(ms, { zulu })
+}
+
+/**
  * One stored UTC time on the pilot's clock: "0435Z", "12:35", "12:35 PM"; ""
  * for a blank. `from` is the time the row's date belongs to (its OUT, a duty's
  * report): one earlier in the day than that is the next day's, which matters

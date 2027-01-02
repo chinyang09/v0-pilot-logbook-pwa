@@ -78,8 +78,6 @@ export interface LimitDetail {
    * the limit count"); a standby its 20%. Null with no duty chosen.
    */
   addsMinutes: number | null
-  /** The tightest this window gets over the roster ahead (from tomorrow): what is left, and on which day. */
-  tightestAhead: { leftMinutes: number; date: string } | null
 }
 
 /**
@@ -100,7 +98,6 @@ export function limitDetails(
   const nextUncounted = next && !pastIds.has(next.id) ? next : null
   // The roster ahead, with the chosen duty in it even where the timeline lacks it.
   const timeline = nextUncounted && !all.some((d) => d.id === nextUncounted.id) ? [...all, nextUncounted] : [...all]
-  const futureDays = [...new Set(timeline.filter((d) => dayMs(d.date) > today).map((d) => d.date))].sort()
 
   return LIMIT_WINDOWS.map((w) => {
     const limitMinutes = Math.round(w.limitHours(limits) * 60)
@@ -132,16 +129,6 @@ export function limitDetails(
       nextImpact = { minutes, leavesMinutes: limitMinutes - used }
     }
 
-    // The tightest the window gets on a day ahead that has a duty on it (a
-    // window's sum only grows on such a day).
-    let tightestAhead: LimitDetail["tightestAhead"] = null
-    for (const d of futureDays) {
-      if (dayMs(d) > today + 60 * DAY) break
-      const s = calculateRollingStats(timeline, new Date(`${d}T12:00:00Z`), w.days, limits)
-      const left = limitMinutes - Math.round((w.field === "duty" ? s.dutyHours : s.flightHours) * 60)
-      if (!tightestAhead || left < tightestAhead.leftMinutes) tightestAhead = { leftMinutes: left, date: d }
-    }
-
     return {
       id: w.id,
       label: w.label,
@@ -155,7 +142,6 @@ export function limitDetails(
       rollOff,
       next: nextImpact,
       addsMinutes: next ? countedMinutes(next, w.field) : null,
-      tightestAhead,
     }
   })
 }

@@ -330,8 +330,12 @@ export function Pager({
             // Every page stays READABLE to VoiceOver and TalkBack, named
             // "Page 2 of 2": they could not swipe to the second page, and it
             // was hidden from them (design audit, Dec 2026). Only the eye
-            // needs one page at a time.
-            <div key={i} role="group" aria-label={`Page ${i + 1} of ${count}`} className={cn("w-full shrink-0", fill && "flex flex-col", EDGE_PAD)}>
+            // needs one page at a time. The name is TEXT, not an `aria-label`:
+            // a tile is a button, named from what is in it, and a
+            // group, labelled or not, answered for its whole page — the tile was announced as
+            // "Page 1 of 2, Page 2 of 2" and never the weather (Jan 2027).
+            <div key={i} className={cn("relative w-full shrink-0", fill && "flex flex-col", EDGE_PAD)}>
+              {count > 1 && <span className="sr-only">{`${i + 1} of ${count}: `}</span>}
               {pageOf(i)}
               {/* The page's own foot (the airport's QNH) swipes WITH it, in
                   the dots' row; the dots stay put over it (the owner, Dec

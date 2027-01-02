@@ -235,7 +235,8 @@ export const DeckTimeline = React.memo(function DeckTimeline({ blocks, selectabl
         const dur = Math.min(520, 220 + 70 * Math.log2(1 + dist / 200))
         const start = performance.now()
         const frame = (now: number) => {
-          const p = Math.min(1, (now - start) / dur)
+          // A frame's time is its START, which can be before the tap that asked for it: below 0 the strip set off the other way.
+          const p = Math.max(0, Math.min(1, (now - start) / dur))
           if (p < 1) {
             el.scrollLeft = from + (left - from) * (1 - (1 - p) ** 3)
             travel.current = requestAnimationFrame(frame)

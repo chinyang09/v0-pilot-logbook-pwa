@@ -207,6 +207,7 @@ export default function ImportPage() {
                     router.push("/discrepancies", { scroll: false })
                   }}
                 />
+                <MenuRow icon={<Archive />} label="Full Backup" description={backup.at ? `Last made ${formatDayAt(backup.at)}` : backup.due ? "Never made. The server keeps none" : "Crew, notes and signatures too"} descriptionTone={backup.due ? "warning" : undefined} onClick={() => void backUp()} />
               </FormSection>
             </div>
             <div className="order-3">
@@ -231,7 +232,6 @@ export default function ImportPage() {
                   disabled={entries === 0}
                   onClick={exportLogbook}
                 />
-                <MenuRow icon={<Archive />} label="Full Backup" description={backup.at ? `Last made ${formatDayAt(backup.at)}` : backup.due ? "Never made. The server keeps none" : "Crew, notes and signatures too"} descriptionTone={backup.due ? "warning" : undefined} onClick={() => void backUp()} />
               </FormSection>
             </div>
           </div>

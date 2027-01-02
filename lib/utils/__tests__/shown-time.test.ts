@@ -10,7 +10,7 @@ import { displayDayKey } from "../dashboard/currency-dots"
 import { dayKeyOfDate } from "../date"
 import { fromWall, HOME_ZONE, midnightOf, wall, ymdOn } from "../home-clock"
 import { formatInstant } from "../tz-format"
-import { shownClock, shownDay, shownHours, storedHours } from "../shown-time"
+import { inIsNextDay, shownClock, shownDay, shownHours, storedHours } from "../shown-time"
 
 const TZ = process.env.TZ
 const at = (zone: string) => {
@@ -165,5 +165,21 @@ describe("the phone's own clock", () => {
     const asks = /resolvedOptions\(\)\.timeZone|\.(?:getHours|getMinutes|getTimezoneOffset|setHours|toLocaleTimeString|toLocaleDateString)\(/
     const found = ["app", "components", "hooks", "lib"].flatMap(files).filter((f) => asks.test(readFileSync(f, "utf8")))
     expect(found).toEqual([])
+  })
+})
+
+describe("inIsNextDay — the +1 beside an arrival", () => {
+  const f = { date: "2027-01-11", scheduledOut: "22:10", scheduledIn: "01:50" }
+  it("is the day on the clock shown, not the UTC day alone", () => {
+    expect(inIsNextDay(f, true)).toBe(true)
+    // 06:10 to 09:50 of one morning in Singapore.
+    expect(inIsNextDay(f, false)).toBe(false)
+    const evening = { date: "2027-01-11", scheduledOut: "14:00", scheduledIn: "18:15" }
+    expect(inIsNextDay(evening, true)).toBe(false)
+    expect(inIsNextDay(evening, false)).toBe(true)
+  })
+  it("reads the times flown over the schedule, and says nothing with one missing", () => {
+    expect(inIsNextDay({ ...f, outTime: "21:00", inTime: "23:59" }, true)).toBe(false)
+    expect(inIsNextDay({ date: "2027-01-11", scheduledOut: "22:10" }, true)).toBe(false)
   })
 })

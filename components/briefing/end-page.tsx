@@ -37,7 +37,7 @@ import { saveProcedureNote } from "@/lib/db"
 import { runwayEnds } from "@/lib/runways/ends"
 import { shutEnd } from "@/lib/briefing/runways-shut"
 import { cn } from "@/lib/utils"
-import { metarConditions, metarReadings, parseTaf, windAt, type ParsedTaf } from "@/lib/weather/brief"
+import { hazardsOf, metarConditions, metarReadings, parseTaf, windAt, type ParsedTaf } from "@/lib/weather/brief"
 import { favouredRunway, runwayEndsFromGeo, windOn, type WindOnRunway } from "@/lib/weather/runway-wind"
 import { useMinute } from "@/hooks/use-minute"
 import { formatInstant } from "@/lib/utils/tz-format"
@@ -118,7 +118,7 @@ function Hero({ e, m, metar, taf, atMs }: { e: End; m?: BriefModel; metar: strin
   const r = metar ? metarReadings(metar) : null
   const verdict = m?.a.verdicts.find((v) => v.icao === icao && v.role === (end === "dep" ? "departure" : "destination"))
   const brief = m?.a.wx.briefs.find((s) => s.station === icao)
-  const sky = skyOf(c, brief?.metar?.hazards.find((h) => !/KT$/.test(h)))
+  const sky = skyOf(c, c ? hazardsOf(c).find((h) => !/KT$/.test(h)) : undefined)
   const track = runwayEndsFromGeo(e.geometry ?? []).find((x) => x.ident === runway)
   const on = track && c?.windDir != null && c.windKt ? windOn(track, c.windDir, c.windKt) : null
   // The wind forecast for when the flight is there, which is what the runway will turn on.
@@ -189,6 +189,7 @@ function Hero({ e, m, metar, taf, atMs }: { e: End; m?: BriefModel; metar: strin
               {c && (
                 <span className="block text-[15px] leading-snug text-foreground">
                   {line.join(" · ")}
+                  {sky?.under && ` · ${sky.under}`}
                   {sky && <span className={cn(sky.warn && "font-medium text-status-warning")}> · {sky.text}</span>}
                 </span>
               )}

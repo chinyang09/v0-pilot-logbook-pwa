@@ -6,7 +6,8 @@ export function smoothScrollElementToTop(el: HTMLElement, duration = 300): void 
   if (start <= 0) return
   const startTime = performance.now()
   const tick = (now: number) => {
-    const progress = Math.min((now - startTime) / duration, 1)
+    // A frame's time is its start: before `startTime` when asked for mid-frame.
+    const progress = Math.max(0, Math.min((now - startTime) / duration, 1))
     const ease = 1 - Math.pow(1 - progress, 3)
     el.scrollTop = start * (1 - ease)
     if (progress < 1) requestAnimationFrame(tick)

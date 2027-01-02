@@ -53,3 +53,4 @@ Whether an authority takes a signature given this way could not be read
 - Do not refresh `useSignRequests` with a bare `mutate`: it asks whichever reader mounted first, which may only be listening (`refreshSignRequests`)
 - Do not save a signature without a licence number, in person or by link; and do not lose the drawing to ask for one
 - Do not show, print or count a signature over figures changed since without saying so (`isChangedSinceSigned`, `certifiedMinutes`: what it was put to, and the rest not signed)
+- Do not put the unsigned captains by hours alone: whoever is flown with next leads (`UnsignedPanel`), since that is who can be asked

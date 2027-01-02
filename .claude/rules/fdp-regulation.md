@@ -389,6 +389,10 @@ lists findings from four weeks back in the same list as the forecast breaches
 
 ### Rolling windows are whole UTC DAYS (settled 31 Oct 2026)
 
+**One closest limit** (Jan 2027): `limitPeaks` / `tightestOn`, for the deck,
+the month ahead and the Legality Check. `delay-margin.ts` and the pipeline's
+forecast still count by report date, as here.
+
 `calculateRollingStats` and the timeline's index take the window as the
 `days` UTC dates ending on the as-of instant's UTC date — the clock a duty's
 `date` is keyed on. They compared each duty's LOCAL midnight against UTC-built

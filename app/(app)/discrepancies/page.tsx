@@ -47,7 +47,7 @@ import { SwipeableCard } from "@/components/swipeable-card"
 import { settleCheck } from "@/lib/utils/settle-check"
 import { AnimatePresence, motion } from "framer-motion"
 import { LIST_ITEM_TRANSITION } from "@/lib/motion"
-import { CACHE_KEYS, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
+import { CACHE_KEYS, useDBReady, useDiscrepancies, useFlightChecks, useFlights } from "@/hooks/data"
 import { useAirportCode } from "@/hooks/use-airport-code"
 import { checkText } from "@/components/flight-checks"
 import { LostValueCard } from "@/components/lost-value-card"
@@ -138,8 +138,11 @@ function coerce(field: string, value: string): string | number | boolean {
 
 export default function DiscrepanciesPage() {
   const router = useRouter()
-  const { discrepancies, isLoading, refresh } = useDiscrepancies()
-  const { flights } = useFlights()
+  const { discrepancies, isLoading: notesLoading, refresh } = useDiscrepancies()
+  const { flights, isLoading: flightsLoading } = useFlights()
+  const { isReady } = useDBReady()
+  // Counted once both are read: the tabs said 0 and 0, then 2 and 15.
+  const isLoading = !isReady || notesLoading || flightsLoading
   const { preferences } = usePreferences()
   const checks = useFlightChecks()
   const sentBack = useSentBack()
@@ -214,7 +217,7 @@ export default function DiscrepanciesPage() {
   const filterType: FilterType =
     storedFilter && TABS.includes(storedFilter)
       ? storedFilter
-      : checks.length > 0 || notes.length > 0 || sentBack.length > 0 || amended.length > 0 || lost.length > 0
+      : isLoading || checks.length > 0 || notes.length > 0 || sentBack.length > 0 || amended.length > 0 || lost.length > 0
         ? "notes"
         : "comparisons"
 
@@ -396,21 +399,21 @@ export default function DiscrepanciesPage() {
           value={filterType}
           onChange={setFilterType}
           tabs={[
-            { value: "notes", label: "To Check", count: notes.length + checks.length + sentBack.length + amended.length + lost.length },
+            { value: "notes", label: "To Check", count: isLoading ? undefined : notes.length + checks.length + sentBack.length + amended.length + lost.length },
             {
               value: "comparisons",
               label: "Comparisons",
-              count: groups.length,
+              count: isLoading ? undefined : groups.length,
             },
             {
               value: "accepted",
               label: "Accepted",
-              count: acceptedGroups.length,
+              count: isLoading ? undefined : acceptedGroups.length,
             },
           ]}
         />
 
-        {isLoading && discrepancies.length === 0 && (
+        {isLoading && showing === 0 && (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-32 w-full rounded-xl" />

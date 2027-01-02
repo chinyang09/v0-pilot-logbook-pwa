@@ -69,6 +69,9 @@ function useAirportPage(brief: FlightBrief, stations: StationBrief[]) {
   return useRememberedPage(`ap:${brief.duty.atMs}:${stations.map((b) => b.station).join()}`, start, stations.length)
 }
 
+/** Further ahead than this, a METAR is no word on the flight. */
+const REPORT_IS_NOW_MS = 6 * 3_600_000
+
 /** Whether an airport's weather needs a look: a hazard over the duty (LIFR visibility and ceiling are hazards). */
 export function stationPoor(b: StationBrief): boolean {
   return b.hazards.length > 0
@@ -239,6 +242,9 @@ function StationFace({
   const r = b.metar ? metarReadings(b.metar.raw) : null
   // The sky's own hazard (TS, FG…) — the wind's is on the dial.
   const sky = skyOf(c, b.metar?.hazards.find((h) => !/KT$/.test(h)))
+  // A report beside a duty hours away is this minute's weather, not the flight's: it says so.
+  const thereMs = b.windows.find((w) => w.toMs >= brief.now)?.atMs
+  const asNow = !!b.metar && thereMs !== undefined && thereMs - brief.now > REPORT_IS_NOW_MS
   // Shut when we would be there: that before the sky.
   const field = brief.shut?.get(icao)
   const shutLine = field && <p className={cn("whitespace-nowrap font-semibold leading-none", field.stop ? "text-destructive" : "text-status-warning", windInFoot ? "text-[11px]" : "text-[12px]")}>{field.short}</p>
@@ -249,7 +255,7 @@ function StationFace({
   // temperature goes, and a hazard in the sky is its picture beside the code.
   const narrow = (size?.cols ?? 3) < 1.25
   // The corners' lines are re-observed when what they say changes shape.
-  const { room, height } = useRingRoom(box, `${narrow}:${rwy.landing?.ident}:${rwy.departing?.ident}:${rwy.favoured?.ident}`)
+  const { room, height } = useRingRoom(box, `${narrow}:${asNow}:${rwy.landing?.ident}:${rwy.departing?.ident}:${rwy.favoured?.ident}`)
   const tall = (size?.rows ?? 1) >= 2 || height >= RUNWAYS_FROM_PX
   const wind = windWords(c?.windDir, c?.windKt)
   const temp = r?.tempC !== null && r?.tempC !== undefined ? `${r.tempC}°${r.dewC !== null ? `/${r.dewC}°` : ""}` : null
@@ -277,6 +283,7 @@ function StationFace({
             <p className="text-[15px] font-bold leading-none tracking-tight text-foreground">
               <span data-morph={key("code")}>{brief.code(icao)}</span>
             </p>
+            {asNow && <p className="mt-1 text-[11px] leading-none text-muted-foreground">Now</p>}
           </div>
           <div data-corner className="absolute right-0 top-0 text-right">
             {shutLine ? (
@@ -308,6 +315,7 @@ function StationFace({
       <div data-corner className="absolute left-0 top-0 flex flex-col items-start gap-1">
         <p className="flex items-center gap-1 text-[18px] font-bold leading-none tracking-tight text-foreground">
           <span data-morph={key("code")}>{brief.code(icao)}</span>
+          {asNow && !narrow && <span className="ml-1 text-[11px] font-medium tracking-normal text-muted-foreground">Now</span>}
           {narrow && sky?.warn && <sky.Icon className="h-3.5 w-3.5 shrink-0 text-status-warning" aria-label={sky.text} />}
         </p>
         {tall && (

@@ -19,6 +19,7 @@
  */
 
 import { isCovered } from "@/lib/utils/roster/discretion"
+import { takenMinimum } from "@/lib/utils/roster/fdp-calculator"
 import type { DutyPeriod } from "@/types/entities/roster.types"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { runningUntilMs } from "@/lib/utils/roster/running-duty"
@@ -689,7 +690,8 @@ function toNextDuty(
       ? Math.max(0, Math.round((reportMs - restStartMs) / 60_000))
       : 0,
     restRequiredMinutes: rest?.requiredMinutes ?? 0,
-    restMinimum: rest ? restMinimumText(rest) : "",
+    // Enough by the report: as it will have been taken, like the FDP page's.
+    restMinimum: !rest ? "" : restMinimumText(shortfall === 0 && dp.restBefore ? { requiredMinutes: rest.requiredMinutes, ...takenMinimum(dp.restBefore) } : rest),
   }
 }
 

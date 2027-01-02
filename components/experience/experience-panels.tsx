@@ -81,8 +81,8 @@ export function YearPanel({ year, onOpen }: { year: Experience["years"][number];
 
 /**
  * PIC under supervision with no captain's signature on it, by the captain who
- * would give it — most hours first — with the next flight rostered together:
- * that is when it can be asked for. The captain signs the whole list at once
+ * would give it, whoever is flown with next first, then most hours: that is
+ * when it can be asked for. The captain signs the whole list at once
  * (24 Dec 2026: 137 sectors, each to be opened and signed on its own, is a
  * backlog nobody clears), or a sector opens the flight, where it is signed alone.
  */
@@ -95,7 +95,12 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const links = useSignRequests(true)
   const amended = new Set(useAmended().map((a) => a.flight.id))
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
-  const { groups, unsigned } = experience.supervised
+  const { groups: byHours, unsigned } = experience.supervised
+  // Whoever is flown with next comes first: that is who can be asked. The rest by hours.
+  const groups = useMemo(() => {
+    const at = (g: UnsignedGroup) => (g.picId && history.get(g.picId)?.next?.date) || "~"
+    return byHours.toSorted((a, b) => at(a).localeCompare(at(b)) || b.minutes - a.minutes)
+  }, [byHours, history])
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
   const code = (icao: string, iata: string) => getAirportDisplayCode(icao, iata, preferences.display.airportIdentifier) || "—"
   return (

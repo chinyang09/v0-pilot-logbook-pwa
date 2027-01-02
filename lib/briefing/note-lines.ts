@@ -19,7 +19,8 @@ const RWY = "(?:0[1-9]|[12]\\d|3[0-6])[LRC]?"
 const RUNWAY = new RegExp(`^[ \\t]*${RWY}(?:\\s*/\\s*${RWY})*[ \\t\\u200b]*:(?!\\d\\d)[ \\t]*`)
 /** Another runway further along the line ("07L: 2A / 25R: 2D"): one line of two runways, left as it is written. */
 const ANOTHER = new RegExp(`(?<![\\d.:/-])${RWY}[ \\t\\u200b]*:(?!\\d\\d)`)
-const NUMBER = /^([ \t\u200b\u2060\ufeff]*)(\d{1,2})([.)])(?!\d)([ \t\u200b\u2060\ufeff]*)/
+/** "9.25L DEP" is item 9, about 25L: not a figure, as "9.25" is. */
+const NUMBER = /^([ \t\u200b\u2060\ufeff]*)(\d{1,2})([.)])(?!\d(?!\d[LRC]\b))([ \t\u200b\u2060\ufeff]*)/
 const BULLET = /^[ \t\u200b\u2060\ufeff]*[-•*][ \t]+/
 const INDENT = /^[ \t]+(?=\S)/
 

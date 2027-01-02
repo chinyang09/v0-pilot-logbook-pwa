@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitsAt, limitsTone, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomCeiling, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitPeaks, limitsAt, limitsTone, tightestOn, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomCeiling, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -152,6 +152,31 @@ describe("limitsAt — the four limits at the pointer", () => {
     expect(limitsAt(idx, at("2026-11-07T12:00:00Z"))[0].state).toBe("ok")
     expect(limitsAt(idx, at("2026-11-08T03:00:00Z"))[0].state).toBe("caution")
     expect(limitsTone(limitsAt(createRollingIndex([]), at("2026-11-10T00:00:00Z")))).toBeNull()
+  })
+})
+
+describe("limitPeaks / tightestOn — one answer for the closest limit ahead", () => {
+  // Eight 10-hour duties 1–8 Nov, then one through 00:00Z on the 14th into the 15th.
+  const periods = Array.from({ length: 8 }, (_, i) => duty({ id: `p${i}`, date: `2026-11-0${i + 1}`, reportTime: "00:00", dutyMinutes: 600, flightMinutes: 0 }))
+  periods.push(duty({ id: "night", date: "2026-11-14", reportTime: "20:00", dutyMinutes: 480, flightMinutes: 0 }))
+  const blocks = buildDutyTimeline(periods, new Map())
+  const index = createRollingIndex(blocks)
+  const night = blocks.find((x) => x.id === "night")!
+
+  it("looks just before 00:00Z on a duty through it: the oldest day rolls out there", () => {
+    const [d14] = limitPeaks(index, night)
+    // 80h and the 4 flown by midnight; at its end 1 Nov's ten are gone.
+    expect(d14.atMs).toBe(at("2026-11-15T00:00:00Z") - 1)
+    expect(d14.limit.usedMinutes).toBe(4800 + 240)
+    expect(limitsAt(index, night.endMs)[0].usedMinutes).toBe(4200 + 480)
+  })
+
+  it("is the fewest hours left over the duties asked about, and null for none", () => {
+    const t = tightestOn(index, blocks)!
+    expect(t.limit.id).toBe("duty-14")
+    expect(t.limit.remainingMinutes).toBe(90 * 60 - 5040)
+    expect(tightestOn(index, blocks.slice(0, 1))!.limit.remainingMinutes).toBe(80 * 60)
+    expect(tightestOn(index, [])).toBeNull()
   })
 })
 

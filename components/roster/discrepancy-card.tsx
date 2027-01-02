@@ -10,7 +10,7 @@
  * (`DiscrepancyDetailPanel`).
  */
 
-import { formatDayAt } from "@/lib/utils/date"
+import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { memo } from "react"
 import type { Discrepancy, DiscrepancyType } from "@/types/entities/roster.types"
 import {
@@ -132,6 +132,9 @@ export const RESOLUTION_LABELS = {
 /** A day-month stamp for the row; the panel carries the full one. */
 const ROW_DATE = { format: (at: Date) => formatDayAt(at, undefined, { weekday: false, year: "other" }) }
 
+/** What a note says, its days as the app writes them: those filed before Dec 2026 hold "2026-11-19". */
+export const noteText = (d: Discrepancy) => d.message?.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (ymd) => formatDay(ymd, { weekday: false })) || DISCREPANCY_TYPE_CONFIG[d.type].description
+
 interface DiscrepancyRowProps {
   discrepancy: Discrepancy
   /** Shown in the detail panel beside the list. */
@@ -167,8 +170,8 @@ export const DiscrepancyRow = memo(function DiscrepancyRow({
         <span className="block truncate text-[15px] font-medium leading-snug text-foreground">
           {typeConfig.label}
         </span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {discrepancy.message || typeConfig.description}
+        <span className="line-clamp-3 text-xs text-muted-foreground">
+          {noteText(discrepancy)}
         </span>
       </span>
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

@@ -10,7 +10,7 @@
  */
 
 import { crewOnDuty } from "@/lib/utils/dashboard/flight-brief"
-import { limitsAt, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { tightestOn, type LimitPeak } from "@/lib/utils/dashboard/deck-timeline"
 import { getEntryType } from "@/lib/utils/entry-type"
 import { DEFAULT_HOME_BASE, isAvailableDay, isBackupDay } from "@/lib/utils/roster/days-off"
 import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
@@ -65,7 +65,7 @@ export interface MonthAhead {
   /** Flight crew never flown with before, in the order they come. */
   newCrew: string[]
   /** The limit with the fewest hours left on any day of it, and when. */
-  tightest: { limit: LimitAt; atMs: number } | null
+  tightest: LimitPeak | null
 }
 
 export interface MonthAheadInput {
@@ -103,6 +103,8 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     if (b.startMs < nowMs) return
     const day = homeOf(b.startMs).slice(0, 10)
     const m = of(day)
+    const now = tightestOn(index, [b])
+    if (now && (!m.tightest || now.limit.remainingMinutes < m.tightest.limit.remainingMinutes)) m.tightest = now
     if (b.kind === "standby") {
       m.standbys++
       return
@@ -130,8 +132,6 @@ export function monthsAhead({ flights, entries, blocks, personnel, nowMs }: Mont
     const last = flown[flown.length - 1]
     const next = ordered[i + 1]
     if (last && last.to && !home.has(last.to.toUpperCase()) && next && next.kind === "flight") m.layovers.push({ at: last.to.toUpperCase(), day: homeOf(last.inMs).slice(0, 10) })
-    const now = tightestLimit(limitsAt(index, b.endMs))
-    if (now && (!m.tightest || now.remainingMinutes < m.tightest.limit.remainingMinutes)) m.tightest = { limit: now, atMs: b.endMs }
   })
 
   // Whole days are the day they are given for; one with leave on it is leave.

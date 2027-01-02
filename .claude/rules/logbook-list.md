@@ -302,6 +302,13 @@ hue is 258 — a low blue at the seed's chroma was a navy that read as ink.
   `left 12 … right 1168, top 52`; open `left 211` (199 + the 12px gutter).
 - `lib/utils/virtual-scroll.ts` — `scrollToIndexSettled`. A dynamically-measured list needs the scroll re-issued until the arriving rows have measured, and convergence has to be read off the ELEMENT's `scrollTop` (`virtualizer.scrollOffset` is written by the scroll listener, so it always looks unchanged in the same tick).
 
+## The place waits for the duties (Jan 2027)
+
+With duties shown, a reload on the iPad found the open flight's place among the
+flights, and then 300 duties arrived above it. The list stays on its skeleton
+until they are read (`dutiesPending`, the `?duties=1` link included).
+`e2e/logbook.e2e.ts` holds it.
+
 ## Things to avoid
 
 - Do not draw a past sector with no OUT/IN as scheduled — `isUnloggedPast` makes it a gap (amber "not logged", a `Not Logged` caution on the legal page). And do not flag a simulator that way, or a sector before its UTC arrival day has ended

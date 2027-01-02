@@ -95,7 +95,7 @@ export const TAB_CONFIG: Record<
     label: "Settings",
     icon: Settings,
     href: "/settings",
-    isActive: (p) => p === "/settings" || p === "/account",
+    isActive: (p) => p === "/settings" || p === "/account" || p === "/feedback",
   },
   fdp: {
     label: "FDP",

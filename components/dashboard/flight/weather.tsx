@@ -12,9 +12,9 @@
  */
 
 import type * as React from "react"
-import { Cloud, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PlaneLanding, PlaneTakeoff, Sun } from "lucide-react"
+import { Cloud as CloudIcon, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, PlaneLanding, PlaneTakeoff, Sun, type LucideIcon } from "lucide-react"
 import { ageText, cloudLayer } from "@/lib/weather/format"
-import { hazardLine, metarConditions, type StationBrief, type StationWindow } from "@/lib/weather/brief"
+import { hazardLine, metarConditions, type Cloud, type StationBrief, type StationWindow } from "@/lib/weather/brief"
 import { HOME_CLOCK, ymdOn } from "@/lib/utils/home-clock"
 import { cn } from "@/lib/utils"
 
@@ -39,6 +39,14 @@ export interface WeatherState {
 /** Cloud above this is no concern on the approach, and the tile does not name it. */
 export const LOW_CLOUD_FT = 3500
 
+interface SkyLine {
+  Icon: LucideIcon
+  text: string
+  warn: boolean
+  /** The lowest layer beneath a CB or TCU, where there is room for it. */
+  under?: string
+}
+
 /**
  * The sky as one word and an icon, as it matters on the approach: a hazard
  * first; else CAVOK, said as the METAR says it (the owner, Nov 2026); else the
@@ -48,25 +56,36 @@ export const LOW_CLOUD_FT = 3500
  * it is not of concern"), so a sky with only that is null — dark cockpit:
  * nothing to say.
  */
-export function skyOf(c: ReturnType<typeof metarConditions> | null, hazard: string | undefined) {
+export function skyOf(c: ReturnType<typeof metarConditions> | null, hazard: string | undefined): SkyLine | null {
+  const lowest = (ls: Cloud[]) => ls.reduce((m, l) => (l.baseFt < m.baseFt ? l : m))
+  const named = (l: Cloud) => cloudLayer(l.cover, l.baseFt) + l.type
+  if (hazard === "CB" || hazard === "TCU") {
+    // The layer itself: how high it stands is the question, and "TCU" alone
+    // left it to the raw report. What lies under it is said beside it.
+    const built = (c?.clouds ?? []).filter((l) => l.type === hazard)
+    if (built.length) {
+      const l = lowest(built)
+      const under = (c?.clouds ?? []).filter((x) => x.baseFt < l.baseFt && x.baseFt <= LOW_CLOUD_FT)
+      return { Icon: hazard === "CB" ? CloudLightning : CloudIcon, text: named(l), warn: true, under: under.length ? named(lowest(under)) : undefined }
+    }
+  }
   if (hazard) {
     const word = hazard.replace(/^(TEMPO|PROB\d+) /, "")
     // The weather's own picture, never an alert icon: the colour says it is a hazard.
-    const Icon = /TS|CB/.test(word) ? CloudLightning : /FG|BR|HZ|FU|DU|SA|VA/.test(word) ? CloudFog : /SN|PL|GR|GS|FZ/.test(word) ? CloudSnow : /RA|DZ|SH/.test(word) ? CloudRain : Cloud
+    const Icon = /TS|CB/.test(word) ? CloudLightning : /FG|BR|HZ|FU|DU|SA|VA/.test(word) ? CloudFog : /SN|PL|GR|GS|FZ/.test(word) ? CloudSnow : /RA|DZ|SH/.test(word) ? CloudRain : CloudIcon
     return { Icon, text: word, warn: true }
   }
   if (!c) return null
   if (c.cavok) return { Icon: Sun, text: "CAVOK", warn: false }
   const low = (c.clouds ?? []).filter((l) => l.baseFt <= LOW_CLOUD_FT)
-  const lowest = (ls: typeof low) => ls.reduce((m, l) => (l.baseFt < m.baseFt ? l : m))
   const ceil = low.filter((l) => l.cover === "BKN" || l.cover === "OVC" || l.cover === "VV")
   if (ceil.length) {
     const l = lowest(ceil)
-    return { Icon: Cloud, text: cloudLayer(l.cover, l.baseFt) + l.type, warn: false }
+    return { Icon: CloudIcon, text: named(l), warn: false }
   }
   if (low.length) {
     const l = lowest(low)
-    return { Icon: CloudSun, text: cloudLayer(l.cover, l.baseFt) + l.type, warn: false }
+    return { Icon: CloudSun, text: named(l), warn: false }
   }
   if ((c.visM ?? 9999) < 5000) return { Icon: CloudFog, text: `Vis ${c.visM! >= 1000 ? `${Math.round(c.visM! / 1000)} km` : `${c.visM} m`}`, warn: false }
   if ((c.weather ?? []).some((w) => /RA|DZ|SH/.test(w))) return { Icon: CloudRain, text: "Rain", warn: false }

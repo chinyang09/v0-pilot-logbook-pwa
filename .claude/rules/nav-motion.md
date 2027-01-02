@@ -420,3 +420,4 @@ off the owner's recording: 49px behind at 600px/s —, kept between the first
 - Do not leave `will-change` on an element at rest — set it when the motion starts, clear it when it ends
 - Do not give a page used once a month a sidebar row — a row on the page it belongs to, `PAGE_PARENT`, `useParentBack`
 - Do not leave a page's checks or notes without a way to them in the sidebar, or call them "Notes": that is the page of route notes
+- Do not start a rAF tween from the frame's own timestamp without clamping it at 0: that stamp can be BEFORE the tap, and the deck's timeline stepped the wrong way first

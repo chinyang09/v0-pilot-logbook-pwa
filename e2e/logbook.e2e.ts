@@ -105,3 +105,25 @@ it("the date wheels open on the flight's date, and a day past a month's end is i
   await wheels.getByRole("button", { name: "Save" }).click()
   await until(() => account.rows("flights")[0].date, (d) => d === "2026-11-30", "the date on the server")
 })
+
+it("a reload keeps the open flight in view, with the duties shown among the flights", async () => {
+  // 700 flights and 300 duties: the duties used to arrive above the place once it had been found.
+  const unflown = { outTime: "", offTime: "", onTime: "", inTime: "", blockTime: "00:00", flightTime: "00:00" }
+  for (let k = 0; k < 700; k += 100) await account.put("flights", Array.from({ length: 100 }, (_, j) => flown(`f${k + j}`, `TR${100 + k + j}`, 20 - k - j, k + j > 20 ? {} : unflown)))
+  await account.put("scheduleEntries", Array.from({ length: 300 }, (_, i) => ({ id: `s${i}`, date: dayFromNow(20 - i * 2), timeReference: "UTC", reportTime: "06:00", debriefTime: "12:00", dutyType: "standby", dutyCode: "SBYC", sectors: [], crew: [], importedAt: 1 })))
+  const ipad = await device({ ipad: true })
+  const top = () => ipad.page.locator('[data-slot="card"]').filter({ hasText: "TR500" }).evaluateAll((es) => es[0]?.getBoundingClientRect().top ?? -1)
+  const inView = (y: number) => y > 60 && y < 800
+  // The device holds the logbook first: this is a place kept, not a first sync.
+  await open(ipad, "/logbook?selected=f400")
+  await ipad.page.getByText("TR500").filter({ visible: true }).first().waitFor({ timeout: 15_000 })
+  await open(ipad, "/logbook?duties=1&selected=f400")
+  await until(top, inView, "the flight in view as the link opens", 15_000)
+  await ipad.page.waitForTimeout(1500)
+  expect(await top()).toSatisfy(inView)
+  await ipad.page.reload()
+  await until(top, inView, "the flight in view after the reload", 15_000)
+  await ipad.page.waitForTimeout(1500)
+  expect(await top()).toSatisfy(inView)
+  expect(ipad.errors).toEqual([])
+}, 60_000)

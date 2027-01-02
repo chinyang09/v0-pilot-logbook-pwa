@@ -1559,7 +1559,7 @@ function RestBar({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`Rest ${duration(rest.minutes)}${rest.requiredMinutes != null ? `, minimum ${minimumOf(rest, duration)}` : ""}${short ? ", short" : ""}`}
+        aria-label={`Rest ${formatRestSpan(rest.minutes, duration)}${rest.requiredMinutes != null ? `, minimum ${minimumOf(rest, duration)}` : ""}${short ? ", short" : ""}`}
         className="absolute press-fade"
         style={{ left: h.left, width: h.width, top: REST_Y, height: REST_LABEL_Y + LABEL_H - REST_Y }}
       >
