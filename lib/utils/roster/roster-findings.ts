@@ -11,7 +11,9 @@ import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { currencyFindings } from "@/lib/utils/roster/currency-lapses"
 import { restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import type { DutyBlock, RestBefore } from "@/lib/utils/roster/duty-timeline"
-import type { RollingKind } from "@/lib/utils/roster/rolling-at"
+import { createRollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import { KIND_OF, limitBreaches } from "@/lib/utils/dashboard/deck-timeline"
+import type { LimitId } from "@/lib/utils/dashboard/limit-detail"
 
 const DAY = 86_400_000
 
@@ -27,20 +29,7 @@ export interface RosterFinding {
   open?: { kind: "duty" | "rest"; id: string }
 }
 
-export interface ForecastBreach {
-  date: string
-  limitName: string
-  projected: number
-  limit: number
-}
-
-/** The four limits as the forecast names them and as a pilot does. */
-export const LIMIT_NAMES: readonly { key: RollingKind; label: string; limitName: string }[] = [
-  { key: "duty14", label: "Duty 14d", limitName: "14-day duty" },
-  { key: "duty28", label: "Duty 28d", limitName: "28-day duty" },
-  { key: "flight28", label: "Flight 28d", limitName: "28-day flight" },
-  { key: "flight365", label: "Flight 12m", limitName: "12-month flight" },
-]
+const LIMIT_SOURCE: Record<LimitId, string> = { "duty-14": "Reg 12a", "duty-28": "Reg 12b", "flight-28": "Reg 107a", "flight-365": "Reg 107b" }
 
 /**
  * A rest's minimum as its RULE ("10:00 + night", "12:00"), never the span to
@@ -58,32 +47,23 @@ export function minimumOf(
 
 export function rosterFindings(input: {
   blocks: readonly DutyBlock[]
-  exceedances: readonly ForecastBreach[]
   currencies: readonly Currency[]
   nowMs: number
   duration: (min: number) => string
   /** Home dates of Backup days ahead (`FDPPipelineResult.heldDates`). */
   held?: ReadonlySet<string>
 }): RosterFinding[] {
-  const { blocks, exceedances, currencies, nowMs, duration } = input
+  const { blocks, currencies, nowMs, duration } = input
   // Four weeks back: what is still to be flown, and the month a pilot is
   // about to account for.
   const from = nowMs - 28 * DAY
   const rows: RosterFinding[] = []
 
-  // The first date per limit: a breach runs on day after day, and three rows
-  // of the same one said nothing more.
-  for (const e of [...exceedances].sort((a, b) => a.date.localeCompare(b.date))) {
-    const limit = LIMIT_NAMES.find((x) => e.limitName.startsWith(x.limitName))
-    if (!limit || rows.some((r) => r.series === limit.key)) continue
-    rows.push({
-      key: limit.key,
-      atMs: Date.parse(`${e.date}T12:00:00Z`),
-      severity: "violation",
-      text: `${limit.label} ${duration(e.projected * 60)}/${duration(e.limit * 60)}`,
-      source: e.limitName.match(/\((Reg [^)]+)\)/)?.[1] ?? "",
-      series: limit.key,
-    })
+  // Where each limit is first gone over: a breach runs on day after day, and
+  // three rows of the same one said nothing more.
+  for (const { limit: l, atMs } of limitBreaches(createRollingIndex(blocks), blocks, nowMs)) {
+    const series = KIND_OF[l.id]
+    rows.push({ key: series, atMs, severity: "violation", text: `${l.label} ${duration(l.usedMinutes)}/${duration(l.limitMinutes)}`, source: LIMIT_SOURCE[l.id], series })
   }
 
   for (const f of analyseDaysOff(blocks, { held: input.held }).findings) {

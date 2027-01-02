@@ -33,6 +33,7 @@ import { flightFieldLabel } from "@/lib/utils/field-labels"
 import type { Discrepancy } from "@/types/entities/roster.types"
 import {
   DISCREPANCY_TYPE_CONFIG,
+  noteText,
   RESOLUTION_LABELS,
   SEVERITY_CONFIG,
 } from "./discrepancy-card"
@@ -108,7 +109,7 @@ export function DiscrepancyDetailPanel({
     >
       <FormSection title="Note">
         <p className="row-divider px-4 py-4 text-sm text-foreground">
-          {discrepancy.message || type.description}
+          {noteText(discrepancy)}
         </p>
         <ReadOnlyRow label="Severity" value={severity.label} />
         {discrepancy.field && <ReadOnlyRow label="Field" value={flightFieldLabel(discrepancy.field)} />}

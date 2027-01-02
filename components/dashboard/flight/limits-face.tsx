@@ -46,6 +46,9 @@ export function useLimitsAtPointer(brief: FlightBrief): { rows: LimitAt[]; atMs:
 /** A span of a limit: "50:12" under 100 hours, "983h" past it (rounded down — headroom is never overstated). */
 export const limitSpan = (min: number) => (Math.abs(min) >= 100 * 60 ? `${Math.trunc(min / 60)}h` : formatDutyClock(Math.max(0, Math.round(min))))
 
+/** The hours USED, rounded up past 100 as what is left is rounded down: 515h used and 484h left of 1,000 read as an hour gone. */
+export const usedSpan = (min: number) => (min >= 100 * 60 ? `${Math.ceil(min / 60)}h` : limitSpan(min))
+
 /** "54:35 left", or "0:20 over" past the limit. */
 export const leftText = (remaining: number) => (remaining < 0 ? `${limitSpan(-remaining)} over` : `${limitSpan(remaining)} left`)
 
@@ -160,7 +163,7 @@ export function LimitsFace({ brief, size, fill = false }: { brief: FlightBrief; 
           <span />
         )}
         <p className="flex shrink-0 items-baseline leading-none tabular-nums" data-morph={`lim-used-${r.id}`}>
-          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)] max-[350px]:text-[18px]")}>{limitSpan(r.usedMinutes)}</span>
+          <span className={cn("font-semibold tracking-tight", short || narrow ? "text-[20px]" : "text-[clamp(22px,6.3vw,26px)] max-[350px]:text-[18px]")}>{usedSpan(r.usedMinutes)}</span>
           <span className="ml-0.5 text-[12px] font-medium text-muted-foreground">/{Math.round(r.limitMinutes / 60)}</span>
         </p>
       </div>
@@ -185,7 +188,7 @@ export function LimitsEach({ brief, narrow = false }: { brief: FlightBrief; narr
       rows={ordered.map((r) => ({
         key: r.id,
         label: r.short,
-        sub: narrow ? undefined : `${limitSpan(r.usedMinutes)}/${Math.round(r.limitMinutes / 60)}`,
+        sub: narrow ? undefined : `${usedSpan(r.usedMinutes)}/${Math.round(r.limitMinutes / 60)}`,
         value: leftText(r.remainingMinutes),
         tone: r.state === "ok" ? undefined : r.state,
       }))}

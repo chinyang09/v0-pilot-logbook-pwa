@@ -32,7 +32,7 @@ import {
   withDiscretion,
   type DiscretionKind,
 } from "@/lib/utils/roster/discretion"
-import { buildDutyTimeline, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
+import { buildDutyTimeline, restInfoOf, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { shareText } from "@/lib/utils/share-flight"
 import { formatMinutesDisplay } from "@/lib/utils/time"
 import { formatInstant } from "@/lib/utils/tz-format"
@@ -57,8 +57,9 @@ export function DiscretionPanel({ flightId, kind, onDone }: { flightId: string; 
     const legs = inOrder(dp.flightIds.flatMap((id) => byId.get(id) ?? []))
     const holder = discretionHolder(legs, kind)
     // As the timelines draw it: a duty still being flown runs on to now.
-    const [block] = withRunningDuties(buildDutyTimeline([dp], byId), now, landings)
-    return holder && block ? { legs, holder, block, rest: dp.restBefore ?? null } : null
+    const block = withRunningDuties(buildDutyTimeline(allDutyPeriods, byId), now, landings).find((b) => b.id === dp.id)
+    const rest = dp.restBefore ? (block?.restBefore ? restInfoOf(dp.restBefore, block.restBefore) : dp.restBefore) : null
+    return holder && block ? { legs, holder, block, rest } : null
   }, [allDutyPeriods, flights, flightId, kind, now, landings])
 
   const recorded = duty?.holder.discretion?.[kind] ?? null

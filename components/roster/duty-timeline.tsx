@@ -53,7 +53,7 @@ import { createRollingIndex, rollingAt, rollingSeries, type RollingIndex, type R
 import { analyseDaysOff } from "@/lib/utils/roster/days-off"
 import { formatRestSpan, LONG_REST_MIN } from "@/lib/utils/dashboard/duty-status"
 
-import type { ForecastResult, FTLLimits } from "@/types/entities/roster.types"
+import type { FTLLimits } from "@/types/entities/roster.types"
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -233,7 +233,6 @@ function usePointer(store: PointerStore): number {
 export function DutyTimeline({
   blocks: logged,
   limits,
-  forecast,
   scenario = null,
   onClearScenario,
   currencies = NO_CURRENCIES,
@@ -242,7 +241,6 @@ export function DutyTimeline({
 }: {
   blocks: DutyBlock[]
   limits: FTLLimits
-  forecast?: ForecastResult
   scenario?: TimelineScenario | null
   onClearScenario?: () => void
   /** Open the form that records the commander's discretion for a duty (`extendKey` / `shortenKey`). */
@@ -702,8 +700,8 @@ export function DutyTimeline({
   // question — "what is wrong, and when" —, the what-if's when there is one.
   const daysOffState = useMemo(() => analyseDaysOff(scenario?.blocks ?? blocks, { held }), [scenario, blocks, held])
   const findings = useMemo(
-    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, exceedances: forecast?.exceedances ?? [], currencies, nowMs, duration, held }).slice(0, 8),
-    [forecast, nowMs, duration, currencies, scenario, blocks, held],
+    () => rosterFindings({ blocks: scenario?.blocks ?? blocks, currencies, nowMs, duration, held }).slice(0, 8),
+    [nowMs, duration, currencies, scenario, blocks, held],
   )
   const lapses = useMemo(() => currencyLapses(currencies), [currencies])
   /** A breach row switches to its limit's tab; every row brings its date to the pointer. */
@@ -1559,7 +1557,7 @@ function RestBar({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`Rest ${duration(rest.minutes)}${rest.requiredMinutes != null ? `, minimum ${minimumOf(rest, duration)}` : ""}${short ? ", short" : ""}`}
+        aria-label={`Rest ${formatRestSpan(rest.minutes, duration)}${rest.requiredMinutes != null ? `, minimum ${minimumOf(rest, duration)}` : ""}${short ? ", short" : ""}`}
         className="absolute press-fade"
         style={{ left: h.left, width: h.width, top: REST_Y, height: REST_LABEL_Y + LABEL_H - REST_Y }}
       >

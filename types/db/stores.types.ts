@@ -76,8 +76,11 @@ export interface DutyTimeDefaults {
   warmUpRemark: string | null
   warmUpFor: "all" | "neo"
   warmUpCeoRemark: string | null
-  /** Minutes before the report by which the aircraft should be down (`lib/alerts/inbound-alert.ts`). */
+  /** Minutes before the report by which the aircraft should be down (`lib/alerts/inbound-alert.ts`); 0 = not watched. */
   aircraftAlertMin: number
+  /** Told of a document running out, and of a full backup due (`lib/alerts/reminders.ts`). */
+  documentAlert: boolean
+  backupAlert: boolean
   /** Not read: every duty is worked out by CAAS's Fifth Schedule. Kept because accounts store it. */
   regulationType?: "CAAS" | "FAA" | "EASA"
 }
@@ -181,6 +184,8 @@ export const DEFAULT_DUTY_TIME_DEFAULTS: DutyTimeDefaults = {
   warmUpFor: "all",
   warmUpCeoRemark: null,
   aircraftAlertMin: 45,
+  documentAlert: true,
+  backupAlert: true,
   regulationType: "CAAS",
 }
 

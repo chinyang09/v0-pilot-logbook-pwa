@@ -136,6 +136,7 @@ export function Pager({
   fill = false,
   morph,
   perPage = 1,
+  stacked = false,
   dotTone,
   below,
   dots = true,
@@ -166,6 +167,8 @@ export function Pager({
    * on show the one holding `page`, and a swipe moves a whole page.
    */
   perPage?: number
+  /** …or one under the other, on a tile taller than it is wide. Only with `fill`. */
+  stacked?: boolean
   /** The shared morph's key for the dots — they fly between the tile and its card. */
   morph?: string
   count: number
@@ -183,9 +186,9 @@ export function Pager({
     per === 1 ? (
       children(g)
     ) : (
-      <div className={cn("flex min-w-0 gap-3", fill ? "min-h-0 flex-1" : "items-start")}>
+      <div className={cn("flex min-w-0", stacked ? "flex-col gap-2" : "gap-3", fill ? "min-h-0 flex-1" : "items-start")}>
         {Array.from({ length: Math.min(per, items - g * per) }, (_, j) => (
-          <div key={j} className={cn("flex min-w-0 flex-1 flex-col", j > 0 && "border-l border-border/60 pl-3")}>
+          <div key={j} className={cn("flex min-w-0 flex-1 flex-col", stacked && "min-h-0", j > 0 && (stacked ? "border-t border-border/60 pt-2" : "border-l border-border/60 pl-3"))}>
             {children(g * per + j)}
           </div>
         ))}
@@ -330,8 +333,12 @@ export function Pager({
             // Every page stays READABLE to VoiceOver and TalkBack, named
             // "Page 2 of 2": they could not swipe to the second page, and it
             // was hidden from them (design audit, Dec 2026). Only the eye
-            // needs one page at a time.
-            <div key={i} role="group" aria-label={`Page ${i + 1} of ${count}`} className={cn("w-full shrink-0", fill && "flex flex-col", EDGE_PAD)}>
+            // needs one page at a time. The name is TEXT, not an `aria-label`:
+            // a tile is a button, named from what is in it, and a
+            // group, labelled or not, answered for its whole page — the tile was announced as
+            // "Page 1 of 2, Page 2 of 2" and never the weather (Jan 2027).
+            <div key={i} className={cn("relative w-full shrink-0", fill && "flex flex-col", EDGE_PAD)}>
+              {count > 1 && <span className="sr-only">{`${i + 1} of ${count}: `}</span>}
               {pageOf(i)}
               {/* The page's own foot (the airport's QNH) swipes WITH it, in
                   the dots' row; the dots stay put over it (the owner, Dec

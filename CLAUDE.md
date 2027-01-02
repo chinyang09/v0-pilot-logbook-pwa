@@ -49,7 +49,7 @@ opened (`paths:` at its top).
 |  | `flight-deck-grid.md` | The Flight Deck's home-screen grid and arranging it |
 |  | `flight-deck-timeline.md` | The Flight Deck's timeline and its pointer |
 |  | `flight-deck-cards.md` | A tile opened into its card: the shell, the morph, where it goes |
-|  | `alerts.md` | Notifications: the inbound aircraft not landed |
+|  | `alerts.md` | Notifications: the aircraft not landed, documents, the backup |
 | The brief and the world | `briefing-package.md` | The company's briefing PDF: reading it, NOTAMs, what matters, what is shut |
 |  | `brief-pages.md` | The brief's five pages, preparing ahead, frequencies and the pilot's notes |
 |  | `online-lookup.md` | Online lookups: the gateway Worker, the one door, flights, gates, airlines, fleets |

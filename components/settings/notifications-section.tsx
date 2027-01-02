@@ -20,8 +20,8 @@ const WHY_NOT: Partial<Record<PushState, string>> = {
 
 /**
  * Settings › Notifications: the aircraft not down in time for the report
- * (`lib/alerts/inbound-alert.ts`). On and off is this DEVICE's; how long before
- * the report is the pilot's.
+ * (`lib/alerts/inbound-alert.ts`), a document running out and a backup due
+ * (`reminders.ts`). On and off is this DEVICE's; what is told is the pilot's.
  */
 export function NotificationsSection() {
   const { preferences, updateDutyTimes } = usePreferences()
@@ -29,7 +29,7 @@ export function NotificationsSection() {
   const [state, read] = usePushState()
   const [busy, setBusy] = useState<"on" | "off" | "test" | null>(null)
   const [problem, setProblem] = useState("")
-  const lead = preferences.dutyTimeDefaults.aircraftAlertMin
+  const { aircraftAlertMin: lead, documentAlert, backupAlert } = preferences.dutyTimeDefaults
 
   const change = async (on: boolean) => {
     setBusy(on ? "on" : "off")
@@ -50,20 +50,24 @@ export function NotificationsSection() {
   const why = (state && WHY_NOT[state]) || problem || (stopped ? "Not running at the moment" : "")
   return (
     <ReadingPanel title="Notifications">
-      <FormSection title="Before a Duty">
+      <FormSection>
         <ToggleRow
-          label="Aircraft Not Landed"
+          label="Notifications"
           description={why || "This device"}
           checked={on}
           disabled={busy !== null || state === null || !!WHY_NOT[state]}
           onCheckedChange={(v) => void change(v)}
         />
+      </FormSection>
+      <FormSection title="Tell Me">
         <SelectRow
-          label="Down By"
+          label="Aircraft Not Landed"
           value={String(lead)}
-          options={ALERT_LEADS_MIN.map((m) => ({ value: String(m), label: `${m} min before report` }))}
+          options={[...ALERT_LEADS_MIN.map((m) => ({ value: String(m), label: `${m} min before` })), { value: "0", label: "Off" }]}
           onValueChange={(v) => void updateDutyTimes({ aircraftAlertMin: Number(v) })}
         />
+        <ToggleRow label="Document Running Out" checked={documentAlert} onCheckedChange={(v) => void updateDutyTimes({ documentAlert: v })} />
+        <ToggleRow label="Full Backup Due" checked={backupAlert} onCheckedChange={(v) => void updateDutyTimes({ backupAlert: v })} />
       </FormSection>
       {state === "on" && (
         <ActionStack>

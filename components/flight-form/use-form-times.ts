@@ -137,6 +137,11 @@ export function useFormTimes(
     () => checkOooi({ outTime: formData.outTime, offTime: formData.offTime, onTime: formData.onTime, inTime: formData.inTime }),
     [formData.outTime, formData.offTime, formData.onTime, formData.inTime]
   );
+  // Scheduled In the day after Scheduled Out: "+1" the same way.
+  const scheduled = useMemo(
+    () => checkOooi({ outTime: formData.scheduledOut, inTime: formData.scheduledIn }),
+    [formData.scheduledOut, formData.scheduledIn]
+  );
   // A flight not flown yet has no block: its Total Time read "0:00" beside a
   // schedule, a zero-hour flight at a glance (the re-audit, 22 Dec 2026). It
   // says the scheduled span, muted, until Out and In are both in.
@@ -201,6 +206,7 @@ export function useFormTimes(
     toConfirm,
     confirmTracked,
     oooi,
+    scheduled,
     plannedSpan,
     photoRowShown,
     timeNote,

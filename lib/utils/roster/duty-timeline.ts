@@ -26,7 +26,7 @@ import { isCovered } from "@/lib/utils/roster/discretion"
 import { isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type"
 import { hhmmToMinutes } from "@/lib/utils/time"
 import { UNLOGGED_AFTER_MIN, delayHandedOn, runningUntilMs } from "@/lib/utils/roster/running-duty"
-import { earliestLegalRestEnd, fdpMinutesOf, isDutyExceedingLimits, LOCAL_NIGHT_ZONE_MINUTES, SCENARIO_DUTY_PREFIX } from "@/lib/utils/roster/fdp-calculator"
+import { earliestLegalRestEnd, fdpMinutesOf, governingRest, isDutyExceedingLimits, LOCAL_NIGHT_ZONE_MINUTES, SCENARIO_DUTY_PREFIX, takenMinimum } from "@/lib/utils/roster/fdp-calculator"
 import {
   containsLocalNight,
   POST_FLIGHT_CHECK_MIN,
@@ -433,19 +433,20 @@ export function buildDutyTimeline(
             }
         : null
       const requiredMinutes = earliest ? earliest.requiredRestMinutes : null
+      const minimum = rp && earliest?.minimumMinutes !== undefined ? ruleOfRest(rp, earliest) : earliest
       b.restBefore = {
         signOffMs: previous.endMs,
         startMs,
         minutes,
         requiredMinutes,
-        minimumMinutes: earliest?.minimumMinutes,
-        withNight: earliest?.withNight,
+        minimumMinutes: minimum?.minimumMinutes,
+        withNight: minimum?.withNight,
         minimumEndMs: earliest ? earliest.legalAtMs : null,
         compliant,
         status: restStatus(minutes, requiredMinutes, compliant),
         reduced: (!b.scenario && requiredMinutes !== null && isCovered(b.discretion?.rest, requiredMinutes - minutes, "rest")) || undefined,
         previousId: previous.id,
-        rule: earliest ? earliest.rule : null,
+        rule: minimum ? minimum.rule : null,
         includesLocalNight: rp ? rp.includesLocalNight : null,
       }
     }
@@ -470,6 +471,40 @@ export function buildDutyTimeline(
   return blocks
 }
 
+type RestRule = { minimumMinutes: number; withNight: boolean; rule: RestPeriodInfo["rule"] }
+
+/**
+ * The rule a rest is JUDGED by, for its "Min" and its "Rule". One that is
+ * enough is judged as it was taken: eleven days with nights in them ask for
+ * 10 hours and a night, and "Min 12:00, no local night" beside "Local Night:
+ * Included" was the other question's answer (when it FIRST became legal, which
+ * is `minimumEndMs`, "Legal From"). One that falls short is judged by what
+ * would make it legal soonest.
+ */
+function ruleOfRest(
+  taken: Pick<RestPeriodInfo, "compliant" | "requiredRestMinutes" | "includesLocalNight" | "rule">,
+  earliest: { minimumMinutes?: number; withNight?: boolean; rule: RestPeriodInfo["rule"] },
+): RestRule {
+  if (!taken.compliant) return { minimumMinutes: earliest.minimumMinutes ?? taken.requiredRestMinutes, withNight: earliest.withNight ?? false, rule: earliest.rule }
+  return { ...takenMinimum(taken), rule: taken.rule }
+}
+
+/**
+ * A duty period's rest as the timeline has it, so a screen that reads the
+ * period says the same minimum, and the same shortfall, as the FDP page.
+ */
+export function restInfoOf(was: RestPeriodInfo, rest: RestBefore): RestPeriodInfo {
+  if (rest.requiredMinutes === null || rest.compliant === null) return was
+  return {
+    ...was,
+    restMinutes: rest.minutes,
+    requiredRestMinutes: rest.compliant ? (rest.minimumMinutes ?? rest.requiredMinutes) : rest.requiredMinutes,
+    minimumMinutes: rest.minimumMinutes,
+    withNight: rest.withNight,
+    compliant: rest.compliant,
+  }
+}
+
 /**
  * The rest before `next` when the duty ahead of it signs off at `endMs`, not
  * where the roster has it. A late duty costs the rest twice: it starts later,
@@ -483,19 +518,23 @@ export function restWhenReleased(next: DutyBlock, previous: Pick<DutyBlock, "id"
   const minutes = Math.round((next.startMs - startMs) / MIN)
   const moved = { ...was, signOffMs: endMs, startMs, minutes: Math.max(0, minutes), previousId: previous.id }
   if (was.requiredMinutes === null) return moved
-  const legal = earliestLegalRestEnd(startMs, Math.round((endMs - previous.startMs) / MIN), was.rule === "4a" || was.rule === "4b" ? was.rule : null)
+  const dutyMinutes = Math.round((endMs - previous.startMs) / MIN)
+  const owed24 = was.rule === "4a" || was.rule === "4b" ? was.rule : null
+  const legal = earliestLegalRestEnd(startMs, dutyMinutes, owed24)
   const compliant = legal.legalAtMs <= next.startMs
+  const includesLocalNight = minutes > 0 && containsLocalNight(startMs, next.startMs, LOCAL_NIGHT_ZONE_MINUTES)
+  const minimum = ruleOfRest({ compliant, ...governingRest(dutyMinutes, includesLocalNight, owed24), includesLocalNight }, legal)
   return {
     ...moved,
     requiredMinutes: legal.requiredRestMinutes,
-    minimumMinutes: legal.minimumMinutes,
-    withNight: legal.withNight,
+    minimumMinutes: minimum.minimumMinutes,
+    withNight: minimum.withNight,
     minimumEndMs: legal.legalAtMs,
     compliant,
     status: restStatus(minutes, legal.requiredRestMinutes, compliant),
     reduced: (!next.scenario && isCovered(next.discretion?.rest, legal.requiredRestMinutes - minutes, "rest")) || undefined,
-    rule: legal.rule,
-    includesLocalNight: minutes > 0 && containsLocalNight(startMs, next.startMs, LOCAL_NIGHT_ZONE_MINUTES),
+    rule: minimum.rule,
+    includesLocalNight,
   }
 }
 

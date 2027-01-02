@@ -80,6 +80,8 @@ function detailPlaceholder(pathname: string | null): string {
 
 /** The phone's detail overlay's pop — `.detail-pop` in globals.css, and a little over. */
 const DETAIL_POP_MS = 210
+/** A little over `.detail-push` (240ms): the record covers the page from here. */
+const DETAIL_PUSH_MS = 260
 
 /** The route a detail was showing, held while the phone's overlay leaves:
  *  read live, a flight leaving with a tab tap re-read the NEW route and
@@ -418,6 +420,27 @@ function AppShellContent({ children }: AppShellProps) {
   // soon as it leaves.
   useEffect(() => {
     if (!showMobileOverlay) setDetailOverlayCovers(false)
+  }, [showMobileOverlay])
+  // The page under it is out of reach of a keyboard and a screen reader while
+  // a record covers it: Tab went on into the list, and Enter on a card's
+  // hidden Delete binned a flight nobody could see (audit, Jan 2027). Once the
+  // push has landed, and off again as the pop begins: each is a style pass
+  // over the page, never one in the middle of a move.
+  useLayoutEffect(() => {
+    if (!showMobileOverlay) return
+    const panel = mainPanelRef.current
+    if (!panel) return
+    const opener = document.activeElement instanceof HTMLElement && panel.contains(document.activeElement) ? document.activeElement : null
+    // Put back only for a keyboard: a tap leaves no ring to return to.
+    const keyed = !!opener?.matches(":focus-visible")
+    const id = window.setTimeout(() => {
+      panel.inert = true
+    }, DETAIL_PUSH_MS)
+    return () => {
+      window.clearTimeout(id)
+      panel.inert = false
+      if (keyed && opener?.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus({ preventScroll: true })
+    }
   }, [showMobileOverlay])
   // Back before its last leave had ended: a slide along the tab bar hides the
   // one that goes with it (`KeepAlivePages`).

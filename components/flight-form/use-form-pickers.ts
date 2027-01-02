@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { setNextPageTransition } from "@/lib/layout/page-transition";
 import type { FlightLog } from "@/lib/db";
+import { pickingFor } from "@/components/flight-form/reading";
 
 export function useFormPickers(
   formData: Partial<FlightLog>,
@@ -18,6 +19,7 @@ export function useFormPickers(
     if (!formData.id) return;
     saveScrollPosition();
     await forceSave();
+    pickingFor(formData.id);
     const params = new URLSearchParams();
     params.set("field", field);
     params.set("flightId", formData.id);
@@ -29,6 +31,7 @@ export function useFormPickers(
     if (!formData.id) return;
     saveScrollPosition();
     await forceSave();
+    pickingFor(formData.id);
     const params = new URLSearchParams();
     params.set("select", "true");
     params.set("field", "aircraftReg");
@@ -41,6 +44,7 @@ export function useFormPickers(
     if (!formData.id) return;
     saveScrollPosition();
     await forceSave();
+    pickingFor(formData.id);
     const params = new URLSearchParams();
     params.set("field", field);
     params.set("flightId", formData.id);

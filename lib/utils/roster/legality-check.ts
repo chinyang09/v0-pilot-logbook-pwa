@@ -30,12 +30,13 @@ import { utcMidnightMs } from "@/lib/utils/date"
 import { regulationCheckTimes, type CheckTimesOn } from "@/lib/utils/roster/duty-times"
 import { analyseDaysOff, MAX_CONSECUTIVE_WORK_DAYS, type DaysOffFinding } from "@/lib/utils/roster/days-off"
 import { buildDutyTimeline, dutyName, type DutyBlock, type RestBefore } from "@/lib/utils/roster/duty-timeline"
+import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
+import { limitPeaks, limitsAt } from "@/lib/utils/dashboard/deck-timeline"
 import { groundDutyPeriods, joinGroundDuties } from "@/lib/utils/roster/ground-duty"
 import { lapseOf, sectorPast } from "@/lib/utils/roster/currency-lapses"
 import {
   applyAcclimatisation,
   calculateAllRestPeriods,
-  calculateRollingStats,
   deriveMaxFDP,
   DUTY_BREAK_MINUTES,
   getDutyPeriodsFromSchedule,
@@ -232,13 +233,6 @@ function runOn(duties: DutyPeriod[], asked: DutyPeriod, into: Map<string, string
   }
 }
 
-const LIMITS = [
-  { label: "Duty 14d", days: 14, measure: "dutyHours", max: "maxDuty14Days" },
-  { label: "Duty 28d", days: 28, measure: "dutyHours", max: "maxDuty28Days" },
-  { label: "Flight 28d", days: 28, measure: "flightHours", max: "maxFlight28Days" },
-  { label: "Flight 12m", days: 365, measure: "flightHours", max: "maxFlight365Days" },
-] as const
-
 /** A finding the roster already had, as bad or worse, at or before this one. */
 function alreadyThere(finding: DaysOffFinding, before: readonly DaysOffFinding[]): boolean {
   const reach = (finding.rule === "5(4)(c)" ? 28 : finding.rule === "5(4)(b)" ? 14 : MAX_CONSECUTIVE_WORK_DAYS) * DAY
@@ -346,30 +340,29 @@ export function checkLegality({
   let tightest: TightestLimit | null = null
   if (added.length > 0) {
     const from = added.reduce((d, dp) => (dp.date < d ? dp.date : d), added[0].date)
-    const days = [...new Set(roster.filter((dp) => dp.date >= from).map((dp) => dp.date))].sort()
+    const fromMs = utcMidnightMs(from)
+    const now = createRollingIndex(blocks)
+    const was = createRollingIndex(before)
     const said = new Set<string>()
-    for (const day of days) {
-      const asOf = new Date(`${day}T23:59:59Z`)
-      for (const l of LIMITS) {
-        const limit = limits[l.max]
-        const used = calculateRollingStats(roster, asOf, l.days, limits)[l.measure]
+    for (const b of blocks) {
+      if (b.endMs < fromMs) continue
+      for (const { limit: l, atMs } of limitPeaks(now, b, limits)) {
         // Only while the duty asked for is still inside the window.
-        const inside = utcMidnightMs(day) - utcMidnightMs(from) < l.days * DAY
-        if (inside && (!tightest || limit - used < (tightest.limit - tightest.used) / 60)) {
-          tightest = { label: l.label, used: Math.round(used * 60), limit: limit * 60, atMs: utcMidnightMs(day) + DAY / 2 }
+        if (atMs - fromMs < l.days * DAY && (!tightest || l.remainingMinutes < tightest.limit - tightest.used)) {
+          tightest = { label: l.label, used: l.usedMinutes, limit: l.limitMinutes, atMs }
         }
-        if (used <= limit || said.has(l.label)) continue
-        if (calculateRollingStats(duties, asOf, l.days, limits)[l.measure] >= used) continue
-        said.add(l.label)
+        if (l.remainingMinutes >= 0 || said.has(l.id)) continue
+        if ((limitsAt(was, atMs, limits).find((x) => x.id === l.id)?.usedMinutes ?? 0) >= l.usedMinutes) continue
+        said.add(l.id)
         problems.push({
           key: `limit-${l.label}`,
           rule: "limit",
           severity: "violation",
-          atMs: utcMidnightMs(day) + DAY / 2,
+          atMs,
           text: l.label,
-          used: Math.round(used * 60),
-          limit: limit * 60,
-          source: l.measure === "dutyHours" ? "Para 12" : "Reg 107",
+          used: l.usedMinutes,
+          limit: l.limitMinutes,
+          source: l.id.startsWith("duty") ? "Para 12" : "Reg 107",
         })
       }
     }

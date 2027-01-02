@@ -115,14 +115,21 @@ tile alone at every size (no clipped text). What each drops:
 | Flight (`flightFaceSize`) | the leg's lines 3 → 2 → 1, the gates under 2.5 cols, the crew strip names (with the seat; with the history 1.4 rows tall) → first names → none, the eyebrow without its weekday ("Leg 1/2" → "1/2"), the turn line without its "… ago" and, narrow, its "Arr …" (`compactLegLine`) |
 | Duty (`DutyClockFace`) | figures 3 → 2 → 1, their captions one word under 2.5 cols (`compactCaption`: Rest, Report, FDP), the headline shorter ("Legal 22:00Z", `compactHeadline`) and smaller |
 | Currency | measured (`currencyFacePlan`): six months or 90 days of dots with the closest under or beside them; too little room for dots and a name, the figures over their names side by side (3 / 2 / 1); "+1" in the label; a name too long for its figure's column is its CODE ("DG" for "Dangerous Go…", `CurrencyRow.short`) |
-| Limits | one chart, the tightest limit, always; narrow: the next change goes and what is left stays top right; short: the chart thins, the figures keep their corners; "If Late" for the caption under 2.5 cols |
+| Limits | hours used are rounded UP past 100 where what is left is rounded down (`usedSpan`, `limitSpan`): 515h used and 484h left of 1,000 read as an hour gone. One chart, the tightest limit, always; narrow: the next change goes and what is left stays top right; short: the chart thins, the figures keep their corners; "If Late" for the caption under 2.5 cols |
 | Airport | narrow: the wind as "220/15G25" at the foot, no temperature, a hazard as an icon by the code |
 | Days Off | the run as seven pills (amber at the seventh day, red past it), "Off <day>", "12/14d · 17/28d" where not short — a count short of para 5(4)(b) / (c) in its colour (red under 2 / 6, amber under 8), the edge's reason; the para 5 FINDING under them wherever there is room — wide, or tall (two lines narrow). The card colours the counts as the tile does |
 | Logbook | the block flown and its span always; the flown / rostered bar with "+x rostered" where not short; the counts from three cells tall |
 | Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "night from 22:…" were cut), each take-off / landing its arrow alone (the ✈ wrapped over it); tall: up to six legs and the next sun event at each of the duty's last three airports |
 
+**A TALL tile stacks its pages** (Jan 2027; `Pager`'s `stacked`): on an iPad
+held upright one leg left the flight tile's lower half empty, and the airport
+tile's ring, as wide as the tile, left a third of it. Legs stand one under the
+other where the measured height has room (`STACK_LEG_PX`), stations where each
+has `STATION_ROWS`; side by side on a wide tile as before.
+
 ## Things to avoid
 
+- Do not hold a measured box's element in a ref (`useBox`): a tile that first says "Nothing rostered" draws the box later, and it was never measured
 - Do not put a cabin crew member in a seat, `additionalCrew` or a crew card — they ride on `FlightLog.cabinCrew` for the Flight Deck only; the logbook is the flight crew's
 - Do not draw a TILE's time strip's ticks at two heights — `HourLines`: one line an hour, every one the strip's full height, every sixth bold (the owner's reference), the bars over them
 - Do not hide an amber figure on the leg's line for want of room: the block gives way to it, or the tile's edge has no reason

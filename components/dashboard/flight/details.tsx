@@ -22,6 +22,7 @@ import { TimeTap } from "./time-tap"
 import { weatherStatus } from "./weather"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { dutyName } from "@/lib/utils/roster/duty-timeline"
+import type { RestPeriodInfo } from "@/types/entities/roster.types"
 import { formatDutyClock, formatRestSpan, restMinimumText } from "@/lib/utils/dashboard/duty-status"
 import { dutyCore, FdpBar, overTone, type DutyCore } from "./duty-clock"
 import { DISCRETION_CAP, discretionHolder, discretionOf, isCovered } from "@/lib/utils/roster/discretion"
@@ -35,8 +36,7 @@ import { cn } from "@/lib/utils"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import { utcInstant } from "@/lib/utils/roster/roster-days"
 import { REQ_TONE } from "./instruments"
-import { LIMIT_WINDOWS } from "@/lib/utils/dashboard/limit-detail"
-import { LIMIT_CAUTION_SHARE, limitTicks, limitsAt, nextLimitChange, tightestLimit, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
+import { limitTicks, limitsAt, nextLimitChange, tightestLimit, tightestOn, type LimitAt } from "@/lib/utils/dashboard/deck-timeline"
 import { HeadroomSpark } from "./headroom-spark"
 import { BriefingBody, DaysOffBody, LogbookBody, SunBody } from "./extra-widgets"
 import { LegQuestion } from "./leg-question"
@@ -44,7 +44,7 @@ import { CardTable, type CardRow } from "./card-table"
 import { FlightCardDots, FlightCardLegs } from "./flight-card"
 import { crewKey, crewRole, legNow, shortDay } from "./leg-facts"
 import { currenciesBySoonest, currencyRows } from "./currency-face"
-import { limitsOf, leftText, limitSpan, useLimitsAtPointer, ChangeFigures, changeDay } from "./limits-face"
+import { limitsOf, leftText, limitSpan, usedSpan, useLimitsAtPointer, ChangeFigures, changeDay } from "./limits-face"
 import { CurrencyDots } from "./currency-dots"
 import { dotAt, dotLayout } from "@/lib/utils/dashboard/currency-dots"
 import { AirportBody, AirportCardDots, airportsOf } from "./airport-tile"
@@ -376,12 +376,12 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
     ]
   }
   const reduced = discretionOf(duty.legs)?.rest
-  const restRow = (r: { restMinutes: number; requiredRestMinutes: number; compliant: boolean }): DutyRow => {
+  const restRow = (r: RestPeriodInfo): DutyRow => {
     const covered = isCovered(reduced, r.requiredRestMinutes - r.restMinutes, "rest")
     return {
       label: "Rest",
       value: formatRestSpan(r.restMinutes),
-      sub: `Min ${formatDutyClock(r.requiredRestMinutes)}${covered ? " · on discretion" : ""}`,
+      sub: `Min ${restMinimumText({ ...r, requiredMinutes: r.requiredRestMinutes })}${covered ? " · on discretion" : ""}`,
       tone: r.compliant ? undefined : covered ? "caution" : "fail",
     }
   }
@@ -462,7 +462,7 @@ export function dutyRows(brief: FlightBrief): DutyRow[] {
       {
         // The WHOLE rest to the report — named so, since the FDP page shows
         // the rest so far at its pointer (design audit, Dec 2026).
-        label: "Rest Before Report",
+        label: "Rest to Report",
         value: formatRestSpan(next.restAvailableMinutes),
         sub: `Min ${next.restMinimum || formatDutyClock(next.restRequiredMinutes)}`,
         tone: short ? "fail" : undefined,
@@ -882,24 +882,22 @@ function tickLabelOf(days: number) {
  * sums the tile reads.
  */
 function LimitsBody({ brief }: { brief: FlightBrief }) {
-  const details = brief.limits
   // The figures as the tile reads them, at the timeline's pointer.
   const { rows: atPointer, atMs } = useLimitsAtPointer(brief)
   const readAt = Math.floor((atMs ?? brief.now) / 60_000) * 60_000
   const binding = tightestLimit(atPointer)
+  const minute = Math.floor(brief.now / 60_000) * 60_000
+  const tight = React.useMemo(
+    () => tightestOn(brief.rolling, brief.rolling.blocks.filter((b) => b.startMs >= minute && b.startMs < minute + 60 * 86_400_000)),
+    [brief.rolling, minute],
+  )
   const change = React.useMemo(() => (binding ? nextLimitChange(brief.rolling, binding.id, readAt) : null), [brief.rolling, binding, readAt])
   if (!binding) return <p className="py-1 text-[13px] text-muted-foreground">Nothing logged yet</p>
   const startsMs = brief.rolling.blocks[0]?.startMs ?? null
   const toneClass = (state: LimitAt["state"]) => (state === "fail" ? "text-destructive" : state === "caution" ? "text-status-warning" : "text-foreground")
   const NONE = "—"
-  const SHORT = new Map(LIMIT_WINDOWS.map((w) => [w.id, w.short]))
   // The closest ANY limit comes ahead, in HOURS left (the owner: not by share).
-  const ahead = details
-    .filter((x) => x.tightestAhead && x.limitMinutes > 0)
-    .map((x) => ({ x, share: 1 - x.tightestAhead!.leftMinutes / x.limitMinutes }))
-    .sort((p, q) => p.x.tightestAhead!.leftMinutes - q.x.tightestAhead!.leftMinutes)[0]
-  const tight = ahead?.x.tightestAhead ?? null
-  const tightTone = tight && ahead ? (tight.leftMinutes <= 0 ? "fail" : ahead.share >= LIMIT_CAUTION_SHARE ? "caution" : undefined) : undefined
+  const tightTone = tight && tight.limit.state !== "ok" ? tight.limit.state : undefined
   const breach = limitsOf(brief).some((r) => r.detail?.some((x) => x.label === "Forecast"))
   const when = (t: number | null) => {
     const ms = t ?? atMs
@@ -909,8 +907,8 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
     change
       ? { label: "Next Change", value: <ChangeFigures change={change} className="inline-flex gap-x-1.5 font-semibold" />, sub: changeDay(change, brief.now), morph: `lim-change-${binding.id}` }
       : { label: "Next Change", value: NONE },
-    tight && ahead
-      ? { label: "Tightest Ahead", value: leftText(tight.leftMinutes), sub: `${SHORT.get(ahead.x.id)} · ${shortDay(tight.date)}`, tone: tightTone }
+    tight
+      ? { label: "Tightest Ahead", value: leftText(tight.limit.remainingMinutes), sub: `${tight.limit.short} · ${brief.day(tight.atMs)}`, tone: tightTone }
       : { label: "Tightest Ahead", value: NONE },
     // A logbook younger than the year: what was flown before it is not in the figures.
     ...(startsMs !== null && startsMs > readAt - 365 * 86_400_000
@@ -948,7 +946,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
                   {leftText(b.remainingMinutes)}
                 </span>
                 <span className="block text-[11px] text-muted-foreground" data-morph={pinned ? `lim-used-${b.id}` : undefined}>
-                  {limitSpan(b.usedMinutes)}/{Math.round(b.limitMinutes / 60)}
+                  {usedSpan(b.usedMinutes)}/{Math.round(b.limitMinutes / 60)}
                 </span>
               </span>
             </span>
@@ -964,7 +962,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
                 <span key={r.id} className="flex items-baseline gap-2 border-b border-border/70 py-1.5 text-[13px] tabular-nums last:border-b-0">
                   <span className={cn("min-w-0 flex-1 truncate", r.id === b?.id ? "font-semibold text-foreground" : "text-muted-foreground")}>{r.short}</span>
                   <span className="shrink-0 text-[12px] text-muted-foreground">
-                    {limitSpan(r.usedMinutes)}/{Math.round(r.limitMinutes / 60)}
+                    {usedSpan(r.usedMinutes)}/{Math.round(r.limitMinutes / 60)}
                   </span>
                   <span className={cn("w-[5.5rem] shrink-0 text-right font-semibold", toneClass(r.remainingMinutes <= 0 ? "fail" : r.state))}>
                     {r.remainingMinutes < 0 ? `${limitSpan(-r.remainingMinutes)} over` : `${limitSpan(r.remainingMinutes)} left`}
@@ -979,7 +977,7 @@ function LimitsBody({ brief }: { brief: FlightBrief }) {
         }}
       />
       {/* Only when the row above has not already said it, in red ("6:30 over"). */}
-      {breach && !(tight && tight.leftMinutes <= 0) && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
+      {breach && !(tight && tight.limit.remainingMinutes <= 0) && <p className="mt-1.5 border-t border-border/70 pt-1.5 text-[13px] font-semibold text-destructive">Breach ahead on the roster</p>}
     </div>
   )
 }

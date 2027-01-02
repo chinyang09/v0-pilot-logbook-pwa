@@ -118,7 +118,7 @@ pre-existing duplicate blocking a unique index) is logged, not thrown.
 
 The server runs on MongoDB's free tier, which keeps NO backups, and neither the
 CSV nor the PDF brings back a signature, a crew card or a route's notes.
-**Full Backup** (Import & Export › Export) saves
+**Full Backup** (Import & Export, under Discrepancies: it stood below the exports, out of sight) saves
 everything as one JSON file (`makeBackup`: live records, less the sync's
 bookkeeping). When is the account's (`backupAt`, schema 17: it was each
 device's). Ninety days on, or with twenty flights and none ever made (`backupDue`),

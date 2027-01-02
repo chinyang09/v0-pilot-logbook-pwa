@@ -2,8 +2,8 @@
 
 /**
  * The SUMMARY's blocks: what the period came to, what waits for a captain's
- * signature, the period's flights, then every figure twice, in the period and
- * in all (31 Dec 2026, the owner: "Summary and experience seem to be an
+ * signature, then every figure twice, in the period and in all, and the
+ * period's flights (31 Dec 2026, the owner: "Summary and experience seem to be an
  * overlap" — they were two pages with the same sections, one with a total).
  * Then the years, and the hours from before this logbook.
  *
@@ -108,8 +108,6 @@ export function ExperienceSummary({
         </FormSection>
       )}
 
-      {!all && <PeriodFlights flights={flown} />}
-
       {functions.length > 0 && (
         <FigureSection title="Flown As" columns={columns}>
           {functions.map((c) => (
@@ -183,6 +181,10 @@ export function ExperienceSummary({
           ))}
         </FigureSection>
       )}
+
+      {/* Under what they come to: fourteen of them stood between the headline
+          and the hours by role and type (audit, Jan 2027). */}
+      {!all && <PeriodFlights flights={flown} />}
 
       {/* The calendar's own totals: what a form asks year by year, and a month
           to hold against the company's. */}

@@ -14,6 +14,7 @@ import { FlightCheckBar } from "@/components/flight-checks";
 import { LOWER_STAGES } from "@/components/flight-form/depth";
 import { SealBar, SEALED_PROPS } from "@/components/flight-form/rows";
 import { useFlightForm } from "@/components/flight-form/use-flight-form";
+import { FlightReading } from "@/components/flight-form/flight-reading";
 import { FlightSection } from "@/components/flight-form/flight-section";
 import { DutySection } from "@/components/flight-form/duty-section";
 import { ApproachesSection } from "@/components/flight-form/approaches-section";
@@ -53,7 +54,7 @@ export const FlightForm = memo(
 function FlightFormImpl({ editingFlight, flightId, onDivert, onCancelled }: FlightFormProps) {
   const router = useRouter();
   const form = useFlightForm({ editingFlight, flightId });
-  const { formData, resolvedFlight, sealed, setOpenedSigned, updateField, sim, entryKind, missing, binned } = form;
+  const { formData, resolvedFlight, sealed, reads, openForm, sim, entryKind, missing, binned } = form;
   const { photo, lowerStage, lowerSentinelRef, scrollContainerRef, handleScroll, titleSpacerRef } = form;
 
   if (missing || binned) {
@@ -94,18 +95,17 @@ function FlightFormImpl({ editingFlight, flightId, onDivert, onCancelled }: Flig
           {/* Form Content — pt only: a pb here would stack under pb-chrome and
               push this panel's rest line 16px above every other panel's */}
           <div className="space-y-6 px-panel pt-4">
-            {sealed && (
+            {reads && <FlightReading form={form} />}
+            {!reads && sealed && (
               <SealBar
                 locked={!!formData.isLocked}
                 signedBy={formData.signature?.signerName}
-                onOpen={() => {
-                  setOpenedSigned(formData.id ?? null);
-                  if (formData.isLocked) updateField("isLocked", false);
-                }}
+                onOpen={openForm}
               />
             )}
             {!sim && <FlightCheckBar flightId={formData.id} />}
             {/* The rows of a closed entry are read, not changed. */}
+            {!reads && (
             <div {...(sealed ? SEALED_PROPS : { className: "space-y-6" })}>
               <FlightSection form={form} onDivert={onDivert} onCancelled={onCancelled} />
 
@@ -144,6 +144,7 @@ function FlightFormImpl({ editingFlight, flightId, onDivert, onCancelled }: Flig
               )}
               {lowerStage < LOWER_STAGES && <LowerPlaceholder lowerSentinelRef={lowerSentinelRef} />}
             </div>
+            )}
 
             <FormPickers form={form} />
           </div>

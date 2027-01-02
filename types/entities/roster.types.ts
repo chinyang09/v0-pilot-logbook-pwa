@@ -231,6 +231,9 @@ export interface CurrencyWithStatus extends Currency {
 export interface RestPeriodInfo {
   restMinutes: number               // Actual rest between duties
   requiredRestMinutes: number       // Minimum required per Reg 3
+  /** The rule's own minimum, and whether its local night is part of it, as the timeline says them (`restInfoOf`). */
+  minimumMinutes?: number
+  withNight?: boolean
   /**
    * Whether the rest contains a LOCAL NIGHT as the First Schedule defines it —
    * 8 hours falling between 2200 and 0800 local time, measured where the crew
@@ -469,24 +472,6 @@ export interface CapacityRemaining {
   flight365Days: { used: number; limit: number; remaining: number }
   canAcceptMore: boolean            // true if all remaining > 0
   bottleneck: string                // e.g. "14-day duty"
-}
-
-/**
- * A single projected limit exceedance from future scheduled duties
- */
-export interface ForecastExceedance {
-  date: string
-  limitName: string
-  projected: number
-  limit: number
-}
-
-/**
- * Result of forecasting future duty periods against limits
- */
-export interface ForecastResult {
-  exceedances: ForecastExceedance[]
-  hasExceedance: boolean
 }
 
 // ============================================

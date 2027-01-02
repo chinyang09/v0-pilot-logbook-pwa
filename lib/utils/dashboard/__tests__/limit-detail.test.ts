@@ -47,11 +47,6 @@ describe("limitDetails", () => {
     expect(by["duty-14"].next).toEqual({ minutes: 420, leavesMinutes: 90 * 60 - (540 + 144 + 480 + 420) })
   })
 
-  it("finds the tightest day ahead", () => {
-    // 28 Nov's 28-day window holds everything since 1 Nov, both duties ahead too.
-    expect(by["duty-28"].tightestAhead).toEqual({ leftMinutes: 180 * 60 - (600 + 540 + 144 + 480 + 420 + 600), date: "2026-11-28" })
-  })
-
   it("orders the tightest first", () => {
     expect(byTightness(d)[0].fraction).toBeGreaterThanOrEqual(byTightness(d)[1].fraction)
   })

@@ -231,3 +231,4 @@ many places want six months left on it. One already held keeps the pilot's own.
 - Do not leave a pilot on a flight that is not theirs after an import where theirs is ahead on that route (`afterImport`); and do not open a brief's own flight from an import by hand
 - Do not hold what a NOTAM or INTAM says of a runway to the one the OFP plans — `aboutRunway` for the one shown; and do not let the wind favour a runway that is shut
 - Do not take the plan's "TOD" as the start of the descent without `topOfDescent`
+- Do not read a note's "9.25L DEP" as a figure: it is item 9, about 25L (`NUMBER` in `note-lines.ts`)

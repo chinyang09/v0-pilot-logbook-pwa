@@ -103,7 +103,7 @@ export default function LogbookPage() {
   const calendarDuties = useCalendarDuties()
   /** Duties are being looked at somewhere — so + offers to add one. */
   const dutiesInView = showDuties || calendarDuties
-  const { scheduleEntries, refresh: refreshEntries } = useScheduleEntries()
+  const { scheduleEntries, isLoading: entriesLoading, refresh: refreshEntries } = useScheduleEntries()
   const rosterDuties = useMemo(
     () => (showDuties ? scheduleEntries.filter(isRosterDuty) : []),
     [showDuties, scheduleEntries]
@@ -112,6 +112,9 @@ export default function LogbookPage() {
   // old /roster bookmark) turns the duties on as it arrives, then drops the
   // parameter so a later reload keeps whatever the pilot chooses.
   const wantsDuties = searchParams.get("duties") === "1"
+  // The list is not itself until its duties are in it: placed on the flights
+  // alone, they arrived above the open flight and pushed it out of view.
+  const dutiesPending = showDuties ? entriesLoading : wantsDuties
   useEffect(() => {
     if (!wantsDuties) return
     setDutiesView("all")
@@ -490,7 +493,7 @@ export default function LogbookPage() {
   useEffect(() => {
     let t = 0
     const reveal = () => {
-      if (hiddenRef.current || !selectedFlightId || revealedRef.current === selectedFlightId) return
+      if (hiddenRef.current || dutiesPending || !selectedFlightId || revealedRef.current === selectedFlightId) return
       const id = selectedFlightId
       window.clearTimeout(t)
       t = window.setTimeout(() => {
@@ -503,7 +506,7 @@ export default function LogbookPage() {
       revealRef.current = () => {}
       window.clearTimeout(t)
     }
-  }, [hiddenRef, selectedFlightId, flights])
+  }, [hiddenRef, selectedFlightId, flights, dutiesPending])
 
   // Handle flight selection from list
   // Sets selectedId which the AppShell renders as:
@@ -1022,7 +1025,7 @@ export default function LogbookPage() {
           calledOut={calledOut}
           onEditDuty={handleEditDuty}
           onDeleteDuty={handleDeleteDuty}
-          isLoading={flightsLoading || isLoading}
+          isLoading={flightsLoading || isLoading || dutiesPending}
           onEdit={handleEditFlight}
           onDeleted={handleFlightDeleted}
           onTopFlightChange={handleFlightScroll}

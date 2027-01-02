@@ -36,6 +36,14 @@ minute and sends heavy users to those files:
 | shown | the Flight Deck's Airport tile and its card (`flight/airport-tile.tsx`, `flight/weather.tsx`): each airport the duty touches, asked while the page is up WHATEVER the duty's distance (the owner: real-time weather, not only near the duty — the periods are lit only where the TAF reaches), again every 10 minutes; the card's title bar carries a re-check ICON with the status beside it ("Updating…", then "Checked 16:52Z", or that it failed) — no "Refresh" button (the owner, Dec 2026: not apt) |
 | read | `lib/weather/brief.ts` (tested on the real fixtures): the TAF split into periods (base, FM, BECMG, TEMPO, Australia's INTER, PROB30/40, PROB TEMPO), each read for what it STILL brings over the time asked about (`broughtBy`, below); FAA categories; hazards (TS, CB, FZ, FG, heavy / frozen precipitation, SQ, FC, VA, DS, TCU, gust or wind ≥ 25kt, LIFR visibility / ceiling). Each airport's window is the duty's time there ± 1 hour — departure the actual OUT else when it is now EXPECTED; arrival the actual IN, else OUT + the PLANNED block (the owner's rule) or a source's estimate once off blocks (`brief.duty.expected`). The periods touching a window are LIT and say which leg ("TR275 arr"), amber when they bring a hazard or IFR; the METAR is read for its body only (not its trend) |
 
+**A forecast that does not reach the flight says when the next is due**
+(`forecastDue`, `lib/briefing/flight-wx.ts`, Jan 2027): the night before, "TAF
+does not cover" had no answer to when to look again. Read off the TAFs in force
+at the owner's airports on 31 Dec 2026 (24 and 30 hour ones from 00, 06, 12 and
+18Z, out an hour before or more; short ones every three hours). ICAO Annex 3
+could not be read, so it is an observation: "due", never "will be". Already
+past due, nothing is said of when.
+
 **Every word of a TAF is shown** (29 Dec 2026): its temperatures (TX06/2907Z
 TNM06/2923Z) were read past and DROPPED from the text. Kept (`ParsedTaf.temps`;
 all 2,915 in force that day come back word for word), and where it is at or below
@@ -161,3 +169,4 @@ First Schedule to ANR-91) could NOT be read: its site refuses automated reads.
 - Do not draw a runway with no thresholds while the live list is still out (`settleRunways` leaves it out where the airport has others)
 - Do not drop a token of a METAR or TAF because the app does not read it: it is the pilot's to read (`Raw.said`)
 - Do not offer or list a runway without `useRunwaysShut`, or say one is OPEN: the register is as old as its last bulletin
+- Do not say the ceiling or the lowest layer and leave out the TCU or CB: `skyOf` names that layer itself ("FEW020TCU") and gives the lowest one under it (`under`), and the Departure and Arrival pages judge the report they SHOW (`hazardsOf`), not the station's brief (Jan 2027: a TCU over Changi was "SCT018")

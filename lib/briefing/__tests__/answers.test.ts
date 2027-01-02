@@ -441,11 +441,14 @@ describe("the weather and the fuel together", () => {
   it("never calls an airport clear when its TAF does not reach the flight", () => {
     const early = wx("WSSS", "TAF WSSS 230500Z 2306/2312 35008KT 9999 SCT020")
     expect(flightWeather(tr125, early).find((x) => x.role === "destination")!.taf).toBe("outside")
+    // Not yet written the evening before, and said so; once its time has come and gone, only that it does not reach.
+    expect(flightWeather(tr125, early, {}, 0).find((x) => x.role === "destination")!.tafDueMs).toBeGreaterThan(0)
+    expect(flightWeather(tr125, early, {}, Number.MAX_SAFE_INTEGER).find((x) => x.role === "destination")!.tafDueMs).toBeNull()
     expect(flightWeather(tr125, []).find((x) => x.role === "destination")!.taf).toBe("none")
     // With no brief in yet, the two ends read the same.
     const ends = flightWeather(tr125, storm).filter((x) => x.role === "departure" || x.role === "destination")
     const at = (role: string) => ends.find((x) => x.role === role)!.fromMs + 3_600_000
-    expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm)).toEqual(ends)
+    expect(endsWeather({ dep: tr125.flight.dep, arr: tr125.flight.arr, depMs: at("departure"), arrMs: at("destination") }, storm, Date.now())).toEqual(ends)
   })
   it("says a planned alternate whose own report is below its minima, whatever is forecast", () => {
     const alt = { ...tr125.alternates[0], minima: "720FT/3700M" }

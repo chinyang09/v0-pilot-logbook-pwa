@@ -15,6 +15,7 @@
  */
 
 import { doneBetween, ROLLING_WINDOWS, rollingDaysAt, type RollingIndex, type RollingKind } from "@/lib/utils/roster/rolling-at"
+import type { DutyBlock } from "@/lib/utils/roster/duty-timeline"
 import { REST_STARTS_AFTER_DUTY_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { LIMIT_WINDOWS, type LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { DEFAULT_FTL_LIMITS, type FTLLimits } from "@/types/entities/roster.types"
@@ -96,7 +97,7 @@ export interface LimitAt {
 /** The share of a limit that turns it amber — the legality model's. */
 export const LIMIT_CAUTION_SHARE = 0.8
 
-const KIND: Record<LimitId, RollingKind> = {
+export const KIND_OF: Record<LimitId, RollingKind> = {
   "duty-14": "duty14",
   "duty-28": "duty28",
   "flight-28": "flight28",
@@ -128,7 +129,7 @@ export interface LimitChange {
  * moves within the horizon.
  */
 export function nextLimitChange(index: RollingIndex, id: LimitId, t: number, horizonDays = 60): LimitChange | null {
-  const { days, measure } = ROLLING_WINDOWS[KIND[id]]
+  const { days, measure } = ROLLING_WINDOWS[KIND_OF[id]]
   const dayStart = Math.floor(t / DAY) * DAY
   const rest = Math.round(doneBetween(index, measure, t, dayStart + DAY))
   if (rest > 0) return { dayMs: dayStart, today: true, added: rest, removed: 0 }
@@ -156,7 +157,7 @@ export function tightestLimit(rows: readonly LimitAt[]): LimitAt | null {
 export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitAt[] {
   return LIMIT_WINDOWS.map((w) => {
     const limitMinutes = Math.round(w.limitHours(limits) * 60)
-    const usedMinutes = Math.round(rollingDaysAt(index, KIND[w.id], t))
+    const usedMinutes = Math.round(rollingDaysAt(index, KIND_OF[w.id], t))
     const fraction = limitMinutes > 0 ? usedMinutes / limitMinutes : 0
     return {
       id: w.id,
@@ -170,6 +171,53 @@ export function limitsAt(index: RollingIndex, t: number, limits: FTLLimits = DEF
       state: fraction >= 1 ? "fail" : fraction >= LIMIT_CAUTION_SHARE ? "caution" : "ok",
     }
   })
+}
+
+/** A limit at its closest, and when. */
+export interface LimitPeak {
+  limit: LimitAt
+  atMs: number
+}
+
+/**
+ * How close each limit comes on ONE duty: at its last minute, and for one
+ * flown through 00:00Z also just before it, when the oldest day is still in
+ * the window. A total only grows while on duty, so there is nowhere else to
+ * look. The Flight Deck's Tightest Ahead, the month ahead and the Legality
+ * Check all read this: counted three ways, January's closest was 22:30 left on
+ * the 26th on one page and 20:10 on the 27th on another (Jan 2027).
+ */
+export function limitPeaks(index: RollingIndex, block: Pick<DutyBlock, "startMs" | "endMs">, limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitPeak[] {
+  const midnight = Math.floor(block.endMs / DAY) * DAY
+  const ats = midnight > block.startMs ? [midnight - 1, block.endMs] : [block.endMs]
+  const all = ats.map((t) => limitsAt(index, t, limits))
+  return LIMIT_WINDOWS.map((_, i) => {
+    let k = 0
+    for (let j = 1; j < ats.length; j++) if (all[j][i].usedMinutes > all[k][i].usedMinutes) k = j
+    return { limit: all[k][i], atMs: ats[k] }
+  })
+}
+
+/** The fewest hours any limit has left on any of these duties. */
+export function tightestOn(index: RollingIndex, blocks: readonly Pick<DutyBlock, "startMs" | "endMs">[], limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitPeak | null {
+  let best: LimitPeak | null = null
+  for (const b of blocks) {
+    for (const p of limitPeaks(index, b, limits)) if (!best || p.limit.remainingMinutes < best.limit.remainingMinutes) best = p
+  }
+  return best
+}
+
+/** The limits the duties ahead go over, each where it first does. */
+export function limitBreaches(index: RollingIndex, blocks: readonly Pick<DutyBlock, "startMs" | "endMs">[], nowMs = Date.now(), limits: FTLLimits = DEFAULT_FTL_LIMITS): LimitPeak[] {
+  const first = new Map<LimitId, LimitPeak>()
+  for (const b of blocks) {
+    if (b.endMs <= nowMs) continue
+    for (const p of limitPeaks(index, b, limits)) {
+      const was = first.get(p.limit.id)
+      if (p.limit.remainingMinutes < 0 && (!was || p.atMs < was.atMs)) first.set(p.limit.id, p)
+    }
+  }
+  return [...first.values()].sort((a, b) => a.atMs - b.atMs)
 }
 
 /** A limit's SPARKLINE: its hours USED through its own window up to the pointer, and a little way on. */
@@ -223,7 +271,7 @@ export function limitSpark(
   const first = at - Math.ceil(back / step) * step
   const last = at + Math.ceil(ahead / step) * step + step
   const points: { t: number; used: number }[] = []
-  for (let t = first; t <= last; t += step) points.push({ t, used: rollingDaysAt(index, KIND[id], t) })
+  for (let t = first; t <= last; t += step) points.push({ t, used: rollingDaysAt(index, KIND_OF[id], t) })
   return { points, fromMs: first, toMs: last, limitMinutes }
 }
 
@@ -271,7 +319,7 @@ export function headroomAt(index: RollingIndex, t: number, limits: FTLLimits = D
   for (const w of LIMIT_WINDOWS) {
     const limit = w.limitHours(limits) * 60
     if (limit <= 0) continue
-    const used = rollingDaysAt(index, KIND[w.id], t)
+    const used = rollingDaysAt(index, KIND_OF[w.id], t)
     const left = limit - used
     if (!best || left < best.left) best = { t, left, share: used / limit, binding: w.id }
   }

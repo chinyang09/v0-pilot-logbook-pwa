@@ -29,6 +29,12 @@ describe("a note as lines", () => {
     expect(linesOf("Apron 121.85: call early\n1200m\n07L: 2A / 25R: 2D").map((l) => markOf(l).mark)).toEqual(["", "", ""])
   })
 
+  it("reads an item with no space before its runway as the item, and a figure as a figure", () => {
+    expect(markOf(linesOf("9.25L DEP")[0])).toEqual({ mark: "9", runway: false })
+    expect(linesOf("9.25L DEP")[0].text).toBe("25L DEP")
+    expect(linesOf("9.25 NM")[0]).toEqual({ head: "", text: "9.25 NM" })
+  })
+
   it("Enter cuts the line and goes on with the list", () => {
     const l = linesOf(LIST)
     const e = breakLine(l, 1, l[1].text, "")

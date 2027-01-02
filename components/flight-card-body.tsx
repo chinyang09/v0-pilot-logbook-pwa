@@ -21,8 +21,9 @@ import type { DisplayPreferences } from "@/types/db/stores.types";
 import type { FieldDiff } from "@/lib/utils/roster/reconciler";
 import { getDepartureDisplay, getArrivalDisplay } from "@/lib/utils/airport-display";
 import { formatHHMMDisplay } from "@/lib/utils/time";
-import { shownClock, shownDay } from "@/lib/utils/shown-time";
+import { inIsNextDay, shownClock, shownDay } from "@/lib/utils/shown-time";
 import { ClockText } from "@/components/ui/clock-text";
+import { NextDay } from "@/components/ui/next-day";
 import { parseYMDLocal as parseDateLocal, utcDayOfKey } from "@/lib/utils/date";
 import { entryDuration, isPositioningEntry, isSimulatorEntry } from "@/lib/utils/entry-type";
 import { isLoggedFlight } from "@/lib/utils/flight-calculations";
@@ -359,11 +360,12 @@ export function FlightCardBody({
             </div>
             <span
               className={cn(
-                "text-base font-semibold leading-tight",
+                "whitespace-nowrap text-base font-semibold leading-tight",
                 planned && hasIn && "text-foreground"
               )}
             >
               <Slot diff={inDiff} current={displayIn} format={(v) => clock(v, inDiff)} />
+              {!inDiff && inIsNextDay(flight, displayPrefs?.useZuluTime ?? true) && <NextDay />}
             </span>
           </div>
 

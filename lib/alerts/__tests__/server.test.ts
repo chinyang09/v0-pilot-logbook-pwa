@@ -93,6 +93,45 @@ describe("the notifications' clock", () => {
   })
 })
 
+describe("the day's reminders", () => {
+  const medical = { id: "m", userId: U, code: "MEDICAL", description: "Medical", expiryDate: "2027-01-20", warningDays: 30, criticalDays: 7, deletedAt: null }
+  beforeEach(async () => {
+    fake.collection("flights").docs = []
+    await fake.collection("currencies").insertMany([medical])
+  })
+
+  it("come once a day from noon at home, and again the next round where no device took one", async () => {
+    expect(await round("03:55")).toMatchObject({ told: 0 })
+    push.fail = 500
+    vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(await round("04:00")).toMatchObject({ told: 0 })
+    push.fail = 0
+    expect(await round("04:05")).toMatchObject({ told: 1 })
+    expect(push.sent[0].body).toMatchObject({ title: "Medical · 20 days left", tag: "documents:pilot" })
+    expect(await round("04:10")).toMatchObject({ told: 0 })
+    expect(await runAlerts(db, at("04:00") + 86_400_000, read)).toMatchObject({ told: 0 })
+  })
+
+  it("are off where the pilot has turned them off, and not about a deleted document", async () => {
+    await fake.collection("settings").insertMany([{ id: "settings", userId: U, duty_documentAlert: false, duty_aircraftAlertMin: 0 }])
+    await fake.collection("flights").insertMany([flight("TR982")])
+    expect(await round("06:15")).toMatchObject({ watched: 0, told: 0 })
+    fake.collection("settings").docs = []
+    fake.collection("alertLog").docs = []
+    fake.collection("flights").docs = []
+    fake.collection("currencies").docs[0].deletedAt = 5
+    expect(await round("06:15")).toMatchObject({ told: 0 })
+  })
+
+  it("say a full backup is due", async () => {
+    fake.collection("currencies").docs = []
+    await fake.collection("flights").insertMany(Array.from({ length: 30 }, (_, i) => flight(`F${i}`, { date: "2026-06-01" })))
+    expect(await round("05:00")).toMatchObject({ told: 1 })
+    expect(push.sent[0].body.title).toBe("Full backup due")
+    expect(await round("05:05")).toMatchObject({ told: 0 })
+  })
+})
+
 describe("whether a device is being watched for", () => {
   it("is yes while the rounds go on, and says when they have stopped", async () => {
     // Just turned on, before its first round.

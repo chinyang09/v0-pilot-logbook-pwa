@@ -84,8 +84,11 @@ it("a flight is signed, and reads as sealed afterwards", async () => {
   await phone.page.getByRole("button", { name: "Save Signature" }).click()
   const [f] = await until(() => account.rows("flights"), (r) => !!r[0]?.signature, "the signature on the server")
   expect(f.signature).toMatchObject({ signerName: "Alan Sample", certified: { flightNumber: "TR452", inTime: "02:00" } })
-  // Still the pilot's to finish while it is open; closed to a stray touch the next time.
+  // Still the pilot's to finish while it is open; a page to read the next time, its form a tap away.
   await open(phone, "/logbook?selected=a")
-  await phone.page.getByText("Signed by Alan Sample").waitFor()
+  await phone.page.getByText("Alan Sample").last().waitFor()
+  expect(await phone.page.getByText("Read Times from Photo").count()).toBe(0)
+  await phone.page.getByRole("button", { name: "Edit", exact: true }).click()
+  await phone.page.getByText("Scheduled Out").first().waitFor()
   expect(phone.errors).toEqual([])
 })

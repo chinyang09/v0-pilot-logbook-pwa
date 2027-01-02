@@ -8,7 +8,7 @@
 
 import { useFlightDay } from "@/hooks/use-flight-day"
 import { useMemo, useState } from "react"
-import { ChevronRight, PenLine, Send, Trash2 } from "lucide-react"
+import { ChevronRight, PenLine, Search, Send, Trash2, X } from "lucide-react"
 import { ActionRow, ActionStack } from "@/components/ui/action-row"
 import { DateRow } from "@/components/ui/date-row"
 import { DetailFormPanel, ReadingPanel } from "@/components/ui/detail-form-panel"
@@ -19,8 +19,9 @@ import { SignSet, signable } from "./sign-set"
 import { LinkStatus } from "@/components/signing/link-status"
 import { SendToSign, type SendTo } from "@/components/signing/send-to-sign"
 import { linkFor, useAmended, useSignRequests } from "@/hooks/data/use-sign-requests"
-import { useCrewHistory } from "@/hooks/data"
+import { useCrewHistory, usePersonnel } from "@/hooks/data"
 import { useDraft } from "@/hooks/use-draft"
+import { findEntries, flightSearchFields, prepareTerm } from "@/lib/utils/logbook-search"
 import { monthName } from "@/lib/utils/calendar-period"
 import { getAirportDisplayCode } from "@/lib/utils/airport-display"
 import { plural } from "@/lib/utils/string"
@@ -81,8 +82,8 @@ export function YearPanel({ year, onOpen }: { year: Experience["years"][number];
 
 /**
  * PIC under supervision with no captain's signature on it, by the captain who
- * would give it — most hours first — with the next flight rostered together:
- * that is when it can be asked for. The captain signs the whole list at once
+ * would give it, whoever is flown with next first, then most hours: that is
+ * when it can be asked for. The captain signs the whole list at once
  * (24 Dec 2026: 137 sectors, each to be opened and signed on its own, is a
  * backlog nobody clears), or a sector opens the flight, where it is signed alone.
  */
@@ -95,12 +96,58 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
   const links = useSignRequests(true)
   const amended = new Set(useAmended().map((a) => a.flight.id))
   const hours = (min: number) => formatMinutesDisplay(min, preferences.display.timeFormat)
-  const { groups, unsigned } = experience.supervised
+  const { groups: byHours, unsigned } = experience.supervised
+  // Whoever is flown with next comes first: that is who can be asked. The rest by hours.
+  const groups = useMemo(() => {
+    const at = (g: UnsignedGroup) => (g.picId && history.get(g.picId)?.next?.date) || "~"
+    return byHours.toSorted((a, b) => at(a).localeCompare(at(b)) || b.minutes - a.minutes)
+  }, [byHours, history])
+  const count = groups.reduce((n, g) => n + g.flights.length, 0)
+  // Found as in the logbook; what is signed or sent is then what was found.
+  const [query, setQuery] = useState("")
+  const { personnel } = usePersonnel()
+  const fields = useMemo(() => {
+    const nameOf = new Map(personnel.map((p) => [p.id, p.name]))
+    return groups.map((g) => g.flights.map((f) => flightSearchFields(f, { dayOf, cardNameOf: (id) => (id && nameOf.get(id)) || null })))
+  }, [groups, personnel, dayOf])
+  const shown = useMemo(() => {
+    if (!query.trim()) return groups
+    const found = new Set(findEntries(groups.flatMap((g) => g.flights), fields.flat(), [prepareTerm(query)]))
+    return groups.flatMap((g) => {
+      const flights = g.flights.filter((f) => found.has(f))
+      return flights.length ? [{ ...g, flights, minutes: flights.reduce((n, f) => n + minutesOf(f.picusTime) - certifiedMinutes(f), 0) }] : []
+    })
+  }, [groups, fields, query])
   const name = categoryLabel(timeCategory("picusTime"), preferences.logging.authority).label
   const code = (icao: string, iata: string) => getAirportDisplayCode(icao, iata, preferences.display.airportIdentifier) || "—"
   return (
-    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${plural(groups.reduce((n, g) => n + g.flights.length, 0), "sector")} · ${hours(unsigned)}` : "All signed"}>
-      {groups.map((g) => {
+    <ReadingPanel title={`${name} Not Signed`} description={unsigned > 0 ? `${plural(count, "sector")} · ${hours(unsigned)}` : "All signed"}>
+      {count > SEARCH_FROM && (
+        <FormSection>
+          <label className="flex min-h-12 items-center gap-3 px-4">
+            <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Name, route or month"
+              aria-label="Search the sectors not signed"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-12 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear" className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            )}
+          </label>
+        </FormSection>
+      )}
+      {shown.length === 0 && count > 0 && <p className="px-4 text-center text-sm text-muted-foreground">None found</p>}
+      {shown.map((g) => {
         const next = g.picId ? history.get(g.picId)?.next : null
         const open = signable(g).filter((f) => !amended.has(f.id))
         const link = linkFor(links, open.map((f) => f.id))
@@ -117,9 +164,9 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                 key={f.id}
                 type="button"
                 onClick={() => onOpenFlight(f.id)}
-                className="row-divider flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="row-divider flex min-h-11 w-full items-center gap-2 px-4 max-[350px]:gap-1.5 max-[350px]:px-3 py-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="w-[4.75rem] shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
+                <span className="w-[4.75rem] max-[350px]:w-[4.5rem] shrink-0 whitespace-nowrap tabular-nums text-muted-foreground">{formatDay(dayOf(f), { weekday: false })}</span>
                 <span className="shrink-0 font-medium text-foreground">{f.flightNumber || "—"}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground/80">
                   {code(f.departureIcao, f.departureIata)}–{code(f.arrivalIcao, f.arrivalIata)}
@@ -127,7 +174,7 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
                   {f.signature && <span className="text-status-warning"> · changed since signed</span>}
                 </span>
                 <span className="shrink-0 tabular-nums text-foreground">{formatMinutesDisplay(minutesOf(f.picusTime) - certifiedMinutes(f), preferences.display.timeFormat)}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground max-[350px]:hidden" aria-hidden />
               </button>
             ))}
             {/* One is signed on the flight; a set, here. Or they are sent it. */}
@@ -152,6 +199,9 @@ export function UnsignedPanel({ experience, onOpenFlight }: { experience: Experi
     </ReadingPanel>
   )
 }
+
+/** A list longer than a screen or two is searched. */
+const SEARCH_FROM = 12
 
 const minutesOf = (hhmm: string | undefined) => parseHours(hhmm ?? "") ?? 0
 

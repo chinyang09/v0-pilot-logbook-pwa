@@ -110,6 +110,12 @@ UTC date. Three places did not know:
 | an import | `acrossMidnight` (`reconciler.ts`, tier 4 of `matchTier`): the day before or after, same number and route, schedules within six hours, is the same leg, and its `date` is a change like its OUT. A FLOWN row prints its actual times alone, so with no schedule on both sides it is judged by when it left; with no number (the crew logbook report), by its route within three hours. `crossHydrate` pairs the two reports the same way. By date alone a retimed flight, or a red-eye off blocks after midnight and not logged yet, came in as a second copy, the first left as never logged with the pilot's changes on it. The date is not taken off an OUT the pilot logged where the report has none. The match window is a day wider each side; the DELETE scope is not |
 | Date (UTC) | the day on the other clock, under it, where that is another ("Sun, 27 Dec SGT") |
 
+## An arrival on the next day says so (Jan 2027)
+
+"+1" after the time (`NextDay`, `components/ui/next-day.tsx`), on the clock
+SHOWN: the logbook card (`inIsNextDay`), the deck's leg, and Scheduled In in the
+form, as In had. Not on a card showing an import's old and new times.
+
 ## Things to avoid
 
 - Do not let the Flight Deck's NOW buttons (`OooiNow` in `flight-card.tsx`, the rules in `lib/utils/oooi-now.ts`, the write in `hooks/use-stamp-now.ts`) write over a time already in, onto a signed or locked flight or a simulator, or without its Undo — a filled time is corrected in the form. They show on the CURRENT leg of the duty in progress only, write the UTC minute, re-read the flight at the tap, and work out its block and night again (`recalculateStoredFlight`) (the owner, Dec 2026)

@@ -203,7 +203,7 @@ what it had written. **Rest of December / January Roster** on Import & Export
 (`lib/utils/roster/month-ahead.ts`, pure; `components/import/month-ahead.tsx`):
 flying, days off with leave and standbys, layovers, early reports (0400–0659 at
 home), overnight duties (through 0200–0459), first time to a place and with a
-crew member, the closest limit and its day, a document's last valid day, and
+crew member, the closest limit and its day (`limitPeaks`, as the deck's), a document's last valid day, and
 what is wrong with it. Months are HOME's, by the report. What is wrong is
 `rosterFindings` (`roster-findings.ts`), the ONE list the FDP page draws too;
 a row goes there.

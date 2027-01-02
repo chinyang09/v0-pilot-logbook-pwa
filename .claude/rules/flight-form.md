@@ -47,8 +47,26 @@ is drawn, in which order, and when. Everything else is beside it, in
 | `use-form-saving.ts` | the auto-save, and the flush as a flight is left |
 | `use-form-times.ts`, `-lookup`, `-photo`, `-edits` (type, Clear, Undo), `-lists` (crew, approaches), `-signature`, `-pickers`, `-scroll`, `use-lower-sections.ts` | one job each |
 | `flight-section.tsx`, `duty-`, `approaches-`, `signature-`, `crew-`, `time-`, `counts-`, `remarks-section.tsx` | a section each: they draw what `form` gives |
+| `flight-reading.tsx`, `reading.ts` | a finished flight as a page to read, and which one is |
 | `rows.tsx`, `time-rows.tsx`, `draft-fields.tsx` | the rows they are made of |
 | `flight-cache.ts` | the copy a form opens on at once (`primeFlightCache`), and which fields it fills in by itself |
+
+## A finished flight is READ, and its form is a tap away (2 Jan 2027)
+
+Opening one from a year ago gave twenty rows of fields and a keyboard a stray
+tap away. `readsFirst`: signed or locked, or more than three days
+(`FINISHING_DAYS`) past its day and not entered in the last day. Then the
+detail is `FlightReading`: the logbook's card, the four times (the schedule
+under OUT and IN), how it was flown, the crew, the signature (an unsigned one
+is signed from here), the hours, the remarks. **Edit** in the header, or
+**Unlock**, opens the form for this opening (`openForm`).
+
+- Decided as it OPENS and held (`use-form-record.ts`): signed while it is open,
+  the form stays.
+- A phone's pickers leave the page and come back to it: `pickingFor` says the
+  form was open. No scroll is kept for a page read.
+- A simulator session and a positioning sector have the form, under `SealBar`
+  where they are signed or locked.
 
 ## The flight form is in the order a flight is FINISHED (24 Dec 2026)
 
@@ -91,7 +109,7 @@ against production (read-only): no flight there carried the damage.
 | flicking through flights on a tablet wrote each one's figures as today's rules work them out — a SIGNED one's included | opening a flight writes nothing: what the form derives is in its baseline (`settledBaseline`) |
 | an edit typed in the form's first half-second, or a NOW tapped and left at once, was lost | saved: the baseline is the row, not the form's first settled state; leaving flushes, and a flush before the lower sections are up recalculates from the store (`recalculateStoredFlight`) |
 | a failed save left the form believing it had saved | the baseline is put back, so the next save sends it |
-| a signed or locked flight took edits in its form | it is READ in the form (`SEALED_PROPS`: scrolls, takes no tap or focus) under a bar that says why (`SealBar`): Locked · **Unlock**; Signed by … · **Edit**, for this opening only. No camera on it |
+| a signed or locked flight took edits in its form | it is READ in the form (`SEALED_PROPS`: scrolls, takes no tap or focus) (since Jan 2027 the page of it, above; a simulator or positioning row still) under a bar that says why (`SealBar`): Locked · **Unlock**; Signed by … · **Edit**, for this opening only; its + and −, Swap and Add Crew are not drawn (`in-data-sealed:hidden`): they looked live. No camera on it |
 | OUT NOW on a leg dated yesterday kept yesterday | NOW is now: today's UTC date goes with it, and a toast says so when the day moved — the form's and the deck's alike |
 | a next leg or return of a flight landing past midnight UTC took the date it left | the ARRIVAL's date (`arrivalDateOf`) |
 | an airport, aeroplane or crew member picked for a flight wrote the code alone — the IATA blanked, the offset and night the old airport's | `lib/utils/assign-to-flight.ts`: the pick and everything that follows from it |
@@ -137,6 +155,7 @@ Forms use lightweight custom hooks (`hooks/use-crew-form.tsx`, `useDraft` for a 
 
 ## Things to avoid
 
+- Do not open a finished flight into its fields, or put a field on the page that reads it: `FlightReading` shows what is held, and Edit opens the form
 - Do not stop a save over the four times' order — `checkOooi` SAYS what looks wrong ("+1", "Before Off · check", a block over 20 hours) and the record stays the pilot's
 - Do not show a figure in the flight form that the row does not hold, unless something it is worked out from was changed there; and do not add an hour category's rule to the form or the store alone (`autoCategoryTimes`), or call `recalculateFlightFields` with `undefined` for switches that can be read
 - Do not stand every hour category in the flight form's TIME section, or every count in TAKEOFFS & LANDINGS — what the flight holds and the seat's role time lead (`leadsTimeSection`), the rest wait behind one `FoldRow`. A figure is folded only where it is the whole flight over again (`isWholeFlight`), and the fold names it; open, every row stands in its own place, so nothing moves under a + being tapped. Elsewhere in the form never hide a row conditionally to save space (the empty Scheduled rows stay): a row that is sometimes absent is a row to hunt for

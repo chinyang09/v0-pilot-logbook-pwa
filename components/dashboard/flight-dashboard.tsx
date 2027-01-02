@@ -71,14 +71,14 @@ import { TileRows } from "./flight/tile-rows"
 import { dutyTone } from "./flight/duty-clock"
 import { useChosenDuty } from "@/hooks/use-dashboard-duty"
 import { useDeckPointerMinute, useDeckSettled } from "@/hooks/use-deck-pointer"
-import { buildDutyTimeline, restToNext, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
+import { buildDutyTimeline, restInfoOf, restToNext, withRunningDuties } from "@/lib/utils/roster/duty-timeline"
 import { recordLiveLanding, useLiveLandings } from "@/hooks/use-live-landings"
 import { recordGates, useSeenGates } from "@/hooks/use-gate-changes"
 import { loggedTypeFor } from "@/lib/utils/dashboard/logged-type"
 import { gateKey } from "@/lib/utils/dashboard/gate-changes"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
-import { FLOWN_LINGERS_MS, limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
+import { FLOWN_LINGERS_MS, limitBreaches, limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
@@ -431,12 +431,17 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const blocks = React.useMemo(() => buildDutyTimeline(allDutyPeriods, flightsById), [allDutyPeriods, flightsById])
   const rolling = React.useMemo(() => createRollingIndex(blocks), [blocks])
   const dayKey = useDayKey()
+  const breaches = React.useMemo(
+    () => limitBreaches(rolling, blocks).map((b) => b.limit.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dayKey is the "now" input
+    [rolling, blocks, dayKey],
+  )
   const recency = React.useMemo(
     () => ninetyDayRecency(flights),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayKey is the "now" input
     [flights, dayKey],
   )
-  const { status, isLoading: statusLoading } = usePilotStatus(recency, now, display)
+  const { status, isLoading: statusLoading } = usePilotStatus(recency, now, breaches, display)
 
   /* ── The duty the page is about ──────────────────────────────────────── */
   // A flight duty in progress; else a STANDBY in progress or one that comes
@@ -608,14 +613,16 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const active = status.duty.phase === "on_duty" ? status.duty.active : null
   const period = React.useMemo(() => {
     const dp = choice?.period ?? null
-    const block = dp?.restBefore && index > 0 && active ? blocks.find((b) => b.id === dp.id) : null
-    if (!dp?.restBefore || !block?.restBefore || block.restBefore.previousId !== active!.id) return dp
-    const flying = dutyFlights(flights, active!.startMs)
+    const block = dp?.restBefore ? blocks.find((b) => b.id === dp.id) : null
+    if (!dp?.restBefore || !block?.restBefore) return dp
+    // Its minimum and its shortfall are the timeline's, as on the FDP page.
+    const asRostered = { ...dp, restBefore: restInfoOf(dp.restBefore, block.restBefore) }
+    if (index <= 0 || !active || block.restBefore.previousId !== active.id) return asRostered
+    const flying = dutyFlights(flights, active.startMs)
     const est = estimateDutyIn(flying, {}, null, nowMinute * 60_000)
-    if (!est || unloggedLegIndex(flying, est, nowMinute * 60_000) >= 0) return dp
-    const rest = restToNext(blocks, active!.id, est.ms)?.rest
-    if (!rest || rest.requiredMinutes === null || rest.compliant === null) return dp
-    return { ...dp, restBefore: { ...dp.restBefore, restMinutes: rest.minutes, requiredRestMinutes: rest.requiredMinutes, compliant: rest.compliant } }
+    if (!est || unloggedLegIndex(flying, est, nowMinute * 60_000) >= 0) return asRostered
+    const rest = restToNext(blocks, active.id, est.ms)?.rest
+    return rest ? { ...dp, restBefore: restInfoOf(dp.restBefore, rest) } : asRostered
   }, [choice, index, active, blocks, flights, nowMinute])
   // The gates last seen at each leg end stand in where the lookups have none:
   // offline in the air, and on a flown duty the sources no longer answer for.

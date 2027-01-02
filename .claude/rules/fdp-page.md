@@ -40,8 +40,8 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   through a duty and rolls off the far end minute by minute; it used to be the
   pipeline's whole UTC dates, which dropped a day's duty at a midnight — the
   owner's "it jumps". Every 14 consecutive calendar days lie inside some 14 ×
-  24h window, so its peak is never below the day figure the dashboard and the
-  forecast use (`calculateRollingStats`, unchanged). Linear between
+  24h window, so its peak is never below the day figure the deck and the
+  breaches under the chart use (`rollingDaysAt`). Linear between
   breakpoints (a mark, and the same mark `days` later), so `rollingSeries`
   draws it exactly; `rolling-at.test.ts` pins it to the overlap definition.
   Ground duties count whole, standby its `countedDutyMinutes`.
@@ -83,6 +83,11 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   the rest as finally provided: rest commencing 01:27 SGT after an 11-hour
   duty holds a night by the time it is over (11h), but none by its eleventh
   hour, so it was legal at 12, and the timeline drew it an hour early.
+  The FIGURE beside it is another question (Jan 2027: the chart said 12:00 and
+  the deck 10:00 + night for one rest): `governingRest` gives the rule the rest
+  was TAKEN under, `takenMinimum` its words, on both; `minimumEndMs` stays
+  the instant it became legal. A rest's spoken label is `formatRestSpan`, as
+  the one drawn.
 - **The state row says WHERE, not that.** On a flight duty the first cell's
   caption is the state (On Duty / Scheduled / What-If) and its value the leg at
   the pointer (`legAt`: the one in progress, else the next, else the last); a
@@ -106,14 +111,14 @@ period and where it is focused", so they are ONE scroller on ONE time axis:
   few views is instant, a short one smooth. Tapping the rolling chart brings
   that time to the pointer.
 - **ONE findings list under the chart, in date order** (`FindingRow`): a
-  forecast breach of ANY of the four limits — the first date per limit; a
+  breach ahead of ANY of the four limits (`limitBreaches`) — the first per limit; a
   breach hidden behind another tab was not shown at all, and the same breach
   repeated day after day — and the para 5 findings, each "date · what" with
   its rule ("Reg 12a", "Para 5(4)(a)") on the right. A breach row switches to
   its limit's tab and brings the date to the pointer.
 - **The Legality Check draws on it** (below): the page takes its `blocks` and
-  `removed` as the `TimelineScenario`, and its `roster` for the forecast rows
-  under the chart. An added duty (`SCENARIO_DUTY_PREFIX`) is in
+  `removed` as the `TimelineScenario`, and the findings under the chart are
+  read off them. An added duty (`SCENARIO_DUTY_PREFIX`) is in
   `FDP_COLORS.scenario` (`--chart-3`) with its flying as one span from the end
   of the pre-flight checks; a removed one is a dashed outline; the rolling line
   ahead takes the what-if's colour over the original's dashed accent; a strip

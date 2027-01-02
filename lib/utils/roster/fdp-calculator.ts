@@ -15,8 +15,6 @@ import type {
   ScheduleEntry,
   RestPeriodInfo,
   CapacityRemaining,
-  ForecastExceedance,
-  ForecastResult,
   CrewConfiguration,
   AugmentedCrewLevel,
   FdpTableUsed,
@@ -1456,6 +1454,78 @@ function daysToDate(days: number): string {
 }
 
 /**
+ * What a rest asks as PROVIDED: the longest of the sub-rules that apply to it,
+ * and which one that was.
+ */
+export function governingRest(
+  precedingDutyMinutes: number,
+  hasLocalNight: boolean,
+  circadianRule: "4a" | "4b" | null,
+): Pick<RestPeriodInfo, "requiredRestMinutes" | "rule"> {
+  // ── Para 3(1): EVERY applicable sub-rule must be satisfied ──────────────
+  //
+  // The schedule lists the minimum rest as "(a) … (b) … (c) … ; and (d) …",
+  // which is a set of conditions, not a menu. (a) and (b) exclude each other
+  // by their own wording, and so do (c) and (d) — but an (a)/(b) rule and a
+  // (c)/(d) rule can BOTH bite at once, and then the longer one governs.
+  //
+  // Read as an if/else chain (which is what this was), an 11-hour duty
+  // followed by rest with no local night required only the 11 hours of 3(c)
+  // and ignored the 12 hours of 3(b). That under-states the requirement, which
+  // is the dangerous direction.
+  const candidates: Array<{ minutes: number; rule: RestPeriodInfo["rule"] }> = []
+
+  // ── Para 4: duties encompassing an early start, a late finish, or a
+  // take-off or landing in the window of circadian low ────────────────────
+  //
+  // 24 hours inclusive of a local night before the next such duty once two
+  // consecutive ones have been completed (4(2)); 4(1)(a)'s 24 hours before a
+  // series is met by the reset that starts one (`circadianRestRule`). It is a
+  // requirement on the rest BEFORE the duty, so the CURRENT duty's
+  // classification decides it, not the preceding one's.
+  //
+  // Pushed FIRST so that it names itself on a tie with para 3(1)(d), which is
+  // also 24 hours: it is the rule a pilot would need to look up, and the same
+  // rest satisfies 3(1)(d) anyway.
+  if (circadianRule) {
+    candidates.push({ minutes: CIRCADIAN_REST_MIN, rule: circadianRule })
+  }
+
+  // 3(1)(a) / 3(1)(b) — turns on whether the rest contains a local night.
+  if (hasLocalNight) {
+    candidates.push({ minutes: 10 * 60, rule: "3a" })
+  } else {
+    candidates.push({ minutes: 12 * 60, rule: "3b" })
+  }
+
+  // 3(1)(c) — preceding duty over 10h and not more than 16h: at least as long
+  // as that duty, rounded UP to the next whole hour.
+  if (precedingDutyMinutes > 10 * 60 && precedingDutyMinutes <= 16 * 60) {
+    candidates.push({
+      minutes: Math.ceil(precedingDutyMinutes / 60) * 60,
+      rule: "3c",
+    })
+  }
+
+  // 3(1)(d) — preceding duty over 16h: at least 24h AND inclusive of a local
+  // night. The local night is part of the requirement, not a footnote.
+  if (precedingDutyMinutes > 16 * 60) {
+    candidates.push({ minutes: 24 * 60, rule: "3d" })
+  }
+
+  // The governing rule is whichever demands the most; on a tie the first
+  // pushed wins, which is why para 4 goes in ahead of the para 3 candidates.
+  const governing = candidates.reduce((a, b) => (b.minutes > a.minutes ? b : a))
+  return { requiredRestMinutes: governing.minutes, rule: governing.rule }
+}
+
+/** A rest's minimum as it was taken, and whether the night in it is part of that: without one, 12 hours is the least. */
+export function takenMinimum(r: Pick<RestPeriodInfo, "requiredRestMinutes" | "includesLocalNight" | "rule">): { minimumMinutes: number; withNight: boolean } {
+  const night = r.requiredRestMinutes < 12 * 60 || r.rule === "3d" || r.rule === "4a" || r.rule === "4b"
+  return { minimumMinutes: r.requiredRestMinutes, withNight: r.includesLocalNight && night }
+}
+
+/**
  * Calculate rest period between two consecutive duty periods, per the Fifth
  * Schedule paragraph 3.
  *
@@ -1518,64 +1588,8 @@ export function calculateRestPeriod(
   )
 
   const precedingDutyMinutes = previous.dutyMinutes
-
-  // ── Para 3(1): EVERY applicable sub-rule must be satisfied ──────────────
-  //
-  // The schedule lists the minimum rest as "(a) … (b) … (c) … ; and (d) …",
-  // which is a set of conditions, not a menu. (a) and (b) exclude each other
-  // by their own wording, and so do (c) and (d) — but an (a)/(b) rule and a
-  // (c)/(d) rule can BOTH bite at once, and then the longer one governs.
-  //
-  // Read as an if/else chain (which is what this was), an 11-hour duty
-  // followed by rest with no local night required only the 11 hours of 3(c)
-  // and ignored the 12 hours of 3(b). That under-states the requirement, which
-  // is the dangerous direction.
-  const candidates: Array<{ minutes: number; rule: RestPeriodInfo["rule"] }> = []
-
-  // ── Para 4: duties encompassing an early start, a late finish, or a
-  // take-off or landing in the window of circadian low ────────────────────
-  //
-  // 24 hours inclusive of a local night before the next such duty once two
-  // consecutive ones have been completed (4(2)); 4(1)(a)'s 24 hours before a
-  // series is met by the reset that starts one (`circadianRestRule`). It is a
-  // requirement on the rest BEFORE the duty, so the CURRENT duty's
-  // classification decides it, not the preceding one's.
-  //
-  // Pushed FIRST so that it names itself on a tie with para 3(1)(d), which is
-  // also 24 hours: it is the rule a pilot would need to look up, and the same
-  // rest satisfies 3(1)(d) anyway.
   const circadianRule = circadianRestRule(circadian, current.circadian?.disruptive ?? false)
-  if (circadianRule) {
-    candidates.push({ minutes: CIRCADIAN_REST_MIN, rule: circadianRule })
-  }
-
-  // 3(1)(a) / 3(1)(b) — turns on whether the rest contains a local night.
-  if (hasLocalNight) {
-    candidates.push({ minutes: 10 * 60, rule: "3a" })
-  } else {
-    candidates.push({ minutes: 12 * 60, rule: "3b" })
-  }
-
-  // 3(1)(c) — preceding duty over 10h and not more than 16h: at least as long
-  // as that duty, rounded UP to the next whole hour.
-  if (precedingDutyMinutes > 10 * 60 && precedingDutyMinutes <= 16 * 60) {
-    candidates.push({
-      minutes: Math.ceil(precedingDutyMinutes / 60) * 60,
-      rule: "3c",
-    })
-  }
-
-  // 3(1)(d) — preceding duty over 16h: at least 24h AND inclusive of a local
-  // night. The local night is part of the requirement, not a footnote.
-  if (precedingDutyMinutes > 16 * 60) {
-    candidates.push({ minutes: 24 * 60, rule: "3d" })
-  }
-
-  // The governing rule is whichever demands the most; on a tie the first
-  // pushed wins, which is why para 4 goes in ahead of the para 3 candidates.
-  const governing = candidates.reduce((a, b) => (b.minutes > a.minutes ? b : a))
-  const requiredRestMinutes = governing.minutes
-  const rule = governing.rule
+  const { requiredRestMinutes, rule } = governingRest(precedingDutyMinutes, hasLocalNight, circadianRule)
 
   // Both 3(1)(d) and para 4 require the rest to INCLUDE a local night, so a
   // 24-hour rest with none is still not compliant.
@@ -1794,79 +1808,6 @@ export function calculateCapacity(
     flight365Days: flight365,
     canAcceptMore: allRemaining.every((item) => item.remaining > 0),
     bottleneck: bottleneckItem.name,
-  }
-}
-
-// ============================================
-// Forecast
-// ============================================
-
-/**
- * Forecast limit exceedances from future scheduled duty periods.
- * For each future date, simulates rolling totals as if all duties up to
- * that date have occurred, and checks against limits.
- */
-export function forecastExceedances(
-  dutyPeriods: DutyPeriod[],
-  limits: FTLLimits
-): ForecastResult {
-  const exceedances: ForecastExceedance[] = []
-  const futureDPs = dutyPeriods.filter((dp) => dp.isFuture)
-
-  for (const futureDp of futureDPs) {
-    const asOfDate = new Date(futureDp.date + "T23:59:59Z")
-    // Include all duties up to and including this future date
-    const dpsUpToDate = dutyPeriods.filter(
-      (dp) => dp.date <= futureDp.date
-    )
-
-    // Check 14-day duty limit
-    const stats14 = calculateRollingStats(dpsUpToDate, asOfDate, 14, limits)
-    if (stats14.dutyHours > limits.maxDuty14Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "14-day duty (Reg 12a)",
-        projected: stats14.dutyHours,
-        limit: limits.maxDuty14Days,
-      })
-    }
-
-    // Check 28-day duty limit
-    const stats28 = calculateRollingStats(dpsUpToDate, asOfDate, 28, limits)
-    if (stats28.dutyHours > limits.maxDuty28Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "28-day duty (Reg 12b)",
-        projected: stats28.dutyHours,
-        limit: limits.maxDuty28Days,
-      })
-    }
-
-    // Check 28-day flight limit
-    if (stats28.flightHours > limits.maxFlight28Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "28-day flight (Reg 107a)",
-        projected: stats28.flightHours,
-        limit: limits.maxFlight28Days,
-      })
-    }
-
-    // Check 365-day flight limit
-    const stats365 = calculateRollingStats(dpsUpToDate, asOfDate, 365, limits)
-    if (stats365.flightHours > limits.maxFlight365Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "12-month flight (Reg 107b)",
-        projected: stats365.flightHours,
-        limit: limits.maxFlight365Days,
-      })
-    }
-  }
-
-  return {
-    exceedances,
-    hasExceedance: exceedances.length > 0,
   }
 }
 

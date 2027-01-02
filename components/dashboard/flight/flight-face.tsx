@@ -55,7 +55,10 @@ export function FlightFace({
   // about a phone third and a half (a phone's row, as the logbook's card) —
   // over the crew.
   const room = size.cols
-  const per = fit.wide ? Math.max(1, Math.min(count, Math.floor(room / (fit.card ? 3 : LEG_COLS)))) : 1
+  const beside = fit.wide ? Math.max(1, Math.min(count, Math.floor(room / (fit.card ? 3 : LEG_COLS)))) : 1
+  // A TALL one (an iPad held upright) puts them one under the other: one leg left its lower half empty.
+  const under = beside === 1 && fit.card === "foot" && box ? Math.max(1, Math.min(count, Math.floor((box.h - STACK_CREW_PX) / STACK_LEG_PX))) : 1
+  const per = beside * under
   // The crew of the leg on show — of the first leg on show, side by side.
   const first = per > 1 ? Math.floor(page / per) * per : page
   const crew = count ? (brief.legCrew[first] ?? brief.crew) : brief.crew
@@ -95,12 +98,12 @@ export function FlightFace({
               // The logbook's card, a leg a page; the dots under the day, where
               // the card has room beside its lines (the owner's 6 × 2 has none under them).
               <div className="relative flex min-h-0 flex-1 flex-col">
-                <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} fill dots={per > 1} dotTone={(i) => (legConcern(brief, i) ? "caution" : undefined)}>
+                <Pager count={count} page={page} onPage={setPage} morph="fl" perPage={per} stacked={under > 1} fill dots={count > per && per > 1} dotTone={(i) => (legConcern(brief, i) ? "caution" : undefined)}>
                   {(i) => (
                     <>
                       <LegCardBody brief={brief} i={i} variant={fit.card!} cities={fit.cities} date={fit.date} crew={brief.legCrew[i] ?? brief.crew} />
                       {/* A tall wide tile: the leg's own rows the card has not said. */}
-                      {fill && (
+                      {fill && under === 1 && (
                         <TileRows
                           rows={legRows(brief, i)
                             // Not what the card's lines already say: its foot line, the aeroplane.
@@ -141,7 +144,7 @@ export function FlightFace({
           mode={fit.crew}
           tall={fit.crewTall}
           cols={size.cols}
-          rows={box ? Math.floor((box.h - CARD_FOOT_BODY_PX - 8) / CREW_LINE_PX) : 2}
+          rows={box ? Math.floor((box.h - (under > 1 ? under * STACK_LEG_PX : CARD_FOOT_BODY_PX + 8)) / CREW_LINE_PX) : 2}
         />
       )}
     </div>
@@ -242,6 +245,9 @@ const CARD_CITIES_PX = 106
 const CARD_FOOT_PX = 150
 /** The `foot` card's lines over the crew list, and a line of the list (measured). */
 const CARD_FOOT_BODY_PX = 108
+/** A leg's card and the gap over it, and the crew's line under them, where legs stand one under the other. */
+const STACK_LEG_PX = CARD_FOOT_BODY_PX + 12
+const STACK_CREW_PX = CREW_LINE_PX + 9
 
 /** The width one leg takes side by side on a wide tile, in thirds of a phone's row. */
 const LEG_COLS = 1.5

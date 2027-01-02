@@ -1,6 +1,7 @@
 "use client";
 
 import { pilotRemarks } from "@/lib/utils/remarks"
+import { dayNight } from "@/lib/utils/day-night-counts"
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { isPositioningEntry } from "@/lib/utils/entry-type";
 import { roleLabel } from "@/lib/utils/logbook-rules";
@@ -97,18 +98,6 @@ const EASE = PANEL_EASE;
  * separates the card from the list.
  */
 const SCRIM = "bg-black/45 dark:bg-black/75";
-
-/**
- * Day/night counts, written the way the card's chips write them (`1D`, `2N`)
- * so the two surfaces agree. A bare `2 / 1` would need the reader to know
- * which side is which.
- */
-function dayNight(day?: number, night?: number): string {
-  const parts: string[] = [];
-  if (day) parts.push(`${day}D`);
-  if (night) parts.push(`${night}N`);
-  return parts.length ? parts.join(" / ") : "—";
-}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (

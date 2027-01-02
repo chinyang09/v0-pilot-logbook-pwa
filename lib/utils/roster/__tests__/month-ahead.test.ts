@@ -44,7 +44,7 @@ function read(flights = [...flown, ...ahead], rows = entries, currencies: Curren
   const blocks = buildDutyTimeline(run.allDutyPeriods, new Map(flights.map((f) => [f.id, f])))
   return {
     months: monthsAhead({ flights, entries: rows, blocks, personnel: people, nowMs: NOW }),
-    findings: rosterFindings({ blocks, exceedances: run.forecast.exceedances, currencies, nowMs: NOW, duration: (m) => `${Math.floor(m / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}` }),
+    findings: rosterFindings({ blocks, currencies, nowMs: NOW, duration: (m) => `${Math.floor(m / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}` }),
   }
 }
 

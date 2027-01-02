@@ -18,6 +18,7 @@ import { createEmptyFlightLog, pinsOnceBegun } from "@/lib/utils/flight-calculat
 import { withLoggingPreferences } from "@/lib/utils/roster/pilot-role";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { flightDataCache, sameWrite, PICKER_FIELDS } from "@/components/flight-form/flight-cache";
+import { isPickingFor, pickingFor, readsFirst } from "@/components/flight-form/reading";
 import { offsetOn } from "@/components/flight-form/options";
 
 export type FormRecord = ReturnType<typeof useFormRecord>;
@@ -76,17 +77,33 @@ export function useFormRecord({
   });
   // A closed entry (`SealBar`): locked, or signed — until the pilot opens this
   // one to edit. Signing it here leaves it open: they are still filling it in.
-  const [openedSigned, setOpenedSigned] = useState<string | null>(null);
+  const [openedSigned, setOpenedSigned] = useState<string | null>(() => (isPickingFor(flightIdProp) ? flightIdProp! : null));
   const sealed = !!formData.isLocked || (!!formData.signature && openedSigned !== formData.id);
   const sealedRef = useRef(sealed);
   useLayoutEffect(() => {
     sealedRef.current = sealed;
   }, [sealed]);
+  // A flight that is finished is READ until the pilot asks for the form.
+  // Settled as it opens: one being typed in never turns into a page to read.
+  const [reading, setReading] = useState<{ id?: string; on: boolean }>({ on: false });
+  if (reading.id !== formData.id) setReading({ id: formData.id, on: !isPickingFor(formData.id) && readsFirst(formData) });
+  const reads = reading.on && reading.id === formData.id;
   // The latest form state, for effects that must not re-run on every keystroke.
   const formDataRef = useRef(formData);
   useLayoutEffect(() => {
     formDataRef.current = formData;
   }, [formData]);
+  /** The form of this flight, whatever closed it: the pilot's own act. */
+  const openForm = useCallback(() => {
+    const { id, isLocked } = formDataRef.current;
+    setReading({ id, on: false });
+    setOpenedSigned(id ?? null);
+    if (isLocked) setFormData((prev) => ({ ...prev, isLocked: false }));
+  }, []);
+  // Taken: the next time this flight opens it is read again.
+  useEffect(() => {
+    if (formData.id) pickingFor(null);
+  }, [formData.id]);
   const baselineRef = useRef<Partial<FlightLog> | null>(null);
   const baselineOverridesRef = useRef<FlightLog["manualOverrides"]>(undefined);
 
@@ -329,6 +346,8 @@ export function useFormRecord({
     markManualOverride,
     sealed,
     sealedRef,
+    reads,
+    openForm,
     setOpenedSigned,
     baselineRef,
     baselineOverridesRef,

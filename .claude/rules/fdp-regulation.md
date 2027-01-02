@@ -389,12 +389,15 @@ lists findings from four weeks back in the same list as the forecast breaches
 
 ### Rolling windows are whole UTC DAYS (settled 31 Oct 2026)
 
+**One closest limit** (Jan 2027): `limitPeaks` / `tightestOn`, for the deck,
+the month ahead, the Legality Check and what goes over (`limitBreaches`).
+
 `calculateRollingStats` and the timeline's index take the window as the
 `days` UTC dates ending on the as-of instant's UTC date — the clock a duty's
 `date` is keyed on. They compared each duty's LOCAL midnight against UTC-built
 as-of instants, so in Singapore every 14/28/365-day window on the FDP chart
 and in the Legality Check lost its oldest day (a duty 13 days back fell out of
-the 14-day total), and west of UTC the forecast's local as-of gained one.
+the 14-day total).
 `rolling-windows.test.ts` runs them under six zones (`process.env.TZ`).
 
 **An exceeded FDP is read through `isDutyExceedingLimits`** everywhere, and the
@@ -446,7 +449,7 @@ first one's 20% counted.
 - Do not key the FDP pipeline's cache on a count and a max timestamp — key it on the input arrays themselves (`computeFDPResult`); a timestamp the edit does not raise is a stale result
 - Do not let a part-flown duty end at its first arrival in the pipeline — `completePartFlownDuties` gives it the plan's shape before rest, para 4 and para 5 see it, and the pipeline runs only through `runFDPPipeline` (one function, tested as the app runs it). And do not end an active duty at its planned end while a sector is still off blocks
 - Do not treat the FDP pipeline's duty periods as the whole plan. `computeFDPResult` filters to `isFlownFlight`, so a sector sitting in the logbook as `scheduledOut`/`scheduledIn` contributes nothing — on a part-flown day with no roster imported there is no plan anywhere, and the panel reads "Roster Clear" and counts down rest between sectors. `buildPlannedDuties` rebuilds the day from the flight rows with scheduled fallbacks; it is for duty shape and FDP only, never cumulative limits
-- Do not match a forecast breach to a limit row by exact string — `forecastExceedances` appends the regulation ("28-day flight (Reg 107a)") where `calculateCapacity` does not. The match is by PREFIX; exact binds every breach to no row and drops the warning silently
+- Do not forecast a limit by whole duties on their report dates: a duty through 00:00Z was counted on a day the oldest had not left (`limitBreaches`)
 - Do not write 60 or 30 minutes (or `PRE_FLIGHT_CHECK_MIN` / `POST_FLIGHT_CHECK_MIN`) into a duty calculation — `checkTimesOf` by the duty's date, or the `DutyPeriod`'s own `preFlightMin` / `postFlightMin`; the constants are the regulation's minimum and the default. And do not apply a company change to duties before its date
 - Do not compute something per DAY by filtering every duty period — the day-by-day timeline this was learnt on (removed with the old Quick Check) took ~40s at a 4× throttle on a long logbook. The same goes for `deriveDutyStatus` (`indexWindows`) and `applyAcclimatisation` (`acclimatisedOffsetsAtEachDuty`): a whole-timeline pass must be one pass, and each keeps the per-item definition as its test oracle
 - Do not place a stated report on the clock by hand (`> out ? − a day`) — `reportMinutesOf`; and do not write a report time on an extra sector (`sectorFields`' `runsOn`)

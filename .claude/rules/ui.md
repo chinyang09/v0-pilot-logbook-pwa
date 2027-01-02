@@ -240,7 +240,7 @@ improvements, 2 cuts). What a new surface owes:
 - **The flight form names itself in the bar from the first frame**
   (`useCollapsingTitle(…, "shown")`).
 - **Rest has a name for each figure**: "Rest So Far · Min" (so far/whole) on
-  the FDP page, "Rest Before Report" on the deck's duty card.
+  the FDP page, "Rest to Report" on the deck's duty card.
 - **One drawer button at every width**: the header's hides while the sidebar
   is open, a phone's overlay sidebar included.
 - **A switch is 28×48**, its knob stretching under a press, and taps.
@@ -254,7 +254,8 @@ improvements, 2 cuts). What a new surface owes:
   a deck leg with an IN and no block shows its schedule, not "0:00 hrs".
 - **The window title is HELD** (`DocumentTitle` watches the head): the root
   metadata's "OOOI", streamed after a navigation, put the bare name back.
-- **A pager's pages are all readable to a screen reader** ("Page 2 of 2"),
+- **A pager's pages are all readable to a screen reader** ("2 of 2: " as
+  text, never an `aria-label`: see "A tile is a button named by what is IN it"),
   and **a tap on its dots' row moves to the next page** (wrapping), never
   opening the tile's card (`PagerDots`' `onStep`).
 

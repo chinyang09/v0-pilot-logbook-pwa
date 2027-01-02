@@ -32,7 +32,7 @@ export function CrewSection({ form }: { form: FlightFormModel }) {
             type="button"
             onClick={swapCrew}
             aria-label="Swap PIC and SIC"
-            className="relative flex items-center gap-1 press-fade text-[13px] font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
+            className="relative flex items-center gap-1 in-data-sealed:hidden press-fade text-[13px] font-medium text-primary after:absolute after:-inset-x-3 after:-inset-y-2.5 after:content-['']"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
             Swap

@@ -162,12 +162,10 @@ describe("buildLegalityModel — rolling limits", () => {
     expect(model.requirements.find((r) => r.id === "flight-28")!.state).toBe("ok")
   })
 
-  it("matches a forecast breach that carries its regulation reference", () => {
-    // `forecastExceedances` names the limit "28-day flight (Reg 107a)" while
-    // `calculateCapacity` calls it "28-day flight". An exact match binds the
-    // breach to no row at all and the warning disappears.
-    const model = buildLegalityModel({ ...CLEAR, forecastBreaches: ["28-day flight (Reg 107a)"] })
+  it("is amber where the roster ahead goes over it", () => {
+    const model = buildLegalityModel({ ...CLEAR, forecastBreaches: ["flight-28"] })
     expect(model.requirements.find((r) => r.id === "flight-28")!.state).toBe("caution")
+    expect(model.requirements.find((r) => r.id === "duty-28")!.state).toBe("ok")
   })
 
   it("reads unknown rather than 0% when no limit is configured", () => {

@@ -61,6 +61,7 @@ export function FlightSection({ form, onDivert, onCancelled }: { form: FlightFor
     toConfirm,
     confirmTracked,
     oooi,
+    scheduled,
     photoRowShown,
     timeNote,
     rosteredReport,
@@ -344,6 +345,8 @@ export function FlightSection({ form, onDivert, onCancelled }: { form: FlightFor
           utcValue={formData.scheduledIn || ""}
           onTap={(frame) => openTimePicker("scheduledIn", frame)}
           openFrame={activeTimePicker === "scheduledIn" ? timePickerFrame : null}
+          nextDay={!!scheduled.nextDay.inTime}
+          nextDayHome={!!scheduled.nextDayHome.inTime}
           onNow={() => setNowTime("scheduledIn")}
           // A schedule is published, not stamped: NOW is for the times
           // that happen (report, OOOI), and five of them down an empty

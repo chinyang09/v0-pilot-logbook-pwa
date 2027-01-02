@@ -13,6 +13,7 @@ import { isUnloggedPast } from "@/lib/utils/logbook-now"
 import { scheduledInMs } from "@/lib/utils/flight-day"
 import { useUnheardSince } from "@/lib/sync/last-heard"
 import { buildLegalityModel } from "@/lib/utils/dashboard/legality"
+import type { LimitId } from "@/lib/utils/dashboard/limit-detail"
 import { deriveDutyStatus } from "@/lib/utils/dashboard/duty-status"
 import { buildPilotStatus, type PilotStatus } from "@/lib/utils/dashboard/pilot-status"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
@@ -38,6 +39,8 @@ import type { DisplayPreferences } from "@/types/db/stores.types"
 export function usePilotStatus(
   recency: NinetyDayCurrency,
   now: number,
+  /** The limits the duties ahead go over (`limitBreaches`). */
+  forecastBreaches: LimitId[],
   /**
    * The app's display settings. The action line names clock times, and they go
    * through the same `formatInstant` the panel formats its own with — so the
@@ -47,7 +50,6 @@ export function usePilotStatus(
 ): { status: PilotStatus; isLoading: boolean } {
   const {
     capacity,
-    forecast,
     allDutyPeriods,
     scheduleDutyPeriods,
     plannedDutyPeriods,
@@ -136,11 +138,6 @@ export function usePilotStatus(
   }, [flights, todayUtc, zulu])
   // The oldest's: heard from since then, one of them is this device's to say.
   const unloggedUnheard = useUnheardSince(unlogged[0]?.dueMs ?? null) !== null
-
-  const forecastBreaches = useMemo(
-    () => forecast.exceedances.map((e) => e.limitName),
-    [forecast],
-  )
 
   // Bucketed to the MINUTE. The model underneath changes state on minute
   // boundaries (elapsed duty, days remaining), so rebuilding it 60 times a
