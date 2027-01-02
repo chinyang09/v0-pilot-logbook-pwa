@@ -24,8 +24,8 @@ One column at every width, in the order the questions get asked
 |---|---|---|
 | 1 | `PeriodSummary` | what the period came to, large; day / night; then **28d · 90d · 6m · 12m · Total** with what each holds, which ARE the period control (a tap makes the page that window). The header's menu has these, 7 days and months and years by name; the calendar any range |
 | 2 | Not Signed Yet | the one thing here to do |
-| 3 | `PeriodFlights` | the period's flights, each opening beside it. Not under Total: that is the logbook |
-| 4 | Flown As, Conditions, Takeoffs & Landings, Approaches, Types, Engines | `FigureSection`: the period and the Total. Under Total the other column is the last twelve months |
+| 3 | Flown As, Conditions, Takeoffs & Landings, Approaches, Types, Engines | `FigureSection`: the period and the Total. Under Total the other column is the last twelve months |
+| 4 | `PeriodFlights` | the period's flights, each opening beside it: under the figures since Jan 2027, which a month of sectors pushed off the screen. Not under Total: that is the logbook |
 | 5 | Logbook Years, Before This Logbook, Share | a year opens its months, a month becomes the period, seen from the top |
 
 A period is worked out once (`windowFrom`), for the strip, the page and the
@@ -94,7 +94,7 @@ redirects; a tab chosen for it becomes the Summary's (`FOLDED`).
 | | |
 |---|---|
 | figures | BLOCK, sectors, landings. A positioning sector is nothing, a simulator session its own line. Categories named by `TIME_CATEGORIES`, one holding nothing not shown, engines only where there is more than one class (`engineResolver`) |
-| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet, right under the hero, opens the sectors by captain, with the next flight rostered together. Under CAAS "P1 + Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
+| PIC U/S | certified only by a signature that is not the co-pilot's or a student's (`isCertified`); Not Signed Yet, right under the hero, opens the sectors by captain, with the next flight rostered together; past a dozen it is searched (name, route, month), and Sign and Send act on what is found. Under CAAS "P1 + Signed PIC U/S" adds the certified hours to P1 (Appendix B, Case B) |
 | Before This Logbook | hours flown before the first entry here, one entry a type (or all together): `experienceBefore`, one whole field of the synced settings, written over what is STORED (`saveBefore`). Typed as on paper (3200:30, 3200.5), read back as H:MM. In the Total and on their type, NEVER in a period: they have no dates. An entry dated over flights already logged says in amber how many would count twice — the pilot decides |
 | Share Experience | the figures as text (`experienceText`), at the page's foot |
 

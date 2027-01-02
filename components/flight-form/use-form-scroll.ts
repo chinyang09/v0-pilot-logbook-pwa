@@ -35,7 +35,7 @@ function formTitle(
 }
 
 export function useFormScroll(
-  { resolvedFlight, liveFlight, cachedFlight, formData }: FormRecord,
+  { resolvedFlight, liveFlight, cachedFlight, formData, reads }: FormRecord,
   {
     scrollContainerRef,
     flightIdProp,
@@ -108,10 +108,11 @@ export function useFormScroll(
   } = useCollapsingTitle<HTMLDivElement>(DETAIL_TITLE_KEY, drawn ? headerTitle : undefined, scrollContainerRef, "shown");
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLElement>) => {
-      handleScrollSave();
+      // How far down the FORM is read: the page to read has no such depth.
+      if (!reads) handleScrollSave();
       onScrollTitle(e);
     },
-    [handleScrollSave, onScrollTitle]
+    [handleScrollSave, onScrollTitle, reads]
   );
 
   // Restore the saved scroll position synchronously, BEFORE the browser paints,
@@ -128,7 +129,7 @@ export function useFormScroll(
     // full height; otherwise the saved offset would clamp to a short page.
     if (!cachedFlight && !liveFlight) return;
     didRestoreScrollRef.current = true;
-    if (isFreshFlight()) return;
+    if (reads || isFreshFlight()) return;
     const saved = sessionStorage.getItem(SCROLL_STORAGE_KEY);
     if (!saved) return;
     const savedTop = saved.split("|")[1];
@@ -149,7 +150,7 @@ export function useFormScroll(
     if (shownFlightIdRef.current === scrollFlightId) return;
     const switched = shownFlightIdRef.current !== "";
     shownFlightIdRef.current = scrollFlightId;
-    if (switched && isFreshFlight() && scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+    if (switched && (reads || isFreshFlight()) && scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
     // `isFreshFlight` reads the flight being switched TO.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollFlightId]);

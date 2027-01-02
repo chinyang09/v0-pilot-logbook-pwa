@@ -22,7 +22,7 @@ export function alertLineOf(brief: FlightBrief, i: number, reportMs: number | nu
   const f = legs[i]
   const stdMs = f ? scheduledOutMs(f) : null
   // The server watches the first sector flown, until it has gone.
-  if (!f || reportMs === null || stdMs === null || !f.flightNumber || !isOperatedFlight(f) || f.outTime || estimate?.legs[i]?.gone) return null
+  if (!leadMin || !f || reportMs === null || stdMs === null || !f.flightNumber || !isOperatedFlight(f) || f.outTime || estimate?.legs[i]?.gone) return null
   if (dutySectorsOf(legs, f)[0]?.id !== f.id) return null
   const m = lookups?.inboundFlightId === f.id && lookups.inbound?.status === "done" ? lookups.inbound.whereabouts.inbound : null
   const dep = { icao: f.departureIcao, iata: f.departureIata }

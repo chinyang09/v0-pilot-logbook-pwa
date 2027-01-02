@@ -26,7 +26,6 @@ import { parseExtendKey, parseShortenKey } from "@/lib/utils/divert-key"
 import { LegalityCheckPanel, type LegalityDraft } from "@/components/roster/legality-check-panel"
 import { useDetailPanel } from "@/hooks/use-detail-panel"
 import { useDesktopDetailClose, useMainPanelFullWidth } from "@/lib/layout/panel-mode"
-import { forecastExceedances } from "@/lib/utils/roster/fdp-calculator"
 import type { LegalityResult } from "@/lib/utils/roster/legality-check"
 import { cn } from "@/lib/utils"
 
@@ -80,7 +79,6 @@ export default function FDPPage() {
   const {
     allDutyPeriods,
     heldDates,
-    forecast,
     isLoading,
   } = useFDPData()
   // The duty timeline draws each duty's sectors, so it needs the rows they name.
@@ -121,8 +119,6 @@ export default function FDPPage() {
       problems: scenarioResult.problems.filter((p) => p.severity === "violation").length,
     }
   }, [scenarioResult, nowMinute, landings])
-  // The findings under the chart are the what-if's while it is on it.
-  const shownForecast = useMemo(() => (scenarioResult ? forecastExceedances(scenarioResult.roster, DEFAULT_FTL_LIMITS) : forecast), [scenarioResult, forecast])
   /** What the check held, for coming back to it from the chart (on a phone it covers the chart). */
   const draftRef = useRef<LegalityDraft | null>(null)
   const keepDraft = useCallback((draft: LegalityDraft) => {
@@ -267,7 +263,6 @@ export default function FDPPage() {
             <DutyTimeline
               limits={DEFAULT_FTL_LIMITS}
               blocks={dutyBlocks}
-              forecast={shownForecast}
               scenario={timelineScenario}
               onClearScenario={() => setScenarioResult(null)}
               currencies={currencies}

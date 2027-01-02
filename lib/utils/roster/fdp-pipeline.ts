@@ -1,6 +1,6 @@
 /**
  * THE FDP pipeline — flight rows and roster entries in; duty periods, rests,
- * cumulative limits, capacity, forecast and "legal from" out.
+ * cumulative limits, capacity and "legal from" out.
  *
  * It is a pure function of its inputs and `nowMs`, so the hook that runs it
  * (`useFDPData`, which caches the result) and the tests run the SAME code. It
@@ -28,7 +28,6 @@ import {
   calculateCumulativeLimits,
   calculateRestUntilLegal,
   createDutyPeriodsFromFlights,
-  forecastExceedances,
   getDutyPeriodsFromSchedule,
   mergeAdjacentDutyPeriods,
   mergeDutyPeriods,
@@ -46,7 +45,6 @@ export interface FDPPipelineResult {
   futureDuties: DutyPeriod[]
   cumulativeLimits: ReturnType<typeof calculateCumulativeLimits>
   capacity: ReturnType<typeof calculateCapacity>
-  forecast: ReturnType<typeof forecastExceedances>
   restViolations: DutyPeriod[]
   restUntilLegal: RestUntilLegalResult | null
   /** Home dates of Backup days ahead: free, but the company may still use them (`days-off.ts`). */
@@ -121,8 +119,6 @@ export function runFDPPipeline(
     futureDuties,
     cumulativeLimits: calculateCumulativeLimits(pastDuties, today, limits),
     capacity: calculateCapacity(pastDuties, today, limits),
-    // The forecast reads past AND future duties to project exceedances.
-    forecast: forecastExceedances(withRest, limits),
     restViolations: withRest.filter((dp) => dp.restBefore && !dp.restBefore.compliant),
     // Given the WHOLE timeline: para 4 turns on the duty AHEAD.
     restUntilLegal: calculateRestUntilLegal(withRest),

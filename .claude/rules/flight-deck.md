@@ -121,9 +121,8 @@ cause): before a duty — will I be legal for it, and when is the earliest an
 addition could start, and where does its FDP stand against its maximum (Duty
 & FDP's line and strip); what are my limits, how much is left, and how much
 close does the closest limit come, and which one is it (the limits tile's
-ONE combined chart, `headroomAt`, in hours left; "how much later can this duty run" —
-`delayMargin`, still in `lib/utils/dashboard/delay-margin.ts` — is no longer
-shown: the owner, Dec 2026, found it "not very value adding");
+ONE combined chart, `headroomAt`, in hours left; "how much later can this duty run" went: the owner, Dec 2026, found it
+"not very value adding");
 are my currencies good FOR THIS DUTY, recency first; who is the crew and
 how often I have flown with them; where am I going, what time is it there
 and how far; what is the weather there ±1h of the duty's times there, and at

@@ -78,7 +78,7 @@ import { loggedTypeFor } from "@/lib/utils/dashboard/logged-type"
 import { gateKey } from "@/lib/utils/dashboard/gate-changes"
 import { requestTrackedTimes } from "@/lib/lookup/fill-tracked-times"
 import { createRollingIndex } from "@/lib/utils/roster/rolling-at"
-import { FLOWN_LINGERS_MS, limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
+import { FLOWN_LINGERS_MS, limitBreaches, limitsAt, limitsTone } from "@/lib/utils/dashboard/deck-timeline"
 import { POST_FLIGHT_CHECK_MIN } from "@/lib/utils/roster/regulation-definitions"
 import { DeckTimeline } from "./flight/deck-timeline"
 import { useIsDesktop } from "@/hooks/use-is-desktop"
@@ -431,12 +431,17 @@ export const FlightDashboard = React.memo(function FlightDashboard({ className }
   const blocks = React.useMemo(() => buildDutyTimeline(allDutyPeriods, flightsById), [allDutyPeriods, flightsById])
   const rolling = React.useMemo(() => createRollingIndex(blocks), [blocks])
   const dayKey = useDayKey()
+  const breaches = React.useMemo(
+    () => limitBreaches(rolling, blocks).map((b) => b.limit.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dayKey is the "now" input
+    [rolling, blocks, dayKey],
+  )
   const recency = React.useMemo(
     () => ninetyDayRecency(flights),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayKey is the "now" input
     [flights, dayKey],
   )
-  const { status, isLoading: statusLoading } = usePilotStatus(recency, now, display)
+  const { status, isLoading: statusLoading } = usePilotStatus(recency, now, breaches, display)
 
   /* ── The duty the page is about ──────────────────────────────────────── */
   // A flight duty in progress; else a STANDBY in progress or one that comes

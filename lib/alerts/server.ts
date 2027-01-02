@@ -7,7 +7,8 @@
  * at the next duty of each pilot with a device registered and, from the line
  * their settings name to its departure, asks where the aircraft is: the Flight
  * Deck's own reading (`fetchDutyLookups`). What was told is kept per flight
- * (`alertLog`), so nothing is said twice.
+ * (`alertLog`), so nothing is said twice. Once a day, at noon at home, the same
+ * clock looks at the documents and the last full backup (`reminders.ts`).
  *
  * The signing key is made once, by the first device to ask, and kept in the
  * database (`appSecrets`); it never leaves the server.
@@ -30,6 +31,8 @@ import { utcMidnightMs } from "@/lib/utils/date"
 import { checkTimesOf } from "@/lib/utils/roster/duty-times"
 import { formatInstant } from "@/lib/utils/tz-format"
 import type { FlightLog } from "@/types/entities/flight.types"
+import type { Currency } from "@/types/entities/roster.types"
+import { backupReminder, documentReminder, reminderHours, type RemindersSaid } from "./reminders"
 import { WATCH_AFTER_STD_MS, alertStep, alertWords, type AlertQuestion, type AlertState, type AlertWords } from "./inbound-alert"
 
 export const PUSH_SUBSCRIPTIONS = "pushSubscriptions"
@@ -129,8 +132,8 @@ export function messageFor(device: Pick<PushRow, "endpoint" | "declarative">, wo
  * forgotten. One out of reach is told when it is back, until `untilMs`, and only
  * the newest of a tag (the push service keeps one message a topic).
  */
-export async function notify(db: Db, userId: string, words: AlertWords, tag: string, to: { deviceId?: string; untilMs?: number } = {}): Promise<number> {
-  const { deviceId, untilMs } = to
+export async function notify(db: Db, userId: string, words: AlertWords, tag: string, to: { deviceId?: string; untilMs?: number; quiet?: boolean } = {}): Promise<number> {
+  const { deviceId, untilMs, quiet } = to
   const rows = db.collection<PushRow>(PUSH_SUBSCRIPTIONS)
   const devices = await rows.find(deviceId ? { userId, deviceId } : { userId }).limit(MAX_DEVICES).toArray()
   if (devices.length === 0) return 0
@@ -145,7 +148,7 @@ export async function notify(db: Db, userId: string, words: AlertWords, tag: str
           vapidDetails: { subject: site, publicKey: pub, privateKey },
           TTL,
           topic,
-          urgency: "high",
+          urgency: quiet ? "normal" : "high",
           timeout: 10_000,
         })
         return true
@@ -172,6 +175,7 @@ export function reportMsOf(f: FlightLog, settings: SyncedPreferences): number | 
 /** The first leg of a duty not gone yet, whose aircraft is watched at `nowMs`. */
 export function watchedLegs(flights: readonly FlightLog[], settings: SyncedPreferences, nowMs: number): { flight: FlightLog; reportMs: number; stdMs: number }[] {
   const lead = settings.dutyTimeDefaults.aircraftAlertMin
+  if (!lead) return []
   return flights.flatMap((flight) => {
     if (!isOperatedFlight(flight) || !flight.flightNumber || flight.outTime) return []
     const stdMs = scheduledOutMs(flight)
@@ -196,6 +200,38 @@ async function readInbound(flight: FlightLog, stdMs: number, nowMs: number): Pro
 }
 
 type LogRow = AlertState & { _id: string; userId: string; purgeAt: Date }
+
+type ReminderRow = RemindersSaid & { _id: string; userId: string; day: string; purgeAt: Date }
+/** What was said of a document outlasts its longest warning. */
+const REMINDERS_KEPT_MS = 400 * DAY
+
+/** The day's reminders, once a day: the documents and the backup. */
+async function remind(db: Db, userId: string, settings: SyncedPreferences, nowMs: number): Promise<number> {
+  const { documentAlert, backupAlert } = settings.dutyTimeDefaults
+  if ((!documentAlert && !backupAlert) || !reminderHours(nowMs)) return 0
+  const log = db.collection<ReminderRow>(ALERT_LOG)
+  const _id = `reminders:${userId}`
+  const today = new Date(nowMs).toISOString().slice(0, 10)
+  const was = await log.findOne({ _id })
+  if (was?.day === today) return 0
+  const [docs, flights] = await Promise.all([
+    documentAlert ? db.collection("currencies").find({ userId }).toArray() : [],
+    backupAlert ? db.collection("flights").countDocuments({ userId, deletedAt: null }) : 0,
+  ])
+  const held = [...newestCopies(docs).byId.values()].map((d) => toWireRecord(d) as unknown as Currency).filter((c) => c.deletedAt == null)
+  const documents = documentAlert ? documentReminder(held, nowMs, was?.documents) : { words: null, said: was?.documents ?? {} }
+  const backup = backupAlert ? backupReminder(settings.backupAt, flights, nowMs, was?.backup) : { words: null, said: was?.backup }
+  // Kept before they are sent, as a flight's are.
+  await log.updateOne({ _id }, { $set: { userId, day: today, documents: documents.said, backup: backup.said ?? "", purgeAt: new Date(nowMs + REMINDERS_KEPT_MS) } }, { upsert: true })
+  const send = async (words: AlertWords | null, tag: string, undo: Partial<ReminderRow>) => {
+    if (!words) return 0
+    if ((await notify(db, userId, words, tag, { untilMs: nowMs + DAY, quiet: true })) > 0) return 1
+    await log.updateOne({ _id }, { $set: { ...undo, day: was?.day ?? "" } })
+    return 0
+  }
+  const told = await send(documents.words, `documents:${userId}`, { documents: was?.documents ?? {} })
+  return told + (await send(backup.words, `backup:${userId}`, { backup: was?.backup ?? "" }))
+}
 
 /** One round of the clock. `read` is given by the tests. */
 export async function runAlerts(db: Db, nowMs: number, read: typeof readInbound = readInbound): Promise<{ pilots: number; watched: number; told: number }> {
@@ -234,6 +270,7 @@ export async function runAlerts(db: Db, nowMs: number, read: typeof readInbound 
         // No device took it: said again next round, not counted as said.
         else await log.updateOne({ _id }, { $set: { said: was.said, landMs: was.landMs ?? null } })
       }
+      out.told += await remind(db, userId, settings, nowMs)
       await db.collection<PushRow>(PUSH_SUBSCRIPTIONS).updateMany({ userId }, { $set: { lookedAt: new Date(nowMs) } })
     } catch (err) {
       console.error("[Alerts] A pilot was not looked at:", (err as Error).message)

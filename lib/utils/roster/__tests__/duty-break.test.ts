@@ -20,7 +20,7 @@ const read = (flights: FlightLog[], now: string) => {
   const nowMs = Date.parse(now)
   const run = runFDPPipeline(flights, [], new Map(), nowMs)
   const blocks = buildDutyTimeline(run.allDutyPeriods, new Map(flights.map((f) => [f.id, f])))
-  const findings = rosterFindings({ blocks, exceedances: run.forecast.exceedances, currencies: [], nowMs, duration: (m) => `${Math.floor(m / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}` })
+  const findings = rosterFindings({ blocks, currencies: [], nowMs, duration: (m) => `${Math.floor(m / 60)}:${String(Math.round(m) % 60).padStart(2, "0")}` })
   return { blocks, findings }
 }
 

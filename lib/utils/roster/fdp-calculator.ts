@@ -15,8 +15,6 @@ import type {
   ScheduleEntry,
   RestPeriodInfo,
   CapacityRemaining,
-  ForecastExceedance,
-  ForecastResult,
   CrewConfiguration,
   AugmentedCrewLevel,
   FdpTableUsed,
@@ -1810,79 +1808,6 @@ export function calculateCapacity(
     flight365Days: flight365,
     canAcceptMore: allRemaining.every((item) => item.remaining > 0),
     bottleneck: bottleneckItem.name,
-  }
-}
-
-// ============================================
-// Forecast
-// ============================================
-
-/**
- * Forecast limit exceedances from future scheduled duty periods.
- * For each future date, simulates rolling totals as if all duties up to
- * that date have occurred, and checks against limits.
- */
-export function forecastExceedances(
-  dutyPeriods: DutyPeriod[],
-  limits: FTLLimits
-): ForecastResult {
-  const exceedances: ForecastExceedance[] = []
-  const futureDPs = dutyPeriods.filter((dp) => dp.isFuture)
-
-  for (const futureDp of futureDPs) {
-    const asOfDate = new Date(futureDp.date + "T23:59:59Z")
-    // Include all duties up to and including this future date
-    const dpsUpToDate = dutyPeriods.filter(
-      (dp) => dp.date <= futureDp.date
-    )
-
-    // Check 14-day duty limit
-    const stats14 = calculateRollingStats(dpsUpToDate, asOfDate, 14, limits)
-    if (stats14.dutyHours > limits.maxDuty14Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "14-day duty (Reg 12a)",
-        projected: stats14.dutyHours,
-        limit: limits.maxDuty14Days,
-      })
-    }
-
-    // Check 28-day duty limit
-    const stats28 = calculateRollingStats(dpsUpToDate, asOfDate, 28, limits)
-    if (stats28.dutyHours > limits.maxDuty28Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "28-day duty (Reg 12b)",
-        projected: stats28.dutyHours,
-        limit: limits.maxDuty28Days,
-      })
-    }
-
-    // Check 28-day flight limit
-    if (stats28.flightHours > limits.maxFlight28Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "28-day flight (Reg 107a)",
-        projected: stats28.flightHours,
-        limit: limits.maxFlight28Days,
-      })
-    }
-
-    // Check 365-day flight limit
-    const stats365 = calculateRollingStats(dpsUpToDate, asOfDate, 365, limits)
-    if (stats365.flightHours > limits.maxFlight365Days) {
-      exceedances.push({
-        date: futureDp.date,
-        limitName: "12-month flight (Reg 107b)",
-        projected: stats365.flightHours,
-        limit: limits.maxFlight365Days,
-      })
-    }
-  }
-
-  return {
-    exceedances,
-    hasExceedance: exceedances.length > 0,
   }
 }
 

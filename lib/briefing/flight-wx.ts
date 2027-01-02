@@ -31,6 +31,8 @@ export interface StationVerdict {
   concerns: AlternateConcern[]
   /** `none`: no TAF held. `outside`: the TAF does not cover all of the time. */
   taf: "covers" | "outside" | "none"
+  /** `outside`, and still to be written: when the one that reaches it is due (`forecastDue`). */
+  tafDueMs?: number | null
   tone: "stop" | "caution" | null
   /** At or below freezing over that time: the TAF's low, and when (ice on the aeroplane, on the ground). */
   freezing: { c: number; at: number } | null
@@ -58,40 +60,58 @@ function belowMinima(metar: StationBrief["metar"] | undefined, minima: string, f
   return text.length ? { text: text.join(" · "), at: metar.at, close: fromMs - metar.at <= 2 * HOUR } : null
 }
 
+/**
+ * When the forecast that reaches `toMs` is due. Read off the ones in force at
+ * the owner's airports (31 Dec 2026), not off a document: 24 or 30 hours long,
+ * beginning at 00, 06, 12 or 18 and filed an hour or more before; a short one
+ * is taken to come every three. An amended one begins
+ * late but keeps its end, so its length is read up to the whole step. An
+ * airport that writes more often (Hong Kong, Da Nang and Saigon had one from 03) may have it sooner.
+ * Null where it should be out already: that one is late, not due.
+ */
+export function forecastDue(taf: { from: number; to: number }, toMs: number, now: number): number | null {
+  const step = (taf.to - taf.from >= 12 * HOUR ? 6 : 3) * HOUR
+  const length = Math.ceil((taf.to - taf.from) / step) * step
+  const due = Math.ceil((toMs - length) / step) * step - HOUR
+  return length > 0 && due > now ? due : null
+}
+
 /** One airport's forecast over the time it matters. */
-function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, minima = ""): StationVerdict {
+function verdictOf(briefs: readonly StationBrief[], icao: string, role: WxRole, fromMs: number, toMs: number, now: number, minima = ""): StationVerdict {
   const { taf, metar } = briefs.find((s) => s.station === icao) ?? {}
   const reported = belowMinima(metar, minima, fromMs)
   if (!taf || !taf.periods.length) return { icao, role, fromMs, toMs, concerns: [], taf: "none", tone: reported?.close ? "caution" : null, freezing: null, reported }
   const concerns = alternateConcerns(taf, fromMs, toMs, minima)
-  const now = metar ? metarReadings(metar.raw).tempC : null
+  const tempC = metar ? metarReadings(metar.raw).tempC : null
+  const covers = taf.from <= fromMs && taf.to >= toMs
   return {
     icao,
     role,
     fromMs,
     toMs,
     concerns,
-    taf: taf.from <= fromMs && taf.to >= toMs ? "covers" : "outside",
+    taf: covers ? "covers" : "outside",
+    tafDueMs: covers ? null : forecastDue(taf, toMs, now),
     tone: concerns.some((c) => c.severity === "unsuitable") ? "stop" : concerns.length || reported?.close ? "caution" : null,
-    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs, metar && now !== null ? { c: now, at: metar.at } : null) : null,
+    freezing: role === "departure" || role === "destination" ? freezingOver(taf, fromMs, toMs, metar && tempC !== null ? { c: tempC, at: metar.at } : null) : null,
     reported,
   }
 }
 
 /** The two ends alone: all there is to read before the flight's own brief is in. */
-export const endsWeather = (f: { dep: string; arr: string; depMs: number; arrMs: number }, briefs: readonly StationBrief[]): StationVerdict[] => [
-  verdictOf(briefs, f.dep, "departure", f.depMs - HOUR, f.depMs + HOUR),
-  verdictOf(briefs, f.arr, "destination", f.arrMs - HOUR, f.arrMs + HOUR),
+export const endsWeather = (f: { dep: string; arr: string; depMs: number; arrMs: number }, briefs: readonly StationBrief[], now: number): StationVerdict[] => [
+  verdictOf(briefs, f.dep, "departure", f.depMs - HOUR, f.depMs + HOUR, now),
+  verdictOf(briefs, f.arr, "destination", f.arrMs - HOUR, f.arrMs + HOUR, now),
 ]
 
-export function flightWeather(b: Briefing, briefs: readonly StationBrief[], positions: Readonly<Record<string, LatLon | undefined>> = {}): StationVerdict[] {
+export function flightWeather(b: Briefing, briefs: readonly StationBrief[], positions: Readonly<Record<string, LatLon | undefined>> = {}, now = Date.now()): StationVerdict[] {
   const clock = flightClock(b)
   if (!clock) return []
   const { depMs, arrMs } = clock
-  const out = endsWeather({ dep: b.flight.dep, arr: b.flight.arr, depMs, arrMs }, briefs).filter((v) => v.icao)
+  const out = endsWeather({ dep: b.flight.dep, arr: b.flight.arr, depMs, arrMs }, briefs, now).filter((v) => v.icao)
   const put = (icao: string, role: WxRole, fromMs: number, toMs: number, minima = "") => {
     if (!icao || out.some((v) => v.icao === icao && (v.role === role || role === "enroute"))) return
-    out.push(verdictOf(briefs, icao, role, fromMs, toMs, minima))
+    out.push(verdictOf(briefs, icao, role, fromMs, toMs, now, minima))
   }
   for (const a of b.alternates) {
     const m = a.time?.match(/^(\d+):(\d{2})$/)

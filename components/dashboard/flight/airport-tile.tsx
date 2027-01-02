@@ -106,7 +106,10 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
   }
   // A WIDE tile (a desktop's full width) shows its airports side by side —
   // each about a phone's station — rather than one station across it.
-  const per = (size?.cols ?? 0) >= FACE_WIDE_COLS ? Math.max(1, Math.min(stations.length, Math.floor((size?.cols ?? 0) / STATION_COLS))) : 1
+  const beside = (size?.cols ?? 0) >= FACE_WIDE_COLS ? Math.max(1, Math.min(stations.length, Math.floor((size?.cols ?? 0) / STATION_COLS))) : 1
+  // A TALL one (an iPad held upright) puts them one under the other: the ring is as wide as the tile, and left the rest empty.
+  const under = beside === 1 ? Math.max(1, Math.min(stations.length, Math.floor((size?.rows ?? 0) / STATION_ROWS))) : 1
+  const per = beside * under
   const first = Math.floor(page / per) * per
   // One station at a time, its QNH sits IN the dots' row (the owner, Dec 2026:
   // "QNH to sit inline with the dot pagination") — the bottom right keeps the
@@ -136,12 +139,12 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
         }
       : undefined
   return (
-    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} foot={foot} footLeft={footLeft} dotTone={(i) => (brief.shut?.get(stations[i]?.station)?.stop ? "fail" : stationConcern(brief, stations[i]) ? "caution" : undefined)}>
+    <Pager count={stations.length} page={page} onPage={setPage} fill morph="ap" perPage={per} stacked={under > 1} foot={foot} footLeft={footLeft} dotTone={(i) => (brief.shut?.get(stations[i]?.station)?.stop ? "fail" : stationConcern(brief, stations[i]) ? "caution" : undefined)}>
       {(i) => (
         <StationFace
           brief={brief}
           b={stations[i]}
-          size={per > 1 ? { cols: (size?.cols ?? 0) / per, rows: size?.rows ?? 1 } : size}
+          size={per > 1 ? { cols: (size?.cols ?? 0) / beside, rows: (size?.rows ?? 1) / under } : size}
           lead={i >= first && i < first + per}
           qnhInCorner={per > 1}
           windInFoot={!!footLeft}
@@ -153,6 +156,8 @@ export function AirportFace({ brief, size }: { brief: FlightBrief; size?: { cols
 
 /** The width one airport takes side by side on a wide tile, in thirds of a phone's row. */
 const STATION_COLS = 2.2
+/** The height one takes, one under the other, in the old grid's rows. */
+const STATION_ROWS = 1.6
 
 /** The text is kept this far from the ring. */
 const RING_GAP = 2

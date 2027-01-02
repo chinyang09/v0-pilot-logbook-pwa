@@ -53,7 +53,6 @@ const EMPTY_RESULT = {
     calculatedForDate: "",
   },
   capacity: EMPTY_CAPACITY,
-  forecast: { exceedances: [] as Array<{ date: string; limitName: string; projected: number; limit: number }>, hasExceedance: false },
   restViolations: [] as DutyPeriod[],
   restUntilLegal: null as RestUntilLegalResult | null,
   /** The pipeline threw: the empty figures above are NOT a clear pilot. */
@@ -65,7 +64,7 @@ type FDPResult = typeof EMPTY_RESULT
 
 /**
  * Module-level cache of the last computed FDP result. The full pipeline (duty
- * periods → rest → forecast) is expensive, and the dashboard is NOT
+ * periods → rest → limits) is expensive, and the dashboard is NOT
  * a keep-alive page — its useMemo dies on every navigation, so without this the
  * whole pipeline re-ran on every dashboard visit (the residual mount hitch).
  *

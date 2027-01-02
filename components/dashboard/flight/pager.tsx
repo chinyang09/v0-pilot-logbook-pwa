@@ -136,6 +136,7 @@ export function Pager({
   fill = false,
   morph,
   perPage = 1,
+  stacked = false,
   dotTone,
   below,
   dots = true,
@@ -166,6 +167,8 @@ export function Pager({
    * on show the one holding `page`, and a swipe moves a whole page.
    */
   perPage?: number
+  /** …or one under the other, on a tile taller than it is wide. Only with `fill`. */
+  stacked?: boolean
   /** The shared morph's key for the dots — they fly between the tile and its card. */
   morph?: string
   count: number
@@ -183,9 +186,9 @@ export function Pager({
     per === 1 ? (
       children(g)
     ) : (
-      <div className={cn("flex min-w-0 gap-3", fill ? "min-h-0 flex-1" : "items-start")}>
+      <div className={cn("flex min-w-0", stacked ? "flex-col gap-2" : "gap-3", fill ? "min-h-0 flex-1" : "items-start")}>
         {Array.from({ length: Math.min(per, items - g * per) }, (_, j) => (
-          <div key={j} className={cn("flex min-w-0 flex-1 flex-col", j > 0 && "border-l border-border/60 pl-3")}>
+          <div key={j} className={cn("flex min-w-0 flex-1 flex-col", stacked && "min-h-0", j > 0 && (stacked ? "border-t border-border/60 pt-2" : "border-l border-border/60 pl-3"))}>
             {children(g * per + j)}
           </div>
         ))}

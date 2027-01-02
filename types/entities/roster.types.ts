@@ -474,24 +474,6 @@ export interface CapacityRemaining {
   bottleneck: string                // e.g. "14-day duty"
 }
 
-/**
- * A single projected limit exceedance from future scheduled duties
- */
-export interface ForecastExceedance {
-  date: string
-  limitName: string
-  projected: number
-  limit: number
-}
-
-/**
- * Result of forecasting future duty periods against limits
- */
-export interface ForecastResult {
-  exceedances: ForecastExceedance[]
-  hasExceedance: boolean
-}
-
 // ============================================
 // Discrepancy Detection
 // ============================================

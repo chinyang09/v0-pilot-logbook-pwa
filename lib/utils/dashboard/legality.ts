@@ -26,6 +26,7 @@
  * Pure: no React, no Dexie, no clock of its own beyond the `now` handed in.
  */
 
+import type { LimitId } from "./limit-detail"
 import { describesMoreThanCode } from "@/lib/utils/string"
 import { formatDay, formatDayAt } from "@/lib/utils/date"
 import type { CurrencyWithStatus } from "@/types/entities/roster.types"
@@ -155,8 +156,8 @@ export interface CapacityInput {
 export interface LegalityInput {
   recency: NinetyDayCurrency
   capacity: CapacityInput
-  /** Rolling limits a future schedule is projected to breach, by limit name. */
-  forecastBreaches?: string[]
+  /** Rolling limits a future schedule is projected to breach (`limitBreaches`). */
+  forecastBreaches?: LimitId[]
   currencies: CurrencyWithStatus[]
   /**
    * Nothing in the logbook yet. Recency is then not ASSESSED rather than
@@ -367,20 +368,16 @@ export function buildLegalityModel({
     })
   }
   // ── Rolling limits ──────────────────────────────────────────────────────
-  const limitRows = [
-    { id: "duty-14", label: "Duty 14d", forecastName: "14-day duty", cap: capacity.duty14Days },
-    { id: "duty-28", label: "Duty 28d", forecastName: "28-day duty", cap: capacity.duty28Days },
-    { id: "flight-28", label: "Flight 28d", forecastName: "28-day flight", cap: capacity.flight28Days },
-    { id: "flight-365", label: "Flight 12m", forecastName: "12-month flight", cap: capacity.flight365Days },
+  const limitRows: { id: LimitId; label: string; cap: CapacityInput["duty14Days"] }[] = [
+    { id: "duty-14", label: "Duty 14d", cap: capacity.duty14Days },
+    { id: "duty-28", label: "Duty 28d", cap: capacity.duty28Days },
+    { id: "flight-28", label: "Flight 28d", cap: capacity.flight28Days },
+    { id: "flight-365", label: "Flight 12m", cap: capacity.flight365Days },
   ]
   for (const row of limitRows) {
     const { used, limit } = row.cap
     const fraction = limit > 0 ? used / limit : 0
-    // Prefix match, because the same limit is named two ways upstream: the
-    // capacity calculation calls it "14-day duty" and the forecast appends the
-    // regulation it comes from ("14-day duty (Reg 12a)"). An exact match reads
-    // every forecast breach as belonging to no row and silently drops it.
-    const forecast = forecastBreaches.some((n) => n.startsWith(row.forecastName))
+    const forecast = forecastBreaches.includes(row.id)
     const state: RequirementState =
       limit <= 0
         ? "unknown"

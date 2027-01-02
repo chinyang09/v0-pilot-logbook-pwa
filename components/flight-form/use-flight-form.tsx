@@ -12,7 +12,7 @@ import { usePersonnel } from "@/hooks/data";
 import type { FlightLog } from "@/lib/db";
 import { usePreferences } from "@/components/providers/preferences-provider";
 import { ImageImportButton } from "@/components/image-import-button";
-import { HeaderControl, HEADER_BUTTON } from "@/components/ui/header-controls";
+import { HeaderControl, HeaderTextButton, HEADER_BUTTON } from "@/components/ui/header-controls";
 import { useRegisterDetailActions } from "@/hooks/use-page-actions";
 import { cn } from "@/lib/utils";
 import { useLowerSections } from "@/components/flight-form/use-lower-sections";
@@ -89,7 +89,10 @@ export function useFlightForm({
 
   // Register detail panel actions for the header: a TOOL, a header control
   // like every other.
+  const { reads, openForm } = record;
+  const locked = !!record.formData.isLocked;
   const detailActions = useMemo(() => {
+    if (reads) return <HeaderTextButton primary onClick={openForm}>{locked ? "Unlock" : "Edit"}</HeaderTextButton>;
     return (
       <HeaderControl>
         <ImageImportButton
@@ -101,11 +104,11 @@ export function useFlightForm({
         />
       </HeaderControl>
     );
-  }, [photos.photo.read, photos.photo.busy]);
+  }, [photos.photo.read, photos.photo.busy, reads, openForm, locked]);
 
   // No camera over a closed entry: it takes no times. Nor on a simulator or a
   // positioning sector: neither has a page of times to photograph.
-  useRegisterDetailActions(detailActions, scroll.drawn && !record.sealed && figures.entryKind === "flight");
+  useRegisterDetailActions(detailActions, scroll.drawn && (reads || (!record.sealed && figures.entryKind === "flight")));
 
   return {
     ...record,

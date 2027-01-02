@@ -224,6 +224,9 @@ export function AircraftCard({ question, mel, ofp }: { question: AircraftQuestio
 
 const ROLE = { departure: "Departure", destination: "Destination", alternate: "Alternate", enroute: "" } as const
 
+/** "10 Jan " where that is not within the day ahead; on the clock the time is on. */
+const dueDay = (ms: number, clock: (ms: number) => string) => (ms - Date.now() < 18 * 3_600_000 ? "" : `${formatDayAt(ms, zoneOf(clock(ms).endsWith("Z")), { weekday: false, year: false })} `)
+
 /** What is forecast at an airport over the flight's time there; its reports a tap under it. */
 export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict; clock: (ms: number) => string; loading: boolean; times?: boolean }) {
   return (
@@ -251,7 +254,7 @@ export function WxLines({ v, clock, loading, times = true }: { v: StationVerdict
       )}
       {((v.concerns.length === 0 && !v.freezing && !v.reported) || v.taf !== "covers") && (
         <span className="block text-[14px] leading-snug tabular-nums text-muted-foreground">
-          {v.taf === "none" ? (loading ? "Getting the TAF…" : "No TAF") : v.taf === "outside" ? `TAF does not cover ${clock(v.fromMs)}–${clock(v.toMs)}` : "Nothing significant"}
+          {v.taf === "none" ? (loading ? "Getting the TAF…" : "No TAF") : v.taf === "outside" ? v.tafDueMs ? `TAF for ${clock(v.fromMs)}–${clock(v.toMs)} due ${dueDay(v.tafDueMs, clock)}${clock(v.tafDueMs)}` : `TAF does not cover ${clock(v.fromMs)}–${clock(v.toMs)}` : "Nothing significant"}
         </span>
       )}
     </>
@@ -301,7 +304,7 @@ export function EndsWeather({ f }: { f: FlightHead }) {
   const read = { ...wx, briefs }
   return (
     <BriefCard title="Weather" className="pb-1.5" aside={wxAside(read, clock)}>
-      {endsWeather({ dep, arr, depMs, arrMs }, briefs).map((v) => (
+      {endsWeather({ dep, arr, depMs, arrMs }, briefs, now).map((v) => (
         <WxRow key={v.role} wx={read} code={code} clock={clock} now={now} v={v} />
       ))}
     </BriefCard>

@@ -121,8 +121,15 @@ tile alone at every size (no clipped text). What each drops:
 | Logbook | the block flown and its span always; the flown / rostered bar with "+x rostered" where not short; the counts from three cells tall |
 | Sun & Night | narrower than half a phone's row: no night minutes (the card's), the next sun event an icon and its time ("1:4", "night from 22:…" were cut), each take-off / landing its arrow alone (the ✈ wrapped over it); tall: up to six legs and the next sun event at each of the duty's last three airports |
 
+**A TALL tile stacks its pages** (Jan 2027; `Pager`'s `stacked`): on an iPad
+held upright one leg left the flight tile's lower half empty, and the airport
+tile's ring, as wide as the tile, left a third of it. Legs stand one under the
+other where the measured height has room (`STACK_LEG_PX`), stations where each
+has `STATION_ROWS`; side by side on a wide tile as before.
+
 ## Things to avoid
 
+- Do not hold a measured box's element in a ref (`useBox`): a tile that first says "Nothing rostered" draws the box later, and it was never measured
 - Do not put a cabin crew member in a seat, `additionalCrew` or a crew card — they ride on `FlightLog.cabinCrew` for the Flight Deck only; the logbook is the flight crew's
 - Do not draw a TILE's time strip's ticks at two heights — `HourLines`: one line an hour, every one the strip's full height, every sixth bold (the owner's reference), the bars over them
 - Do not hide an amber figure on the leg's line for want of room: the block gives way to it, or the tile's edge has no reason

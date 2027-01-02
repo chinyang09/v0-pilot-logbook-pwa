@@ -130,10 +130,10 @@ const AHEAD_SHORT: Record<LookAhead, string> = { "90d": "90d", "6m": "6m", "1y":
 
 /** A box's size, from a ResizeObserver (after layout, never in a commit) — layout px, which a card's scaling morph does not move. */
 export function useBox<T extends HTMLElement>() {
-  const ref = React.useRef<T>(null)
+  // Held as state: a tile that first says "Nothing rostered" gets its box later, and was never measured.
+  const [el, ref] = React.useState<T | null>(null)
   const [box, setBox] = React.useState<{ w: number; h: number } | null>(null)
   React.useEffect(() => {
-    const el = ref.current
     if (!el) return
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth
@@ -142,7 +142,7 @@ export function useBox<T extends HTMLElement>() {
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [el])
   return [ref, box] as const
 }
 

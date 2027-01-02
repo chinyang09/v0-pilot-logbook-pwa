@@ -4,7 +4,7 @@
  * page reads, the roster's forecast ahead of now.
  */
 import { describe, expect, it } from "vitest"
-import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitPeaks, limitsAt, limitsTone, tightestOn, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomCeiling, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
+import { choosableOf, clockMarks, dayLabelEvery, deckTicks, deckWindow, needsRecentre, limitBreaches, limitPeaks, limitsAt, limitsTone, tightestOn, limitSpark, limitTicks, nextLimitChange, tightestLimit, headroomAt, headroomCeiling, headroomSeries, bindingRuns, HEADROOM_STEP_MS, sparkStep, neighbourDuty, selectAt, jumpTargetOf } from "../deck-timeline"
 import { buildDutyTimeline } from "@/lib/utils/roster/duty-timeline"
 import { createRollingIndex, rollingAt, rollingDaysAt } from "@/lib/utils/roster/rolling-at"
 import type { DutyPeriod } from "@/types/entities/roster.types"
@@ -177,6 +177,28 @@ describe("limitPeaks / tightestOn — one answer for the closest limit ahead", (
     expect(t.limit.remainingMinutes).toBe(90 * 60 - 5040)
     expect(tightestOn(index, blocks.slice(0, 1))!.limit.remainingMinutes).toBe(80 * 60)
     expect(tightestOn(index, [])).toBeNull()
+  })
+})
+
+describe("limitBreaches — the limits the duties ahead go over", () => {
+  const periods = (n: number, last: Partial<DutyPeriod>) => [
+    ...Array.from({ length: n }, (_, i) => duty({ id: `p${i}`, date: `2026-11-0${i + 1}`, reportTime: "00:00", dutyMinutes: 600, flightMinutes: 0 })),
+    duty({ id: "night", date: "2026-11-14", reportTime: "20:00", flightMinutes: 0, ...last }),
+  ]
+  const on = (list: DutyPeriod[], now = "2026-11-13T00:00:00Z") => {
+    const blocks = buildDutyTimeline(list, new Map())
+    return limitBreaches(createRollingIndex(blocks), blocks, at(now))
+  }
+
+  it("is none where the oldest day rolls out at 00:00Z before the hours are flown", () => {
+    // 80h held; counted whole on its report date, 11 hours made 91 against 90.
+    expect(on(periods(8, { dutyMinutes: 660 }))).toEqual([])
+  })
+
+  it("names the limit where it is first gone over, and nothing already flown", () => {
+    const over = periods(9, { reportTime: "18:00", dutyMinutes: 600 })
+    expect(on(over).map((p) => [p.limit.id, p.limit.usedMinutes, p.atMs])).toEqual([["duty-14", 5400 + 360, at("2026-11-15T00:00:00Z") - 1]])
+    expect(on(over, "2026-11-16T00:00:00Z")).toEqual([])
   })
 })
 
