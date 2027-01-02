@@ -36,7 +36,7 @@ import { isOperatedFlight } from "@/lib/utils/entry-type";
 import { flightBriefingId } from "@/lib/briefing/ids";
 import { cn } from "@/lib/utils";
 import { SwipeableCard } from "@/components/swipeable-card";
-import { primeFlightCache } from "@/components/flight-form";
+import { primeFlightCache } from "@/components/flight-form/flight-cache";
 import { FastScroll, type FastScrollItem } from "@/components/ui/fast-scroll";
 import { ScrollIndicator } from "@/components/ui/scroll-indicator";
 import type { FlightQuickAction } from "@/components/flight-quick-actions";

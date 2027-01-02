@@ -2,7 +2,7 @@
  * The one "Deleted · Undo" message.
  *
  * Deleting is one tap with no confirmation, and Recently Deleted is the undo
- * (see "Destructive Actions" in CLAUDE.md). That holds — but a holding area
+ * (see "Destructive Actions" in `.claude/rules/swipe-rows.md`). That holds — but a holding area
  * nobody knows about is not much of an undo, and a row that simply vanished
  * gave no sign the tap had landed or where the thing went. This puts the same
  * undo where the thumb already is, for a few seconds; after that the row is

@@ -6,7 +6,7 @@
     "build": "node scripts/copy-ort-wasm.mjs && NODE_OPTIONS='--max-old-space-size=8192' next build --webpack",
     "dev": "node scripts/copy-ort-wasm.mjs && next dev --webpack",
     "lint": "eslint .",
-    "lint:ci": "eslint . --max-warnings 34",
+    "lint:ci": "eslint . --max-warnings 33",
     "start": "next start",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",

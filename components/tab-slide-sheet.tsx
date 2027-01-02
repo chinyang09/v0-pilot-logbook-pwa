@@ -9,7 +9,7 @@
  * Measured off the owner's recording, frame by frame (Dec 2026):
  *
  * - It is driven by the bar's LENS, not the finger (the lens trails the
- *   finger by ~70ms, `LENS_LAG_MS` in nav-pill.tsx).
+ *   finger by ~70ms, `LENS_LAG_MS` in nav/bar-highlight.tsx).
  * - Each tab is ONE item of the carousel: the tab the slide began on is the
  *   PAGE itself, every other tab a faint placeholder — its FILLED icon,
  *   ~43px, centred. Only the tab whose stretch of the bar the lens is over
