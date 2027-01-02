@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { formatDutyClock } from "@/lib/utils/dashboard/duty-status"
 import { formatDay } from "@/lib/utils/date"
 import { tonnes, type LegSun } from "@/lib/utils/dashboard/deck-widgets"
-import { CardTable, type CardRow } from "./faces"
+import { CardTable, type CardRow } from "./card-table"
 import { WidgetLabel } from "./widget"
 import type { FlightBrief } from "./model"
 

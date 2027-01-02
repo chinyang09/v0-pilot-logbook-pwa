@@ -53,7 +53,7 @@ import { AirportPanel } from "./airport"
 import { AirportCardNotes } from "./airport-notes"
 import { EnRoute, useDutyAlternates, type AlternateBrief } from "./alternates"
 import { fallbackRunway, useAirportRunways, type AirportRunwayState } from "./runway-state"
-import { favouredAt, shortDay } from "./faces"
+import { favouredAt, shortDay } from "./leg-facts"
 import { FACE_WIDE_COLS } from "@/lib/utils/dashboard/bento"
 import type { FlightBrief } from "./model"
 

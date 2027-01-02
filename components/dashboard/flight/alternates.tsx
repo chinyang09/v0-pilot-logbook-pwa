@@ -23,7 +23,7 @@ import { useBriefingsByIds } from "@/hooks/data/use-briefings"
 import { flightBriefingId } from "@/lib/briefing/ids"
 import { alternateWindows, type Alternate } from "@/lib/weather/alternates"
 import { briefStations, hazardLine, type StationBrief } from "@/lib/weather/brief"
-import { destinationsOf } from "./faces"
+import { destinationsOf } from "./leg-facts"
 import type { FlightBrief } from "./model"
 
 export interface AlternateBrief {
