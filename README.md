@@ -66,4 +66,4 @@ Pushes to `main` deploy to Vercel. Every other branch gets a preview deployment.
 
 ## For contributors
 
-`CLAUDE.md` is the detailed guide: architecture, the sync protocol, the regulation as implemented, and the rules that keep the app fast and consistent. Read it before changing anything substantial.
+`CLAUDE.md` is the guide: what holds everywhere, and a table of the files in `.claude/rules/`, one an area — the sync protocol, the regulation as implemented, each page, and the rules that keep the app fast and consistent. `docs/history/` is what was measured and turned down. Read the area's file before changing anything substantial.

@@ -1011,7 +1011,7 @@ textarea:focus-within {
 }
 .dark {
   /* The extra darkening laid against the mobile sidebar's edge, on top of the
-     flat MODAL_SCRIM (see SIDEBAR_BACKDROP_RAMP in nav-pill). */
+     flat MODAL_SCRIM (see SIDEBAR_BACKDROP_RAMP in nav/mobile-pill). */
   --sidebar-scrim: rgba(0, 0, 0, 0.42);
   /* The core of a modal's radial darkening, over the flat MODAL_SCRIM. */
   --modal-scrim-core: rgba(0, 0, 0, 0.34);
@@ -1464,7 +1464,7 @@ textarea:focus-within {
   padding-left: 8px;
 }
 
-/* The tab bar's tabs (nav-pill.tsx, nav-glyph.tsx). `--sel` is how chosen a
+/* The tab bar's tabs (nav/pill-bar.tsx, nav-glyph.tsx). `--sel` is how chosen a
    tab is, 0..1: 1 on the chosen tab at rest, and while a finger slides along
    the bar, by how near the highlight is. The icon's filled version and the ink
    follow it — outlined and muted when not chosen, filled and in the active ink

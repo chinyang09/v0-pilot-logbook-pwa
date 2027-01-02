@@ -30,7 +30,7 @@ export async function GET(request: Request) {
       _id: challengeBase64,
       challenge: challengeBase64,
       // Typed, and consumed only as this type: a step-up or registration
-      // challenge must not be spendable on a login (CLAUDE.md, auth invariants).
+      // challenge must not be spendable on a login (`.claude/rules/auth.md`).
       type: "login",
       expiresAt: new Date(Date.now() + 60000),
     })
